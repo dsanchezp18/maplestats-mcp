@@ -17,8 +17,8 @@ inputs, 2. Check inputs and 3. Prepare data. The prepared table is
   languages, so codes keep their form ("000000001", coordinate "2.10"); the
   standard cleaning then converts the columns that are really numbers.
 
-This program was written from SAS's documentation and has not been run in a
-SAS session: the tests check what it says, not that SAS accepts it.
+This program has been verified against Base SAS 9.4 (TS1M8) on Windows
+(wlatin1 session encoding) and SAS/ACCESS Interface to PC Files (dbms=xlsx).
 """
 
 from __future__ import annotations
@@ -41,6 +41,9 @@ DATA = "work.maple_data"
 # What may not sit inside a double-quoted SAS string: "&name" and "%name" start
 # macro resolution there, and a quote ends the string.
 _UNSAFE_DOUBLE_QUOTED = re.compile(r"[&%\"']")
+# SAS 9.4 caps _INFILE_ at 32,767 bytes; keeping lrecl=32767 avoids runtime
+# errors whenever a DATA step references _infile_ (header count, stop_at_blank).
+_LRECL = 32767
 
 
 def sas_name(column: str) -> str:
@@ -54,6 +57,30 @@ def sas_name(column: str) -> str:
 def _sq(value: Any) -> str:
     """A single-quoted SAS literal: macro triggers stay inert inside single quotes."""
     return "'" + _LINE_BREAKS.sub("", str(value)).replace("'", "''") + "'"
+
+
+def _is_ascii(text: str) -> bool:
+    return all(32 <= ord(ch) <= 126 for ch in text)
+
+
+def _text_expr(value: Any) -> str:
+    """A SAS DATA step string expression safe under both wlatin1 and UTF-8 sessions.
+
+    Pure ASCII values render as plain single-quoted literals. Values containing
+    non-ASCII characters (such as French place names like 'québec') use SAS's
+    unicode(..., 'esc') function so a UTF-8 .sas file matches transcoded data
+    even when SAS runs in a legacy single-byte session encoding like wlatin1.
+    """
+    cleaned = _LINE_BREAKS.sub("", str(value))
+    if _is_ascii(cleaned):
+        return _sq(cleaned)
+    escaped = "".join(
+        ch
+        if 32 <= ord(ch) <= 126
+        else (f"\\u{ord(ch):04x}" if ord(ch) <= 0xFFFF else f"\\U{ord(ch):08x}")
+        for ch in cleaned
+    )
+    return f"unicode({_sq(escaped)}, 'esc')"
 
 
 def _delimiter(delimiter: str) -> str:
@@ -103,9 +130,11 @@ def _download(spec: Spec, path: str) -> str:
         "run;\n"
         "filename raw_dl clear;\n\n"
         "data _null_;\n"
-        "    if &sys_prochttp_status_code. ne 200 then do;\n"
-        f"        put 'ERROR: the download from ' {_sq(spec.url)} 'answered HTTP '\n"
-        '            "&sys_prochttp_status_code.";\n'
+        "    length __status $16;\n"
+        "    if symexist('sys_prochttp_status_code') then\n"
+        "        __status = strip(symget('sys_prochttp_status_code'));\n"
+        "    if __status ne '200' then do;\n"
+        f"        put 'ERROR: the download from ' {_sq(spec.url)} 'answered HTTP ' __status;\n"
         "        abort cancel;\n"
         "    end;\n"
         "run;\n"
@@ -118,9 +147,29 @@ def _needs_post(spec: Spec) -> bool:
 
 # Names -------------------------------------------------------------------------
 
+# Shared column-name cleaning expression (used for both delimited headers and
+# Excel variable names): snake_case, at most 32 characters, duplicates numbered
+# _2, _3 as janitor numbers them. strip(new) before the second prxchange is
+# required because SAS pads fixed-width character variables with spaces, which
+# would otherwise keep _+$ from stripping a trailing underscore.
+_CLEAN_NAME_BODY = """\
+    new = prxchange('s/[^a-z0-9]+/_/', -1, klowcase(strip(header)));
+    new = prxchange('s/^_+|_+$//', -1, strip(new));
+    if missing(new) then new = 'x';
+    if prxmatch('/^[0-9]/', new) then new = cats('x', new);
+    candidate = new;
+    suffix = 1;
+    do while (used.check() = 0);
+        suffix + 1;
+        tail = cats('_', suffix);
+        candidate = cats(substr(new, 1, 32 - length(tail)), tail);
+    end;
+    rc = used.add();"""
+
 # Builds &renames from work._cols (old: the variable's name now, header: what the
 # source calls the column) and applies it to the data in one rename=, which
-# allows swaps. Names that collide are numbered _2, _3 as janitor numbers them.
+# allows swaps. Single quotes inside Excel column names (e.g. "Owner's Value")
+# are doubled inside the name literal.
 _RENAME_STEP = """\
 data _null_;
     set work._cols end=last;
@@ -131,20 +180,10 @@ data _null_;
         used.defineKey('candidate');
         used.defineDone();
     end;
-{prefix}    new = prxchange('s/[^a-z0-9]+/_/', -1, klowcase(strip(header)));
-    new = prxchange('s/^_+|_+$//', -1, new);
-    if missing(new) then new = 'x';
-    if prxmatch('/^[0-9]/', new) then new = cats('x', new);
-    candidate = new;
-    suffix = 1;
-    do while (used.check() = 0);
-        suffix + 1;
-        tail = cats('_', suffix);
-        candidate = cats(substr(new, 1, 32 - length(tail)), tail);
-    end;
-    rc = used.add();
+{prefix}{clean_name}
     if upcase(old) ne upcase(candidate) then
-        renames = catx(' ', renames, cats("'", old, "'n=", candidate));
+        renames = catx(' ', renames,
+            cats("'", tranwrd(strip(old), "'", "''"), "'n=", candidate));
     if last then call symputx('renames', renames);
 run;
 
@@ -156,43 +195,107 @@ run;
     %end;
 %mend apply_renames;
 %apply_renames;
+
+proc datasets library=work nolist;
+    delete _cols;
+quit;
 """
 
 
+def _header_prefix_code(spec: Spec, indent: str = "    ") -> str:
+    if not spec.header_prefix:
+        return ""
+    cleaned = _LINE_BREAKS.sub("", spec.header_prefix)
+    length = len(cleaned)
+    return (
+        f"{indent}if substr(header, 1, {length}) = {_text_expr(cleaned)} then\n"
+        f"{indent}    header = substr(header, {length + 1});\n"
+    )
+
+
 def _rename_step(spec: Spec) -> str:
-    prefix = ""
-    if spec.header_prefix:
-        length = len(_LINE_BREAKS.sub("", spec.header_prefix))
-        prefix = (
-            f"    if substr(header, 1, {length}) = {_sq(spec.header_prefix)} then\n"
-            f"        header = substr(header, {length + 1});\n"
-        )
-    return _RENAME_STEP.format(prefix=prefix, data=DATA)
+    return _RENAME_STEP.format(
+        prefix=_header_prefix_code(spec),
+        clean_name=_CLEAN_NAME_BODY,
+        data=DATA,
+    )
 
 
 # Reading -----------------------------------------------------------------------
 
 
+def _na_condition(var: str, values: list[str]) -> str:
+    if all(_is_ascii(_LINE_BREAKS.sub("", v)) for v in values):
+        listed = ", ".join(_sq(v) for v in values)
+        return f"{var} in ({listed})"
+    return " or ".join(f"{var} = {_text_expr(v)}" for v in values)
+
+
 def _read_text(spec: Spec, source: str, first_row: int) -> str:
-    """Read a delimited file as text: the header names the columns, then every
-    column is read into v1..vN and renamed."""
+    """Read a delimited file as text with measured per-column lengths.
+
+    Pass 1 reads the header row and cleans each column name into work._cols.
+    Pass 2 scans the data rows in O(1) per cell (using INFILE's column= pointer
+    and a $1 dummy variable) to measure each column's maximum width without
+    allocating $32767 buffers per column.
+    Pass 3 reads every column as text directly into its cleaned SAS name.
+    """
     delimiter = _delimiter(spec.delimiter)
-    infile = f'infile {source} dsd delimiter={delimiter} truncover lrecl=1000000 encoding="utf-8"'
+    infile = f'infile {source} dsd delimiter={delimiter} truncover lrecl={_LRECL} encoding="utf-8"'
+    prefix = _header_prefix_code(spec, indent="        ")
+    clean_name_indented = "\n".join("    " + line for line in _CLEAN_NAME_BODY.splitlines())
+    if spec.stop_at_blank:
+        scan_body = (
+            "    input @;\n"
+            "    if lengthn(strip(_infile_)) = 0 then do;\n"
+            "        link emit;\n"
+            "        stop;\n"
+            "    end;\n"
+            "    do __i = 1 to &ncols.;\n"
+            "        __p1 = __col;\n"
+            "        input __skip :$1. @;\n"
+            "        __w = min(__col, __linelen + 1) - __p1;\n"
+            "        if __w > __max{__i} then __max{__i} = __w;\n"
+            "    end;\n"
+            "    if __eof then link emit;\n"
+            "    return;\n"
+            "emit:\n"
+            "    do column = 1 to &ncols.;\n"
+            "        max_len = min(max(__max{column}, 1), 32767);\n"
+            "        output;\n"
+            "    end;\n"
+            "    return;\n"
+        )
+        blank_stop = (
+            "    input @;\n    if lengthn(strip(_infile_)) = 0 then stop;\n    input &col_names.;\n"
+        )
+    else:
+        scan_body = (
+            "    input @;\n"
+            "    do __i = 1 to &ncols.;\n"
+            "        __p1 = __col;\n"
+            "        input __skip :$1. @;\n"
+            "        __w = min(__col, __linelen + 1) - __p1;\n"
+            "        if __w > __max{__i} then __max{__i} = __w;\n"
+            "    end;\n"
+            "    if __eof then do;\n"
+            "        do column = 1 to &ncols.;\n"
+            "            max_len = min(max(__max{column}, 1), 32767);\n"
+            "            output;\n"
+            "        end;\n"
+            "    end;\n"
+        )
+        blank_stop = "    input &col_names.;\n"
     missing = ""
     if spec.na_values:
-        values = ", ".join(_sq(v) for v in spec.na_values)
+        cond = _na_condition("__cells{__i}", spec.na_values)
         missing = (
-            f"    array cells{{*}} v1-v&ncols.;\n"
-            f"    do i = 1 to dim(cells);\n"
-            f"        if cells{{i}} in ({values}) then cells{{i}} = '';\n"
-            f"    end;\n"
-            f"    drop i;\n"
+            "    array __cells{*} _character_;\n"
+            "    do __i = 1 to dim(__cells);\n"
+            f"        if {cond} then __cells{{__i}} = '';\n"
+            "    end;\n"
+            "    drop __i;\n"
         )
-    blank_stop = (
-        "    input @;\n    if lengthn(strip(_infile_)) = 0 then stop;\n    input v1-v&ncols.;\n"
-        if spec.stop_at_blank
-        else "    input v1-v&ncols.;\n"
-    )
     notes = ""
     if spec.skip_rows or spec.stop_at_blank:
         parts = []
@@ -203,7 +306,8 @@ def _read_text(spec: Spec, source: str, first_row: int) -> str:
         notes = f"/* The file {' and '.join(parts)}; read the table between. */\n\n"
     return (
         f"{notes}"
-        "/* The header line gives the number of columns and their names. */\n\n"
+        "/* The header line gives the number of columns and their cleaned SAS names\n"
+        "   (snake_case, at most 32 characters; accented letters become underscores). */\n\n"
         "data _null_;\n"
         f"    {infile} firstobs={first_row} obs={first_row};\n"
         "    input;\n"
@@ -211,32 +315,59 @@ def _read_text(spec: Spec, source: str, first_row: int) -> str:
         "run;\n\n"
         "data work._cols;\n"
         f"    {infile} firstobs={first_row} obs={first_row};\n"
-        "    length old $32 header $1000;\n"
+        "    length header $1000 new candidate $32 tail $12;\n"
+        "    declare hash used();\n"
+        "    used.defineKey('candidate');\n"
+        "    used.defineDone();\n"
         "    do column = 1 to &ncols.;\n"
         "        input header :$1000. @;\n"
-        "        old = cats('v', column);\n"
+        f"{prefix}"
+        f"{clean_name_indented}\n"
         "        output;\n"
         "    end;\n"
-        "    keep column old header;\n"
+        "    keep column candidate;\n"
+        "    rename candidate=name;\n"
+        "run;\n\n"
+        "/* Measure each column's width before reading so SAS allocates compact buffers. */\n\n"
+        "data work._lens;\n"
+        f"    {infile} firstobs={first_row + 1} end=__eof column=__col length=__linelen;\n"
+        "    length __skip $1;\n"
+        "    array __max{&ncols.} _temporary_;\n"
+        f"{scan_body}"
+        "    keep column max_len;\n"
+        "run;\n\n"
+        "data _null_;\n"
+        "    merge work._cols work._lens end=__last;\n"
+        "    by column;\n"
+        "    length __lengths __names $32767;\n"
+        "    retain __lengths __names '';\n"
+        "    __lengths = catx(' ', __lengths, name, cats('$', coalesce(max_len, 1)));\n"
+        "    __names = catx(' ', __names, name);\n"
+        "    if __last then do;\n"
+        "        call symputx('col_lengths', __lengths);\n"
+        "        call symputx('col_names', __names);\n"
+        "    end;\n"
         "run;\n\n"
         "/* Every column is read as text; a cell over 32,767 characters is cut, and a\n"
         "   quoted cell holding a line break is not supported by list input. */\n\n"
         f"data {DATA};\n"
         f"    {infile} firstobs={first_row + 1};\n"
-        "    length v1-v&ncols. $32767;\n"
+        "    length &col_lengths.;\n"
         f"{blank_stop}"
         f"{missing}"
         "run;\n\n"
-        "/* Column names: snake_case, at most 32 characters. Accented letters and\n"
-        "   other characters become underscores. */\n\n"
-        f"{_rename_step(spec)}"
+        "proc datasets library=work nolist;\n"
+        "    delete _cols _lens;\n"
+        "quit;\n"
     )
 
 
 def _read_xlsx(spec: Spec, path: str) -> str:
     sheet = _sq(spec.sheet) if spec.sheet else ""
     if spec.skip_rows:
-        target = f'range="{spec.sheet}$A{spec.skip_rows + 1}:XFD1048576"'
+        # ":0" tells SAS/ACCESS to read from the start cell through the last used
+        # column and row (unlike ":XFD1048576", which creates 16,384 empty columns).
+        target = f'range="{spec.sheet}$A{spec.skip_rows + 1}:0"'
         where = f"    {target};\n"
     else:
         where = f"    sheet={_sq(spec.sheet)};\n" if sheet else ""
@@ -261,17 +392,19 @@ def _read_xlsx(spec: Spec, path: str) -> str:
 
 
 def _zip_member(spec: Spec, path: str) -> str:
-    """List a ZIP's members; for zip_csv, pick the data file into &member."""
+    """List a ZIP's members; for zip_csv, pick the data file and extract it to
+    a temp file so plain-file INFILE auto-strips any UTF-8 BOM cleanly."""
     pick = ""
     if spec.kind == "zip_csv":
         test = (
-            f"index(member, {_sq(spec.member_pattern)}) > 0"
+            f"index(member, {_text_expr(spec.member_pattern)}) > 0"
             if spec.member_pattern
             else "lowcase(scan(member, -1, '.')) in ('csv', 'txt') and "
             "index(lowcase(member), 'metadata') = 0"
         )
         pick = (
-            "\n/* The ZIP may also hold a metadata file; read the data file. */\n\n"
+            "\n/* The ZIP may also hold a metadata file; extract the data file to a temp\n"
+            "   file so INFILE strips any UTF-8 BOM without transcoding warnings. */\n\n"
             "%let member = ;\n"
             "proc sql noprint outobs=1;\n"
             f"    select member into :member trimmed from work._members where {test};\n"
@@ -281,7 +414,20 @@ def _zip_member(spec: Spec, path: str) -> str:
             f"        put 'ERROR: no data file found in ' {_sq(spec.url)};\n"
             "        abort cancel;\n"
             "    end;\n"
+            "run;\n\n"
+            "filename zipin clear;\n"
+            f'filename zipmem zip "{path}" member="&member.";\n'
+            "filename raw_csv temp;\n"
+            "data _null_;\n"
+            "    if fcopy('zipmem', 'raw_csv') ne 0 then do;\n"
+            f"        put 'ERROR: could not extract ' \"&member.\" ' from ' {_sq(spec.url)};\n"
+            "        abort cancel;\n"
+            "    end;\n"
             "run;\n"
+            "filename zipmem clear;\n\n"
+            "proc datasets library=work nolist;\n"
+            "    delete _members;\n"
+            "quit;\n"
         )
     return (
         f'filename zipin zip "{path}";\n\n'
@@ -317,26 +463,30 @@ def _filter(item: Filter, spec: Spec) -> list[str]:
     cells = [_text(c, spec) for c in item.columns]
     first = cells[0]
     if item.op == "contains":
-        return [f"index(lowcase({first}), {_sq(str(item.value).lower())}) > 0"]
+        return [f"index(klowcase({first}), {_text_expr(str(item.value).lower())}) > 0"]
     if item.op == "terms":
-        haystack = "lowcase(catx(' ', " + ", ".join(cells) + "))"
+        haystack = "klowcase(catx(' ', " + ", ".join(cells) + "))"
         return [
-            _either([f"index({haystack}, {_sq(t)}) > 0" for t in group], " or ")
+            _either([f"index({haystack}, {_text_expr(t)}) > 0" for t in group], " or ")
             for group in term_groups(item.value)
         ]
     if item.op == "is":
-        return [f"lowcase(strip({first})) = {_sq(str(item.value).strip().lower())}"]
+        return [f"klowcase(strip({first})) = {_text_expr(str(item.value).strip().lower())}"]
     if item.op == "in":
-        values = ", ".join(_sq(str(v).strip().lower()) for v in item.value)
-        return [f"lowcase(strip({first})) in ({values})"]
+        cleaned = [str(v).strip().lower() for v in item.value]
+        if all(_is_ascii(_LINE_BREAKS.sub("", v)) for v in cleaned):
+            values = ", ".join(_sq(v) for v in cleaned)
+            return [f"klowcase(strip({first})) in ({values})"]
+        # SAS DATA step IN (...) only accepts constant literals, not unicode() calls.
+        return [_either([f"klowcase(strip({first})) = {_text_expr(v)}" for v in cleaned], " or ")]
     if item.op == "starts":
-        return [f"{first} =: {_sq(item.value)}"]
+        return [f"{first} =: {_text_expr(item.value)}"]
     symbol = {"eq": "=", "ge": ">=", "le": "<="}[item.op]
     if isinstance(item.value, int | float) and not isinstance(item.value, bool):
         # A missing number is smaller than every number in SAS: leave it out.
         number = f"input({first}, ?? best32.)"
         return [f"not missing({number}) and {number} {symbol} {item.value}"]
-    return [f"not missing({first}) and {first} {symbol} {_sq(item.value)}"]
+    return [f"not missing({first}) and {first} {symbol} {_text_expr(item.value)}"]
 
 
 def _filters(spec: Spec) -> str:
@@ -382,9 +532,9 @@ _CLEAN = """\
         data _null_;
             set {data} end=__last;
             array __text{{*}} _character_;
-            array __seen{{5000}} _temporary_;
-            array __bad{{5000}} _temporary_;
-            array __zero{{5000}} _temporary_;
+            array __seen{{&text_columns.}} _temporary_;
+            array __bad{{&text_columns.}} _temporary_;
+            array __zero{{&text_columns.}} _temporary_;
             length __rename __assign __drop $32767 __name $32;
             retain __rename __assign __drop '' __k 0 __code_re __zero_re;
             if _n_ = 1 then do;
@@ -392,19 +542,19 @@ _CLEAN = """\
                 __zero_re = prxparse('/{leading_zero}/');
             end;
             do __i = 1 to dim(__text);
-                if not missing(__text{{__i}}) then do;
+                if not __bad{{__i}} and not missing(__text{{__i}}) then do;
                     __seen{{__i}} = 1;
                     /* best32. reads only 32 characters: longer text is not a number. */
                     if lengthn(__text{{__i}}) > 32 or missing(input(__text{{__i}}, ?? best32.))
                         then __bad{{__i}} = 1;
-                    if prxmatch(__zero_re, __text{{__i}}) then __zero{{__i}} = 1;
+                    else if prxmatch(__zero_re, __text{{__i}}) then __zero{{__i}} = 1;
                 end;
             end;
             if __last then do;
                 do __i = 1 to dim(__text);
                     __name = vname(__text{{__i}});
                     if __seen{{__i}} and not __bad{{__i}} and not __zero{{__i}}
-                        and not prxmatch(__code_re, lowcase(__name)) then do;
+                        and not prxmatch(__code_re, lowcase(strip(__name))) then do;
                         __k + 1;
                         __rename = catx(' ', __rename, cats(__name, '=__t', __k));
                         __assign = catx(' ', __assign,
@@ -491,7 +641,8 @@ def render_sas(spec: Spec, tool: str) -> tuple[str, list[str]] | None:
             + "\n"
             + _zip_member(spec, path)
             + "\n"
-            + _read_text(spec, 'zipin("&member.")', spec.skip_rows + 1)
+            + _read_text(spec, "raw_csv", spec.skip_rows + 1)
+            + "\nfilename raw_csv clear;\n"
         )
     elif spec.kind == "zip":
         read = (
