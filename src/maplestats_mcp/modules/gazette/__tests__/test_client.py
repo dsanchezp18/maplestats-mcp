@@ -175,3 +175,133 @@ async def test_malformed_feed_raises_upstream_error_and_is_not_cached(httpx_mock
     )
     with pytest.raises(UpstreamError, match="n'est pas un XML valide"):
         await client.list_issues(1, lang="fr")
+
+
+# The last notice of a section page has no following h2 with an id to stop it, so
+# find_all_next() ran on past </main> and read the footer and navigation into the
+# notice. A list item or cell that wraps a paragraph was also emitted twice, once whole
+# and once as the paragraph, because only consecutive identical lines were dropped; the
+# fix that skipped the inner element ran the parts of the wrapper together instead, so
+# each inner text element is now its own line.
+_NOTICE_PAGE_URL = "https://gazette.gc.ca/rp-pr/p1/2026/2026-09-19/html/notice-avis-eng.html"
+_PAGE_WITH_FOOTER = """<html><body><header><h1>Canada Gazette</h1></header><main>
+<h1>Government notices</h1>
+<h2 id="ne2">FIRST NOTICE</h2><p>First body.</p>
+<h2 id="ne3">LAST NOTICE</h2><p>Last body.</p>
+<ul><li><p>Item one</p> extra</li></ul>
+<table><tr><td><p>Cell one</p> more</td><td>Cell two</td></tr></table>
+</main>
+<footer><h3>Contact us</h3><p>Departments and agencies</p>
+<p>Date modified: 2026-09-19</p></footer></body></html>"""
+
+
+async def test_last_notice_stops_at_the_end_of_main(httpx_mock):
+    httpx_mock.add_response(url=_NOTICE_PAGE_URL, text=_PAGE_WITH_FOOTER)
+    notice = await client.get_notice(_NOTICE_PAGE_URL + "#ne3")
+    assert notice.title == "LAST NOTICE"
+    assert "Contact us" not in notice.text
+    assert "Departments and agencies" not in notice.text
+    assert "Date modified" not in notice.text
+    assert notice.text.splitlines() == [
+        "Last body.",
+        "Item one",
+        "extra",
+        "Cell one",
+        "more",
+        "Cell two",
+    ]
+
+
+async def test_whole_page_text_does_not_repeat_what_a_wrapping_element_holds(httpx_mock):
+    httpx_mock.add_response(url=_NOTICE_PAGE_URL, text=_PAGE_WITH_FOOTER)
+    notice = await client.get_notice(_NOTICE_PAGE_URL)
+    # Only main is read (no footer), and the paragraphs inside the item and the cell
+    # are read once, each on its own line, with the wrapper's own text ("extra") apart.
+    assert notice.text.splitlines() == [
+        "First body.",
+        "Last body.",
+        "Item one",
+        "extra",
+        "Cell one",
+        "more",
+        "Cell two",
+    ]
+
+
+async def test_issue_page_without_notices_is_an_upstream_error_and_not_cached(httpx_mock):
+    # A maintenance page served with 200 has no notice links. It used to be returned as
+    # an issue with notices=[] and kept for the page TTL.
+    maintenance = "<html><body><main><h1>Scheduled maintenance</h1></main></body></html>"
+    httpx_mock.add_response(url=_ISSUE_URL, text=maintenance)
+    httpx_mock.add_response(url=_ISSUE_URL, text=_ISSUE)
+    with pytest.raises(UpstreamError, match="no notice links"):
+        await client.get_issue(1, "2026-09-19")
+    assert (await client.get_issue(1, "2026-09-19")).notices
+    # The French message follows lang.
+    fr_url = _ISSUE_URL.replace("-eng.html", "-fra.html")
+    httpx_mock.add_response(url=fr_url, text=maintenance)
+    with pytest.raises(UpstreamError, match="aucun lien d'avis"):
+        await client.get_issue(1, "2026-09-19", lang="fr")
+
+
+_NESTED_PAGE = (
+    '<main><h2 id="ne3">X</h2><ol><li><p>Item one</p><ol><li>(a) sub one</li>'
+    "<li>(b) sub two</li></ol></li></ol><table><tr><td><p>Cell para 1</p>"
+    "<p>Cell para 2</p></td></tr></table></main>"
+)
+
+
+async def test_nested_text_elements_each_keep_their_own_line(httpx_mock):
+    # A wrapper's joined text ran its parts together: "Item one(a) sub one(b) sub two"
+    # and "Cell para 1Cell para 2".
+    httpx_mock.add_response(url=_NOTICE_PAGE_URL, text=_NESTED_PAGE)
+    expected = ["Item one", "(a) sub one", "(b) sub two", "Cell para 1", "Cell para 2"]
+    assert (await client.get_notice(_NOTICE_PAGE_URL + "#ne3")).text.splitlines() == expected
+    # The same page read whole, with no anchor.
+    assert (await client.get_notice(_NOTICE_PAGE_URL)).text.splitlines() == expected
+
+
+async def test_line_breaks_split_words_but_inline_tags_do_not(httpx_mock):
+    page = (
+        '<main><h2 id="ne3">X</h2><p>Line one<br>line two</p>'
+        "<p>Notice that <strong>ACME</strong>, a corporation, applies.</p></main>"
+    )
+    httpx_mock.add_response(url=_NOTICE_PAGE_URL, text=page)
+    notice = await client.get_notice(_NOTICE_PAGE_URL + "#ne3")
+    assert notice.text.splitlines() == [
+        "Line one line two",
+        "Notice that ACME, a corporation, applies.",
+    ]
+
+
+# Canada.ca (WET) pages put the page-details block inside <main>, after the last
+# notice: stopping at </main> removes the footer but not "Date modified".
+_WET_PAGE = """<html><body><main property="mainContentOfPage" class="container">
+<h2 id="ne2">FIRST NOTICE</h2><p>First body.</p>
+<h2 id="ne3">LAST NOTICE</h2><p>Last body.</p>
+<section class="pagedetails"><h2 class="wb-inv">Page details</h2>
+<div class="row"><div class="col-sm-6"><p>Report a problem on this page</p></div></div>
+<dl id="wb-dtmd"><dt>Date modified:</dt><dd><time property="dateModified">2026-09-19</time>
+</dd></dl></section></main>
+<footer id="wb-info"><h3>Contact us</h3><p>Departments and agencies</p></footer>
+</body></html>"""
+
+
+async def test_wet_page_details_inside_main_are_not_notice_text(httpx_mock):
+    httpx_mock.add_response(url=_NOTICE_PAGE_URL, text=_WET_PAGE)
+    last = await client.get_notice(_NOTICE_PAGE_URL + "#ne3")
+    assert last.text.splitlines() == ["Last body."]
+    whole = await client.get_notice(_NOTICE_PAGE_URL)
+    assert whole.text.splitlines() == ["First body.", "Last body."]
+
+
+async def test_an_unchecked_read_does_not_poison_the_checked_issue_fetch(httpx_mock):
+    # get_notice given an issue's index page caches it with no check. get_issue, which
+    # checks for notice links, must not be served that copy: a maintenance page cached
+    # by the first read made get_issue fail for the whole TTL.
+    maintenance = "<html><body><main><h1>Scheduled maintenance</h1></main></body></html>"
+    httpx_mock.add_response(url=_ISSUE_URL, text=maintenance)
+    httpx_mock.add_response(url=_ISSUE_URL, text=_ISSUE)
+    await client.get_notice(_ISSUE_URL)
+    issue = await client.get_issue(1, "2026-09-19")
+    assert issue.notices

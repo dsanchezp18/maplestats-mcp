@@ -102,7 +102,7 @@ async def nfd_query_table(
     ['year'], ['jurisdiction'], ['year', 'cause']) sums values over the
     other columns; without it rows come as published, with null for a
     missing figure and its quality code, never 0. Rows are in year order;
-    past `limit` the latest rows are dropped. Every row carries its unit.
+    past `limit` the oldest rows are dropped. Every row carries its unit.
     `lang="fr"` gives French labels.
     Keywords: wildfire area burned by province, number of fires by cause,
     forest fires Canada, timber harvest volume, roundwood harvested,

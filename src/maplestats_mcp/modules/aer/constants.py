@@ -10,6 +10,9 @@ TIMEZONE = "America/Edmonton"
 
 CACHE_TTL_DAILY_SECONDS = 6 * 60 * 60
 CACHE_TTL_LINK_SECONDS = 24 * 60 * 60
+# A monthly well-licence ZIP is posted after its month ends, so the answer for the month
+# just ended or in progress can change within a day (a 404 turning into a 200).
+CACHE_TTL_LINK_RECENT_SECONDS = 60 * 60
 
 # ST1 daily well-licence report -- confirmed live 2026-09-22 this must be
 # fetched from static.aer.ca directly (see module docstring for why).

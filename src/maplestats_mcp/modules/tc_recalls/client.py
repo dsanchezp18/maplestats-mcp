@@ -59,6 +59,11 @@ def _root(lang: str) -> str:
     return constants.BASE_URL.format(lang="fra" if lang == "fr" else "eng")
 
 
+def _newest_model_year() -> int:
+    """The newest model year a recall can name: next calendar year's models."""
+    return date.today().year + 1
+
+
 async def _get(
     url: str, params: dict[str, Any] | None = None, lang: str = "en"
 ) -> tuple[list[list[Any]], bool]:
@@ -207,15 +212,24 @@ async def search(
         path += f"/make-name/{_segment(make, 'make', lang)}"
     if model:
         path += f"/model-name/{_segment(model, 'model', lang)}"
+    range_note = None
     if year_from or year_to:
-        first, last = year_from or year_to, year_to or year_from
-        if first is None or last is None or first < 1900 or last > 2100:
+        if any(
+            y < constants.MODEL_YEAR_FIRST or y > constants.MODEL_YEAR_LAST
+            for y in (year_from, year_to)
+            if y
+        ):
             raise lang_error(
                 InvalidInput,
                 lang,
                 f"Invalid model-year range {year_from}-{year_to}.",
                 f"plage d'années-modèles invalide : {year_from}-{year_to}.",
             )
+        # The source takes a closed range only. One end alone ("2019 and later", "up to
+        # 2019") runs to the other end of the accepted years: reading year_from=2019 as
+        # 2019-2019 silently returned that one model year.
+        first = year_from or constants.MODEL_YEAR_FIRST
+        last = year_to or max(year_from or 0, _newest_model_year())
         if first > last:
             # Same English text as shared check_range, which has no French.
             raise lang_error(
@@ -226,6 +240,13 @@ async def search(
                 "élargissez la plage.",
             )
         path += f"/year-range/{first}-{last}"
+        if not (year_from and year_to):
+            given = "year_from" if year_from else "year_to"
+            range_note = fr_or_en(
+                lang,
+                f"{given} alone searches model years {first} to {last}.",
+                f"{given} seul recherche les années-modèles {first} à {last}.",
+            )
     url = _root(lang) + path
     # Upstream order is oldest first with no total: a make-only search for
     # Ford started at 1975 and gave no way to reach recent recalls. The rows
@@ -275,6 +296,8 @@ async def search(
             f"{order_fr} d'abord : rappels {start + 1} à {start + len(shown)} sur "
             f"{_count_fr(len(recalls))} ; page suivante : page={page + 1}.",
         )
+    if range_note:
+        note = " ".join(part for part in (range_note, note) if part)
     if lang == "fr":
         note = " ".join(part for part in (note, french_spacing(_FR_ROWS_NOTE)) if part)
     request = fr_or_en(

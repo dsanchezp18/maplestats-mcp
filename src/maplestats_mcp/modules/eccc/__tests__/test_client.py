@@ -112,6 +112,25 @@ async def test_search_collections_matches_french_text(httpx_mock):
     assert result.collections[0].title == "Alertes météo"
 
 
+async def test_search_collections_ignores_accents_and_case(httpx_mock):
+    # A French query typed without accents ("meteo", "cote air sante") missed the
+    # "météo" and "santé" the French catalogue carries; a capitalised one missed too.
+    httpx_mock.add_response(
+        url=f"{constants.BASE_URL}/collections?f=json&lang=fr", json=_collections_payload_fr()
+    )
+    httpx_mock.add_response(
+        url=f"{constants.BASE_URL}/collections?f=json&lang=en", json=_collections_payload()
+    )
+    for query, expected in (
+        ("alertes meteo", "weather-alerts"),
+        ("COTE AIR SANTE", "aqhi-observations-realtime"),
+        ("avertissements meteorologiques", "weather-alerts"),
+        ("Alertes MÉTÉO", "weather-alerts"),
+    ):
+        result = await client.search_collections(query, lang="fr")
+        assert [c.id for c in result.collections] == [expected], query
+
+
 async def test_get_collection_parses_detail_bbox_and_queryables(httpx_mock):
     httpx_mock.add_response(
         url=f"{constants.BASE_URL}/collections/weather-alerts?f=json&lang=en",
@@ -298,6 +317,26 @@ async def test_query_items_treats_null_features_as_empty(httpx_mock):
     )
     result = await client.query_items("weather-alerts")
     assert result.items == []
+
+
+async def test_query_items_turns_a_numeric_feature_id_into_text(httpx_mock):
+    # GeoJSON allows a number as the feature id and some providers send one; the
+    # published `id` is text, so it must not fail as a raw pydantic ValidationError.
+    httpx_mock.add_response(
+        url=f"{constants.BASE_URL}/collections/climate-stations/items?f=json&lang=en&limit=10&offset=0",
+        json={
+            "type": "FeatureCollection",
+            "features": [
+                {"id": 4821, "type": "Feature", "geometry": None, "properties": {}},
+                {"id": "A-7", "type": "Feature", "geometry": None, "properties": {}},
+                {"type": "Feature", "geometry": None, "properties": {}},
+            ],
+            "numberMatched": 3,
+            "numberReturned": 3,
+        },
+    )
+    result = await client.query_items("climate-stations")
+    assert [f.id for f in result.items] == ["4821", "A-7", None]
 
 
 async def test_get_collection_rejects_empty_id():

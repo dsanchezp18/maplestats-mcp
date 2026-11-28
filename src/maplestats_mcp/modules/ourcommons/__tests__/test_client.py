@@ -132,6 +132,19 @@ async def test_unknown_person_id_is_not_found(httpx_mock):
         await client.get_member_roles(2500)
 
 
+async def test_a_200_that_is_not_xml_is_an_upstream_error_not_not_found(httpx_mock):
+    # A maintenance page answers 200 with HTML that does not parse as XML (unclosed
+    # tags). It used to raise NotFound, which says the member does not exist.
+    page = b"<!DOCTYPE html><html><body><p>Down for maintenance<br></body></html>"
+    httpx_mock.add_response(url=constants.ROLES_URL.format(lang="en", person_id=9), content=page)
+    httpx_mock.add_response(url=constants.ROLES_URL.format(lang="fr", person_id=9), content=page)
+    with pytest.raises(UpstreamError, match="returned no XML") as caught:
+        await client.get_member_roles(9)
+    assert not isinstance(caught.value, NotFound)
+    with pytest.raises(UpstreamError, match="aucun XML renvoyé"):
+        await client.get_member_roles(9, lang="fr")
+
+
 async def test_invalid_inputs():
     with pytest.raises(InvalidInput):
         await client.get_member_roles(0)

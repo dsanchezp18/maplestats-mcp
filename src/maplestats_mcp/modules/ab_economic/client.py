@@ -78,10 +78,35 @@ def _raise_for(exc: httpx.HTTPStatusError, context: str, lang: str = "en") -> No
             f"{context} : {detail or 'requête refusée'}.",
             lang,
         )
+    # A 429 or 5xx left after the shared retries is an outage, not an answer about the
+    # request: the caller can try again.
+    if status == 429 or status >= 500:
+        raise_localized(
+            UpstreamUnavailable,
+            f"{context} returned HTTP {status}: {detail} Try again shortly.",
+            f"{context} a répondu par une erreur HTTP {status} : {detail} Réessayez sous peu.",
+            lang,
+        )
     raise_localized(
         UpstreamError,
         f"{context} returned HTTP {status}: {detail}",
         f"{context} a répondu par une erreur HTTP {status} : {detail}",
+        lang,
+    )
+
+
+def _unexpected(path: str, body: Any, expected: tuple[str, str], lang: str) -> NoReturn:
+    """A 200 whose JSON is not the shape the route returns (an error object, an empty list).
+
+    Raised inside each cached fetch, because cached_fetch stores whatever the fetch
+    returns: the object would be served for the whole TTL (24 h for the catalogues) and
+    then crash with an untyped AttributeError where it is read.
+    """
+    shown = repr(body)[:150]
+    raise_localized(
+        UpstreamError,
+        f"ab_economic:{path} returned {shown}, expected {expected[0]}.",
+        f"ab_economic:{path} a renvoyé {shown} au lieu de {expected[1]}.",
         lang,
     )
 
@@ -103,8 +128,17 @@ async def _get(path: str, params: dict[str, Any] | None = None, lang: str = "en"
 
 
 async def _table_names(lang: str = "en") -> tuple[list[str], bool]:
-    async def fetch() -> Any:
-        return await _get("api/chart-editor/data-tables", lang=lang)
+    async def fetch() -> list[dict[str, Any]]:
+        raw = await _get("api/chart-editor/data-tables", lang=lang)
+        # The live list has 260 tables, so an empty one is a degraded answer as well.
+        if not isinstance(raw, list) or not raw or not all(isinstance(t, dict) for t in raw):
+            _unexpected(
+                "api/chart-editor/data-tables",
+                raw,
+                ("a non-empty list of tables", "une liste non vide de tableaux"),
+                lang,
+            )
+        return raw
 
     raw, cached = await cached_fetch(
         "ab-economic:tables", constants.CACHE_TTL_CATALOGUE_SECONDS, fetch
@@ -166,8 +200,18 @@ async def list_tables(query: str | None = None, lang: str = "en") -> TableList:
 async def get_table_fields(table: str, lang: str = "en") -> TableFields:
     name = await _resolve_table(table, lang)
 
-    async def fetch_fields() -> Any:
-        return await _get(f"api/chart-editor/field-info/{name}", lang=lang)
+    async def fetch_fields() -> list[dict[str, Any]]:
+        fields = await _get(f"api/chart-editor/field-info/{name}", lang=lang)
+        if not isinstance(fields, list) or not all(
+            isinstance(col, dict) and "columnName" in col for col in fields
+        ):
+            _unexpected(
+                f"api/chart-editor/field-info/{name}",
+                fields,
+                ("a list of columns", "une liste de colonnes"),
+                lang,
+            )
+        return fields
 
     async def fetch_info() -> Any:
         return await _get(f"api/chart-editor/indicator-info/{name}", lang=lang)
@@ -348,19 +392,21 @@ async def get_data(
     name = await _resolve_table(table, lang)
     params = {"table": name, **filters}
 
-    async def fetch() -> Any:
-        return await _get("data", params, lang)
+    async def fetch() -> list[dict[str, Any]]:
+        rows = await _get("data", params, lang)
+        # Checked here, not after cached_fetch, so an error object is not kept for the TTL.
+        if not isinstance(rows, list):
+            raise_localized(
+                UpstreamError,
+                f"ab_economic:data returned {type(rows).__name__}, expected a list.",
+                f"ab_economic:data a renvoyé un objet {type(rows).__name__} au lieu d'une liste.",
+                lang,
+            )
+        return rows
 
     rows, cached = await cached_fetch(
         f"ab-economic:data:{sorted(params.items())}", constants.CACHE_TTL_DATA_SECONDS, fetch
     )
-    if not isinstance(rows, list):
-        raise_localized(
-            UpstreamError,
-            f"ab_economic:data returned {type(rows).__name__}, expected a list.",
-            f"ab_economic:data a renvoyé un objet {type(rows).__name__} au lieu d'une liste.",
-            lang,
-        )
 
     def in_range(row: dict[str, Any]) -> bool:
         when = _row_date(row)
@@ -523,6 +569,14 @@ async def get_indicator_series(indicator: str, lang: str = "en") -> IndicatorSer
                     "Utilisez ab_economic_list_indicators.",
                     lang,
                 )
+            if status == 429 or status >= 500:
+                raise_localized(
+                    UpstreamUnavailable,
+                    f"ab_economic: {url} returned HTTP {status}; try again shortly.",
+                    f"ab_economic : {url} a répondu par une erreur HTTP {status} ; réessayez "
+                    "sous peu.",
+                    lang,
+                )
             raise_localized(
                 UpstreamError,
                 f"ab_economic: {url} returned HTTP {status}.",
@@ -534,6 +588,30 @@ async def get_indicator_series(indicator: str, lang: str = "en") -> IndicatorSer
                 UpstreamUnavailable,
                 f"ab_economic: {url} did not respond in time.",
                 f"ab_economic : {url} n'a pas répondu à temps.",
+                lang,
+            )
+        # A page with no API links and no known table is not kept: an interim or
+        # maintenance page answered with HTTP 200 would otherwise make the indicator
+        # unreadable for the whole 24 h TTL. The live pages carry their links (the
+        # ones that do not are in TABLE_FALLBACKS), so this is read again next call.
+        # A name that is not in the catalogue is not an indicator, so it stays NotFound.
+        if not _parse_api_links(response.text) and name not in constants.TABLE_FALLBACKS:
+            if match is None:
+                raise_localized(
+                    NotFound,
+                    f"The {name!r} page publishes no API links; use ab_economic_list_tables "
+                    "instead.",
+                    f"la page {name!r} ne publie aucun lien d'API ; utilisez plutôt "
+                    "ab_economic_list_tables.",
+                    lang,
+                )
+            raise_localized(
+                UpstreamError,
+                f"The {name!r} page published no API links (the dashboard may be showing an "
+                "interim page); try again shortly, or use ab_economic_list_tables.",
+                f"la page {name!r} n'a publié aucun lien d'API (le tableau de bord affiche "
+                "peut-être une page provisoire) ; réessayez sous peu, ou utilisez "
+                "ab_economic_list_tables.",
                 lang,
             )
         return response.text
@@ -562,6 +640,8 @@ async def get_indicator_series(indicator: str, lang: str = "en") -> IndicatorSer
             f"La page {name!r} ne liste aucun lien d'API ; ces séries viennent du tableau "
             f"{table!r} de l'API de données, qui contient les chiffres du graphique.",
         )
+    # Reached only when the cached page belongs to a name with a table fallback and this
+    # call spelled the name another way (the cache is keyed by page address).
     if not series:
         raise_localized(
             NotFound,
@@ -592,13 +672,37 @@ async def get_indicator_series(indicator: str, lang: str = "en") -> IndicatorSer
 
 
 async def list_indicators(lang: str = "en") -> IndicatorList:
-    async def fetch() -> Any:
-        return await _get(f"api/tile-data/dashboard/{constants.KEY_INDICATORS_CODE}", lang=lang)
+    path = f"api/tile-data/dashboard/{constants.KEY_INDICATORS_CODE}"
+
+    async def fetch() -> dict[str, Any]:
+        body = await _get(path, lang=lang)
+        data = body.get("data") if isinstance(body, dict) else None
+        # The live catalogue has 11 topics; every topic and indicator is read by name below.
+        if not (
+            isinstance(data, list)
+            and data
+            and all(
+                isinstance(topic, dict)
+                and isinstance(topic.get("name"), str)
+                and all(
+                    isinstance(ind, dict) and isinstance(ind.get("name"), str)
+                    for ind in topic.get("indicators") or []
+                )
+                for topic in data
+            )
+        ):
+            _unexpected(
+                path,
+                body,
+                ("an object with a non-empty list of topics", "un objet avec une liste de thèmes"),
+                lang,
+            )
+        return body
 
     body, cached = await cached_fetch(
         "ab-economic:indicators", constants.CACHE_TTL_CATALOGUE_SECONDS, fetch
     )
-    topics = body.get("data") or []
+    topics = body["data"]
     indicators = [
         Indicator(
             name=ind["name"],

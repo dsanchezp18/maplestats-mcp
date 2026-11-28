@@ -80,6 +80,8 @@ _DATASET_ID = re.compile(r"^[A-Z0-9_]+$")
 _KEY_PART = re.compile(r"^([A-Za-z0-9_]+(\+[A-Za-z0-9_]+)*)?$")
 _WORD = re.compile(r"[a-z0-9€]+")
 _XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
+# The csvdata columns get_series reads for every observation.
+_OBSERVATION_COLUMNS = ("KEY", "TIME_PERIOD", "OBS_VALUE")
 
 
 def _lang(lang: str) -> str:
@@ -348,11 +350,18 @@ def parse_structure(body: bytes, fid: str, dsd_id: str) -> _Structure:
         codes = codelists.get(codelist, [])
         if dim_id in allowed:
             codes = [c for c in codes if c[0] in allowed[dim_id]]
+        # The codes are kept up to MAX_STORED_CODES_PER_DIMENSION, not the first
+        # MAX_CODES_PER_DIMENSION: describe_dataset filters by code_query first and caps
+        # what it returns, so a valid code past position 300 is still found. The content
+        # constraint cuts the long lists (FM's provider list has 103,802 codes before it),
+        # but a dimension it does not name keeps its whole codelist, and the structure is
+        # cached for a day, so what is stored has a ceiling. "total" is the real count, and
+        # describe_dataset says when a search covered only the stored part.
         structure.dimensions.append(
             {
                 "id": dim_id,
                 "name": concepts.get(concept) or dim_id,
-                "codes": codes[: constants.MAX_CODES_PER_DIMENSION],
+                "codes": codes[: constants.MAX_STORED_CODES_PER_DIMENSION],
                 "total": len(codes),
             }
         )
@@ -404,20 +413,41 @@ async def describe_dataset(
     structure, cached = await _structure(fid, info, lang)
     words = _WORD.findall((code_query or "").lower())
     dimensions = []
+    partial: list[tuple[str, int, int]] = []
     for position, dim in enumerate(structure.dimensions, start=1):
         codes = dim["codes"]
+        # Only part of this dimension's codes were stored (see parse_structure).
+        cut = dim["total"] > len(codes)
         if words:
             codes = [c for c in codes if all(w in f"{c[0]} {c[1]}".lower() for w in words)]
+            if cut:
+                partial.append((dim["id"], len(dim["codes"]), dim["total"]))
+        # The cap applies to what matched, so truncated says whether a match may have been
+        # left out: past the cap, or in codes that were not stored.
         dimensions.append(
             Dimension(
                 id=dim["id"],
                 name=dim["name"],
                 position=position,
-                codes=[Code(id=c[0], name=c[1]) for c in codes],
+                codes=[
+                    Code(id=c[0], name=c[1]) for c in codes[: constants.MAX_CODES_PER_DIMENSION]
+                ],
                 total_codes=dim["total"],
-                truncated=dim["total"] > len(dim["codes"]),
+                truncated=len(codes) > constants.MAX_CODES_PER_DIMENSION or cut,
             )
         )
+    searched = (
+        " ".join(
+            pick(
+                lang,
+                f"code_query searched only the first {kept:,} of {total:,} codes of {dim_id}.",
+                f"code_query n'a cherché que dans les {fr_number(kept)} premiers codes sur "
+                f"{fr_number(total)} de {dim_id}.",
+            )
+            for dim_id, kept, total in partial
+        )
+        or None
+    )
     return DatasetStructure(
         id=fid,
         name=info["name"],
@@ -435,11 +465,15 @@ async def describe_dataset(
                 lang,
                 "Codes are those the ECB allows for this dataset (its content constraint); "
                 f"each dimension lists at most {constants.MAX_CODES_PER_DIMENSION}, and "
-                "code_query filters them. Labels are English only.",
+                "code_query searches its codes (limits says when a very long list was searched "
+                "only in part) and lists at most that many matches. Labels are English only.",
                 "Les codes sont ceux que la BCE autorise pour ce jeu (sa contrainte de "
                 f"contenu) ; chaque dimension en donne au plus {constants.MAX_CODES_PER_DIMENSION}, "
-                "et code_query les filtre. Libellés en anglais seulement.",
+                "et code_query cherche dans ses codes (limits dit quand une liste très longue "
+                "n'a été parcourue qu'en partie) et en donne au plus autant. Libellés en "
+                "anglais seulement.",
             ),
+            limits=searched,
             licence=_licence(lang),
             lang=lang,
         ),
@@ -521,8 +555,30 @@ def _frequency(structure: _Structure, code: str | None) -> str | None:
     return structure.labels["CL_FREQ"].get(code or "", code) if code else None
 
 
-def _read_csv(text: str) -> list[dict[str, str]]:
-    return list(csv.DictReader(io.StringIO(text)))
+def _read_csv(text: str, required: tuple[str, ...], url: str, lang: str) -> list[dict[str, str]]:
+    """The csvdata rows, or an UpstreamError when the answer is not csvdata.
+
+    Run inside the cached fetch. The ECB's gateway also answers with HTML ("access
+    blocked", an outage page) and HTTP 200, which parsed to rows with KEY '': a search
+    then listed SeriesInfo(key='') as real series for 24 h and a data call said "no
+    values" for 2 h. A header with no rows stays a valid, empty answer.
+    """
+    # DictReader takes a blank first line as an empty header, so leading blank lines are
+    # dropped: a valid body that began with one was refused for want of a KEY column.
+    reader = csv.DictReader(io.StringIO(text.lstrip()))
+    missing = [name for name in required if name not in (reader.fieldnames or [])]
+    if missing:
+        raise_localized(
+            UpstreamError,
+            f"The ECB Data Portal answered {url} with something that is not CSV data (missing "
+            f"columns: {', '.join(missing)}); the portal or its gateway may be down. Try again "
+            "later.",
+            f"l'API du portail de données de la BCE a répondu à {url} par autre chose que des "
+            f"données CSV (colonnes manquantes : {', '.join(missing)}) ; le portail ou sa "
+            "passerelle est peut-être en panne. Réessayez plus tard.",
+            lang,
+        )
+    return list(reader)
 
 
 async def _fetch_csv(
@@ -571,7 +627,9 @@ async def _fetch_csv(
                 ),
             ),
         )
-        return _read_csv(response.text)
+        # detail=nodata lists series (their KEY and titles) and reads no observation.
+        required = ("KEY",) if params.get("detail") == "nodata" else _OBSERVATION_COLUMNS
+        return _read_csv(response.text, required, url, lang)
 
     return await cached_fetch(f"ecb:data:{fid}:{key}:{sorted(params.items())}", ttl, fetch)
 
@@ -720,6 +778,8 @@ async def get_series(
                 series_id=series_id,
                 unit=entry[0].unit,
                 frequency=entry[0].frequency,
+                # As the ECB sends it ("A" is a normal value), None when the cell is empty.
+                status=row.get("OBS_STATUS") or None,
             )
         )
     notes: list[str] = []

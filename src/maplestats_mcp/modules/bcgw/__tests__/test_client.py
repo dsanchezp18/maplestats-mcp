@@ -317,6 +317,35 @@ async def test_query_layer_passes_through_cql_and_sort(httpx_mock):
     assert request.url.params["sortBy"] == "X"
 
 
+async def test_colons_in_free_text_do_not_share_a_cache_key(httpx_mock):
+    # The key joined cql_filter and property_names with ":", so cql_filter="A",
+    # property_names="B:C" and cql_filter="A:B", property_names="C" were one key and the
+    # second query got the first one's rows. ECQL time literals (2026-01-01T00:00:00)
+    # hold colons, so a real filter can do this.
+    httpx_mock.add_response(
+        json={
+            "features": [{"properties": {"WHICH": "first"}}],
+            "totalFeatures": 1,
+            "numberMatched": 1,
+        }
+    )
+    httpx_mock.add_response(
+        json={
+            "features": [{"properties": {"WHICH": "second"}}],
+            "totalFeatures": 1,
+            "numberMatched": 1,
+        }
+    )
+    first = await client.query_layer("WHSE_FOO.BAR", cql_filter="A", property_names="B:C")
+    second = await client.query_layer("WHSE_FOO.BAR", cql_filter="A:B", property_names="C")
+    assert first.records == [{"WHICH": "first"}]
+    assert second.records == [{"WHICH": "second"}]
+    # The same query still comes from the cache.
+    again = await client.query_layer("WHSE_FOO.BAR", cql_filter="A", property_names="B:C")
+    assert again.records == first.records and again.provenance.cached
+    assert len(httpx_mock.get_requests()) == 2
+
+
 # French (lang="fr"): errors, provenance text and licence; English unchanged.
 
 
@@ -407,7 +436,7 @@ async def test_query_layer_geometry_is_trimmed_before_it_is_cached(httpx_mock, m
     assert result.geometry_omitted == 1
     assert result.note is not None and "1 geometry(ies) left out" in result.note
     # What the cache holds is the trimmed body, not the polygon that was dropped.
-    key = "bcgw:layer:WHSE_FOO.BAR:None:None:True:None:2:0"
+    key = f"bcgw:layer:{('WHSE_FOO.BAR', None, None, True, None, 2, 0)!r}"
 
     async def not_called():
         raise AssertionError("the query should have been cached")

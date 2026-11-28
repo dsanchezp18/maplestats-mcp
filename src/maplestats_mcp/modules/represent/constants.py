@@ -99,3 +99,18 @@ PARTY_ALIASES: dict[str, tuple[str, ...]] = {
     "independent": ("Independent", "Indépendant"),
     "independant": ("Independent", "Indépendant"),
 }
+
+# Abbreviations of a federal party. Represent filters party_name by substring, so
+# "Conservative" alone also returns "Progressive Conservative Party of Ontario" and
+# "United Conservative Party" members, and "Liberal" every provincial Liberal party,
+# all labelled as matches for the federal party. These are therefore searched in the
+# House of Commons set only, which serves the short names ("Conservative", "Liberal"),
+# where the substring cannot reach another party, and refused with a provincial or
+# municipal scope, where they can match nothing.
+FEDERAL_PARTY_ALIASES = frozenset({"cpc", "pcc", "lpc", "plc"})
+
+# French words for the federal party that are also ordinary words: "Parti conservateur du
+# Québec" is a provincial party. With no level or set they read the House of Commons only,
+# like the abbreviations; with a provincial or municipal scope they stay a plain
+# substring search of that scope.
+FEDERAL_DEFAULT_ALIASES = frozenset({"conservateur", "parti conservateur"})

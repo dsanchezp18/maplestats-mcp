@@ -222,7 +222,11 @@ class ShortTermAdvisory(BaseModel):
     code: str = Field(description="The page's code: BWA, DNC, DNU (AEE, ANPB, ANU in French).")
     kind: AdvisoryKind
     date_set: date | None = None
-    date_revoked: date | None = Field(default=None, description="None while in effect.")
+    date_revoked: date | None = Field(
+        default=None,
+        description="None while in effect, or when the revoked date could not be read "
+        "(then active is false and the result's notes count such rows).",
+    )
     active: bool
     population: str | None = Field(default=None, description="A range, or unknown.")
     isc_supported: bool | None = Field(

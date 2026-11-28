@@ -224,6 +224,79 @@ async def test_search_is_cached_and_filters_locally(httpx_mock):
     assert all(c.purchase_rate is not None and c.purchase_rate <= 20.99 for c in cheap.cards)
 
 
+def test_words_match_whole_words_not_substrings():
+    # institution="TD" matched every institution with "Ltd" in its name.
+    assert not client._matches("TD", "Prospera Credit Union Ltd.")
+    assert client._matches("TD", "TD Canada Trust")
+    assert client._matches("td", "The Toronto-Dominion Bank (TD)")
+    # Case, accents and both apostrophes are folded; every word of a query must be present.
+    assert client._matches("montréal", "BMO Banque de Montreal")
+    assert client._matches("bmo MONTREAL", "BMO Bank of Montreal")
+    assert not client._matches("bmo toronto", "BMO Bank of Montreal")
+    assert client._matches("d'epargne", "Compte d’épargne cyberAvantage")
+    # A word is not found inside a longer one.
+    assert not client._matches("cib", "CIBC")
+    assert not client._matches("ron", "The Toronto-Dominion Bank")
+    assert client._matches("dominion", "The Toronto-Dominion Bank")
+
+
+@pytest.mark.parametrize(
+    ("query", "text", "meets"),
+    [
+        # A singular and a plural of one word meet, in both languages and both ways.
+        ("reward", "BMO Blue Rewards Mastercard", True),
+        ("rewards", "TD Reward Visa", True),
+        ("remise", "Carte Remises en argent", True),
+        ("remises", "Carte Remise", True),
+        ("animal", "Cartes Animaux", True),
+        ("leaf", "Maple Leaves Visa", True),
+        # A word of 4 or more letters also matches the start of a longer one.
+        ("scotia", "Scotiabank Gold American Express Card", True),
+        ("scot", "Scotiabank", True),
+        ("cash", "BMO CashBack Mastercard", True),
+        # Shorter words stay whole words: "TD" is not in "Ltd", "cib" not "CIBC".
+        ("TD", "Prospera Credit Union Ltd.", False),
+        ("cib", "CIBC", False),
+        ("bmo", "BMO Bank of Montreal", True),
+        # A prefix is the start of a word, never its middle or end.
+        ("bank", "Scotiabank", False),
+        ("tiabank", "Scotiabank", False),
+    ],
+)
+def test_words_match_singular_plural_and_word_starts(query, text, meets):
+    assert client._matches(query, text) is meets
+
+
+async def test_institution_filter_matches_whole_words(httpx_mock):
+    _secured_cards(httpx_mock)
+    fragment = await client.search_credit_cards("ON", secured=True, institution="ron")
+    assert fragment.total_matched == 0
+    word = await client.search_credit_cards("ON", secured=True, institution="dominion")
+    assert word.total_matched and {c.institution for c in word.cards} == {
+        "The Toronto-Dominion Bank"
+    }
+    # A query word is matched the same way against the card name and the institution.
+    one = await client.search_credit_cards("ON", secured=True, query="one")
+    assert {c.institution for c in one.cards} == {"Capital One Bank"}
+
+
+async def test_query_finds_the_singular_of_a_plural_and_the_start_of_a_word(httpx_mock):
+    _secured_cards(httpx_mock)
+    # "reward" finds "BMO Blue Rewards Mastercard" and "TD Rewards Visa Card".
+    reward = await client.search_credit_cards("ON", secured=True, query="reward")
+    assert sorted(c.name for c in reward.cards) == [
+        "BMO Blue Rewards Mastercard (Non-Quebec)",
+        "BMO Blue Rewards Mastercard (Quebec)",
+        "TD Rewards Visa* Card",
+    ]
+    # "cash" starts "CashBack" and is the word "Cash" of "Cash Back".
+    cash = await client.search_credit_cards("ON", secured=True, query="cash")
+    assert {c.name for c in cash.cards} >= {"BMO CashBack Mastercard", "TD Cash Back Visa* Card"}
+    # "domin" starts "Dominion"; the institution filter takes a word start too.
+    dominion = await client.search_credit_cards("ON", secured=True, institution="domin")
+    assert {c.institution for c in dominion.cards} == {"The Toronto-Dominion Bank"}
+
+
 async def test_french_search_reads_french_numbers_and_accents(httpx_mock):
     _search(httpx_mock, "CCCT-OCCC", "fra", "cards_filter_fr.html", "cards_usd_fr.html")
     result = await client.search_credit_cards(

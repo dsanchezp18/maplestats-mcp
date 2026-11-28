@@ -645,6 +645,162 @@ async def test_single_form_alias_goes_upstream(httpx_mock):
     assert result.total_count == 1
 
 
+async def test_federal_alias_reads_the_house_of_commons_only(httpx_mock):
+    # Represent filters party_name by substring, so "Conservative" sent to every set
+    # also returns "Progressive Conservative Party of Ontario" and "United
+    # Conservative Party" members. CPC is searched in house-of-commons alone, and the
+    # mock answers only that path: a call to /representatives/ would find no response.
+    httpx_mock.add_response(
+        url=_url(
+            "/representatives/house-of-commons/?party_name__icontains=Conservative&limit=1000"
+        ),
+        json={
+            "objects": [_party_rep("Pierre Poilievre", "house-of-commons", "Conservative")],
+            "meta": {"total_count": 1, "next": None},
+        },
+    )
+    result = await client.search_representatives(party="CPC")
+    assert [r.name for r in result.representatives] == ["Pierre Poilievre"]
+    assert result.total_count == 1
+    assert any("federal party" in n and "House of Commons" in n for n in result.notes)
+    # The caucus note is about provincial sites, which this search never reads.
+    assert not any("Saskatchewan" in n for n in result.notes)
+
+
+async def test_federal_alias_lpc_french_form_reads_the_house_of_commons_only(httpx_mock):
+    httpx_mock.add_response(
+        url=_url("/representatives/house-of-commons/?party_name__icontains=Liberal&limit=1000"),
+        json={
+            "objects": [_party_rep("Mark Carney", "house-of-commons", "Liberal")],
+            "meta": {"total_count": 1, "next": None},
+        },
+    )
+    result = await client.search_representatives(party="PLC", level="federal", lang="fr")
+    assert [r.name for r in result.representatives] == ["Mark Carney"]
+    assert any("parti fédéral" in n for n in result.notes)
+
+
+@pytest.mark.parametrize(
+    ("kwargs"),
+    [
+        {"level": "provincial"},
+        {"level": "municipal"},
+        {"representative_set": "alberta-legislature"},
+    ],
+)
+async def test_federal_alias_with_a_provincial_scope_is_refused(kwargs):
+    # No upstream call is mocked: the refusal comes before any request.
+    with pytest.raises(InvalidInput, match="federal party"):
+        await client.search_representatives(party="CPC", **kwargs)
+
+
+async def test_federal_alias_with_an_unknown_set_names_the_set_not_a_level(httpx_mock):
+    # level_of() calls any unknown slug municipal, so the refusal must not claim the set
+    # is provincial or municipal; it says which set was given.
+    with pytest.raises(InvalidInput, match="representative_set 'nonexistent-set'") as caught:
+        await client.search_representatives(party="CPC", representative_set="nonexistent-set")
+    assert "provincial or municipal" not in str(caught.value)
+    assert httpx_mock.get_requests() == []
+
+
+# "conservateur" and "parti conservateur" are ordinary French words ("Parti conservateur
+# du Québec" is a provincial party), so unlike the abbreviations they are refused nowhere:
+# unscoped they read the House of Commons, scoped they stay a substring search.
+
+
+async def test_french_word_without_a_scope_reads_the_house_of_commons_only(httpx_mock):
+    httpx_mock.add_response(
+        url=_url(
+            "/representatives/house-of-commons/?party_name__icontains=Conservative&limit=1000"
+        ),
+        json={
+            "objects": [_party_rep("Pierre Poilievre", "house-of-commons", "Conservative")],
+            "meta": {"total_count": 1, "next": None},
+        },
+    )
+    result = await client.search_representatives(party="conservateur", lang="fr")
+    assert [r.name for r in result.representatives] == ["Pierre Poilievre"]
+    assert any("Chambre des communes" in n for n in result.notes)
+
+
+async def test_french_word_with_a_provincial_level_is_still_a_substring_search(httpx_mock):
+    httpx_mock.add_response(
+        url=_url("/representative-sets/?limit=1000"),
+        json={
+            "objects": [
+                {
+                    "name": "Assemblée nationale du Québec",
+                    "url": "/representative-sets/quebec-assemblee-nationale/",
+                    "data_url": "https://y",
+                    "related": {},
+                },
+            ],
+            "meta": {"total_count": 1, "next": None},
+        },
+    )
+    httpx_mock.add_response(
+        url=_url(
+            "/representatives/quebec-assemblee-nationale/"
+            "?party_name__icontains=Conservative&limit=1000"
+        ),
+        json={
+            "objects": [
+                _party_rep(
+                    "Éric Duhaime", "quebec-assemblee-nationale", "Parti conservateur du Québec"
+                )
+            ],
+            "meta": {"total_count": 1, "next": None},
+        },
+    )
+    result = await client.search_representatives(
+        party="conservateur", level="provincial", lang="fr"
+    )
+    assert [r.name for r in result.representatives] == ["Éric Duhaime"]
+
+
+async def test_french_word_with_a_provincial_set_is_still_a_substring_search(httpx_mock):
+    httpx_mock.add_response(
+        url=_url("/representative-sets/quebec-assemblee-nationale/"),
+        json={"name": "Assemblée nationale du Québec"},
+    )
+    httpx_mock.add_response(
+        url=_url(
+            "/representatives/quebec-assemblee-nationale/"
+            "?party_name__icontains=Conservative&limit=1000"
+        ),
+        json={
+            "objects": [
+                _party_rep(
+                    "Éric Duhaime", "quebec-assemblee-nationale", "Parti conservateur du Québec"
+                )
+            ],
+            "meta": {"total_count": 1, "next": None},
+        },
+    )
+    result = await client.search_representatives(
+        party="Parti conservateur", representative_set="quebec-assemblee-nationale"
+    )
+    assert result.total_count == 1
+
+
+async def test_plain_party_word_stays_a_substring_search_of_every_set(httpx_mock):
+    # "Conservative" is not an alias, so it keeps matching every conservative party.
+    httpx_mock.add_response(
+        url=_url("/representatives/?party_name__icontains=Conservative&limit=20&offset=0"),
+        json={
+            "objects": [
+                _party_rep("Pierre Poilievre", "house-of-commons", "Conservative"),
+                _party_rep(
+                    "Doug Ford", "ontario-legislature", "Progressive Conservative Party of Ontario"
+                ),
+            ],
+            "meta": {"total_count": 2, "next": None},
+        },
+    )
+    result = await client.search_representatives(party="Conservative")
+    assert result.total_count == 2
+
+
 async def test_search_no_match_and_level_notes_follow_lang(httpx_mock):
     httpx_mock.add_response(
         url=_url("/representatives/?name__icontains=zzzqqq&limit=20&offset=0"),

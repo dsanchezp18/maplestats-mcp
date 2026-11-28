@@ -9,7 +9,7 @@ import pytest
 
 from maplestats_mcp.modules.ourcommons import constants, expenditures
 from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 BASE = constants.DISCLOSURE_URL.format(lang="en")
 BASE_FR = constants.DISCLOSURE_URL.format(lang="fr")
@@ -154,6 +154,8 @@ async def test_details_ambiguous_name_and_member_without_links(httpx_mock):
     )
     assert result.name == "Reid, Scott" and result.travel == []
     assert result.hospitality is None and result.contracts is None
+    # All three totals are 0, so no id is expected: nothing to explain.
+    assert "could not be read" not in (result.provenance.coverage or "")
 
 
 async def test_details_bad_category():
@@ -168,3 +170,121 @@ async def test_error_page_redirect_is_not_found(httpx_mock):
     )
     with pytest.raises(NotFound):
         await expenditures.get_member_expenditures(fiscal_year=2026, quarter=4)
+
+
+# A maintenance or error page served with 200 used to be cached for hours as if it
+# were the report: every expenditure tool then failed with "page may have changed"
+# even after the site was back. The body is checked inside the cached fetch now, so a
+# bad one raises and is not kept; each test answers the same URL twice, a bad body
+# and then a good one, and the second call must reach the good one.
+
+_MAINTENANCE = "<html><body>Down for maintenance</body></html>"
+
+
+async def test_a_maintenance_landing_page_is_not_cached(httpx_mock):
+    httpx_mock.add_response(url=BASE, text=_MAINTENANCE)
+    httpx_mock.add_response(url=BASE, text=LANDING)
+    with pytest.raises(UpstreamError, match="no quarterly report links"):
+        await expenditures.list_expenditure_reports()
+    assert (await expenditures.list_expenditure_reports()).total_reports == 3
+
+
+async def test_a_quarter_page_without_the_csv_link_is_not_cached(httpx_mock):
+    httpx_mock.add_response(url=BASE, text=LANDING)
+    httpx_mock.add_response(url=f"{BASE}/2027/1", text=_MAINTENANCE)
+    httpx_mock.add_response(url=f"{BASE}/2027/1", text=QUARTER_PAGE)
+    httpx_mock.add_response(url=f"{BASE}/{REPORT}/csv", content=SUMMARY.encode("utf-8"))
+    with pytest.raises(UpstreamError, match="no CSV link"):
+        await expenditures.get_member_expenditures()
+    assert (await expenditures.get_member_expenditures()).members_in_report == 4
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        # A line of 7 or more cells reached float() and raised a bare ValueError.
+        ("<html>\n<body>a,b,c,d,e,f,g</body>\n</html>", "not an amount"),
+        (_MAINTENANCE, "held no member rows"),
+    ],
+)
+async def test_a_summary_url_that_serves_html_is_a_typed_error_and_not_cached(
+    httpx_mock, body, message
+):
+    httpx_mock.add_response(url=BASE, text=LANDING)
+    httpx_mock.add_response(url=f"{BASE}/2027/1", text=QUARTER_PAGE)
+    httpx_mock.add_response(url=f"{BASE}/{REPORT}/csv", content=body.encode("utf-8"))
+    httpx_mock.add_response(url=f"{BASE}/{REPORT}/csv", content=SUMMARY.encode("utf-8"))
+    with pytest.raises(UpstreamError, match=message):
+        await expenditures.get_member_expenditures()
+    assert (await expenditures.get_member_expenditures()).members_in_report == 4
+
+
+async def test_a_detail_url_that_serves_html_is_a_typed_error_and_not_cached(httpx_mock):
+    _mock_quarter(httpx_mock)
+    detail_url = f"{BASE}/travel/{REPORT}/{MEMBER}/csv"
+    page = "<html>\n<body>\n" + ",".join(["x"] * 11) + "\n</body></html>"
+    httpx_mock.add_response(url=detail_url, content=page.encode("utf-8"))
+    httpx_mock.add_response(url=detail_url, content=TRAVEL.encode("utf-8"))
+    with pytest.raises(UpstreamError, match="not an amount"):
+        await expenditures.get_member_expenditure_details("aboultaif", categories=["travel"])
+    result = await expenditures.get_member_expenditure_details("aboultaif", categories=["travel"])
+    assert result.travel is not None and len(result.travel) == 2
+
+
+def test_a_non_numeric_amount_is_a_typed_error_in_both_languages():
+    with pytest.raises(UpstreamError, match="not an amount"):
+        expenditures._amount("<td>x</td>")
+    with pytest.raises(UpstreamError, match="n'est pas un montant"):
+        expenditures._amount("abc", "fr")
+
+
+# The summary row and the quarter page's row are tied by (name, constituency). The page
+# cell is HTML and the CSV is not, so the same member could differ by an entity, an
+# apostrophe, a dash or a decomposed accent; the member then had no id and travel,
+# hospitality and contracts came back [] beside non-zero totals.
+
+MEMBER_O = "0aaaaaaa-0000-4000-8000-000000000001"
+MEMBER_G = "0aaaaaaa-0000-4000-8000-000000000002"
+VARIANT_PAGE = (
+    f'<a class="csv-btn" href="/ProactiveDisclosure/en/members/{REPORT}/csv">CSV</a><table>'
+    + _row("O&#8217;Connor, Erin", "Saint-Hyacinthe&#x2014;Bagot", MEMBER_O)
+    + _row("Gagn\u00e9, Marie", "Rimouski&#x2014;Neigette", MEMBER_G)
+    + "</table>"
+)
+VARIANT_SUMMARY = (
+    "\ufeffName,Constituency,Caucus,Salaries,Travel,Hospitality,Contracts\n"
+    # ASCII apostrophe and an en dash where the page has U+2019 and an em dash.
+    '"O\'Connor,  Erin",Saint-Hyacinthe\u2013Bagot,Conservative,1,0,0,14503\n'
+    # The name in decomposed form (e + combining acute) where the page has it composed.
+    '"Gagne\u0301,  Marie",Rimouski\u2014Neigette,Conservative,1,0,0,14503\n'
+)
+
+
+@pytest.mark.parametrize(("name", "member"), [("connor", MEMBER_O), ("gagne", MEMBER_G)])
+async def test_a_member_is_found_across_spelling_variants_of_the_same_key(httpx_mock, name, member):
+    httpx_mock.add_response(url=BASE, text=LANDING)
+    httpx_mock.add_response(url=f"{BASE}/2027/1", text=VARIANT_PAGE)
+    httpx_mock.add_response(url=f"{BASE}/{REPORT}/csv", content=VARIANT_SUMMARY.encode("utf-8"))
+    httpx_mock.add_response(
+        url=f"{BASE}/contract/{REPORT}/{member}/csv", content=CONTRACT.encode("utf-8")
+    )
+    result = await expenditures.get_member_expenditure_details(name, categories=["contract"])
+    assert result.contracts is not None and len(result.contracts) == 1
+    assert result.contracts[0].total == result.contracts_total == 14503
+    assert "could not be read" not in (result.provenance.coverage or "")
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+async def test_a_member_with_totals_but_no_matching_page_row_is_explained(httpx_mock, lang):
+    base = BASE if lang == "en" else BASE_FR
+    # The page names another constituency, so no row matches the summary's key.
+    page = QUARTER_PAGE.replace("Edmonton Manning", "Edmonton Strathcona")
+    if lang == "fr":
+        page = page.replace("/en/members/", "/fr/deputes/")
+    httpx_mock.add_response(url=base, text=LANDING if lang == "en" else LANDING_FR)
+    httpx_mock.add_response(url=f"{base}/2027/1", text=page)
+    httpx_mock.add_response(url=f"{base}/{REPORT}/csv", content=SUMMARY.encode("utf-8"))
+    result = await expenditures.get_member_expenditure_details("aboultaif", lang=lang)
+    assert result.travel == [] and result.travel_total == 62251.81
+    expected = "could not be read" if lang == "en" else "n'ont pas pu être lues"
+    assert expected in (result.provenance.coverage or "")

@@ -264,3 +264,102 @@ async def test_daily_file_network_error_is_unavailable(httpx_mock):
         httpx_mock.add_exception(httpx.ConnectTimeout("timed out"), url=_MONDAY)
     with pytest.raises(UpstreamUnavailable, match="did not respond in time"):
         await client.get_well_licences_daily("monday")
+
+
+_MAINTENANCE = (
+    "<!DOCTYPE html>\n<html><head><title>Service unavailable</title></head>"
+    "<body>AER is updating its site.</body></html>"
+)
+
+
+async def test_daily_html_page_is_unavailable_and_not_cached(httpx_mock):
+    # An HTML error page answered with HTTP 200 used to be cached for 6 h and returned
+    # as the report, with report_date None.
+    httpx_mock.add_response(url=_MONDAY, text=_MAINTENANCE)
+    with pytest.raises(UpstreamUnavailable, match="web page, not the daily report"):
+        await client.get_well_licences_daily("monday")
+    httpx_mock.add_response(url=_MONDAY, text=_SAMPLE_DAILY_TEXT)
+    result = await client.get_well_licences_daily("monday")
+    assert "FISHER" in result.raw_text and result.report_date is not None
+
+
+async def test_daily_html_page_in_french(httpx_mock):
+    httpx_mock.add_response(url=_MONDAY, text=_MAINTENANCE)
+    with pytest.raises(UpstreamUnavailable, match="une page Web et non le rapport quotidien"):
+        await client.get_well_licences_daily("monday", lang="fr")
+
+
+# The month before this one was computed as (year, month - 1), which is month 0 in January.
+
+
+async def test_archive_link_for_last_december_in_january_is_not_published_yet(
+    httpx_mock, monkeypatch
+):
+    monkeypatch.setattr(client, "_today", lambda: date(2027, 1, 15))
+    url = constants.WELL_LICENCE_MONTHLY_ZIP_URL.format(year=2026, month=12)
+    httpx_mock.add_response(url=url, status_code=404)
+    result = await client.get_well_licence_archive_link(2026, 12)
+    assert result.exists is False
+    assert result.note is not None and result.note.startswith("Not published yet")
+    httpx_mock.add_response(url=url, status_code=404)
+    cache_module._caches.clear()
+    french = await client.get_well_licence_archive_link(2026, 12, lang="fr")
+    assert french.note is not None and french.note.startswith("Pas encore publié")
+
+
+async def test_archive_link_for_an_older_month_is_not_called_recent(httpx_mock, monkeypatch):
+    monkeypatch.setattr(client, "_today", lambda: date(2027, 1, 15))
+    url = constants.WELL_LICENCE_MONTHLY_ZIP_URL.format(year=2026, month=10)
+    httpx_mock.add_response(url=url, status_code=404)
+    result = await client.get_well_licence_archive_link(2026, 10)
+    assert result.note == "AER has no file at this address."
+
+
+@pytest.mark.parametrize(
+    ("today", "month", "ttl"),
+    [
+        # The month in progress and the one just ended: short, whether or not the file exists.
+        (date(2026, 11, 15), 11, constants.CACHE_TTL_LINK_RECENT_SECONDS),
+        (date(2026, 11, 15), 10, constants.CACHE_TTL_LINK_RECENT_SECONDS),
+        # Across the year boundary the one just ended is last year's December.
+        (date(2027, 1, 15), 12, constants.CACHE_TTL_LINK_RECENT_SECONDS),
+        # Older months settle: a 404 there is kept for the day, as before.
+        (date(2026, 11, 15), 9, constants.CACHE_TTL_LINK_SECONDS),
+        (date(2026, 11, 15), 3, constants.CACHE_TTL_LINK_SECONDS),
+    ],
+)
+async def test_a_404_for_a_recent_month_is_kept_briefly(httpx_mock, monkeypatch, today, month, ttl):
+    # AER posts a month's ZIP after the month ends; a 404 cached for a day hid a file
+    # posted that morning.
+    monkeypatch.setattr(client, "_today", lambda: today)
+    year = 2026
+    url = constants.WELL_LICENCE_MONTHLY_ZIP_URL.format(year=year, month=month)
+    httpx_mock.add_response(url=url, status_code=404)
+    await client.get_well_licence_archive_link(year, month)
+    assert f"aer:well-licence-archive:{year}:{month}" in cache_module._caches[ttl]
+
+
+@pytest.mark.parametrize(
+    ("today", "year", "ttl"),
+    [
+        # The full-year ZIP of the year that just ended is about to be posted in January.
+        (date(2027, 1, 15), 2026, constants.CACHE_TTL_LINK_RECENT_SECONDS),
+        # From February, and for any older year, a 404 is kept for the day as before.
+        (date(2027, 2, 15), 2026, constants.CACHE_TTL_LINK_SECONDS),
+        (date(2027, 1, 15), 2025, constants.CACHE_TTL_LINK_SECONDS),
+        (date(2026, 6, 1), 2025, constants.CACHE_TTL_LINK_SECONDS),
+    ],
+)
+async def test_a_404_for_last_years_full_year_zip_is_kept_briefly_in_january(
+    httpx_mock, monkeypatch, today, year, ttl
+):
+    # The yearly ZIP replaces the year's monthly ones after the year ends, and a 404 cached
+    # for a day in January hid it once posted. AER does not say when it appears, so only
+    # January is treated as the posting window.
+    monkeypatch.setattr(client, "_today", lambda: today)
+    url = constants.WELL_LICENCE_YEARLY_ZIP_URL_NEW.format(year=year)
+    httpx_mock.add_response(url=url, status_code=404)
+    result = await client.get_well_licence_archive_link(year)
+    assert f"aer:well-licence-archive:{year}:None" in cache_module._caches[ttl]
+    # The note still says only that there is no file: nothing says when the ZIP is posted.
+    assert result.note == "AER has no file at this address."

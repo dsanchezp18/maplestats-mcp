@@ -198,6 +198,10 @@ class _NoYearbookLinks(UpstreamError):
     """The listing page links no yearbook workbook (raised only to keep it out of the cache)."""
 
 
+class _NoDatasetFiles(UpstreamError):
+    """A dataset page links no file (raised only to keep it out of the cache)."""
+
+
 async def _yearbook_page(lang: str) -> pages.DatasetPage:
     async def fetch() -> list[pages.PageFile]:
         url = f"{constants.LISTING_URL}?page=0"
@@ -232,7 +236,10 @@ async def _yearbook_page(lang: str) -> pages.DatasetPage:
     )
 
 
-async def _dataset_page(slug: str, lang: str) -> pages.DatasetPage:
+async def _dataset_page(slug: str, lang: str, *, lenient: bool = False) -> pages.DatasetPage:
+    """One dataset page. `lenient` answers a page with no files as a page with no files
+    (the catalogue listing must not fail for one page), where a read of that dataset
+    says the page is bad."""
     if slug == constants.YEARBOOK_SLUG:
         return await _yearbook_page(lang)
 
@@ -244,9 +251,35 @@ async def _dataset_page(slug: str, lang: str) -> pages.DatasetPage:
         if not page.files:
             for hop in page.hops[:_MAX_HOPS]:
                 page.files.extend(pages.parse_hop_page(await _get_html(hop, lang), hop))
+        # Raised here, not after cached_fetch: a 200 maintenance page has no files and
+        # would otherwise be stored for the 6 h TTL and read as "links no XML or Excel
+        # file". Every one of the 43 dataset pages links a file (the map pages a zip),
+        # checked live 2026-10-03 (scripts/smoke_test_oeb.py).
+        if not page.files:
+            raise_localized(
+                _NoDatasetFiles,
+                f"The OEB page at {url} lists no files; it may be a maintenance page. Try again "
+                "later.",
+                f"la page de la CEO à {url} ne liste aucun fichier ; il peut s'agir d'une page "
+                "de maintenance. Réessayez plus tard.",
+                lang,
+            )
         return page
 
-    page, _ = await cached_fetch(f"oeb:page:{slug}", constants.CATALOGUE_TTL_SECONDS, fetch)
+    try:
+        page, _ = await cached_fetch(f"oeb:page:{slug}", constants.CATALOGUE_TTL_SECONDS, fetch)
+    except _NoDatasetFiles:
+        if not lenient:
+            raise
+        return pages.DatasetPage(
+            slug=slug,
+            title=slug,
+            description="",
+            file_types=[],
+            update_frequency=None,
+            last_updated=None,
+            fr_path=None,
+        )
     return page
 
 
@@ -355,7 +388,7 @@ def _provenance(
 async def list_datasets(query: str | None = None, *, lang: str = "en") -> DatasetList:
     rows = await _listing_rows("en")
     fr_rows = await _fr_rows(lang)
-    page_list = await asyncio.gather(*(_dataset_page(r.slug, lang) for r in rows))
+    page_list = await asyncio.gather(*(_dataset_page(r.slug, lang, lenient=True) for r in rows))
     yearbook = await _yearbook_page(lang)
     summaries = [_summary(p, r, fr_rows, lang) for p, r in zip(page_list, rows, strict=True)]
     summaries.append(_summary(yearbook, None, fr_rows, lang))
@@ -410,7 +443,9 @@ async def _resolve(dataset: str, lang: str) -> tuple[pages.DatasetPage, pages.Li
     if not candidates and fr_rows:
         fr_hits = [r for r in fr_rows if all(t in " ".join(_tokens(r.title)) for t in wanted)]
         if fr_hits:
-            pages_fr = await asyncio.gather(*(_dataset_page(r.slug, lang) for r in rows))
+            pages_fr = await asyncio.gather(
+                *(_dataset_page(r.slug, lang, lenient=True) for r in rows)
+            )
             paths = {r.path for r in fr_hits}
             candidates = [r for r, p in zip(rows, pages_fr, strict=True) if p.fr_path in paths]
     exact = [r for r in candidates if norm(r.title) == norm(key)]
@@ -712,7 +747,6 @@ def _query_scan(
     seen_set: set[str] = set()
     matched_where: set[str] = set()
     matched_fields: set[str] = set()
-    has_year_field = False
     has_company_field = False
     total = 0
     out: list[dict[str, Cell]] = []
@@ -730,12 +764,8 @@ def _query_scan(
                 continue
         else:
             company = None
-        if year is not None:
-            ok = _year_match(record, year)
-            if ok is not None:
-                has_year_field = True
-            if not ok:
-                continue
+        if year is not None and not _year_match(record, year):
+            continue
         keep = True
         for key, value in where_norm.items():
             hit = False
@@ -758,6 +788,9 @@ def _query_scan(
         for f in field_norms:
             if f == norm(column) or f in norm(column):
                 matched_fields.add(f)
+    # Read off every column seen, not off the rows that matched the distributor: a name
+    # that matches no row must not make the file look as if it had no year column.
+    has_year_field = any(is_year_field(c) or "effectivedate" in norm(c) for c in seen_columns)
     return {
         "rows": out,
         "total": total,

@@ -26,3 +26,16 @@ LIMIT_MAX = 500
 # 5,181, live 2026-10-03) and sorts and pages them here.
 FETCH_PAGE_SIZE = 5000
 FETCH_PAGES_MAX = 20
+
+# Model years a search accepts. A search with only one end of the range given runs to the
+# other end of these bounds: year_from alone to the newest model year (next calendar
+# year's, on sale from the autumn before it), year_to alone from the oldest, so "2019
+# and later" is not read as 2019 alone.
+# UNVERIFIED: 1900 is only the floor the client has always accepted for year_from. No
+# fixture or earlier note records the earliest model year the API itself accepts (the
+# only old date noted, 1975, is the first Ford recall's date, not a model year), and the
+# live steps use year_from alone, never year_to alone. If the API rejects a range that
+# starts at 1900, a search with year_to alone fails with its HTTP error: run
+# `tc_recalls_search` with year_to alone live and lower this to the earliest year it takes.
+MODEL_YEAR_FIRST = 1900
+MODEL_YEAR_LAST = 2100

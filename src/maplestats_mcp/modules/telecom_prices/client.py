@@ -149,9 +149,59 @@ def _title(package: dict[str, Any], workbook: constants.Workbook, lang: str) -> 
     return str(found or (workbook.title_fr if lang == "fr" else workbook.title_en))
 
 
+# Words of an outage page, looked for in the start of an HTML body only.
+_OUTAGE_PAGE = re.compile(
+    rb"maintenance|unavailable|temporarily|try again later|server error|service error"
+    rb"|bad gateway|gateway time-?out",
+    re.IGNORECASE,
+)
+
+
+def _refuse_body(body: bytes, url: str, lang: str) -> NoReturn:
+    """Raise for a body that is not a workbook, saying what retrying can and cannot fix.
+
+    An .xlsx is a ZIP archive ("PK"). The CRTC host answers an outage with an empty
+    body or an HTML page under HTTP 200, so the status alone proves nothing. Those
+    two are the source being unavailable. Any other page (a landing page, say) means
+    the resource URL no longer serves the file, which waiting will not fix.
+    """
+    start = body[:4096]
+    if not body.strip():
+        _raise(
+            UpstreamUnavailable,
+            f"telecom_prices: {url} is not an Excel workbook: the CRTC host answered with an "
+            "empty body. Try again shortly.",
+            f"telecom_prices : {url} n'est pas un classeur Excel : le serveur du CRTC a "
+            "répondu par un corps vide. Réessayez sous peu.",
+            lang,
+        )
+    if _OUTAGE_PAGE.search(start):
+        _raise(
+            UpstreamUnavailable,
+            f"telecom_prices: {url} is not an Excel workbook: the CRTC host answered with a "
+            "maintenance or error page. Try again shortly.",
+            f"telecom_prices : {url} n'est pas un classeur Excel : le serveur du CRTC a "
+            "répondu par une page de maintenance ou d'erreur. Réessayez sous peu.",
+            lang,
+        )
+    is_page = start.lstrip().startswith(b"<")
+    _raise(
+        UpstreamError,
+        f"telecom_prices: {url} is not an Excel workbook: it returned "
+        f"{'a web page' if is_page else 'other content'} instead of the file, so the file may "
+        "have moved. Check the dataset's current resource list.",
+        f"telecom_prices : {url} n'est pas un classeur Excel : l'adresse a renvoyé "
+        f"{'une page web' if is_page else 'un autre contenu'} au lieu du fichier, qui peut avoir "
+        "été déplacé. Vérifiez la liste actuelle des ressources du jeu de données.",
+        lang,
+    )
+
+
 async def _download(url: str, lang: str) -> bytes:
+    key = file_download.cache_key(url)
+
     async def fetch() -> file_download.Downloaded:
-        return await file_download.download(
+        downloaded = await file_download.download(
             url,
             allow_host=lambda host: host == constants.FILE_HOST,
             limiter_for=lambda _host: _LIMITER,
@@ -159,24 +209,32 @@ async def _download(url: str, lang: str) -> bytes:
             context="telecom_prices",
             timeout=90.0,
         )
+        # Checked here, before cached_download stores it: a page kept under this key
+        # would be served for the whole file TTL (12 hours) to every telecom_* tool.
+        if not downloaded.body.startswith(b"PK"):
+            _refuse_body(downloaded.body, url, lang)
+        return downloaded
 
-    try:
-        downloaded, _ = await file_download.cached_download(
-            file_download.cache_key(url), constants.FILE_TTL_SECONDS, fetch
-        )
-    except UpstreamUnavailable:
-        # The file host reset one connection in five on 2026-10-27 and then
-        # answered the same URL at once; one more try is cheaper than a failure.
-        downloaded, _ = await file_download.cached_download(
-            file_download.cache_key(url), constants.FILE_TTL_SECONDS, fetch
-        )
+    async def read() -> file_download.Downloaded:
+        try:
+            downloaded, _ = await file_download.cached_download(
+                key, constants.FILE_TTL_SECONDS, fetch
+            )
+        except UpstreamUnavailable:
+            # The file host reset one connection in five on 2026-10-27 and then
+            # answered the same URL at once; one more try is cheaper than a failure.
+            downloaded, _ = await file_download.cached_download(
+                key, constants.FILE_TTL_SECONDS, fetch
+            )
+        return downloaded
+
+    downloaded = await read()
     if not downloaded.body.startswith(b"PK"):
-        _raise(
-            UpstreamError,
-            f"telecom_prices: {url} is not an Excel workbook.",
-            f"telecom_prices : {url} n'est pas un classeur Excel.",
-            lang,
-        )
+        # The file cache is shared by URL, so another reader can have stored a body that
+        # never met the check above. Drop it and fetch again in this call: fetch() checks
+        # what comes back, so a second bad body raises there and is not cached either.
+        file_download.forget(key)
+        downloaded = await read()
     return downloaded.body
 
 

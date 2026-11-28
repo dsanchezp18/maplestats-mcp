@@ -182,23 +182,24 @@ async def query_records(
 ) -> dict[str, Any]:
     """Query one dataset's records, optionally filtered/sorted with raw ODSQL.
 
-    `where` (if given) is passed through verbatim as ODSQL, letting a
-    caller filter on any field; `query` instead builds a `search(*,
-    '...')` full-text clause the same way `search_datasets` does. If
-    both are given, `where` wins and `query` is ignored, since ODSQL
-    has no documented way to combine two independent `where` values
-    from this client's own construction without risking an invalid
-    combined clause.
+    `where` (if given) is passed through as ODSQL, letting a caller filter on any
+    field; `query` builds a `search(*, '...')` full-text clause the same way
+    `search_datasets` does. With both, the two go in one `where`, the caller's
+    clause in parentheses first, so a record must meet both.
     """
     params: dict[str, Any] = {"limit": limit, "offset": offset}
     if select:
         params["select"] = select
-    if where:
+    search_clause = _search_where(query) if query else None
+    if where and search_clause:
+        # Sending only `where` here made a full-text query look applied when it was
+        # not. The parentheses keep an OR inside the caller's clause from escaping
+        # the AND.
+        params["where"] = f"({where}) AND {search_clause}"
+    elif where:
         params["where"] = where
-    elif query:
-        search_clause = _search_where(query)
-        if search_clause:
-            params["where"] = search_clause
+    elif search_clause:
+        params["where"] = search_clause
     if order_by:
         params["order_by"] = order_by
     url = f"{_catalog_url(config)}/datasets/{dataset_id}/records"

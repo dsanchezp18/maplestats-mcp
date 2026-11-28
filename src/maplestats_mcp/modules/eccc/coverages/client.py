@@ -310,13 +310,38 @@ def _build_entry(collection_id: str, detail: dict[str, Any], schema: dict[str, A
     return _Entry(collection=collection, detail=detail, avg_axis=avg_axis)
 
 
+def _metadata(body: Any, collection_id: str, what: str, what_fr: str, lang: str) -> dict[str, Any]:
+    """A collection's description or schema; an empty answer is an error, not {}.
+
+    `_fetch` returns None for HTTP 204 and for an empty body, which is meaningful for a
+    data request (no cell in the bbox) but not here. Read as {}, it was cached for 24 hours
+    and left the collection with no variables for a day, after which get_data said "no data
+    at point". Raised inside the cached fetch, it is not cached.
+    """
+    if not isinstance(body, dict):
+        _raise(
+            UpstreamError,
+            f"{collection_id}: the source gave an empty answer for the collection's {what} "
+            "(HTTP 204 or no content), so its metadata is unavailable; nothing was kept, "
+            "retry in a moment.",
+            f"{collection_id} : la source a donné une réponse vide pour {what_fr} de la "
+            "collection (HTTP 204 ou aucun contenu) ; ses métadonnées sont donc "
+            "indisponibles, rien n'a été conservé, réessayez dans un instant.",
+            lang,
+        )
+    return body
+
+
 async def _entry(collection_id: str, lang: str = "en") -> tuple[_Entry, bool]:
     segment = _segment(collection_id)
 
     async def fetch() -> tuple[dict[str, Any], dict[str, Any]]:
         detail = await _fetch(f"/collections/{segment}", {"f": "json"}, lang=lang)
+        detail = _metadata(detail, collection_id, "description", "la description", lang)
         schema = await _fetch(f"/collections/{segment}/schema", {"f": "json"}, lang=lang)
-        return detail or {}, schema or {}
+        return detail, _metadata(
+            schema, collection_id, "variable schema", "le schéma des variables", lang
+        )
 
     (detail, schema), was_cached = await cached_fetch(
         f"eccc:coverage-meta:{collection_id}", constants.CACHE_TTL_CATALOGUE_SECONDS, fetch
@@ -349,16 +374,46 @@ def _in_french(
     return collection, description_fr or description
 
 
-async def _catalogue(lang: str = "en") -> tuple[list[_Entry], bool]:
+async def _catalogue(lang: str = "en") -> tuple[list[_Entry], bool, list[str]]:
+    """Every coverage collection's entry, whether all came from cache, and the ids skipped.
+
+    A collection whose metadata cannot be read (an empty answer, an error status, a timeout)
+    is skipped and named, so one failing collection does not fail every search; none can be
+    read is an outage and raises.
+    """
     ids = await _coverage_ids()
     semaphore = asyncio.Semaphore(constants.CATALOGUE_CONCURRENCY)
 
-    async def one(cid: str) -> tuple[_Entry, bool]:
+    async def one(cid: str) -> tuple[_Entry, bool] | ValueError:
         async with semaphore:
-            return await _entry(cid, lang)
+            try:
+                return await _entry(cid, lang)
+            except (InvalidInput, NotFound, UpstreamError, UpstreamUnavailable) as exc:
+                return exc
 
     results = await asyncio.gather(*(one(cid) for cid in ids))
-    return [entry for entry, _ in results], all(cached for _, cached in results)
+    entries: list[tuple[_Entry, bool]] = []
+    skipped: list[str] = []
+    errors: list[ValueError] = []
+    for cid, result in zip(ids, results, strict=True):
+        if isinstance(result, ValueError):
+            skipped.append(cid)
+            errors.append(result)
+        else:
+            entries.append(result)
+    if ids and not entries:
+        # One error for the whole catalogue, not the first collection's own wording.
+        _raise(
+            UpstreamUnavailable
+            if any(isinstance(e, UpstreamUnavailable) for e in errors)
+            else UpstreamError,
+            f"The metadata of none of the {len(ids)} climate coverage collections could be "
+            "read; retry in a moment.",
+            f"Les métadonnées d'aucune des {len(ids)} collections de données climatiques sur "
+            "grille n'ont pu être lues ; réessayez dans un instant.",
+            lang,
+        )
+    return [entry for entry, _ in entries], all(cached for _, cached in entries), skipped
 
 
 def _norm(text: str) -> str:
@@ -428,7 +483,7 @@ async def search_coverages(
             f"limit doit être compris entre 1 et 100 ; valeur reçue : {limit}.",
             lang,
         )
-    entries, was_cached = await _catalogue(lang)
+    entries, was_cached, skipped = await _catalogue(lang)
     french = await _french_texts() if lang == "fr" else {}
     words = [w for w in query.lower().split() if w]
     matches = []
@@ -449,6 +504,14 @@ async def search_coverages(
         "correspondent",
         lang,
     )
+    if skipped:
+        coverage += _note(
+            f"; {len(skipped)} not searched because their metadata could not be read just "
+            f"now: {', '.join(skipped)}",
+            f" ; {len(skipped)} non examinées, leurs métadonnées n'ayant pu être lues à "
+            f"l'instant : {', '.join(skipped)}",
+            lang,
+        )
     return CoverageCollectionList(
         collections=matches[:limit],
         total_count=len(matches),

@@ -561,7 +561,35 @@ async def _fetch_series(
             ),
             lang,
         )
-        return response.text
+        # Leading blank lines go here, once: _parse_csv takes a blank first line as an empty
+        # header and returns no series, so a valid body that began with one passed the check
+        # below, was cached, and was then reported as "no values for key". The check and the
+        # parse now read the same text.
+        text = response.text.lstrip()
+        # Checked here, before the text is cached, as modules/oecd/client.py does: an outage
+        # page or an empty body sent with HTTP 200 would otherwise be replayed for
+        # CACHE_TTL_DATA_SECONDS (an HTML page as "unexpected SDMX-CSV columns", an empty
+        # body as "no values for key", an outage read as "no data"). A header with no rows
+        # is a well-formed "nothing" and is cached like any answer; the BIS says "no data"
+        # with a 404.
+        if not text:
+            raise_localized(
+                UpstreamError,
+                f"{fid}: the BIS statistics API answered with an empty body.",
+                f"{fid} : l'API des statistiques de la BRI a répondu par un corps vide.",
+                lang,
+            )
+        try:
+            # Only the header can fail the parse, so only the header is read.
+            _parse_csv(text.splitlines()[0], dimensions)
+        except UpstreamError as exc:
+            raise_localized(
+                UpstreamError,
+                f"{fid}: {str(exc)[:300]}",
+                f"{fid} : colonnes SDMX-CSV inattendues.",
+                lang,
+            )
+        return text
 
     text, cached = await cached_fetch(
         f"bis:data:{fid}:{info['version']}:{key}:{sorted(params.items())}",
