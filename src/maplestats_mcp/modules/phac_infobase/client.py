@@ -316,11 +316,15 @@ def parse_csv(
 ) -> tuple[list[str], list[dict[str, str]], str]:
     text, used = _decode(body, encoding)
     if text.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
+        # HTTP 200 with a page in place of the file is an outage or a challenge page: a
+        # missing file redirects to /404.html (NotFound, in _get), so this is not "no such file".
         raise lang_error(
-            NotFound,
+            UpstreamError,
             lang,
-            f"phac_infobase: {url} returned a web page, not a CSV file.",
-            f"phac_infobase : {url} a renvoyé une page Web, pas un fichier CSV.",
+            f"phac_infobase: {url} returned a web page, not a CSV file; the site may be down "
+            "or showing a notice. Try again later.",
+            f"phac_infobase : {url} a renvoyé une page Web, pas un fichier CSV ; le site est "
+            "peut-être en panne ou affiche un avis. Réessayez plus tard.",
         )
     reader = csv.reader(io.StringIO(text))
     try:

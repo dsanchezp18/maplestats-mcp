@@ -40,6 +40,11 @@ INDEX_CONCURRENCY = 4
 
 CACHE_TTL_LISTING_SECONDS = 6 * 60 * 60
 CACHE_TTL_INDEX_SECONDS = 24 * 60 * 60
+# An index built while a folder listing timed out, failed or answered an error status is
+# used for this long, then built again (the folders that answered stay in the listing
+# cache, so only the failed ones are requested): one slow folder must not stay out of
+# search for the whole day, and during an outage each search must not repeat the timeouts.
+INDEX_RETRY_SECONDS = 5 * 60
 CACHE_TTL_FILE_SECONDS = 6 * 60 * 60
 
 # The NPRI single-year CSVs are 34-38 MiB; the bulk all-years files are 50-375 MiB.

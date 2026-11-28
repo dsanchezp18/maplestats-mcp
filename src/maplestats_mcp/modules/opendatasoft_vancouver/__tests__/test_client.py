@@ -163,6 +163,23 @@ async def test_query_records_query_param_builds_search_clause_when_no_where(http
     assert result.returned_count == 0
 
 
+async def test_query_and_where_are_both_sent_combined_with_and(httpx_mock):
+    # With both given only `where` was sent, yet the result echoed query="olympic", so
+    # every post-2000 record was presented as matching "olympic". ODSQL takes both in
+    # one where clause: the caller's filter in parentheses, then the same search()
+    # clause the query-only path builds (live-verified, see shared/opendatasoft.py).
+    httpx_mock.add_response(
+        url=(
+            f"{_CATALOG_URL}/datasets/{_DATASET_ID}/records?limit=10&offset=0"
+            "&where=%28year+%3E+2000%29+AND+search%28%2A%2C+%27olympic%27%29"
+        ),
+        json={"total_count": 1, "records": [_RECORD_ENTRY]},
+    )
+    result = await client.query_records(_DATASET_ID, where="year > 2000", query="olympic")
+    assert result.returned_count == 1
+    assert result.where == "year > 2000" and result.query == "olympic"
+
+
 async def test_invalid_input_and_not_found_are_typed(httpx_mock):
     with pytest.raises(InvalidInput):
         await client.search_datasets("x", limit=0)

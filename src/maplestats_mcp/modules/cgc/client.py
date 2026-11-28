@@ -23,7 +23,9 @@ file (2013-14 to 2026-27), the French ones, and both export files:
    (peas); it did not overlap per-grade rows in the 2026-27 file, and in
    the exports file only once in 50,397 rows.
 8. A missing file answers HTTP 200 with the site's "Error 404" HTML page,
-   so a response that starts with HTML is treated as not found.
+   so a response that starts with HTML and names that error is treated as
+   not found. Any other HTML page (maintenance, an error page) is not: the
+   default crop year falls back to the previous one only on a missing file.
 9. The monthly exports file (English) is Windows-1252 too ("Türkiye").
 
 Weekly tables are kept column-wise (label lists plus small integer codes)
@@ -169,6 +171,12 @@ _MONTHS = {
 _DATE_FORMATS = ("%d/%m/%Y", "%d%b%Y", "%Y-%m-%d")
 _CROP_YEAR = re.compile(r"^\s*(\d{2}|\d{4})\s*(?:[-/]\s*(\d{2}|\d{4}))?\s*$")
 _BLANK = frozenset({"", ".", "-", "--"})
+# The title of the site's 404 page, English and French ("(Error 404) / ... (Erreur 404)").
+_SOFT_404 = re.compile(rb"(?:error|erreur)\s+404", re.IGNORECASE)
+# How much of the page is searched for it: a page's head (styles, scripts, meta tags) can
+# run to several KB before its title, and one that only looked at the first 4 KB would
+# have turned every missing file into "unavailable" and ended the August fall-back.
+_SOFT_404_WINDOW = 64 * 1024
 
 
 # ------------------------------------------------------------------ helpers
@@ -450,6 +458,15 @@ async def _download(url: str, context: str, lang: str = "en") -> tuple[str, str 
                     f"{context}: no file at {url}.",
                     f"{context_fr} : aucun fichier à {url}.",
                 ) from exc
+            # A 429 or 5xx left after the shared retries is an outage, not an answer about
+            # the file: the caller can try again, as with an unreachable host below.
+            if status == 429 or status >= 500:
+                raise lang_error(
+                    UpstreamUnavailable,
+                    lang,
+                    f"{context}: {url} returned HTTP {status}; try again shortly.",
+                    f"{context_fr} : {url} a renvoyé HTTP {status} ; réessayez sous peu.",
+                ) from exc
             raise lang_error(
                 UpstreamError,
                 lang,
@@ -470,12 +487,24 @@ async def _download(url: str, context: str, lang: str = "en") -> tuple[str, str 
             )
         head = body[:200].lstrip().lower()
         if head.startswith((b"<!doctype", b"<html")):
-            # The site answers a missing file with HTTP 200 and its 404 page.
+            # The site answers a missing file with HTTP 200 and its 404 page (confirmed
+            # live 2026-09-26), and only that is "not found": load_weekly falls back to
+            # the previous crop year on it, so a maintenance or error page must not look
+            # like it, or a default query would return last year's data as the latest.
+            if _SOFT_404.search(body[:_SOFT_404_WINDOW]):
+                raise lang_error(
+                    NotFound,
+                    lang,
+                    f"{context}: {url} returned the site's 'page not found' page.",
+                    f"{context_fr} : {url} a renvoyé la page « page introuvable » du site.",
+                )
             raise lang_error(
-                NotFound,
+                UpstreamUnavailable,
                 lang,
-                f"{context}: {url} returned the site's 'page not found' page.",
-                f"{context_fr} : {url} a renvoyé la page « page introuvable » du site.",
+                f"{context}: {url} returned a web page, not the file (maintenance?); try "
+                "again shortly.",
+                f"{context_fr} : {url} a renvoyé une page Web et non le fichier (maintenance ?) ; "
+                "réessayez sous peu.",
             )
         return decode(body), modified
     error_name = type(last_error).__name__ if last_error else None
@@ -614,13 +643,26 @@ def parse_weekly(text: str, *, crop_year: int, lang: Lang, url: str, last_modifi
     )
 
 
+def weekly_ttl(start: int, today: date | None = None) -> int:
+    """How long to keep a crop year's weekly file.
+
+    The file is replaced each Thursday while its crop year is open. The crop year
+    turns over on 1 August, but the old year's last grain week ends a few days into
+    August and is posted the Thursday after, so for the rest of August the previous
+    year is still being replaced: a 7-day lifetime started then would keep it
+    without that last week. It counts as past from September.
+    """
+    day = today or _today()
+    latest = current_crop_year(day)
+    still_open = start >= latest or (
+        start == latest - 1 and day.month == constants.CROP_YEAR_START_MONTH
+    )
+    return constants.CURRENT_WEEKLY_TTL_SECONDS if still_open else constants.PAST_WEEKLY_TTL_SECONDS
+
+
 async def _load_weekly(start: int, lang: Lang) -> tuple[WeeklyTable, bool]:
     url = weekly_url(start, lang)
-    ttl = (
-        constants.CURRENT_WEEKLY_TTL_SECONDS
-        if start >= current_crop_year()
-        else constants.PAST_WEEKLY_TTL_SECONDS
-    )
+    ttl = weekly_ttl(start)
 
     async def fetch() -> WeeklyTable:
         text, modified = await _download(url, "cgc weekly", lang)

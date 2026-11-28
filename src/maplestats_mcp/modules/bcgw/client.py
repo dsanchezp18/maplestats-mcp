@@ -489,7 +489,18 @@ async def query_layer(
             return await get_features(CONFIG, type_name, **request)
         return _trim_geometry(await _geometry_features(type_name, request, lang))
 
-    cache_key = f"bcgw:layer:{type_name}:{cql_filter}:{property_names}:{include_geometry}:{sort_by}:{limit}:{offset}"
+    # repr of a tuple, not a ":" join: cql_filter, property_names and sort_by are free
+    # text and ECQL time literals hold ":", so a join let two requests share one key.
+    request_key = (
+        type_name,
+        cql_filter,
+        property_names,
+        include_geometry,
+        sort_by,
+        limit,
+        offset,
+    )
+    cache_key = f"bcgw:layer:{request_key!r}"
     body, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_GENERIC_SECONDS, fetch)
     features = body.get("features") or []
     omitted = int(body.get("geometry_omitted") or 0)

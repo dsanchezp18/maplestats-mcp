@@ -270,6 +270,128 @@ async def test_snow_end_inside_the_season_without_start_still_reads_the_current_
     ]
 
 
+SNOW_HEADER = "DATE(UTC),1A01P Yellowhead Lake,2F01AP Trout Creek West"
+
+
+def _rollover_archive() -> bytes:
+    lines = [SNOW_HEADER]
+    for day in range(15, 31):
+        lines.append(f"2026-09-{day:02d} 00:00,{day},{100 + day}")
+    # The archive repeats the first hour of the new season, with another value.
+    lines.append("2026-10-01 00:00,99,99")
+    return crlf("\n".join(lines))
+
+
+async def test_snow_period_across_the_rollover_reads_archive_and_current_season(
+    httpx_mock, monkeypatch
+):
+    # A start before the season used to read only the archive, so a period running past
+    # 1 October stopped at the rollover with no note.
+    current = crlf(f"{SNOW_HEADER}\n2026-10-01 00:00,5,6\n2026-10-02 00:00,7,8")
+    httpx_mock.add_response(url=f"{constants.SNOW_BASE}/SW.csv", content=current)
+    _fake_remote(monkeypatch, f"{constants.SNOW_BASE}/SW_Archive.csv", _rollover_archive())
+    result = await bc_env_get_snow_readings("SW", ["2F01AP"], start="2026-09-29", end="2026-10-02")
+    # 1 October is in both files: listed once, with the current-season file's value.
+    assert [(r.time_utc, r.value) for r in result.readings] == [
+        ("2026-10-02 00:00:00", 8.0),
+        ("2026-10-01 00:00:00", 6.0),
+        ("2026-09-30 00:00:00", 130.0),
+        ("2026-09-29 00:00:00", 129.0),
+    ]
+    assert result.total_matched == 4
+    assert any("current-season file" in note for note in result.notes)
+    # Both files contributed, so both are named.
+    named = f"{constants.SNOW_BASE}/SW_Archive.csv, {constants.SNOW_BASE}/SW.csv"
+    assert result.file == named and result.provenance.url == named
+
+
+async def test_snow_unparsed_note_counts_only_the_cells_kept(httpx_mock, monkeypatch):
+    # The archive's text cell for 1 October is replaced by the current file's number, so
+    # only the 30 September one is in the result: the note says 1, not 2.
+    archive = _rollover_archive()
+    archive = archive.replace(b"2026-09-30 00:00,30,130", b"2026-09-30 00:00,T,130")
+    archive = archive.replace(b"2026-10-01 00:00,99,99", b"2026-10-01 00:00,X,99")
+    current = crlf(f"{SNOW_HEADER}\n2026-10-01 00:00,5,6\n2026-10-02 00:00,7,8")
+    httpx_mock.add_response(url=f"{constants.SNOW_BASE}/SW.csv", content=current)
+    _fake_remote(monkeypatch, f"{constants.SNOW_BASE}/SW_Archive.csv", archive)
+    result = await bc_env_get_snow_readings("SW", ["1A01P"], start="2026-09-29", end="2026-10-02")
+    assert [r.value for r in result.readings] == [7.0, 5.0, None, 29.0]
+    assert any("1 cells held text that is not a number" in n for n in result.notes)
+
+
+async def test_snow_station_only_in_the_current_file_is_not_found_in_an_archive_period(
+    httpx_mock, monkeypatch
+):
+    # A period wholly inside the archive, for a station only the current file lists, used to
+    # raise NotFound; the merge made it an empty list with no explanation.
+    current = crlf(f"{SNOW_HEADER},3A01P New Pillow\n2026-10-01 00:00,5,6,7")
+    httpx_mock.add_response(url=f"{constants.SNOW_BASE}/SW.csv", content=current)
+    _fake_remote(monkeypatch, f"{constants.SNOW_BASE}/SW_Archive.csv", _rollover_archive())
+    with pytest.raises(NotFound):
+        await bc_env_get_snow_readings("SW", ["3A01P"], start="2026-09-20", end="2026-09-25")
+
+
+async def test_snow_end_before_the_season_does_not_mention_the_current_file(
+    httpx_mock, monkeypatch
+):
+    current = crlf(f"{SNOW_HEADER}\n2026-10-01 00:00,5,6")
+    httpx_mock.add_response(url=f"{constants.SNOW_BASE}/SW.csv", content=current)
+    _fake_remote(monkeypatch, f"{constants.SNOW_BASE}/SW_Archive.csv", _rollover_archive())
+    result = await bc_env_get_snow_readings("SW", ["2F01AP"], start="2026-09-20", end="2026-09-25")
+    assert result.readings[0].value == 125.0
+    assert not any("current-season file" in note for note in result.notes)
+    # Only the archive contributed, so only it is named.
+    assert result.file == f"{constants.SNOW_BASE}/SW_Archive.csv"
+    assert result.provenance.url == result.file
+
+
+async def test_snow_daily_period_across_the_rollover_merges_both_files(httpx_mock):
+    header = "DATE(UTC),1A01P Yellowhead Lake"
+    httpx_mock.add_response(
+        url=f"{constants.SNOW_BASE}/SWDaily.csv",
+        content=crlf(f"{header}\n2026-10-01 00:00,5\n2026-10-02 00:00,6"),
+    )
+    httpx_mock.add_response(
+        url=f"{constants.SNOW_BASE}/SW_DailyArchive.csv",
+        content=crlf(f"{header}\n2026-09-29 00:00,1\n2026-09-30 00:00,2"),
+    )
+    result = await bc_env_get_snow_readings("SW_DAILY", start="2026-09-29", end="2026-10-02")
+    assert [r.value for r in result.readings] == [6.0, 5.0, 2.0, 1.0]
+
+
+async def test_snow_station_only_in_the_current_file_is_still_found(httpx_mock, monkeypatch):
+    # The two files list different stations; a name that only one of them has must not
+    # raise NotFound while the other still answers.
+    current = crlf(f"{SNOW_HEADER},3A01P New Pillow\n2026-10-01 00:00,5,6,7")
+    httpx_mock.add_response(url=f"{constants.SNOW_BASE}/SW.csv", content=current)
+    _fake_remote(monkeypatch, f"{constants.SNOW_BASE}/SW_Archive.csv", _rollover_archive())
+    result = await bc_env_get_snow_readings("SW", ["3A01P"], start="2026-09-29", end="2026-10-02")
+    assert [(r.station_id, r.value) for r in result.readings] == [("3A01P", 7.0)]
+
+
+async def test_snow_start_with_an_empty_current_file_reads_the_archive(httpx_mock, monkeypatch):
+    # Right after the 1 October rollover the current file holds only its header, so there
+    # is no first row to date the season: every requested date is archive territory.
+    httpx_mock.add_response(url=f"{constants.SNOW_BASE}/SW.csv", content=crlf(SNOW_HEADER))
+    _fake_remote(monkeypatch, f"{constants.SNOW_BASE}/SW_Archive.csv", _snow_archive())
+    result = await bc_env_get_snow_readings(
+        "SW", ["2F01AP"], start="2023-02-20", end="2023-02-21 00:00"
+    )
+    assert [(r.time_utc, r.value) for r in result.readings] == [
+        ("2023-02-21 00:00:00", 121.0),
+        ("2023-02-20 12:00:00", 120.0),
+        ("2023-02-20 00:00:00", 120.0),
+    ]
+    assert any("no rows yet" in note for note in result.notes)
+
+
+async def test_snow_without_start_on_an_empty_current_file_says_so(httpx_mock):
+    httpx_mock.add_response(url=f"{constants.SNOW_BASE}/SW.csv", content=crlf(SNOW_HEADER))
+    result = await bc_env_get_snow_readings("SW")
+    assert result.readings == []
+    assert any("no rows yet" in note for note in result.notes)
+
+
 async def test_hydrometric_end_before_the_water_year_without_start_asks_for_start(monkeypatch):
     monkeypatch.setattr(client, "water_year_start", lambda: "2026-10-01 00:00:00")
     # No request is mocked: the check runs before any file is read, so the answer

@@ -407,6 +407,63 @@ async def _post_csv(url: str, data: dict[str, Any], lang: str = "en") -> bytes:
     return response.content
 
 
+def _export_text(raw: bytes, lang: str) -> str:
+    """The ExportTable body as text, or an UpstreamError when it is not HMIP's CSV export.
+
+    HMIP is an IIS server, and a maintenance or expired-session page comes back with
+    HTTP 200 like any answer. Parsed as a CSV it gave columns ['<body>'] and periods
+    like '<h1>Site under maintenance</h1>', cached for 6 hours; a UTF-8 page with a
+    byte cp1252 leaves undefined (0x81, 0x8d, 0x8f, 0x90, 0x9d) raised a raw
+    UnicodeDecodeError. This runs inside the cached fetch, so a refused body is never
+    cached. The shape checked is the one all ten recorded exports share (English and
+    French, the fixtures of __tests__): a title line, a subtitle line, then a header
+    row whose first cell is empty (the row-label column has no heading) and that names
+    at least one column. No export starts with a tag, so a body that does is a page.
+    """
+    start = raw[:2048].lstrip().lower()
+    if start.startswith(b"<") or any(
+        marker in start for marker in (b"<html", b"<!doctype", b"<head", b"<body")
+    ):
+        _raise(
+            UpstreamError,
+            "HMIP answered the table export with an HTML page, not its CSV export: the "
+            "portal may be down for maintenance or the session may have expired. Try again "
+            "later.",
+            "le PIMH a répondu à l'export du tableau par une page HTML, non par son export "
+            "CSV : le portail est peut-être en maintenance ou la session a expiré. Réessayez "
+            "plus tard.",
+            lang,
+        )
+    try:
+        text = raw.decode(constants.CSV_ENCODING)
+    except UnicodeDecodeError as exc:
+        raise _error(
+            UpstreamError,
+            f"HMIP's table export is not readable as {constants.CSV_ENCODING} text, so it is "
+            "not its CSV export.",
+            f"l'export du tableau du PIMH n'est pas lisible en {constants.CSV_ENCODING}, ce "
+            "n'est donc pas son export CSV.",
+            lang,
+        ) from exc
+    lines = text.splitlines()
+    # Fewer than three lines is left to _parse_csv_export, which says so.
+    header = next(csv.reader([lines[2]]), []) if len(lines) >= 3 else None
+    if header is not None and (
+        not header or header[0].strip() or not any(c.strip() for c in header[1:])
+    ):
+        _raise(
+            UpstreamError,
+            "HMIP's table export does not have the layout of its CSV export (title line, "
+            "subtitle line, then a header row starting with an empty cell); the portal may "
+            "be down or have changed.",
+            "l'export du tableau du PIMH n'a pas la forme de son export CSV (ligne de titre, "
+            "ligne de sous-titre, puis une ligne d'en-tête qui commence par une cellule vide) ; "
+            "le portail est peut-être en panne ou a changé.",
+            lang,
+        )
+    return text
+
+
 def _qs_get(query: dict[str, list[str]], *names: str) -> str | None:
     for name in names:
         values = query.get(name)
@@ -823,20 +880,34 @@ async def get_table_options(
 
     async def fetch() -> list[TableFieldOption]:
         body = await _get_html(url, params, lang)
-        return _parse_table_options(body)
+        found = _parse_table_options(body)
+        if not found:
+            # Raised inside fetch so the empty page is never cached for 24 h: HMIP answers
+            # an unknown category or geography with HTTP 500 (see the module docstring), so
+            # a 200 page with no TableMatchingCriteria link is a changed layout, a
+            # maintenance page or an expired session. Cached, it made this category and
+            # geography fail for a day, and every get_table_data call that passes a label
+            # (_resolve_fields reads these options) with it.
+            _raise(
+                UpstreamError,
+                f"HMIP's page for category ({category_level_1!r}, {category_level_2!r}) at "
+                f"{geography_type} {geography_id!r} held no breakdown links "
+                "(TableMatchingCriteria); the category may not exist at this geography, the "
+                "page layout may have changed or the site is down. cmhc_list_categories lists "
+                "the categories of a geography.",
+                f"la page du PIMH pour la catégorie ({category_level_1!r}, "
+                f"{category_level_2!r}) au niveau {geography_type} {geography_id!r} ne "
+                "contenait aucun lien de répartition (TableMatchingCriteria) ; la catégorie "
+                "n'existe peut-être pas pour cette géographie, la mise en page a peut-être "
+                "changé ou le site est en panne. cmhc_list_categories énumère les catégories "
+                "d'une géographie.",
+                lang,
+            )
+        return found
 
     field_options, was_cached = await cached_fetch(
         cache_key, constants.CACHE_TTL_TABLE_OPTIONS_SECONDS, fetch
     )
-    if not field_options:
-        _raise(
-            NotFound,
-            f"No breakdown options found for category ({category_level_1!r}, "
-            f"{category_level_2!r}) at {geography_type} {geography_id!r}.",
-            f"aucune option de répartition pour la catégorie ({category_level_1!r}, "
-            f"{category_level_2!r}) au niveau {geography_type} {geography_id!r}.",
-            lang,
-        )
     return TableOptions(
         category_level_1=category_level_1,
         category_level_2=category_level_2,
@@ -1510,8 +1581,7 @@ async def get_table_data(
         for i, (key, value) in enumerate(filters.items()):
             export_params[f"AppliedFilters[{i}].Key"] = key
             export_params[f"AppliedFilters[{i}].Value"] = value
-        raw_csv = await _post_csv(export_url, export_params, lang)
-        text = raw_csv.decode(constants.CSV_ENCODING)
+        text = _export_text(await _post_csv(export_url, export_params, lang), lang)
         # sic: CMHC's own JSON key is "GeograghyName" - see module docstring.
         geography_name = model.get("GeograghyName") or ""
         columns, rows, notes = _parse_csv_export(

@@ -49,6 +49,7 @@ _LIMITER = get_limiter(
     rate=constants.RATE_LIMIT_PER_SECOND,
     capacity=constants.RATE_LIMIT_CAPACITY,
 )
+_NO_RESULTS_NOTICE = "no data sets that match your search"
 
 
 def _has_detail_href(href: str | None) -> bool:
@@ -155,6 +156,20 @@ def _parse_listing(html: str, dataset_type: str | None, lang: str = "en") -> lis
         parsed = _listing_card(card, dataset_type)
         if parsed is not None:
             cards.append(parsed)
+    # A real listing always has cards (71 tabular and 12 spatial on 2026-09-18), and a
+    # search that matches nothing says so in a card of its own ("[There are no Data
+    # Sets that match your search.]", live tag page of 2026-10-03). A container with
+    # neither is a card layout this parser no longer reads; returning [] would also
+    # be cached for the listing TTL as a valid empty result.
+    if not cards and _NO_RESULTS_NOTICE not in container.get_text(" ", strip=True).casefold():
+        raise_localized(
+            UpstreamError,
+            "nl-opendata listing page has a dataset container but no dataset cards it "
+            "recognises (the page layout may have changed).",
+            "la page de liste de nl-opendata a un bloc de jeux de données mais aucune "
+            "fiche reconnue (la mise en page a peut-être changé).",
+            lang,
+        )
     return cards
 
 
@@ -213,6 +228,20 @@ def _parse_detail(html: str, dataset_id: str, lang: str = "en") -> DatasetDetail
         # wrapper and places the metadata in the first .row-fluid > .well instead.
         container = soup.select_one("div.row-fluid > div.well")
     if container is None or not _clean_text(container.find("h2")):
+        title_tag = soup.title.get_text(" ", strip=True) if soup.title else ""
+        if constants.PORTAL_TITLE not in title_tag:
+            # Same rule as the listing: only the portal's own page without a dataset
+            # block means "no such dataset"; any other page (a maintenance or block
+            # page) is the source being unavailable, and must not be cached.
+            raise_localized(
+                UpstreamUnavailable,
+                "Open Data Newfoundland and Labrador answered with a page that is not its "
+                "dataset page (a maintenance or block page). Try again shortly.",
+                "le portail de données ouvertes de Terre-Neuve-et-Labrador a renvoyé une page "
+                "qui n'est pas sa fiche de jeu de données (page de maintenance ou de "
+                "blocage). Réessayez sous peu.",
+                lang,
+            )
         raise_localized(
             NotFound,
             f"nl-opendata dataset {dataset_id!r} was not found.",
@@ -570,7 +599,12 @@ async def get_dataset(dataset_id: str, lang: str = "en") -> DatasetDetail:
     cache_key = f"nl-opendata:detail:{dataset_id.strip()}"
 
     async def fetch() -> str:
-        return await _get_html(params, lang)
+        html = await _get_html(params, lang)
+        # Read here only to refuse a page that is not a dataset before it is cached for
+        # an hour; it is read again below because the cached page is shared and the
+        # provenance is built per call.
+        _parse_detail(html, dataset_id.strip(), lang)
+        return html
 
     html, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_DETAIL_SECONDS, fetch)
     result = _parse_detail(html, dataset_id.strip(), lang)

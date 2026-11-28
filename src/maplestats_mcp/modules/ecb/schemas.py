@@ -83,6 +83,14 @@ class Row(BaseModel):
     series_id: str = Field(description="Dataset and key, e.g. EXR.D.CAD.EUR.SP00.A.")
     unit: str | None = None
     frequency: str | None = None
+    status: str | None = Field(
+        default=None,
+        description=(
+            "The ECB's observation status code as sent (A is a normal value; other codes "
+            "mark estimated, forecast, provisional or otherwise qualified values); None "
+            "when the ECB sends none."
+        ),
+    )
 
 
 class SeriesData(BaseModel):

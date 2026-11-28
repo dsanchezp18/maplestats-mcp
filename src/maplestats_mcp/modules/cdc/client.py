@@ -70,7 +70,7 @@ from maplestats_mcp.modules.cdc.schemas import (
     SupportPrice,
     SupportPriceResult,
 )
-from maplestats_mcp.shared import file_download
+from maplestats_mcp.shared import csv_files, file_download
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.csv_files import Columns, fetch_rows
 from maplestats_mcp.shared.envelope import make_provenance
@@ -184,7 +184,23 @@ def _clean_text(node: Tag) -> str:
     return " ".join(node.get_text(" ").split())
 
 
-async def _page(url: str, lang: str = "en") -> tuple[str, bool]:
+# What every real page holds, checked before a page is cached (live fixtures 2026-09-26):
+# the support price, milk class and yearly quota pages have a table, and the quota index
+# links each year. A 200 notice or error page (the site down, a bot check) has neither.
+# Cached for 12 hours as it came, it was replayed as an upstream error for the whole
+# window, and a bad French quota index quietly made every French answer link the English
+# pages until it expired.
+_HAS_TABLE = (re.compile(r"<table\b", re.IGNORECASE), "table", "tableau")
+_HAS_YEARS = (re.compile(r">\s*(?:19|20)\d{2}\s*</a>"), "year links", "liens d'années")
+
+
+async def _page(
+    url: str,
+    lang: str = "en",
+    expect: tuple[re.Pattern[str], str, str] = _HAS_TABLE,
+) -> tuple[str, bool]:
+    marker, what_en, what_fr = expect
+
     async def fetch() -> str:
         # Streamed under MAX_PAGE_BYTES and kept to the CDC's own host on every
         # redirect hop, so a grown page is refused before it fills memory.
@@ -197,7 +213,17 @@ async def _page(url: str, lang: str = "en") -> tuple[str, bool]:
             timeout=60.0,
         )
         headers = {"content-type": downloaded.content_type}
-        return httpx.Response(200, headers=headers, content=downloaded.body).text
+        page = httpx.Response(200, headers=headers, content=downloaded.body).text
+        if not marker.search(page):
+            raise lang_error(
+                UpstreamError,
+                lang,
+                f"cdc: {url} did not return the expected page (no {what_en} in it); the site "
+                "may be down or showing a notice. Try again later.",
+                f"cdc : {url} n'a pas renvoyé la page attendue (pas de {what_fr}) ; le site "
+                "est peut-être en panne ou affiche un avis. Réessayez plus tard.",
+            )
+        return page
 
     return await cached_fetch(f"cdc:page:{url}", constants.PAGE_TTL_SECONDS, fetch)
 
@@ -586,6 +612,40 @@ def parse_component_rows(
     return parsed, skipped
 
 
+async def _component_file(url: str, ttl: int, lang: str) -> tuple[list[dict[str, str]], bool]:
+    """The rows of one year's component price CSV, cached for `ttl` seconds.
+
+    csv_files.fetch_rows does the same but says NotFound for an HTML page under HTTP 200,
+    the error of a real HTTP 404, and get_component_prices reads NotFound for this year's
+    file as "not posted yet". That page is an outage or a bot check, so it is an upstream
+    error here and only a 404 or 410 (from the download) is NotFound. The CDC answers
+    HTTP 404, with an HTML body, for a year it has no file for (live 2026-09-26).
+    """
+
+    async def fetch() -> list[dict[str, str]]:
+        downloaded = await file_download.download(
+            url,
+            allow_host=lambda host: host in constants.CSV_HOSTS,
+            limiter_for=lambda _host: _LIMITER,
+            max_bytes=csv_files.MAX_FILE_BYTES,
+            context="cdc:component",
+            timeout=120.0,
+        )
+        try:
+            return csv_files.parse_rows(downloaded.body, url, "cdc:component")
+        except NotFound as exc:  # parse_rows raises it only for a web page in place of the CSV
+            raise lang_error(
+                UpstreamError,
+                lang,
+                f"cdc: {url} returned a web page, not a CSV file; the site may be down or "
+                "showing a notice. Try again later.",
+                f"cdc : {url} a renvoyé une page Web, pas un fichier CSV ; le site est "
+                "peut-être en panne ou affiche un avis. Réessayez plus tard.",
+            ) from exc
+
+    return await cached_fetch(f"cdc:component:{url}", ttl, fetch)
+
+
 _COMPONENT_NOTES = {
     "en": [
         "Prices are $/kg of component, effective from the first of the month shown.",
@@ -662,13 +722,7 @@ async def get_component_prices(
             if year >= current_year
             else constants.PAST_YEAR_TTL_SECONDS
         )
-        raw, cached = await fetch_rows(
-            url,
-            limiter=_LIMITER,
-            ttl=ttl,
-            context="cdc:component",
-            allowed_hosts=constants.CSV_HOSTS,
-        )
+        raw, cached = await _component_file(url, ttl, lang)
         return parse_component_rows(raw, lang), cached, url
 
     rows: list[ComponentPrice] = []
@@ -923,7 +977,7 @@ async def _french_quota_pages(english: dict[int, str]) -> dict[int, str]:
     """Year -> French page, from the French index (node 653 lists every year in both)."""
     index_url = constants.NATIONAL_QUOTA_INDEX["fr"]
     try:
-        page, _ = await _page(index_url)
+        page, _ = await _page(index_url, expect=_HAS_YEARS)
     except (NotFound, UpstreamError, UpstreamUnavailable):
         return english
     return {**english, **parse_quota_index(page, index_url)}
@@ -934,7 +988,7 @@ async def get_national_quota(
 ) -> QuotaResult:
     lang = _lang(lang)
     index_url = constants.NATIONAL_QUOTA_INDEX["en"]
-    index_page, index_cached = await _page(index_url, lang)
+    index_page, index_cached = await _page(index_url, lang, _HAS_YEARS)
     years = parse_quota_index(index_page, index_url)
     if not years:
         raise lang_error(

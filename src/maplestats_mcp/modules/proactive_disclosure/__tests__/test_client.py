@@ -23,6 +23,7 @@ from maplestats_mcp.modules.proactive_disclosure.tools import (
     disclosure_search_contracts,
     disclosure_summarize,
 )
+from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 SEARCH_URL = re.compile(r"https://open\.canada\.ca/data/api/3/action/datastore_search$")
@@ -290,6 +291,25 @@ async def test_value_range_scans_narrow_columns_then_fetches_the_page_by_id(http
     assert fake.bodies[-1]["filters"] == {"_id": [3, 2]}
     assert [r.contract_value for r in result.records] == [1_000_000.0, 250000.5]
     assert result.total_matched == 3 and result.rows_scanned == 5
+
+
+async def test_scan_leaves_the_cached_first_page_as_the_portal_sent_it(httpx_mock):
+    # cached_fetch hands out the stored object and callers must not change it. The
+    # scan appended every later page to the first page's own list, so the cached
+    # entry grew to every matching row (up to SCAN_MAX_ROWS) while the cache had
+    # recorded its size at one page, and MAPLE_CACHE_MAX_MB no longer bounded it.
+    rows = [_contract(n, contract_value="1000") for n in range(1, 6)]
+    _serve(httpx_mock, rows, page_cap=2)
+    result = await client.search_contracts(min_value=1, sort="value_desc", limit=5)
+    assert result.rows_scanned == 5
+    cached_pages = [
+        entry
+        for bucket in cache_module._caches.values()
+        for entry in bucket.values()
+        if isinstance(entry, dict) and "records" in entry
+    ]
+    assert cached_pages
+    assert max(len(entry["records"]) for entry in cached_pages) <= 2
 
 
 async def test_value_sort_with_no_range_puts_blank_values_last(httpx_mock):

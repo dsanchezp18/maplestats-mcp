@@ -190,6 +190,58 @@ async def test_query_feature_layer_returns_attributes(httpx_mock):
     assert result.exceeded_transfer_limit is False
 
 
+async def _query_page(httpx_mock, *, rows: int, limit: int, offset: int, exceeded: bool, lang="en"):
+    httpx_mock.add_response(
+        url=f"{_COLLECTION_URL}/items/14cca5b087f74d2d9eadc018c261d1b3",
+        json=_ITEM_DETAIL_FEATURE,
+    )
+    service_url = "https://services.arcgis.com/G6F8XLCl5KtAlZ2G/arcgis/rest/services/2025_Contracts_Awarded_greater_than_25000_Jan_-_Jun/FeatureServer"
+    httpx_mock.add_response(url=f"{service_url}?f=json", json={"layers": [{"id": 0}], "tables": []})
+    httpx_mock.add_response(
+        url=(
+            f"{service_url}/0/query?where=1%3D1&outFields=%2A&f=json"
+            f"&resultRecordCount={limit}&resultOffset={offset}&returnGeometry=false"
+        ),
+        json={
+            "features": [{"attributes": {"ObjectId": i}} for i in range(rows)],
+            "exceededTransferLimit": exceeded,
+        },
+    )
+    return await client.query_feature_layer(
+        PORTAL, "14cca5b087f74d2d9eadc018c261d1b3", limit=limit, offset=offset, lang=lang
+    )
+
+
+async def test_full_page_with_the_flag_says_more_rows_remain_not_the_transfer_limit(httpx_mock):
+    # ArcGIS sets exceededTransferLimit whenever more rows exist past a page that
+    # resultRecordCount cut, so a page of exactly `limit` rows carries it too. That is
+    # "more rows remain", not the layer's own cap, and the next offset is the useful part.
+    result = await _query_page(httpx_mock, rows=2, limit=2, offset=4, exceeded=True)
+    limits = result.provenance.limits or ""
+    assert "more rows remain" in limits and "offset=6" in limits
+    assert "transfer limit" not in limits
+    assert result.exceeded_transfer_limit is True
+
+
+async def test_short_page_with_the_flag_names_the_layers_transfer_limit(httpx_mock):
+    result = await _query_page(httpx_mock, rows=1, limit=2, offset=4, exceeded=True)
+    limits = result.provenance.limits or ""
+    assert "transfer limit" in limits and "offset=5" in limits
+    assert "more rows remain" not in limits
+
+
+async def test_page_without_the_flag_has_no_more_rows_note(httpx_mock):
+    result = await _query_page(httpx_mock, rows=2, limit=2, offset=0, exceeded=False)
+    limits = result.provenance.limits or ""
+    assert "more rows remain" not in limits and "transfer limit" not in limits
+
+
+async def test_more_rows_note_in_french(httpx_mock):
+    full = await _query_page(httpx_mock, rows=2, limit=2, offset=4, exceeded=True, lang="fr")
+    assert "il reste des lignes" in (full.provenance.limits or "")
+    assert "offset=6" in (full.provenance.limits or "")
+
+
 async def test_query_feature_layer_without_service_url_raises_invalid_input(httpx_mock):
     csv_item = {
         "id": "abc1230000000000000000000000abcd_0",

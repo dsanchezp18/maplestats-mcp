@@ -96,7 +96,9 @@ async def represent_search_representatives(
     from represent_list_representative_sets (e.g. toronto-city-council).
     party is a substring of the party name; common abbreviations and
     French or English names also work (NDP/NPD, UCP, CAQ, PLQ, PQ, QS, BQ,
-    PC, Green/Vert, Liberal/Libéral).
+    PC, Green/Vert, Liberal/Libéral). CPC, PCC, LPC and PLC search the
+    House of Commons only and cannot be combined with a provincial or
+    municipal level.
     Each record shows contact details, offices and the official page it was
     scraped from (source_url); records are unverified and some sets are
     stale. Source is Open North (unofficial). Complements ourcommons_.

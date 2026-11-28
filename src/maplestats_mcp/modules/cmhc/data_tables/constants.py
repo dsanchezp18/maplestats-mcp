@@ -30,6 +30,11 @@ KNOWN_CATEGORIES = (
     "canadian-housing-survey-data-tables",
 )
 
+# The category whose page lists no leaf tables of its own, so an empty listing is the
+# right answer there; for the others (20 and 52 tables live) it is a maintenance page
+# or a changed layout, and list_tables raises instead of caching it for a day.
+CATEGORIES_WITHOUT_TABLES = frozenset({"canadian-housing-survey-data-tables"})
+
 # The French site has its own paths and slugs, read from each English
 # page's "Français" link (live 2026-10-03). A French category name is
 # accepted as input and mapped to the English one.

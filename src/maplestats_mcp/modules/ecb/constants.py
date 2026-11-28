@@ -50,6 +50,9 @@ DATA_ACCEPT = "text/csv"
 STRUCTURE_ACCEPT = "application/vnd.sdmx.structure+xml;version=2.1"
 
 MAX_CODES_PER_DIMENSION = 300
+# What the cached structure stores per dimension (a bound on memory, not on the answer,
+# which stays at MAX_CODES_PER_DIMENSION): code_query searches this many codes.
+MAX_STORED_CODES_PER_DIMENSION = 20_000
 MAX_SERIES = 50
 MAX_ROWS = 10_000
 MAX_LAST_N = 5_000

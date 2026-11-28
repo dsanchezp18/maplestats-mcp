@@ -13,7 +13,7 @@ from google.transit import gtfs_realtime_pb2
 from maplestats_mcp.modules.bc_transit import client, constants
 from maplestats_mcp.modules.transit import constants as transit_constants
 from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
 
 VICTORIA = 48
 rt = gtfs_realtime_pb2
@@ -177,6 +177,33 @@ async def test_garbage_payload_raises_upstream_error(httpx_mock):
     httpx_mock.add_response(url=_url("alerts"), content=b"<html>maintenance</html>")
     with pytest.raises(UpstreamError):
         await client.get_service_alerts("victoria")
+
+
+async def test_empty_body_is_unavailable_and_not_cached(httpx_mock):
+    # An empty protobuf parses cleanly (zero entities, header timestamp 0), so an
+    # empty HTTP 200 read as "no alerts" and was cached as that answer.
+    httpx_mock.add_response(url=_url("alerts"), content=b"")
+    with pytest.raises(UpstreamUnavailable, match="empty or incomplete"):
+        await client.get_service_alerts("victoria")
+    httpx_mock.add_response(url=_url("alerts"), content=_alerts_payload())
+    result = await client.get_service_alerts("victoria")
+    assert result.total_matches == 2 and result.feed_timestamp is not None
+
+
+async def test_feed_without_a_header_timestamp_is_unavailable(httpx_mock):
+    # Every live feed carries the header timestamp (module docstring); one without
+    # it is not a feed the server can date, so it is not served as current.
+    message = rt.FeedMessage()
+    message.header.gtfs_realtime_version = "1.0"
+    httpx_mock.add_response(url=_url("vehicles"), content=message.SerializeToString())
+    with pytest.raises(UpstreamUnavailable, match="empty or incomplete"):
+        await client.get_vehicle_positions("victoria")
+
+
+async def test_empty_feed_error_in_french(httpx_mock):
+    httpx_mock.add_response(url=_url("trip_updates"), content=b"")
+    with pytest.raises(UpstreamUnavailable, match="vide ou incomplet"):
+        await client.get_stop_predictions("victoria", stop_id="100012", lang="fr")
 
 
 async def test_french_errors_and_provenance(httpx_mock):

@@ -76,6 +76,68 @@ async def test_search_builds_path_and_reads_positional_columns(httpx_mock):
     assert parse_qs(url.query) == {"limit": ["5000"], "page": ["1"]}
 
 
+@pytest.fixture
+def newest_year(monkeypatch):
+    """Pins the newest model year, so the tests do not depend on today's date."""
+    monkeypatch.setattr(client, "_newest_model_year", lambda: 2027)
+    return 2027
+
+
+async def test_a_lone_year_from_runs_to_the_newest_model_year(httpx_mock, newest_year):
+    # year_from=2019 alone used to search /year-range/2019-2019, so "2019 and later"
+    # silently returned 2019 only.
+    httpx_mock.add_response(
+        url=re.compile(r".*/year-range/2019-2027\?.*"), json={"ResultSet": [_SEARCH_ROW]}
+    )
+    result = await client.search(make="Honda", year_from=2019)
+    url = urlparse(str(httpx_mock.get_requests()[-1].url))
+    assert url.path.endswith("/make-name/honda/year-range/2019-2027")
+    # The effective range is said where a reader looks first and in provenance.
+    assert result.note is not None and "model years 2019 to 2027" in result.note
+    assert "model years 2019 to 2027" in (result.provenance.limits or "")
+
+
+async def test_a_lone_year_to_starts_at_the_oldest_model_year(httpx_mock, newest_year):
+    httpx_mock.add_response(
+        url=re.compile(r".*/year-range/1900-2019\?.*"), json={"ResultSet": [_SEARCH_ROW]}
+    )
+    result = await client.search(make="Honda", year_to=2019)
+    url = urlparse(str(httpx_mock.get_requests()[-1].url))
+    assert url.path.endswith("/year-range/1900-2019")
+    assert result.note is not None and "model years 1900 to 2019" in result.note
+
+
+async def test_a_lone_year_from_after_the_newest_year_is_not_inverted(httpx_mock, newest_year):
+    # A year past the newest one is a range of its own, not "year_from after year_to".
+    httpx_mock.add_response(url=re.compile(r".*/year-range/2030-2030\?.*"), json={"ResultSet": []})
+    result = await client.search(year_from=2030)
+    assert result.total_matched == 0 and result.note is not None
+
+
+async def test_both_years_given_need_no_range_note(httpx_mock, newest_year):
+    httpx_mock.add_response(
+        url=re.compile(r".*/year-range/2019-2020\?.*"), json={"ResultSet": [_SEARCH_ROW]}
+    )
+    result = await client.search(make="Honda", year_from=2019, year_to=2020)
+    assert "model years" not in (result.note or "")
+
+
+async def test_a_lone_year_range_note_in_french(httpx_mock, newest_year):
+    httpx_mock.add_response(
+        url=re.compile(r".*/year-range/2019-2027\?.*"), json={"ResultSet": [_SEARCH_ROW]}
+    )
+    result = await client.search(make="Honda", year_from=2019, lang="fr")
+    assert result.note is not None and "années-modèles 2019 à 2027" in result.note
+
+
+@pytest.mark.parametrize(
+    ("year_from", "year_to"), [(1800, None), (None, 1800), (2150, None), (None, 2150)]
+)
+async def test_a_lone_year_outside_the_accepted_range_is_invalid(newest_year, year_from, year_to):
+    with pytest.raises(InvalidInput, match="Invalid model-year range"):
+        await client.search(make="Honda", year_from=year_from, year_to=year_to)
+
+
 async def test_search_is_newest_first_with_a_total(httpx_mock):
     # Live 2026-10-03: a make-only Ford search came back oldest first (1975)
     # with no total, so recent recalls were out of reach.

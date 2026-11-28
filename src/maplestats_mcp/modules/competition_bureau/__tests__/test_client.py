@@ -159,3 +159,53 @@ async def test_search_reports_the_rows_it_left_out(httpx_mock):
 async def test_search_without_short_rows_has_no_such_note(pages):
     result = await client.search_mergers("tamarack")
     assert "left out" not in (result.provenance.limits or "")
+
+
+# The party filter compared each word as a substring, so "TD" matched every review
+# with a "Ltd." company (most rows of both reports) and inflated total_matched and
+# outcome_counts. Words are now whole words, with accents and case folded.
+
+
+async def test_party_word_matches_whole_words_not_substrings_of_ltd(pages):
+    result = await client.search_mergers("TD")
+    # Only "TD Asset Management"; Tamarack ... Ltd, BWXT Medical Ltd and
+    # Wainwright Credit Union Ltd. all contain the letters "td".
+    assert [r.parties.split(" /")[0] for r in result.reviews] == ["Pure Industrial"]
+    assert result.total_matched == 1
+    assert result.outcome_counts == {"ARC": 1}
+
+
+async def test_party_word_handles_the_punctuation_around_it(pages):
+    # "Ltd" finds "Ltd" and "Ltd." but not "Limited".
+    assert (await client.search_mergers("ltd")).total_matched == 3
+    assert (await client.search_mergers("Ltd.")).total_matched == 3
+    # "&" separates words in the report ("Tate & Lyle plc", "KKR & Co. Inc").
+    assert (await client.search_mergers("tate & lyle")).total_matched == 1
+    assert (await client.search_mergers("kkr & co")).total_matched == 1
+    # A part of a name is not a word of it.
+    assert (await client.search_mergers("tamar")).total_matched == 0
+
+
+async def test_party_words_fold_accents_and_case(httpx_mock):
+    row = (
+        "<tr><td>Société Générale / Banque Nationale du Canada</td><td>2026-09-01</td>"
+        "<td>2026-09-08</td><td>5221</td><td>NAL</td></tr>"
+    )
+    httpx_mock.add_response(
+        url=constants.CURRENT_URL,
+        text=_CURRENT.replace("</table>", row + "</table>"),
+        is_reusable=True,
+    )
+    httpx_mock.add_response(url=constants.ARCHIVE_URL, text=_ARCHIVE, is_reusable=True)
+    for query in ("societe generale", "SOCIÉTÉ", "banque nationale"):
+        assert (await client.search_mergers(query)).total_matched == 1, query
+    # The accent is folded on the query side too.
+    assert (await client.search_mergers("Générale")).total_matched == 1
+
+
+async def test_party_of_punctuation_only_is_refused_before_fetching(httpx_mock):
+    with pytest.raises(InvalidInput, match="no letters or digits"):
+        await client.search_mergers("& .")
+    with pytest.raises(InvalidInput, match="ne contient ni lettre ni chiffre"):
+        await client.search_mergers("&", lang="fr")
+    assert httpx_mock.get_requests() == []

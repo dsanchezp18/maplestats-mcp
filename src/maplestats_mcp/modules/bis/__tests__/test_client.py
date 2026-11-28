@@ -11,7 +11,12 @@ import pytest
 
 from maplestats_mcp.modules.bis import client
 from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamUnavailable
+from maplestats_mcp.shared.errors import (
+    InvalidInput,
+    NotFound,
+    UpstreamError,
+    UpstreamUnavailable,
+)
 
 CATALOGUE = re.compile(r"https://stats\.bis\.org/api/v2/structure/dataflow/BIS/\*/\*")
 STRUCTURE = re.compile(r"https://stats\.bis\.org/api/v2/structure/dataflow/BIS/WS_\w+/[\d.]+\?.*")
@@ -340,3 +345,74 @@ async def test_compare_in_french(httpx_mock):
         )
     ]
     assert result.canada_rank is None
+
+
+# ---- A 200 answer that is not SDMX-CSV (review fixes, 2026-11) ----------------------
+# Cached as text for 6 hours, an HTML page raised "unexpected SDMX-CSV columns" on every
+# call that long, and an empty body was reported as "no values for key" (NotFound): an
+# outage read as "no data". Both are now refused inside the cached fetch.
+
+_BIS_PAGE = (
+    "<!DOCTYPE html>\n<html><head><title>Service unavailable</title></head>\n"
+    "<body><h1>Service unavailable</h1></body></html>\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("bad_body", "message"),
+    [
+        pytest.param(_BIS_PAGE, "unexpected SDMX-CSV columns", id="html-page"),
+        pytest.param("<html></html>", "unexpected SDMX-CSV columns", id="one-line-html"),
+        pytest.param("\r\n" + _BIS_PAGE, "unexpected SDMX-CSV columns", id="page-after-blank"),
+        pytest.param("", "empty body", id="empty-body"),
+        pytest.param("\n\n", "empty body", id="blank-body"),
+    ],
+)
+async def test_get_series_refuses_a_200_answer_that_is_not_sdmx_csv(httpx_mock, bad_body, message):
+    _mock_dsr(httpx_mock, bad_body)
+    with pytest.raises(UpstreamError, match=message):
+        await client.get_series("WS_DSR", "Q.CA.H", last_n=2)
+    # Nothing was cached: the next call reads the real answer.
+    httpx_mock.add_response(url=DATA, text=_HEADER + _row("CA", "Canada", "H", "2025-Q2", 14.1))
+    result = await client.get_series("WS_DSR", "Q.CA.H", last_n=2)
+    assert result.series[0].latest_value == 14.1
+    assert result.provenance.cached is False
+
+
+@pytest.mark.parametrize("bad_body", [_BIS_PAGE, ""], ids=["html-page", "empty-body"])
+async def test_compare_refuses_a_200_answer_that_is_not_sdmx_csv(httpx_mock, bad_body):
+    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
+    httpx_mock.add_response(url=STRUCTURE, json=_cbpol_structure())
+    httpx_mock.add_response(url=DATA, text=bad_body)
+    with pytest.raises(UpstreamError):
+        await client.compare_countries("policy_rate", compare_with=["US"])
+    httpx_mock.add_response(url=DATA, text=_CBPOL_HEADER + _cbpol("CA", "Canada", "2026-09", 2.25))
+    result = await client.compare_countries("policy_rate", compare_with=["US"])
+    assert result.countries[0].latest_value == 2.25
+
+
+async def test_sdmx_csv_refusal_is_in_french(httpx_mock):
+    _mock_dsr(httpx_mock, _BIS_PAGE)
+    with pytest.raises(UpstreamError, match="colonnes SDMX-CSV inattendues"):
+        await client.get_series("WS_DSR", "Q.CA.H", last_n=2, lang="fr")
+    httpx_mock.add_response(url=DATA, text="")
+    with pytest.raises(UpstreamError, match="corps vide"):
+        await client.get_series("WS_DSR", "Q.CA.H", last_n=2, lang="fr")
+
+
+async def test_a_header_with_no_rows_is_still_no_values(httpx_mock):
+    # A well-formed answer with a header and no observations is what it was: no values
+    # (the BIS itself says "no data" with a 404).
+    _mock_dsr(httpx_mock, _HEADER)
+    with pytest.raises(NotFound, match="has no values for key Q.CA.H"):
+        await client.get_series("WS_DSR", "Q.CA.H", last_n=2)
+
+
+@pytest.mark.parametrize("lead", ["\n", "\r\n\r\n", "  \n\t\n"], ids=["lf", "crlf", "spaces"])
+async def test_a_valid_csv_after_blank_lines_is_read_not_reported_as_no_values(httpx_mock, lead):
+    """The pre-cache check skipped blank lines to find the header but the parser took a
+    blank first line as an empty header and returned no series: the body passed the check,
+    was cached, and was then reported as "no values for key"."""
+    _mock_dsr(httpx_mock, lead + _HEADER + _row("CA", "Canada", "H", "2025-Q2", 14.1))
+    result = await client.get_series("WS_DSR", "Q.CA.H", last_n=1)
+    assert [(o.period, o.value) for o in result.series[0].observations] == [("2025-Q2", 14.1)]

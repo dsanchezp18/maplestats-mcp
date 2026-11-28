@@ -11,7 +11,8 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.telecom_prices import client, constants, parsing
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared import file_download
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 
 _FILE = "https://applications.crtc.gc.ca/OpenData/CASP/COMMUNICATION MONITORING REPORTS/{}.xlsx"
 
@@ -223,8 +224,8 @@ def _mock(httpx_mock, workbook: constants.Workbook, files: dict[str, str], bodie
         )
 
 
-def _prices(httpx_mock) -> None:
-    body = _xlsx(
+def _prices_workbook() -> bytes:
+    return _xlsx(
         {
             "Version": _VERSION,
             "Prix-Prices": _REPORTED,
@@ -232,7 +233,10 @@ def _prices(httpx_mock) -> None:
             "Moyennes-Averages Mobile": _MOBILE_PRICES,
         }
     )
-    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": body})
+
+
+def _prices(httpx_mock) -> None:
+    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": _prices_workbook()})
 
 
 # Parsers ----------------------------------------------------------------------
@@ -593,10 +597,97 @@ async def test_resource_found_again_by_format_when_its_id_changes(httpx_mock):
         client.pick_resource({"resources": [{"id": "x", "format": "PDF"}]}, "y", "en")
 
 
-async def test_a_web_page_instead_of_the_workbook_is_an_upstream_error(httpx_mock):
+async def test_a_web_page_instead_of_the_workbook_is_unavailable(httpx_mock):
     _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": b"<html>maintenance</html>"})
-    with pytest.raises(UpstreamError, match="not an Excel workbook"):
+    with pytest.raises(UpstreamUnavailable, match="not an Excel workbook"):
         await client.get_plan_prices()
+
+
+async def test_a_maintenance_page_is_not_cached_as_the_workbook(httpx_mock):
+    # The "PK" check ran after the body was cached, so one HTML page (or an empty
+    # answer) from the CRTC host made every telecom_* tool fail for the whole
+    # 12-hour file TTL. The page is refused before it is cached; the first call
+    # asks twice (the shared reader's one retry), the next finds the real file.
+    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {})
+    file_url = _FILE.format("prices").replace(" ", "%20")
+    httpx_mock.add_response(url=file_url, content=b"<html>maintenance</html>")
+    httpx_mock.add_response(url=file_url, content=b"")
+    httpx_mock.add_response(url=file_url, content=_prices_workbook())
+    with pytest.raises(UpstreamUnavailable, match="not an Excel workbook"):
+        await client.get_plan_prices()
+    result = await client.get_plan_prices()
+    assert result.points
+
+
+async def _store_bad_body(url: str, body: bytes = b"<html>maintenance</html>") -> None:
+    async def bad() -> file_download.Downloaded:
+        return file_download.Downloaded(body, url, "text/html")
+
+    await file_download.cached_download(file_download.cache_key(url), 3600, bad)
+
+
+async def test_a_bad_body_another_reader_cached_is_refetched_at_once(httpx_mock):
+    # Another reader of the same URL (the file cache is shared by URL) can have
+    # stored a body without this check. It is forgotten and the file fetched again in
+    # the same call, so the caller does not pay for another reader's mistake.
+    await _store_bad_body(_FILE.format("prices"))
+    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": _prices_workbook()})
+    result = await client.get_plan_prices()
+    assert result.points
+    # The good file is now the cached one.
+    file_requests = [r for r in httpx_mock.get_requests() if r.url.path.endswith(".xlsx")]
+    assert len(file_requests) == 1
+
+
+async def test_a_bad_cached_body_and_a_bad_refetch_still_raise(httpx_mock):
+    await _store_bad_body(_FILE.format("prices"))
+    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": b"<html>maintenance</html>"})
+    with pytest.raises(UpstreamUnavailable, match="not an Excel workbook"):
+        await client.get_plan_prices()
+
+
+_LANDING_PAGE = b"<html><head><title>Open data</title></head><body><h1>CRTC</h1></body></html>"
+
+
+async def test_a_web_page_that_is_not_maintenance_says_the_file_may_have_moved(httpx_mock):
+    # A resource URL that now serves a landing page will not come back by waiting, so
+    # it is not "try again shortly": an upstream error, no retry, and not cached.
+    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {})
+    file_url = _FILE.format("prices").replace(" ", "%20")
+    httpx_mock.add_response(url=file_url, content=_LANDING_PAGE)
+    httpx_mock.add_response(url=file_url, content=_prices_workbook())
+    with pytest.raises(UpstreamError, match="may have moved") as excinfo:
+        await client.get_plan_prices()
+    assert "try again" not in str(excinfo.value).lower()
+    assert not isinstance(excinfo.value, UpstreamUnavailable)
+    file_requests = [r for r in httpx_mock.get_requests() if r.url.path.endswith(".xlsx")]
+    assert len(file_requests) == 1
+    assert (await client.get_plan_prices()).points
+
+
+async def test_a_web_page_that_is_not_maintenance_in_french(httpx_mock):
+    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": _LANDING_PAGE})
+    with pytest.raises(UpstreamError, match="peut avoir été déplacé"):
+        await client.get_plan_prices(lang="fr")
+
+
+async def test_an_empty_body_says_to_try_again(httpx_mock):
+    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": b""})
+    with pytest.raises(UpstreamUnavailable, match="empty body.*Try again shortly"):
+        await client.get_plan_prices()
+
+
+async def test_a_maintenance_page_says_to_try_again(httpx_mock):
+    body = b"<html><body>The service is down for scheduled maintenance.</body></html>"
+    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": body})
+    with pytest.raises(UpstreamUnavailable, match="maintenance or error page.*Try again shortly"):
+        await client.get_plan_prices()
+
+
+async def test_an_empty_body_in_french(httpx_mock):
+    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": b""})
+    with pytest.raises(UpstreamUnavailable, match="corps vide.*Réessayez sous peu"):
+        await client.get_plan_prices(lang="fr")
 
 
 async def test_dataset_gone_is_not_found(httpx_mock):

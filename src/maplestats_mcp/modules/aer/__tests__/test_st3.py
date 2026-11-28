@@ -498,3 +498,59 @@ async def test_an_archive_without_the_year_is_an_upstream_error(httpx_mock):
     httpx_mock.add_response(url=_OIL_ZIP, content=_zip({"Oil_2018.xlsx": _oil_sheet(2018)}))
     with pytest.raises(UpstreamError, match="Oil_2017.xlsx"):
         await client.get_st3_statistics("oil", start_year=2017, end_year=2017)
+
+
+def _mock_two_years(httpx_mock) -> None:
+    _mock_page(httpx_mock)
+    _mock_current(httpx_mock)
+    httpx_mock.add_response(
+        url=_OIL_ZIP,
+        content=_zip({"Oil_2018.xlsx": _oil_sheet(2018), "Oil_2019.xlsx": _oil_sheet(2019)}),
+    )
+
+
+async def test_the_cap_cuts_whole_months_so_every_line_is_in_each_one(httpx_mock, monkeypatch):
+    # Rows run year, line, month. Keeping the last 30 of them gave 2019 whole and, for
+    # 2018, only the later months of the second line: "latest", but with Condensates
+    # missing from every 2018 month returned.
+    monkeypatch.setattr(constants, "ST3_MAX_OBSERVATIONS", 30)
+    _mock_two_years(httpx_mock)
+    result = await client.get_st3_statistics("oil", start_year=2018, end_year=2019, item="imports")
+    assert result.total_observations == 48
+    items_by_month: dict[str, set[str]] = {}
+    for observation in result.observations:
+        items_by_month.setdefault(observation.period, set()).add(observation.item)
+    assert sorted(items_by_month) == [f"2018-{m}" for m in (10, 11, 12)] + [
+        f"2019-{m:02d}" for m in range(1, 13)
+    ]
+    assert all(items == {"Condensates", "Total Imports"} for items in items_by_month.values())
+    assert len(result.observations) == 30
+    assert result.provenance.limits is not None
+    assert "30 of 48 observations" in result.provenance.limits
+    assert "Whole months only: 2018-10 to 2019-12" in result.provenance.limits
+
+
+async def test_years_and_lines_describe_what_was_returned_after_a_cut(httpx_mock, monkeypatch):
+    # The cap keeps exactly 2019 here, so 2018 was read but nothing of it is returned.
+    monkeypatch.setattr(constants, "ST3_MAX_OBSERVATIONS", 24)
+    _mock_two_years(httpx_mock)
+    result = await client.get_st3_statistics("oil", start_year=2018, end_year=2019, item="imports")
+    assert [y.year for y in result.years] == [2019]
+    assert {line.item for line in result.lines} == {"Condensates", "Total Imports"}
+    assert result.available_years[:3] == [2017, 2018, 2019]
+    # With nothing cut, every year read is listed, as before (the files are cached).
+    monkeypatch.setattr(constants, "ST3_MAX_OBSERVATIONS", 3000)
+    full = await client.get_st3_statistics("oil", start_year=2018, end_year=2019, item="imports")
+    assert [y.year for y in full.years] == [2018, 2019]
+
+
+async def test_the_cut_note_in_french_says_whole_months(httpx_mock, monkeypatch):
+    monkeypatch.setattr(constants, "ST3_MAX_OBSERVATIONS", 30)
+    _mock_two_years(httpx_mock)
+    result = await client.get_st3_statistics(
+        "oil", start_year=2018, end_year=2019, item="imports", lang="fr"
+    )
+    assert result.provenance.limits is not None
+    assert (
+        "Seuls des mois entiers sont conservés : de 2018-10 à 2019-12" in result.provenance.limits
+    )

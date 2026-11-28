@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import unicodedata
 from collections import Counter
 from datetime import date
 from typing import NoReturn
@@ -53,6 +54,18 @@ def _raise(exc_cls: type[ValueError], en: str, fr: str, lang: str) -> NoReturn:
 def _text(en: str, fr: str, lang: str) -> str:
     """The English text, or the French one with no-break spaces."""
     return french_spacing(fr) if lang == "fr" else en
+
+
+def _words(text: str) -> list[str]:
+    """Whole words of `text`, lower case and without accents.
+
+    "Tamarack Valley Energy Ltd." gives [..., "ltd"] and "Tate & Lyle" gives
+    ["tate", "lyle"]: punctuation separates words, so a query word is compared
+    with whole words and "TD" no longer matches inside "Ltd.".
+    """
+    decomposed = unicodedata.normalize("NFKD", text)
+    bare = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.findall(r"\w+", bare.casefold())
 
 
 def _is_real_month_or_day(value: str) -> bool:
@@ -234,16 +247,27 @@ async def search_mergers(
         "concluded_from",
         "concluded_to",
     )
+    words = _words(party)
+    if party.strip() and not words:
+        # Punctuation alone has no word to compare, and an empty word list would match
+        # every review as if no party had been given.
+        _raise(
+            InvalidInput,
+            f"competition_bureau: party {party!r} has no letters or digits to search for.",
+            f"competition_bureau : party {party!r} ne contient ni lettre ni chiffre à chercher.",
+            lang,
+        )
     (reviews, skipped), cached = await _all_reviews(lang)
-    words = party.lower().split()
     prefix = (naics or "").strip()
     # Bounds compare months: the archive has no day, so a day is ignored.
     start = (concluded_from or "")[:7]
     end = (concluded_to or "")[:7]
+    # Whole words, not substrings: "TD" would otherwise match inside "Ltd." (most rows
+    # of both reports) and inflate total_matched and outcome_counts.
     matched = [
         r
         for r in reviews
-        if all(w in r.parties.lower() for w in words)
+        if set(words) <= set(_words(r.parties))
         and (not prefix or (r.naics or "").startswith(prefix))
         and (outcome is None or r.outcome == outcome)
         and (include_ongoing or r.outcome != "Ongoing")

@@ -29,8 +29,9 @@ async def competition_bureau_search_mergers(
     reviewed and how each ended: advance ruling certificate (ARC), no
     action letter (NAL), consent agreement (CA), judicial decision (JD),
     abandoned (TA), other, or still ongoing. Filter by party name (every
-    word must appear), NAICS industry prefix (e.g. '2111' oil and gas
-    extraction, '52' finance), outcome, and concluded month range
+    whole word must appear, accents and case ignored; a prefix such as
+    'Brookf' does not match), NAICS industry prefix (e.g. '2111' oil and
+    gas extraction, '52' finance), outcome, and concluded month range
     (YYYY-MM). Covers the weekly report (reviews opened since November
     2023, with opened and concluded dates) and the archived report
     (concluded January 2015 to April 2023, month only). Returns newest

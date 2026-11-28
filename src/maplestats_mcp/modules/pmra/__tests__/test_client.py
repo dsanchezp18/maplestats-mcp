@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import csv
+import io
+
 import httpx
 import pytest
 
@@ -265,6 +268,172 @@ async def test_residue_limits(httpx_mock):
     assert lettuce.limits[0].comments == "except head lettuce"
     with pytest.raises(InvalidInput):
         await client.get_residue_limits()
+
+
+def _mrl_body(*rows: str, header: str | None = None) -> bytes:
+    """An MRL extract of `rows` padded to the 1,000 rows the client requires."""
+    head = header or _MRL.decode("cp1252").split("\r\n")[0]
+    return (head + "\r\n" + "\r\n".join([*rows, *_FILLER_MRL]) + "\r\n").encode("cp1252")
+
+
+async def test_commodity_matches_whole_words_not_substrings(httpx_mock):
+    # The docstring's own example, commodity="oats", also returned goats; "apples" also
+    # returned pineapples.
+    httpx_mock.add_response(
+        url=f"{_BASE}mrl",
+        content=_mrl_body(
+            "Glyphosate,Oats,30,,X",
+            "Glyphosate,Goats,0.5,,X",
+            "Captan,Apples,5,,X",
+            "Captan,Pineapples,2,,X",
+            "Captan,Sweet corn,3,,X",
+            "Captan,Popcorn,3,,X",
+            "Captan,Cherries,4,,X",
+        ),
+    )
+    oats = await client.get_residue_limits(commodity="oats")
+    assert [r.commodity for r in oats.limits] == ["Oats"]
+    apples = await client.get_residue_limits(commodity="apples")
+    assert [r.commodity for r in apples.limits] == ["Apples"]
+    # Singular and plural of the same word still meet, in both directions.
+    assert [r.commodity for r in (await client.get_residue_limits(commodity="oat")).limits] == [
+        "Oats"
+    ]
+    assert [r.commodity for r in (await client.get_residue_limits(commodity="apple")).limits] == [
+        "Apples"
+    ]
+    cherry = await client.get_residue_limits(commodity="cherry")
+    assert [r.commodity for r in cherry.limits] == ["Cherries"]
+    # Every word of a multi-word query must be a whole word of the commodity.
+    corn = await client.get_residue_limits(commodity="sweet corn")
+    assert [r.commodity for r in corn.limits] == ["Sweet corn"]
+
+
+async def test_commodity_whole_words_fold_accents_in_french(httpx_mock):
+    header = _MRL_FR.decode("cp1252").split("\r\n")[0]
+    body = _mrl_body(
+        'Glyphosate,Pommes,"5,0",,X',
+        'Glyphosate,Pommes de terre,"0,2",,X',
+        'Glyphosate,Ananas,"1,0",,X',
+        'Glyphosate,Blé,"5,0",,X',
+        'Glyphosate,Épeautre,"1,0",,X',
+        'Glyphosate,Pois,"2,0",,X',
+        'Glyphosate,Poisson,"0,1",,X',
+        header=header,
+    )
+    httpx_mock.add_response(url=f"{_BASE}mrl?lang=fr", content=body)
+    singular = await client.get_residue_limits(commodity="pomme", lang="fr")
+    assert [r.commodity for r in singular.limits] == ["Pommes", "Pommes de terre"]
+    potato = await client.get_residue_limits(commodity="pommes de terre", lang="fr")
+    assert [r.commodity for r in potato.limits] == ["Pommes de terre"]
+    spelt = await client.get_residue_limits(commodity="epeautre", lang="fr")
+    assert [r.commodity for r in spelt.limits] == ["Épeautre"]
+    # A word that only starts a longer one ("pois" and "poisson") is not that word.
+    peas = await client.get_residue_limits(commodity="pois", lang="fr")
+    assert [r.commodity for r in peas.limits] == ["Pois"]
+
+
+@pytest.mark.parametrize(
+    ("query", "text", "meets"),
+    [
+        # French plurals in -x, which the old substring match found and the first
+        # whole-word version did not.
+        ("chou", "choux de bruxelles", True),
+        ("choux", "chou-fleur", True),
+        ("poireau", "poireaux", True),
+        ("poireaux", "poireau", True),
+        ("animal", "animaux", True),
+        ("animaux", "animal", True),
+        ("cheveu", "cheveux", True),
+        # English -f and -fe plurals, both ways.
+        ("leaf", "leaves", True),
+        ("leaves", "leaf mustard", True),
+        ("knife", "knives", True),
+        ("knives", "knife", True),
+        # Still whole words.
+        ("oats", "goats", False),
+        ("oat", "goats", False),
+        ("leaf", "leafy vegetables", False),
+        ("chou", "chouette", False),
+        ("animal", "animalerie", False),
+    ],
+)
+def test_singular_and_plural_forms_meet_as_whole_words(query, text, meets):
+    assert bool(client._word_pattern(query).search(text)) is meets
+
+
+async def test_french_x_plurals_and_english_ves_plurals_in_a_search(httpx_mock):
+    header = _MRL_FR.decode("cp1252").split("\r\n")[0]
+    httpx_mock.add_response(
+        url=f"{_BASE}mrl?lang=fr",
+        content=_mrl_body(
+            'Captane,Choux de Bruxelles,"0,5",,X',
+            'Captane,Chou-fleur,"0,5",,X',
+            'Captane,Poireaux,"1,0",,X',
+            'Captane,Chouette,"1,0",,X',
+            header=header,
+        ),
+    )
+    httpx_mock.add_response(
+        url=f"{_BASE}mrl",
+        content=_mrl_body(
+            "Captan,Leaves,5,,X", "Captan,Leaf mustard,5,,X", "Captan,Leafy greens,2,,X"
+        ),
+    )
+    choux = await client.get_residue_limits(commodity="chou", lang="fr")
+    assert [r.commodity for r in choux.limits] == ["Choux de Bruxelles", "Chou-fleur"]
+    poireau = await client.get_residue_limits(commodity="poireau", lang="fr")
+    assert [r.commodity for r in poireau.limits] == ["Poireaux"]
+    leaf = await client.get_residue_limits(commodity="leaf")
+    assert [r.commodity for r in leaf.limits] == ["Leaves", "Leaf mustard"]
+
+
+def _product_row(number: str, name: str, ingredient: str) -> str:
+    """A current product row (16 cells) with one English active ingredient."""
+    cells = [number, name, "", "Full Registration", "", "COMMERCIAL", "", "", ingredient]
+    cells += ["", "HERBICIDE", "ACME INC.", "", "", "", "Current"]
+    # Quoted where needed: "2,4-D" has a comma of its own.
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\r\n").writerow(cells)
+    return out.getvalue()
+
+
+async def test_active_ingredient_matches_whole_words_not_substrings(httpx_mock):
+    # "2,4-D" also returned every 2,4-DB product (a different chemical).
+    httpx_mock.add_response(
+        url=f"{_BASE}product",
+        content=_csv(
+            _product_row("100", "AMINE 600", "2,4-D (PRESENT AS DIMETHYLAMINE SALT)"),
+            _product_row("101", "BUTYRAC 200", "2,4-DB"),
+            _product_row("102", "ESTER 500", "2,4-D, 2-ETHYLHEXYL ESTER"),
+            _product_row("103", "MECOPROP", "MECOPROP-P"),
+            _product_row("104", "MIXED", "DICAMBA;GLYPHOSATE"),
+            pad=True,
+        ),
+    )
+    two_four_d = await client.search_products(active_ingredient="2,4-D")
+    assert sorted(p.registration_number for p in two_four_d.products) == ["100", "102"]
+    assert [
+        p.registration_number
+        for p in (await client.search_products(active_ingredient="2,4-DB")).products
+    ] == ["101"]
+    # A hyphen ends a word, so a name followed by a suffix after one still matches.
+    assert [
+        p.registration_number
+        for p in (await client.search_products(active_ingredient="mecoprop")).products
+    ] == ["103"]
+    # A word of the name still matches, and so does the plural of a word.
+    assert [
+        p.registration_number
+        for p in (await client.search_products(active_ingredient="dicambas")).products
+    ] == ["104"]
+    # A name searched as a fragment of a longer word no longer matches.
+    assert (await client.search_products(active_ingredient="glyphos")).total_matched == 0
+    # Product names are matched the same way.
+    assert (await client.search_products("amin")).total_matched == 0
+    assert [p.registration_number for p in (await client.search_products("amine")).products] == [
+        "100"
+    ]
 
 
 async def test_unparsed_limit_keeps_its_text(httpx_mock):

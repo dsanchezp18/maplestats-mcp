@@ -86,6 +86,62 @@ def _fold(text: str) -> str:
     return " ".join("".join(c for c in decomposed if not unicodedata.combining(c)).split())
 
 
+def _word_forms(word: str) -> set[str]:
+    """`word` with its singular and plural forms, English and French.
+
+    -s and -es, -y and -ies ("cherry", "cherries"), -f and -fe with -ves ("leaf",
+    "leaves", "knife", "knives"), and the French -x plurals: -eau, -ou and -eu take an x
+    ("chou", "choux"; "poireau", "poireaux"; "cheveu", "cheveux") and -al becomes -aux
+    ("animal", "animaux"). The rules are permissive on purpose (a form that is no word
+    matches nothing); only the whole-word boundary keeps "oats" from "goats".
+    """
+    singulars = {word}
+    if len(word) > 4 and word.endswith("ies"):
+        singulars.add(word[:-3] + "y")
+    if len(word) > 4 and word.endswith("ves"):
+        singulars |= {word[:-3] + "f", word[:-3] + "fe"}
+    if len(word) > 3 and word.endswith("aux"):
+        singulars.add(word[:-2] + "l")
+    if len(word) > 3 and word.endswith(("eaux", "oux", "eux")):
+        singulars.add(word[:-1])
+    if len(word) > 3 and word.endswith("es"):
+        singulars.add(word[:-2])
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        singulars.add(word[:-1])
+    forms = set(singulars)
+    for single in singulars:
+        forms |= {single + "s", single + "es"}
+        if len(single) > 3 and single.endswith("y") and single[-2] not in "aeiou":
+            forms.add(single[:-1] + "ies")
+        if single.endswith("fe"):
+            forms.add(single[:-2] + "ves")
+        elif single.endswith("f"):
+            forms.add(single[:-1] + "ves")
+        if len(single) > 3 and single.endswith("al"):
+            forms.add(single[:-2] + "aux")
+        if single.endswith(("eau", "ou", "eu")):
+            forms.add(single + "x")
+    return forms
+
+
+def _word_pattern(word: str) -> re.Pattern[str]:
+    """A pattern for one folded query word as a whole word, singular or plural.
+
+    Matching raw substrings returned the wrong food or chemical: "oats" found
+    "goats", "apples" found "pineapples" and "2,4-d" found every "2,4-db" product.
+    Letters and digits count as word characters (anything else, a hyphen or a
+    parenthesis included, ends a word), so "2,4-d" stops at the "b" of "2,4-db"
+    and still matches "2,4-d, 2-ethylhexyl ester". The singular and plural of
+    one word meet (see _word_forms).
+    """
+    alternatives = "|".join(re.escape(f) for f in sorted(_word_forms(word), key=len, reverse=True))
+    return re.compile(rf"(?<![^\W_])(?:{alternatives})(?![^\W_])")
+
+
+def _word_patterns(text: str) -> list[re.Pattern[str]]:
+    return [_word_pattern(word) for word in _fold(text).split()]
+
+
 def _clean(text: str) -> str:
     return " ".join(text.split())
 
@@ -290,7 +346,7 @@ async def search_products(
     limit: int = constants.SEARCH_DEFAULT_LIMIT,
     lang: str = "en",
 ) -> PesticideProductList:
-    """Products matching every filter given (words are matched without accents or case)."""
+    """Products matching every filter given (whole words, without accents or case)."""
     if not 1 <= limit <= constants.SEARCH_MAX_LIMIT:
         _raise(
             InvalidInput,
@@ -318,16 +374,16 @@ async def search_products(
             lang,
         )
     (products, skipped), cached = await _products(lang)
-    words = _fold(query).split()
-    ingredient_words = _fold(active_ingredient).split()
+    words = _word_patterns(query)
+    ingredient_words = _word_patterns(active_ingredient)
     wanted_registrant = _fold(registrant)
     wanted_type = _fold(product_type)
     matched = [
         p
         for p in products
         if (not number or p.cells[0] == number)
-        and all(w in p.text for w in words)
-        and all(w in p.ingredients for w in ingredient_words)
+        and all(w.search(p.text) for w in words)
+        and all(w.search(p.ingredients) for w in ingredient_words)
         and (not wanted_registrant or wanted_registrant in _fold(p.cells[11]))
         and (not wanted_type or wanted_type in _fold(p.cells[10]))
         and (status == "all" or (status == "current") == _is_current(p.cells[15]) or bool(number))
@@ -512,13 +568,13 @@ async def get_residue_limits(
         )
     (rows, skipped), cached = await _mrls(lang)
     wanted_chemical = _fold(chemical)
-    commodity_words = _fold(commodity).split()
+    commodity_words = _word_patterns(commodity)
     exact = {r[0] for r in rows if _fold(r[0]) == wanted_chemical}
     matched = [
         r
-        for r in rows
+        for r, folded_commodity in ((r, _fold(r[1])) for r in rows)
         if (not wanted_chemical or (r[0] in exact if exact else wanted_chemical in _fold(r[0])))
-        and all(w in _fold(r[1]) for w in commodity_words)
+        and all(w.search(folded_commodity) for w in commodity_words)
     ]
     shown = [
         ResidueLimit(

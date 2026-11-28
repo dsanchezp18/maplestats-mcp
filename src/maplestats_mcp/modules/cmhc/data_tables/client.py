@@ -349,7 +349,21 @@ async def _report_file_url(document_id: str, lang: str) -> str | None:
             {"documentId": document_id, "contextLanguage": lang},
             lang,
         )
-        return body if isinstance(body, str) else ""
+        if not isinstance(body, str):
+            # The answer is a JSON string ("" when the document has no file, which is
+            # kept: constants.py). Anything else (null, an object) was turned into ""
+            # and cached for 24 h, so get_download_url said "no published file" that
+            # long. Raised inside fetch, it is not cached.
+            _raise(
+                UpstreamError,
+                f"CMHC's GetReportFileUrl answered something that is not a file link for "
+                f"document {document_id}; the API may have changed or the site is down.",
+                f"GetReportFileUrl de la SCHL a répondu autre chose qu'un lien de fichier "
+                f"pour le document {document_id} ; l'API a peut-être changé ou le site est en "
+                "panne.",
+                lang,
+            )
+        return body
 
     url, _ = await cached_fetch(
         f"cmhc-dt:report-file:{document_id}:{lang}", constants.CACHE_TTL_DOWNLOAD_SECONDS, fetch
@@ -531,7 +545,19 @@ async def list_tables(category: str, *, lang: str = "en") -> TableList:
 
     async def fetch() -> list[TableSummary]:
         body = await _get_html(url)
-        return _parse_table_list(body, category)
+        found = _parse_table_list(body, category)
+        if not found and category not in constants.CATEGORIES_WITHOUT_TABLES:
+            # Raised inside fetch so the empty page is never cached for 24 h as "this
+            # category has no tables" (tables=[], total_count=0, no error).
+            _raise(
+                UpstreamError,
+                f"CMHC's {category} listing held no table links; the page layout may have "
+                "changed or the site is down.",
+                f"la liste « {category} » de la SCHL ne contenait aucun lien vers un tableau ; "
+                "la mise en page a peut-être changé ou le site est en panne.",
+                lang,
+            )
+        return found
 
     tables, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_LISTING_SECONDS, fetch)
     note = None

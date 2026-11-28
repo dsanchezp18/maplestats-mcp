@@ -173,13 +173,18 @@ class St3Observation(BaseModel):
 class St3Statistics(BaseModel):
     product: str
     title: str | None = Field(default=None, description="The latest year's sheet title.")
-    years: list[St3Year] = Field(default_factory=list, description="The workbooks read.")
+    years: list[St3Year] = Field(
+        default_factory=list,
+        description="The workbooks read; when observations were cut, only those years "
+        "with a returned observation.",
+    )
     available_years: list[int] = Field(
         default_factory=list, description="Years AER publishes a readable workbook for."
     )
     lines: list[St3Line] = Field(
         default_factory=list,
-        description="Every line of the workbooks read that matched `item`, in sheet order.",
+        description="Every line of the workbooks read that matched `item`, in sheet order; "
+        "when observations were cut, only the lines with a returned observation.",
     )
     observations: list[St3Observation] = Field(default_factory=list)
     total_observations: int = Field(description="Observations matching the filters.")

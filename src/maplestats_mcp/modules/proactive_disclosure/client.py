@@ -537,7 +537,8 @@ async def scan(
         spec, {**base, "limit": constants.PAGE_SIZE, "offset": 0}, lang
     )
     total = int(first.get("total") or 0)
-    rows = list_or_empty(first, "records")
+    # A copy: `first` is the cached result and its list must stay one page long.
+    rows = list(list_or_empty(first, "records"))
     if total > constants.SCAN_MAX_ROWS:
         _too_many(total, lang)
     # The portal caps a page below what was asked (1,000 on 2026-11-03); step by

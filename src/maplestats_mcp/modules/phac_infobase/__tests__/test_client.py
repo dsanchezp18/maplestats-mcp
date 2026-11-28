@@ -17,7 +17,7 @@ from datetime import date
 import httpx
 import pytest
 
-from maplestats_mcp.modules.phac_infobase import client, constants
+from maplestats_mcp.modules.phac_infobase import client, constants, tools
 from maplestats_mcp.modules.phac_infobase.catalogue import BY_ID, DATASETS, TOPICS
 from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
@@ -333,7 +333,9 @@ async def test_html_page_and_bad_zip(httpx_mock):
     httpx_mock.add_response(
         url=_url(BY_ID["measles_outbreaks"].url_en), html="<!DOCTYPE html><html></html>"
     )
-    with pytest.raises(NotFound):
+    # An HTML body under HTTP 200 is an outage or a challenge page, not "no such file"
+    # (a missing file redirects to /404.html, which is NotFound above).
+    with pytest.raises(UpstreamError, match="web page"):
         await client.describe_dataset("measles_outbreaks")
     httpx_mock.add_response(url=_url(BY_ID["mpox_cases_by_age_gender"].url_en), content=b"PK\x00")
     with pytest.raises(UpstreamError):
@@ -452,6 +454,38 @@ def test_catalogue_is_consistent():
 )
 def test_parse_period(value, expected):
     assert client.parse_period(value) == expected
+
+
+def test_query_docstring_does_not_promise_place_names_for_wastewater():
+    # Wastewater files hold the province (or PRUID) as their geography column, so
+    # geography="Toronto" is an error there; a site or city is reached through `filters`
+    # on Location.
+    doc = tools.phac_infobase_query.__doc__ or ""
+    assert "(wastewater sites)" not in doc
+    assert "Location" in doc and "filters" in doc
+    # Filters are exact matches, so the example must not be the national row and the text
+    # must say the full site name is needed.
+    assert '{"Location": "Canada"}' not in doc and "full name" in doc
+
+
+async def test_a_wastewater_site_is_reached_through_filters(httpx_mock):
+    entry = BY_ID["wastewater_weekly"]
+    body = (
+        "weekstart,province,Location,measureid,w_avg\n"
+        "2026-07-12,Ontario,Toronto Ashbridges Bay,covN2,3.1\n"
+        "2026-07-12,Ontario,Ottawa,covN2,2.2\n"
+        "2026-07-12,Quebec,Montreal,covN2,1.1\n"
+    )
+    httpx_mock.add_response(url=_url(entry.url_en), text=body)
+    with pytest.raises(InvalidInput, match="matches no 'province' value"):
+        await client.query("wastewater_weekly", geography="Toronto")
+    by_site = await client.query("wastewater_weekly", filters={"Location": "Ottawa"})
+    assert [r["w_avg"] for r in by_site.rows] == ["2.2"]
+    # A filter is an exact match: part of a site's name finds nothing.
+    partial = await client.query("wastewater_weekly", filters={"Location": "Toronto"})
+    assert partial.rows == []
+    by_province = await client.query("wastewater_weekly", geography="ON")
+    assert [r["Location"] for r in by_province.rows] == ["Toronto Ashbridges Bay", "Ottawa"]
 
 
 def test_geo_matcher():

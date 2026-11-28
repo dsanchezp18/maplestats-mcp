@@ -72,6 +72,14 @@ _DETAIL_HTML = """
 </div>
 """
 
+# The portal's own page for an id with no dataset: its chrome and title, no dataset block.
+# (Every live page carries the portal title, e.g. "Datasets by Tag | Open Data
+# Newfoundland and Labrador" in tag_unknown.html; no live missing-id page is stored.)
+_PORTAL_BLANK_DETAIL = (
+    "<html><head><title>Dataset Details | Open Data Newfoundland and Labrador</title>"
+    "</head><body></body></html>"
+)
+
 _EXPLORE_HTML = """
 <div id="tagcontainer">
   <a href="/public/opendata/page/?page-id=datasets-tag&amp;id=62">demographics</a>
@@ -159,7 +167,7 @@ async def test_list_tags_deduplicates_explore_tag_links(httpx_mock):
 async def test_blank_detail_page_is_typed_not_found(httpx_mock):
     httpx_mock.add_response(
         url=f"{constants.BASE_URL}?page-id=datasetdetails&id=999999",
-        text="<html><title>Dataset Details</title></html>",
+        text=_PORTAL_BLANK_DETAIL,
         headers={"content-type": "text/html"},
     )
     with pytest.raises(NotFound):
@@ -228,10 +236,13 @@ async def test_known_tag_with_no_datasets_is_an_empty_success(httpx_mock):
 async def test_tag_search_fills_dataset_type_from_the_listings(httpx_mock):
     _mock_page(httpx_mock, "page-id=datasets-tag&id=4", _html("tag_population.html"))
     _mock_page(httpx_mock, "page-id=datasets-tabular", _TABULAR_WITH_POPULATION)
+    # A spatial listing with one dataset that carries no tag (the live one has cards).
     _mock_page(
         httpx_mock,
         "page-id=datasets-spatial",
-        "<div id='Master_ContentPlaceHolder1_DataSets'></div>",
+        _LISTING_HTML.replace("Births by Age of Mother", "Coastal Change Data")
+        .replace("id=65", "id=741")
+        .replace("id=69", "id=86"),
     )
     result = await client.search_datasets(tag_id="4", limit=10)
     kinds = {d.id: d.dataset_type for d in result.datasets}
@@ -282,6 +293,54 @@ async def test_a_page_that_is_not_the_portal_is_unavailable(httpx_mock):
         await client.search_datasets("x", dataset_type="tabular")
 
 
+async def test_a_page_that_is_not_the_portal_is_not_a_missing_dataset(httpx_mock):
+    # The block page was cached for an hour as the dataset's HTML and then read as
+    # "not found", so an existing dataset vanished. A page without the portal's title
+    # is the source being unavailable, and is not cached: the next call reads the real page.
+    url = f"{constants.BASE_URL}?page-id=datasetdetails&id=65"
+    httpx_mock.add_response(
+        url=url,
+        text="<html><body>Request blocked</body></html>",
+        headers={"content-type": "text/html"},
+    )
+    with pytest.raises(UpstreamUnavailable, match="not its dataset page"):
+        await client.get_dataset("65")
+    httpx_mock.add_response(url=url, text=_DETAIL_HTML, headers={"content-type": "text/html"})
+    detail = await client.get_dataset("65")
+    assert detail.title == "Births by Age of Mother"
+
+
+async def test_a_page_that_is_not_the_portal_is_unavailable_for_a_detail_in_french(httpx_mock):
+    httpx_mock.add_response(
+        url=f"{constants.BASE_URL}?page-id=datasetdetails&id=65",
+        text="<html><body>Request blocked</body></html>",
+        headers={"content-type": "text/html"},
+    )
+    with pytest.raises(UpstreamUnavailable, match="n'est pas sa fiche"):
+        await client.get_dataset("65", lang="fr")
+
+
+async def test_listing_cards_that_are_not_recognised_are_an_upstream_error(httpx_mock):
+    # A real listing always has cards, and an empty search says so in a card of its
+    # own (tag_unknown.html). A container whose cards no longer match is a layout
+    # change: it was returned, and cached for the listing TTL, as an empty result.
+    url = f"{constants.BASE_URL}?page-id=datasets-tabular"
+    httpx_mock.add_response(
+        url=url,
+        text=(
+            "<html><head><title>Datasets | Open Data Newfoundland and Labrador</title></head>"
+            '<body><div id="Master_ContentPlaceHolder1_DataSets">'
+            '<div class="card"><h2>Hospitals</h2></div></div></body></html>'
+        ),
+        headers={"content-type": "text/html"},
+    )
+    with pytest.raises(UpstreamError, match="no dataset cards it recognises"):
+        await client.search_datasets("", dataset_type="tabular")
+    httpx_mock.add_response(url=url, text=_LISTING_HTML, headers={"content-type": "text/html"})
+    result = await client.search_datasets("", dataset_type="tabular")
+    assert result.total_count == 2
+
+
 # French (lang="fr"): errors, provenance text and licence; English unchanged.
 
 
@@ -318,7 +377,7 @@ async def test_french_errors(httpx_mock):
         await client.get_dataset(" ", lang="fr")
     httpx_mock.add_response(
         url=f"{constants.BASE_URL}?page-id=datasetdetails&id=999999",
-        text="<html><title>Dataset Details</title></html>",
+        text=_PORTAL_BLANK_DETAIL,
         headers={"content-type": "text/html"},
     )
     with pytest.raises(NotFound, match="est introuvable"):

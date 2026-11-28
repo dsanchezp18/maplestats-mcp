@@ -139,11 +139,15 @@ async def _xml(
         try:
             return ElementTree.fromstring(response.content)
         except (ElementTree.ParseError, DefusedXmlException) as exc:
+            # A 200 that is not XML is an outage or maintenance page, not a missing
+            # record: unknown ids answer 301/302/404 above, and NotFound would tell the
+            # caller the person or list does not exist.
             raise lang_error(
-                NotFound,
+                UpstreamError,
                 lang,
-                f"ourcommons: {context} returned no XML.",
-                f"ourcommons : {context_fr} : aucun XML renvoyé.",
+                f"ourcommons: {context} returned no XML; the service may be down or have changed.",
+                f"ourcommons : {context_fr} : aucun XML renvoyé ; le service est peut-être en "
+                "panne ou a changé.",
             ) from exc
 
     return await cached_fetch(f"ourcommons:{url}", ttl, fetch)

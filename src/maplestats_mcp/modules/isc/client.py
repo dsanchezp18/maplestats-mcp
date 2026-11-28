@@ -318,18 +318,20 @@ async def _fnp_page(page: str, band_number: int, lang: str) -> tuple[BeautifulSo
     url = fnp_url(page, band_number, lang)
 
     async def fetch() -> str:
-        return _decode(await _fetch(url, constants.MAX_PAGE_BYTES, lang))
+        html = _decode(await _fetch(url, constants.MAX_PAGE_BYTES, lang))
+        # Checked here, before the page is cached: a maintenance or error page under HTTP
+        # 200 was cached for PROFILE_TTL_SECONDS and replayed as this error on every call.
+        if _by_id(BeautifulSoup(html, "html.parser"), "txtBandName") is None:
+            raise_localized(
+                UpstreamError,
+                f"isc: {url} has no official name; the page layout may have changed.",
+                f"isc : {url} n'a pas de nom officiel ; la mise en page a peut-être changé.",
+                lang,
+            )
+        return html
 
     html, cached = await cached_fetch(f"isc:fnp:{url}", constants.PROFILE_TTL_SECONDS, fetch)
-    soup = BeautifulSoup(html, "html.parser")
-    if _by_id(soup, "txtBandName") is None:
-        raise_localized(
-            UpstreamError,
-            f"isc: {url} has no official name; the page layout may have changed.",
-            f"isc : {url} n'a pas de nom officiel ; la mise en page a peut-être changé.",
-            lang,
-        )
-    return soup, cached
+    return BeautifulSoup(html, "html.parser"), cached
 
 
 def parse_main(soup: BeautifulSoup) -> dict[str, Any]:
@@ -912,6 +914,11 @@ def parse_short_term(html: str) -> tuple[date | None, int | None, list[ShortTerm
             code = cells[3].upper()
             kind: AdvisoryKind = constants.ADVISORY_CODES.get(code, "other")  # type: ignore[assignment]
             revoked = _iso_date(cells[5])
+            # The page writes an advisory in effect as "None" ("Aucune") or leaves the cell
+            # blank (live 2026-10-26), and any placeholder has no digits ("N/A", "-"). A cell
+            # with digits that _iso_date cannot read is a revoked advisory whose date is in
+            # another format: `revoked is None` alone reported it as in effect.
+            in_effect = revoked is None and not any(ch.isdigit() for ch in cells[5])
             advisories.append(
                 ShortTermAdvisory(
                     region=region,
@@ -922,7 +929,7 @@ def parse_short_term(html: str) -> tuple[date | None, int | None, list[ShortTerm
                     kind=kind,
                     date_set=_iso_date(cells[4]),
                     date_revoked=revoked,
-                    active=revoked is None,
+                    active=in_effect,
                     population=cells[6] or None,
                     isc_supported=_yes_no(cells[7]),
                 )
@@ -974,13 +981,26 @@ async def list_short_term_advisories(
     wanted = _fold(community)
     if wanted:
         matches = [a for a in matches if wanted in _fold(f"{a.first_nation} {a.community or ''}")]
+    notes = [_text(_STDWA_NOTE, _STDWA_NOTE_FR, lang)]
+    # Revoked on a date that could not be read: shown as revoked, with no date to give.
+    undated = sum(1 for a in matches if not a.active and a.date_revoked is None)
+    if undated:
+        notes.append(
+            _text(
+                f"Advisories whose revoked date could not be read: {undated}. They are shown "
+                "as revoked (active false) with date_revoked empty.",
+                f"Avis dont la date de levée (date_revoked) n'a pas pu être lue : {undated}. "
+                "Ils sont indiqués comme levés (active faux), sans date.",
+                lang,
+            )
+        )
     return ShortTermAdvisoryList(
         as_of=as_of,
         in_effect_count=count,
         advisories=matches,
         returned_count=len(matches),
         total_matched=len(matches),
-        notes=[_text(_STDWA_NOTE, _STDWA_NOTE_FR, lang)],
+        notes=notes,
         provenance=make_provenance(
             source="isc",
             url=url,

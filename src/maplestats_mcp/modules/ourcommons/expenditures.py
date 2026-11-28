@@ -29,7 +29,9 @@ import csv
 import html
 import re
 import unicodedata
+from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 import httpx
 
@@ -73,8 +75,38 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", text))).strip()
 
 
+# Typographic apostrophes (right and left single quote, modifier letter, acute accent)
+# and dashes (em, en, figure, minus) that the page and the CSV can spell differently
+# from a plain apostrophe and hyphen for the same name.
+_PLAIN_FORMS = str.maketrans(
+    {
+        "\u2019": "'",
+        "\u2018": "'",
+        "\u02bc": "'",
+        "\u00b4": "'",
+        "\u2014": "-",
+        "\u2013": "-",
+        "\u2012": "-",
+        "\u2212": "-",
+    }
+)
+
+
+def _tidy(text: str) -> str:
+    """Entities decoded, composed accents, whitespace collapsed: how a name is shown."""
+    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", html.unescape(text))).strip()
+
+
 def _key(name: str, constituency: str) -> tuple[str, str]:
-    return re.sub(r"\s+", " ", name).strip(), unicodedata.normalize("NFC", constituency.strip())
+    """What ties a summary row to its row on the quarter page.
+
+    Both sides go through the same steps, because the two sources differ in small
+    ways: the page cell is HTML text (entities, composed or decomposed accents) and
+    the CSV is not, and an apostrophe or a dash can be a typographic character in one
+    and a plain one in the other. A key that differs only in those leaves the member
+    with no id, and so no detail lines.
+    """
+    return _tidy(name).translate(_PLAIN_FORMS), _tidy(constituency).translate(_PLAIN_FORMS)
 
 
 def period(fiscal_year: int, quarter: int) -> tuple[date, date]:
@@ -86,7 +118,21 @@ def period(fiscal_year: int, quarter: int) -> tuple[date, date]:
     return date(start_year, start_month, 1), date(start_year, end_month, end_day)
 
 
-async def _get(url: str, lang: str, what_en: str, what_fr: str) -> str:
+async def _get(
+    url: str,
+    lang: str,
+    what_en: str,
+    what_fr: str,
+    validate: Callable[[str], object] | None = None,
+) -> str:
+    """The page or CSV as text, cached.
+
+    `validate` runs inside the cached fetch and raises a typed error for a body that
+    is not the expected page or file. A maintenance or error page served with 200 is
+    then never cached: it used to be kept for CACHE_TTL_EXPENDITURES_SECONDS, and every
+    expenditure tool failed for that long even after the site came back.
+    """
+
     async def fetch() -> str:
         await _LIMITER.acquire()
         try:
@@ -114,7 +160,10 @@ async def _get(url: str, lang: str, what_en: str, what_fr: str) -> str:
                 f"ourcommons: {url} did not respond in time.",
                 f"ourcommons : {url} n'a pas répondu à temps.",
             ) from exc
-        return response.content.decode("utf-8-sig")
+        text = response.content.decode("utf-8-sig")
+        if validate is not None:
+            validate(text)
+        return text
 
     text, _cached = await cached_fetch(
         f"ourcommons:{url}", constants.CACHE_TTL_EXPENDITURES_SECONDS, fetch
@@ -122,10 +171,24 @@ async def _get(url: str, lang: str, what_en: str, what_fr: str) -> str:
     return text
 
 
-def _amount(value: str) -> float | None:
+def _amount(value: str, lang: Lang = "en") -> float | None:
     # A blank cell is not reported, not zero: keep it missing.
     value = value.strip()
-    return float(value) if value else None
+    if not value:
+        return None
+    try:
+        return float(value)
+    except ValueError as exc:
+        # A page served in place of the CSV can still split into cells; say which file
+        # is wrong rather than leaking a bare ValueError.
+        raise lang_error(
+            UpstreamError,
+            lang,
+            f"ourcommons: {value[:40]!r} is not an amount in an expenditure file; the file "
+            "may have changed.",
+            f"ourcommons : {value[:40]!r} n'est pas un montant dans un fichier de dépenses ; "
+            "le fichier a peut-être changé.",
+        ) from exc
 
 
 def _present_sum(values: list[float | None]) -> float | None:
@@ -161,10 +224,8 @@ def _provenance(url: str, schema: str, lang: Lang, coverage: str | None = None):
     )
 
 
-async def list_expenditure_reports(lang: Lang = "en") -> ExpenditureReports:
-    _check_lang(lang)
-    base = constants.DISCLOSURE_URL.format(lang=lang)
-    page = await _get(base, lang, "the expenditure reports page", "la page des rapports")
+def _quarters(page: str, lang: Lang) -> list[tuple[int, int]]:
+    """(fiscal year, quarter) of every report linked from the landing page, newest first."""
     found = sorted({(int(y), int(q)) for y, q in _QUARTER_LINK.findall(page)}, reverse=True)
     if not found:
         raise lang_error(
@@ -173,6 +234,20 @@ async def list_expenditure_reports(lang: Lang = "en") -> ExpenditureReports:
             "ourcommons: no quarterly report links on the expenditure page; it may have changed.",
             "ourcommons : aucun lien de rapport trimestriel sur la page ; elle a peut-être changé.",
         )
+    return found
+
+
+async def list_expenditure_reports(lang: Lang = "en") -> ExpenditureReports:
+    _check_lang(lang)
+    base = constants.DISCLOSURE_URL.format(lang=lang)
+    page = await _get(
+        base,
+        lang,
+        "the expenditure reports page",
+        "la page des rapports",
+        validate=lambda text: _quarters(text, lang),
+    )
+    found = _quarters(page, lang)
     reports = []
     for fiscal_year, quarter in found:
         start, end = period(fiscal_year, quarter)
@@ -191,6 +266,19 @@ async def list_expenditure_reports(lang: Lang = "en") -> ExpenditureReports:
         reports=reports,
         provenance=_provenance(base, "ourcommons.ExpenditureReports", lang),
     )
+
+
+def _report_id(page: str, url: str, lang: Lang) -> str:
+    """The id of the quarter's summary CSV, from the link on the quarter page."""
+    report = _REPORT_ID.search(page)
+    if not report:
+        raise lang_error(
+            UpstreamError,
+            lang,
+            f"ourcommons: no CSV link on {url}; the page may have changed.",
+            f"ourcommons : aucun lien CSV sur {url} ; la page a peut-être changé.",
+        )
+    return report.group(1)
 
 
 async def _quarter(
@@ -221,37 +309,34 @@ async def _quarter(
             f"{newest.fiscal_year} T{newest.quarter} (l'exercice 2027 est 2026-2027).",
         )
     url = f"{constants.DISCLOSURE_URL.format(lang=lang)}/{fiscal_year}/{quarter}"
-    page = await _get(url, lang, "that quarter's report", "le rapport de ce trimestre")
-    report = _REPORT_ID.search(page)
-    if not report:
-        raise lang_error(
-            UpstreamError,
-            lang,
-            f"ourcommons: no CSV link on {url}; the page may have changed.",
-            f"ourcommons : aucun lien CSV sur {url} ; la page a peut-être changé.",
-        )
+    page = await _get(
+        url,
+        lang,
+        "that quarter's report",
+        "le rapport de ce trimestre",
+        validate=lambda text: _report_id(text, url, lang),
+    )
+    report_id = _report_id(page, url, lang)
     members: dict[tuple[str, str], str] = {}
     for row in _ROW.findall(page):
         cells = [_clean(cell) for cell in _CELL.findall(row)]
         member = _MEMBER_ID.search(row)
         if len(cells) >= 2 and member:
             members[_key(cells[0], cells[1])] = member.group(1)
-    return fiscal_year, quarter, url, report.group(1), members
+    return fiscal_year, quarter, url, report_id, members
 
 
-async def _summary(report_id: str, lang: Lang) -> list[MemberExpenditure]:
-    url = f"{constants.DISCLOSURE_URL.format(lang=lang)}/{report_id}/csv"
-    text = await _get(url, lang, "the summary CSV", "le CSV du sommaire")
+def _parse_summary(text: str, url: str, lang: Lang) -> list[MemberExpenditure]:
     rows = list(csv.reader(text.splitlines()))
     out = []
     for row in rows[1:]:
         if len(row) < 7:
             continue
-        salaries, travel, hospitality, contracts = (_amount(v) for v in row[3:7])
+        salaries, travel, hospitality, contracts = (_amount(v, lang) for v in row[3:7])
         out.append(
             MemberExpenditure(
-                name=_key(row[0], row[1])[0],
-                constituency=row[1].strip(),
+                name=_tidy(row[0]),
+                constituency=_tidy(row[1]),
                 caucus=row[2].strip(),
                 salaries=salaries,
                 travel=travel,
@@ -268,6 +353,18 @@ async def _summary(report_id: str, lang: Lang) -> list[MemberExpenditure]:
             f"ourcommons : {url} ne contient aucune ligne de député.",
         )
     return out
+
+
+async def _summary(report_id: str, lang: Lang) -> list[MemberExpenditure]:
+    url = f"{constants.DISCLOSURE_URL.format(lang=lang)}/{report_id}/csv"
+    text = await _get(
+        url,
+        lang,
+        "the summary CSV",
+        "le CSV du sommaire",
+        validate=lambda text: _parse_summary(text, url, lang),
+    )
+    return _parse_summary(text, url, lang)
 
 
 def _check_limit(limit: int, lang: Lang) -> None:
@@ -362,6 +459,63 @@ def _detail_rows(text: str) -> list[list[str]]:
     return [row for row in list(csv.reader(text.splitlines()))[2:] if any(c.strip() for c in row)]
 
 
+def _travel_lines(rows: list[list[str]], lang: Lang) -> list[TravelLine]:
+    return [
+        TravelLine(
+            start_date=_date(r[0]),
+            end_date=_date(r[1]),
+            departure=r[2],
+            places_visited=r[3],
+            purpose=r[4],
+            traveller_name=r[5].strip() or None,
+            traveller_type=r[6],
+            transportation=_amount(r[7], lang),
+            accommodation=_amount(r[8], lang),
+            meals_and_incidentals=_amount(r[9], lang),
+            total=_amount(r[10], lang),
+        )
+        for r in rows
+        if len(r) >= 11
+    ]
+
+
+def _hospitality_lines(rows: list[list[str]], lang: Lang) -> list[HospitalityLine]:
+    return [
+        HospitalityLine(
+            event_date=_date(r[0]),
+            location=r[1],
+            attendees=int(r[2]) if r[2].strip().isdigit() else None,
+            purpose=r[3],
+            supplier=r[4],
+            amount=_amount(r[5], lang),
+            event_total=_amount(r[6], lang),
+        )
+        for r in rows
+        if len(r) >= 7
+    ]
+
+
+def _contract_lines(rows: list[list[str]], lang: Lang) -> list[ContractLine]:
+    return [
+        ContractLine(
+            supplier=r[0],
+            description=r[1],
+            contract_date=_date(r[2]),
+            total=_amount(r[3], lang),
+        )
+        for r in rows
+        if len(r) >= 4
+    ]
+
+
+# Each detail CSV's reader, also run inside the cached fetch to check the file.
+_DETAIL_LINES: dict[str, Callable[[list[list[str]], Lang], list[Any]]] = {
+    "travel": _travel_lines,
+    "hospitality": _hospitality_lines,
+    "contract": _contract_lines,
+}
+
+
 async def get_member_expenditure_details(
     name: str,
     constituency: str | None = None,
@@ -402,49 +556,34 @@ async def get_member_expenditure_details(
         if not member_id:
             return []
         csv_url = f"{base}/{paths[kind]}/{report_id}/{member_id}/csv"
-        return _detail_rows(await _get(csv_url, lang, f"{kind} details", f"détail {kind}"))
+        text = await _get(
+            csv_url,
+            lang,
+            f"{kind} details",
+            f"détail {kind}",
+            validate=lambda text: _DETAIL_LINES[kind](_detail_rows(text), lang),
+        )
+        return _detail_rows(text)
 
     travel = hospitality = contracts = None
     if "travel" in wanted:
-        travel = [
-            TravelLine(
-                start_date=_date(r[0]),
-                end_date=_date(r[1]),
-                departure=r[2],
-                places_visited=r[3],
-                purpose=r[4],
-                traveller_name=r[5].strip() or None,
-                traveller_type=r[6],
-                transportation=_amount(r[7]),
-                accommodation=_amount(r[8]),
-                meals_and_incidentals=_amount(r[9]),
-                total=_amount(r[10]),
-            )
-            for r in await detail("travel")
-            if len(r) >= 11
-        ]
+        travel = _travel_lines(await detail("travel"), lang)
     if "hospitality" in wanted:
-        hospitality = [
-            HospitalityLine(
-                event_date=_date(r[0]),
-                location=r[1],
-                attendees=int(r[2]) if r[2].strip().isdigit() else None,
-                purpose=r[3],
-                supplier=r[4],
-                amount=_amount(r[5]),
-                event_total=_amount(r[6]),
-            )
-            for r in await detail("hospitality")
-            if len(r) >= 7
-        ]
+        hospitality = _hospitality_lines(await detail("hospitality"), lang)
     if "contract" in wanted:
-        contracts = [
-            ContractLine(
-                supplier=r[0], description=r[1], contract_date=_date(r[2]), total=_amount(r[3])
-            )
-            for r in await detail("contract")
-            if len(r) >= 4
-        ]
+        contracts = _contract_lines(await detail("contract"), lang)
+    # No id with non-zero totals in a requested category means the page row did not match
+    # the summary row, not that the member has nothing to report: say so, instead of
+    # returning empty lists beside totals that are not zero.
+    unlinked = not member_id and any(
+        total not in (None, 0)
+        for total, kind in (
+            (member.travel, "travel"),
+            (member.hospitality, "hospitality"),
+            (member.contracts, "contract"),
+        )
+        if kind in wanted
+    )
     start, end = period(fiscal_year, quarter)
     return MemberExpenditureDetails(
         name=member.name,
@@ -470,6 +609,20 @@ async def get_member_expenditure_details(
                 "claims) or be negative (corrections).",
                 f"{member.name}, du {start} au {end}. Des déplacements peuvent précéder le "
                 "trimestre (demandes tardives) ou être négatifs (corrections).",
+            )
+            + (
+                fr_or_en(
+                    lang,
+                    " The lines could not be read: no row on the quarter page matched this "
+                    "member's name and constituency in the summary, so the empty lists do not "
+                    "mean nothing was spent; the totals above come from the summary.",
+                    " Les lignes n'ont pas pu être lues : aucune ligne de la page du trimestre "
+                    "ne correspond au nom et à la circonscription de ce député dans le sommaire ; "
+                    "les listes vides ne signifient donc pas qu'il n'y a pas eu de dépenses, et "
+                    "les totaux ci-dessus viennent du sommaire.",
+                )
+                if unlinked
+                else ""
             ),
         ),
     )
