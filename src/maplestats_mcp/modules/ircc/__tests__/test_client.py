@@ -327,3 +327,28 @@ async def test_an_empty_french_feed_is_reported_in_french(httpx_mock):
     httpx_mock.add_response(url=constants.BASE_URL_FR, json={"rounds": []})
     with pytest.raises(UpstreamError, match="aucune ronde"):
         await client.get_latest_express_entry_round(lang="fr")
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"rounds": None},
+        {"rounds": ["not an object"]},
+        {"rounds": [None]},
+        {"rounds": [[1, 2]]},
+        {"rounds": {"draw": 1}},
+        [1, 2],
+    ],
+)
+async def test_a_feed_shaped_wrongly_is_a_typed_upstream_error(httpx_mock, payload):
+    # {"rounds": null} raised a raw TypeError and a non-object entry an AttributeError, which
+    # the shape check did not catch, so a client saw an internal error instead of the typed one.
+    httpx_mock.add_response(url=constants.BASE_URL_EN, json=payload)
+    with pytest.raises(UpstreamError, match="not shaped as documented"):
+        await client.list_express_entry_rounds()
+
+
+async def test_a_wrongly_shaped_french_feed_is_reported_in_french(httpx_mock):
+    httpx_mock.add_response(url=constants.BASE_URL_FR, json={"rounds": None})
+    with pytest.raises(UpstreamError, match="n'a pas la forme documentée"):
+        await client.list_express_entry_rounds(lang="fr")

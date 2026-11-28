@@ -16,9 +16,9 @@
   member's as well, which the call reads anyway, so a rebuilt file is downloaded again.
 - `statcan_reference_*` on PDF editions: a compound cut at the end of a line, "self-" over
   "employed" or "non-" over "farm", lost its hyphen ("selfemployed", "nonfarm"), so a search
-  for "self-employed" missed the paragraph. The hyphen is kept when the first part only forms
-  compounds (self-, non-, semi-, quasi-, sous-, demi-) or when the document hyphenates the
-  same pair elsewhere; a word the typesetter split ("statis-" over "tics") is joined as before.
+  for "self-employed" missed the paragraph. The hyphen is kept when the document hyphenates
+  the same pair elsewhere, or after "self-" and "non-" before a word the document also uses on
+  its own; a word the typesetter split ("statis-" over "tics") is joined as before.
 - Website, home page: the French demo had no French spacing (its text is JSON in a script, which
   the typography pass skips). It now spaces `?`, `:`, `%`, `$` and « » as the rest of the French
   site does, names the Parliamentary Budget Officer's outlook month in French (it read "June
