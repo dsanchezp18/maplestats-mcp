@@ -311,3 +311,46 @@ async def test_by_country_sort_uses_the_whole_duration(httpx_mock):
     _mock(httpx_mock, {"data-ptime-en": times})
     result = await client.get_processing_time("work")
     assert [c.country_code for c in result.countries] == ["IN", "AF", "CA", "GL", "NG"]
+
+
+@pytest.mark.parametrize(
+    ("text", "amount", "unit", "days", "qualifier"),
+    [
+        # between/entre ... and/et is a range, so its upper bound is kept; with two units it
+        # was read as the compound "1 year and 6 months" (18 months).
+        ("Between 1 year and 6 months", 6, "months", 182.625, None),
+        ("Entre 1 an et 6 mois", 6, "months", 182.625, None),
+        ("Between 2 and 3 years", 3, "years", 1095.75, None),
+        # Without between/entre, "and" with two units is still a compound.
+        ("1 year and 6 months", 18, "months", 547.875, None),
+        # A label number (Step, Étape, Stage, Phase) is not the first group of a thousands
+        # separator: "Step 2 100 days" was 2100 days.
+        ("Step 2 100 days", 100, "days", 100, None),
+        ("Étape 2 100 jours", 100, "days", 100, None),
+        ("Stage 1 250 days", 250, "days", 250, None),
+        ("Phase 3 4 months", 4, "months", 121.75, None),
+        # The label does not stop a number that has its own unit, and a real thousands group
+        # after other text still reads as one.
+        ("Step 4 months", 4, "months", 121.75, None),
+        ("About 2 100 days", 2100, "days", 2100, "about"),
+        ("Step 2,100 days", 2100, "days", 2100, None),
+        # A compound is summed in the finest unit written, so a month and 15 days is
+        # 30.4375 + 15 days in days (documented on ProcessingTime.amount).
+        ("1 month and 15 days", 45.4375, "days", 45.4375, None),
+    ],
+)
+def test_parse_time_between_ranges_label_numbers_and_compound_units(
+    text, amount, unit, days, qualifier
+):
+    parsed = client.parse_time(text)
+    assert parsed.status == "available"
+    assert (parsed.unit, parsed.qualifier) == (unit, qualifier)
+    assert parsed.amount == pytest.approx(amount)
+    assert parsed.approx_days == pytest.approx(days, abs=1e-3)
+
+
+def test_processing_time_documents_how_a_compound_or_a_range_is_read():
+    from maplestats_mcp.modules.ircc.processing.schemas import ProcessingTime
+
+    amount = ProcessingTime.model_fields["amount"].description or ""
+    assert "finest unit" in amount and "upper bound" in amount

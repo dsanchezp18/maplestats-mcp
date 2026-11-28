@@ -446,3 +446,26 @@ async def test_an_older_budget_comes_from_the_history_dataset(budget):
 async def test_bad_arguments_are_refused(budget, kwargs, error):
     with pytest.raises(error):
         await client.get_budget_table(**kwargs)
+
+
+def test_a_line_item_with_a_header_word_and_year_sized_figures_is_data():
+    # "Fiscal balance" and "Civil service" start with header words, but figures that
+    # skip years are amounts, not a row of years.
+    for label, figures in (
+        ("Fiscal balance", [1950, 2010, 2060]),
+        ("Civil service", [1950, 1980, 2020]),
+    ):
+        assert not budget_sheets._header_like(
+            [label, *figures],
+            label=label,
+            seen_data=True,
+            header_line_below=False,
+            years_above=True,
+        )
+    assert budget_sheets._header_like(
+        ["Calendar Year Assumptions", 2024, 2025, 2026],
+        label="Calendar Year Assumptions",
+        seen_data=True,
+        header_line_below=False,
+        years_above=True,
+    )

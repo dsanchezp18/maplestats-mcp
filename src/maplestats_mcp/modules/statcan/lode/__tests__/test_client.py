@@ -239,6 +239,34 @@ async def test_the_unreadable_database_page_is_named_in_french(httpx_mock: HTTPX
     assert "n'est pas une page de produit LODE" in (result.provenance.limits or "")
 
 
+# A real product page that links no ZIP and writes its release another way, with StatCan's
+# own footer: the files moved, but this is not an error or maintenance page.
+FRAMED_PAGE = "<h1>The ODHF</h1><p>Released in September 2026.</p><p>Date modified: 2026-09-24</p>"
+
+
+async def test_a_framed_product_page_without_a_zip_link_is_still_not_found(
+    httpx_mock: HTTPXMock,
+) -> None:
+    httpx_mock.add_response(url=constants.BY_KEY["odhf"].page_en, text=FRAMED_PAGE)
+    with pytest.raises(NotFound, match="No ZIP downloads found"):
+        await client.list_files("odhf", sizes=False)
+
+
+async def test_a_framed_database_page_without_a_release_date_is_listed_without_one(
+    httpx_mock: HTTPXMock,
+) -> None:
+    httpx_mock.add_response(url=constants.LANDING_URL["en"], text=LANDING)
+    httpx_mock.add_response(url=constants.BY_KEY["nar"].page_en, text=FRAMED_PAGE)
+    for db in constants.DATABASES:
+        if db.key not in ("odhf", "nar"):
+            httpx_mock.add_response(url=db.page_en, text=NO_ZIP_PAGE, is_optional=True)
+    result = await client.list_databases("en")
+    nar = next(d for d in result.databases if d.key == "nar")
+    assert nar.releases == [] and nar.latest_release is None
+    # The page is StatCan's, so the call does not say it was refused.
+    assert "not a LODE product page" not in (result.provenance.limits or "")
+
+
 async def test_the_page_error_is_reported_in_french(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(url=constants.BY_KEY["odhf"].page_en, text=MAINTENANCE)
     with pytest.raises(UpstreamError, match="pas une page LODE"):

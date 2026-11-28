@@ -424,8 +424,8 @@ def read_rows(
 ) -> tuple[list[str], list[dict[str, str | None]], int]:
     """Header, up to `limit` rows whose columns equal every `match` value
     (case-insensitive, trimmed), and how many records were passed over because their
-    field count differs from the header (a blank line is not a record). Only the
-    records read before the limit was reached are counted."""
+    field count differs from the header (a line of blanks, or of empty fields, is not a
+    record). Only the records read before the limit was reached are counted."""
     reader = csv.reader(decode_lines(chunks, complete))
     try:
         header = [h.strip() for h in next(reader)]
@@ -448,7 +448,7 @@ def read_rows(
         if len(record) != len(header):
             # A lookup that finds nothing is only worth its answer if the caller can
             # see that some records were never compared.
-            skipped += bool(record)
+            skipped += any(value.strip() for value in record)
             continue
         if all(record[i].strip().lower() == v for i, v in wanted):
             rows.append({h: (c.strip() or None) for h, c in zip(header, record, strict=True)})

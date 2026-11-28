@@ -150,10 +150,12 @@ async def list_databases(lang: str = "en") -> LodeDatabaseList:
         description = db.description_en if lang == "en" else db.description_fr
         if not entry:
             # Accessibility products and the NAR are not on the landing page;
-            # their product page carries the release date. A page with neither a ZIP
-            # link nor a release date (a maintenance page, or a layout this parser does
-            # not know) is refused, never kept, and leaves this one database without
-            # releases, as every database was before pages were checked; the call says so.
+            # their product page carries the release date. A page with no ZIP link, no
+            # release date and not even StatCan's page footer (a maintenance page, or a
+            # layout this parser does not know) is refused, never kept, and leaves this
+            # one database without releases, as every database was before pages were
+            # checked; the call says so. A page with the footer only is listed with no
+            # release and not called refused.
             release_date: str | None = None
             try:
                 product = pages.parse_product(await _page(page_url, "product"), page_url)
@@ -189,11 +191,12 @@ async def list_databases(lang: str = "en") -> LodeDatabaseList:
         limits = join_limits(
             limits,
             say(
-                f"the page of {', '.join(refused)} was not a LODE product page (no ZIP link or "
-                "release date: an error or maintenance page?), so no release is listed for it",
+                f"the page of {', '.join(refused)} was not a LODE product page (no ZIP link, "
+                "release date or StatCan page footer: an error or maintenance page?), so no "
+                "release is listed for it",
                 f"la page de {', '.join(refused)} n'est pas une page de produit LODE (ni lien "
-                "ZIP ni date de diffusion : page d'erreur ou d'entretien ?) ; aucune diffusion "
-                "n'est donc listée",
+                "ZIP, ni date de diffusion, ni pied de page de Statistique Canada : page "
+                "d'erreur ou d'entretien ?) ; aucune diffusion n'est donc listée",
             ),
         )
     return LodeDatabaseList(

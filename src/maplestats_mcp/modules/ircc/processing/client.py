@@ -100,9 +100,15 @@ _QUALIFIER_BEFORE = re.compile(r"(about|environ|more than|plus de|less than|moin
 # A number as IRCC writes it: "6", "1.5", "1,5" (French decimal comma) or "1,234" and
 # "10 000" (thousands groups of exactly three digits). The text is read before its
 # punctuation is folded away, which used to turn 1,234 into 234 and 1.5 into "1 5".
+# A space is a thousands separator only when the head is not a label's number: in "Step 2
+# 100 days" the 2 numbers the step and the duration is 100 days, not 2100 (also Part, Stage,
+# Phase, Étape). A label's number is then read on its own, so "Step 4 months" still works.
 _AMOUNT = re.compile(
-    r"(?<!part )(?<!partie )(?<!\d)(?P<whole>\d{1,3}(?:[, ]\d{3})+|\d+)(?:[.,](?P<decimal>\d+))?(?!\d)"
+    r"(?<!\d)(?P<whole>\d{1,3}(?:,\d{3})+"
+    r"|(?<!part )(?<!partie )(?<!step )(?<!etape )(?<!stage )(?<!phase )\d{1,3}(?: \d{3})+"
+    r"|\d+)(?:[.,](?P<decimal>\d+))?(?!\d)"
 )
+_BETWEEN = re.compile(r"(?:between|entre)\W*$")
 # The word after a number; "business"/"working"/"calendar" before it are skipped, so
 # "10 business days" reads like "10 jours ouvrables" (days, not converted to calendar days).
 _UNIT_AFTER = re.compile(r"\s*(?:(?:business|working|calendar)\s+)?([a-z]+)\b")
@@ -172,9 +178,10 @@ def _duration(plain: str) -> tuple[str, float, TimeUnit, float] | None:
 
     Numbers with a unit are found first; the last one is the duration, so the part number
     of "Part 1: 4 months" (citizenship for adopted persons) is skipped. A number joined to
-    it by "to", "-" or "and" is a range, and the range's upper bound is kept. A number with
-    a unit joined to it by nothing, a comma or "and", in falling unit order ("1 year 6
-    months"), is added to it: the amount is then in the finest unit named, and approx_days
+    it by "to", "-" or "and" (after "between"/"entre" too) is a range, and the range's upper
+    bound is kept. A number with a unit joined to it by nothing, a comma or "and", in falling
+    unit order ("1 year 6 months"), is added to it: the amount is then in the finest unit
+    named ("1 month and 15 days" is 45.4375 days, a month being 30.4375 days), and approx_days
     is the sum. The sort by approx_days read a compound as its last pair ("6 months").
     """
     found: list[_Item] = []
@@ -196,7 +203,10 @@ def _duration(plain: str) -> tuple[str, float, TimeUnit, float] | None:
     if last > 0:
         left = found[last - 1]
         join = plain[left.end : found[last].start].strip()
-        if (_RANGE_JOINS_BARE if left.unit is None else _RANGE_JOINS).fullmatch(join):
+        # "between 1 year and 6 months" / "entre 1 an et 6 mois": an "and" after between is
+        # a range's, even when both bounds carry a unit; it is the compound only without it.
+        between = join in ("and", "et") and _BETWEEN.search(plain[: left.start])
+        if between or (_RANGE_JOINS_BARE if left.unit is None else _RANGE_JOINS).fullmatch(join):
             first = last - 1
         else:
             i = last

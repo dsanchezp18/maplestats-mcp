@@ -255,14 +255,16 @@ def _month_of(text: str) -> int | None:
     return constants.MONTH_LOOKUP.get(key) or constants.MONTHS.get(key[:3].title())
 
 
-# A digit may come right before the letter ("2024Q1"); a letter may not, so the "t" ending a
-# word is no quarter ("Dept2").
-_QUARTER = re.compile(r"(?<![a-z])(?:[qt]|quarter|trimestre)\s*([1-4])(?!\d)")
+# The whole cell must be a quarter, with a year before or after it at most: "Q1", "Q1 2024",
+# "2024-Q1", "2024Q1", "T2", "Quarter 3", "Trimestre 4". A search for "q1" read "Q1 Total" as
+# the first quarter and added a subtotal row to it; a letter before the Q ("Dept2") is no
+# quarter either.
+_QUARTER = re.compile(r"(?:\d{4}[\s/-]*)?(?:[qt]|quarter|trimestre)\s*([1-4])(?:[\s/-]*\d{4})?")
 
 
 def _quarter_of(text: str) -> int | None:
     """1-4 from 'Q1', 'Q1 2024', '2024-Q1', '2024Q1', 'T2' (French) or 'Quarter 3'."""
-    found = _QUARTER.search(_fold(text))
+    found = _QUARTER.fullmatch(_fold(text))
     return int(found.group(1)) if found else None
 
 
@@ -509,46 +511,82 @@ def _partial_note(parsed: ParsedTable, grain: Period | None, periods: list[str],
     if expected is None or not periods:
         return ""
     seen = _coverage(parsed, grain)
-    partial = [(p, sorted(seen[p])) for p in periods if p in seen and len(seen[p]) < expected]
+    # Newest first: when more than _PARTIAL_LISTED are partial, the ones cut are the earliest,
+    # and the latest period is the one a reader asks about.
+    partial = [
+        (p, sorted(seen[p]))
+        for p in sorted(periods, reverse=True)
+        if len(seen.get(p, ())) < expected
+    ]
+    partial = [(p, u) for p, u in partial if u]
     if not partial:
         return ""
     listed = partial[:_PARTIAL_LISTED]
     more = len(partial) - len(listed)
     units_en, units_fr = ("months", "mois") if finest == "month" else ("quarters", "trimestres")
+    # "has rows for": a month with no rows anywhere in the file may be a true zero that the
+    # publisher leaves out, so the note does not call it missing.
     en = "; ".join(
-        f"{p} has {len(u)} of {expected} {units_en} ({_units_text(finest, u, 'en')})"
+        f"{p} has rows for {len(u)} of {expected} {units_en} ({_units_text(finest, u, 'en')})"
         for p, u in listed
     )
     fr = " ; ".join(
-        f"{p} compte {len(u)} {units_fr} sur {expected} ({_units_text(finest, u, 'fr')})"
+        f"{p} a des lignes pour {len(u)} {units_fr} sur {expected} ({_units_text(finest, u, 'fr')})"
         for p, u in listed
     )
     many = len(partial) > 1
-    more_en = f"; {more} more" if more else ""
-    more_fr = f" ; {more} de plus" if more else ""
+    more_en = f"; {more} earlier periods not listed" if more else ""
+    more_fr = f" ; {more} périodes antérieures non listées" if more else ""
     return _fr(
         f" Partial {'periods' if many else 'period'}: {en}{more_en}. A partial period sums "
-        f"only the {units_en} present, so it is not comparable with a full one.",
+        f"only the {units_en} that have rows, so it is not comparable with a full one unless "
+        "IRCC omits months with no counts.",
         f" {'Périodes partielles' if many else 'Période partielle'} : {fr}{more_fr}. "
-        f"Une période partielle ne somme que les {units_fr} présents ; elle n'est pas "
-        "comparable à une période complète.",
+        f"Une période partielle ne somme que les {units_fr} qui ont des lignes ; elle n'est "
+        "pas comparable à une période complète, sauf si IRCC omet les mois sans effectif.",
         lang,
     )
 
 
 def _unread_period_note(count: int, example: str, lang: str) -> str:
-    """Says how many matched rows had no readable period and were pooled into one row."""
+    """Says how many matched rows had no readable period and were pooled by combination."""
     if not count:
         return ""
     en_example = f" (for example {example!r})" if example else " (blank)"
     fr_example = f" (par exemple {example!r})" if example else " (vide)"
     verb_en = "row has" if count == 1 else "rows have"
     subject_fr = "ligne retenue n'a" if count == 1 else "lignes retenues n'ont"
+    # One period=None row per dimension combination, not one row in all.
     return _fr(
         f" {count:,} matched {verb_en} no readable period"
-        f"{en_example}; they are summed into one row whose period is null.",
+        f"{en_example}; they are summed into rows whose period is null.",
         f" {fr_number(count)} {subject_fr} pas de période lisible{fr_example} ; elles sont "
-        "additionnées dans une seule ligne dont la période est nulle.",
+        "additionnées dans des lignes dont la période est nulle.",
+        lang,
+    )
+
+
+def _unread_month_note(count: int, example: str, grain: Period | None, lang: str) -> str:
+    """Says how many summed rows had a month or quarter cell that could not be read.
+
+    Such a row still has a readable year (or quarter), so it is added to that coarser
+    period, but it is in no month of the coverage the partial note lists.
+    """
+    if not count:
+        return ""
+    unit_en, unit_fr = {"year": ("year", "l'année"), "quarter": ("quarter", "le trimestre")}.get(
+        grain or "", ("period", "la période")
+    )
+    verb_en = "row has" if count == 1 else "rows have"
+    subject_fr = "ligne retenue a une cellule" if count == 1 else "lignes retenues ont une cellule"
+    return _fr(
+        f" {count:,} matched {verb_en} a month or quarter cell that cannot be read (for "
+        f"example {example!r}); {'it is' if count == 1 else 'they are'} still summed into "
+        f"the {unit_en} the readable cells give, so check whether such a row is a subtotal.",
+        f" {fr_number(count)} {subject_fr} de mois ou de trimestre illisible (par exemple "
+        f"{example!r}) ; {'elle est' if count == 1 else 'elles sont'} tout de même "
+        f"additionnée{'' if count == 1 else 's'} dans {unit_fr} que donnent les cellules "
+        "lisibles : vérifiez si une telle ligne est un sous-total.",
         lang,
     )
 
@@ -705,6 +743,10 @@ async def query_table(
     # here so the note can say how many instead of leaving them pooled without a word.
     unread_periods = 0
     unread_example = ""
+    # Rows whose month or quarter cell is unreadable but whose year or quarter is not: they
+    # are summed into the coarser period, which the partial note's month coverage leaves out.
+    unread_months = 0
+    unread_month_example = ""
     for row in parsed.rows:
         if any(row.labels[i] != v for i, v in wanted.items()):
             continue
@@ -717,6 +759,9 @@ async def query_table(
         if grain is not None and label is None:
             unread_periods += 1
             unread_example = unread_example or row.unread_time
+        elif row.unread_time:
+            unread_months += 1
+            unread_month_example = unread_month_example or row.unread_time
         slot = sums[(label, tuple(row.labels[i] for i in kept))]
         slot[1] += 1
         if row.value is None:
@@ -749,6 +794,7 @@ async def query_table(
             parsed, grain, sorted({r.period for r in shown if r.period is not None}), lang
         )
         + _unread_period_note(unread_periods, unread_example, lang)
+        + _unread_month_note(unread_months, unread_month_example, grain, lang)
         + (_cut_period_note(rows, shown, lang) if sort == "period" else "")
     )
     return IrccQueryResult(

@@ -512,6 +512,23 @@ _MONTHS = {
 }
 
 
+# A month name counts only beside a year ("March 2024", "Mar 31, 2024", "2024 mars"): the
+# words "may" and "mar" elsewhere in a note ("results may vary") name no month.
+_MONTH_BEFORE_YEAR = re.compile(r"(?<![a-z])([a-z]+)\.?\s+(?:\d{1,2}\s*,?\s*)?(?:19|20)\d{2}")
+_MONTH_AFTER_YEAR = re.compile(r"(?:19|20)\d{2}\s+([a-z]+)")
+
+
+def _months_named(folded: str) -> list[int]:
+    """The month numbers a folded time frame names beside a year, in reading order."""
+    found = [
+        (m.start(1), _MONTHS[m.group(1)])
+        for pattern in (_MONTH_BEFORE_YEAR, _MONTH_AFTER_YEAR)
+        for m in pattern.finditer(folded)
+        if m.group(1) in _MONTHS
+    ]
+    return [number for _, number in sorted(found)]
+
+
 def _padded(row: list[str], width: int) -> list[str]:
     return row + [""] * (width - len(row))
 
@@ -528,9 +545,7 @@ def _period_key(text: str) -> tuple[int, int, int]:
     if not years:
         return (0, 0, 0)
     folded = _fold(text)
-    marks = [int(q) for q in _QUARTER.findall(folded)] or [
-        _MONTHS[word] for word in re.findall(r"[a-z]+", folded) if word in _MONTHS
-    ]
+    marks = [int(q) for q in _QUARTER.findall(folded)] or _months_named(folded)
     return (max(years), min(years), marks[-1] if marks else 0)
 
 

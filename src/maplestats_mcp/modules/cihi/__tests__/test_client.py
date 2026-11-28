@@ -245,6 +245,15 @@ def test_period_key_reads_years_quarters_and_months():
     assert client._period_key("") == (0, 0, 0)
 
 
+def test_period_key_reads_a_month_only_beside_a_year():
+    # "may" and "mar" in a note name no month; "Mar 31, 2024" and "janv. 2024" do.
+    assert client._period_key("Results may vary 2024") == (2024, 2024, 0)
+    assert client._period_key("2024 (data as of Mar 31)") == (2024, 2024, 0)
+    assert client._period_key("As of Mar 31, 2024") == (2024, 2024, 3)
+    assert client._period_key("janv. 2024") == (2024, 2024, 1)
+    assert client._period_key("2024 mars") == (2024, 2024, 3)
+
+
 async def test_a_table_without_a_period_column_keeps_the_file_order(httpx_mock):
     header = ["Reporting level", "Place or organization", "Risk-adjusted rate"]
     rows = [["Province/territory", place, rate] for place, rate in (("A", 1), ("B", 2), ("C", 3))]

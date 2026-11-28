@@ -24,8 +24,13 @@ class ProcessingTime(BaseModel):
         "'not_enough_data' are IRCC's own wordings; 'unparsed' when the text has a shape "
         "MapleStats does not read (the text is still given)."
     )
-    amount: float | None = None
-    unit: TimeUnit | None = None
+    amount: float | None = Field(
+        default=None,
+        description="The duration's number read from `text`. A range ('3 to 6 months') gives "
+        "its upper bound; a compound ('1 year 6 months') the sum in the finest unit written "
+        "(18 months).",
+    )
+    unit: TimeUnit | None = Field(default=None, description="The unit of `amount`.")
     qualifier: Qualifier | None = Field(
         default=None, description="'about', 'more_than' or 'less_than' when IRCC says so."
     )

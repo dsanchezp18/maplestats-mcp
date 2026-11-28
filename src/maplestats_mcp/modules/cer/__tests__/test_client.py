@@ -213,3 +213,71 @@ async def test_a_clean_date_column_adds_no_note(httpx_mock):
     httpx_mock.add_response(url=_URL, content=_THROUGHPUT)
     result = await client.query_file(_URL, start="2025-01-01")
     assert result.provenance.limits is None
+
+
+# ------------------------------------------------- round 2: a Year column with a Month column
+
+
+def _year_month(months: list[int]) -> bytes:
+    return b"Year,Month,Volume\n" + b"".join(f"2024,{m},{m}\n".encode() for m in months)
+
+
+async def test_year_and_month_columns_give_each_row_a_month_span(httpx_mock):
+    # With no Date column the filter used the Year column alone, so a year span overlapped
+    # any bound inside 2024 and start="2024-06", end="2024-08" returned all twelve months.
+    httpx_mock.add_response(url=_URL, content=_year_month(list(range(1, 13))), is_reusable=True)
+    result = await client.query_file(_URL, start="2024-06", end="2024-08")
+    assert result.date_column == "Year"
+    assert [r["Month"] for r in result.rows] == ["6", "7", "8"]
+    assert result.matching_rows == 3
+    # Rows carry a month, so no note says whole years are returned.
+    assert result.provenance.limits is None
+    day = await client.query_file(_URL, start="2024-06-15", end="2024-07-10")
+    assert [r["Month"] for r in day.rows] == ["6", "7"]
+
+
+async def test_the_most_recent_rows_are_ordered_by_year_and_month(httpx_mock):
+    # Every row was 2024-01-01 to sort on, so the "most recent" two were the last two lines.
+    httpx_mock.add_response(url=_URL, content=_year_month([5, 1, 4, 2, 3]))
+    result = await client.query_file(_URL, limit=2)
+    assert [r["Month"] for r in result.rows] == ["4", "5"]
+
+
+async def test_month_names_and_the_french_columns_are_read(httpx_mock):
+    body = (
+        '"Année","Mois","Volume"\n'
+        '2024,"janvier",1\n2024,"février",2\n2024,"mars",3\n2024,"août",8\n2024,"déc.",12\n'
+    ).encode("cp1252")
+    httpx_mock.add_response(url=_FRENCH_URL, content=body)
+    result = await client.query_file(_FRENCH_URL, start="2024-02", end="2024-03", lang="fr")
+    assert [r["Mois"] for r in result.rows] == ["février", "mars"]
+    assert result.provenance.limits is None
+
+    english = b"Year,Month,Volume\n2024,January,1\n2024,Feb,2\n2024,March,3\n2024,12,12\n"
+    httpx_mock.add_response(url=_URL, content=english)
+    named = await client.query_file(_URL, start="2024-02", end="2024-03")
+    assert [r["Volume"] for r in named.rows] == ["2", "3"]
+
+
+async def test_whole_years_are_said_when_a_bound_is_finer_than_a_year(httpx_mock):
+    # A row with only a year cannot be placed inside the year, so the finer bound keeps the
+    # whole year; the note says so instead of returning it silently.
+    httpx_mock.add_response(url=_URL, content=_YEARLY, is_reusable=True)
+    finer = await client.query_file(_URL, start="2024-06")
+    assert [r["Year"] for r in finer.rows] == ["2024", "2025"]
+    assert "2 matching rows have only a year" in (finer.provenance.limits or "")
+    assert "keeps their whole year" in (finer.provenance.limits or "")
+    french = await client.query_file(_URL, start="2024-06", lang="fr")
+    assert "2 lignes retenues n'ont qu'une année" in (french.provenance.limits or "")
+    # A year bound is exact for a year row: no note.
+    exact = await client.query_file(_URL, start="2024", end="2024")
+    assert exact.provenance.limits is None
+
+
+async def test_a_row_without_a_month_in_a_year_month_file_keeps_its_whole_year(httpx_mock):
+    body = b"Year,Month,Volume\n2024,6,1\n2024,,2\n2024,Total,3\n"
+    httpx_mock.add_response(url=_URL, content=body)
+    result = await client.query_file(_URL, start="2024-06", end="2024-06")
+    # The two rows with no month sort at the start of their year, ahead of month 6.
+    assert [r["Volume"] for r in result.rows] == ["2", "3", "1"]
+    assert "2 matching rows have only a year" in (result.provenance.limits or "")

@@ -814,6 +814,17 @@ async def query_table(
                     "anglais".replace(",", " "),
                 ),
                 "result truncated at the row cap" if result.truncated else None,
+                client._m(
+                    "read by WDS coordinate: a slice too large for the row cap is refused only "
+                    "after its rows are read, or when the time budget runs out, so narrow "
+                    "`members` or the periods first for a long history over many members",
+                    "lu par coordonnée WDS : une tranche trop grande pour le plafond de lignes "
+                    "n'est refusée qu'après lecture de ses lignes ou à la fin du temps alloué ; "
+                    "réduisez d'abord `members` ou les périodes pour un long historique sur "
+                    "beaucoup de membres",
+                )
+                if source == "WDS by coordinate"
+                else None,
             ),
             lang=lang,
         ),

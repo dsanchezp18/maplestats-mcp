@@ -25,8 +25,8 @@ What the files look like, and what this module does about it:
   lines of a third of the pages;
 - lines are joined into paragraphs: a line much shorter than the page's usual
   line, or one ending a sentence before a short line, ends a paragraph; a word
-  split at the end of a line ("situ-" / "ation") is joined, but a compound keeps
-  its hyphen ("self-" / "employed"): see `_join_split_word`;
+  split at the end of a line ("situ-" / "ation") is joined, unless the document's own
+  spelling shows a compound ("self-" / "employed"): see `_join_split_word`;
 - a page of a scan has no text layer at all (it is an image of a page): it comes out
   empty, so such a page (under 25 characters of text) is counted, kept apart from
   the pages that are merely short, and given a bracketed line saying so, with a
@@ -478,50 +478,83 @@ def _capitals(line: str) -> bool:
     )
 
 
-# First parts that make a compound whenever a line ends on them, because no ordinary word
-# is split there: "self-" / "employed", "non-" / "farm", "sous-" / "estimation". Left out
-# on purpose are the ones typesetters also split ordinary words at ("co-" / "efficient",
-# "high-" / "est", "long-" / "er", "part-" / "nership", "cross-" / "ing", "mi-" / "nimum",
-# "auto-" / "matique"): for those the document has to hyphenate the pair elsewhere.
-_COMPOUND_PREFIXES = frozenset({"self", "non", "semi", "quasi", "sous", "demi"})
+# The only first parts that keep their hyphen when the document shows nothing either way,
+# and then only before a second part that is a word of the document: "self-" / "employed",
+# "non-" / "farm". Every other prefix is left out on purpose: typesetters break plain words
+# at exactly those points ("sous-" / "cription", "quasi-" / "ment", "semi-" / "nar",
+# "co-" / "efficient", "high-" / "est", "part-" / "nership"), so a line ending on one says
+# nothing, and only the document's own spelling can.
+_COMPOUND_PREFIXES = frozenset({"self", "non"})
+_MIN_SECOND_PART = 4  # letters: the "ish" of "self-" / "ish" is an ending, not a word
 _HYPHENATED = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)+")
 _LAST_WORD = re.compile(r"[^\W\d_]+$")
+# A word with no hyphen or digit against it: not a part of a compound or of a split word.
+_STANDALONE = re.compile(r"(?<![\w-])[^\W\d_]+(?![\w-])")
 
 
-def _hyphenated_pairs(texts: list[list[str]]) -> frozenset[str]:
-    """Every two words the document joins with a hyphen inside one line ("part-time",
-    and "year-over" and "over-year" from "year-over-year"), in lower case: the
-    evidence that a hyphen at the end of a line is part of the word."""
+@dataclass(frozen=True)
+class _Spellings:
+    """How a document spells its words, in lower case, from every page."""
+
+    # Two words joined by a hyphen inside one line: "part-time", and "year-over" and
+    # "over-year" from "year-over-year".
+    pairs: frozenset[str] = frozenset()
+    # Words standing on their own. Not the halves of a word split at a line end ("sous-" /
+    # "cription"), which would make every split word look like a word of the document.
+    words: frozenset[str] = frozenset()
+
+
+def _spellings(texts: list[list[str]]) -> _Spellings:
+    """The spellings of a document, read from the lines of each of its pages."""
     pairs: set[str] = set()
+    words: set[str] = set()
     for lines in texts:
+        previous = ""
         for line in lines:
-            for token in _HYPHENATED.findall(line.lower()):
-                words = token.split("-")
-                pairs.update(f"{a}-{b}" for a, b in pairwise(words))
-    return frozenset(pairs)
+            if not line:
+                continue
+            text = line.lower()
+            for token in _HYPHENATED.findall(text):
+                pairs.update(f"{a}-{b}" for a, b in pairwise(token.split("-")))
+            if previous.endswith("-") and previous[-2:-1].isalpha() and line[:1].islower():
+                # Where _paragraphs joins a split word, this line starts with its end.
+                rest = _WORD.match(text)
+                text = text[rest.end() :] if rest else text
+            words.update(_STANDALONE.findall(text))
+            previous = line
+    return _Spellings(frozenset(pairs), frozenset(words))
 
 
-def _join_split_word(current: str, line: str, compounds: frozenset[str]) -> str:
+def _join_split_word(current: str, line: str, spellings: _Spellings) -> str:
     """`current`, which ends in a hyphen, joined to `line`, the line that continues it.
 
     The hyphen at the end of a line is either one the typesetter added to split a word
     ("statis-" / "tics": dropped) or the hyphen of a compound the line happened to end
     on ("self-" / "employed": dropping it would leave "selfemployed", which a search
-    for "self-employed" never finds). The text does not say which, so the hyphen stays
-    when the first part is one of `_COMPOUND_PREFIXES` or when the document writes the
-    same pair with a hyphen somewhere else (`compounds`); otherwise the word is joined,
-    the commoner case.
+    for "self-employed" never finds). The line cannot say which, so the document does,
+    in both directions: the hyphen stays when it spells the same pair with a hyphen
+    elsewhere, and goes when it spells the joined word whole elsewhere. With neither, the
+    hyphen stays only after "self" or "non" before a word of four letters or more that the
+    document uses on its own; any other split is the typesetter's and is joined.
     """
     head = _LAST_WORD.search(current[:-1])
     tail = _WORD.match(line)
     if head and tail:
-        pair = f"{head.group().lower()}-{tail.group().lower()}"
-        if head.group().lower() in _COMPOUND_PREFIXES or pair in compounds:
+        first, second = head.group().lower(), tail.group().lower()
+        if f"{first}-{second}" in spellings.pairs:
+            return current + line
+        if first + second in spellings.words:
+            return current[:-1] + line
+        if (
+            first in _COMPOUND_PREFIXES
+            and len(second) >= _MIN_SECOND_PART
+            and second in spellings.words
+        ):
             return current + line
     return current[:-1] + line
 
 
-def _paragraphs(lines: list[str], compounds: frozenset[str] = frozenset()) -> list[str]:
+def _paragraphs(lines: list[str], spellings: _Spellings | None = None) -> list[str]:
     """A page's lines joined into paragraphs.
 
     A paragraph ends at a blank line, after a line ending a sentence that is
@@ -529,8 +562,10 @@ def _paragraphs(lines: list[str], compounds: frozenset[str] = frozenset()) -> li
     table row) followed by one that does not start in lower case. Justified text
     in the 2006 LFS guide comes out a word per line ("or" / "only" / "job."):
     those lines run on, since the next one starts in lower case. A word split at
-    the end of a line is joined, and a compound is not (see `_join_split_word`).
+    the end of a line is joined, unless it is a compound (see `_join_split_word`);
+    `spellings` is what the whole document shows of how it spells words.
     """
+    spellings = spellings or _Spellings()
     lengths = [len(line) for line in lines if len(line) > 20]
     usual = statistics.median(lengths) if lengths else 60
     paragraphs: list[str] = []
@@ -541,7 +576,7 @@ def _paragraphs(lines: list[str], compounds: frozenset[str] = frozenset()) -> li
         if not current:
             current = line
         elif current.endswith("-") and line[:1].islower() and current[-2:-1].isalpha():
-            current = _join_split_word(current, line, compounds)
+            current = _join_split_word(current, line, spellings)
         else:
             current = f"{current} {line}"
         following = next((other for other in lines[index + 1 :] if other), "")
@@ -741,11 +776,11 @@ def extract(
     # runs over its pages up to the next bookmark at its level or above.
     page_level = min(6, max(outline_levels, default=0) + 1)
 
-    # A line that ends in a hyphen is a compound when the document hyphenates the same
-    # pair elsewhere, so the evidence comes from every page before any is joined.
-    compounds = _hyphenated_pairs(texts)
+    # Whether a line that ends in a hyphen is a compound is read from how the whole
+    # document spells the words, so that is gathered from every page before any is joined.
+    spellings = _spellings(texts)
     paragraphs_by_page = [
-        _paragraphs(lines if index in columned else _without_running(lines, running), compounds)
+        _paragraphs(lines if index in columned else _without_running(lines, running), spellings)
         for index, lines in enumerate(texts)
     ]
     # A heading inside a page is its own piece for a query, below the page's own
