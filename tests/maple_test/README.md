@@ -51,43 +51,55 @@ uv run pytest tests/test_maple_test.py                  # offline checks of the 
 
 ### Where the answers are kept (the archive)
 
-Every answer ever recorded is in one archive attached to a GitHub release, not in the
-repository: the run files (`runs/`, `runs_v2/`, `runs_v3/`, `runs_v4/`, with their
-`paused/`, `errors/`, `invalidated/`, `retries/` and `cost_only/` folders), the LLM
-judge's cache (`v4/judge_cache.jsonl`), the v4 review queue (`v4/review_queue.md`) and
-the relay logs (`relay_logs/`). They were 16.7 MB of the repository's 60 MB of tracked
-files on 2026-11-28, no test reads them, and they only grow. One command downloads the
-archive, checks it against the SHA-256 pinned in [`archive.py`](archive.py) and unpacks
-it to the paths this page names (they are gitignored):
+Every answer ever recorded, and the graded results behind each published table, are in
+two archives attached to one GitHub release, not in the repository. They were 26 MB of
+the repository's 60 MB of tracked files on 2026-11-28, no test reads them, and they only
+grow. One command downloads both, checks each against the SHA-256 pinned in
+[`archive.py`](archive.py) and unpacks them to the paths this page names (they are
+gitignored):
 
 ```bash
 uv run python scripts/fetch_maple_test_archive.py
 ```
 
-- Release: [`maple-test-archive-2026-11-28`](https://github.com/dsanchezp18/maplestats-mcp/releases/tag/maple-test-archive-2026-11-28),
-  one file, `maple-test-archive-2026-11-28.tar.gz` (109 files, 2.4 MB packed).
-- Every path written on this page as `runs*/...`, `relay_logs/...`, `v4/judge_cache.jsonl`
-  or `v4/review_queue.md` exists after the fetch. A command that needs them
-  (`grade` and `costs` with no run file named, `estimate`, `calibrate`, `item_analysis`)
-  stops with one sentence naming the fetch command when they are absent. `grade --judge`
-  on a run file you name works without the archive, but judges every answer afresh: the
-  judge's cache of earlier verdicts comes with the archive.
-- What stays in the repository: the harness, the answer keys (`maple_test_v*.json`), the
-  re-grades (`overrides*.json`), the citation cache (`citation_checks.json`), the replay
-  fixtures (`replay/`), the reports (`results*.md`) and the graded results
-  (`results*.json`, now written without indentation).
-- The graded results stay because they cannot be rebuilt from the archive byte for byte:
-  the keys are rebuilt as Statistics Canada revises its figures and the report gained
-  sections after each table was published, so today's grader gives a different file for
-  every version (checked 2026-11-28). Each `results*.md` and `results*.json` is therefore
-  the record of its published table, and the archive is the evidence behind it. To check
-  a published table, fetch the archive and read the answers; to see how today's grader
-  and keys read the same answers, run the `grade` command of that version (it rewrites
-  the results files, so do it on a scratch copy).
-- New runs are written to the same folders. To publish them, build a new archive
-  (`uv run python -m tests.maple_test.archive build`), attach it to a new release and
-  update the tag, the file name and the SHA-256 in `archive.py`. An archive is never
-  replaced in place.
+Release: [`maple-test-archive-2026-11-28`](https://github.com/dsanchezp18/maplestats-mcp/releases/tag/maple-test-archive-2026-11-28).
+
+| Archive | Holds | Packed | Unpacked |
+| :-- | :-- | --: | --: |
+| `maple-test-archive-2026-11-28.tar.gz` | The run files (`runs/`, `runs_v2/`, `runs_v3/`, `runs_v4/`, with their `paused/`, `errors/`, `invalidated/`, `retries/` and `cost_only/` folders), the LLM judge's cache (`v4/judge_cache.jsonl`), the v4 review queue (`v4/review_queue.md`) and the relay logs (`relay_logs/`) | 2.4 MB | 16.7 MB, 109 files |
+| `maple-test-results-2026-11-28.tar.gz` | The graded results: `results.json`, `results_v2.json`, `results_v3.json`, `results_v4.json` | 0.5 MB | 9.7 MB, 4 files |
+
+- **What stays in the repository:** the harness, the answer keys (`maple_test_v*.json`),
+  the re-grades (`overrides*.json`), the citation cache (`citation_checks.json`), the
+  replay fixtures (`replay/`) and the reports (`results*.md`), which hold every published
+  table.
+- **The results files are a record, not a regenerable output.** The four `results*.json`
+  files are stored as they were produced when each table was published; only their
+  indentation was removed (the content is the same, and writing one back with two-space
+  indentation gives the earlier file byte for byte). Today's grader, run offline over the
+  archived answers, rebuilds none of them byte for byte (checked 2026-11-28):
+  - **v1, v2, v3:** the grades and the report differ. The answer keys have been rebuilt
+    since as Statistics Canada revised its figures, so some answers correct against the
+    key of their day are graded differently against today's, and the report has since
+    gained columns and a "Grading inputs" section.
+  - **v4:** it differs as well. Two questions were re-keyed after the runs (C-05 and
+    X-20), so 48 of their answers are no longer in the judge's cache and cannot be judged
+    offline as they were.
+
+  So to check a published figure, read the fetched `results*.json` and the answers
+  behind it. Running `grade` shows how today's grader and keys read the same answers,
+  and it overwrites `results*.json` and `results*.md`: run the fetch again afterwards to
+  get the published results files back, and do not commit the rewritten reports.
+- **Commands that need the archive** (`grade` and `costs` with no run file named,
+  `estimate`, `calibrate`, `item_analysis`) stop with one sentence naming the fetch
+  command when it is absent. `grade --judge` on a run file you name works without it,
+  but judges every answer afresh: the judge's cache of earlier verdicts comes with the
+  archive.
+- **New runs** are written to the same folders, and a new grading writes `results*.json`
+  beside them, without indentation. To publish them, build new archives
+  (`uv run python -m tests.maple_test.archive build`), attach them to a new release and
+  update the tag and the two entries in `archive.py`. An archive is never replaced in
+  place.
 
 ### Recorded inputs for new runs
 

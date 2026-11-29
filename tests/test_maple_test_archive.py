@@ -35,11 +35,15 @@ def _folder(tmp_path: Path) -> Path:
     return here
 
 
+def _pinned(digest: str, members: tuple[str, ...] = archive.ANSWERS.members) -> archive.Archive:
+    return archive.Archive("test.tar.gz", digest, members)
+
+
 def _built(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, bytes, str]:
     here = _folder(tmp_path)
     monkeypatch.setattr(archive, "HERE", here)
     out = tmp_path / "a.tar.gz"
-    digest = archive.build(out)
+    digest = archive.build(archive.ANSWERS, out)
     return here, out.read_bytes(), digest
 
 
@@ -62,7 +66,7 @@ def test_the_same_files_make_the_same_bytes(tmp_path, monkeypatch):
     # A later write of the same content changes the file's time, not the archive.
     (here / "runs" / "a.jsonl").write_bytes(b'{"n": 1}\n')
     again = tmp_path / "again.tar.gz"
-    archive.build(again)
+    archive.build(archive.ANSWERS, again)
     assert again.read_bytes() == first
     # The gzip header carries no time either.
     assert first[4:8] == b"\x00\x00\x00\x00"
@@ -70,19 +74,17 @@ def test_the_same_files_make_the_same_bytes(tmp_path, monkeypatch):
 
 def test_unpacking_gives_the_files_back_byte_for_byte(tmp_path, monkeypatch):
     here, data, digest = _built(tmp_path, monkeypatch)
-    monkeypatch.setattr(archive, "SHA256", digest)
     into = tmp_path / "fetched"
-    assert archive.unpack(data, into) == 4
+    assert archive.unpack(_pinned(digest), data, into) == 4
     for name in ("runs/a.jsonl", "runs/b.jsonl", "runs/paused/c.jsonl", "v4/judge_cache.jsonl"):
         assert (into / name).read_bytes() == (here / name).read_bytes()
 
 
 def test_an_archive_with_another_checksum_is_not_unpacked(tmp_path, monkeypatch):
     _, data, _ = _built(tmp_path, monkeypatch)
-    monkeypatch.setattr(archive, "SHA256", "0" * 64)
     into = tmp_path / "fetched"
     with pytest.raises(SystemExit, match="does not match its pinned checksum"):
-        archive.unpack(data, into)
+        archive.unpack(_pinned("0" * 64), data, into)
     assert not into.exists()
 
 
@@ -94,9 +96,8 @@ def test_a_member_outside_the_archives_folders_is_refused(tmp_path, monkeypatch,
         info.size = 1
         tar.addfile(info, io.BytesIO(b"x"))
     data = gzip.compress(raw.getvalue(), mtime=0)
-    monkeypatch.setattr(archive, "SHA256", hashlib.sha256(data).hexdigest())
     with pytest.raises(SystemExit, match="unexpected member"):
-        archive.unpack(data, tmp_path / "fetched")
+        archive.unpack(_pinned(hashlib.sha256(data).hexdigest()), data, tmp_path / "fetched")
     assert not (tmp_path / "outside.txt").exists()
 
 
@@ -108,9 +109,51 @@ def test_a_link_in_the_archive_is_refused(tmp_path, monkeypatch):
         info.linkname = "../../outside.txt"
         tar.addfile(info)
     data = gzip.compress(raw.getvalue(), mtime=0)
-    monkeypatch.setattr(archive, "SHA256", hashlib.sha256(data).hexdigest())
     with pytest.raises(SystemExit, match="unexpected member"):
-        archive.unpack(data, tmp_path / "fetched")
+        archive.unpack(_pinned(hashlib.sha256(data).hexdigest()), data, tmp_path / "fetched")
+
+
+def test_the_results_archive_takes_only_the_four_results_files(tmp_path, monkeypatch):
+    here = _folder(tmp_path)
+    for name in archive.RESULTS.members:
+        (here / name).write_bytes(b'{"answers":[]}\n')
+    (here / "results.md").write_bytes(b"# report\n")
+    monkeypatch.setattr(archive, "HERE", here)
+    out = tmp_path / "r.tar.gz"
+    digest = archive.build(archive.RESULTS, out)
+    with tarfile.open(out, mode="r:gz") as tar:
+        assert tar.getnames() == sorted(archive.RESULTS.members)
+    into = tmp_path / "fetched"
+    assert archive.unpack(_pinned(digest, archive.RESULTS.members), out.read_bytes(), into) == 4
+    assert (into / "results_v2.json").read_bytes() == b'{"answers":[]}\n'
+    # A run file has no place in the results archive, even with the right checksum.
+    answers = tmp_path / "a.tar.gz"
+    wrong = archive.build(archive.ANSWERS, answers)
+    with pytest.raises(SystemExit, match="unexpected member"):
+        archive.unpack(_pinned(wrong, archive.RESULTS.members), answers.read_bytes(), into)
+
+
+def test_a_reader_of_a_published_results_file_says_how_to_fetch_it(tmp_path, monkeypatch):
+    """calibrate and item_analysis read results*.json, which is no longer in the repository."""
+    from tests.maple_test import calibrate, item_analysis
+
+    absent = grade.Suite(
+        "v2",
+        grade.SUITES["v2"].key,
+        tmp_path / "runs_v2",
+        grade.SUITES["v2"].overrides,
+        tmp_path / "results_v2.json",
+        grade.SUITES["v2"].citation_cache,
+    )
+    monkeypatch.setitem(grade.SUITES, "v2", absent)
+    for read in (lambda: calibrate._reviewed("v2"), lambda: item_analysis.rows_for("v2", [])):
+        with pytest.raises(SystemExit) as stop:
+            read()
+        assert "results_v2.json" in str(stop.value)
+        assert "scripts/fetch_maple_test_archive.py" in str(stop.value)
+    (tmp_path / "results_v2.json").write_text('{"answers": [{"n": 1}]}', encoding="utf-8")
+    assert item_analysis.rows_for("v2", []) == [{"n": 1}]
+    assert calibrate._reviewed("v2") == {"answers": [{"n": 1}]}
 
 
 def test_a_command_that_needs_the_archive_says_how_to_fetch_it(tmp_path, monkeypatch, capsys):
@@ -141,9 +184,12 @@ def test_run_files_are_returned_sorted_when_they_are_there(tmp_path):
 
 
 def test_the_pinned_checksum_and_the_release_names_agree():
-    assert len(archive.SHA256) == 64 and set(archive.SHA256) <= set("0123456789abcdef")
-    assert archive.ASSET.startswith(archive.RELEASE_TAG)
-    assert archive.URL.endswith(f"/{archive.RELEASE_TAG}/{archive.ASSET}")
+    for one in archive.ARCHIVES:
+        assert len(one.sha256) == 64 and set(one.sha256) <= set("0123456789abcdef")
+        assert one.url.endswith(f"/{archive.RELEASE_TAG}/{one.asset}")
+    assert len({one.asset for one in archive.ARCHIVES}) == len(archive.ARCHIVES)
+    # No file belongs to two archives.
+    assert not set(archive.ANSWERS.members) & set(archive.RESULTS.members)
     # release.yml publishes on version tags: the data release must never look like one.
     assert not archive.RELEASE_TAG.startswith("v")
 
@@ -159,13 +205,12 @@ def test_the_archived_paths_are_ignored_and_not_tracked():
     if done.returncode != 0:
         pytest.skip("not a git checkout")
     tracked = [line.removeprefix("tests/maple_test/") for line in done.stdout.splitlines()]
+    members = [m for one in archive.ARCHIVES for m in one.members]
     inside = [
-        name
-        for name in tracked
-        if any(name == m or name.startswith(m + "/") for m in archive.MEMBERS)
+        name for name in tracked if any(name == m or name.startswith(m + "/") for m in members)
     ]
     assert not inside, f"archive files are tracked again: {inside[:5]}"
     ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
-    for member in archive.MEMBERS:
+    for member in members:
         path = f"tests/maple_test/{member}"
         assert path in ignore or f"{path}/" in ignore, f"{path} is not in .gitignore"

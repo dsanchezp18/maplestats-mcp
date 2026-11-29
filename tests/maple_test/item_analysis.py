@@ -56,7 +56,7 @@ def rows_for(version: str, v3_runs: list[Path]) -> list[dict[str, Any]]:
             return []
         return grade.grade_runs(v3_runs, "v3")["answers"]
     path = grade.SUITES[version].results
-    return json.loads(path.read_text(encoding="utf-8"))["answers"]
+    return json.loads(archive.published(path).read_text(encoding="utf-8"))["answers"]
 
 
 def analyse(v3_runs: list[Path]) -> dict[str, Any]:

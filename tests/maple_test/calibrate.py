@@ -44,7 +44,7 @@ def _reviewed(version: str) -> dict[str, Any]:
     """
     suite = grade.SUITES[version]
     if version != "v3":
-        return json.loads(suite.results.read_text(encoding="utf-8"))
+        return json.loads(archive.published(suite.results).read_text(encoding="utf-8"))
     if not suite.overrides.exists():
         raise SystemExit("v3 has no hand review yet (overrides_v3.json is missing)")
     return grade.grade_runs(archive.run_files(suite.runs), "v3")
