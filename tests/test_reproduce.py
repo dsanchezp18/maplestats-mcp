@@ -1224,9 +1224,17 @@ def test_generated_period_helpers_match_the_client(language, tmp_path):
             "suppressMessages({library(dplyr); library(stringr)})\n"
             + phac_infobase._r_helpers(plan)  # type: ignore[arg-type]
             + f"values <- jsonlite::fromJSON({json.dumps(values)})\n"
+            # The year is written with four digits by hand: format() leaves it to the
+            # platform's strftime, which gives "1-01-01" for year 1 on Linux and
+            # "0001-01-01" on Windows (seen in CI, 2026-11-29).
+            + "iso <- function(d) {\n"
+            + "  lt <- as.POSIXlt(d)\n"
+            + '  text <- sprintf("%04d-%02d-%02d", lt$year + 1900L, lt$mon + 1L, lt$mday)\n'
+            + '  ifelse(is.na(d), "NA", text)\n'
+            + "}\n"
             + "for (school in c(FALSE, TRUE)) {\n"
             + "  span <- parse_span(values, school)\n"
-            + '  cat(paste0(format(span$first), "|", format(span$last), "\\n"), sep = "")\n'
+            + '  cat(paste0(iso(span$first), "|", iso(span$last), "\\n"), sep = "")\n'
             + "}\n"
         )
     else:
