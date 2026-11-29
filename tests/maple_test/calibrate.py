@@ -29,7 +29,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-from tests.maple_test import grade, judge
+from tests.maple_test import archive, grade, judge
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "v4" / "calibration.json"
@@ -47,7 +47,7 @@ def _reviewed(version: str) -> dict[str, Any]:
         return json.loads(suite.results.read_text(encoding="utf-8"))
     if not suite.overrides.exists():
         raise SystemExit("v3 has no hand review yet (overrides_v3.json is missing)")
-    return grade.grade_runs(sorted(suite.runs.glob("*.jsonl")), "v3")
+    return grade.grade_runs(archive.run_files(suite.runs), "v3")
 
 
 def human_graded(versions: tuple[str, ...] = ("v1", "v2")) -> list[dict[str, Any]]:
@@ -55,7 +55,7 @@ def human_graded(versions: tuple[str, ...] = ("v1", "v2")) -> list[dict[str, Any
     v4 = {q["id"]: q for q in grade.load_key("v4")}
     texts: dict[tuple[str, str, int], str] = {}
     for version in versions:
-        for path in grade.SUITES[version].runs.glob("*.jsonl"):
+        for path in archive.run_files(grade.SUITES[version].runs):
             for line in path.read_text(encoding="utf-8").splitlines():
                 if line.strip():
                     r = json.loads(line)

@@ -21,3 +21,14 @@ quality_reports/
 
 # Maple Test v4: upstream HTTP cassettes for the frozen maplestats arm (large; one per key build)
 tests/maple_test/v4/cassettes/
+
+# Maple Test archive: every recorded answer, the judge's cache, the review queue and the
+# relay logs are a release asset (tests/maple_test/archive.py); these paths are where
+# scripts/fetch_maple_test_archive.py unpacks it and where new runs are written.
+tests/maple_test/runs/
+tests/maple_test/runs_v2/
+tests/maple_test/runs_v3/
+tests/maple_test/runs_v4/
+tests/maple_test/relay_logs/
+tests/maple_test/v4/judge_cache.jsonl
+tests/maple_test/v4/review_queue.md
