@@ -26,9 +26,9 @@ from maplestats_mcp.modules.calc.schemas import (
     SeriesRef,
     SeriesValue,
 )
+from maplestats_mcp.modules.statcan.wds import auto_notes, context
 from maplestats_mcp.modules.statcan.wds import client as wds
-from maplestats_mcp.modules.statcan.wds import context
-from maplestats_mcp.modules.statcan.wds.schemas import VectorSeries
+from maplestats_mcp.modules.statcan.wds.schemas import ObservationRow, VectorSeries
 from maplestats_mcp.modules.statcan.wds.transforms import FREQUENCY_PPY
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import NotFound
@@ -103,7 +103,33 @@ def _full_units(value: float | None, multiplier: int) -> float | None:
     return float(Decimal(str(value)) * multiplier)
 
 
-def _statcan_loaded(series: VectorSeries, info: dict[str, Any] | None) -> Loaded:
+# The flags StatCan puts on a value: E (use with caution), F (too unreliable to be
+# published) and x (suppressed for confidentiality); F and x come with no value. Codes as
+# auto_notes reads them; the words are only for a call whose code legend could not be read
+# (the observation's own `status` and `security_level` hold StatCan's text when it was).
+# The other statuses (not available "..", not applicable) say a value is absent, not how
+# good it is. Those are not flags here, and calc reads none of the series' own notes: such
+# a value is only null, listed last in a ranking under the generic "not published,
+# suppressed, or not yet released" note.
+_QUALITY_FLAGS = {
+    auto_notes.STATUS_USE_WITH_CAUTION: ("use with caution", "à utiliser avec prudence"),
+    auto_notes.STATUS_TOO_UNRELIABLE: (
+        "too unreliable to be published",
+        "trop peu fiable pour être publié",
+    ),
+}
+_SUPPRESSED = ("suppressed for confidentiality", "supprimé pour confidentialité")
+
+
+def _quality_flag(row: ObservationRow, lang: str) -> str | None:
+    if row.security_level_code == auto_notes.SECURITY_SUPPRESSED:
+        return row.security_level or pick(lang, *_SUPPRESSED)
+    if row.status_code not in _QUALITY_FLAGS:
+        return None
+    return row.status or pick(lang, *_QUALITY_FLAGS[row.status_code])
+
+
+def _statcan_loaded(series: VectorSeries, info: dict[str, Any] | None, lang: str = "en") -> Loaded:
     ctx = series.context
     multiplier = series.observations[0].scale_multiplier if series.observations else 1
     ppy = FREQUENCY_PPY.get(int(info.get("frequencyCode") or 0)) if info else None
@@ -132,7 +158,8 @@ def _statcan_loaded(series: VectorSeries, info: dict[str, Any] | None) -> Loaded
         release=release,
     )
     points = [(o.ref_period, _full_units(o.value, o.scale_multiplier)) for o in series.observations]
-    return Loaded(info=input_series, points=points, rate=is_rate_unit(unit))
+    flags = {o.ref_period: text for o in series.observations if (text := _quality_flag(o, lang))}
+    return Loaded(info=input_series, points=points, rate=is_rate_unit(unit), flags=flags)
 
 
 async def load_statcan(
@@ -154,7 +181,7 @@ async def load_statcan(
     infos, (described, _) = await asyncio.gather(
         context.series_info_raw(ids), context.describe(data.series)
     )
-    loaded = {s.vector_id: _statcan_loaded(s, infos.get(s.vector_id)) for s in described}
+    loaded = {s.vector_id: _statcan_loaded(s, infos.get(s.vector_id), lang) for s in described}
     return loaded, [f.vector_id for f in data.failed]
 
 
@@ -404,14 +431,28 @@ async def ratio(
     def values(series: Loaded) -> list[SeriesValue]:
         _, by_period = compute.periods(series, freq, aggregation, lang)
         return [
-            SeriesValue(period=period_label(k, ppy), value=v)
+            SeriesValue(
+                period=period_label(k, ppy), value=v, status=compute.flag_at(series, k, ppy)
+            )
             for k, v in sorted(by_period.items())
             if period_label(k, ppy) in used
         ]
 
+    num_values, den_values = values(num), values(den)
+    notes.extend(
+        compute.flag_note(
+            [
+                f"{s.info.id} {v.period} ({v.status})"
+                for s, vs in ((num, num_values), (den, den_values))
+                for v in vs
+                if v.status
+            ],
+            lang,
+        )
+    )
     return RatioResult(
-        numerator=_with_values(num, values(num)),
-        denominator=_with_values(den, values(den)),
+        numerator=_with_values(num, num_values),
+        denominator=_with_values(den, den_values),
         frequency=frequency_name(ppy, lang),
         aggregation=aggregation if freq is not None else None,
         multiplier=multiplier,
@@ -496,6 +537,7 @@ async def rank(
     wds.use_lang(lang)
     freq = _check_frequency(frequency, lang)
     member_names: dict[int, str] = {}
+    dropped: list[str] = []
     if series and (product_id or coordinate):
         raise compute.error(
             lang,
@@ -504,7 +546,7 @@ async def rank(
         )
     if product_id and coordinate:
         expanded, names = await _expand(product_id, coordinate, set(exclude_member_ids or []), lang)
-        refs, member_names = await _existing(expanded, names, lang)
+        refs, member_names, dropped = await _existing(expanded, names, lang)
     elif series:
         refs = series
     else:
@@ -553,6 +595,17 @@ async def rank(
                 "Valeurs en unités entières (valeur publiée × facteur d'échelle).",
             )
         )
+    if dropped and product_id:
+        table = context.table_number(wds.normalize_product_id(product_id))
+        notes.append(
+            pick(
+                lang,
+                f"Not ranked, no series for this coordinate in table {table}: "
+                f"{', '.join(dropped)}.",
+                f"Non classés, aucune série pour cette coordonnée dans le tableau {table} : "
+                f"{', '.join(dropped)}.",
+            )
+        )
     formula = pick(
         lang,
         f"Values for {ranked} sorted {'highest' if descending else 'lowest'} first; equal "
@@ -580,10 +633,11 @@ async def rank(
 
 async def _existing(
     refs: list[SeriesRef], names: dict[str, str], lang: str
-) -> tuple[list[SeriesRef], dict[int, str]]:
+) -> tuple[list[SeriesRef], dict[int, str], list[str]]:
     """The refs whose coordinate is a series in the table (a table need not hold
-    every combination of members), as vector ids, with each one's member name.
-    Fails only when none is."""
+    every combination of members), as vector ids, with each one's member name, and
+    the names of the members left out (the caller says so: a place missing from a
+    ranking must be named). Fails only when none is."""
 
     async def one(ref: SeriesRef) -> tuple[int, str] | None:
         try:
@@ -594,7 +648,13 @@ async def _existing(
             return None
         return info.vector_id, names.get(str(ref.coordinate), str(ref.coordinate))
 
-    found = [r for r in await asyncio.gather(*(one(r) for r in refs)) if r is not None]
+    results = await asyncio.gather(*(one(r) for r in refs))
+    found = [r for r in results if r is not None]
+    dropped = [
+        names.get(str(ref.coordinate), str(ref.coordinate))
+        for ref, result in zip(refs, results, strict=True)
+        if result is None
+    ]
     if not found:
         raise compute.not_found(
             lang,
@@ -603,7 +663,7 @@ async def _existing(
             "Aucun membre de cette dimension ne forme une série avec le reste de la "
             "coordonnée. Correctif : vérifiez la coordonnée avec wds_get_cube_metadata.",
         )
-    return [SeriesRef(vector_id=v) for v, _ in found], dict(found)
+    return [SeriesRef(vector_id=v) for v, _ in found], dict(found), dropped
 
 
 async def growth(
@@ -626,14 +686,21 @@ async def growth(
         loaded, start=start, end=end, frequency=freq, aggregation=aggregation, lang=lang
     )
     start_label, end_label = period_label(first_key, ppy), period_label(last_key, ppy)
-    return GrowthResult(
-        series=_with_values(
-            loaded,
-            [
-                SeriesValue(period=start_label, value=start_value),
-                SeriesValue(period=end_label, value=end_value),
-            ],
+    used = [
+        SeriesValue(
+            period=start_label, value=start_value, status=compute.flag_at(loaded, first_key, ppy)
         ),
+        SeriesValue(
+            period=end_label, value=end_value, status=compute.flag_at(loaded, last_key, ppy)
+        ),
+    ]
+    notes.extend(
+        compute.flag_note(
+            [f"{loaded.info.id} {v.period} ({v.status})" for v in used if v.status], lang
+        )
+    )
+    return GrowthResult(
+        series=_with_values(loaded, used),
         start_period=start_label,
         end_period=end_label,
         start_value=start_value,
@@ -680,21 +747,50 @@ async def count_changes(
     if loaded.rate:
         change_unit = pick(lang, "percentage points", "points de pourcentage")
     else:
-        change_unit = loaded.info.unit or pick(lang, "the series' unit", "l'unité de la série")
+        # Values are in full units, so the changes and the threshold are too: "Persons",
+        # not the published "Persons in thousands".
+        change_unit = compute.full_unit(loaded) or pick(
+            lang, "the series' unit", "l'unité de la série"
+        )
+    if loaded.info.scale_multiplier != 1:
+        notes.append(
+            pick(
+                lang,
+                f"Values are in full units (published value × "
+                f"{compute.number(loaded.info.scale_multiplier, lang)}), so the threshold and "
+                f"each change are in {change_unit}, not in the published scale.",
+                f"Les valeurs sont en unités entières (valeur publiée × "
+                f"{compute.number(loaded.info.scale_multiplier, lang)}) : le seuil et chaque "
+                f"variation sont en {change_unit}, pas dans l'échelle publiée.",
+            )
+        )
     used = ([baseline] if baseline else []) + [
-        SeriesValue(period=e.period, value=e.value) for e in events
+        SeriesValue(period=e.period, value=e.value, status=e.status) for e in events
     ]
     increases = sum(1 for e in events if e.change > 0)
     ppy = loaded.info.periods_per_year
     end_label = period_label(period_start(last, ppy), ppy) if ppy else last.isoformat()
     start_label = period_label(period_start(first, ppy), ppy) if ppy else first.isoformat()
+    size = (
+        pick(
+            lang,
+            f"the change is at least {compute.number(threshold, lang)} {change_unit} up or down",
+            f"la variation est d'au moins {compute.number(threshold, lang)} {change_unit}, à la hausse "
+            "ou à la baisse",
+        )
+        if threshold > 0
+        else pick(
+            lang,
+            "the value differs from the previous one (threshold 0: every change)",
+            "la valeur diffère de la précédente (seuil 0 : toute variation)",
+        )
+    )
     formula = pick(
         lang,
         f"change = value − previous published value of {loaded.info.id}, for each value from "
-        f"{start_label} to {end_label}; counted when |change| > {compute.number(threshold, lang)}.",
+        f"{start_label} to {end_label}; counted when {size}.",
         f"variation = valeur − valeur publiée précédente de {loaded.info.id}, pour chaque "
-        f"valeur de {start_label} à {end_label} ; comptée quand |variation| > "
-        f"{compute.number(threshold, lang)}.",
+        f"valeur de {start_label} à {end_label} ; comptée quand {size}.",
     )
     return ChangeCountResult(
         series=_with_values(loaded, used),

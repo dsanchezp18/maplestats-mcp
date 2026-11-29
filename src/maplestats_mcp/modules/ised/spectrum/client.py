@@ -99,11 +99,36 @@ def _raise(exc_cls: type[ValueError], en: str, fr: str, lang: str) -> NoReturn:
     raise exc_cls(en)
 
 
-def _limits_fr(exceeded: bool, kept: int, received: int) -> str:
+def _more_rows(exceeded: bool, page_full: bool, next_offset: int) -> tuple[str, str]:
+    """(English, French) note on a page the layer flagged exceededTransferLimit.
+
+    ArcGIS sets the flag whenever more rows exist past the page, so a page of exactly
+    `limit` rows carries it even when the layer's own cap played no part (the same
+    reading arcgis_hub/client.py makes); only a page shorter than `limit` was cut by
+    that cap. Either way the next page starts at `next_offset`.
+    """
+    if not exceeded:
+        return "", ""
+    if page_full:
+        return (
+            f" (more rows remain: ask for the next page with offset={next_offset})",
+            f" (il reste des lignes : demandez la page suivante avec offset={next_offset})",
+        )
+    return (
+        (
+            " (the layer's own transfer limit cut this page short; the next page starts "
+            f"at offset={next_offset})"
+        ),
+        (
+            " (la limite de transfert propre à la couche a écourté cette page ; la page "
+            f"suivante commence à offset={next_offset})"
+        ),
+    )
+
+
+def _limits_fr(more: str, kept: int, received: int) -> str:
     """The French limits text; field names and values stay as ISED publishes them."""
-    cap = f"lignes plafonnées à {constants.ROWS_LIMIT_MAX} par requête"
-    if exceeded:
-        cap += " (la limite de transfert de la couche amont a été atteinte avant)"
+    cap = f"lignes plafonnées à {constants.ROWS_LIMIT_MAX} par requête" + more
     cut = (
         f"{kept} des {received} lignes reçues renvoyées, réduites à environ 200 Ko ; "
         "nommez moins de champs dans out_fields ou paginez avec offset"
@@ -177,9 +202,12 @@ async def query_licences(
     exceeded = bool(body.get("exceededTransferLimit", False))
     last_edit = _last_edit(info)
     coverage = "~840,000 licence site records total"
+    # The next page follows the rows returned, not those received: a page cut to the byte
+    # budget must not skip the rows it left out. A page is full when the layer sent as
+    # many rows as were asked for, before that cut.
+    more_en, more_fr = _more_rows(exceeded, len(received) >= limit, offset + len(rows))
     limits = join_limits(
-        f"rows capped at {constants.ROWS_LIMIT_MAX} per request"
-        + (" (upstream layer's own transfer limit reached first)" if exceeded else ""),
+        f"rows capped at {constants.ROWS_LIMIT_MAX} per request" + more_en,
         f"returned {len(rows)} of {len(received)} rows received, cut to about 200 KB; "
         "name fewer out_fields or page with offset"
         if len(rows) < len(received)
@@ -187,7 +215,7 @@ async def query_licences(
     )
     if lang == "fr":
         coverage = "environ 840 000 fiches de sites de licences au total"
-        limits = _limits_fr(exceeded, len(rows), len(received))
+        limits = _limits_fr(more_fr, len(rows), len(received))
     return LicenceQueryResult(
         rows=rows,
         returned_count=len(rows),

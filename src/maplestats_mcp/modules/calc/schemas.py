@@ -34,6 +34,13 @@ class SeriesValue(BaseModel):
     value: float | None = Field(
         description="In full units: the published value times its scale factor. Null if missing."
     )
+    status: str | None = Field(
+        default=None,
+        description=(
+            "StatCan's quality flag on this value in its own words, e.g. 'use with caution'; "
+            "null when unflagged or from the Bank of Canada. Quote it with the value."
+        ),
+    )
 
 
 class InputSeries(BaseModel):
@@ -110,7 +117,10 @@ class RankResult(BaseModel):
     order: str
     frequency: str
     aggregation: str | None = None
-    unit: str = Field(description="Unit of every value ranked (they all share it).")
+    unit: str = Field(
+        description="Unit of every value ranked (they all share it), in full units: the "
+        "scale words of a StatCan unit ('in thousands') are dropped, since values are scaled."
+    )
     formula: str
     entries: list[RankEntry] = Field(description="Ranked first, then those with no value.")
     notes: list[str] = Field(default_factory=list)
@@ -140,17 +150,29 @@ class ChangeEvent(BaseModel):
     previous: float
     value: float
     change: float = Field(description="value - previous, in `change_unit`.")
+    status: str | None = Field(
+        default=None,
+        description="StatCan's quality flag on `value` in its own words; null when unflagged.",
+    )
 
 
 class ChangeCountResult(BaseModel):
     series: InputSeries
     start: str
     end: str
-    changes: int = Field(description="Number of changes larger than `threshold` in the window.")
+    changes: int = Field(
+        description="Number of changes of at least `threshold` (in `change_unit`) in the window."
+    )
     increases: int
     decreases: int
-    threshold: float
-    change_unit: str = Field(description="Unit of each change (percentage points for a rate).")
+    threshold: float = Field(
+        description="Smallest change counted, in `change_unit` (full units, not the published "
+        "thousands or millions): a change of exactly this size counts."
+    )
+    change_unit: str = Field(
+        description="Unit of each change and of `threshold`: the series' unit in full units, "
+        "percentage points for a rate."
+    )
     baseline: SeriesValue | None = Field(
         default=None,
         description="The last value before the window, against which its first value is compared.",

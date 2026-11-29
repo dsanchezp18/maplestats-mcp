@@ -24,7 +24,12 @@ def test_every_planner_province_name_is_known():
 
 
 def test_every_planner_city_is_known_but_the_ambiguous_ones():
-    skipped = places.SHARED_CITY_NAMES | places.CITY_SHADOWS.keys()
+    # Search has no shadow phrases, so it leaves out a city whose name often means
+    # something else (Delta, the StatCan Delta File). Toronto and Kingston have planner
+    # shadows only for rare phrases (the bank "Toronto-Dominion", Kingston upon Hull):
+    # dropping them here would cost every Toronto and Kingston question its place.
+    kept_despite_shadows = {"toronto", "kingston"}
+    skipped = places.SHARED_CITY_NAMES | (places.CITY_SHADOWS.keys() - kept_despite_shadows)
     expected = {
         alias: (label, places.CITY_PROVINCES[label])
         for alias, (label, _) in places.CITIES.items()

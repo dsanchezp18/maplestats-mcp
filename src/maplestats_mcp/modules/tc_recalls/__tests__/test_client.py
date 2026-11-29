@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from maplestats_mcp.modules.tc_recalls import client
+from maplestats_mcp.modules.tc_recalls.schemas import RecallSearchResult
 from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
@@ -147,7 +148,7 @@ async def test_search_is_newest_first_with_a_total(httpx_mock):
     result = await client.search(make="Ford", limit=2)
     assert [r.recall_number for r in result.recalls] == ["2026100", "2010050"]
     assert (result.total_matched, result.has_more, result.order) == (3, True, "newest")
-    assert "recalls 1 to 2 of 3" in (result.provenance.limits or "")
+    assert "entries 1 to 2 of 3" in (result.provenance.limits or "")
     oldest = await client.search(make="Ford", limit=2, order="oldest", page=2)
     assert [r.recall_number for r in oldest.recalls] == ["2026100"]
     assert oldest.has_more is False
@@ -264,3 +265,127 @@ async def test_english_messages_are_unchanged(httpx_mock):
     with pytest.raises(InvalidInput) as info:
         await client.search()
     assert str(info.value) == "Give at least a make, a model, or a model-year range."
+
+
+def _model_year_rows() -> list[list[dict[str, object]]]:
+    """Live 2026-11-28: the search lists a recall once per affected model and model year,
+    so one recall number repeats (make=Honda, year_to=2005, limit=50 came back as 50 rows
+    holding 5 recall numbers, one of them 20 times). Three recalls here, six entries."""
+    return [
+        _row("2005003", "3/1/2005 12:00:00 AM"),
+        _row("2005003", "3/1/2005 12:00:00 AM"),
+        _row("2005003", "3/1/2005 12:00:00 AM"),
+        _row("2005002", "2/1/2005 12:00:00 AM"),
+        _row("2005002", "2/1/2005 12:00:00 AM"),
+        _row("2005001", "1/1/2005 12:00:00 AM"),
+    ]
+
+
+async def test_search_counts_entries_not_recalls_and_names_the_distinct_recalls(httpx_mock):
+    httpx_mock.add_response(json={"ResultSet": _model_year_rows()})
+    result = await client.search(make="Ford", limit=4)
+    # Rows are kept (one per model and model year); the words and numbers are honest.
+    assert result.returned_count == 4 and result.total_matched == 6
+    assert result.distinct_recalls == 2
+    assert result.note is not None
+    assert "entries 1 to 4 of 6" in result.note
+    assert "one per model and model year" in result.note
+    assert "2 distinct recalls on this page" in result.note
+    assert "recalls 1 to" not in result.note
+    assert "entries 1 to 4 of 6" in (result.provenance.limits or "")
+
+
+async def test_a_page_of_one_recall_says_one_distinct_recall(httpx_mock):
+    httpx_mock.add_response(json={"ResultSet": _model_year_rows()})
+    result = await client.search(make="Ford", limit=3)
+    assert result.distinct_recalls == 1
+    assert result.note is not None and "1 distinct recall on this page" in result.note
+
+
+async def test_the_last_page_with_repeated_recalls_still_says_so(httpx_mock):
+    httpx_mock.add_response(json={"ResultSet": _model_year_rows()})
+    result = await client.search(make="Ford", limit=50)
+    assert result.has_more is False and result.distinct_recalls == 3
+    assert result.note is not None
+    assert "6 entries" in result.note and "3 distinct recalls" in result.note
+    # Every row is still there: nothing is deduplicated away.
+    assert [r.recall_number for r in result.recalls].count("2005003") == 3
+
+
+async def test_distinct_recalls_in_french(httpx_mock):
+    httpx_mock.add_response(json={"ResultSet": _model_year_rows()})
+    page = await client.search(make="Ford", limit=3, lang="fr")
+    assert page.note is not None
+    assert "entrées 1 à 3 sur 6" in page.note
+    assert "1 rappel distinct sur cette page" in page.note
+    last = await client.search(make="Ford", limit=50, lang="fr")
+    assert last.note is not None
+    assert "6 entrées" in last.note and "3 rappels distincts" in last.note
+
+
+def test_total_matched_is_described_as_entries_not_recalls():
+    fields = RecallSearchResult.model_fields
+    assert "model-year entries" in (fields["total_matched"].description or "").lower()
+    assert "not recalls" in (fields["total_matched"].description or "")
+    assert "distinct" in (fields["distinct_recalls"].description or "").lower()
+
+
+async def test_distinct_recalls_total_counts_across_pages_where_page_counts_cannot(httpx_mock):
+    # A recall can span two pages (here 2005002 does), so the page counts, 2 and 2, do not
+    # sum to the 3 recalls that matched: the total over every row read is its own field.
+    httpx_mock.add_response(json={"ResultSet": _model_year_rows()})
+    first = await client.search(make="Ford", limit=4)
+    second = await client.search(make="Ford", limit=4, page=2)
+    assert (first.distinct_recalls, second.distinct_recalls) == (2, 2)
+    assert first.distinct_recalls_total == second.distinct_recalls_total == 3
+    assert first.note is not None
+    assert "3 in all (distinct_recalls_total)" in first.note
+    assert "at least" not in first.note
+
+
+async def test_distinct_recalls_total_is_a_lower_bound_when_rows_were_not_all_read(
+    httpx_mock, monkeypatch
+):
+    monkeypatch.setattr(client.constants, "FETCH_PAGE_SIZE", 3)
+    monkeypatch.setattr(client.constants, "FETCH_PAGES_MAX", 1)
+    httpx_mock.add_response(json={"ResultSet": _model_year_rows()[:3]})
+    result = await client.search(make="Ford", limit=2)
+    assert result.all_rows_read is False and result.distinct_recalls_total == 1
+    assert result.note is not None
+    assert "total_matched and distinct_recalls_total are lower bounds" in result.note
+    assert "at least 1 in all (distinct_recalls_total)" in result.note
+    fields = RecallSearchResult.model_fields
+    assert "lower bound" in (fields["distinct_recalls_total"].description or "")
+
+
+async def test_distinct_recalls_total_in_french(httpx_mock, monkeypatch):
+    httpx_mock.add_response(json={"ResultSet": _model_year_rows()})
+    page = await client.search(make="Ford", limit=4, lang="fr")
+    assert page.note is not None
+    assert "3 au total (distinct_recalls_total)" in page.note
+    monkeypatch.setattr(client.constants, "FETCH_PAGE_SIZE", 3)
+    monkeypatch.setattr(client.constants, "FETCH_PAGES_MAX", 1)
+    cache_module._caches.clear()
+    httpx_mock.add_response(json={"ResultSet": _model_year_rows()[:3]})
+    partial = await client.search(make="Ford", limit=2, lang="fr")
+    assert partial.note is not None
+    assert "au moins 1 au total (distinct_recalls_total)" in partial.note
+    assert "distinct_recalls_total sont donc des minimums" in partial.note
+
+
+async def test_distinct_recalls_ignore_case_and_spaces_and_skip_a_missing_number(httpx_mock):
+    # " 2005003" and "r-1"/"R-1" name one recall each; a null number is no recall, and is
+    # not the text "None".
+    rows = [
+        _row(" 2005003", "3/1/2005 12:00:00 AM"),
+        _row("2005003", "3/1/2005 12:00:00 AM"),
+        _row("r-1", "2/1/2005 12:00:00 AM"),
+        _row("R-1 ", "2/1/2005 12:00:00 AM"),
+        _row("x", "1/1/2005 12:00:00 AM"),
+    ]
+    rows[4][0] = _field("Recall number", None)
+    httpx_mock.add_response(json={"ResultSet": rows})
+    result = await client.search(make="Ford", limit=50)
+    assert result.distinct_recalls == 2 and result.distinct_recalls_total == 2
+    assert [r.recall_number for r in result.recalls].count("None") == 0
+    assert "" in [r.recall_number for r in result.recalls]

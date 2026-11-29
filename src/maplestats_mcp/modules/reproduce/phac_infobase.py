@@ -9,6 +9,14 @@ cells, blank rows and empty-header columns dropped) and repeat each step
 in the tool's order: exact column values, the province, the date bounds,
 the most recent rows, the chosen columns.
 
+Dates follow the "Periods" rules in phac_infobase/client.py's docstring: each
+script's parse_span() reads a cell as a span (first and last day) with the same
+regular expressions, taken from the client, and the same order of rules. Whether a
+date column holds school or fiscal years is decided here, from its name, and written
+into the script as a flag, so no script folds column names itself. The row's date is
+the first date column that is not blank and parses; start and end keep a row when the
+first day of its span is inside them; rows are ordered by the first day of the span.
+
 Everything comes from the catalogue entry, the file as the tool loaded
 it and phac_infobase's own constants and patterns (PROVINCES, MARKERS,
 the period regexes, the fold and place rules), so a catalogue change
@@ -60,10 +68,10 @@ class _Plan:
     encoding: str  # as the tool decoded it: utf-8, utf-8-sig, cp1252, cp850 or json
     marker_counts: dict[str, int]
     decimal_comma: bool
-    date_column: str | None
     geo_column: str | None
     last_modified: str | None
     arguments: dict[str, Any]
+    date_columns: list[tuple[str, bool]] = field(default_factory=list)  # (name, school years)
     filters: list[tuple[str, str]] = field(default_factory=list)  # (column, folded value)
     geography: str = ""
     pruid: str | None = None
@@ -87,7 +95,7 @@ class _Plan:
 
     @property
     def needs_periods(self) -> bool:
-        return self.date_column is not None
+        return bool(self.date_columns)
 
 
 # Resolution ----------------------------------------------------------------------
@@ -109,6 +117,7 @@ async def _plan(tool: str, args: dict[str, Any], *, describe: bool) -> _Plan:
     shown |= {k: args[k] for k in keys if not describe and args.get(k) not in (None, "", {}, [])}
     shown["lang"] = lang
     markers = phac._markers(table.rows, lang)
+    date_columns = phac._date_columns(table.columns, dataset.date_columns)
     plan = _Plan(
         tool=tool,
         dataset=dataset,
@@ -119,10 +128,10 @@ async def _plan(tool: str, args: dict[str, Any], *, describe: bool) -> _Plan:
         encoding=table.encoding,
         marker_counts={m.value: m.count for m in markers},
         decimal_comma=phac._decimal_comma(table.rows, file_lang),
-        date_column=phac._first_present(table.columns, dataset.date_columns),
         geo_column=phac._first_present(table.columns, dataset.geo_columns),
         last_modified=table.last_modified,
         arguments=shown,
+        date_columns=date_columns,
     )
     if describe:
         return plan
@@ -222,7 +231,7 @@ def _steps_comment(plan: _Plan, prefix: str) -> str:
     inside quotes; render.comment_text writes it as an escape so it cannot end the
     comment line and start code.
     """
-    date_column = comment_text(plan.date_column or "")
+    date_names = ", ".join(comment_text(name) for name, _ in plan.date_columns)
     geo_column = comment_text(plan.geo_column or "")
     lines = [f"Keep the rows {plan.tool} kept, in the tool's order:"]
     for column, value in plan.filters:
@@ -240,11 +249,14 @@ def _steps_comment(plan: _Plan, prefix: str) -> str:
             bounds.append(f"from {plan.start_date} (start {plan.start!r})")
         if plan.end_date:
             bounds.append(f"to {plan.end_date} (end {plan.end!r})")
-        lines.append(f"- {date_column}, read by parse_period(), {' '.join(bounds)};")
-    if plan.date_column:
         lines.append(
-            f"- sorted by {date_column} (rows without a date first, ties in file "
-            f"order), then the last {plan.limit} rows, oldest first;"
+            f"- the first day of the row's date ({date_names}, read by parse_span() from the "
+            f"first column that is not blank and parses) is {' '.join(bounds)};"
+        )
+    if plan.date_columns:
+        lines.append(
+            "- sorted by the first day of the row's date (rows without a date first, ties in "
+            f"file order), then the last {plan.limit} rows, oldest first;"
         )
     else:
         lines.append(f"- the first {plan.limit} rows (no date column);")
@@ -278,38 +290,67 @@ def _py_helpers(fold: bool, periods: bool) -> str:
             return f"re.compile({pattern.pattern!r}{flags})"
 
         blocks.append(
-            "# parse_period() gives the start date of a period cell, as the tool reads\n"
-            "# it: 2025-08-30, 2025 Q3 (French files: 2025 T3), 2024-10, 30-08-2025, or a\n"
-            '# leading year ("2026 (Jan to Mar)", "2015-2018"); None when there is no year.\n\n'
+            "# parse_span() gives the first and last day of a period cell, as the tool reads\n"
+            "# it: a day (2025-08-30, 30-08-2025), a quarter (2025 Q3; French files: 2025 T3),\n"
+            "# a month (2024-10), years (2015-2018, 2015 to 2018, 2023/24, 2012-13, and 2011-12\n"
+            "# when school is True, a column of school or fiscal years) or, for any other text\n"
+            '# that begins with a year ("2026 (Jan to Mar)"), that year; None when there is no\n'
+            "# year.\n\n"
             f"ISO_DATE = {compiled(phac._ISO_DATE)}\n"
             f"QUARTER = {compiled(phac._QUARTER)}\n"
+            f"MULTI_YEAR = {compiled(phac._MULTI_YEAR)}\n"
+            f"YEAR_SUFFIX = {compiled(phac._YEAR_SUFFIX)}\n"
             f"YEAR_MONTH = {compiled(phac._YEAR_MONTH)}\n"
             f"DAY_FIRST = {compiled(phac._DAY_FIRST)}\n"
             f"YEAR = {compiled(phac._YEAR)}\n\n\n"
-            "def parse_period(value):\n"
+            "def month_end(year, month):\n"
+            "    if month == 12:\n"
+            "        return date(year, 12, 31)\n"
+            "    return date.fromordinal(date(year, month + 1, 1).toordinal() - 1)\n\n\n"
+            "def parse_span(value, school=False):\n"
             "    text = value.strip()\n"
             "    if not text:\n"
             "        return None\n"
             "    if match := ISO_DATE.match(text):\n"
             "        try:\n"
-            "            return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))\n"
+            "            day = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))\n"
             "        except ValueError:\n"
             "            pass\n"
+            "        else:\n"
+            "            return day, day\n"
             "    if match := QUARTER.match(text):\n"
             "        year = int(match.group(1))\n"
-            "        return date(year, 3 * int(match.group(2)) - 2, 1) if 1800 <= year <= 2100 else None\n"
-            "    # 2024-25 is a fiscal or school year: only months 1 to 12 count.\n"
-            "    if (match := YEAR_MONTH.match(text)) and 1 <= int(match.group(2)) <= 12:\n"
-            "        year = int(match.group(1))\n"
-            "        return date(year, int(match.group(2)), 1) if 1800 <= year <= 2100 else None\n"
-            "    if match := DAY_FIRST.match(text):\n"
+            "        if 1800 <= year <= 2100:\n"
+            "            first_month = 3 * int(match.group(2)) - 2\n"
+            "            return date(year, first_month, 1), month_end(year, first_month + 2)\n"
+            "    if match := MULTI_YEAR.match(text):\n"
+            "        first_year, last_year = int(match.group(1)), int(match.group(2))\n"
+            "        if 1800 <= first_year <= last_year <= 2100:\n"
+            "            return date(first_year, 1, 1), date(last_year, 12, 31)\n"
+            "    if match := YEAR_SUFFIX.match(text):\n"
+            "        first_year = int(match.group(1))\n"
+            "        last_year = first_year - first_year % 100 + int(match.group(2))\n"
+            "        if last_year < first_year:\n"
+            "            last_year += 100\n"
+            "        if 1800 <= first_year <= last_year <= 2100:\n"
+            "            return date(first_year, 1, 1), date(last_year, 12, 31)\n"
+            "    if (match := YEAR_MONTH.match(text)) and 1800 <= int(match.group(1)) <= 2100:\n"
+            "        year, number = int(match.group(1)), int(match.group(2))\n"
+            "        # 2012-13 is no month; 2011-12 is two years only in a school-year column.\n"
+            "        if number == (year + 1) % 100 and (school or not 1 <= number <= 12):\n"
+            "            return date(year, 1, 1), date(year + 1, 12, 31)\n"
+            "        if 1 <= number <= 12:\n"
+            "            return date(year, number, 1), month_end(year, number)\n"
+            "    if (match := DAY_FIRST.match(text)) and 1800 <= int(match.group(3)) <= 2100:\n"
             "        try:\n"
-            "            return date(int(match.group(3)), int(match.group(2)), int(match.group(1)))\n"
+            "            day = date(int(match.group(3)), int(match.group(2)), int(match.group(1)))\n"
             "        except ValueError:\n"
-            "            return None\n"
-            "    if match := YEAR.match(text):\n"
+            "            pass\n"
+            "        else:\n"
+            "            return day, day\n"
+            "    if (match := YEAR.match(text)) and 1800 <= int(match.group(1)) <= 2100:\n"
             "        year = int(match.group(1))\n"
-            "        return date(year, 1, 1) if 1800 <= year <= 2100 else None\n"
+            "        return date(year, 1, 1), date(year, 12, 31)\n"
             "    return None\n"
         )
     return "\n\n".join(blocks)
@@ -416,6 +457,26 @@ def _py_numbers(plan: _Plan) -> str:
     )
 
 
+def _py_row_spans(plan: _Plan) -> str:
+    """Python giving `spans`: each row's first and last day, from the first date column
+    that is not blank and parses (a flag marks a column of school or fiscal years)."""
+    return (
+        "# A row's date is the first of these columns, in catalogue order, that is not blank\n"
+        "# and parses; True marks a column of school or fiscal years.\n\n"
+        f"DATE_COLUMNS = {plan.date_columns!r}\n\n\n"
+        "def row_span(row):\n"
+        "    for name, school in DATE_COLUMNS:\n"
+        "        span = parse_span(row[name], school)\n"
+        "        if span:\n"
+        "            return span\n"
+        "    return None\n\n\n"
+        "spans = [\n"
+        "    row_span(row)\n"
+        "    for row in data.select([name for name, _ in DATE_COLUMNS]).iter_rows(named=True)\n"
+        "]\n"
+    )
+
+
 def _py_steps(plan: _Plan) -> str:
     fold_col = "pl.col({!r}).map_elements(fold, return_dtype=pl.Utf8)"
     conditions = [f"{fold_col.format(c)} == {v!r}" for c, v in plan.filters]
@@ -431,26 +492,27 @@ def _py_steps(plan: _Plan) -> str:
     out = _steps_comment(plan, "#") + "\n"
     if conditions:
         out += "data = data.filter(\n" + "".join(f"    {c},\n" for c in conditions) + ")\n"
-    if plan.date_column:
+    if plan.date_columns:
         out += (
-            "data = data.with_columns(\n"
-            f"    pl.col({plan.date_column!r}).map_elements(parse_period, return_dtype=pl.Date)"
-            '.alias("_period")\n'
+            _py_row_spans(plan) + "data = data.with_columns(\n"
+            '    pl.Series("_first", [span[0] if span else None for span in spans], dtype=pl.Date)\n'
             ")\n"
         )
         if plan.start_date or plan.end_date:
+            # The first day of the span must be inside the bounds. A row without a date is
+            # null and is dropped.
             bounds = []
             if plan.start_date:
                 d = plan.start_date
-                bounds.append(f'pl.col("_period") >= date({d.year}, {d.month}, {d.day})')
+                bounds.append(f'pl.col("_first") >= date({d.year}, {d.month}, {d.day})')
             if plan.end_date:
                 d = plan.end_date
-                bounds.append(f'pl.col("_period") <= date({d.year}, {d.month}, {d.day})')
+                bounds.append(f'pl.col("_first") <= date({d.year}, {d.month}, {d.day})')
             out += "data = data.filter(" + ", ".join(bounds) + ")\n"
         out += (
-            'data = data.sort(pl.col("_period").fill_null(date.min), maintain_order=True)'
+            'data = data.sort(pl.col("_first").fill_null(date.min), maintain_order=True)'
             f".tail({plan.limit})\n"
-            'data = data.drop("_period")\n'
+            'data = data.drop("_first")\n'
         )
     else:
         out += f"data = data.head({plan.limit})\n"
@@ -464,11 +526,12 @@ def _py_summary(plan: _Plan) -> str:
         f"# {plan.tool} summarizes the whole file: rows, date coverage and places.\n\n"
         'print(f"{data.height} rows, {data.width} columns")\n'
     )
-    if plan.date_column:
+    if plan.date_columns:
+        names = ", ".join(name for name, _ in plan.date_columns)
         out += (
-            f"periods = data.get_column({plan.date_column!r})"
-            ".map_elements(parse_period, return_dtype=pl.Date)\n"
-            f"print({plan.date_column + ':'!r}, periods.min(), 'to', periods.max())\n"
+            _py_row_spans(plan)
+            + "periods = pl.Series([span[0] for span in spans if span], dtype=pl.Date)\n"
+            f"print({names + ':'!r}, periods.min(), 'to', periods.max())\n"
         )
     if plan.geo_column:
         out += (
@@ -528,30 +591,72 @@ def _r_helpers(plan: _Plan) -> str:
             return _r_str(p.pattern)
 
         blocks.append(
-            "# parse_period() gives the start date of a period cell, as the tool reads\n"
-            "# it: 2025-08-30, 2025 Q3 (French files: 2025 T3), 2024-10, 30-08-2025, or a\n"
-            '# leading year ("2026 (Jan to Mar)", "2015-2018"); NA when there is no year.\n\n'
-            "parse_period <- function(value) {\n"
+            "# parse_span() gives the first and last day of a period cell, as the tool reads\n"
+            "# it, in the columns first and last: a day (2025-08-30, 30-08-2025), a quarter\n"
+            "# (2025 Q3; French files: 2025 T3), a month (2024-10), years (2015-2018, 2015 to\n"
+            "# 2018, 2023/24, 2012-13, and 2011-12 when school is TRUE, a column of school or\n"
+            '# fiscal years) or, for any other text that begins with a year ("2026 (Jan to\n'
+            '# Mar)"), that year; NA when there is no year.\n\n'
+            "parse_span <- function(value, school = FALSE) {\n"
             "  text <- str_trim(value)\n"
             "  head <- str_sub(text, 1, 10)\n"
             '  as_date <- \\(y, m, d) as.Date(sprintf("%s-%s-%s", y, m, d), format = "%Y-%m-%d")\n'
+            "  month_end <- \\(y, m) as_date(y + (m == 12L), m %% 12L + 1L, 1L) - 1\n"
             "  valid <- \\(year) !is.na(year) & year >= 1800 & year <= 2100\n"
             "  # Year 0 is no date to Python, which the tool runs on.\n"
-            '  iso <- if_else(str_detect(head, "^\\\\d{4}-\\\\d{2}-\\\\d{2}$") & !str_starts(head, "0000"), head, NA_character_)\n'
+            '  iso <- if_else(str_detect(head, "^[0-9]{4}-[0-9]{2}-[0-9]{2}$") & !str_starts(head, "0000"), head, NA_character_)\n'
+            '  iso <- as.Date(iso, format = "%Y-%m-%d")\n'
             f"  quarter <- str_match(text, {pattern(phac._QUARTER)})\n"
+            f"  years <- str_match(text, {pattern(phac._MULTI_YEAR)})\n"
+            f"  suffix <- str_match(text, {pattern(phac._YEAR_SUFFIX)})\n"
             f"  year_month <- str_match(text, {pattern(phac._YEAR_MONTH)})\n"
             f"  day_first <- str_match(text, {pattern(phac._DAY_FIRST)})\n"
             f"  year <- as.integer(str_match(text, {pattern(phac._YEAR)})[, 2])\n"
             "  q_year <- as.integer(quarter[, 2])\n"
+            "  q_month <- 3L * as.integer(quarter[, 3]) - 2L\n"
+            "  y_first <- as.integer(years[, 2])\n"
+            "  y_last <- as.integer(years[, 3])\n"
+            "  s_first <- as.integer(suffix[, 2])\n"
+            "  s_last <- s_first - s_first %% 100L + as.integer(suffix[, 3])\n"
+            "  s_last <- if_else(s_last < s_first, s_last + 100L, s_last)\n"
             "  ym_year <- as.integer(year_month[, 2])\n"
-            "  month <- as.integer(year_month[, 3])\n"
-            "  coalesce(\n"
-            '    as.Date(iso, format = "%Y-%m-%d"),\n'
-            "    if_else(valid(q_year), as_date(q_year, 3L * as.integer(quarter[, 3]) - 2L, 1L), NA),\n"
-            "    # 2024-25 is a fiscal or school year: only months 1 to 12 count.\n"
-            "    if_else(valid(ym_year) & month >= 1 & month <= 12, as_date(ym_year, month, 1L), NA),\n"
-            "    as_date(day_first[, 4], day_first[, 3], day_first[, 2]),\n"
-            "    if_else(valid(year), as_date(year, 1L, 1L), NA)\n"
+            "  ym_number <- as.integer(year_month[, 3])\n"
+            "  dmy <- as_date(day_first[, 4], day_first[, 3], day_first[, 2])\n"
+            "  dmy_year <- as.integer(day_first[, 4])\n"
+            "  # The first rule that gives a valid span wins, as in the tool.\n"
+            "  rule <- case_when(\n"
+            '    !is.na(iso) ~ "iso",\n'
+            '    valid(q_year) ~ "quarter",\n'
+            '    valid(y_first) & valid(y_last) & y_first <= y_last ~ "years",\n'
+            '    valid(s_first) & valid(s_last) ~ "suffix",\n'
+            "    # 2012-13 is no month; 2011-12 is two years only in a school-year column.\n"
+            "    valid(ym_year) & ym_number == (ym_year + 1L) %% 100L &\n"
+            '      (school | ym_number < 1L | ym_number > 12L) ~ "school",\n'
+            '    valid(ym_year) & ym_number >= 1L & ym_number <= 12L ~ "month",\n'
+            '    !is.na(dmy) & valid(dmy_year) ~ "day_first",\n'
+            '    valid(year) ~ "year"\n'
+            "  )\n"
+            "  tibble(\n"
+            "    first = case_when(\n"
+            '      rule == "iso" ~ iso,\n'
+            '      rule == "quarter" ~ as_date(q_year, q_month, 1L),\n'
+            '      rule == "years" ~ as_date(y_first, 1L, 1L),\n'
+            '      rule == "suffix" ~ as_date(s_first, 1L, 1L),\n'
+            '      rule == "school" ~ as_date(ym_year, 1L, 1L),\n'
+            '      rule == "month" ~ as_date(ym_year, ym_number, 1L),\n'
+            '      rule == "day_first" ~ dmy,\n'
+            '      rule == "year" ~ as_date(year, 1L, 1L)\n'
+            "    ),\n"
+            "    last = case_when(\n"
+            '      rule == "iso" ~ iso,\n'
+            '      rule == "quarter" ~ month_end(q_year, q_month + 2L),\n'
+            '      rule == "years" ~ as_date(y_last, 12L, 31L),\n'
+            '      rule == "suffix" ~ as_date(s_last, 12L, 31L),\n'
+            '      rule == "school" ~ as_date(ym_year + 1L, 12L, 31L),\n'
+            '      rule == "month" ~ month_end(ym_year, ym_number),\n'
+            '      rule == "day_first" ~ dmy,\n'
+            '      rule == "year" ~ as_date(year, 12L, 31L)\n'
+            "    )\n"
             "  )\n"
             "}\n"
         )
@@ -653,18 +758,25 @@ def _r_steps(plan: _Plan) -> str:
     steps: list[str] = []
     if conditions:
         steps.append("filter(\n    " + ",\n    ".join(conditions) + "\n  )")
-    if plan.date_column:
-        steps.append(f"mutate(.period = parse_period({_r_col(plan.date_column)}))")
+    if plan.date_columns:
+        # A row's date is the first date column that is not blank and parses.
+        firsts = ", ".join(
+            f"parse_span({_r_col(name)}, {'TRUE' if school else 'FALSE'})$first"
+            for name, school in plan.date_columns
+        )
+        steps.append(f"mutate(.first = coalesce({firsts}))")
+        # The first day of the span must be inside the bounds. A row without a date is NA
+        # and is dropped.
         bounds = []
         if plan.start_date:
-            bounds.append(f'.period >= as.Date("{plan.start_date}")')
+            bounds.append(f'.first >= as.Date("{plan.start_date}")')
         if plan.end_date:
-            bounds.append(f'.period <= as.Date("{plan.end_date}")')
+            bounds.append(f'.first <= as.Date("{plan.end_date}")')
         if bounds:
             steps.append(f"filter({', '.join(bounds)})")
-        steps.append(f'arrange(coalesce(.period, as.Date("{_MIN_DATE}")))')
+        steps.append(f'arrange(coalesce(.first, as.Date("{_MIN_DATE}")))')
         steps.append(f"slice_tail(n = {plan.limit})")
-        steps.append("select(-.period)")
+        steps.append("select(-.first)")
     else:
         steps.append(f"slice_head(n = {plan.limit})")
     if plan.columns:
@@ -677,10 +789,15 @@ def _r_summary(plan: _Plan) -> str:
         f"# {plan.tool} summarizes the whole file: rows, date coverage and places.\n\n"
         'message(nrow(data), " rows, ", ncol(data), " columns")\n'
     )
-    if plan.date_column:
+    if plan.date_columns:
+        names = ", ".join(name for name, _ in plan.date_columns)
+        starts = ", ".join(
+            f"parse_span(data[[{_r_str(name)}]], {'TRUE' if school else 'FALSE'})$first"
+            for name, school in plan.date_columns
+        )
         out += (
-            f"periods <- parse_period(data[[{_r_str(plan.date_column)}]])\n"
-            f'message({_r_str(plan.date_column + ": ")}, min(periods, na.rm = TRUE), " to ", '
+            f"periods <- coalesce({starts})\n"
+            f'message({_r_str(names + ": ")}, min(periods, na.rm = TRUE), " to ", '
             "max(periods, na.rm = TRUE))\n"
         )
     if plan.geo_column:
@@ -748,43 +865,74 @@ def _jl_helpers(plan: _Plan) -> str:
             return f'Regex(raw"{p.pattern}"{flags})'
 
         blocks.append(
-            "# parse_period() gives the start date of a period cell, as the tool reads\n"
-            "# it: 2025-08-30, 2025 Q3 (French files: 2025 T3), 2024-10, 30-08-2025, or a\n"
-            '# leading year ("2026 (Jan to Mar)", "2015-2018"); missing when there is no year.\n\n'
+            "# parse_span() gives the first and last day of a period cell, as the tool reads\n"
+            "# it: a day (2025-08-30, 30-08-2025), a quarter (2025 Q3; French files: 2025 T3),\n"
+            "# a month (2024-10), years (2015-2018, 2015 to 2018, 2023/24, 2012-13, and 2011-12\n"
+            "# when school is true, a column of school or fiscal years) or, for any other text\n"
+            '# that begins with a year ("2026 (Jan to Mar)"), that year; missing when there is\n'
+            "# no year.\n\n"
             f"const QUARTER = {pattern(phac._QUARTER)}\n"
+            f"const MULTI_YEAR = {pattern(phac._MULTI_YEAR)}\n"
+            f"const YEAR_SUFFIX = {pattern(phac._YEAR_SUFFIX)}\n"
             f"const YEAR_MONTH = {pattern(phac._YEAR_MONTH)}\n"
             f"const DAY_FIRST = {pattern(phac._DAY_FIRST)}\n"
             f"const YEAR = {pattern(phac._YEAR)}\n"
-            "valid_year(year) = 1800 <= year <= 2100\n\n"
-            "function parse_period(value)\n"
+            "valid_year(year) = 1800 <= year <= 2100\n"
+            "month_end(year, month) = Dates.lastdayofmonth(Date(year, month, 1))\n\n"
+            "function parse_span(value, school = false)\n"
             "    text = strip(value)\n"
             "    isempty(text) && return missing\n"
             "    head = first(text, 10)\n"
-            '    if occursin(r"^\\d{4}-\\d{2}-\\d{2}$", head)\n'
-            '        parsed = tryparse(Date, head, dateformat"yyyy-mm-dd")\n'
+            '    if occursin(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", head)\n'
+            '        day = tryparse(Date, head, dateformat"yyyy-mm-dd")\n'
             "        # Year 0 is no date to Python, which the tool runs on.\n"
-            "        parsed === nothing || Dates.year(parsed) < 1 || return parsed\n"
+            "        day === nothing || Dates.year(day) < 1 || return (day, day)\n"
             "    end\n"
             "    m = match(QUARTER, text)\n"
-            "    if m !== nothing\n"
+            "    if m !== nothing && valid_year(parse(Int, m[1]))\n"
             "        year = parse(Int, m[1])\n"
-            "        return valid_year(year) ? Date(year, 3 * parse(Int, m[2]) - 2, 1) : missing\n"
+            "        first_month = 3 * parse(Int, m[2]) - 2\n"
+            "        return (Date(year, first_month, 1), month_end(year, first_month + 2))\n"
             "    end\n"
-            "    # 2024-25 is a fiscal or school year: only months 1 to 12 count.\n"
+            "    m = match(MULTI_YEAR, text)\n"
+            "    if m !== nothing\n"
+            "        first_year, last_year = parse(Int, m[1]), parse(Int, m[2])\n"
+            "        if valid_year(first_year) && valid_year(last_year) && first_year <= last_year\n"
+            "            return (Date(first_year, 1, 1), Date(last_year, 12, 31))\n"
+            "        end\n"
+            "    end\n"
+            "    m = match(YEAR_SUFFIX, text)\n"
+            "    if m !== nothing\n"
+            "        first_year = parse(Int, m[1])\n"
+            "        last_year = first_year - first_year % 100 + parse(Int, m[2])\n"
+            "        last_year < first_year && (last_year += 100)\n"
+            "        if valid_year(first_year) && valid_year(last_year)\n"
+            "            return (Date(first_year, 1, 1), Date(last_year, 12, 31))\n"
+            "        end\n"
+            "    end\n"
             "    m = match(YEAR_MONTH, text)\n"
-            "    if m !== nothing && 1 <= parse(Int, m[2]) <= 12\n"
-            "        year = parse(Int, m[1])\n"
-            "        return valid_year(year) ? Date(year, parse(Int, m[2]), 1) : missing\n"
+            "    if m !== nothing && valid_year(parse(Int, m[1]))\n"
+            "        year, number = parse(Int, m[1]), parse(Int, m[2])\n"
+            "        # 2012-13 is no month; 2011-12 is two years only in a school-year column.\n"
+            "        if number == (year + 1) % 100 && (school || !(1 <= number <= 12))\n"
+            "            return (Date(year, 1, 1), Date(year + 1, 12, 31))\n"
+            "        end\n"
+            "        if 1 <= number <= 12\n"
+            "            return (Date(year, number, 1), month_end(year, number))\n"
+            "        end\n"
             "    end\n"
             "    m = match(DAY_FIRST, text)\n"
-            "    if m !== nothing\n"
+            "    if m !== nothing && valid_year(parse(Int, m[3]))\n"
             "        parts = parse.(Int, (m[3], m[2], m[1]))\n"
-            "        return Dates.validargs(Date, parts...) === nothing ? Date(parts...) : missing\n"
+            "        if Dates.validargs(Date, parts...) === nothing\n"
+            "            day = Date(parts...)\n"
+            "            return (day, day)\n"
+            "        end\n"
             "    end\n"
             "    m = match(YEAR, text)\n"
-            "    if m !== nothing\n"
+            "    if m !== nothing && valid_year(parse(Int, m[1]))\n"
             "        year = parse(Int, m[1])\n"
-            "        return valid_year(year) ? Date(year, 1, 1) : missing\n"
+            "        return (Date(year, 1, 1), Date(year, 12, 31))\n"
             "    end\n"
             "    return missing\n"
             "end\n"
@@ -884,6 +1032,27 @@ def _jl_read(plan: _Plan, file_name: str) -> Code:
     return Code(packages, "\n".join(b for b in (_jl_helpers(plan), fetch, read) if b))
 
 
+def _jl_row_spans(plan: _Plan) -> str:
+    """Julia giving `spans`: each row's first and last day, from the first date column
+    that is not blank and parses (true marks a column of school or fiscal years)."""
+    columns = ", ".join(
+        f"({_jl_str(name)}, {'true' if school else 'false'})" for name, school in plan.date_columns
+    )
+    return (
+        "# A row's date is the first of these columns, in catalogue order, that is not blank\n"
+        "# and parses; true marks a column of school or fiscal years.\n\n"
+        f"date_columns = [{columns}]\n\n"
+        "function row_span(row)\n"
+        "    for (name, school) in date_columns\n"
+        "        span = parse_span(row[name], school)\n"
+        "        ismissing(span) || return span\n"
+        "    end\n"
+        "    return missing\n"
+        "end\n\n"
+        "spans = [row_span(row) for row in eachrow(data)]\n"
+    )
+
+
 def _jl_steps(plan: _Plan) -> str:
     conditions = [f"fold(row[{_jl_str(c)}]) == {_jl_str(v)}" for c, v in plan.filters]
     if plan.geography and plan.pruid:
@@ -897,21 +1066,26 @@ def _jl_steps(plan: _Plan) -> str:
     out = _steps_comment(plan, "#") + "\n"
     if conditions:
         out += "data = filter(row -> " + " &&\n    ".join(conditions) + ", data)\n"
-    if plan.date_column:
-        out += f'data[!, "_period"] = parse_period.(data[!, {_jl_str(plan.date_column)}])\n'
-        bounds = ['!ismissing(row["_period"])']
+    if plan.date_columns:
+        out += (
+            _jl_row_spans(plan)
+            + 'data[!, "_first"] = [ismissing(span) ? missing : span[1] for span in spans]\n'
+        )
+        # The first day of the span must be inside the bounds. A row without a date is
+        # missing and is dropped.
+        bounds = ['!ismissing(row["_first"])']
         if plan.start_date:
             d = plan.start_date
-            bounds.append(f'row["_period"] >= Date({d.year}, {d.month}, {d.day})')
+            bounds.append(f'row["_first"] >= Date({d.year}, {d.month}, {d.day})')
         if plan.end_date:
             d = plan.end_date
-            bounds.append(f'row["_period"] <= Date({d.year}, {d.month}, {d.day})')
+            bounds.append(f'row["_first"] <= Date({d.year}, {d.month}, {d.day})')
         if len(bounds) > 1:
             out += f"data = filter(row -> {' && '.join(bounds)}, data)\n"
         out += (
-            'data = sort(data, "_period"; by = period -> coalesce(period, Date(1)), alg = MergeSort)\n'
+            'data = sort(data, "_first"; by = period -> coalesce(period, Date(1)), alg = MergeSort)\n'
             f"data = last(data, {plan.limit})\n"
-            'select!(data, Not("_period"))\n'
+            'select!(data, Not("_first"))\n'
         )
     else:
         out += f"data = first(data, {plan.limit})\n"
@@ -925,10 +1099,11 @@ def _jl_summary(plan: _Plan) -> str:
         f"# {plan.tool} summarizes the whole file: rows, date coverage and places.\n\n"
         'println("$(nrow(data)) rows, $(ncol(data)) columns")\n'
     )
-    if plan.date_column:
+    if plan.date_columns:
+        names = ", ".join(name for name, _ in plan.date_columns)
         out += (
-            f"periods = collect(skipmissing(parse_period.(data[!, {_jl_str(plan.date_column)}])))\n"
-            f'println({_jl_str(plan.date_column + ": ")}, minimum(periods), " to ", maximum(periods))\n'
+            _jl_row_spans(plan) + "periods = [span[1] for span in spans if !ismissing(span)]\n"
+            f'println({_jl_str(names + ": ")}, minimum(periods), " to ", maximum(periods))\n'
         )
     if plan.geo_column:
         out += (
