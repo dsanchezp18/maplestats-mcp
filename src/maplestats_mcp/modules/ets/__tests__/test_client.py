@@ -9,14 +9,7 @@ import pytest
 from google.transit import gtfs_realtime_pb2
 
 from maplestats_mcp.modules.ets import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _feed() -> gtfs_realtime_pb2.FeedMessage:

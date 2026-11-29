@@ -3,15 +3,7 @@ from __future__ import annotations
 import pytest
 
 from maplestats_mcp.modules.statcan.daily import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 # Shapes confirmed live 2026-10-02: indicator rows carry an artificial
 # time-of-day in "date" and an empty "url" until published; product rows add

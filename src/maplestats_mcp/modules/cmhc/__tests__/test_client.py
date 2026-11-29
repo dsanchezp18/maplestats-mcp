@@ -17,7 +17,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.cmhc import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.brief import shape
 from maplestats_mcp.shared.errors import (
     InvalidInput,
@@ -25,13 +24,6 @@ from maplestats_mcp.shared.errors import (
     UpstreamError,
     UpstreamUnavailable,
 )
-
-
-@pytest.fixture(autouse=True)
-def _reset_shared_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _CATEGORIES_HTML = """
 <html><body>

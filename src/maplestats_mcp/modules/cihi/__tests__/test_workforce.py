@@ -21,7 +21,6 @@ from openpyxl import Workbook
 
 from maplestats_mcp.modules.cihi import constants as cihi_constants
 from maplestats_mcp.modules.cihi.workforce import client, constants, ranged, sheet_tables
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared import file_download, remote_zip
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, TooLarge, UpstreamError
 
@@ -30,12 +29,6 @@ FILES = f"{BASE}/sites/default/files/document"
 EN_PHARMACISTS = f"{FILES}/pharmacists-in-canada-2016-2025-data-tables-en.xlsx"
 FR_PHARMACISTS = f"{FILES}/pharmacists-in-canada-2016-2025-data-tables-fr.xlsx"
 PHARMACISTS_ID = "pharmacists-in-canada-2016-2025-data-tables"
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 # ---- listing fixtures -------------------------------------------------------------------

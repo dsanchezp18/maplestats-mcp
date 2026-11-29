@@ -12,7 +12,6 @@ import pytest
 
 from maplestats_mcp.modules.statcan.daily import client
 from maplestats_mcp.modules.statcan.wds import constants as wds_constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _UPCOMING_URL = "https://www150.statcan.gc.ca/n1/dai-quo/cal2-eng.htm"
@@ -150,12 +149,6 @@ def _cube(pid: int, cansim: str) -> dict[str, object]:
         "subjectCode": ["36"],
         "surveyCode": ["1301"],
     }
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 async def test_upcoming_dates_lockup_contact_and_annual_pdf(httpx_mock):

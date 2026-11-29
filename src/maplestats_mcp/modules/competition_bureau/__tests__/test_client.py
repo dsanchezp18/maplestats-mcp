@@ -8,18 +8,11 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.competition_bureau import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _HERE = Path(__file__).parent
 _CURRENT = (_HERE / "current.html").read_text(encoding="utf-8")
 _ARCHIVE = (_HERE / "archive.html").read_text(encoding="utf-8")
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture

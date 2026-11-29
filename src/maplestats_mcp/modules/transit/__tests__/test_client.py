@@ -17,7 +17,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.transit import client, constants, schemas
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 FILES = {
@@ -76,12 +75,6 @@ def _zip(files: dict[str, str]) -> bytes:
         for name, text in files.items():
             archive.writestr(name, text, compress_type=zipfile.ZIP_DEFLATED)
     return buffer.getvalue()
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _serve(httpx_mock, agency: str, files: dict[str, str] | None = None) -> dict[str, bytes]:

@@ -9,7 +9,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.pmra import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _BASE = constants.EXTRACT_URL
@@ -90,12 +89,6 @@ def _csv(*rows: str, header: str = _PRODUCT_HEADER, pad: bool = False) -> bytes:
         else ""
     )
     return (header + "".join(rows) + filler).encode("cp1252")
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def test_extra_trailing_columns_are_ignored():

@@ -14,16 +14,9 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.sk_stats import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _PRODUCT = re.compile(r".*/api/v1/products/\d+$")
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _format(fid: int, kind: str, description: str, posted: str, **extra: object) -> dict:

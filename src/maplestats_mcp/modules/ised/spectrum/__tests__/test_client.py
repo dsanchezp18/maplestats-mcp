@@ -3,15 +3,7 @@ from __future__ import annotations
 import pytest
 
 from maplestats_mcp.modules.ised.spectrum import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _LAYER_URL = f"{constants.SERVICE_URL}/{constants.LAYER_INDEX}"
 

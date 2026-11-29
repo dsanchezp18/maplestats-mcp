@@ -330,17 +330,6 @@ _CITE_DATASET = {
     ),
 }
 
-# Every body, for the test that checks the tool names they mention.
-BODIES: dict[str, dict[str, str]] = {
-    "labour_market_snapshot": _LABOUR,
-    "refresh_with_latest_release": _REFRESH,
-    "housing_affordability_scan": _HOUSING,
-    "inflation_check": _INFLATION,
-    "compare_province_with_peers": _PEERS,
-    "find_and_cite_dataset": _CITE_DATASET,
-    "cite": _CITE,
-}
-
 
 def _with_citation(body: str, lang: str) -> str:
     return body + _CITE[lang]

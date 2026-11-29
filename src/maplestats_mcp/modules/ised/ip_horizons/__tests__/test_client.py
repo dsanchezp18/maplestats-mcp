@@ -9,15 +9,7 @@ import openpyxl
 import pytest
 
 from maplestats_mcp.modules.ised.ip_horizons import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _BASE = "https://opic-cipo.ca/cipo/client_downloads"
 _CKAN = re.compile(re.escape(constants.CKAN_BASE_URL) + r"\?id=.*")

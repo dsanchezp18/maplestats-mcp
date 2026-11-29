@@ -20,8 +20,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.eccc_datamart import client, constants
-from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 
 _HERE = Path(__file__).parent
@@ -81,14 +79,6 @@ GHGRP_ITEMS = [
     _item(f"{constants.GHGRP_FOLDER}/{GHGRP_NAME}", "10 MiB"),
     _item(f"{constants.GHGRP_FOLDER}/a8ba14b7-7f23-462a-bdbb-83b0ef629823.xml", "78 KiB"),
 ]
-
-
-@pytest.fixture(autouse=True)
-def _clear_caches():
-    cache_module._caches.clear()
-    file_download.clear_cache()
-    yield
-    file_download.clear_cache()
 
 
 def test_paths_from_urls_and_text():

@@ -17,7 +17,6 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.on_finance import client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 BASE = "https://data.ontario.ca/dataset/f52a6457/resource/{rid}/download/{name}"
@@ -150,12 +149,6 @@ def _package() -> dict:
             ],
         },
     }
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture

@@ -12,7 +12,6 @@ from openpyxl import Workbook
 
 from maplestats_mcp.modules.oeb import client, constants, pages, records, tools
 from maplestats_mcp.modules.oeb.schemas import OebFile
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 LISTING = re.compile(r"https://www\.oeb\.ca/ontarios-energy-sector/open-data\?page=\d")
@@ -24,11 +23,6 @@ REL_URL = "https://www.oeb.ca/documents/opendata/rrr/2024-2/ED%202.1.4.2%20Syste
 OLD_URL = (
     "https://www.oeb.ca/documents/opendata/rrr/2023/2.1.4.2%20System%20Reliability%20Indicators.xml"
 )
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache() -> None:
-    cache_module._caches.clear()
 
 
 def _row(slug: str, title: str, body: str, freq: str, prefix: str = "/open-data/") -> str:
