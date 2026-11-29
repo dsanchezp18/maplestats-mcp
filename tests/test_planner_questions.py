@@ -337,6 +337,7 @@ NOT_SOURCES = {
     "calc_count_changes",
     "docs_list_resources",
     "docs_read_resource",
+    "docs_find_data_documentation",
     "feedback_draft_issue",
 }
 

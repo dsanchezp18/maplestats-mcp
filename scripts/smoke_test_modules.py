@@ -1623,6 +1623,16 @@ STEPS: list[Step] = [
         {"uri": "docs://cmhc/rms-methodology"},
         lambda data: "4 or more responding entities" in data["text"],
     ),
+    Step(
+        "docs",
+        "docs_find_data_documentation",
+        {"tool": "toronto_get_neighbourhood_profile"},
+        lambda data: (
+            data["module"] == "toronto"
+            and any(r["tool"] == "statcan_concepts_search" for r in data["routes"])
+            and any(r["arguments"] == {"portal": "toronto"} for r in data["routes"])
+        ),
+    ),
     # Calculations across series. Hand-checked on 2026-11-07 against WDS and
     # Valet directly: Alberta employment 2,608.5 over Canada's 21,009.9 thousand
     # (14-10-0287, 2025-09) is 12.4156 %; the CPI's annual averages (v41690973,

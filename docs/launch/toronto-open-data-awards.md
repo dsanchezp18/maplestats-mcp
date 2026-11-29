@@ -84,6 +84,15 @@ federal, provincial and city portals). For Toronto it offers two layers:
 
 Every result carries the dataset's citation line, the DataStore resource id
 and the Open Government Licence – Toronto with its attribution statement.
+A figure also comes with what it means. The Neighbourhood Profiles are census
+figures, so `docs_find_data_documentation` sends any Toronto tool to the
+City's own dataset record and to Statistics Canada's definition of the
+indicator: "renter" in a profile is StatCan's tenure of private household,
+which "refers to whether the household owns or rents their private dwelling"
+(`statcan_concepts_get_definition`, with the date the standard was approved
+and its earlier versions). The same call works for every source on the
+server, so the answer to "where does this number come from, what does it
+measure and how do I re-run it" has one shape for every source.
 Any call can be turned into an R, Python, Stata, Julia or Excel Power Query
 script that fetches the same data directly from the City's API
 (`reproduce_code`), so a figure can be checked without trusting the AI.
@@ -102,6 +111,10 @@ City's portal (terms, robots.txt, table quirks) and why the 311 requests,
 TTC GTFS and 2021 neighbourhood profiles are not read.
 
 ### Reuse and scale
+
+The documentation routes are a plain table (`shared/documentation.py`): a
+new city or agency adds one line naming its dataset-record or data-dictionary
+tool, and a test fails if the line names a tool that does not exist.
 
 Toronto is one of ten CKAN portals the same code serves, next to 86 ArcGIS
 Hub and five Socrata portals; adding a city on one of these platforms is a

@@ -1003,6 +1003,13 @@ FR: dict[str, str] = {
         "tableau 14-10-0077-01 (pas dans le guide de l'EPA) : product_id='14-10-0077-01', "
         "footnote_limit=20, lang='fr'"
     ),
+    "StatCan's standard definition of the concept (a variable, classification or "
+    "statistical unit), from pages its captcha does not block: query=<the term>, then "
+    "statcan_concepts_get_definition with the concept_id": (
+        "la définition normalisée du concept par StatCan (variable, classification ou "
+        "unité statistique), sur des pages que sa vérification anti-robot ne bloque pas : "
+        "query=<le terme>, lang='fr', puis statcan_concepts_get_definition avec le concept_id"
+    ),
     "the survey's guide or reference paper (concepts and definitions): query=<its title>": (
         "le guide ou le document de référence de l'enquête (concepts et définitions) : "
         "query=<son titre>"

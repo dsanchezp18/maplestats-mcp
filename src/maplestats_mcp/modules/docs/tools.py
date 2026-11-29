@@ -8,7 +8,7 @@ from fastmcp import Context
 from fastmcp.tools import tool
 
 from maplestats_mcp.modules.docs import client
-from maplestats_mcp.modules.docs.schemas import DocsPageList, DocsPageText
+from maplestats_mcp.modules.docs.schemas import DataDocumentation, DocsPageList, DocsPageText
 
 Lang = Literal["en", "fr"]
 
@@ -46,3 +46,32 @@ async def docs_list_resources(ctx: Context, lang: Lang = "en") -> DocsPageList:
     méthodologie, guide, aide, catalogue, référence, mode d'emploi.
     """
     return await client.list_pages(ctx.fastmcp, lang)
+
+
+@tool
+async def docs_find_data_documentation(
+    tool: str, ctx: Context, lang: Lang = "en"
+) -> DataDocumentation:
+    """Find what documents a figure: the definitions, methods, data dictionary
+    and dataset record of the source behind any tool on this server.
+
+    Use for: after a tool returns a figure, finding the publisher's own
+    wording of what it measures and how it was made, to quote with the
+    value. tool is the name of the tool that returned it
+    ("wds_get_data_from_vectors", "toronto_get_neighbourhood_profile",
+    "ckan_datastore_search"), a module ("cmhc") or a prefix ("boc_"). The
+    result lists the tools to call, by kind: definition (a concept's
+    official wording), method (collection, estimation, revisions),
+    data_dictionary (columns, dimensions, codes, units) and dataset_record
+    (licence, update cycle, dates), with the arguments that are fixed for
+    that source, the docs:// pages on it, and what every result already
+    carries (source, address, dates, licence, caveats, a script to re-run
+    it). A source with no documentation tool says so.
+    Keywords: documentation, definition, methodology, metadata, data
+    dictionary, what does this figure mean, how is it measured, source
+    notes, citation, provenance, licence, codebook.
+    Mots-clés : documentation, définition, méthodologie, métadonnées,
+    dictionnaire de données, que signifie ce chiffre, comment est-il mesuré,
+    notes de source, citation, provenance, licence, guide de codes.
+    """
+    return await client.find_data_documentation(ctx.fastmcp, tool, lang)

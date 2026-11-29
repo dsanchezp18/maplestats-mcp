@@ -2418,6 +2418,13 @@ SURVEY_METADATA = Topic(
             "(3701 LFS, 2301 CPI, 2318 IPPI, 2306 RMPI, 4428 EICS)",
         ),
         PlanStep(
+            "statcan_concepts_search",
+            "StatCan's standard definition of the concept (a variable, classification or "
+            "statistical unit), from pages its captcha does not block: query=<the term>, then "
+            "statcan_concepts_get_definition with the concept_id",
+            _DEFINITION_TERMS,
+        ),
+        PlanStep(
             "statcan_reference_search_documents",
             "the survey's guide or reference paper (concepts and definitions): query=<its title>",
             _DEFINITION_TERMS,
