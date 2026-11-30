@@ -1,7 +1,7 @@
 """The file list and the readers: CSV from disk copies, CIHR workbooks sheet by sheet.
 
 An NSERC year is up to 56.6 MB, over the 40 MB file cap (shared/csv_files.py), and its
-server sends about 350 KB/s per connection, so a year takes about 170 s to read. store.py
+server sends about 330 KB/s per connection, so a year takes about 170 s to read. store.py
 brings each CSV file to disk one 2 MB request at a time (the servers refuse parallel
 ranges), resuming across calls; this module parses the complete file from disk in blocks,
 off the event loop. A record is cut out, reduced to the compact layouts.Award (no
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -299,6 +300,33 @@ def _awards_key(url: str) -> str:
     return f"research_awards:awards:{url}"
 
 
+async def parse_within[T](
+    deadline: float, url: str, lang: str, func: Callable[..., T], *args: Any
+) -> T:
+    """Run a parser in the parsing pool, within the time left before the tool timeout.
+
+    run_parse has a budget of its own (MAPLE_PARSE_TIMEOUT_SECONDS) that knows nothing of the
+    call's: a parse that starts late would run past the tool timeout, which then reports a
+    timeout that blames the request instead of the file. The worker thread cannot be stopped
+    here; it ends at run_parse's own budget.
+    """
+    limit = store.parse_deadline(deadline) - time.monotonic()
+    try:
+        async with asyncio.timeout(max(limit, 0.0)):
+            return await run_parse(func, *args)
+    except TimeoutError:
+        raise_localized(
+            UpstreamUnavailable,
+            f"Reading the rows of {url} was still under way when the time left before the tool "
+            "timeout ran out. The file is kept on disk: repeat the call (it is read again from "
+            "disk, without a new download).",
+            f"La lecture des lignes de {url} n'était pas terminée quand le temps restant avant "
+            "le délai de l'outil s'est écoulé. Le fichier est conservé sur disque : répétez "
+            "l'appel (il est relu depuis le disque, sans nouveau téléchargement).",
+            lang,
+        )
+
+
 async def csv_summary(loaded: Loaded, award: Award, lang: str) -> str | None:
     """The application summary of one NSERC row, read from its bytes in the file on disk."""
     if loaded.header is None or loaded.path is None or not isinstance(award.locator, tuple):
@@ -319,6 +347,8 @@ async def csv_summary(loaded: Loaded, award: Award, lang: str) -> str | None:
 
     try:
         raw = store.read_span(loaded.path, start, end)
+        # The summaries are being used: the file is not one to remove first.
+        store.touch(loaded.path)
     except OSError:
         # The file was replaced and removed, or the folder was cleared.
         changed()
@@ -452,9 +482,13 @@ async def load_awards(
     async def fetch() -> Loaded:
         if entry.council != "cihr":
             local = await store.ensure(entry.url, deadline, lang)
-            return await run_parse(parse_csv_awards, local, entry, lang)
+            return await parse_within(
+                deadline, entry.url, lang, parse_csv_awards, local, entry, lang
+            )
         body = await workbook_bytes(entry, lang, deadline)
-        awards = await run_parse(parse_cihr_awards, body, entry.fiscal_year or 0)
+        awards = await parse_within(
+            deadline, entry.url, lang, parse_cihr_awards, body, entry.fiscal_year or 0
+        )
         if not awards:
             _bad_header(entry.url, lang)
         return Loaded(awards, entry.url, len(body), entry.modified, in_year=entry.in_year)
@@ -484,9 +518,16 @@ async def load_team(
     if council == "cihr":
 
         async def fetch_workbook() -> tuple[dict[str, list[TeamRow]], dict[str, list[TeamRow]]]:
-            entry = award_entries(entries)[(council, fiscal_year)]
+            entry = award_entries(entries).get((council, fiscal_year))
+            if entry is None:
+                raise_localized(
+                    NotFound,
+                    f"No CIHR workbook is listed for {text.fiscal_label(fiscal_year)}.",
+                    f"Aucun classeur des IRSC n'est listé pour {text.fiscal_label(fiscal_year)}.",
+                    lang,
+                )
             body = await workbook_bytes(entry, lang, deadline)
-            members, partners = await run_parse(parse_cihr_team, body)
+            members, partners = await parse_within(deadline, entry.url, lang, parse_cihr_team, body)
             return _by_key(members), _by_key(partners)
 
         (members, partners), _ = await cached_fetch(
@@ -510,7 +551,8 @@ async def load_team(
 
         async def fetch_file(url: str = entry.url) -> dict[str, list[TeamRow]]:
             local = await store.ensure(url, deadline, lang)
-            return _by_key(await run_parse(parse_csv_team, local, url, lang))
+            rows = await parse_within(deadline, url, lang, parse_csv_team, local, url, lang)
+            return _by_key(rows)
 
         try:
             # Each file is cached on its own: an answer of 404 raises here, so it is never

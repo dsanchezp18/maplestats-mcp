@@ -29,17 +29,10 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.toronto import client, constants, geometry
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 RECORDED = json.loads((Path(__file__).parent / "recorded.json").read_text(encoding="utf-8"))
 TABLES = {table["resource_id"]: table for table in RECORDED.values()}
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture

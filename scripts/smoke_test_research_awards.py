@@ -7,7 +7,7 @@ awards; CIHR 2025-26 has 8,532 rows for 8,510 awards and $1,234,730,395 paid.
 
 The councils' servers are read one request at a time (parallel ranges made them refuse
 connections) into a local folder, so the 56.6 MB NSERC file takes about 170 s at the
-330 to 350 KB/s measured per connection, past one call's 75 s budget. The call that runs
+330 KB/s measured per connection, past one call's 75 s budget. The call that runs
 out of time raises UpstreamUnavailable and keeps the bytes it wrote; this script repeats
 it, as an agent does, and prints how long each council's server took. The folder is a
 fresh temporary one, so every run reads the files from the servers and leaves nothing.
@@ -24,7 +24,8 @@ from collections.abc import Awaitable, Callable
 
 from _smoke_common import skip_outage, verdict
 
-from maplestats_mcp.modules.research_awards import client, store
+from maplestats_mcp.modules.research_awards import client, files, store
+from maplestats_mcp.shared.cache import approx_size
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamUnavailable
 
 # Calls to finish the largest file: 170 s of reading in calls of 75 s, with room to spare.
@@ -172,6 +173,19 @@ async def _checks() -> int:
         check(False, "a search over 15 years refused")
     except InvalidInput:
         check(True, "a search over 15 years refused")
+
+    # What a parsed year takes in memory, against constants.PARSED_PER_FILE_BYTE (the files
+    # are in the response cache by now, so no request is made).
+    entries, _ = await files.catalogue()
+    chosen = files.award_entries(entries)
+    for council, year in (("nserc", 2025), ("sshrc", 2024), ("cihr", 2025)):
+        loaded, _ = await files.load_awards(chosen[(council, year)])
+        size = loaded.size or 1
+        parsed = approx_size(loaded)
+        print(
+            f"TIMING parsed {council} {year}: {parsed / 1e6:.1f} MB from {size / 1e6:.1f} MB "
+            f"of file (ratio {parsed / size:.2f}, {len(loaded.awards)} rows)"
+        )
 
     return failures
 

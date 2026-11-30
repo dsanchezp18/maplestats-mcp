@@ -335,7 +335,10 @@ async def test_the_refusal_is_worded_in_french_for_a_french_call(serve, slow_rea
         ({"from_month": "abc"}, "production month such as '2026-09'"),
         ({"from_month": "2026-13"}, "production month"),
         ({"from_month": "2026-05", "to_month": "2026-03"}, "is after to_month"),
-        ({"from_month": "2026-01", "to_month": "2026-07"}, "at most 6"),
+        (
+            {"from_month": "2026-01", "to_month": "2026-04"},
+            "4 months asked; one call reads at most 3",
+        ),
         ({"jurisdiction": "BC"}, "'AB' or 'SK'"),
         ({"limit": 0}, "between 1 and 500"),
         ({"limit": 501}, "between 1 and 500"),

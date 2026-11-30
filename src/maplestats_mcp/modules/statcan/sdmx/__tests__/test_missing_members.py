@@ -9,16 +9,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.statcan.sdmx import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import NotFound, UpstreamUnavailable
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-    cache_module._caches.clear()
-
 
 _STRUCTURE_URL = f"{constants.BASE_URL}structure/Data_Structure_18100004"
 _DATA_URL = f"{constants.BASE_URL}data/DF_18100004/"

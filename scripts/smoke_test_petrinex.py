@@ -4,11 +4,10 @@ StatCan module".
 
 Polite by construction: every file is one whole download (the host ignores Range and refuses
 HEAD), the module reads them one at a time through its limiter and host lock, and a file read
-once is served from the cache for the rest of the run. A full run makes 12 downloads, 81 MB
-zipped, once each: both provinces' facility and well registers (28 MB), Saskatchewan's latest
-and first months (6 MB) and six Alberta months (46 MB, the largest call the module allows).
-It takes about two and a half minutes and prints the time of every step and the size of every
-file read at the end.
+once is served from the cache for the rest of the run. A full run makes 9 downloads, about
+58 MB zipped, once each: both provinces' facility and well registers (28 MB), Saskatchewan's
+latest and first months (6 MB) and three Alberta months (23 MB, the largest call the module
+allows). It prints the time of every step and the size of every file read at the end.
 
 Values are ranges around what Petrinex published on 2026-11-29 (Alberta 2026-10: 556,438 rows,
 12.3 billion m3 of gas and 13.6 million m3 of oil and bitumen produced at batteries; Saskatchewan
@@ -695,10 +694,10 @@ async def alberta_months(latest: str, found: dict[str, Any]) -> bool:
         [(m.month, m.first_reporting_month_open) for m in two.months],
     )
     ok &= await _expect_error(
-        "seven months in one call are refused before any download",
-        client.get_volumes(from_month="2026-01", to_month="2026-07"),
+        "four months in one call are refused before any download",
+        client.get_volumes(from_month="2026-01", to_month="2026-04"),
         InvalidInput,
-        "at most 6",
+        "at most 3",
     )
     ok &= await _expect_error(
         "from_month after to_month",
@@ -707,24 +706,23 @@ async def alberta_months(latest: str, found: dict[str, Any]) -> bool:
         "swap them",
     )
 
-    # The largest call the module allows: six consecutive Alberta months, summed. It must end
-    # inside the call's time ceiling or be refused whole (InvalidInput), never partial.
-    six_first = latest
-    for _ in range(5):
-        six_first = client._previous_month(six_first)
-    six = await _timed(
-        "AB summarize, six months by product (four more downloads)",
-        client.summarize_production(from_month=six_first, to_month=latest, limit=10),
+    # The largest call the module allows: three consecutive Alberta months, summed (the two
+    # latest are cached by now, so one more download). It must end inside the call's time
+    # ceiling or be refused whole (InvalidInput), never partial.
+    three_first = client._previous_month(earlier)
+    three = await _timed(
+        "AB summarize, three months by product (one more download)",
+        client.summarize_production(from_month=three_first, to_month=latest, limit=10),
     )
-    oil = _volume(six.totals, "OIL") or 0
+    oil = _volume(three.totals, "OIL") or 0
     ok &= _check(
-        "AB six months: all read, in order, complete, oil near six times one month's",
-        [m.month for m in six.months] == client._months_between(six_first, latest)
-        and len(six.months) == 6
-        and six.complete
-        and 0.8 * 6 * found["oil_total"] < oil < 1.2 * 6 * found["oil_total"]
-        and "6 file(s) read whole" in (six.provenance.limits or ""),
-        f"{oil:,.0f} m3 over {six_first} to {latest}",
+        "AB three months: all read, in order, complete, oil near three times one month's",
+        [m.month for m in three.months] == client._months_between(three_first, latest)
+        and len(three.months) == 3
+        and three.complete
+        and 0.8 * 3 * found["oil_total"] < oil < 1.2 * 3 * found["oil_total"]
+        and "3 file(s) read whole" in (three.provenance.limits or ""),
+        f"{oil:,.0f} m3 over {three_first} to {latest}",
     )
     return ok
 

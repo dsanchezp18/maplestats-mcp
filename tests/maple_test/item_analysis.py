@@ -32,7 +32,7 @@ from pathlib import Path
 from statistics import pstdev
 from typing import Any
 
-from tests.maple_test import grade
+from tests.maple_test import archive, grade
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "v4" / "item_analysis.json"
@@ -56,7 +56,7 @@ def rows_for(version: str, v3_runs: list[Path]) -> list[dict[str, Any]]:
             return []
         return grade.grade_runs(v3_runs, "v3")["answers"]
     path = grade.SUITES[version].results
-    return json.loads(path.read_text(encoding="utf-8"))["answers"]
+    return json.loads(archive.published(path).read_text(encoding="utf-8"))["answers"]
 
 
 def analyse(v3_runs: list[Path]) -> dict[str, Any]:
@@ -113,7 +113,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m tests.maple_test.item_analysis")
     parser.add_argument("--v3-runs", nargs="*", type=Path, default=[])
     args = parser.parse_args()
-    runs = args.v3_runs or sorted(grade.SUITES["v3"].runs.glob("*.jsonl"))
+    runs = args.v3_runs or archive.run_files(grade.SUITES["v3"].runs)
     report = analyse(runs)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8", newline="\n")

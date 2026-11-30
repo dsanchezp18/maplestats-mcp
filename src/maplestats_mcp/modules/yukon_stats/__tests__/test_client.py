@@ -14,7 +14,6 @@ import pytest
 
 from maplestats_mcp.modules.yukon_stats import client, constants
 from maplestats_mcp.modules.yukon_stats.schemas import TableEntry
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _HERE = Path(__file__).parent
@@ -22,12 +21,6 @@ _URL = (
     "https://open.yukon.ca/data/4586fed6-dfa8-4bb2-8b72-e28f9cdb2b69/resource/"
     "9d6ceba0-c79d-4de9-ab41-cf0bf2ce6765/download/rent-and-vacancy-rates.csv"
 )
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture

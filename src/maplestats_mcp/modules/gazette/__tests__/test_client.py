@@ -7,15 +7,7 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.gazette import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _FEED = b"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
 <item><title>Canada Gazette - Part I, September 12, 2026</title>

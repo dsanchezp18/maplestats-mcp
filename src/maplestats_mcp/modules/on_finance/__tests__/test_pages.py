@@ -10,7 +10,6 @@ from __future__ import annotations
 import pytest
 
 from maplestats_mcp.modules.on_finance import constants, pages
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput
 
 ACCOUNTS = """<html><body><main><h1>Ontario Economic Accounts</h1>
@@ -34,12 +33,6 @@ FACT_SHEET_FR = """<html><body><main><h1>Profil de l'Ontario</h1>
 <table><caption>Cinq principaux marchés d'exportation internationaux 2025</caption>
 <tbody><tr><th>Pays</th><th>%</th></tr><tr><th scope="row">États-Unis</th><td>71,7</td></tr>
 </tbody></table><p><small>Mis à jour : 22 avril 2026</small></p></main></body></html>"""
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.mark.parametrize(

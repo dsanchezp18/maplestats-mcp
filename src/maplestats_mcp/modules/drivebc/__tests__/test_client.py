@@ -8,7 +8,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.drivebc import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 
 EVENTS_RE = re.compile(re.escape(constants.EVENTS_URL) + r"\?.*")
@@ -70,12 +69,6 @@ def _page(events: list[dict], offset: int = 0) -> dict:
         "pagination": {"offset": str(offset)},
         "meta": {"url": "/events", "up_url": "", "version": "v1"},
     }
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _serve(httpx_mock, events: list[dict] = EVENTS) -> None:

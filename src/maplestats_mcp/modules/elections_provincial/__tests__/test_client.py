@@ -24,7 +24,6 @@ from maplestats_mcp.modules.elections_provincial import (
     constants,
     quebec,
 )
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _HERE = Path(__file__).parent
@@ -32,12 +31,6 @@ _HERE = Path(__file__).parent
 
 def _bytes(name: str) -> bytes:
     return (_HERE / name).read_bytes()
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 QC_2022 = quebec.file_url("2022-10-03")

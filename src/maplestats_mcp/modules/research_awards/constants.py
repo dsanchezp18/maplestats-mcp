@@ -10,7 +10,7 @@ Where the files are
 - NSERC: www.nserc-crsng.gc.ca/opendata/, fiscal years 1991 to 2025, three CSV
   files a year (awards, co-applicants, partners). Award files run from 9.5 MB to
   56.6 MB (FY2014 to FY2025 are over the 40 MB file cap) because each row carries
-  the application summary. The server sends about 350 KB/s per connection, no
+  the application summary. The server sends about 330 KB/s per connection, no
   compression, and honours Range (206 with Content-Range).
 - SSHRC: the portal lists www.sshrc-crsh.gc.ca, which answers 302 to
   sshrc-crsh.canada.ca; that host answers GET (200, or 206 for a Range) but 404
@@ -104,12 +104,15 @@ FILES_BURST: Final = 2.0
 # once. Parallel ranges read the 56.6 MB NSERC FY2025 file in 45 s (4 at a time,
 # 2026-11-28), but the NSERC host then stopped accepting connections from the test
 # machine for some minutes, and SSHRC's did the same, so the reader makes one request at a
-# time and the time it takes is the price: at the 330 to 350 KB/s per connection measured
-# on 2026-11-28 and 29 that file takes about 170 s, past one call's budget (LOAD_MAX_SECONDS).
+# time and the time it takes is the price: at the 330 KB/s per connection measured on
+# 2026-11-28 and 29 (up to 465 KB/s in one run) that file takes about 170 s, past one call's
+# budget (LOAD_MAX_SECONDS): three calls of 75 s from a cold folder, two such years five.
 # A call that runs out of time keeps the bytes it wrote to disk and the next call resumes
 # from the last one. Each request asks for one CHUNK_BYTES window, far under the 40 MB
 # file cap, and writes it to disk as it arrives; nothing is held whole in memory.
 CHUNK_BYTES = 2 * 1024 * 1024
+# The speed the messages and the count of calls still needed are reckoned at.
+TYPICAL_BYTES_PER_SECOND: Final = 330_000
 # A dropped connection, a short answer, a 429 or a 5xx asks again from the last byte
 # written (Range bytes=N-, If-Match with the file's ETag; If-Unmodified-Since with its
 # Last-Modified when it has no strong ETag). Only attempts that gained nothing count, so a
@@ -128,6 +131,9 @@ READ_TIMEOUT_SECONDS: Final = 30.0
 # The turn is taken per window, so calls and files alternate while requests stay one at
 # a time.
 HOST_WAIT_SECONDS = 30.0
+# How often a wait for the operating-system lock of a host or a file (store.py: shared with
+# the other server processes using the folder) looks at it again.
+LOCK_POLL_SECONDS: Final = 0.1
 
 # Seconds one call may spend reading files, kept 30 s under the tool timeout (as tc_cadors
 # and the StatCan Delta scan are): what is left covers parsing the file in hand, which
@@ -135,6 +141,8 @@ HOST_WAIT_SECONDS = 30.0
 # every wait and request below it is bounded by what is left of it.
 LOAD_MAX_SECONDS = 75.0
 LOAD_MARGIN_SECONDS: Final = 30.0
+# Parsing a file (and the answer after it) ends this long before the tool timeout.
+PARSE_MARGIN_SECONDS: Final = 3.0
 
 # The local store (store.py): complete files and the `.part` files of downloads in
 # progress, named by the file's URL and its ETag and Last-Modified, so bytes of two
@@ -153,7 +161,7 @@ STORE_MAX_BYTES: Final = 512 * 1024 * 1024
 PART_IDLE_SECONDS: Final = 6 * 3600
 RECHECK_SECONDS: Final = 3600
 
-# Records are cut from the bytes on disk in blocks (store.RecordSplitter). A record is at
+# Records are cut from the bytes on disk in blocks (records.RecordSplitter). A record is at
 # most this long: the longest real summary is a few KB, and a stray double quote that
 # opens a field the file never closes would otherwise make the rest of the file one record.
 PARSE_BLOCK_BYTES: Final = 1024 * 1024
@@ -163,17 +171,25 @@ CATALOGUE_TTL: Final = 6 * 3600
 FILE_TTL: Final = 12 * 3600
 XLSX_BYTES_TTL: Final = 2 * 3600
 
-# One call reads at most this many council-year award files, and at most
-# MAX_LARGE_PER_CALL of the NSERC years from LARGE_FROM_YEAR on. Those are 40 to 57 MB
-# (22,100 rows for FY2025) and a parsed year held in the response cache takes about 1.35
-# KB a row, 30 MB: two of them, with the other councils' years, stay inside the shared
-# cache's 128 MB, so a call that has read them all can still hold them together. Files
-# read stay on disk, so a call over several large years finishes over repeated calls.
-# The councils are read side by side (they are different hosts) and each council's years
-# in turn.
+# What one call may read. At most MAX_FILES_PER_CALL council-year award files, and at most
+# MAX_TEAM_FILES_PER_CALL co-applicant and partner files (include_team reads two for each
+# NSERC or SSHRC year). Files read stay on disk, so a call over more finishes over repeated
+# calls; the limits keep what one call holds in memory bounded. What a parsed file takes is
+# what the response cache counts for it (shared/cache.approx_size), measured in the live
+# smoke test of 2026-11-29: NSERC FY2025 78.6 MB from its 56.6 MB file (22,100 rows), SSHRC
+# FY2024 34.5 MB from 6.9 MB (11,906 rows), CIHR 2025-26 36.6 MB from 12 MB (8,532 rows).
+# PARSED_PER_FILE_BYTE is that ratio for each council (rounded up), and a call may take on
+# MAX_PARSED_BYTES_PER_CALL of them, reckoned from the size each file declares: the three
+# councils' latest years together (150 MB), or two of the largest NSERC years alone (158 MB),
+# but not three. The cache's own budget (MAPLE_CACHE_MAX_MB, 128 by default) keeps the
+# newest of them. The councils are read side by side (they are different hosts) and each
+# council's years in turn.
 MAX_FILES_PER_CALL: Final = 6
-MAX_LARGE_PER_CALL: Final = 2
-LARGE_FROM_YEAR: Final = 2014
+MAX_TEAM_FILES_PER_CALL: Final = 6
+PARSED_PER_FILE_BYTE: Final[dict[str, float]] = {"nserc": 1.4, "sshrc": 5.0, "cihr": 3.0}
+MAX_PARSED_BYTES_PER_CALL: Final = 160 * 1024 * 1024
+# A CIHR workbook the portal gives no size for is reckoned at the largest seen.
+CIHR_SIZE_DEFAULT: Final = 13_000_000
 
 SEARCH_LIMIT_DEFAULT: Final = 20
 SEARCH_LIMIT_MAX: Final = 100

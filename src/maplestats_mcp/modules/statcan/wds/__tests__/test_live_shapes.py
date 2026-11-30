@@ -12,7 +12,6 @@ import json
 import pytest
 
 from maplestats_mcp.modules.statcan.wds import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
@@ -44,12 +43,6 @@ SERIES_INFO_OK = [
 
 # getChangedSeriesDataFromVector for a vector that did not change (live: HTTP 404).
 NO_CHANGE_404 = {"message": "No changed data found for vector(s). Error code = 3"}
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture(autouse=True)

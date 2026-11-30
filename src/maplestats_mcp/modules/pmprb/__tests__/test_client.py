@@ -6,7 +6,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.pmprb import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _EN = "https://www.canada.ca/en/patented-medicine-prices-review/services"
@@ -78,12 +77,6 @@ _LIST = """<html><body><main>
 <tr><td>02491087</td><td>XELJANZ</td><td>tofacitinib</td><td>L04AA</td><td>Oral</td>
 <td>Introduced</td><td>NOH</td></tr></table>
 </main></body></html>"""
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _mock_index(httpx_mock, lang: str = "en") -> None:

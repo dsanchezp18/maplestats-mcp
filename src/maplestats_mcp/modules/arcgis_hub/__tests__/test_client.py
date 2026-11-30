@@ -6,16 +6,8 @@ import pytest
 
 from maplestats_mcp.modules.arcgis_hub import client, constants
 from maplestats_mcp.modules.arcgis_hub.schemas import PortalKey
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.arcgis import LayerNotQueryable
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 PORTAL = "ottawa"
 _MISSING = "0123456789abcdef0123456789abcdef"
@@ -725,3 +717,15 @@ def test_prince_edward_county_is_not_prince_edward_island():
 def test_every_portal_note_has_a_french_text():
     noted = {key for key, info in constants.PORTALS.items() if info.note}
     assert noted <= set(constants.NOTES_FR), noted - set(constants.NOTES_FR)
+
+
+async def test_coquitlam_searches_the_all_collection(httpx_mock):
+    # data.coquitlam.ca dropped its "dataset" collection (404, checked 2026-11-30); a
+    # search there failed with NotFound until the portal was moved to "all".
+    items = "https://data.coquitlam.ca/api/search/v1/collections/all/items"
+    httpx_mock.add_response(
+        url=f"{items}?limit=10&startindex=1",
+        json={"features": [], "numberMatched": 0},
+    )
+    result = await client.search_datasets("coquitlam")
+    assert result.provenance.url == items

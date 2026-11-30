@@ -18,6 +18,7 @@ import itertools
 import json
 import os
 import re
+import threading
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -92,18 +93,22 @@ class _Activity:
         self.active: Counter[str] = Counter()
         self.peak: Counter[str] = Counter()
         self.order: list[str] = []
+        # Two event loops in two threads stand in for two server processes below.
+        self._guard = threading.Lock()
 
     def enter(self, host: str, file: str) -> Callable[[], None]:
-        self.order.append(file)
-        self.active[host] += 1
-        self.peak[host] = max(self.peak[host], self.active[host])
+        with self._guard:
+            self.order.append(file)
+            self.active[host] += 1
+            self.peak[host] = max(self.peak[host], self.active[host])
         released = False
 
         def leave() -> None:
             nonlocal released
-            if not released:
-                released = True
-                self.active[host] -= 1
+            with self._guard:
+                if not released:
+                    released = True
+                    self.active[host] -= 1
 
         return leave
 
@@ -111,14 +116,23 @@ class _Activity:
 class _Body(httpx.AsyncByteStream):
     """An answer's body in small parts; it can end in a dropped connection or never end."""
 
-    def __init__(self, parts: list[bytes], leave: Callable[[], None], *, fail=False, stall=False):
+    def __init__(
+        self,
+        parts: list[bytes],
+        leave: Callable[[], None],
+        *,
+        fail=False,
+        stall=False,
+        delay: float = 0.0,
+    ):
         self.parts, self.leave, self.fail, self.stall = parts, leave, fail, stall
+        self.delay = delay
 
     async def __aiter__(self):
         try:
             for part in self.parts:
                 # Hands control to the other tasks, so a second request to the host would show.
-                await asyncio.sleep(0)
+                await asyncio.sleep(self.delay)
                 yield part
             if self.fail:
                 raise httpx.ReadError("connection reset by peer")
@@ -158,6 +172,8 @@ class _Served:
         self.honour_guard = True
         self.ignore_range = False
         self.content_encoding: str | None = None
+        # seconds between the parts of a window's body (to give a second reader time to overlap)
+        self.delay = 0.0
         # called with (first byte, last byte) of every request before it is answered
         self.before: Callable[[int, int], None] | None = None
 
@@ -202,8 +218,10 @@ class _Served:
                 piece = piece[:cut]
             headers["Content-Range"] = f"bytes {start}-{end}/{len(self.body)}"
             headers["Content-Length"] = str(end - start + 1)
-            parts = [piece[i : i + 64] for i in range(0, len(piece), 64)]
-            body = _Body(parts, leave, fail=cut is not None, stall=stall)
+            # A delayed body comes in few parts: a timer tick is 15 ms on Windows.
+            step = 300 if self.delay else 64
+            parts = [piece[i : i + step] for i in range(0, len(piece), step)]
+            body = _Body(parts, leave, fail=cut is not None, stall=stall, delay=self.delay)
             return httpx.Response(206, headers=headers, stream=body)
 
         httpx_mock.add_callback(answer, url=url, is_reusable=True, is_optional=True)
@@ -215,6 +233,7 @@ def _fresh_reads(monkeypatch, tmp_path):
     monkeypatch.setenv("MAPLE_RESEARCH_AWARDS_CACHE_DIR", str(tmp_path / "research_awards"))
     store.reset()
     monkeypatch.setattr(constants, "RESUME_PAUSE_SECONDS", 0.0)
+    monkeypatch.setattr(constants, "LOCK_POLL_SECONDS", 0.005)
 
 
 @pytest.fixture
@@ -334,14 +353,14 @@ def _records(body: bytes) -> list[bytes]:
 
 
 def test_the_splitter_keeps_a_quoted_line_break_inside_its_record_whatever_the_block_size():
-    body = b'a,b\r\n1,"two\nlines ""quoted"""\r\n2,x\r\n3,"open'
+    body = b'a,b\r\n1,"two\nlines ""quoted"""\r\n2,x\r\n3,y'
     for size in (1, 2, 3, 5, 7, 64, len(body)):
         found = _split(body, size)
         assert [raw for _, _, raw in found] == [
             b"a,b\r\n",
             b'1,"two\nlines ""quoted"""\r\n',
             b"2,x\r\n",
-            b'3,"open',
+            b"3,y",
         ], size
         # The spans are absolute and inclusive, whatever the blocks.
         assert all(body[first : last + 1] == raw for first, last, raw in found)
@@ -349,6 +368,24 @@ def test_the_splitter_keeps_a_quoted_line_break_inside_its_record_whatever_the_b
     assert _split(b"a\n9", 1) == [(0, 1, b"a\n"), (2, 2, b"9")]
     real = (FIXTURES / "nserc_awards_fy2025.csv").read_bytes()
     assert _split(real, 1000) == _split(real, len(real))
+
+
+def test_a_file_that_ends_inside_a_quoted_field_is_an_error_not_one_merged_row():
+    url = "https://example.test/f.csv"
+    body = b'id,txt\n1,"abc\n2,d'
+    # A stray opening quote in the last record: everything after it would be one field.
+    for size in (1, 4, len(body)):
+        with pytest.raises(UpstreamError, match=r"ends inside a quoted field .* byte 7 "):
+            _split(body, size, url)
+    with pytest.raises(UpstreamError, match="Le fichier n'est pas lu"):
+        splitter = records.RecordSplitter(url, "fr")
+        list(splitter.feed(body))
+        list(splitter.finish())
+    # Strict parsing: data that ends inside a quote, or goes on after a closing quote.
+    with pytest.raises(UpstreamError, match="not well-formed CSV"):
+        records.parse_record(b'1,"abc\r\n', url, 7)
+    with pytest.raises(UpstreamError, match="not well-formed CSV"):
+        records.parse_record(b'1,"abc"def\r\n', url, 7)
 
 
 def test_a_stray_double_quote_is_an_error_not_a_row_that_swallows_the_rest():
@@ -380,7 +417,7 @@ async def test_a_file_read_in_many_small_ranges_gives_the_same_rows(portal, serv
     assert served[entry.url].log == [(0, 0, None), (0, len(body) - 1, '"v1"')]
     expected = _view(whole)
     cache.forget(f"research_awards:awards:{entry.url}")
-    for stored in store.cache_dir().iterdir():
+    for stored in _stored():
         stored.unlink()
     store.reset()
     served[entry.url].log.clear()
@@ -400,7 +437,7 @@ async def test_a_file_read_in_many_small_ranges_gives_the_same_rows(portal, serv
     assert pieces.path.read_bytes() == body
     assert pieces.last_modified == "2026-11-23T17:09:24+00:00"
     # Only the complete file is kept: no part file is left behind.
-    assert [p.name.endswith(".csv") for p in store.cache_dir().iterdir()] == [True]
+    assert [p.name.endswith(".csv") for p in _stored()] == [True]
 
 
 async def test_a_web_page_served_with_200_is_an_upstream_error_and_is_not_kept(
@@ -415,7 +452,7 @@ async def test_a_web_page_served_with_200_is_an_upstream_error_and_is_not_kept(
     page.register(httpx_mock, url, activity)
     with pytest.raises(UpstreamError, match="web page"):
         await client.search(councils=["sshrc"], fiscal_year=2024)
-    assert not list(store.cache_dir().iterdir())
+    assert not list(_stored())
     page.body, page.etag = (FIXTURES / "sshrc_awards_fy2024.csv").read_bytes(), '"real"'
     result = await client.search(councils=["sshrc"], fiscal_year=2024)
     assert result.totals.payment_rows == 6
@@ -458,11 +495,28 @@ async def test_a_stray_double_quote_in_a_file_is_an_error_naming_the_file_and_th
     index = next(i for i, raw in enumerate(rows) if i and b"Northern lakes" in raw)
     rows[index] = rows[index].replace(b"Northern lakes", b'Northern 5" lakes', 1)
     served[entry.url].body = b"".join(rows)
-    # Every row after it used to vanish: the span ran to the end and only its first row was kept.
+    # The quote never closes: every row after it used to vanish into one record.
     offset = sum(len(raw) for raw in rows[:index])
     with pytest.raises(
         UpstreamError,
-        match=rf"NSERC_FY2025_Expenditures.csv: the record at byte {offset:,} holds more than one",
+        match=rf"NSERC_FY2025_Expenditures.csv: the file ends inside a quoted field that opens "
+        rf"in the record at byte {offset:,} ",
+    ):
+        await client.search(councils=["nserc"], fiscal_year=2025)
+
+
+async def test_two_stray_double_quotes_are_an_error_not_a_file_with_rows_missing(portal, served):
+    entry = await _entry("nserc", 2025)
+    rows = _records(served[entry.url].body)
+    index = next(i for i, raw in enumerate(rows) if i and b"Northern lakes" in raw)
+    rows[index] = rows[index].replace(b"Northern lakes", b'Northern 5" lakes', 1)
+    # A second stray quote two rows on closes the first: the rows between are one span.
+    rows[index + 2] = rows[index + 2].replace(b",", b',7"x,', 1)
+    served[entry.url].body = b"".join(rows)
+    offset = sum(len(raw) for raw in rows[:index])
+    # csv reads that span as several rows; returning the first alone would drop the rest.
+    with pytest.raises(
+        UpstreamError, match=rf"the record at byte {offset:,} holds more than one CSV row"
     ):
         await client.search(councils=["nserc"], fiscal_year=2025)
 
@@ -560,8 +614,9 @@ async def test_team_and_summary_are_read_on_request(portal):
     assert all(m.name and m.institution for m in row.co_applicants)
     assert row.summary and len(row.summary) > 200
     spans = [r.headers["range"] for r in portal.get_requests() if "Expenditures" in str(r.url)]
-    # A one-byte probe and one window: the summary is read from the file already on disk.
-    assert len(spans) == 2
+    # The size probe of the selection, the read's own probe and one window: the summary is
+    # read from the file already on disk.
+    assert len(spans) == 3
     plain = await client.search(councils=["nserc"], award_id="586753-2023")
     assert plain.awards[0].partners is None and plain.awards[0].summary is None
 
@@ -787,6 +842,14 @@ async def test_summarize_groups_add_up_and_keep_councils_lists_apart(portal):
 # raises and keeps its bytes for the next call.
 
 
+def _stored() -> list[Path]:
+    """The files of the folder that hold data: its lock files are left out."""
+    root = store.cache_dir()
+    if not root.exists():
+        return []
+    return sorted(p for p in root.iterdir() if not p.name.endswith(".lock"))
+
+
 def _view(loaded: files.Loaded) -> list[tuple]:
     return [(a.award_id, a.amount, a.title, a.locator) for a in loaded.awards]
 
@@ -801,7 +864,7 @@ async def _undisturbed(entry: files.Entry, served: dict[str, _Served]) -> list[t
     """The rows of a read with no fault, after which the folder, cache and log are empty again."""
     loaded, _ = await files.load_awards(entry)
     cache.forget(f"research_awards:awards:{entry.url}")
-    for stored in store.cache_dir().iterdir():
+    for stored in _stored():
         stored.unlink()
     store.reset()
     served[entry.url].log.clear()
@@ -947,7 +1010,7 @@ async def test_a_file_replaced_mid_read_starts_again_and_is_never_joined(
     assert _view(loaded) == expected
     assert loaded.path is not None and loaded.path.read_bytes() == new
     # Nothing of the old version stays on disk.
-    assert [p.name.endswith(".csv") for p in store.cache_dir().iterdir()] == [True]
+    assert [p.name.endswith(".csv") for p in _stored()] == [True]
 
 
 async def test_a_server_that_ignores_the_guard_cannot_slip_in_a_replacement_of_the_same_size(
@@ -997,8 +1060,8 @@ async def test_a_file_with_no_validator_is_refused_and_nothing_is_kept(portal, s
     served[entry.url].etag = served[entry.url].modified = None
     with pytest.raises(UpstreamError, match="did not state an ETag or a Last-Modified"):
         await client.search(councils=["nserc"], fiscal_year=2025)
-    assert len(served[entry.url].log) == 1
-    assert not list(store.cache_dir().glob("*"))
+    assert len(served[entry.url].log) == 2
+    assert not _stored()
 
 
 async def test_a_read_that_keeps_failing_raises_naming_the_file_and_keeps_its_bytes(
@@ -1017,7 +1080,7 @@ async def test_a_read_that_keeps_failing_raises_naming_the_file_and_keeps_its_by
     assert "Nothing is returned from part of a file" in str(failed.value)
     # The probe, the first window, then the second one dropped with nothing gained, again
     # and again until MAX_RESUMES was passed.
-    assert len(here.log) == 2 + constants.MAX_RESUMES + 1
+    assert len(here.log) == 3 + constants.MAX_RESUMES + 1
     assert [p.stat().st_size for p in store.cache_dir().glob("*.csv.part")] == [4000]
     assert not list(store.cache_dir().glob("*.csv"))
     # The next call resumes at byte 4,000 and reaches the end.
@@ -1040,7 +1103,7 @@ async def test_a_server_that_answers_503_to_windows_is_retried_then_unavailable(
     with pytest.raises(UpstreamUnavailable, match=r"could not be resumed \(HTTP 503\)"):
         await client.search(councils=["nserc"], fiscal_year=2025)
     # The breaker counts the read once, so it does not open before the resumes are used up.
-    assert len(here.log) == 1 + constants.MAX_RESUMES + 1
+    assert len(here.log) == 2 + constants.MAX_RESUMES + 1
 
 
 async def test_a_server_that_answers_503_to_the_probe_is_unavailable(portal, served):
@@ -1124,7 +1187,7 @@ async def test_what_a_call_wrote_of_a_replaced_file_is_not_used_by_the_next_call
     assert _view(loaded) == expected
     assert {guard for _, _, guard in here.log} == {None, '"v2"'}
     assert (0, 3999, '"v2"') in here.log
-    assert [p.name.endswith(".csv") for p in store.cache_dir().iterdir()] == [True]
+    assert [p.name.endswith(".csv") for p in _stored()] == [True]
 
 
 async def test_a_call_waiting_for_a_busy_host_gives_up_and_says_so(portal, served, monkeypatch):
@@ -1133,14 +1196,17 @@ async def test_a_call_waiting_for_a_busy_host_gives_up_and_says_so(portal, serve
     served[busy.url].stall_from = 0
     holder = asyncio.create_task(client.search(councils=["nserc"], fiscal_year=2025))
     async with asyncio.timeout(5):
-        while len(served[busy.url].log) < 2:
+        while len(served[busy.url].log) < 3:
             await asyncio.sleep(0.01)
     with pytest.raises(UpstreamUnavailable, match=rf"Another call is still reading {NSERC_HOST}"):
         await client.search(councils=["nserc"], fiscal_year=2019)
     # A list of files does not fail whole when a host is busy: the sizes it could not ask for
     # are left empty, with a note.
     listing = await client.list_files(council="nserc", fiscal_year=2025)
-    assert listing.files and all(f.size_bytes is None for f in listing.files if f.format == "CSV")
+    by_kind = {f.kind: f for f in listing.files}
+    # The awards file's size was read before the other call took the host (it is kept six
+    # hours); the two companion files could not be asked and have no size.
+    assert by_kind["co_applicants"].size_bytes is None and by_kind["partners"].size_bytes is None
     assert any("could not be asked for its size" in note for note in listing.notes)
     holder.cancel()
     await asyncio.gather(holder, return_exceptions=True)
@@ -1175,7 +1241,7 @@ async def test_summaries_come_from_the_file_on_disk_without_a_request(portal, se
     )
     # The probe and one window: the five summaries are bytes of the file already written.
     awards = served[_url("nserc", "2025 Awards")]
-    assert awards.log == [(0, 0, None), (0, len(awards.body) - 1, '"v1"')]
+    assert awards.log == [(0, 0, None), (0, 0, None), (0, len(awards.body) - 1, '"v1"')]
     assert sum(1 for r in result.awards if r.summary) >= 1
 
 
@@ -1200,7 +1266,7 @@ async def test_a_server_that_ignores_range_is_read_when_the_file_fits_one_window
     result = await client.search(councils=["nserc"], fiscal_year=2025)
     assert result.totals.payment_rows == 10
     cache.forget(f"research_awards:awards:{entry.url}")
-    for stored in store.cache_dir().iterdir():
+    for stored in _stored():
         stored.unlink()
     store.reset()
     # With smaller windows the whole file would be sent for every request: refused.
@@ -1212,11 +1278,11 @@ async def test_a_server_that_ignores_range_is_read_when_the_file_fits_one_window
 async def test_the_folder_is_kept_under_its_cap_least_recently_used_first(portal, monkeypatch):
     monkeypatch.setattr(constants, "STORE_MAX_BYTES", 20000)
     await client.search(councils=["nserc"], fiscal_year=2025)
-    (first,) = store.cache_dir().iterdir()
+    (first,) = _stored()
     os.utime(first, (1_700_000_000, 1_700_000_000))
     # 15,603 bytes held, 6,796 more: over 20,000, so the file used longest ago goes.
     await client.search(councils=["sshrc"], fiscal_year=2015)
-    kept = [p.name for p in store.cache_dir().iterdir()]
+    kept = [p.name for p in _stored()]
     assert len(kept) == 1 and kept[0].startswith("Open_Data_FY_2015-16")
 
 
@@ -1227,8 +1293,8 @@ async def test_a_file_over_the_per_file_cap_is_refused_before_it_is_downloaded(
     entry = await _entry("nserc", 2025)
     with pytest.raises(UpstreamError, match="is larger than"):
         await client.search(councils=["nserc"], fiscal_year=2025)
-    assert len(served[entry.url].log) == 1
-    assert not list(store.cache_dir().glob("*"))
+    assert len(served[entry.url].log) == 2
+    assert not _stored()
 
 
 async def test_a_download_nobody_continued_is_removed(portal):
@@ -1299,15 +1365,39 @@ async def test_a_call_sets_one_deadline_and_passes_it_down(portal, monkeypatch):
     assert len(made) == 3
 
 
-async def test_a_search_over_more_large_nserc_years_than_a_call_holds_is_refused(
-    portal, monkeypatch
-):
-    monkeypatch.setattr(constants, "MAX_LARGE_PER_CALL", 1)
-    with pytest.raises(InvalidInput, match=r"2 NSERC years from 2014 on.*at most 1 of them"):
+async def test_a_search_over_more_parsed_rows_than_a_call_holds_is_refused(portal, monkeypatch):
+    # The two NSERC fixtures declare 15,603 and 2,900 bytes: 25.9 KB of parsed rows at 1.4.
+    monkeypatch.setattr(constants, "MAX_PARSED_BYTES_PER_CALL", 20_000)
+    with pytest.raises(InvalidInput, match=r"would hold about \d+ MB of parsed rows in memory"):
         await client.search(councils=["nserc"], fiscal_year=2019, fiscal_year_to=2025)
-    assert not [r for r in portal.get_requests() if "opendata" in str(r.url)]
-    with pytest.raises(InvalidInput, match="lirait 2 exercices du CRSNG"):
+    with pytest.raises(InvalidInput, match="garderait environ"):
         await client.search(councils=["nserc"], fiscal_year=2019, fiscal_year_to=2025, lang="fr")
+    # Nothing was read: only the one-byte probes that give the sizes.
+    asked = [r.headers["range"] for r in portal.get_requests() if "opendata" in str(r.url)]
+    assert set(asked) == {"bytes=0-0"}
+    # The limit counts bytes, not years: one small file of the same call is fine.
+    result = await client.search(councils=["nserc"], fiscal_year=2019)
+    assert result.totals.payment_rows
+
+
+async def test_a_search_with_team_files_over_the_limit_is_refused(portal, monkeypatch):
+    # Each NSERC or SSHRC year read with include_team is two more downloads.
+    monkeypatch.setattr(constants, "MAX_TEAM_FILES_PER_CALL", 2)
+    with pytest.raises(InvalidInput, match=r"include_team reads two more files .* \(4 for this"):
+        await client.search(
+            councils=["nserc", "sshrc"], fiscal_year=2024, fiscal_year_to=2025, include_team=True
+        )
+    with pytest.raises(InvalidInput, match="include_team lit deux fichiers de plus"):
+        await client.search(
+            councils=["nserc", "sshrc"],
+            fiscal_year=2024,
+            fiscal_year_to=2025,
+            include_team=True,
+            lang="fr",
+        )
+    # CIHR's team is in its workbook: no extra file, no refusal.
+    result = await client.search(councils=["cihr"], include_team=True, limit=2)
+    assert result.awards
 
 
 async def test_a_404_for_a_team_file_is_not_kept_as_no_file(portal, served):
@@ -1344,6 +1434,232 @@ async def test_the_truncation_note_says_what_the_groups_are_ranked_by(portal):
         lang="fr",
     )
     assert "l'exercice le plus récent sur 3" in (in_french.provenance.limits or "")
+
+
+# Several server processes, one folder -----------------------------------------------
+#
+# Every stdio MCP client starts a server of its own, and they all share the cache folder.
+# Two threads, each with an event loop of its own, stand in for two processes: they share no
+# asyncio lock, and the operating-system locks conflict between them as between processes.
+
+
+async def _in_another_loop(coro):
+    return await asyncio.to_thread(asyncio.run, coro)
+
+
+def test_the_operating_system_lock_is_exclusive_between_two_openings_of_a_file(tmp_path):
+    first = store._OsLock(tmp_path / "x.lock")
+    second = store._OsLock(tmp_path / "x.lock")
+    assert first.try_acquire() is True
+    assert second.try_acquire() is False
+    first.release()
+    assert second.try_acquire() is True
+    second.release()
+
+
+async def test_two_server_processes_never_read_one_host_at_once(
+    portal, served, activity, monkeypatch
+):
+    monkeypatch.setattr(constants, "CHUNK_BYTES", 900)
+    first, second = await _entry("nserc", 2025), await _entry("nserc", 2019)
+    served[first.url].delay = served[second.url].delay = 0.002
+    deadline = store.new_deadline()
+    await asyncio.gather(
+        _in_another_loop(store.ensure(first.url, deadline, "en")),
+        _in_another_loop(store.ensure(second.url, deadline, "en")),
+    )
+    # Each process has its own host lock in memory: only the one on disk keeps the host to
+    # one request at a time.
+    assert activity.peak[NSERC_HOST] == 1
+    assert not any(activity.active.values())
+    assert [p.name.endswith(".csv") for p in _stored()] == [True, True]
+
+
+async def test_the_cross_process_check_can_fail(portal, served, activity, monkeypatch):
+    # Without the operating-system lock, the same two readers do overlap on the host.
+    monkeypatch.setattr(store, "_try_lock", lambda fd: True)
+    monkeypatch.setattr(constants, "CHUNK_BYTES", 900)
+    first, second = await _entry("nserc", 2025), await _entry("nserc", 2019)
+    served[first.url].delay = served[second.url].delay = 0.002
+    deadline = store.new_deadline()
+    await asyncio.gather(
+        _in_another_loop(store.ensure(first.url, deadline, "en")),
+        _in_another_loop(store.ensure(second.url, deadline, "en")),
+    )
+    assert activity.peak[NSERC_HOST] == 2
+
+
+async def test_two_server_processes_download_one_file_once(portal, served, monkeypatch):
+    monkeypatch.setattr(constants, "CHUNK_BYTES", 900)
+    entry = await _entry("nserc", 2025)
+    here = served[entry.url]
+    here.delay = 0.002
+    deadline = store.new_deadline()
+    first, second = await asyncio.gather(
+        _in_another_loop(store.ensure(entry.url, deadline, "en")),
+        _in_another_loop(store.ensure(entry.url, deadline, "en")),
+    )
+    assert first == second
+    # Appends from two writers would interleave in one part file and be kept as complete
+    # (the size is right): the second waits for the first and finds the file finished.
+    assert first.path.read_bytes() == here.body
+    windows = [(a, b) for a, b, guard in here.log if guard]
+    assert windows == [(s, min(s + 900, len(here.body)) - 1) for s in range(0, len(here.body), 900)]
+
+
+# Which year's companion files, and how much a call may take on ----------------------
+
+
+async def test_the_team_of_a_row_is_looked_for_in_the_files_of_the_year_it_was_read_from(
+    portal, served
+):
+    entry = await _entry("sshrc", 2023)
+    loaded, _ = await files.load_awards(entry)
+    # The FY2023 file holds a row that states fiscal year 2022: its source file is 2023's.
+    assert any(a.fiscal_year == 2022 for a in loaded.awards)
+    assert {a.file_year for a in loaded.awards} == {2023}
+    result = await client.search(councils=["sshrc"], fiscal_year=2023, include_team=True, limit=50)
+    assert any(r.fiscal_year == 2022 for r in result.awards)
+    notes = result.provenance.limits or ""
+    assert "of SSHRC 2023-24: those lists are null" in notes
+    assert "SSHRC 2022-23: those lists" not in notes
+    asked = [str(r.url) for r in portal.get_requests()]
+    assert not any("2022" in url for url in asked if "PARTNER" in url or "CO-APP" in url)
+
+
+async def test_a_team_for_a_year_with_no_cihr_workbook_is_not_found_not_a_key_error(portal):
+    entries, _ = await files.catalogue()
+    with pytest.raises(NotFound, match="No CIHR workbook is listed for 1990-91"):
+        await files.load_team("cihr", 1990, entries, "en", store.new_deadline())
+
+
+# Time ------------------------------------------------------------------------------
+
+
+def test_the_out_of_time_message_counts_the_calls_a_read_still_needs_in_both_languages():
+    url = "https://example.test/f.csv"
+    # 31.9 MB left at 330 KB/s in calls of 75 s (24.75 MB each): two more calls.
+    with pytest.raises(UpstreamUnavailable) as english:
+        store.out_of_time(url, "en", 24_700_000, 56_600_000)
+    assert "Read 24.7 of 56.6 MB of" in str(english.value)
+    assert "about 2 more calls of that length" in str(english.value)
+    with pytest.raises(UpstreamUnavailable) as french:
+        store.out_of_time(url, "fr", 24_700_000, 56_600_000)
+    spoken = str(french.value).replace("\u202f", " ").replace("\xa0", " ")
+    assert "24,7 sur 56,6 Mo de" in spoken and "environ 2 appels de cette durée" in spoken
+    with pytest.raises(UpstreamUnavailable, match=r"about 1 more call of that length"):
+        store.out_of_time(url, "en", 56_000_000, 56_600_000)
+    with pytest.raises(UpstreamUnavailable, match=r"about 3 calls of 75 s from a cold start"):
+        store.out_of_time(url, "en")
+    assert store._mb(24_700_000) == "24.7" and store._mb(24_700_000, "fr") == "24,7"
+
+
+def test_parsing_may_run_to_the_tool_timeout_less_a_margin():
+    # A call's reading ends 75 s after it began; the tool timeout (120 s) ends 45 s later.
+    assert store.parse_deadline(100.0) == 100.0 + 45.0 - constants.PARSE_MARGIN_SECONDS
+
+
+async def test_parsing_ends_before_the_tool_timeout(portal, monkeypatch):
+    async def slow(func, *args):
+        await asyncio.sleep(10)
+
+    monkeypatch.setattr(files, "run_parse", slow)
+    monkeypatch.setattr(store, "parse_deadline", lambda deadline: time.monotonic() + 0.2)
+    started = time.monotonic()
+    with pytest.raises(
+        UpstreamUnavailable,
+        match=r"Reading the rows of \S+NSERC_FY2025_Expenditures\.csv was still under way",
+    ):
+        await client.search(councils=["nserc"], fiscal_year=2025)
+    assert time.monotonic() - started < 3
+    # The file is on disk: repeating the call parses it without a new download.
+    assert [p.name.endswith(".csv") for p in _stored()] == [True]
+
+
+async def test_a_wait_cut_short_by_the_calls_own_time_does_not_blame_another_call(
+    portal, served, monkeypatch
+):
+    busy = await _entry("nserc", 2025)
+    served[busy.url].stall_from = 0
+    holder = asyncio.create_task(client.search(councils=["nserc"], fiscal_year=2025))
+    async with asyncio.timeout(5):
+        while len(served[busy.url].log) < 3:
+            await asyncio.sleep(0.01)
+    # Another call holds the host, and this call's own time (0.3 s) is shorter than the
+    # wait for a turn (30 s): the time ran out, nobody is blamed.
+    monkeypatch.setattr(constants, "LOAD_MAX_SECONDS", 0.3)
+    with pytest.raises(UpstreamUnavailable, match="ran out before") as waited:
+        await client.search(councils=["nserc"], fiscal_year=2019)
+    assert "Another call" not in str(waited.value)
+    holder.cancel()
+    await asyncio.gather(holder, return_exceptions=True)
+
+
+# Files in the folder ---------------------------------------------------------------
+
+
+async def test_a_200_to_a_later_window_is_not_a_changed_file(portal, served, monkeypatch):
+    monkeypatch.setattr(constants, "CHUNK_BYTES", 4000)
+    entry = await _entry("nserc", 2025)
+    here = served[entry.url]
+    # From the second window on, the server sends the whole file with a 200: it ignores the
+    # range. That is not a file that changed, and it is not asked about again and again.
+    here.before = lambda first, last: setattr(here, "ignore_range", first > 0)
+    with pytest.raises(UpstreamError, match="did not honour a range request") as caught:
+        await client.search(councils=["nserc"], fiscal_year=2025)
+    assert "changed" not in str(caught.value)
+    assert len(here.log) == 4
+
+
+async def test_a_file_that_cannot_be_removed_does_not_fail_the_read(portal, served, monkeypatch):
+    entry = await _entry("nserc", 2025)
+    root = store.cache_dir()
+    root.mkdir(parents=True)
+    stem = store._stem(entry.url)
+    stale_part = root / f"{stem}__20200101T000000__0123456789.csv.part"
+    superseded = root / f"{stem}__20190101T000000__aaaaaaaaaa.csv"
+    stale_part.write_bytes(b"x" * 10)
+    superseded.write_bytes(b"y" * 10)
+    real_unlink = Path.unlink
+
+    def in_use(self, *args, **kwargs):
+        # Windows: a file a reader holds open cannot be removed.
+        if self.name.endswith((".part", ".csv")):
+            raise PermissionError(13, "The process cannot access the file")
+        return real_unlink(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", in_use)
+    loaded, _ = await files.load_awards(entry)
+    assert loaded.path is not None and loaded.path.read_bytes() == served[entry.url].body
+    assert stale_part.exists() and superseded.exists()
+
+
+async def test_pruning_leaves_a_download_another_call_is_writing(portal, served, monkeypatch):
+    monkeypatch.setattr(constants, "CHUNK_BYTES", 4000)
+    big = await _entry("nserc", 2025)
+    other = await _entry("sshrc", 2024)
+    served[big.url].stall_from = 4000
+    holder = asyncio.create_task(store.ensure(big.url, store.new_deadline(), "en"))
+    async with asyncio.timeout(5):
+        while len(served[big.url].log) < 3:
+            await asyncio.sleep(0.01)
+    (part,) = store.cache_dir().glob("*.csv.part")
+    assert part.stat().st_size == 4000
+    # The download looks idle and the folder is over its cap: both would remove it.
+    os.utime(part, (1_600_000_000, 1_600_000_000))
+    monkeypatch.setattr(constants, "STORE_MAX_BYTES", 100)
+    await store.ensure(other.url, store.new_deadline(), "en")
+    assert part.exists() and part.stat().st_size == 4000
+    holder.cancel()
+    await asyncio.gather(holder, return_exceptions=True)
+
+
+async def test_a_summary_read_marks_its_file_as_in_use(portal):
+    await client.search(councils=["nserc"], fiscal_year=2025)
+    (csv_file,) = [p for p in _stored() if p.name.endswith(".csv")]
+    os.utime(csv_file, (1_600_000_000, 1_600_000_000))
+    await client.search(councils=["nserc"], fiscal_year=2025, include_summary=True, limit=1)
+    assert csv_file.stat().st_mtime > time.time() - 60
 
 
 # Helpers and tools -------------------------------------------------------------------

@@ -11,13 +11,6 @@ from maplestats_mcp.modules.nrcan_geo import client, constants
 from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
-
 _CODES = re.compile(r".*/codes/concise\.json.*")
 _NAMES = re.compile(r".*/geonames\.json.*")
 

@@ -63,9 +63,11 @@ FILE_MAX_BYTES = MAX_FILE_BYTES
 # (the shared 40 MB cap bounds the zip, not what it inflates to).
 MAX_INFLATED_BYTES = 512 * 1024 * 1024
 # A call reads at most this many monthly files: each is one download (2 to 3 s for AB) and a
-# parse of 0.5 million rows (3 to 5 s). Measured 2026-11-29 on a fresh process: six AB months
-# took 31.8 s (48 s on a slower link) and peaked at 160 MB, the cached zips included.
-MAX_MONTHS = 6
+# parse of 0.5 million rows (3 to 10 s, by the host's CPU). Measured 2026-11-29: six AB months
+# took 31.8 s on a fresh process with a fast CPU, but on the one-vCPU host five took 53 s of
+# the 60 s ceiling (about 10 s of parse a month) and the sixth was refused, so one rule for
+# both provinces is three months (about 30 s there), which leaves the ceiling its margin.
+MAX_MONTHS = 3
 # Seconds one call may spend on files (the shared tool timeout is 120 s; 30 s are left for the
 # last parse and the answer, as bcer does). A call projected to pass it is refused with
 # InvalidInput, never returned in part: see client._read_volume_months.

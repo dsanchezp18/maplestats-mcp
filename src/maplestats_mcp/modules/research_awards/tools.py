@@ -72,7 +72,7 @@ async def research_awards_search(
     area (discipline), amount range, or one award_id. Without fiscal_year each
     council's latest full year is read; fiscal_year is the starting year (2024
     is April 2024 to March 2025), with fiscal_year_to for a range, at most 6
-    council-year files a call; a large NSERC year may need a repeat call (it
+    council-year files a call; a cold NSERC year takes about 3 calls (it
     says so). One row per payment in a fiscal year: the amount is that year's
     instalment in nominal dollars, never the award's total, and a multi-year
     award recurs each year under its award_id (SSHRC before 2020 has only a
@@ -138,7 +138,7 @@ async def research_awards_summarize(
     payment_rows and distinct_awards (award ids counted once across years;
     SSHRC before 2020 may count one twice). Without fiscal_year each council's
     latest full year is read; fiscal_year is the starting year; at most 6
-    council-year files a call (a large NSERC year may need a repeat call).
+    council-year files a call (a cold NSERC year takes about 3 calls).
     Programs and research areas are each council's own lists and are not
     merged. Groups are ranked by amount; top_n up to 200. For all federal
     grants and contributions use disclosure_.

@@ -1,7 +1,7 @@
 """Disk copies of the councils' CSV files, read one 2 MB window at a time and resumed.
 
 NSERC's yearly files are up to 56.6 MB, past the 40 MB file cap, and its server sends about
-350 KB/s per connection, so a year takes about 170 s. Reading several ranges at once made
+330 KB/s per connection, so a year takes about 170 s. Reading several ranges at once made
 the NSERC and SSHRC hosts refuse connections (2026-11-28), so a file is read one request at
 a time, and it is written to disk as it arrives instead of being held:
 
@@ -19,9 +19,13 @@ a time, and it is written to disk as it arrives instead of being held:
 - Every wait and request is bounded by what is left of the call's deadline. A call that runs
   out keeps its bytes on disk and says how far it got; the next call resumes from the last
   byte. A dropped connection resumes the same way inside the call, a bounded number of times.
-- The host's turn is taken per window: one request is in flight per host, whichever call or
-  file it belongs to, and calls take turns between windows. One call at a time downloads a
-  given file (a per-file lock), since two writers would corrupt its part file.
+- The host's turn is taken per window: one request is in flight per host, whichever call,
+  file or server process it belongs to, and calls take turns between windows. One call at a
+  time downloads a given file (a per-file lock), since two writers would corrupt its part
+  file. Both locks are an asyncio lock (this process) and an operating-system lock on a file
+  in the folder (flock, or msvcrt.locking on Windows): every stdio MCP client starts a server
+  of its own, and they all share the folder. The operating system frees such a lock when its
+  process dies, so none goes stale.
 - A complete file is parsed from disk in blocks, off the event loop (files.py), and is the
   source of the project summaries (a byte span of the file), so no later request is made
   for them and a replaced file is noticed by its name.
@@ -36,9 +40,12 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 import hashlib
+import math
 import os
 import re
+import sys
 import time
 import weakref
 from collections.abc import AsyncIterator
@@ -63,6 +70,7 @@ from maplestats_mcp.shared.http import (
     raise_if_cloudflare_challenge,
     retry_after_seconds,
 )
+from maplestats_mcp.shared.i18n import normalize_lang
 from maplestats_mcp.shared.rate_limiter import TokenBucket, get_limiter
 
 _client = new_client(timeout=60.0, follow_redirects=False)
@@ -164,38 +172,60 @@ def left(deadline: float) -> float:
     return deadline - time.monotonic()
 
 
-def _mb(size: int) -> str:
-    return f"{size / 1e6:.1f}"
+def _mb(size: int, lang: str = "en") -> str:
+    text = f"{size / 1e6:.1f}"
+    return text.replace(".", ",") if normalize_lang(lang) == "fr" else text
 
 
 def out_of_time(url: str, lang: str, done: int | None = None, total: int | None = None) -> NoReturn:
     """UpstreamUnavailable naming the file: the call's time ran out, its bytes are kept."""
-    seconds = f"{budget_seconds():.0f}"
+    budget = budget_seconds()
+    seconds = f"{budget:.0f}"
+    # A 56.6 MB file at about 330 KB/s takes 170 s: three calls of 75 s, two such files five.
     if done is None or not total:
         raise_localized(
             UpstreamUnavailable,
-            f"The {seconds} s one call may spend reading files ran out before {url} was ready "
-            "(the councils' servers are read one request at a time). What was read is kept: "
-            "repeat the call to continue. Nothing is returned from part of a file.",
-            f"Les {seconds} s accordées à un appel pour lire des fichiers se sont écoulées "
-            f"avant que {url} soit prêt (les serveurs des conseils sont lus une requête à la "
-            "fois). Ce qui a été lu est conservé : répétez l'appel pour continuer. Rien n'est "
-            "renvoyé d'une partie de fichier.",
+            f"The {seconds} s one call may spend reading files ran out before {url} was ready. "
+            "The councils' servers are read one request at a time at about 330 KB/s, so a large "
+            f"NSERC year (up to 57 MB) takes about 3 calls of {seconds} s from a cold start, two "
+            "such years about 5. What was read is kept: repeat the call to continue. Nothing is "
+            "returned from part of a file.",
+            f"Les {seconds} s accordées à un appel pour lire des fichiers se sont écoulées avant "
+            f"que {url} soit prêt. Les serveurs des conseils sont lus une requête à la fois, à "
+            f"environ 330 Ko/s : un gros exercice du CRSNG (jusqu'à 57 Mo) demande environ 3 "
+            f"appels de {seconds} s à froid, deux exercices environ 5. Ce qui a été lu est "
+            "conservé : répétez l'appel pour continuer. Rien n'est renvoyé d'une partie de "
+            "fichier.",
             lang,
         )
+    more = max(1, math.ceil((total - done) / (constants.TYPICAL_BYTES_PER_SECOND * budget)))
     raise_localized(
         UpstreamUnavailable,
         f"Read {_mb(done)} of {_mb(total)} MB of {url} in the {seconds} s one call may spend "
-        "reading files (the councils' servers are read one request at a time, about 330 KB/s "
-        "each). The bytes are kept on disk: repeat the call and the read resumes from there. "
-        "Nothing is returned from part of a file.",
-        f"{_mb(done)} Mo sur {_mb(total)} de {url} lus dans les {seconds} s accordées à un "
-        "appel pour lire des fichiers (les serveurs des conseils sont lus une requête à la "
-        "fois, environ 330 Ko/s chacun). Les octets sont conservés sur disque : répétez "
-        "l'appel et la lecture reprend là où elle s'est arrêtée. Rien n'est renvoyé d'une "
-        "partie de fichier.",
+        "reading files. The councils' servers are read one request at a time at about 330 KB/s, "
+        f"so this file needs about {more} more call{'s' if more != 1 else ''} of that length "
+        "(a 56.6 MB file takes about 3 from a cold start, two such files about 5). The bytes "
+        "are kept on disk: repeat the call and the read resumes from there. Nothing is "
+        "returned from part of a file.",
+        f"{_mb(done, lang)} sur {_mb(total, lang)} Mo de {url} lus dans les {seconds} s "
+        "accordées à un appel pour lire des fichiers. Les serveurs des conseils sont lus une "
+        f"requête à la fois, à environ 330 Ko/s : ce fichier demande encore environ {more} "
+        f"appel{'s' if more != 1 else ''} de cette durée (un fichier de 56,6 Mo en demande "
+        "environ 3 à froid, deux fichiers de cette taille environ 5). Les octets sont "
+        "conservés sur disque : répétez l'appel et la lecture reprend là où elle s'est "
+        "arrêtée. Rien n'est renvoyé d'une partie de fichier.",
         lang,
     )
+
+
+def parse_deadline(deadline: float) -> float:
+    """When the parsing of a file must be over: the tool timeout less a margin.
+
+    `deadline` is when the call's reading ends, `budget_seconds()` after it began, and the
+    tool timeout ends later: the time between is for parsing and for the answer.
+    """
+    spare = config.get_tool_timeout_seconds() - budget_seconds()
+    return deadline + max(spare - constants.PARSE_MARGIN_SECONDS, 1.0)
 
 
 # Turns --------------------------------------------------------------------------------
@@ -225,33 +255,156 @@ async def _take(lock: asyncio.Lock, seconds: float) -> bool:
     return True
 
 
+# An exclusive lock on one byte of a file, shared by every process that uses the folder and
+# freed by the operating system when its holder dies. A second open of the file in one
+# process conflicts too, on both platforms, which is how the tests stand in for two servers.
+_BUSY = (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EDEADLK)
+
+if sys.platform == "win32":
+    import msvcrt
+
+    def _try_lock(fd: int) -> bool:
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            if exc.errno in _BUSY:
+                return False
+            raise
+        return True
+
+    def _unlock(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _try_lock(fd: int) -> bool:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno in _BUSY:
+                return False
+            raise
+        return True
+
+    def _unlock(fd: int) -> None:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+
+
+class _OsLock:
+    """One lock file in the folder, taken without waiting."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.fd: int | None = None
+
+    def try_acquire(self) -> bool:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            got = _try_lock(fd)
+        except BaseException:
+            os.close(fd)
+            raise
+        if not got:
+            os.close(fd)
+            return False
+        self.fd = fd
+        return True
+
+    def release(self) -> None:
+        if self.fd is not None:
+            with contextlib.suppress(OSError):
+                _unlock(self.fd)
+            os.close(self.fd)
+            self.fd = None
+
+
+async def _wait_os(lock: _OsLock, seconds: float, lang: str) -> bool:
+    end = time.monotonic() + max(seconds, 0.0)
+    while True:
+        try:
+            if lock.try_acquire():
+                return True
+        except OSError as exc:
+            raise_localized(
+                UpstreamError,
+                f"The folder for the council files cannot be locked ({lock.path}: {exc}).",
+                f"Le dossier des fichiers des conseils ne peut pas être verrouillé "
+                f"({lock.path} : {exc}).",
+                lang,
+            )
+        if time.monotonic() >= end:
+            return False
+        await asyncio.sleep(constants.LOCK_POLL_SECONDS)
+
+
+@asynccontextmanager
+async def _held(key: str, seconds: float, lang: str) -> AsyncIterator[bool]:
+    """Both locks for `key` (this process, then every process), or False when `seconds` pass."""
+    end = time.monotonic() + max(seconds, 0.0)
+    lock = _lock(key)
+    if not await _take(lock, seconds):
+        yield False
+        return
+    try:
+        os_lock = _OsLock(cache_dir() / f"{_UNSAFE.sub('_', key)}.lock")
+        if not await _wait_os(os_lock, end - time.monotonic(), lang):
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            os_lock.release()
+    finally:
+        lock.release()
+
+
+def _in_progress(path: Path) -> bool:
+    """Whether a download of this file is under way, in this process or in another."""
+    stem = path.name.rsplit("__", 2)[0]
+    key = f"file-{stem}"
+    if _lock(key).locked():
+        return True
+    probe_lock = _OsLock(cache_dir() / f"{_UNSAFE.sub('_', key)}.lock")
+    try:
+        got = probe_lock.try_acquire()
+    except OSError:
+        return False
+    probe_lock.release()
+    return not got
+
+
 @asynccontextmanager
 async def host_turn(url: str, deadline: float, lang: str) -> AsyncIterator[None]:
-    """One request in flight per host, across calls and files: a wait past the limit is an error.
+    """One request in flight per host, across calls, files and processes.
 
     The councils' servers refused connections when several ranges were read at once, so two
     calls must not read one host together either. The turn is taken per request (a window of
     a file), not per file, so calls take turns. The wait ends at HOST_WAIT_SECONDS or the
-    call's deadline, with an error that says the host is busy.
+    call's deadline, whichever is first, and the error says which.
     """
     host = host_of(url)
-    lock = _lock(f"host:{host}")
-    wait = min(constants.HOST_WAIT_SECONDS, left(deadline))
-    if not await _take(lock, wait):
-        raise_localized(
-            UpstreamUnavailable,
-            f"Another call is still reading {host}; this one waited {max(wait, 0):.0f} s for its "
-            f"turn to read {url} (the council's server is read one request at a time). Bytes "
-            "already read are kept: repeat the call in a minute.",
-            f"Un autre appel lit encore {host} ; celui-ci a attendu {max(wait, 0):.0f} s son "
-            f"tour pour lire {url} (le serveur du conseil est lu une requête à la fois). Les "
-            "octets déjà lus sont conservés : répétez l'appel dans une minute.",
-            lang,
-        )
-    try:
+    remaining = left(deadline)
+    wait = min(constants.HOST_WAIT_SECONDS, remaining)
+    async with _held(f"host-{host}", wait, lang) as got:
+        if not got:
+            if remaining <= constants.HOST_WAIT_SECONDS:
+                # The call's own time ended the wait, not another call's long hold.
+                out_of_time(url, lang)
+            raise_localized(
+                UpstreamUnavailable,
+                f"Another call is still reading {host}; this one waited {wait:.0f} s for its "
+                f"turn to read {url} (the council's server is read one request at a time). "
+                "Bytes already read are kept: repeat the call in a minute.",
+                f"Un autre appel lit encore {host} ; celui-ci a attendu {wait:.0f} s son tour "
+                f"pour lire {url} (le serveur du conseil est lu une requête à la fois). Les "
+                "octets déjà lus sont conservés : répétez l'appel dans une minute.",
+                lang,
+            )
         yield
-    finally:
-        lock.release()
 
 
 # Requests -----------------------------------------------------------------------------
@@ -451,34 +604,50 @@ def _complete(url: str, remote: Remote) -> Local | None:
     return Local(path, remote.size, remote.digest, modified)
 
 
-def _touch(path: Path) -> None:
-    # Last use: the least recently used files go first when the folder is over its cap.
+def touch(path: Path) -> None:
+    """Last use: the least recently used files go first when the folder is over its cap."""
     with contextlib.suppress(OSError):
         os.utime(path)
 
 
-def _prune(keep: Path) -> None:
-    """Remove idle downloads, then least recently used files until the folder fits its cap."""
-    root = cache_dir()
+def _remove(path: Path) -> None:
+    # A file a reader still holds cannot be removed on Windows: it stays for the next prune.
+    with contextlib.suppress(OSError):
+        path.unlink(missing_ok=True)
+
+
+def _mtime(path: Path) -> float:
     try:
-        idle_before = time.time() - constants.PART_IDLE_SECONDS
-        for part in root.glob("*.csv.part"):
-            if part != keep and part.stat().st_mtime < idle_before:
-                part.unlink(missing_ok=True)
-        files = sorted(
-            (p for p in root.iterdir() if p.name.endswith((".csv", ".csv.part"))),
-            key=lambda path: path.stat().st_mtime,
-        )
-        total = sum(path.stat().st_size for path in files)
-        for path in files:
-            if total <= constants.STORE_MAX_BYTES:
-                break
-            if path != keep:
-                total -= path.stat().st_size
-                path.unlink(missing_ok=True)
+        return path.stat().st_mtime
     except OSError:
-        # A file a reader still holds (Windows) stays for the next prune.
-        pass
+        return time.time()
+
+
+def _prune(keep: Path) -> None:
+    """Remove idle downloads, then least recently used files until the folder fits its cap.
+
+    Neither `keep` nor a download another call or process is writing (its file lock is held)
+    is removed.
+    """
+    try:
+        entries = [p for p in cache_dir().iterdir() if p.name.endswith((".csv", ".csv.part"))]
+    except OSError:
+        return
+    idle_before = time.time() - constants.PART_IDLE_SECONDS
+    kept: list[Path] = []
+    for path in entries:
+        idle = path.name.endswith(".part") and path != keep and _mtime(path) < idle_before
+        if idle and not _in_progress(path):
+            _remove(path)
+            continue
+        kept.append(path)
+    total = sum(_size(path) for path in kept)
+    for path in sorted(kept, key=_mtime):
+        if total <= constants.STORE_MAX_BYTES:
+            break
+        if path != keep and not (path.name.endswith(".part") and _in_progress(path)):
+            total -= _size(path)
+            _remove(path)
 
 
 def read_span(path: Path, first: int, last: int) -> bytes:
@@ -525,15 +694,19 @@ async def _write(
         expected = last - first + 1
     else:
         # A 200 to a ranged request is the whole file: the server ignored the range (and the
-        # guard). Past byte 0 it cannot continue the part file, so the file starts again.
+        # guard). Past byte 0 it cannot continue the part file: that is not a changed file.
         if have > 0:
-            raise _Replaced
+            _not_ranged(url, have, lang)
         declared = live.headers.get("content-length", "")
         if not declared.isdigit() or int(declared) != remote.size:
             raise _Replaced
         if remote.size > constants.CHUNK_BYTES:
             _not_ranged(url, have, lang)
         expected = remote.size
+    if _size(part) != have:
+        # Another writer appended since this window was asked for (the lock should rule it
+        # out): the window is asked for again from where the file really ends.
+        raise _Transient("the part file changed under this read")
     received = 0
     with part.open("wb" if have == 0 else "ab") as handle:
         async for chunk in live.aiter_bytes():
@@ -547,7 +720,7 @@ async def _write(
             ):
                 # An outage or error page in the file's place is not kept.
                 handle.close()
-                part.unlink(missing_ok=True)
+                _remove(part)
                 _not_csv(url, lang)
             received += len(chunk)
             check_size(have + received, constants.FILE_MAX_BYTES, url)
@@ -562,22 +735,21 @@ async def _download(
     root.mkdir(parents=True, exist_ok=True)
     name = _name(url, remote)
     part = root / f"{name}.csv.part"
-    lock = _lock(f"file:{_stem(url)}")
-    if not await _take(lock, left(deadline)):
-        out_of_time(url, lang, _size(part), remote.size)
-    try:
+    async with _held(f"file-{_stem(url)}", left(deadline), lang) as got:
+        if not got:
+            out_of_time(url, lang, _size(part), remote.size)
         done = _complete(url, remote)
         if done is not None:
             return done
         # Bytes of another version of this file are never continued.
         for stale in root.glob(f"{_stem(url)}__*.csv.part"):
             if stale != part:
-                stale.unlink(missing_ok=True)
+                _remove(stale)
         failures = 0
         while True:
             have = _size(part)
             if have > remote.size:
-                part.unlink(missing_ok=True)
+                _remove(part)
                 have = 0
             if have == remote.size:
                 break
@@ -614,8 +786,8 @@ async def _download(
                     f"The read of {url} broke off at {_mb(_size(part))} of {_mb(remote.size)} MB "
                     f"and could not be resumed ({why}). The bytes are kept: repeat the call "
                     "later. Nothing is returned from part of a file.",
-                    f"La lecture de {url} s'est interrompue à {_mb(_size(part))} Mo sur "
-                    f"{_mb(remote.size)} et n'a pas pu reprendre ({why}). Les octets sont "
+                    f"La lecture de {url} s'est interrompue à {_mb(_size(part), lang)} sur "
+                    f"{_mb(remote.size, lang)} Mo et n'a pas pu reprendre ({why}). Les octets sont "
                     "conservés : répétez l'appel plus tard. Rien n'est renvoyé d'une partie "
                     "de fichier.",
                     lang,
@@ -625,17 +797,34 @@ async def _download(
                 min(max(pause, constants.RESUME_PAUSE_SECONDS), max(left(deadline), 0.0))
             )
         target = part.with_suffix("")
-        part.replace(target)
+        try:
+            part.replace(target)
+        except OSError:
+            # On Windows the target cannot be replaced while a reader holds it open; the
+            # name carries the version, so what is there is this file.
+            existing = _complete(url, remote)
+            if existing is None:
+                raise_localized(
+                    UpstreamError,
+                    f"{url} was read to the end but could not be put in its place in {root}.",
+                    f"{url} a été lu jusqu'au bout mais n'a pas pu être mis en place dans {root}.",
+                    lang,
+                )
+            _remove(part)
+            return existing
         # Earlier versions of the file are superseded.
         for older in root.glob(f"{_stem(url)}__*.csv"):
             if older != target:
-                older.unlink(missing_ok=True)
+                _remove(older)
         complete = _complete(url, remote)
         if complete is None:
-            raise UpstreamError(f"{url} was not written completely.")
+            raise_localized(
+                UpstreamError,
+                f"{url} was not written completely.",
+                f"{url} n'a pas été écrit en entier.",
+                lang,
+            )
         return complete
-    finally:
-        lock.release()
 
 
 async def ensure(url: str, deadline: float, lang: str) -> Local:
@@ -650,7 +839,7 @@ async def ensure(url: str, deadline: float, lang: str) -> Local:
         and time.monotonic() - seen[0] < constants.RECHECK_SECONDS
         and seen[1].path.exists()
     ):
-        _touch(seen[1].path)
+        touch(seen[1].path)
         return seen[1]
     # One failure at most counts against the host's circuit breaker for all the requests of
     # this read, as for any call with retries (shared/http.py).
@@ -677,7 +866,7 @@ async def ensure(url: str, deadline: float, lang: str) -> Local:
                 except _Replaced:
                     continue
             _verified[url] = (time.monotonic(), local)
-            _touch(local.path)
+            touch(local.path)
             _prune(local.path)
             return local
     raise_localized(

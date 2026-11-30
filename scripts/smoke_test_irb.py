@@ -85,8 +85,9 @@ async def run() -> bool:
     # Positive and negative are the claims table's accepted and rejected; only other differs.
     claims_2025 = haiti.rows[-1]
     ok &= (d.positive, d.negative) == (claims_2025.accepted, claims_2025.rejected)
-    ok &= claims_2025.abandoned is not None and claims_2025.withdrawn_and_other is not None
-    ok &= d.other != claims_2025.abandoned + claims_2025.withdrawn_and_other
+    abandoned, withdrawn = claims_2025.abandoned, claims_2025.withdrawn_and_other
+    ok &= abandoned is not None and withdrawn is not None
+    ok &= abandoned is None or withdrawn is None or d.other != abandoned + withdrawn
     ok &= "Open Government Licence" in (decisions.provenance.licence or "")
     ok &= decisions.provenance.commercial_use == "allowed"
     # The files cover every decision since 2013, not only the claims tables' scope.

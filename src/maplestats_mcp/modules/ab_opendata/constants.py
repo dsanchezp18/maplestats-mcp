@@ -114,5 +114,4 @@ BUDGET_DATASET_CURRENT = "alberta-budget-fiscal-plan-tables-economic-outlook-and
 BUDGET_DATASET_HISTORY = "alberta-budget-fiscal-plan-tables-economic-outlook-and-tax-plan"
 BUDGET_FIRST_CURRENT_EDITION = 2026
 BUDGET_FIRST_EDITION = 2017
-BUDGET_DEFAULT_PART = "economic outlook"
 BUDGET_ROWS_MAX = 600

@@ -35,3 +35,18 @@ def test_slotted_rows_count_their_text():
 def test_a_slotted_holder_is_walked():
     holder = _Holder([_Row("y" * 2_000, 1)])
     assert approx_size(holder) > 2_000
+
+
+def test_a_long_list_of_rows_is_sized_by_sampling_not_undercounted():
+    rows = [_Row(f"title {i} " + "z" * 600, i) for i in range(30_000)]
+    real = 30_000 * (600 + 49 + 8)  # each title string alone is about this big
+    # Before sampling, the walk stopped at 50,000 objects and counted the 25,000
+    # rows still on its stack as single objects: about a sixth of the real size.
+    assert approx_size(rows) > real
+    assert approx_size(rows) < 3 * real
+
+
+def test_sampling_reads_sets_and_tuples_too():
+    titles = tuple("w" * 500 + str(i) for i in range(5_000))
+    assert approx_size(titles) > 5_000 * 500
+    assert approx_size(set(titles)) > 5_000 * 500

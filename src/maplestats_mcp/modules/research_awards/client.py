@@ -35,7 +35,6 @@ from maplestats_mcp.modules.research_awards.schemas import (
 from maplestats_mcp.shared.concurrency import gather_or_cancel
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamUnavailable
-from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.licences import OGL_CANADA
 from maplestats_mcp.shared.limits import fit_to_budget, join_limits
@@ -100,6 +99,7 @@ async def _select(
     fiscal_year_to: int | None,
     lang: str,
     deadline: float,
+    team: bool = False,
 ) -> Selection:
     chosen = _councils(councils, lang)
     if fiscal_year is None and fiscal_year_to is not None:
@@ -160,27 +160,53 @@ async def _select(
             "répétez l'appel pour les autres exercices.",
             lang,
         )
-    large = [
-        e
-        for e in targets
-        if e.council == "nserc" and (e.fiscal_year or 0) >= constants.LARGE_FROM_YEAR
-    ]
-    if len(large) > constants.MAX_LARGE_PER_CALL:
+    team_files = 2 * sum(1 for e in targets if e.council != "cihr") if team else 0
+    if team_files > constants.MAX_TEAM_FILES_PER_CALL:
         raise_localized(
             InvalidInput,
-            f"This request would read {len(large)} NSERC years from {constants.LARGE_FROM_YEAR} "
-            "on. Each is 40 to 57 MB and about 30 MB parsed, so one call reads at most "
-            f"{constants.MAX_LARGE_PER_CALL} of them. Narrow it to at most "
-            f"{constants.MAX_LARGE_PER_CALL} of those fiscal years, and repeat the call for the "
-            "others.",
-            f"Cette requête lirait {len(large)} exercices du CRSNG depuis "
-            f"{constants.LARGE_FROM_YEAR}. Chacun fait de 40 à 57 Mo et environ 30 Mo une fois "
-            f"lu ; un appel en lit au plus {constants.MAX_LARGE_PER_CALL}. Restreignez-la à au "
-            f"plus {constants.MAX_LARGE_PER_CALL} de ces exercices, puis répétez l'appel pour "
-            "les autres.",
+            f"include_team reads two more files for each NSERC or SSHRC year ({team_files} for "
+            f"this request); one call reads at most {constants.MAX_TEAM_FILES_PER_CALL}. Narrow "
+            "the years or drop include_team, and repeat the call for the others.",
+            f"include_team lit deux fichiers de plus par exercice du CRSNG ou du CRSH "
+            f"({team_files} pour cette requête) ; un appel en lit au plus "
+            f"{constants.MAX_TEAM_FILES_PER_CALL}. Restreignez les exercices ou retirez "
+            "include_team, puis répétez l'appel pour les autres.",
+            lang,
+        )
+    parsed = await _parsed_bytes(targets, lang, deadline)
+    if parsed > constants.MAX_PARSED_BYTES_PER_CALL:
+        raise_localized(
+            InvalidInput,
+            f"This request would hold about {parsed / 1e6:.0f} MB of parsed rows in memory (a "
+            "large NSERC year counts about 79 MB, a SSHRC year about 34 MB, a CIHR year about "
+            f"36 MB); one call holds at most {constants.MAX_PARSED_BYTES_PER_CALL / 1e6:.0f}. "
+            "Narrow it to fewer years or fewer councils, and repeat the call for the others "
+            "(the files read stay on disk).",
+            f"Cette requête garderait environ {parsed / 1e6:.0f} Mo de lignes lues en mémoire "
+            "(un gros exercice du CRSNG compte environ 79 Mo, un exercice du CRSH environ 34 Mo, "
+            f"un exercice des IRSC environ 36 Mo) ; un appel en garde au plus "
+            f"{constants.MAX_PARSED_BYTES_PER_CALL / 1e6:.0f}. Restreignez-la à moins "
+            "d'exercices ou de conseils, puis répétez l'appel pour les autres (les fichiers lus "
+            "restent sur disque).",
             lang,
         )
     return Selection(entries, targets, missing, cached)
+
+
+async def _parsed_bytes(targets: list[Entry], lang: str, deadline: float) -> float:
+    """What the parsed rows of the files would take in memory, from the sizes they declare.
+
+    A CSV file's size is read with a one-byte range request (kept six hours); a CIHR
+    workbook's is in the portal's list.
+    """
+    total = 0.0
+    for entry in targets:
+        if entry.council == "cihr":
+            size = entry.size or constants.CIHR_SIZE_DEFAULT
+        else:
+            size = (await files.probe(entry.url, lang, deadline))[0] or 0
+        total += size * constants.PARSED_PER_FILE_BYTE[entry.council]
+    return total
 
 
 def _span(council: str, available: dict[tuple[str, int], Entry], lang: str) -> str:
@@ -522,10 +548,12 @@ async def _attach_team(
     page: list[tuple[Award, AwardRow]], entries: list[Entry], lang: str, deadline: float
 ) -> list[str]:
     notes: list[str] = []
-    for council, year in sorted({(a.council, a.fiscal_year) for a, _ in page}):
+    # The source file's year: a few rows state another one (SSHRC's FY2023 and FY2024 files
+    # hold rows dated 2022) and their team is in the files of the year they were read from.
+    for council, year in sorted({(a.council, a.file_year) for a, _ in page}):
         members, partners, missing = await files.load_team(council, year, entries, lang, deadline)
         for award, row in page:
-            if (award.council, award.fiscal_year) != (council, year):
+            if (award.council, award.file_year) != (council, year):
                 continue
             if "co_applicants" not in missing:
                 row.co_applicants = [_member(m, lang) for m in members.get(award.link_key, [])]
@@ -568,7 +596,9 @@ async def _attach_summaries(
         if not wanted:
             continue
         body = await files.workbook_bytes(entry, lang, deadline)
-        found = await run_parse(files.parse_cihr_abstracts, body, wanted)
+        found = await files.parse_within(
+            deadline, entry.url, lang, files.parse_cihr_abstracts, body, wanted
+        )
         for award, row in page:
             if row.source_file == entry.url and isinstance(award.locator, int):
                 row.summary = found.get(award.locator) or None
@@ -633,7 +663,9 @@ async def search(
     )
     # One deadline for the whole call, passed to every wait below it.
     deadline = store.new_deadline()
-    selection = await _select(councils, fiscal_year, fiscal_year_to, lang, deadline)
+    selection = await _select(
+        councils, fiscal_year, fiscal_year_to, lang, deadline, team=include_team
+    )
     loaded, cached = await _load(selection.targets, lang, deadline)
     matched = _filter(loaded, filters)
     # Newest fiscal year first, then the largest payment.
@@ -889,10 +921,12 @@ async def list_files(
             lang,
             "fiscal_year is the starting year: 2025 is April 2025 to March 2026. NSERC award "
             "files from 2014 on are over 40 MB: they are read in 2 MB range requests, one at a "
-            "time, and the largest take about 170 s, so a call can need repeating to finish",
+            "time, at about 330 KB/s. A large year takes about 170 s, three calls of 75 s from a "
+            "cold start (two such years about five), so a call can need repeating to finish",
             "fiscal_year est l'année de début : 2025 va d'avril 2025 à mars 2026. Les fichiers "
             "d'octrois du CRSNG depuis 2014 dépassent 40 Mo : ils sont lus par requêtes de plage "
-            "de 2 Mo, une à la fois, et les plus gros prennent environ 170 s ; un appel peut "
+            "de 2 Mo, une à la fois, à environ 330 Ko/s. Un gros exercice prend environ 170 s, "
+            "soit trois appels de 75 s à froid (deux exercices environ cinq) ; un appel peut "
             "donc devoir être répété pour aboutir",
         )
     )

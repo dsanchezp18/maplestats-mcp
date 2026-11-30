@@ -5,20 +5,12 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.nl_opendata import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
     UpstreamError,
     UpstreamUnavailable,
 )
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _LISTING_HTML = """
 <div id="Master_ContentPlaceHolder1_DataSets">

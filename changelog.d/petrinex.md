@@ -19,7 +19,7 @@
   Every file is one whole download (a zip of a zip of a CSV; the host ignores `Range`
   and refuses `HEAD`), so files are read one at a time through the module's limiter
   (one request every two seconds) and a host lock, never in parallel and never by
-  range. A call reads at most six monthly files; one that cannot finish inside its time
+  range. A call reads at most three monthly files; one that cannot finish inside its time
   ceiling is refused whole, never returned as totals over part of the period. The shared
   40 MB file cap and 200,000-byte response budget are used as they stand: Alberta's
   66.8 MB well infrastructure file is over the cap and is not read (`petrinex_list_files`

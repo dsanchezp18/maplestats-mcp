@@ -5,15 +5,39 @@ takes one to two minutes. Checked by hand on 2026-10-03:
 - GHGRP 2004-2024, 1,879 facilities in 2024; G10001 is Division Alma (Quebec).
 - NPRI 2024: 59,556 rows, 7,738 facilities; facility 1 is Alberta-Pacific Forest
   Industries Inc. (AB).
+The NPRI ten-year table is found by browsing its folder (the file name holds a year
+range that changes with each release), then read with an Alberta filter.
 """
 
 from __future__ import annotations
 
 import asyncio
+import re
 import sys
 
 from maplestats_mcp.modules.eccc_datamart import client, constants
 from maplestats_mcp.shared.errors import InvalidInput
+
+TEN_YEAR_FOLDER = (
+    "/substances/plansreports/reporting-facilities-pollutant-release-and-transfer-data/"
+    "ten-year-data-tables-by-province-industry-and-substance-releases"
+)
+# The Province x Air release table, whatever year range its name ends in.
+AIR_TABLE = re.compile(r"province[_-]air.*\.csv$", re.IGNORECASE)
+# The plain table, "..._Province_Air_<years>.csv", as against a variant of it.
+PLAIN_AIR_TABLE = re.compile(r"province[_-]air[_-]\d{4}(?:-\d{4})?\.csv$", re.IGNORECASE)
+
+
+def newest_air_table(entries):
+    """The Province/Air table whose name ends in the latest year; the plain table wins over
+    a variant that also matches (the year is the last four digits in the name)."""
+
+    def rank(entry):
+        years = re.findall(r"\d{4}", entry.name)
+        return (bool(PLAIN_AIR_TABLE.search(entry.name)), int(years[-1]) if years else 0)
+
+    tables = [e for e in entries if e.kind == "table" and AIR_TABLE.search(e.name)]
+    return max(tables, key=rank, default=None)
 
 
 async def main() -> int:
@@ -55,13 +79,22 @@ async def main() -> int:
     rows = await client.read_file(readme.path, limit=3)
     check(rows.format == "csv" and bool(rows.all_columns), "read_file on the read-me CSV")
 
-    ten_year = (
-        "/substances/plansreports/reporting-facilities-pollutant-release-and-transfer-data/"
-        "ten-year-data-tables-by-province-industry-and-substance-releases/"
-        "NPRI-INRP_Province_Air_2015-2024.csv"
+    # The ten-year files carry their year range in the name ("..._2015-2024.csv") and the
+    # publisher issues a new one each year (the pinned 2015-2024 name was gone on
+    # 2026-11-28), so the Province/Air CSV is found by browsing the folder and taking the
+    # latest year in the names, never a year range written here.
+    ten_year_folder = await client.browse(TEN_YEAR_FOLDER, limit=constants.ENTRIES_LIMIT_MAX)
+    air_table = newest_air_table(ten_year_folder.entries)
+    check(
+        air_table is not None,
+        f"browse ten-year folder -> {air_table.name if air_table else None} among "
+        f"{[e.name for e in ten_year_folder.entries if e.kind != 'folder']}",
     )
-    table = await client.read_file(ten_year, filters={"Province / Province": "AB"}, limit=2)
-    check(table.total_rows > 0, f"read_file ten-year table -> {table.total_rows} rows")
+    if air_table is not None:
+        table = await client.read_file(
+            air_table.path, filters={"Province / Province": "AB"}, limit=2
+        )
+        check(table.total_rows > 0, f"read_file {air_table.name} -> {table.total_rows} rows")
 
     try:
         await client.read_file(

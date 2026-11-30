@@ -11,7 +11,6 @@ from urllib.parse import unquote_plus
 import pytest
 
 from maplestats_mcp.modules.electricity import constants, quebec_client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 BASE = constants.QUEBEC_DATASETS_URL
@@ -23,12 +22,6 @@ def _exports(dataset: str) -> re.Pattern[str]:
 
 def _records(dataset: str) -> re.Pattern[str]:
     return re.compile(rf"{re.escape(BASE)}/{dataset}/records\?.*")
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 async def test_demand_recent_returns_oldest_first_with_summary(httpx_mock):

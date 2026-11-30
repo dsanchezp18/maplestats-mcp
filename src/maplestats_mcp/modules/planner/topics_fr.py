@@ -16,9 +16,13 @@ from maplestats_mcp.shared.i18n import french_text
 
 FR: dict[str, str] = {
     # New sources, 2026-11-29
+    "Research grants and awards": "Subventions et bourses de recherche",
+    "International assistance": "Aide internationale",
+    "World Health Organization indicators": "Indicateurs de l'Organisation mondiale de la santé",
+    "Refugee claims and their outcomes": "Demandes d'asile et leur issue",
+    "Civil aviation occurrences": "Événements de l'aviation civile",
     "IRB refugee claim outcomes by country and quarter": "issue des demandes d'asile à la CISR par pays et trimestre",
-    "Alberta and Saskatchewan oil and gas volumes (Petrinex)": "volumes de pétrole et de gaz de l'Alberta et de la Saskatchewan (Petrinex)",
-    "real-time delays and alerts: system from transit_rt_list_systems": "retards et alertes en temps réel : system tiré de transit_rt_list_systems",
+    "Petrinex volumes": "volumes de Petrinex",
     "civil aviation occurrences (CADORS)": "événements de l'aviation civile (SIRAC)",
     "Canada beside other countries on a WHO health indicator": "le Canada et d'autres pays sur un indicateur de santé de l'OMS",
     "NSERC, SSHRC and CIHR research grants": "subventions de recherche du CRSNG, du CRSH et des IRSC",
@@ -154,6 +158,12 @@ FR: dict[str, str] = {
     ),
     "LFS tables by province, CMA, industry or age": (
         "tableaux de l'EPA par province, RMR, industrie ou âge"
+    ),
+    "job vacancies, the vacancy rate and payroll employees by province, industry or "
+    "occupation (Job Vacancy and Wage Survey, JVWS, not the LFS): query='job vacancies'": (
+        "postes vacants, taux de postes vacants et employés salariés par province, industrie "
+        "ou profession (Enquête sur les postes vacants et les salaires, EPVS, et non l'EPA) : "
+        "query='job vacancies'"
     ),
     "Alberta dashboard tables, when the question is Alberta": (
         "tableaux du tableau de bord de l'Alberta, si la question porte sur l'Alberta"
@@ -1353,8 +1363,8 @@ FR: dict[str, str] = {
     "BC activity counts: group_by='ministry', 'client', 'subject_matter' or 'year'": (
         "comptes d'activités en C.-B. : group_by='ministry', 'client', 'subject_matter' ou 'year'"
     ),
-    "federal Registry of Lobbyists extracts: portal='federal', q='lobbyists registry'": (
-        "extraits du Registre des lobbyistes fédéral : portal='federal', q='lobbyists registry'"
+    "federal Registry of Lobbyists extracts: portal='federal', query='lobbyists registry'": (
+        "extraits du Registre des lobbyistes fédéral : portal='federal', query='lobbyists registry'"
     ),
     "Only the British Columbia registry has search tools; the federal registry is reached "
     "through its open-data extracts.": (

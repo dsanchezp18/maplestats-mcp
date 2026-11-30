@@ -153,8 +153,9 @@ async def calc_count_changes(
     2024-06-05; `end` defaults to today). Each value is compared with the
     previous published one, the first with the last value before the window;
     missing values are skipped, not read as changes. `threshold` counts only
-    larger moves (0.1 for at least 0.1 point). Changes of a rate are in
-    percentage points.
+    moves of at least that size (0.1 for at least 0.1 point), in the full unit
+    named in `change_unit`, not in published thousands or millions. Changes of
+    a rate are in percentage points.
     Keywords: count changes, rate moves, rate cuts, rate hikes, how many
     times, number of changes, decisions, moved, changed, increases.
     Mots-clés : nombre de variations, baisses de taux, hausses de taux,

@@ -11,7 +11,6 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.cra_digital_economy_registry import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _REGISTRY_HTML = """
@@ -35,12 +34,6 @@ _REGISTRY_HTML = """
 </table>
 </body></html>
 """
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 async def test_search_registrants_parses_all_rows_with_no_query(httpx_mock):

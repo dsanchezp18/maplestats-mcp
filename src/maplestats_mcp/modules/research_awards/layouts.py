@@ -46,6 +46,10 @@ class Award:
     details: dict[str, Detail] = field(default_factory=dict)
     # Where the full row is: a byte span of the CSV file, or a worksheet row number.
     locator: tuple[int, int] | int | None = None
+    # The fiscal year of the file the row was read from. `fiscal_year` is the year the row
+    # states, which differs for a few rows (SSHRC's FY2023 and FY2024 files hold rows dated
+    # 2022): the companion co-applicant and partner files are those of the source file's year.
+    file_year: int = 0
 
 
 @dataclass(slots=True)
@@ -147,6 +151,7 @@ def nserc_award(header: Header, row: Row, file_year: int) -> Award | None:
     _put(details, "instalments_total", get(row, "nbpartie"))
     return Award(
         council="nserc",
+        file_year=file_year,
         fiscal_year=text.year(header.raw(row, "fiscalyearexercicefinancier")) or file_year,
         award_id=award_id,
         link_key=award_id,
@@ -210,6 +215,7 @@ def sshrc_award(header: Header, row: Row, file_year: int) -> Award | None:
     )
     return Award(
         council="sshrc",
+        file_year=file_year,
         fiscal_year=text.year(header.raw(row, "fiscalyearexercicefinancier")) or file_year,
         award_id=file_number or cle,
         link_key=cle,
@@ -335,6 +341,7 @@ def cihr_award(
     )
     return Award(
         council="cihr",
+        file_year=file_year,
         fiscal_year=text.year(header.raw(row, "fiscalyear")) or file_year,
         award_id=award_id,
         link_key=award_id,

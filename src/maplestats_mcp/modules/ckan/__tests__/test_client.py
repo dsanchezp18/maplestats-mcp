@@ -19,14 +19,7 @@ import pytest
 
 from maplestats_mcp.modules.ckan import client, constants
 from maplestats_mcp.modules.ckan.schemas import PortalKey
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _ok(result: object) -> dict[str, object]:

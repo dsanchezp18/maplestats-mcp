@@ -10,13 +10,6 @@ from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
-
 _REAL_LATEST_YEAR = client.latest_year
 
 

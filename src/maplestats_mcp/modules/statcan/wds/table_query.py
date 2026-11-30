@@ -60,20 +60,6 @@ _CHUNK_BYTES = 256 * 1024
 # Range requests to www150 for one file: about 240 for the LFS table's 60 MB, paced.
 _FILE_LIMITER = get_limiter("statcan-full-table-files", rate=20.0, capacity=20.0)
 
-_FIRST_COLUMNS = ("REF_DATE", "GEO", "DGUID")
-_LAST_COLUMNS = (
-    "UOM",
-    "UOM_ID",
-    "SCALAR_FACTOR",
-    "SCALAR_ID",
-    "VECTOR",
-    "COORDINATE",
-    "VALUE",
-    "STATUS",
-    "SYMBOL",
-    "TERMINATED",
-    "DECIMALS",
-)
 _PERIOD = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
 _NAME = re.compile(r"[^a-z0-9]+")
 

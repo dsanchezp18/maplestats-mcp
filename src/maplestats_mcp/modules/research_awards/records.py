@@ -79,10 +79,24 @@ class RecordSplitter:
             )
 
     def finish(self) -> Iterator[Record]:
-        """The last record, when the file does not end with a line break."""
+        """The last record, when the file does not end with a line break.
+
+        A file that ends with a quote still open raises: the rest of it would pass as one
+        field of one row (`1,"abc` and every row after it).
+        """
+        first = self._base + self._start
+        if self._odd:
+            raise_localized(
+                UpstreamError,
+                f"{self.url}: the file ends inside a quoted field that opens in the record at "
+                f"byte {first:,} (a stray double quote). The file is not read.",
+                f"{self.url} : le fichier se termine dans un champ entre guillemets ouvert dans "
+                f"l'enregistrement à l'octet {first:,} (un guillemet isolé). Le fichier n'est "
+                "pas lu.",
+                self.lang,
+            )
         rest = self._buffer[self._start :]
         if rest.strip():
-            first = self._base + self._start
             yield first, first + len(rest) - 1, rest
             self._buffer, self._start = b"", 0
 
@@ -101,7 +115,8 @@ def parse_record(raw: bytes, url: str = "", offset: int = 0, lang: str = "en") -
 
     A record that reads as more than one CSV row is an error, never its first row alone.
     """
-    reader = csv.reader(io.StringIO(csv_files.decode(raw), newline=""))
+    # strict: a quote after a field's closing quote, or data that ends inside one, is an error.
+    reader = csv.reader(io.StringIO(csv_files.decode(raw), newline=""), strict=True)
     try:
         fields = next(reader, [])
         extra = next(reader, None)

@@ -10,7 +10,6 @@ from pydantic import BaseModel, Field
 from maplestats_mcp.shared.models import Provenance
 
 PremisesStatus = Literal["current", "released"]
-PremisesType = Literal["commercial", "non_commercial", "captive_wild"]
 
 
 class DiseaseYearCount(BaseModel):

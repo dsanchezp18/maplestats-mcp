@@ -62,7 +62,7 @@ async def petrinex_get_volumes(
 
     Filter by facility (ID or name), operator (ID or name), product (oil, gas, water,
     condensate or a code), activity (PROD, REC, DISP...), well (UWI) or legal location.
-    from_month to to_month is up to six months, the latest published by default. Rows carry
+    from_month to to_month is up to three months, the latest published by default. Rows carry
     masked (***) and blank volumes and submission dates: no month is final.
     Terms: non-commercial use, Crown copyright acknowledged; commercial use needs the
     Government of Alberta's consent.
@@ -114,7 +114,7 @@ async def petrinex_summarize_production(
     Defaults to activity PROD (production at batteries and gathering systems); other
     activities describe volumes moving between facilities. Public files only: oil sands
     plants, waste plants and protected facilities are not in them, so totals are not
-    provincial production. Up to six months per call; amendments continue after a month
+    provincial production. Up to three months per call; amendments continue after a month
     is first reported.
     Terms: non-commercial use, Crown copyright acknowledged; commercial use needs the
     Government of Alberta's consent.

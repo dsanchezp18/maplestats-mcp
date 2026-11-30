@@ -9,7 +9,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.isq import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _SITEMAP = (
@@ -94,12 +93,6 @@ _DATA_4948 = (
 def _page(data: dict) -> str:
     blob = json.dumps({"props": {"pageProps": {"data": data}}})
     return f'<html><script id="__NEXT_DATA__" type="application/json">{blob}</script></html>'
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _ken(name: str) -> re.Pattern[str]:

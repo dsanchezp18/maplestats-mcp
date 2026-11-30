@@ -10,15 +10,7 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.finance_canada import client, constants, monitor
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _FEED = {
     "data": [

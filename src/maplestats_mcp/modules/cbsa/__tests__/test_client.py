@@ -7,15 +7,7 @@ from datetime import timedelta
 import pytest
 
 from maplestats_mcp.modules.cbsa import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 # The real files: ";; " separators, a trailing ";; " on every line, a BOM, CRLF-free.
 _EN = (

@@ -27,14 +27,6 @@ from maplestats_mcp.shared.errors import (
     UpstreamUnavailable,
 )
 
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-    cache_module._caches.clear()
-
-
 _DATA_URL = f"{constants.BASE_URL}data/DF_18100004/2"
 _STRUCTURE_URL = f"{constants.BASE_URL}structure/Data_Structure_14100063"
 _WDS_METADATA_URL = "https://www150.statcan.gc.ca/t1/wds/rest/getCubeMetadata"

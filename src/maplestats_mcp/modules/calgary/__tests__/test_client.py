@@ -12,7 +12,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.calgary import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 _PERMITS = re.compile(
@@ -44,12 +43,6 @@ _PERMIT_ROW = {
     "longitude": "-114.03986150832544",
 }
 _VIEW = {"id": constants.PERMITS_DATASET, "name": "Building Permits", "rowsUpdatedAt": 1795633418}
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _params(request: httpx.Request) -> dict[str, str]:

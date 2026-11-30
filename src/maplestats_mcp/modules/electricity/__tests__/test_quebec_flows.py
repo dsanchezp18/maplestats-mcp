@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 import pytest
 
 from maplestats_mcp.modules.electricity import constants, quebec_flows
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 
@@ -79,12 +78,6 @@ FILE = {
         ),
     ]
 }
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _serve(httpx_mock, body=FILE) -> None:

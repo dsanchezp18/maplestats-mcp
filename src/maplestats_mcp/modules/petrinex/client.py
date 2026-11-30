@@ -4,7 +4,7 @@ Alberta and Saskatchewan oil and gas, from the documented public-data API (no lo
 constants.py for what was confirmed live on 2026-11-29): monthly volumes by reporting
 facility, activity and product (a well, for production), and the nightly infrastructure
 registers of facilities and wells. Each file is one download read whole under the shared 40
-MB cap and scanned as a stream in the parsing pool; a call reads at most six months of
+MB cap and scanned as a stream in the parsing pool; a call reads at most three months of
 volumes and stops at a time ceiling, and `complete` and `provenance.limits` say so.
 
 Terms: Petrinex's terms of use (https://www.petrinex.ca/terms) allow the material to be used,

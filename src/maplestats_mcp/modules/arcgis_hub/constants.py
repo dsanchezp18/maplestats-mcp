@@ -30,6 +30,9 @@ class Portal:
     # Service hosts known to fail from some networks; the live smoke test skips
     # their items instead of failing the whole portal.
     unreliable_hosts: tuple[str, ...] = ()
+    # True when the site lists only links and documents, no feature service: its items
+    # come with download links, and the live smoke test does not look for rows.
+    links_only: bool = False
 
 
 PORTALS: dict[str, Portal] = {
@@ -403,7 +406,14 @@ PORTALS: dict[str, Portal] = {
         "data.coquitlam.ca",
         "City of Coquitlam Open Data",
         "Portail de données ouvertes de Coquitlam",
-        note="British Columbia. 27 datasets confirmed live 2026-09-29.",
+        note=(
+            "British Columbia. Only the 'all' collection exists since late 2026 (the 'dataset' "
+            "collection answers 404). It lists document links to downloads (55 of 59 items, "
+            "checked 2026-11-30) and no feature service, so its rows cannot be queried: use "
+            "the download links arcgis_hub_get_dataset returns."
+        ),
+        collection="all",
+        links_only=True,
     ),
     "saanich": Portal(
         "opendata-saanich.hub.arcgis.com",
@@ -773,7 +783,13 @@ NOTES_FR: dict[str, str] = {
     "st_catharines": "Région de Niagara, Ontario. 12 jeux de données confirmés le 2026-09-29.",
     "thunder_bay": "Ontario. 67 jeux de données confirmés le 2026-09-29.",
     "peterborough": "Ontario. 94 jeux de données confirmés le 2026-09-29.",
-    "coquitlam": "Colombie-Britannique. 27 jeux de données confirmés le 2026-09-29.",
+    "coquitlam": (
+        "Colombie-Britannique. Seule la collection « all » existe depuis la fin de 2026 (la "
+        "collection « dataset » répond 404). Elle liste des liens vers des téléchargements (55 "
+        "éléments sur 59, vérifié le 2026-11-30) et aucun service d'entités : ses lignes ne "
+        "peuvent pas être interrogées ; utilisez les liens de téléchargement que renvoie "
+        "arcgis_hub_get_dataset."
+    ),
     "saanich": "Colombie-Britannique. 51 jeux de données confirmés le 2026-09-29.",
     "kamloops": "Colombie-Britannique. 156 jeux de données confirmés le 2026-09-29.",
     "prince_george": "Colombie-Britannique. 175 jeux de données confirmés le 2026-09-29.",

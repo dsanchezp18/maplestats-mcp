@@ -18,7 +18,11 @@
   files removed first); the download resumes from the last byte written after a dropped
   connection, bytes of two versions of a file are never joined (a changed file starts
   again from the first byte), and a read that cannot finish raises an error naming the
-  file instead of returning part of it. The largest NSERC years take about 170 s, past
-  one call's 75 s budget: the call says how far it got, the bytes stay on disk, and
-  repeating the call continues from there. A call reads at most six council-year files,
-  and at most two NSERC years from 2014 on (40 to 57 MB each).
+  file instead of returning part of it. Several server processes may share the folder:
+  operating-system file locks keep to one request in flight per council server and one
+  writer per file. The largest NSERC years take about 170 s, past one call's 75 s budget
+  (about three calls from a cold folder, two such years about five): the call says how
+  far it got and how many more it needs, the bytes stay on disk, and repeating the call
+  continues from there. A call reads at most six council-year files, six companion files
+  with `include_team`, and the rows of about 160 MB of parsed files as the cache counts
+  them (two of the largest NSERC years), reckoned from the sizes the files declare.

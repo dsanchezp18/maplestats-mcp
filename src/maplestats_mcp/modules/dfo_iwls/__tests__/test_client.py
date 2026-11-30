@@ -9,15 +9,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from maplestats_mcp.modules.dfo_iwls import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _STATIONS_URL = re.compile(re.escape(constants.BASE_URL) + r"/stations$")
 _VICTORIA = {

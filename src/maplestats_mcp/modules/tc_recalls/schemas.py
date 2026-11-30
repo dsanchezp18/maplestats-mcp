@@ -19,11 +19,26 @@ class RecallRow(BaseModel):
 
 
 class RecallSearchResult(BaseModel):
-    recalls: list[RecallRow] = Field(description="In recall-date order, as `order` says.")
-    returned_count: int
+    recalls: list[RecallRow] = Field(
+        description="In recall-date order, as `order` says. One entry per recall, model and "
+        "model year, so a recall number repeats."
+    )
+    returned_count: int = Field(description="Entries in `recalls` on this page, not recalls.")
     total_matched: int = Field(
-        description="Recalls matching the filters, all pages; a lower bound when "
-        "all_rows_read is false."
+        description="Model-year entries matching the filters, all pages (one per recall, "
+        "model and model year, so one recall counts many times: not recalls); a lower bound "
+        "when all_rows_read is false."
+    )
+    distinct_recalls: int | None = Field(
+        default=None,
+        description="Distinct recall numbers among the entries on this page: the number of "
+        "recalls shown, which is at most `returned_count`. Pages overlap (a recall can span "
+        "two), so these counts do not add up: see `distinct_recalls_total`.",
+    )
+    distinct_recalls_total: int | None = Field(
+        default=None,
+        description="Distinct recall numbers among every matching entry read (all pages): "
+        "how many recalls matched. A lower bound when all_rows_read is false.",
     )
     all_rows_read: bool = Field(
         default=True,
