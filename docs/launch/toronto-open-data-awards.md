@@ -118,8 +118,8 @@ The documentation routes are a plain table (`shared/documentation.py`): a
 new city or agency adds one line naming its dataset-record or data-dictionary
 tool, and a test fails if the line names a tool that does not exist.
 
-Toronto is one of eleven CKAN portals the same code serves, next to 86 ArcGIS
-Hub and five Socrata portals; adding a city on one of these platforms is a
+Toronto is one of eleven CKAN portals the same code serves, next to 87 ArcGIS
+Hub and six Socrata portals; adding a city on one of these platforms is a
 configuration entry. The server runs locally from PyPI or from the hosted
 endpoint https://mcp.maplestats.danielstats.io/mcp, and anyone can fork it.
 
