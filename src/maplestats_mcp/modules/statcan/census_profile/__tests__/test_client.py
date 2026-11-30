@@ -5,15 +5,7 @@ import asyncio
 import pytest
 
 from maplestats_mcp.modules.statcan.census_profile import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _GEO_CODELIST_URL = f"{constants.BASE_URL}/codelist/{constants.AGENCY}/CL_GEO_PR/latest"
 _CHAR_CODELIST_URL = (

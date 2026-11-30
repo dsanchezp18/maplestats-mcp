@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.ab_opendata import client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _HERE = Path(__file__).parent
@@ -68,12 +67,6 @@ def _package(licence_id: str = "OGLA", licence: str = "Open Government Licence -
 
 def _envelope(result) -> dict:
     return {"success": True, "result": result}
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture

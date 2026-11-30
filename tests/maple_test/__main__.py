@@ -10,7 +10,7 @@ import json
 import sys
 from pathlib import Path
 
-from tests.maple_test import grade, run
+from tests.maple_test import archive, grade, run
 
 HERE = Path(__file__).resolve().parent
 
@@ -113,7 +113,7 @@ def main() -> int:
     e.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     if args.command == "costs":
-        paths = args.runs or sorted(grade.SUITES[args.version].runs.glob("*.jsonl"))
+        paths = args.runs or archive.run_files(grade.SUITES[args.version].runs)
         answers = [
             json.loads(line)
             for path in paths
@@ -123,6 +123,9 @@ def main() -> int:
         print("\n".join(grade.cost_per_question(answers, args.version)))
         return 0
     if args.command == "estimate":
+        # The estimate is the mean of earlier answers' durations, which are in the archive.
+        if not any(any(suite.runs.glob("*.jsonl")) for suite in grade.SUITES.values()):
+            raise archive.missing("tests/maple_test/runs_v2/ to runs_v4/ (earlier timings)")
         print("\n".join(run.estimate(args.version, args.repeat, args.extra_passes, args.workers)))
         return 0
     if args.command == "run":
@@ -133,7 +136,7 @@ def main() -> int:
             print(path)
         return 0
     suite = grade.SUITES[args.version]
-    paths = args.runs or sorted(suite.runs.glob("*.jsonl"))
+    paths = args.runs or archive.run_files(suite.runs)
     report = grade.grade_runs(paths, args.version, args.verify)
     markdown = suite.results.with_suffix(".md")
     if args.version == "v4":
@@ -167,7 +170,11 @@ def main() -> int:
     else:
         rendered = grade.render(report, args.version)
     # newline="\n": on Windows, text mode would write CRLF into LF files.
-    suite.results.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+    # No indentation: the four results files were 14.1 MB indented and 9.7 MB without
+    # (2026-11-28), and nobody reads them by eye (the Markdown report is for that).
+    suite.results.write_text(
+        json.dumps(report, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n"
+    )
     markdown.write_text(rendered, encoding="utf-8", newline="\n")
     print(f"wrote {markdown.relative_to(HERE.parents[1])}")
     return 0

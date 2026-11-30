@@ -27,12 +27,6 @@ class GeoLayerField(BaseModel):
     alias: str | None = None
 
 
-class GeoLayerSummary(BaseModel):
-    layer_id: int
-    name: str
-    geometry_type: str | None = None
-
-
 class GeoLayerDetail(BaseModel):
     year: str
     service: str

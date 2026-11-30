@@ -18,7 +18,6 @@ import pytest
 from bs4 import BeautifulSoup
 
 from maplestats_mcp.modules.fcac import client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 
 _FIX = Path(__file__).parent / "fixtures"
@@ -32,12 +31,6 @@ def _page(name: str) -> str:
 
 def _form(request: httpx.Request) -> dict[str, list[str]]:
     return parse_qs(request.content.decode())
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _search(httpx_mock, tool: str, lang: str, filter_page: str, first_results: str) -> None:

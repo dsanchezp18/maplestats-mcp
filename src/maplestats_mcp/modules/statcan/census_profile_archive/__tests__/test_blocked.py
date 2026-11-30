@@ -2,16 +2,7 @@
 
 from __future__ import annotations
 
-import pytest
-
 from maplestats_mcp.modules.statcan.census_profile_archive import client, constants
-from maplestats_mcp.shared import cache as cache_module
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 async def test_download_link_notes_the_cloudflare_challenge(httpx_mock, cloudflare_challenge):

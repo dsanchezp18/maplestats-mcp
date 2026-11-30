@@ -9,14 +9,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from maplestats_mcp.modules.tc_recalls import client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _field(name: str, value: object) -> dict[str, object]:

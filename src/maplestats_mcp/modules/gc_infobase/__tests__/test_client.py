@@ -7,15 +7,7 @@ import re
 import pytest
 
 from maplestats_mcp.modules.gc_infobase import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _DOWNLOAD = f"https://open.canada.ca/data/dataset/{constants.PACKAGE_ID}/resource/r-en/download/eav_eac_en.csv"
 _BLOB = "https://opencanada.blob.core.windows.net/opengovprod/resources/r-en/eav_eac_en.csv?sig=x"

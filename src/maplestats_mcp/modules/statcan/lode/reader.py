@@ -588,18 +588,3 @@ def query_csv(path: Path, spec: QuerySpec) -> Outcome:
             record["latitude"] = row[-1]
         records.append(record)
     return Outcome(columns, records, int(total), False, None, "WGS 84" if coords else None)
-
-
-def csv_sample(path: Path) -> list[LodeField]:
-    con = duck.connect()
-    try:
-        cursor = con.execute(f"SELECT * FROM {_csv_relation(path)} LIMIT 1")
-        names = [d[0] for d in cursor.description]
-        row = cursor.fetchone() or [None] * len(names)
-    except duckdb.Error as exc:
-        raise UpstreamError(
-            say(f"CSV could not be read: {exc}", f"Le CSV n'a pas pu être lu : {exc}")
-        ) from exc
-    finally:
-        con.close()
-    return [LodeField(name=n, example=tidy(v)) for n, v in zip(names, row, strict=True)]

@@ -22,7 +22,6 @@ import pytest
 from pypdf import PdfWriter
 
 from maplestats_mcp.modules.statcan.reference import client, constants, pages, pdf
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -170,12 +169,6 @@ def _bilingual_pages() -> list[list[Line]]:
 
 def _fixture(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
-
-
-@pytest.fixture(autouse=True)
-def _clear_state():
-    cache_module._caches.clear()
-    yield
 
 
 def _lfs(httpx_mock) -> None:

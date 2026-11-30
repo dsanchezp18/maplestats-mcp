@@ -10,15 +10,7 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.cihi import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _SLUG = "30-day-stroke-in-hospital-mortality"
 _EN_PAGE_URL = f"{constants.BASE_URL}{constants.INDICATOR_PATH}{_SLUG}"

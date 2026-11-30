@@ -20,9 +20,6 @@ Confirmed live 2026-11-24:
 BASE_URL = "https://www2.nrcan-rncan.gc.ca/eneene/sources/pripri/"
 PAGE_EN = "prices_bycity_e.cfm"
 PAGE_FR = "prices_bycity_f.cfm"
-SOURCE_PAGE = (
-    "https://natural-resources.canada.ca/domestic-international-markets/transportation-fuel-prices"
-)
 TERMS_URL = "https://natural-resources.canada.ca/corporate/terms-conditions"
 
 # product id -> (English name, French name, words a request may name it by)

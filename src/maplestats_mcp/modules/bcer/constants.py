@@ -9,10 +9,7 @@ from maplestats_mcp import config
 SOURCE = "bcer"
 HOST = "iris.bcogc.ca"
 BASE_URL = f"https://{HOST}/download"
-DATA_CENTRE_URL = "https://www.bc-er.ca/data-reports/data-centre/"
-DOWNLOADS_PAGE_URL = "https://www.bc-er.ca/energy-professionals/online-systems/reports-well-data/"
 TERMS_URL = "https://www.bc-er.ca/terms/"
-PUBLISHER = "BC Energy Regulator (BCER)"
 
 # No published rate limit for iris.bcogc.ca (an Oracle HTTP Server); two requests a
 # second and one stream at a time is slower than a browser download of the same files.
@@ -246,7 +243,6 @@ FILES: tuple[FileInfo, ...] = (
         ("bcer_search_facilities",),
     ),
 )
-FILE_BY_NAME = {f.name: f for f in FILES}
 
 # --- layouts ---------------------------------------------------------------------------
 

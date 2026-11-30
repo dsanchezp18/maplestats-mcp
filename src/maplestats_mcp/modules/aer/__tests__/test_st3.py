@@ -12,7 +12,6 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.aer import client, constants, st3
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.capped_io import FileTooLarge
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
@@ -33,12 +32,6 @@ _PAGE = """
 <a href="/prd/documents/sts/st3/Oil_2017-2019.zip">ZIP</a>
 <a href="/prd/documents/sts/st3/ST3-enhanced-method-gas-annual-2017-2025.xlsx">gas</a>
 """
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _save(wb: Workbook) -> bytes:

@@ -17,7 +17,6 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.ab_opendata import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 AAX_DATASET = "fd4d584a-305e-432e-b2e8-60b11cc47973"
@@ -163,12 +162,6 @@ def _projection_package(edition: int = 2026) -> dict:
         for key, (rid, words) in FILES.items()
     ]
     return _package(f"alberta-population-projections-{edition}-2051", PROJ_DATASET, resources)
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture

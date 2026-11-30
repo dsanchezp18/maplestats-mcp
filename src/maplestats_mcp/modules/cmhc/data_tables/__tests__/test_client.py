@@ -12,16 +12,8 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.cmhc.data_tables import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.i18n import reset_call_lang, set_call_lang
-
-
-@pytest.fixture(autouse=True)
-def _reset_shared_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _LISTING_HTML = """
 <html><body>

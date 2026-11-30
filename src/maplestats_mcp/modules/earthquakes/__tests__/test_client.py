@@ -8,7 +8,6 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from maplestats_mcp.modules.earthquakes import client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 # Real shape, captured live 2026-09-24.
@@ -19,12 +18,6 @@ _TEXT = (
     "20260910.0315002|2026-09-10T03:15:00.000Z|48.9|-124.0|30.1|Mw'|3.1|"
     "Vancouver Island, BC/Île de Vancouver, BC\n"
 )
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 async def test_search_parses_by_header_newest_first_and_sends_params(httpx_mock):

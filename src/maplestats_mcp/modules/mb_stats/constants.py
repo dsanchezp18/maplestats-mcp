@@ -30,7 +30,6 @@ Checked live on 2026-11-24 against www.gov.mb.ca/mbs/:
 
 DOMAIN = "www.gov.mb.ca"
 SITE = f"https://{DOMAIN}"
-MBS_URL = f"{SITE}/mbs/index.html"
 QUICK_FACTS_URL = f"{SITE}/mbs/_asset/api/manitoba_quick_facts.csv"
 REPORTS_URL = f"{SITE}/mbs/_asset/api/mbs_report.csv"
 PUBLICATIONS_PATH = "/mbs/publications/"

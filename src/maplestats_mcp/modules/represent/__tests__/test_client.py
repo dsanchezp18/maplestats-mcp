@@ -7,7 +7,6 @@ import re
 import pytest
 
 from maplestats_mcp.modules.represent import client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamUnavailable
 
 BASE = "https://represent.opennorth.ca"
@@ -71,12 +70,6 @@ def _set_detail(
         "start_date": None,
         "end_date": None,
     }
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 async def test_postcode_handles_absent_concordance_and_old_sets(httpx_mock):
