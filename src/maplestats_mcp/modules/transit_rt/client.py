@@ -164,17 +164,34 @@ async def _get(system: System, url: str, label: str) -> httpx.Response:
     )
 
 
+class _Unreadable(Exception):
+    """A body that did not parse; fetch() reads once more before raising `failure`."""
+
+    def __init__(self, failure: Exception) -> None:
+        super().__init__(str(failure))
+        self.failure = failure
+
+
 async def _fetch_one(system: System, url: str, label: str, ttl: int) -> tuple[Any, bool]:
     async def fetch() -> Any:
-        # Grand River's feeds now and then answer HTTP 200 with an empty body (live smoke,
-        # 2026-11-30: the alerts feed, whose real empty answer is a 15-byte header). One
-        # more read after a short pause gets the real feed; a second empty answer is the
-        # feed being down.
-        for attempt in range(2):
-            message = await read()
-            if message.header.timestamp or attempt:
-                return _checked(message)
-            await asyncio.sleep(constants.EMPTY_FEED_RETRY_SECONDS)
+        # A feed is now and then caught empty or half-written. Grand River's alerts feed
+        # answered HTTP 200 with an empty body, and Calgary's trip updates (a file behind
+        # a signed S3 link) a partial one, 69,632 or 98,304 bytes (whole 4 KB blocks, with
+        # a matching Content-Length) where the file is 143,689, for several seconds at a
+        # time (live, 2026-11-30). The feed is read again after each pause; one still
+        # empty or partial after the last is the feed being down.
+        pauses = constants.BAD_FEED_RETRY_PAUSES
+        for attempt in range(len(pauses) + 1):
+            last = attempt == len(pauses)
+            try:
+                message = await read()
+            except _Unreadable as bad:
+                if last:
+                    raise bad.failure from None
+            else:
+                if message.header.timestamp or last:
+                    return _checked(message)
+            await asyncio.sleep(pauses[attempt])
         raise AssertionError("unreachable")
 
     async def read() -> Any:
@@ -201,13 +218,15 @@ async def _fetch_one(system: System, url: str, label: str, ttl: int) -> tuple[An
             # cut off mid-download is the feed being down, not a different API. The
             # default (upb) backend raises DecodeError; the pure-Python backend raises
             # UnicodeDecodeError, a ValueError, for invalid text (checked 2026-11-29).
-            raise _FeedFailure(
-                UpstreamUnavailable,
-                f"{label} returned a body that is not a readable GTFS-RT feed (a web page or "
-                "a cut-off download, not Protocol Buffers). Try again shortly.",
-                f"{label} a renvoyé un contenu qui n'est pas un flux GTFS-RT lisible (une page "
-                "web ou un téléchargement interrompu, pas du Protocol Buffers). Réessayez "
-                "sous peu.",
+            raise _Unreadable(
+                _FeedFailure(
+                    UpstreamUnavailable,
+                    f"{label} returned a body that is not a readable GTFS-RT feed (a web page "
+                    "or a cut-off download, not Protocol Buffers). Try again shortly.",
+                    f"{label} a renvoyé un contenu qui n'est pas un flux GTFS-RT lisible (une "
+                    "page web ou un téléchargement interrompu, pas du Protocol Buffers). "
+                    "Réessayez sous peu.",
+                )
             ) from None
         return message
 

@@ -48,8 +48,9 @@ _DURHAM = "https://drtonline.durhamregiontransit.com/gtfsrealtime"
 _HALIFAX = "https://gtfs.halifax.ca/realtime"
 _KINGSTON = "https://api.cityofkingston.ca/gtfs-realtime"
 
-# Pause before the one re-read of a feed that came back empty (see client._fetch_one).
-EMPTY_FEED_RETRY_SECONDS = 2.0
+# Pauses before each re-read of a feed that came back empty or partial (see
+# client._fetch_one): 7 s in all, within the tool time budget.
+BAD_FEED_RETRY_PAUSES: tuple[float, ...] = (2.0, 5.0)
 
 SYSTEMS: dict[str, System] = {
     "calgary": System(
