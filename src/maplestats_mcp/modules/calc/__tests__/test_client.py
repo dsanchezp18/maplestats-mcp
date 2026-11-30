@@ -86,6 +86,12 @@ SERIES: dict[int, tuple[str, str, str, str, int, dict[str, float]]] = {
     ),
 }
 BY_COORD = {coord: vector for vector, (coord, *_rest) in SERIES.items()}
+# (vector, day) -> StatCan's own status text, for the values a test marks "use with caution"
+# (status code 7 in WDS); every other observation is status 0, "normal".
+FLAGGED: dict[tuple[int, str], str] = {}
+# (vector, day) -> the legend's text for a value StatCan suppresses for confidentiality: no
+# value, security level code 1 ("x").
+SUPPRESSED: dict[tuple[int, str], str] = {}
 
 
 def _prov() -> Any:
@@ -97,13 +103,15 @@ def _vector(vector_id: int, first: date | None = None, last: date | None = None)
     rows = [
         ObservationRow(
             ref_period=date.fromisoformat(day),
-            value=value,
+            value=None if (vector_id, day) in SUPPRESSED else value,
             decimals=1,
             scalar_factor_code=scalar,
             scale_multiplier=10**scalar,
             symbol_code=0,
-            status_code=0,
-            security_level_code=0,
+            status_code=7 if (vector_id, day) in FLAGGED else 0,
+            status=FLAGGED.get((vector_id, day)),
+            security_level_code=1 if (vector_id, day) in SUPPRESSED else 0,
+            security_level=SUPPRESSED.get((vector_id, day)),
             release_time=datetime(2026, 4, 10, 12, 30, tzinfo=UTC),
         )
         for day, value in values.items()
@@ -306,6 +314,161 @@ async def test_rank_expands_a_starred_coordinate(fake_sources):
     assert result.entries[0].series.id == "v2063004"
 
 
+async def test_rank_names_the_members_that_are_not_a_series_of_the_table(fake_sources):
+    # British Columbia (11) has no series in the fake table. It used to be dropped with
+    # nothing in the result, so "which province is lowest" could omit a place unseen.
+    for lang, expected in (("en", "Not ranked"), ("fr", "Non classés")):
+        result = await client.rank(
+            None,
+            product_id="14-10-0287",
+            coordinate="*.7.1.1.1.1",
+            exclude_member_ids=[1],
+            period="2025-09",
+            order="descending",
+            frequency=None,
+            aggregation="average",
+            lang=lang,
+        )
+        dropped = [n for n in result.notes if "British Columbia" in n]
+        assert len(dropped) == 1 and expected in dropped[0]
+        assert "14-10-0287-01" in dropped[0]
+        assert "Alberta" not in dropped[0]
+
+
+async def test_rank_unit_is_in_full_units_when_the_unit_names_a_scale(fake_sources):
+    # Canada's 21,009.9 thousand is ranked as 21,009,900: the unit must not still say
+    # "Persons in thousands" beside it.
+    result = await client.rank(
+        [SeriesRef(vector_id=2064512), SeriesRef(vector_id=2062811)],
+        product_id=None,
+        coordinate=None,
+        exclude_member_ids=None,
+        period="2025-09",
+        order="descending",
+        frequency=None,
+        aggregation="average",
+        lang="en",
+    )
+    assert result.unit == "Persons"
+    assert [(e.label, e.value) for e in result.entries] == [
+        ("Canada", 21_009_900.0),
+        ("Alberta", 2_608_500.0),
+    ]
+
+
+async def test_rank_carries_statcan_quality_flags(fake_sources, monkeypatch):
+    monkeypatch.setitem(FLAGGED, (2064706, "2025-09-01"), "use with caution")
+    for lang, expected in (("en", "Quality flag"), ("fr", "Indicateur de qualité")):
+        result = await client.rank(
+            None,
+            product_id="14-10-0287",
+            coordinate="*.7.1.1.1.1",
+            exclude_member_ids=[1],
+            period="2025-09",
+            order="descending",
+            frequency=None,
+            aggregation="average",
+            lang=lang,
+        )
+        # Still ranked like any other value, with the flag on the entry and in a note.
+        alberta = next(e for e in result.entries if e.label == "Alberta")
+        assert alberta.rank == 2
+        assert alberta.series.values_used[0].status == "use with caution"
+        assert all(
+            e.series.values_used[0].status is None for e in result.entries if e is not alberta
+        )
+        flagged = [n for n in result.notes if "use with caution" in n]
+        assert len(flagged) == 1 and expected in flagged[0] and "Alberta" in flagged[0]
+
+
+async def test_rank_names_a_value_statcan_suppresses_and_leaves_it_unranked(
+    fake_sources, monkeypatch
+):
+    # A suppressed value ("x") used to be only a null with a generic note: the entry now
+    # carries the legend's own wording and a note names the place.
+    wording = "suppressed to meet the confidentiality requirements of the Statistics Act"
+    monkeypatch.setitem(SUPPRESSED, (2064706, "2025-09-01"), wording)
+    result = await client.rank(
+        None,
+        product_id="14-10-0287",
+        coordinate="*.7.1.1.1.1",
+        exclude_member_ids=[1],
+        period="2025-09",
+        order="descending",
+        frequency=None,
+        aggregation="average",
+        lang="en",
+    )
+    alberta = next(e for e in result.entries if e.label == "Alberta")
+    assert (alberta.rank, alberta.value) == (None, None)
+    assert alberta.series.values_used[0].status == wording
+    assert [e.label for e in result.entries if e.rank] == ["Newfoundland and Labrador", "Quebec"]
+    assert any("Alberta" in n and "suppressed" in n for n in result.notes)
+
+
+def _suppressed_series() -> VectorSeries:
+    row = ObservationRow(
+        ref_period=date(2025, 9, 1),
+        value=None,
+        decimals=1,
+        scalar_factor_code=0,
+        scale_multiplier=1,
+        symbol_code=0,
+        status_code=0,
+        security_level_code=1,
+        security_level=None,
+    )
+    return VectorSeries(product_id=14100287, coordinate="1.1", vector_id=1, observations=[row])
+
+
+def test_suppression_without_the_legends_text_has_words_in_both_languages():
+    # getCodeSets can fail; the flag must still say what happened.
+    series = _suppressed_series()
+    assert client._statcan_loaded(series, None, "en").flags == {
+        date(2025, 9, 1): "suppressed for confidentiality"
+    }
+    assert client._statcan_loaded(series, None, "fr").flags == {
+        date(2025, 9, 1): "supprimé pour confidentialité"
+    }
+
+
+async def test_ratio_growth_and_count_changes_carry_statcan_quality_flags(
+    fake_sources, monkeypatch
+):
+    monkeypatch.setitem(FLAGGED, (2064512, "2025-09-01"), "use with caution")
+    monkeypatch.setitem(FLAGGED, (41690973, "2025-01-01"), "use with caution")
+    ratio = await client.ratio(
+        SeriesRef(vector_id=2064512),
+        SeriesRef(vector_id=2062811),
+        start="2025-09",
+        end="2025-09",
+        latest_n=1,
+        frequency=None,
+        aggregation="average",
+        multiplier=100,
+        lang="en",
+    )
+    assert ratio.numerator.values_used[0].status == "use with caution"
+    assert ratio.denominator.values_used[0].status is None
+    assert any("v2064512" in n and "use with caution" in n for n in ratio.notes)
+    growth = await client.growth(
+        SeriesRef(vector_id=41690973),
+        start="2015-01",
+        end="2025-01",
+        frequency=None,
+        aggregation="average",
+        lang="en",
+    )
+    assert [v.status for v in growth.series.values_used] == [None, "use with caution"]
+    assert any("2025-01" in n and "use with caution" in n for n in growth.notes)
+    changes = await client.count_changes(
+        SeriesRef(vector_id=2064512), start="2025-08", end="2025-09", threshold=0, lang="en"
+    )
+    assert [e.status for e in changes.events] == ["use with caution"]
+    assert [v.status for v in changes.series.values_used] == ["use with caution"]
+    assert any("2025-09" in n and "use with caution" in n for n in changes.notes)
+
+
 async def test_rank_needs_a_star_and_one_input_form(fake_sources):
     with pytest.raises(InvalidInput, match="exactly one '\\*'"):
         await client.rank(
@@ -375,6 +538,33 @@ async def test_count_changes_reads_a_year_before_for_the_baseline(fake_sources):
         await client.count_changes(
             SeriesRef(boc_series="V39079"), start="2024", end=None, threshold=-1, lang="en"
         )
+
+
+async def test_count_changes_threshold_is_inclusive_and_in_the_full_unit(fake_sources):
+    # "At least 0.25" counts the quarter-point cut of 2024-06-06 (the formula and the
+    # docstring both say "at least"): it used to be dropped as not "larger than" 0.25.
+    rate = await client.count_changes(
+        SeriesRef(boc_series="V39079"), start="2024", end="2024", threshold=0.25, lang="en"
+    )
+    assert rate.changes == 2
+    assert "at least 0.25 percentage points" in rate.formula
+    # Employment is published in thousands but the changes are in persons, so a
+    # threshold of 10 means 10 persons: 8,500 thousand-person steps are not "8.5".
+    persons = await client.count_changes(
+        SeriesRef(vector_id=2064512), start="2025-08", end="2025-09", threshold=10, lang="en"
+    )
+    assert persons.change_unit == "Persons"
+    assert persons.changes == 1 and persons.events[0].change == 8_500.0
+    assert "at least 10 Persons" in persons.formula
+    assert any("Persons" in n and "threshold" in n for n in persons.notes)
+    above = await client.count_changes(
+        SeriesRef(vector_id=2064512), start="2025-08", end="2025-09", threshold=10_000, lang="en"
+    )
+    assert above.changes == 0
+    fr = await client.count_changes(
+        SeriesRef(vector_id=2064512), start="2025-08", end="2025-09", threshold=10, lang="fr"
+    )
+    assert "au moins 10" in fr.formula and any("seuil" in n for n in fr.notes)
 
 
 async def test_mixed_sources_monthly_over_daily_is_refused(fake_sources):

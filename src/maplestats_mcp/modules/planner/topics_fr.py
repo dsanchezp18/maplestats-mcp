@@ -143,6 +143,12 @@ FR: dict[str, str] = {
     "LFS tables by province, CMA, industry or age": (
         "tableaux de l'EPA par province, RMR, industrie ou âge"
     ),
+    "job vacancies, the vacancy rate and payroll employees by province, industry or "
+    "occupation (Job Vacancy and Wage Survey, JVWS, not the LFS): query='job vacancies'": (
+        "postes vacants, taux de postes vacants et employés salariés par province, industrie "
+        "ou profession (Enquête sur les postes vacants et les salaires, EPVS, et non l'EPA) : "
+        "query='job vacancies'"
+    ),
     "Alberta dashboard tables, when the question is Alberta": (
         "tableaux du tableau de bord de l'Alberta, si la question porte sur l'Alberta"
     ),
@@ -1341,8 +1347,8 @@ FR: dict[str, str] = {
     "BC activity counts: group_by='ministry', 'client', 'subject_matter' or 'year'": (
         "comptes d'activités en C.-B. : group_by='ministry', 'client', 'subject_matter' ou 'year'"
     ),
-    "federal Registry of Lobbyists extracts: portal='federal', q='lobbyists registry'": (
-        "extraits du Registre des lobbyistes fédéral : portal='federal', q='lobbyists registry'"
+    "federal Registry of Lobbyists extracts: portal='federal', query='lobbyists registry'": (
+        "extraits du Registre des lobbyistes fédéral : portal='federal', query='lobbyists registry'"
     ),
     "Only the British Columbia registry has search tools; the federal registry is reached "
     "through its open-data extracts.": (

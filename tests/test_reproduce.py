@@ -655,13 +655,19 @@ async def test_phac_query_repeats_every_step_in_every_language(phac_files):
     assert "'10'" in py and "'nl'" in py and "'terreneuveetlabrador'" in py
     assert 'place(.data[["R\\u00e9gion"]]) %in% c(' in r
     assert 'place(row["Région"]) in [' in jl
-    # Quarter bounds, French "Tn": 2024 T1 starts 2024-01-01, 2025 T2 ends 2025-06-30.
-    assert 'pl.col("_period") >= date(2024, 1, 1)' in py
-    assert 'pl.col("_period") <= date(2025, 6, 30)' in py
-    assert '.period <= as.Date("2025-06-30")' in r
-    assert "Date(2025, 6, 30)" in jl
-    # The most recent rows, oldest first, then the chosen columns.
-    assert "fill_null(date.min), maintain_order=True).tail(5)" in py
+    # Quarter bounds, French "Tn": 2024 T1 starts 2024-01-01, 2025 T2 ends 2025-06-30. A row
+    # is kept when the first day of its span is inside them.
+    assert 'pl.col("_first") >= date(2024, 1, 1)' in py
+    assert 'pl.col("_first") <= date(2025, 6, 30)' in py
+    assert '.first >= as.Date("2024-01-01")' in r and '.first <= as.Date("2025-06-30")' in r
+    assert 'row["_first"] >= Date(2024, 1, 1)' in jl
+    assert 'row["_first"] <= Date(2025, 6, 30)' in jl
+    # The row's date column, with its school-year flag, in each language.
+    assert "DATE_COLUMNS = [('Année_Trimestre', False)]" in py
+    assert 'parse_span(.data[["Ann\\u00e9e_Trimestre"]], FALSE)' in r
+    assert 'date_columns = [("Année_Trimestre", false)]' in jl
+    # The most recent rows by first day, oldest first, then the chosen columns.
+    assert 'pl.col("_first").fill_null(date.min), maintain_order=True).tail(5)' in py
     assert "slice_tail(n = 5)" in r and "last(data, 5)" in jl
     assert "data.select(['Année_Trimestre', 'Valeur'])" in py
     assert 'select(all_of(c("Ann\\u00e9e_Trimestre", "Valeur")))' in r
@@ -745,26 +751,15 @@ def test_phac_python_helpers_match_the_client():
     namespace: dict = {}
     # The generated helpers are this repository's own code, run to compare them.
     exec("import re\nimport unicodedata\nfrom datetime import date\n" + helpers, namespace)  # noqa: S102
-    periods = [
-        "2025-08-30",
-        "2025-02-30",
-        "2025 Q3",
-        "2025 t4",
-        "2025-Q1",
-        "1799 Q1",
-        "2024-10",
-        "2024-25",
-        "30-08-2025",
-        "31-02-2025",
-        "2026 (Jan to Mar)",
-        "2015-2018",
-        "2101",
-        "All",
-        "",
-        "  2023  ",
-    ]
-    for value in periods:
-        assert namespace["parse_period"](value) == phac_client.parse_period(value), value
+    # Both readings of a school-year column (school=True) and of any other column.
+    for value in _PERIODS:
+        for school in (False, True):
+            assert namespace["parse_span"](value, school) == phac_client.parse_span(
+                value, school
+            ), (
+                value,
+                school,
+            )
     texts = [
         "Visites au service d’urgence",
         "  Île-du-Prince-Édouard ",
@@ -1136,13 +1131,63 @@ _PERIODS = [
     "All",
     "",
     "  2023  ",
+    # School and fiscal years, month look-alikes and multi-year spans (a school-year column
+    # reads 2011-12 and 2011-1 differently from any other column).
+    "2011-12",
+    "2012-13",
+    "2014-15",
+    "2011-03",
+    "2011-1",
+    "2008-9",
+    "2099-00",
+    "2024-31",
+    "2017-2019",
+    "2017 to 2019",
+    "2017 TO 2019",
+    "2017 \u00e0 2019",
+    "2017 \u00c0 2019",
+    "2017 - 2019",
+    "2023/24",
+    "2000/99",
+    "2099/00",
+    "1799/00",
+    "2018-2015",
+    "1799-1801",
+    "2099-2101",
+    "2024-W05",
+    # An en or em dash between the years, a no-break space, and cells written with digits
+    # that are not 0-9 (undated everywhere, never an error in a script).
+    "2017–2019",
+    "2017 – 2019",
+    "2017 — 2019",
+    "2017 to 2019",
+    "２０２５",
+    "2017-２０１９",
+    "２０１７-12",
+    "2025 Q３",
+    "٢٠٢٥",
+    # Day-first dates need a year in range, as the other rules do.
+    "01-01-0000",
+    "01-01-1799",
+    "01-01-2101",
+    "31-12-2025",
+    "1/2/2020",
+    # ISO dates at the edges of the calendar.
+    "0001-01-01",
+    "1000-01-01",
+    "9999-12-31",
 ]
+
+
+def _span_text(span) -> str:
+    return "NA|NA" if span is None else f"{span[0]}|{span[1]}"
 
 
 @pytest.mark.r_julia
 @pytest.mark.parametrize("language", ["r", "julia"])
 def test_generated_period_helpers_match_the_client(language, tmp_path):
-    """Runs the R or Julia parse_period() where that language is installed (CI's r-julia job)."""
+    """Runs the R or Julia parse_span() where that language is installed (CI's r-julia job),
+    for a school-year column and for any other, and compares it with the tool."""
     import shutil
     import subprocess
     from types import SimpleNamespace
@@ -1172,14 +1217,28 @@ def test_generated_period_helpers_match_the_client(language, tmp_path):
             "suppressMessages({library(dplyr); library(stringr)})\n"
             + phac_infobase._r_helpers(plan)  # type: ignore[arg-type]
             + f"values <- jsonlite::fromJSON({json.dumps(values)})\n"
-            + 'cat(format(parse_period(values)), sep = "\\n")\n'
+            # The year is written with four digits by hand: format() leaves it to the
+            # platform's strftime, which gives "1-01-01" for year 1 on Linux and
+            # "0001-01-01" on Windows (seen in CI, 2026-11-29).
+            + "iso <- function(d) {\n"
+            + "  lt <- as.POSIXlt(d)\n"
+            + '  text <- sprintf("%04d-%02d-%02d", lt$year + 1900L, lt$mon + 1L, lt$mday)\n'
+            + '  ifelse(is.na(d), "NA", text)\n'
+            + "}\n"
+            + "for (school in c(FALSE, TRUE)) {\n"
+            + "  span <- parse_span(values, school)\n"
+            + '  cat(paste0(iso(span$first), "|", iso(span$last), "\\n"), sep = "")\n'
+            + "}\n"
         )
     else:
         script = (
             "using Dates, JSON3\n"
             + phac_infobase._jl_helpers(plan)  # type: ignore[arg-type]
             + f"values = JSON3.read({phac_infobase._jl_str(values)}, Vector{{String}})\n"
-            + 'for v in values println(coalesce(parse_period(v), "NA")) end\n'
+            + "for school in (false, true), v in values\n"
+            + "    span = parse_span(v, school)\n"
+            + '    println(ismissing(span) ? "NA|NA" : "$(span[1])|$(span[2])")\n'
+            + "end\n"
         )
     path = tmp_path / ("periods.R" if language == "r" else "periods.jl")
     path.write_text(script, encoding="utf-8")
@@ -1187,8 +1246,264 @@ def test_generated_period_helpers_match_the_client(language, tmp_path):
         [binary, str(path)], capture_output=True, text=True, timeout=600, check=False
     )
     assert out.returncode == 0, out.stderr
-    expected = [str(phac_client.parse_period(v) or "NA") for v in _PERIODS]
-    assert out.stdout.split("\n")[: len(_PERIODS)] == expected
+    expected = [
+        _span_text(phac_client.parse_span(v, school)) for school in (False, True) for v in _PERIODS
+    ]
+    # Julia loops school over the outer index, R over the outer loop: the same order.
+    assert out.stdout.split("\n")[: len(expected)] == expected
+    # The spans the issue is about, spelled out: a school year is two calendar years, and
+    # 2011-12 is December 2011 in a column that does not say school year.
+    assert expected[_PERIODS.index("2011-12")] == "2011-12-01|2011-12-31"
+    assert expected[len(_PERIODS) + _PERIODS.index("2011-12")] == "2011-01-01|2012-12-31"
+    assert expected[_PERIODS.index("2012-13")] == "2012-01-01|2013-12-31"
+    assert expected[_PERIODS.index("2017 to 2019")] == "2017-01-01|2019-12-31"
+    assert expected[_PERIODS.index("2017–2019")] == "2017-01-01|2019-12-31"
+    assert expected[_PERIODS.index("２０２５")] == "NA|NA"
+    assert expected[_PERIODS.index("01-01-0000")] == "NA|NA"
+
+
+# The date rules end to end: the tool's own rows against the generated steps, per language.
+# Each scenario is a trimmed table (dataset, columns, rows) and the calls to compare.
+
+_PHAC_SCHOOL = (
+    "csads_trends",
+    ["School Year", "Id"],
+    [
+        ("2014-15", "a"),
+        ("2011-12", "b"),
+        ("2012-13", "c"),
+        ("", "d"),
+        ("2012-13", "e"),
+        ("2013-14", "f"),
+        ("2011-03", "g"),
+        ("2017-2019", "h"),
+        ("2017 to 2019", "i"),
+        ("2023/24", "j"),
+        ("2024-W05", "k"),
+        ("2025 Q3", "l"),
+        ("2024-08-30", "m"),
+        ("All", "n"),
+    ],
+    [
+        ({}, "dnbgcefahijkml"),
+        # 2011-12 starts in 2011, so 2012 holds only the 2012-13 rows.
+        ({"start": "2011", "end": "2011"}, "bg"),
+        ({"start": "2012", "end": "2012"}, "ce"),
+        ({"start": "2013", "end": "2014"}, "fa"),
+        # No period starts between June and December 2013.
+        ({"start": "2013-06", "end": "2013-12"}, ""),
+        ({"start": "2017-05"}, "jkml"),
+        ({"end": "2011-03"}, "bg"),
+        # A bound typed YYYY-MM is a month: 2011-12 here is December 2011.
+        ({"start": "2011-12"}, "cefahijkml"),
+        ({"limit": 3}, "kml"),
+    ],
+)
+_PHAC_TWO_COLUMNS = (
+    "health_of_people_in_canada",
+    ["SingleYear_TimeFrame", "MultiYear_TimeFrame", "Id"],
+    [
+        ("2018", "", "a"),
+        ("", "2017-2019", "b"),
+        ("2019", "2017-2019", "c"),
+        ("", "", "d"),
+        ("", "2017 to 2019", "e"),
+        ("2020", "", "f"),
+        ("", "n/a", "g"),
+        ("", "2011-12", "h"),
+        ("", "2012-13", "i"),
+    ],
+    [
+        ({}, "dghibeacf"),
+        # A multi-year-only row is found where its first year is, and only there.
+        ({"start": "2017", "end": "2017"}, "be"),
+        ({"start": "2018", "end": "2018"}, "a"),
+        ({"start": "2019"}, "cf"),
+        ({"end": "2017"}, "hibe"),
+        ({"limit": 2}, "cf"),
+    ],
+)
+_PHAC_OTHER_COLUMN = (
+    "wastewater_daily",
+    ["Date", "Id"],
+    [("2011-12", "a"), ("2012-13", "b"), ("2011-03", "c"), ("2014-15", "d")],
+    [
+        ({}, "cabd"),
+        ({"start": "2012-01", "end": "2012-12"}, "b"),
+        ({"start": "2011-12", "end": "2011-12"}, "a"),
+    ],
+)
+_PHAC_SCENARIOS = [_PHAC_SCHOOL, _PHAC_TWO_COLUMNS, _PHAC_OTHER_COLUMN]
+
+
+async def _phac_date_cases(monkeypatch):
+    """(label, plan, columns, rows, expected ids) for every scenario call, the expected ids
+    from the tool itself, plus a describe case per scenario (expected "first to last")."""
+    from maplestats_mcp.modules.phac_infobase import client as phac_client
+    from maplestats_mcp.modules.phac_infobase.client import Table
+    from maplestats_mcp.modules.reproduce import phac_infobase
+
+    tables = {
+        dataset_id: (
+            Table(columns, [dict(zip(columns, row, strict=True)) for row in rows], "utf-8", None)
+        )
+        for dataset_id, columns, rows, _ in _PHAC_SCENARIOS
+    }
+
+    async def fake_load(dataset, lang):
+        url, _, _, file_lang = phac_client._source(dataset, lang)
+        return tables[dataset.id], False, url, file_lang
+
+    monkeypatch.setattr(phac_client, "load", fake_load)
+    cases = []
+    for dataset_id, columns, rows, calls in _PHAC_SCENARIOS:
+        for number, (arguments, ids) in enumerate(calls):
+            result = await phac_client.query(dataset_id, **arguments)
+            expected = [row["Id"] for row in result.rows]
+            # The ids written in the scenario are what the rules say, not only what the
+            # tool happens to return.
+            assert "".join(expected) == ids, (dataset_id, arguments)
+            plan = await phac_infobase._plan(
+                "phac_infobase_query", {"dataset_id": dataset_id, **arguments}, describe=False
+            )
+            cases.append((f"{dataset_id}_{number}", plan, columns, rows, expected))
+        described = await phac_client.describe_dataset(dataset_id)
+        plan = await phac_infobase._plan(
+            "phac_infobase_describe_dataset", {"dataset_id": dataset_id}, describe=True
+        )
+        cases.append(
+            (
+                f"{dataset_id}_describe",
+                plan,
+                columns,
+                rows,
+                f"{described.date_start} to {described.date_end}",
+            )
+        )
+    return cases
+
+
+async def test_phac_python_steps_follow_the_client_on_school_years_and_spans(monkeypatch):
+    import contextlib
+    import io
+
+    pl = pytest.importorskip("polars")
+    from maplestats_mcp.modules.reproduce import phac_infobase
+    from maplestats_mcp.modules.reproduce.render import stata_statements
+
+    imports = "import re\nimport unicodedata\nfrom datetime import date\nimport polars as pl\n"
+    for label, plan, columns, rows, expected in await _phac_date_cases(monkeypatch):
+        describing = plan.limit is None
+        steps = phac_infobase._py_summary(plan) if describing else phac_infobase._py_steps(plan)
+        code = imports + phac_infobase._py_helpers(plan.needs_fold, plan.needs_periods) + steps
+        # The script as written, and the same code as Stata's python: block runs it.
+        for text, rewrite in ((code, False), (stata_statements(code), True)):
+            frame = pl.DataFrame(
+                {c: [row[i] for row in rows] for i, c in enumerate(columns)},
+                schema={c: pl.Utf8 for c in columns},
+            )
+            namespace: dict = {"data": frame}
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                if rewrite:
+                    for line in text.splitlines():
+                        exec(line, namespace)  # noqa: S102
+                else:
+                    exec(text, namespace)  # noqa: S102
+            if describing:
+                assert f": {expected}" in printed.getvalue(), (label, rewrite)
+            else:
+                assert namespace["data"]["Id"].to_list() == expected, (label, rewrite)
+
+
+def _run_program(command: list[str], timeout: int):
+    import subprocess
+
+    return subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+
+
+def _phac_table_code(columns, rows, language: str) -> str:
+    from maplestats_mcp.modules.reproduce import phac_infobase
+
+    if language == "r":
+        cells = ", ".join(
+            f"{phac_infobase._r_str(c)} = c({', '.join(phac_infobase._r_str(r[i]) for r in rows)})"
+            for i, c in enumerate(columns)
+        )
+        return f'data <- tibble::as_tibble(list({cells}), .name_repair = "minimal")\n'
+    cells = ", ".join(
+        f"{phac_infobase._jl_str(c)} => [{', '.join(phac_infobase._jl_str(r[i]) for r in rows)}]"
+        for i, c in enumerate(columns)
+    )
+    return f"data = DataFrame({cells})\n"
+
+
+@pytest.mark.r_julia
+@pytest.mark.parametrize("language", ["r", "julia"])
+async def test_phac_r_and_julia_steps_follow_the_client_on_school_years_and_spans(
+    language, tmp_path, monkeypatch
+):
+    """Runs the R or Julia steps reproduce_code writes (helpers and steps, on a trimmed table
+    in place of the download) and compares what they keep with the tool's rows."""
+    import shutil
+
+    from maplestats_mcp.modules.reproduce import phac_infobase
+
+    binary = shutil.which("Rscript" if language == "r" else "julia")
+    if binary is None:
+        pytest.skip(f"{language} is not installed")
+    probe = (
+        "suppressMessages({library(dplyr); library(stringr); library(stringi); library(tibble)})"
+        if language == "r"
+        else "using DataFrames, Dates, Unicode"
+    )
+    if _run_program([binary, "-e", probe], 600).returncode != 0:
+        pytest.skip(f"{language} packages for this test are not installed")
+    cases = await _phac_date_cases(monkeypatch)
+    pieces = ["suppressMessages({library(dplyr); library(stringr); library(stringi)})\n"] * (
+        language == "r"
+    )
+    for label, plan, columns, rows, _ in cases:
+        describing = plan.limit is None
+        table = _phac_table_code(columns, rows, language)
+        if language == "r":
+            helpers = phac_infobase._r_helpers(plan)
+            if describing:
+                steps = phac_infobase._r_summary(plan)
+                body = f'message("{label}>>")\n{steps}message("<<{label}")\n'
+            else:
+                steps = phac_infobase._r_steps(plan)
+                body = (
+                    f'{steps}cat("{label}:", paste(data[["Id"]], collapse = ""), "\n", sep = "")\n'
+                )
+            pieces.append(f"local({{\n{helpers}\n{table}{body}}})\n")
+        else:
+            helpers = phac_infobase._jl_helpers(plan)
+            if describing:
+                steps = phac_infobase._jl_summary(plan)
+                body = f'println("{label}>>")\n{steps}println("<<{label}")\n'
+            else:
+                steps = phac_infobase._jl_steps(plan)
+                body = f'{steps}println("{label}:", join(data[!, "Id"], ""))\n'
+            # One module per case, named by its label (a valid Julia name).
+            pieces.append(
+                f"module {label}\nusing DataFrames, Dates, Unicode\n{helpers}\n{table}{body}end\n"
+            )
+    path = tmp_path / ("steps.R" if language == "r" else "steps.jl")
+    path.write_text("".join(pieces), encoding="utf-8")
+    run = _run_program([binary, str(path)], 1200)
+    assert run.returncode == 0, run.stderr[-3000:]
+    # R's message() goes to stderr, everything else here to stdout.
+    described = run.stderr if language == "r" else run.stdout
+    for label, _, _, _, expected in cases:
+        if isinstance(expected, str):
+            text = described.split(f"{label}>>")[1].split(f"<<{label}")[0]
+            assert f": {expected}" in text, (label, text)
+        else:
+            assert f"{label}:{''.join(expected)}" in run.stdout.splitlines(), (
+                label,
+                run.stdout[-1500:],
+            )
 
 
 async def test_missing_field_in_the_response_is_an_upstream_error(monkeypatch):

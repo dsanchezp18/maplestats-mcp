@@ -18,6 +18,7 @@ from maplestats_mcp.modules.planner.places import (
     CITIES,
     CITY_PROVINCES,
     CITY_SHADOWS,
+    DOTTED_CODES,
     PROVINCE_ALIASES,
     PROVINCE_CODES,
     PROVINCES,
@@ -29,6 +30,7 @@ from maplestats_mcp.modules.planner.topics import (
     FALLBACK_STEPS,
     FOREIGN_CODES,
     FOREIGN_PLACES,
+    FOREIGN_SHADOWS,
     TOPICS,
     UK_COVERED_TERMS,
     UK_PLACES,
@@ -111,29 +113,58 @@ _PROVINCE_TOOLS = {
 }
 _PROVINCE_LABELS = frozenset(label for label, _ in PROVINCES.values())
 
+# A dotted abbreviation as typed: two to four capitals, each followed by a dot and
+# optionally a hyphen ("B.C.", "N.W.T.", "C.-B.", "Î.-P.-É.", "T.N.-O.").
+_DOTTED = re.compile(r"(?<![\w.])(?:[A-ZÀ-ÖØ-Þ]\.-?){2,4}")
+
 
 def _normalize(text: str) -> str:
     # Map the characters the ASCII step would drop: a typographic apostrophe
     # ("compte d’épargne") must read as "'", and "œufs" as "oeufs".
-    for char, plain in (("’", "'"), ("‘", "'"), ("œ", "oe"), ("Œ", "oe"), ("æ", "ae")):
+    # The dashes a word processor types (non-breaking hyphen, figure, en and em dash) must read
+    # as "-" like the hyphen: the ASCII step would delete them and glue the words together,
+    # so "Terre-Neuve-et-Labrador" typed with U+2011 would name no place.
+    for char, plain in (
+        *(("’", "'"), ("‘", "'"), ("œ", "oe"), ("Œ", "oe"), ("æ", "ae")),
+        *((dash, "-") for dash in "\u2010\u2011\u2012\u2013\u2014"),
+    ):
         text = text.replace(char, plain)
     stripped = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     return " ".join(re.sub(r"[^a-z0-9'\- ]", " ", stripped.lower()).split())
 
 
+def _word_forms(word: str) -> str:
+    # A word and its plurals: English "-s", "-es" and "-y" to "-ies"; French "-s", "-al" to
+    # "-aux" ("tribal", "tribaux") and "-au", "-eau", "-eu", "-ou" to "-x" ("tableaux",
+    # "lieux", "bijoux"). Accents are already gone, so "federal" is also "federaux".
+    if word.endswith("y") and not word.endswith(("ay", "ey", "oy", "uy")):
+        return rf"{re.escape(word[:-1])}(?:y|ies)"
+    if word.endswith("al"):
+        return rf"{re.escape(word[:-2])}(?:al(?:s|es)?|aux)"
+    if word.endswith(("au", "eu", "ou")):
+        return rf"{re.escape(word)}(?:s|es|x)?"
+    return rf"{re.escape(word)}(?:s|es)?"
+
+
 @cache
 def _pattern(term: str) -> re.Pattern[str]:
-    # A term is a whole word or phrase, plus an English or French plural on its
-    # last word; "car" never meets "career". A trailing "*" marks a stem
-    # ("affordab*"). The left edge allows an apostrophe or hyphen, so French
-    # elisions ("l'influenza", "d'oeufs") still meet "influenza" and "oeuf".
+    # A term is a whole word or phrase, and each of its words may be plural: French
+    # pluralises the first word and the adjective too ("tremblements de terre", "conseils
+    # tribaux"), and "car" never meets "career". The words of a phrase are joined by a space
+    # or a hyphen, whichever the term was written with: "work from home" meets
+    # "work-from-home" and "nord-americain" meets "nord americain". A trailing "*" marks a
+    # stem on the last word ("affordab*"). The left edge allows an apostrophe or hyphen, so
+    # French elisions ("l'influenza", "d'oeufs") still meet "influenza" and "oeuf".
     if term.endswith("*"):
-        return re.compile(rf"(?<![a-z0-9]){re.escape(term[:-1])}")
-    if term.endswith("y") and not term.endswith(("ay", "ey", "oy", "uy")):
-        body = rf"{re.escape(term[:-1])}(?:y|ies)"
-    else:
-        body = rf"{re.escape(term)}(?:s|es)?"
+        *words, stem = _words(term[:-1])
+        body = "[ -]".join([*(_word_forms(word) for word in words), re.escape(stem)])
+        return re.compile(rf"(?<![a-z0-9]){body}")
+    body = "[ -]".join(_word_forms(word) for word in _words(term))
     return re.compile(rf"(?<![a-z0-9]){body}(?![a-z0-9])")
+
+
+def _words(term: str) -> list[str]:
+    return [word for word in re.split(r"[ -]+", term) if word]
 
 
 def _matches(term: str, text: str) -> bool:
@@ -178,7 +209,9 @@ def _ordered(topic: Topic, text: str, labels: list[str]) -> list[StepOut]:
     steps = sorted(topic.steps, key=score, reverse=True)
     relevant = [step for step in steps if _available(step) and _for_places(step, labels)]
     # A topic never loses all its steps to the side-trip cues.
-    lean = [step for step in relevant if _side_trip_cued(step, text)]
+    # A topic step may name `cues` too (a vacancy step for a vacancy question); like a place's
+    # side source, it stays only when the question uses one.
+    lean = [step for step in relevant if _side_trip_cued(step, text) and _place_cued(step, text)]
     return [_step_out(step) for step in lean or relevant]
 
 
@@ -245,7 +278,7 @@ def _side_trip_cued(step: PlanStep, text: str) -> bool:
 
 
 def _place_cued(step: PlanStep, text: str) -> bool:
-    """False for a place's side source (Edmonton Transit) the question does not touch."""
+    """False for a side source (Edmonton Transit, the job-vacancy tables) the question does not touch."""
     return not step.cues or any(_matches(term, text) for term in step.cues)
 
 
@@ -296,31 +329,60 @@ def _steps(steps: tuple[PlanStep, ...], text: str = "", topical: bool = False) -
     ]
 
 
+def _place_words(text: str) -> str:
+    """The normalized question with an apostrophe and a hyphen read as a space.
+
+    A French elision ("l'Alberta", "d'Edmonton", "qu'Edmonton"), an English possessive
+    ("Alberta's") and the official hyphenated names ("Terre-Neuve-et-Labrador",
+    "Colombie-Britannique") would otherwise make one word of a place and its article,
+    and a place written with dots ("C.-B.", "T.N.-O.") one word of its letters.
+    """
+    return " ".join(text.replace("'", " ").replace("-", " ").split())
+
+
+def _named(key: str, words: str) -> bool:
+    """Whether the place key is in `words` (see _place_words) as whole words.
+
+    A key's own hyphens read as spaces, so "trois-rivieres" meets "Trois Rivieres" and
+    "Trois-Rivières" alike; a short key ("bc") never meets the inside of another word.
+    """
+    return f" {key.replace('-', ' ')} " in f" {words} "
+
+
+def _dotted_codes(question: str) -> set[str]:
+    """The capitals of every dotted abbreviation in the question, as typed, hyphens kept.
+
+    "C.-B." is "C-B" and "N.-É." is "N-É": the accent stays, because "N.-E." is nord-est and
+    only the accented form is Nova Scotia (places.DOTTED_CODES lists both spellings it accepts).
+    """
+    found = _DOTTED.findall(unicodedata.normalize("NFC", question))
+    return {abbreviation.replace(".", "").strip("-") for abbreviation in found}
+
+
 def _places(
     question: str, text: str, foreign: str | None = None, topical: bool = False
 ) -> list[PlaceMatch]:
-    # An English possessive ("Alberta's population") must still name the place.
-    text = re.sub(r"(\w)'s\b", r"\1", text)
+    words = _place_words(text)
     places: list[PlaceMatch] = []
     seen: set[str] = set()
     for alias, (label, steps) in CITIES.items():
         if foreign and alias in SHARED_CITY_NAMES:
             continue
-        city_text = _blank(text, CITY_SHADOWS.get(alias, ()))
-        if f" {alias} " in f" {city_text} " and label not in seen:
+        city_words = _blank(words, CITY_SHADOWS.get(alias, ()))
+        if _named(alias, city_words) and label not in seen:
             seen.add(label)
             places.append(PlaceMatch(place=label, kind="city", steps=_steps(steps, text, topical)))
-    province_keys = {key for key in PROVINCES if f" {key} " in f" {text} "}
-    province_keys |= {
-        target for alias, target in PROVINCE_ALIASES.items() if f" {alias} " in f" {text} "
-    }
+    province_keys = {key for key in PROVINCES if _named(key, words)}
+    province_keys |= {target for alias, target in PROVINCE_ALIASES.items() if _named(alias, words)}
     # Codes count only in capitals as typed: "QC" and "NL", not French "nu". Dotted
-    # forms ("B.C.", "N.B.") are the same codes: in a data question "N.B." is New
-    # Brunswick far more often than a Latin nota bene.
+    # forms ("B.C.", "N.B.", and the French "C.-B.", "N.-É.", "T.N.-O.") are the same codes:
+    # in a data question "N.B." is New Brunswick far more often than a Latin nota bene.
     capitals = set(re.findall(r"\b[A-Z]{2}\b", question.replace(".", "")))
     province_keys |= {target for code, target in PROVINCE_CODES.items() if code in capitals}
+    dotted = _dotted_codes(question)
+    province_keys |= {target for code, target in DOTTED_CODES.items() if code in dotted}
     # "Quebec" alone is the province; "Quebec City" was taken as the city above.
-    if "quebec" in province_keys and "Quebec City" in seen and text.count("quebec") == 1:
+    if "quebec" in province_keys and "Quebec City" in seen and words.count("quebec") == 1:
         province_keys.discard("quebec")
     for key in sorted(province_keys):
         label, steps = PROVINCES[key]
@@ -340,6 +402,8 @@ def normalize(text: str) -> str:
 
 
 def _foreign_place(question: str, text: str) -> str | None:
+    # "North American" (the industry classification, the trade area) includes Canada.
+    text = _blank(text, FOREIGN_SHADOWS)
     for place in FOREIGN_PLACES:
         if _matches(place, text):
             return place.rstrip("*")

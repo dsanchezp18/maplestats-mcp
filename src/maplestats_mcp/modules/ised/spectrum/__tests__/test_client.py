@@ -137,3 +137,60 @@ async def test_french_provenance_text_is_french(httpx_mock, layer_info):
     limits = result.provenance.limits or ""
     assert limits.startswith("lignes plafonnées")
     assert "qu'en anglais ;" in limits
+
+
+async def _page(httpx_mock, *, rows: int, limit: int, offset: int, exceeded: bool, lang="en"):
+    httpx_mock.add_response(
+        url=(
+            f"{_LAYER_URL}/query?where=1%3D1&outFields=%2A&f=json"
+            f"&resultRecordCount={limit}&resultOffset={offset}&returnGeometry=false"
+        ),
+        json={
+            "features": [
+                {"attributes": {**_SAMPLE_ATTRIBUTES, "OBJECTID": i}} for i in range(rows)
+            ],
+            "exceededTransferLimit": exceeded,
+        },
+    )
+    return await client.query_licences(limit=limit, offset=offset, lang=lang)
+
+
+async def test_full_page_with_the_flag_says_more_rows_remain_not_the_transfer_limit(
+    httpx_mock, layer_info
+):
+    # ArcGIS sets exceededTransferLimit whenever more rows exist past a page that
+    # resultRecordCount cut, so a page of exactly `limit` rows carries it too: that is
+    # "more rows remain", and the next offset is the useful part. The provenance used to
+    # say "upstream layer's own transfer limit reached first" for every flagged page.
+    result = await _page(httpx_mock, rows=2, limit=2, offset=4, exceeded=True)
+    limits = result.provenance.limits or ""
+    assert "more rows remain" in limits and "offset=6" in limits
+    assert "transfer limit" not in limits
+    assert result.exceeded_transfer_limit is True
+
+
+async def test_short_page_with_the_flag_names_the_layers_transfer_limit(httpx_mock, layer_info):
+    result = await _page(httpx_mock, rows=1, limit=2, offset=4, exceeded=True)
+    limits = result.provenance.limits or ""
+    assert "transfer limit" in limits and "offset=5" in limits
+    assert "more rows remain" not in limits
+
+
+async def test_page_without_the_flag_has_no_more_rows_note(httpx_mock, layer_info):
+    result = await _page(httpx_mock, rows=2, limit=2, offset=0, exceeded=False)
+    limits = result.provenance.limits or ""
+    assert "more rows remain" not in limits and "transfer limit" not in limits
+    assert limits.startswith(f"rows capped at {constants.ROWS_LIMIT_MAX} per request")
+    assert "(" not in limits
+
+
+async def test_more_rows_note_in_french(httpx_mock, layer_info):
+    full = await _page(httpx_mock, rows=2, limit=2, offset=4, exceeded=True, lang="fr")
+    limits = full.provenance.limits or ""
+    assert "il reste des lignes" in limits and "offset=6" in limits
+    assert "limite de transfert" not in limits
+    # Another offset: the first page's rows are cached for 15 minutes by their request.
+    short = await _page(httpx_mock, rows=1, limit=2, offset=10, exceeded=True, lang="fr")
+    limits = short.provenance.limits or ""
+    assert "limite de transfert propre à la couche" in limits and "offset=11" in limits
+    assert "il reste des lignes" not in limits

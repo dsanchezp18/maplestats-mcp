@@ -31,11 +31,9 @@ FETCH_PAGES_MAX = 20
 # other end of these bounds: year_from alone to the newest model year (next calendar
 # year's, on sale from the autumn before it), year_to alone from the oldest, so "2019
 # and later" is not read as 2019 alone.
-# UNVERIFIED: 1900 is only the floor the client has always accepted for year_from. No
-# fixture or earlier note records the earliest model year the API itself accepts (the
-# only old date noted, 1975, is the first Ford recall's date, not a model year), and the
-# live steps use year_from alone, never year_to alone. If the API rejects a range that
-# starts at 1900, a search with year_to alone fails with its HTTP error: run
-# `tc_recalls_search` with year_to alone live and lower this to the earliest year it takes.
+# Confirmed live 2026-11-28: a range that starts at 1900 is accepted. year_to alone
+# (make="Honda", year_to=2005, so /year-range/1900-2005) answered 741 matching entries
+# with a first page of 50, so the API takes 1900 as the start of a range and nothing
+# lower needs to be found. MODEL_YEAR_LAST is this client's own ceiling, not the API's.
 MODEL_YEAR_FIRST = 1900
 MODEL_YEAR_LAST = 2100

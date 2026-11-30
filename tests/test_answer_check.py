@@ -1147,6 +1147,30 @@ async def test_a_city_and_its_province_asks_for_the_city():
     assert problems == [(0, "geography")]
 
 
+@pytest.mark.parametrize(
+    ("question", "asked"),
+    [
+        # The French dotted province codes (places.DOTTED_CODES) only say which city is meant,
+        # as "BC" does: until 2026-11-28 a province-wide figure passed for these.
+        ("Population de Victoria, C.-B.", [("Victoria", "city")]),
+        ("Population de Victoria (C.-B.)", [("Victoria", "city")]),
+        ("Population de Halifax, N.-É.", [("Halifax", "city")]),
+        ("Loyers à Victoria (BC)", [("Victoria", "city")]),
+        ("Unemployment rate in London (Ontario)", [("London (Ontario)", "city")]),
+        # A province asked about on its own, or beside the city, is kept.
+        ("Population de la C.-B.", [("British Columbia", "province")]),
+        (
+            "Population de Victoria et de la C.-B.",
+            [("Victoria", "city"), ("British Columbia", "province")],
+        ),
+        # "N.-E." is nord-est, not Nova Scotia.
+        ("Population du secteur N.-E. de Halifax", [("Halifax", "city")]),
+    ],
+)
+def test_a_city_with_a_dotted_french_province_asks_for_the_city(question, asked):
+    assert client._asked_places(question) == asked
+
+
 def test_newer_period_compares_dates_not_labels():
     # As text, "2026-Q3" sorted after "2026-07" and was flagged as newer.
     assert client._newer(0, "2026-07", ("2026-Q3", 1.0), "x", "en") is None

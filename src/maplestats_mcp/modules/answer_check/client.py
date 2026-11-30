@@ -35,7 +35,12 @@ from zoneinfo import ZoneInfo
 from maplestats_mcp.modules.answer_check.schemas import AnswerCheck, AnswerProblem, CitedFigure
 from maplestats_mcp.modules.boc import client as boc
 from maplestats_mcp.modules.planner.client import normalize, places_named
-from maplestats_mcp.modules.planner.places import PROVINCE_ALIASES, PROVINCE_CODES, PROVINCES
+from maplestats_mcp.modules.planner.places import (
+    DOTTED_CODES,
+    PROVINCE_ALIASES,
+    PROVINCE_CODES,
+    PROVINCES,
+)
 from maplestats_mcp.modules.statcan.wds import auto_notes, context
 from maplestats_mcp.modules.statcan.wds import client as wds
 from maplestats_mcp.modules.statcan.wds.schemas import ObservationRow
@@ -286,11 +291,13 @@ def _geo_exact(place: str, member_name: str) -> bool:
 
 
 def _province_forms(label: str) -> set[str]:
-    """Every way a question can write a province: name, aliases, two-letter code."""
+    """Every way a question can write a province: name, aliases, code, dotted French code."""
     keys = {key for key, (name, _) in PROVINCES.items() if name == label}
     forms = set(keys)
     forms |= {alias for alias, key in PROVINCE_ALIASES.items() if key in keys}
     forms |= {code.lower() for code, key in PROVINCE_CODES.items() if key in keys}
+    # "C.-B." and "N.-É." read as "c b" and "n e" once the dots and the accent are gone.
+    forms |= {code.lower().replace("-", " ") for code, key in DOTTED_CODES.items() if key in keys}
     return {" ".join(_tokens(form)) for form in forms if _tokens(form)}
 
 
@@ -306,7 +313,8 @@ def _asked_places(question: str) -> list[tuple[str, str]]:
     province asked about on its own ("Ontario and Toronto") is kept.
     """
     named = [(p.place, p.kind) for p in places_named(question)]
-    text = " ".join(_tokens(question))
+    # The words of the whole question, parentheses kept: "Victoria (C.-B.)" says which city.
+    text = " ".join(re.findall(r"[a-z0-9]+", normalize(question)))
     cities = [" ".join(_place_tokens(place)) for place, kind in named if kind == "city"]
     places = []
     for place, kind in named:

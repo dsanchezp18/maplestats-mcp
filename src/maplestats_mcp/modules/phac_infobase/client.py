@@ -6,6 +6,32 @@ window, decoded (see constants.py for the encodings met live), parsed
 into rows of strings and filtered here. Values are returned exactly as
 published, including suppression markers such as "Suppr." or "X", which
 are reported alongside the rows rather than silently dropped.
+
+Periods. A date cell is read by parse_span() as a span, its first and last day,
+and reproduce_code's scripts (reproduce/phac_infobase.py) read it by the same rules:
+
+- YYYY-MM-DD and DD-MM-YYYY (year 1800 to 2100): that day; YYYY-MM: that month;
+  YYYY Qn or YYYY Tn: that quarter; YYYY: that year. Digits are 0-9 only: a cell
+  written with full-width or other Unicode digits has no date.
+- YYYY-YYYY, YYYY to YYYY, YYYY à YYYY (also with an en or em dash) and YYYY/YY:
+  1 January of the first year to 31 December of the last (2017-2019, 2023/24).
+- YYYY-NN where NN is the last two digits of YYYY+1 (2012-13, 2014-15) is a school or
+  fiscal year, 1 January YYYY to 31 December YYYY+1, when NN cannot be a month (13 and
+  up) or when the date column is named like a school or fiscal year (School Year,
+  Fiscal Year, Année scolaire, Exercice, ignoring case and accents). In any other
+  column 2011-12 stays December 2011, since nothing in the cell says otherwise, and
+  so does every YYYY-NN with NN from 1 to 12.
+- Any other text that begins with a year ("2026 (Jan to Mar)", "2024-W05"): that
+  year. No year: no date.
+
+A row takes the span of the first date column of its catalogue entry, in catalogue
+order, whose cell is not blank and parses (health_of_people_in_canada lists a single
+year column and then a multi-year one). start and end keep a row when the first day of
+its span is inside them, so a period that starts in the range is kept whole and one that
+starts before it is not (a school or multi-year period is dated by its first day); a
+bound typed YYYY-MM is always a month. Rows are ordered by the first day of the span,
+rows without a date first and ties in file order, and the most recent `limit` come back.
+describe_dataset's date_start and date_end are the earliest and latest first days.
 """
 
 from __future__ import annotations
@@ -66,11 +92,20 @@ _REDIRECTS = frozenset({301, 302, 303, 307, 308})
 # redirect to /404.html that must not be followed.
 _client = new_client(timeout=120.0, follow_redirects=False)
 # French files write quarters "2025 T3" (trimestre); English ones "2025 Q3".
-_ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
-_QUARTER = re.compile(r"^(\d{4})\s*-?\s*[QT]([1-4])\b", re.IGNORECASE)
-_DAY_FIRST = re.compile(r"^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$")
-_YEAR_MONTH = re.compile(r"^(\d{4})-(\d{1,2})$")
-_YEAR = re.compile(r"^(\d{4})(?!\d)")
+# Period patterns write [0-9], not \d: \d also matches full-width and other Unicode digits,
+# which Python's int() reads but R's as.integer() and Julia's parse(Int, ...) do not, so
+# such a cell would be a date here and an NA or an error in a script.
+_ISO_DATE = re.compile(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})")
+_QUARTER = re.compile(r"^([0-9]{4})\s*-?\s*[QT]([1-4])\b", re.IGNORECASE)
+_DAY_FIRST = re.compile(r"^([0-9]{1,2})[-/]([0-9]{1,2})[-/]([0-9]{4})$")
+_YEAR_MONTH = re.compile(r"^([0-9]{4})-([0-9]{1,2})$")
+# \xe0 is "à" and \u2013 and \u2014 the en and em dash, written as escapes so the scripts'
+# R, Julia and Stata copies stay ASCII.
+_MULTI_YEAR = re.compile(r"^([0-9]{4})\s*(?:-|\u2013|\u2014|to|\xe0)\s*([0-9]{4})$", re.IGNORECASE)
+_YEAR_SUFFIX = re.compile(r"^([0-9]{4})/([0-9]{2})$")
+# Date columns that hold school or fiscal years, as _fold() writes their names.
+_YEAR_SPAN_COLUMNS = ("school year", "fiscal year", "annee scolaire", "exercice")
+_YEAR = re.compile(r"^([0-9]{4})(?![0-9])")
 _NUMBER = re.compile(r"^[-+]?\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?%?$")
 _DECIMAL_COMMA = re.compile(r"^-?\d+,\d+$")
 _BOUND = re.compile(r"\d{4}(?:-(?:0[1-9]|1[0-2])(?:-\d{2})?)?|\d{4}\s*[QT][1-4]", re.IGNORECASE)
@@ -484,9 +519,13 @@ def _valid(year: int) -> bool:
     return 1800 <= year <= 2100
 
 
-def parse_period(value: str) -> date | None:
-    """Start date of a period cell: 2025-08-30, 2024-10, 2026 Q1, 2015-2018,
-    2026 (Jan to Mar), 30-08-2025. None when there is no year."""
+def parse_span(value: str, year_span: bool = False) -> tuple[date, date] | None:
+    """First and last day of a period cell (see "Periods" above); None without a year.
+
+    `year_span` says the column holds school or fiscal years, so 2011-12 is the two
+    years. The first rule that gives a valid span wins: a value that matches a rule but
+    fails it (2018-2015, 2025-02-30, a year before 1800) goes on to the next one.
+    """
     text = value.strip()
     if not text:
         return None
@@ -495,25 +534,79 @@ def parse_period(value: str) -> date | None:
     # scripts reproduce_code writes do not read the same way.
     if match := _ISO_DATE.match(text):
         try:
-            return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+            day = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
         except ValueError:
             pass
+        else:
+            return day, day
     if match := _QUARTER.match(text):
         year = int(match.group(1))
-        return date(year, 3 * int(match.group(2)) - 2, 1) if _valid(year) else None
-    # "2024-25" is a fiscal or school year, not May 2024's successor month 25:
-    # only months 1-12 count, anything else falls through to the year.
-    if (match := _YEAR_MONTH.match(text)) and 1 <= int(match.group(2)) <= 12:
-        year = int(match.group(1))
-        return date(year, int(match.group(2)), 1) if _valid(year) else None
-    if match := _DAY_FIRST.match(text):
+        if _valid(year):
+            first_month = 3 * int(match.group(2)) - 2
+            return date(year, first_month, 1), _month_end(year, first_month + 2)
+    if match := _MULTI_YEAR.match(text):
+        first_year, last_year = int(match.group(1)), int(match.group(2))
+        if _valid(first_year) and _valid(last_year) and first_year <= last_year:
+            return date(first_year, 1, 1), date(last_year, 12, 31)
+    if match := _YEAR_SUFFIX.match(text):
+        first_year = int(match.group(1))
+        last_year = first_year - first_year % 100 + int(match.group(2))
+        if last_year < first_year:
+            last_year += 100
+        if _valid(first_year) and _valid(last_year):
+            return date(first_year, 1, 1), date(last_year, 12, 31)
+    if (match := _YEAR_MONTH.match(text)) and _valid(int(match.group(1))):
+        year, number = int(match.group(1)), int(match.group(2))
+        # "2012-13" is no month: only months 1-12 count, so a successor suffix means
+        # two years; "2011-12" is the two years only where the column says so.
+        if number == (year + 1) % 100 and (year_span or not 1 <= number <= 12):
+            return date(year, 1, 1), date(year + 1, 12, 31)
+        if 1 <= number <= 12:
+            return date(year, number, 1), _month_end(year, number)
+    if (match := _DAY_FIRST.match(text)) and _valid(int(match.group(3))):
         try:
-            return date(int(match.group(3)), int(match.group(2)), int(match.group(1)))
+            day = date(int(match.group(3)), int(match.group(2)), int(match.group(1)))
         except ValueError:
-            return None
-    if match := _YEAR.match(text):
+            pass
+        else:
+            return day, day
+    if (match := _YEAR.match(text)) and _valid(int(match.group(1))):
         year = int(match.group(1))
-        return date(year, 1, 1) if _valid(year) else None
+        return date(year, 1, 1), date(year, 12, 31)
+    return None
+
+
+def parse_period(value: str) -> date | None:
+    """First day of a period cell. start and end bounds are read with this, so a bound
+    typed YYYY-MM is always a month."""
+    span = parse_span(value)
+    return span[0] if span else None
+
+
+def _year_span_column(name: str) -> bool:
+    folded = _fold(name)
+    return any(words in folded for words in _YEAR_SPAN_COLUMNS)
+
+
+def _date_columns(columns: list[str], candidates: tuple[str, ...]) -> list[tuple[str, bool]]:
+    """The catalogue entry's date columns that the file has, in catalogue order, each
+    with whether it holds school or fiscal years."""
+    found: list[str] = []
+    for candidate in candidates:
+        name = _first_present(columns, (candidate,))
+        if name is not None and name not in found:
+            found.append(name)
+    return [(name, _year_span_column(name)) for name in found]
+
+
+def _row_span(
+    row: dict[str, str], date_columns: list[tuple[str, bool]]
+) -> tuple[date, date] | None:
+    """The row's span: that of the first date column whose cell is not blank and parses."""
+    for name, year_span in date_columns:
+        span = parse_span(row.get(name, ""), year_span)
+        if span:
+            return span
     return None
 
 
@@ -772,13 +865,10 @@ async def describe_dataset(dataset_id: str, lang: str = "en") -> DatasetDescript
     dataset = _dataset(dataset_id, lang)
     table, cached, url, file_lang = await load(dataset, lang)
     title, description, notes = _text(dataset, lang)
-    date_column = _first_present(table.columns, dataset.date_columns)
+    date_columns = _date_columns(table.columns, dataset.date_columns)
+    date_column = date_columns[0][0] if date_columns else None
     geo_column = _first_present(table.columns, dataset.geo_columns)
-    dates = (
-        sorted(d for d in (parse_period(r.get(date_column, "")) for r in table.rows) if d)
-        if date_column
-        else []
-    )
+    dates = sorted(span[0] for span in (_row_span(r, date_columns) for r in table.rows) if span)
     geo_values = (
         list(dict.fromkeys(r.get(geo_column, "") for r in table.rows if r.get(geo_column)))
         if geo_column
@@ -892,7 +982,8 @@ async def query(
                 f"{dataset.id}. Valeurs : {format_choices(places)}.",
             )
 
-    date_column = _first_present(table.columns, dataset.date_columns)
+    date_columns = _date_columns(table.columns, dataset.date_columns)
+    date_column = date_columns[0][0] if date_columns else None
     if (start_date or end_date) and date_column is None:
         raise lang_error(
             InvalidInput,
@@ -901,16 +992,16 @@ async def query(
             f"{dataset.id} n'a pas de colonne de date ; utilisez plutôt des filtres.",
         )
     if date_column:
-        dated = [(parse_period(r.get(date_column, "")), r) for r in matching]
+        dated = [(_row_span(r, date_columns), r) for r in matching]
         if start_date or end_date:
             dated = [
-                (d, r)
-                for d, r in dated
-                if d
-                and (start_date is None or d >= start_date)
-                and (end_date is None or d <= end_date)
+                (span, r)
+                for span, r in dated
+                if span
+                and (start_date is None or span[0] >= start_date)
+                and (end_date is None or span[0] <= end_date)
             ]
-        dated.sort(key=lambda pair: pair[0] or date.min)
+        dated.sort(key=lambda pair: pair[0][0] if pair[0] else date.min)
         matching = [r for _, r in dated]
         kept = matching[-limit:]
     else:
