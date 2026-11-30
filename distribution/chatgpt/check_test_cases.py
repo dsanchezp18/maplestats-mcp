@@ -92,6 +92,8 @@ async def alberta_unemployment(client: Client) -> str:
     row = data["indicators"][0]
     assert row["geo_name"] == "Alberta" and row["title"] == "Unemployment rate", row
     assert row["source_table"] == "14100287", row
+    caveats = " ".join(data["provenance"].get("caveats") or [])
+    assert "sampling error" in caveats, caveats
     return f"Alberta unemployment {row['value']} for {row['reference_period']}"
 
 
@@ -113,6 +115,8 @@ async def calgary_population(client: Client) -> str:
     assert "Population, 2021" in text, text[:500]
     # 1,306,784 in the 2021 Census Profile; randomly rounded to a multiple of 5.
     assert "130678" in text, text[:800]
+    caveats = " ".join(data["provenance"].get("caveats") or [])
+    assert "randomly rounded" in caveats, caveats
     return "Calgary 2021 population found in the Census Profile"
 
 
