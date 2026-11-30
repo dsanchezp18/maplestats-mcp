@@ -1,11 +1,13 @@
 """reproduce_code's sas language: SAS programs.
 
-No SAS runs in CI (none was available when this was written, 2026-11-17), so
-each program is checked by a small structural reader: strings and comments
-are lexed as SAS lexes them, then every DATA and PROC step must end with RUN
-or QUIT, DO and END must balance, and every %MACRO needs its %MEND. The tests
-also check what the program says for each source kind, and that text from the
-caller never leaves its string literal.
+No SAS runs in CI, so each program is checked by a small structural reader:
+strings and comments are lexed as SAS lexes them, then every DATA and PROC
+step must end with RUN or QUIT, DO and END must balance, and every %MACRO
+needs its %MEND. The tests also check what the program says for each source
+kind, the real SAS 9.4 quirks verified live (LRECL <= 32767 with _INFILE_,
+measured column widths, BOM-safe ZIP extraction via fcopy, strip() on fixed-
+width strings before regex anchors, unicode() escapes for non-ASCII filters,
+Excel range :0), and that text from the caller never leaves its string literal.
 """
 
 from __future__ import annotations
@@ -93,16 +95,20 @@ def test_csv_layout_and_text_columns():
     positions = [code.index(mark) for mark in marks]
     assert positions == sorted(positions)
     assert "proc http url='https://example.org/data/table.csv' method=\"get\"" in code
-    assert "length v1-v&ncols. $32767;" in code  # every column as text
+    assert "lrecl=32767" in code and "lrecl=1000000" not in code
+    assert "data work._lens;" in code
+    assert "length &col_lengths.;" in code  # every column as text, compact width
+    assert "input &col_names.;" in code
     assert "dsd delimiter=','" in code
     assert "work.maple_data" in code
     assert "%clean_data" in code and "best32." in code
-    assert "if (index(lowcase(title), 'water') > 0);" in code
+    assert "if (index(klowcase(title), 'water') > 0);" in code
 
 
 def test_the_downloaded_file_is_checked_and_empty_results_stop():
     code = _render(_csv())
-    assert "&sys_prochttp_status_code. ne 200" in code
+    assert "symexist('sys_prochttp_status_code')" in code
+    assert "__status ne '200'" in code
     assert "if &row_count. = 0" in code and "abort cancel" in code
 
 
@@ -111,6 +117,7 @@ def test_delimiters_title_lines_and_blank_line_stop():
     assert "delimiter=';'" in code
     assert "firstobs=4 obs=4" in code and "firstobs=5" in code
     assert "if lengthn(strip(_infile_)) = 0 then stop;" in code
+    assert "link emit;" in code
     assert "in ('NULL')" in code
     tab = _render(_csv(delimiter="\t"))
     assert "delimiter='09'x" in tab
@@ -144,14 +151,32 @@ def test_every_filter_operator():
         ]
     )
     code = _render(spec)
-    assert "index(lowcase(catx(' ', title, body)), 'water') > 0" in code
-    assert "(index(lowcase(catx(' ', title, body)), 'plan') > 0 or" in code
-    assert "lowcase(strip(place)) = 'alberta'" in code
-    assert "lowcase(strip(place)) in ('ab', 'bc')" in code
+    assert "index(klowcase(catx(' ', title, body)), 'water') > 0" in code
+    assert "(index(klowcase(catx(' ', title, body)), 'plan') > 0 or" in code
+    assert "klowcase(strip(place)) = 'alberta'" in code
+    assert "klowcase(strip(place)) in ('ab', 'bc')" in code
     assert "year =: '20'" in code
     # A missing number is smaller than every number in SAS, so it is left out.
     assert "not missing(input(value, ?? best32.)) and input(value, ?? best32.) >= 1000" in code
     assert "not missing(date) and date <= '2024-01-01'" in code
+
+
+def test_non_ascii_filters_use_unicode_escapes_and_avoid_in_list():
+    spec = _csv(
+        filters=[
+            Filter("is", ["GÉO"], "Québec"),
+            Filter("in", ["GÉO"], ["Alberta", "Québec"]),
+            Filter("contains", ["Title"], "Montréal"),
+        ]
+    )
+    code = _render(spec)
+    assert r"unicode('qu\u00e9bec', 'esc')" in code
+    assert r"unicode('montr\u00e9al', 'esc')" in code
+    # SAS DATA step IN (...) rejects function calls, so non-ASCII IN uses OR.
+    assert (
+        r"(klowcase(strip(g_o)) = 'alberta' or klowcase(strip(g_o)) = unicode('qu\u00e9bec', 'esc'))"
+        in code
+    )
 
 
 def test_text_from_the_caller_stays_inside_its_string():
@@ -176,7 +201,8 @@ def test_zip_csv_picks_the_data_file_from_the_archive():
     code = _render(spec)
     assert 'filename zipin zip "data/raw/a.zip";' in code
     assert "index(lowcase(member), 'metadata') = 0" in code
-    assert 'infile zipin("&member.")' in code
+    assert "fcopy('zipmem', 'raw_csv')" in code
+    assert "infile raw_csv" in code
     pattern = _render(
         Spec(kind="zip_csv", url=URL, file_name="a.zip", method="m", member_pattern="obs")
     )
@@ -203,10 +229,11 @@ def test_xlsx_sheet_range_and_numbers_as_text_in_filters():
     )
     assert "dbms=xlsx" in code and "sheet='Table 1';" in code
     assert "strip(vvalue(code))" in code  # Excel numbers are numeric variables
+    assert 'tranwrd(strip(old), "\'", "\'\'")' in code  # single quotes in Excel headers
     ranged = _render(
         Spec(kind="xlsx", url=URL, file_name="a.xlsx", method="m", sheet="T", skip_rows=4)
     )
-    assert 'range="T$A5:XFD1048576"' in ranged
+    assert 'range="T$A5:0"' in ranged
 
 
 @pytest.mark.parametrize(
@@ -234,7 +261,7 @@ def test_an_r_only_native_read_does_not_block_sas():
     spec = Spec(
         kind="zip_csv", url=URL, file_name="a.zip", method="m", native={"r": Code(["cansim"], "x")}
     )
-    assert "infile zipin" in _render(spec)
+    assert "fcopy('zipmem', 'raw_csv')" in _render(spec)
 
 
 def test_sas_name_matches_the_programs_rule():
@@ -250,6 +277,9 @@ def test_cleaning_keeps_codes_and_leading_zeros_as_text():
     assert "coordinate|vector" in code and "naics" in code
     assert "^-?0[0-9]" in code
     assert "lengthn(__text{__i}) > 32" in code
+    # Fixed-width SAS strings must be stripped before $-anchored regexes.
+    assert "prxchange('s/^_+|_+$//', -1, strip(new))" in code
+    assert "prxmatch(__code_re, lowcase(strip(__name)))" in code
 
 
 @pytest.fixture
