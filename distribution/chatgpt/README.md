@@ -30,14 +30,3 @@ and the ZIP layout without the network.
    returns exactly the token, then finish the challenge in the portal.
 6. Scan tools, review the form (the category must be one of the dashboard's;
    `Research` is a guess) and submit.
-
-## Review risks
-
-- The guidelines ask that each model-callable operation be its own tool and
-  disallow generic executors. MapleStats exposes `search_tools`, `call_tool`
-  and `plan_query`, and `call_tool` runs any of several hundred data tools by
-  name. A reviewer may read `call_tool` as a generic executor; be ready to
-  explain the design, or to list the data tools directly for this client.
-- `openWorldHint` is `false` on `search_tools` and `plan_query` (they read the
-  server's own catalogue) and `true` on `call_tool` (public data from outside
-  publishers); the submission form asks for a justification of each.
