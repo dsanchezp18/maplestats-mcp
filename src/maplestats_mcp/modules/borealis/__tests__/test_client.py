@@ -5,15 +5,7 @@ import re
 import pytest
 
 from maplestats_mcp.modules.borealis import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _SEARCH = re.compile(re.escape(constants.SEARCH_URL) + r"\?.*")
 _FILES = re.compile(re.escape(constants.FILES_URL) + r"\?.*")
@@ -106,6 +98,17 @@ async def test_bad_input_and_shapes(httpx_mock):
     httpx_mock.add_response(url=_SEARCH, json={"status": "ERROR"})
     with pytest.raises(UpstreamError):
         await client.search_ivt("")
+
+
+async def test_an_error_envelope_without_data_is_not_cached(httpx_mock):
+    # The payload was cached for 6 hours and the missing `data` found afterwards, so one
+    # error envelope answered under HTTP 200 was replayed to every later search.
+    httpx_mock.add_response(url=_SEARCH, json={"status": "ERROR", "message": "Try later"})
+    httpx_mock.add_response(url=_SEARCH, json={"data": {"total_count": 0, "items": []}})
+    with pytest.raises(UpstreamError, match="missing data"):
+        await client.search_ivt("")
+    result = await client.search_ivt("")
+    assert result.files == []
 
 
 async def test_search_with_operator_looking_words_sends_them_quoted(httpx_mock):

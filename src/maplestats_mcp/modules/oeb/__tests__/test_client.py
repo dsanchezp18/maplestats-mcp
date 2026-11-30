@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import re
+import zipfile
 from urllib.parse import unquote
 
 import pytest
@@ -11,7 +12,6 @@ from openpyxl import Workbook
 
 from maplestats_mcp.modules.oeb import client, constants, pages, records, tools
 from maplestats_mcp.modules.oeb.schemas import OebFile
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 LISTING = re.compile(r"https://www\.oeb\.ca/ontarios-energy-sector/open-data\?page=\d")
@@ -23,11 +23,6 @@ REL_URL = "https://www.oeb.ca/documents/opendata/rrr/2024-2/ED%202.1.4.2%20Syste
 OLD_URL = (
     "https://www.oeb.ca/documents/opendata/rrr/2023/2.1.4.2%20System%20Reliability%20Indicators.xml"
 )
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache() -> None:
-    cache_module._caches.clear()
 
 
 def _row(slug: str, title: str, body: str, freq: str, prefix: str = "/open-data/") -> str:
@@ -600,3 +595,231 @@ def test_to_cell_keeps_identifiers_as_strings():
     assert records.to_cell("0.5") == 0.5
     assert records.to_cell("-12") == -12
     assert records.to_cell("123456789012345") == 123456789012345
+
+
+def _declared_a1(body: bytes) -> bytes:
+    """The same workbook with its sheet's <dimension> cut to A1, as one writer leaves it."""
+    out = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(body)) as source,
+        zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target,
+    ):
+        for item in source.infolist():
+            data = source.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                data = re.sub(rb'<dimension ref="[^"]*"', b'<dimension ref="A1"', data)
+            target.writestr(item, data)
+    return out.getvalue()
+
+
+XLSX_URL = (
+    "https://www.oeb.ca/documents/opendata/rrr/2024-2/ED 2.1.4.2 System Reliability Indicators.xlsx"
+)
+
+
+def _workbook_a1() -> bytes:
+    body = _declared_a1(
+        _xlsx(
+            [
+                ["Company Name", "Year", "Total SAIDI"],
+                ["Hydro Ottawa Limited", 2024, 0.031],
+                ["Alectra Utilities Corporation", 2024, 0.81],
+            ],
+            "Export",
+        )
+    )
+    declared = zipfile.ZipFile(io.BytesIO(body)).read("xl/worksheets/sheet1.xml")
+    assert b'<dimension ref="A1"' in declared
+    return body
+
+
+def test_xlsx_records_reads_a_sheet_that_declares_its_size_as_a1():
+    # Confirmed live on other agencies' workbooks (shared/xlsx_sheets.fix_dimensions): a
+    # sheet declaring just A1 made openpyxl yield one row, so a whole sheet read as empty.
+    rows = list(records.xlsx_records(_workbook_a1(), "Export"))
+    assert [r["Company Name"] for r in rows] == [
+        "Hydro Ottawa Limited",
+        "Alectra Utilities Corporation",
+    ]
+
+
+async def test_describe_and_query_read_an_xlsx_declared_as_a1(httpx_mock):
+    httpx_mock.add_response(
+        url=LISTING,
+        text=_listing(_row(REL_SLUG, "Reliability", "Reliability.", "Annually")),
+        is_reusable=True,
+    )
+    # The dataset page links a workbook where the shared page links XML.
+    httpx_mock.add_response(
+        url=constants.DATASET_URL.format(slug=REL_SLUG),
+        text=DATASET_PAGE.replace("Indicators.xml", "Indicators.xlsx"),
+        is_reusable=True,
+    )
+    httpx_mock.add_response(url=client.request_url(XLSX_URL), content=_workbook_a1())
+    detail = await tools.oeb_describe_dataset(REL_SLUG)
+    assert detail.record_count == 2 and detail.years == ["2024"]
+    result = await tools.oeb_query_dataset(REL_SLUG, distributor="alectra", year=2024)
+    assert result.total_matched == 1 and result.rows[0]["Total SAIDI"] == 0.81
+
+
+# Oracle Reports groups nested two deep: the parent's own fields (NUM, NAME) sit before
+# its LIST_G_B, the child records share one set of fields (ADDR, NAME), and the second
+# G_A has no children at all.
+NESTED_GROUPS_XML = b"""<?xml version="1.0" encoding="UTF-8"?><REPORT><LIST_G_A>
+<G_A><NUM>ED-1</NUM><NAME>Alectra</NAME><LIST_G_B>
+<G_B><ADDR>1 Main</ADDR><NAME>Depot</NAME></G_B>
+<G_B><ADDR>2 Side</ADDR><NAME>Annex</NAME></G_B>
+</LIST_G_B></G_A>
+<G_A><NUM>ED-2</NUM><NAME>Hydro Two</NAME></G_A>
+</LIST_G_A></REPORT>"""
+
+
+def test_xml_records_carry_a_parent_groups_fields_onto_its_child_records():
+    # Once a child record was read inside <G_A>, the parent's own NUM and NAME were
+    # dropped, so the addresses came back with no licence they belonged to.
+    rows = list(records.xml_records(NESTED_GROUPS_XML))
+    assert rows == [
+        # The child's own NAME keeps the plain name; the parent's takes its tag as a prefix.
+        ("G B", {"NUM": "ED-1", "G A NAME": "Alectra", "ADDR": "1 Main", "NAME": "Depot"}),
+        ("G B", {"NUM": "ED-1", "G A NAME": "Alectra", "ADDR": "2 Side", "NAME": "Annex"}),
+        ("G A", {"NUM": "ED-2", "NAME": "Hydro Two"}),
+    ]
+
+
+def test_a_column_never_changes_meaning_between_rows_of_one_record_tag():
+    # A field Access leaves out of one row (an empty value) must not let the parent's NAME
+    # take its place: once the records of a tag have used NAME, the parent's is prefixed.
+    body = (
+        b"<R><LIST_G_A><G_A><NUM>1</NUM><NAME>Alectra</NAME><LIST_G_B>"
+        b"<G_B><ADDR>1 Main</ADDR><NAME>Depot</NAME></G_B><G_B><ADDR>2 Side</ADDR></G_B>"
+        b"</LIST_G_B></G_A></LIST_G_A></R>"
+    )
+    assert [r for _, r in records.xml_records(body)] == [
+        {"NUM": 1, "G A NAME": "Alectra", "ADDR": "1 Main", "NAME": "Depot"},
+        {"NUM": 1, "G A NAME": "Alectra", "ADDR": "2 Side"},
+    ]
+
+
+def test_a_leaf_directly_under_the_document_root_is_not_carried():
+    # The root's own leaves are report parameters (a run year), not data of the groups.
+    body = (
+        b"<R><P_RUN>2026</P_RUN><LIST_G_A><G_A><NUM>1</NUM><LIST_G_B>"
+        b"<G_B><X>1</X></G_B></LIST_G_B></G_A></LIST_G_A></R>"
+    )
+    assert [r for _, r in records.xml_records(body)] == [{"NUM": 1, "X": 1}]
+
+
+def test_xml_records_carry_fields_through_three_levels():
+    body = (
+        b"<R><LIST_G_A><G_A><NUM>ED-1</NUM><LIST_G_B><G_B><SITE>North</SITE><LIST_G_C>"
+        b"<G_C><METER>M1</METER></G_C><G_C><METER>M2</METER></G_C></LIST_G_C></G_B></LIST_G_B>"
+        b"</G_A></LIST_G_A></R>"
+    )
+    assert [r for _, r in records.xml_records(body)] == [
+        {"NUM": "ED-1", "SITE": "North", "METER": "M1"},
+        {"NUM": "ED-1", "SITE": "North", "METER": "M2"},
+    ]
+
+
+# iterparse reads 16 KB at a time and builds the tree of the whole chunk before it hands back
+# events, so when a record ends its parents already hold what was written after it: the next
+# record (started, no children yet, so it looked like an empty leaf field) and the parent's
+# fields that follow the nested list. Bodies are far over 16 KB so every kind of chunk edge
+# occurs, and every record must have exactly the columns it should.
+RELIABILITY_TAG = "ED_x0020_2142_x0020_System_x0020_Reliability_x0020_Indicators"
+
+
+def _flat_body(rows: int = 5000, tag: str = "ED_x0020_Row") -> bytes:
+    row = (
+        f"<{tag}><Company_Name>Hydro One</Company_Name><Year>2024</Year><SAIDI>1.5</SAIDI></{tag}>"
+    )
+    return f'<?xml version="1.0"?><dataroot xmlns:od="urn:x">{row * rows}</dataroot>'.encode()
+
+
+def test_a_large_flat_file_keeps_exactly_the_columns_of_each_record():
+    body = _flat_body()
+    assert len(body) > 16 * 1024 * 20
+    found = list(records.xml_records(body))
+    assert len(found) == 5000
+    assert {tag for tag, _ in found} == {"ED Row"}
+    assert {tuple(record) for _, record in found} == {("Company Name", "Year", "SAIDI")}
+
+
+def test_a_large_nested_file_keeps_exactly_the_columns_of_each_record():
+    group = (
+        "<G_A><NUM>ED-{n}</NUM><LIST_G_B><G_B><X>1</X></G_B><G_B><X>2</X></G_B></LIST_G_B>"
+        "<CS_TOTAL>5</CS_TOTAL></G_A>"
+    )
+    groups = "".join(group.format(n=n) for n in range(2000))
+    body = f"<REPORT><LIST_G_A>{groups}</LIST_G_A></REPORT>".encode()
+    assert len(body) > 16 * 1024 * 5
+    found = list(records.xml_records(body))
+    assert len(found) == 4000
+    # A field written after the nested list (CS_TOTAL) is never carried, wherever a chunk ends.
+    assert {tuple(record) for _, record in found} == {("NUM", "X")}
+    assert [record["NUM"] for _, record in found[:4]] == ["ED-0", "ED-0", "ED-1", "ED-1"]
+
+
+def test_a_large_flat_file_does_not_hide_an_unknown_column_name():
+    # The stray column was named after the record tag; where and fields match by substring,
+    # so "reliability" looked like a known column.
+    body = _flat_body(3000, RELIABILITY_TAG)
+    scan = client._query_scan(body, "xml", None, None, None, {"reliability": "x"}, [], 10)
+    assert scan["columns"] == ["Company Name", "Year", "SAIDI"]
+    assert scan["unknown_where"] == ["reliability"]
+
+
+async def test_query_finds_child_records_by_their_parent_groups_company(httpx_mock):
+    _mock_catalogue(httpx_mock)
+    nested = NESTED_GROUPS_XML.replace(
+        b"<NAME>Alectra</NAME>", b"<LICENCE_NAME>Alectra</LICENCE_NAME>"
+    )
+    httpx_mock.add_response(url=REL_URL, content=nested)
+    result = await tools.oeb_query_dataset(REL_SLUG, distributor="alectra")
+    assert [r["ADDR"] for r in result.rows] == ["1 Main", "2 Side"]
+    assert result.matched_distributors == ["Alectra"]
+
+
+async def test_query_with_a_distributor_that_matches_nothing_still_sees_the_year_column(
+    httpx_mock,
+):
+    # The year column was only noticed on rows that already matched the distributor,
+    # so a name matching no row said "This file has no year column", which is false.
+    _mock_catalogue(httpx_mock)
+    httpx_mock.add_response(url=REL_URL, content=ACCESS_XML)
+    result = await tools.oeb_query_dataset(REL_SLUG, distributor="Foo Hydro", year=2024)
+    assert result.total_matched == 0 and result.rows == []
+
+
+async def test_a_dataset_page_with_no_files_is_an_error_and_not_cached(httpx_mock):
+    url = constants.DATASET_URL.format(slug=REL_SLUG)
+    maintenance = "<html><body><main><h1>We will be back soon</h1></main></body></html>"
+    httpx_mock.add_response(url=url, text=maintenance)
+    with pytest.raises(UpstreamError, match="lists no files"):
+        await client._dataset_page(REL_SLUG, "en")
+    # The maintenance page was not stored: the next call reads the page again.
+    httpx_mock.add_response(url=url, text=DATASET_PAGE)
+    page = await client._dataset_page(REL_SLUG, "en")
+    assert len(page.files) == 3
+
+
+async def test_list_datasets_survives_one_dataset_page_without_files(httpx_mock):
+    # One bad page must not fail the whole catalogue: it is listed unreadable, and
+    # read again on the next call (the yearbook page is handled the same way).
+    httpx_mock.add_response(
+        url=f"{constants.LISTING_URL}?page=0",
+        text=_listing(
+            _row(REL_SLUG, "Reliability", "Reliability.", "Annually")
+            + _row("applications-oeb", "Applications", "Active.", "Daily")
+        ),
+        is_reusable=True,
+    )
+    httpx_mock.add_response(url=constants.DATASET_URL.format(slug=REL_SLUG), text=DATASET_PAGE)
+    httpx_mock.add_response(
+        url=constants.DATASET_URL.format(slug="applications-oeb"),
+        text="<html><body><main>maintenance</main></body></html>",
+    )
+    result = await tools.oeb_list_datasets()
+    by_slug = {d.slug: d for d in result.datasets}
+    assert by_slug[REL_SLUG].readable and not by_slug["applications-oeb"].readable
+    assert by_slug["applications-oeb"].title == "Applications"

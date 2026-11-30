@@ -17,7 +17,8 @@ Two live-verified platform quirks this module encodes:
    unfiltered catalogue (`total_count` identical to no filter at all),
    while `GET /api/v2/catalog/datasets?where=search(*,'park')`
    correctly filters. `search_datasets`/`query_records` below always
-   build a `where=search(*, '...')` clause instead of a bare `q=`.
+   build a `where=search(*, "...")` clause instead of a bare `q=`, with the
+   text in a double-quoted literal (see `_odsql_string` for why not single).
 2. Errors from both the catalog and per-dataset endpoints share one
    envelope, `{"error_code": ..., "message": ...}`, with a real
    `error_code` value worth surfacing verbatim (`NotFoundResource`,
@@ -131,11 +132,29 @@ async def _get(
         raise network_error(context, exc, lang) from exc
 
 
+def _odsql_string(text: str) -> str:
+    r"""A double-quoted ODSQL string literal holding ``text``.
+
+    Checked live 2026-11-29 on opendata.vancouver.ca (catalog and records
+    endpoints): a doubled quote, SQL-style, is HTTP 400 ODSQLSyntaxError, both
+    for an apostrophe in a single-quoted literal ('l''Île') and for a double
+    quote in a double-quoted one ("say ""hi"" now"). A backslash is the escape:
+    "l'Île" and "say \"hi\" now" are accepted, and "a\\b" reads as a\b. A lone
+    backslash ("a\b", "a\"), an unknown escape ("a\nb") and a raw line break
+    inside the literal are syntax errors. Backslashes are doubled first: text
+    ending in one would otherwise swallow the closing quote, and a \" in the
+    text would close the literal early and let the rest run as ODSQL. Line
+    breaks become spaces, which search() treats as a separator anyway.
+    """
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    escaped = escaped.replace("\r", " ").replace("\n", " ")
+    return f'"{escaped}"'
+
+
 def _search_where(query: str) -> str | None:
     if not query:
         return None
-    escaped = query.replace("'", "''")
-    return f"search(*, '{escaped}')"
+    return f"search(*, {_odsql_string(query)})"
 
 
 async def search_datasets(
@@ -182,23 +201,24 @@ async def query_records(
 ) -> dict[str, Any]:
     """Query one dataset's records, optionally filtered/sorted with raw ODSQL.
 
-    `where` (if given) is passed through verbatim as ODSQL, letting a
-    caller filter on any field; `query` instead builds a `search(*,
-    '...')` full-text clause the same way `search_datasets` does. If
-    both are given, `where` wins and `query` is ignored, since ODSQL
-    has no documented way to combine two independent `where` values
-    from this client's own construction without risking an invalid
-    combined clause.
+    `where` (if given) is passed through as ODSQL, letting a caller filter on any
+    field; `query` builds a `search(*, "...")` full-text clause the same way
+    `search_datasets` does. With both, the two go in one `where`, the caller's
+    clause in parentheses first, so a record must meet both.
     """
     params: dict[str, Any] = {"limit": limit, "offset": offset}
     if select:
         params["select"] = select
-    if where:
+    search_clause = _search_where(query) if query else None
+    if where and search_clause:
+        # Sending only `where` here made a full-text query look applied when it was
+        # not. The parentheses keep an OR inside the caller's clause from escaping
+        # the AND.
+        params["where"] = f"({where}) AND {search_clause}"
+    elif where:
         params["where"] = where
-    elif query:
-        search_clause = _search_where(query)
-        if search_clause:
-            params["where"] = search_clause
+    elif search_clause:
+        params["where"] = search_clause
     if order_by:
         params["order_by"] = order_by
     url = f"{_catalog_url(config)}/datasets/{dataset_id}/records"

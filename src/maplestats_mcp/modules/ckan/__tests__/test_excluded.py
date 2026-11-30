@@ -16,16 +16,9 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from maplestats_mcp.modules.ckan import client, constants, documents, files
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 CONTRACT_HISTORY = "4fe645a1-ffcd-40c1-9385-2c771be956a4"
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _ok(result: object) -> dict[str, object]:

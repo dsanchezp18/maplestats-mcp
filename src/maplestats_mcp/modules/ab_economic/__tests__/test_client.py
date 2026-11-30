@@ -9,15 +9,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from maplestats_mcp.modules.ab_economic import client, constants
-from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 
 _TABLES_URL = f"{constants.BASE_URL}/api/chart-editor/data-tables"
 _TABLES = [
@@ -156,11 +148,32 @@ async def test_indicator_series_parses_published_api_links(httpx_mock):
     assert result.series[0].filters == {"geoname": "alberta", "sex": "both sexes"}
 
 
-async def test_indicator_page_without_links_is_not_found(httpx_mock):
+async def test_indicator_page_without_links_is_an_upstream_error_and_not_cached(httpx_mock):
+    # A 200 interim page used to be cached for 24 h and answered NotFound all that time.
     httpx_mock.add_response(url=re.compile(r".*/api/tile-data/dashboard/.*"), json=_CATALOGUE)
-    httpx_mock.add_response(text="<html><body>no links</body></html>")
-    with pytest.raises(NotFound, match="no API links"):
+    page_url = "https://economicdashboard.alberta.ca/dashboard/unemployment-rate/"
+    httpx_mock.add_response(url=page_url, text="<html><body>no links</body></html>")
+    with pytest.raises(UpstreamError, match="no API links"):
         await client.get_indicator_series("Unemployment Rate")
+    # The page was not stored: the next call reads it again and finds the links.
+    httpx_mock.add_response(url=page_url, text=_PAGE)
+    result = await client.get_indicator_series("Unemployment Rate")
+    assert len(result.series) == 2
+
+
+async def test_a_linkless_page_of_a_name_that_is_not_an_indicator_is_not_found(httpx_mock):
+    # Only an indicator of the catalogue can be a page that is down for a while; any other
+    # name with a page that publishes no links is not an indicator at all.
+    httpx_mock.add_response(url=re.compile(r".*/api/tile-data/dashboard/.*"), json=_CATALOGUE)
+    httpx_mock.add_response(
+        url="https://economicdashboard.alberta.ca/dashboard/no-such-indicator/",
+        text="<html><body>coming soon</body></html>",
+        is_reusable=True,
+    )
+    with pytest.raises(NotFound, match="no API links"):
+        await client.get_indicator_series("No Such Indicator")
+    with pytest.raises(NotFound, match="aucun lien d'API"):
+        await client.get_indicator_series("No Such Indicator", lang="fr")
 
 
 async def test_filter_columns_with_spaces_are_sent(httpx_mock):
@@ -311,3 +324,84 @@ async def test_working_tables_are_marked_and_listed_last(httpx_mock):
     # A "_SQL" table can be the live copy of a StatCan table: not marked.
     sql = next(t for t in tables if t.table.endswith("_SQL"))
     assert (sql.internal, sql.statcan_pid) == (False, "14100398")
+
+
+# A 200 whose JSON is not the shape the route returns was cached for the whole TTL (24 h
+# for the two catalogues) and then crashed with an untyped AttributeError where it was read.
+
+
+@pytest.mark.parametrize(
+    "bad", [{"message": "Service is being updated"}, [], ["UnemploymentRates_14100287"]]
+)
+async def test_a_wrong_table_list_is_an_upstream_error_and_not_cached(httpx_mock, bad):
+    httpx_mock.add_response(url=_TABLES_URL, json=bad)
+    with pytest.raises(UpstreamError, match="expected a non-empty list of tables"):
+        await client.list_tables()
+    # Not stored: the next call reads the list again.
+    httpx_mock.add_response(url=_TABLES_URL, json=_TABLES)
+    assert (await client.list_tables()).total_count == 3
+
+
+async def test_a_wrong_table_list_is_an_upstream_error_in_french(httpx_mock):
+    httpx_mock.add_response(url=_TABLES_URL, json={"message": "maintenance"})
+    with pytest.raises(UpstreamError, match="une liste non vide de tableaux"):
+        await client.list_tables(lang="fr")
+
+
+@pytest.mark.parametrize("bad", [{"message": "Updating"}, {"data": None}, {"data": []}, []])
+async def test_a_wrong_indicator_catalogue_is_an_upstream_error_and_not_cached(httpx_mock, bad):
+    url = re.compile(r".*/api/tile-data/dashboard/.*")
+    httpx_mock.add_response(url=url, json=bad)
+    with pytest.raises(UpstreamError, match="expected an object with a non-empty list of topics"):
+        await client.list_indicators()
+    httpx_mock.add_response(url=url, json=_CATALOGUE)
+    assert (await client.list_indicators()).topics == ["Jobs"]
+
+
+async def test_wrong_field_info_is_an_upstream_error_and_not_cached(httpx_mock):
+    httpx_mock.add_response(url=_TABLES_URL, json=_TABLES)
+    fields_url = re.compile(r".*/field-info/UnemploymentRates_14100287$")
+    httpx_mock.add_response(url=fields_url, json={"message": "Updating"})
+    with pytest.raises(UpstreamError, match="expected a list of columns"):
+        await client.get_table_fields("UnemploymentRates_14100287")
+    httpx_mock.add_response(url=fields_url, json=[{"columnName": "GeoName", "values": ["Alberta"]}])
+    httpx_mock.add_response(url=re.compile(r".*/indicator-info/.*"), json={})
+    fields = await client.get_table_fields("UnemploymentRates_14100287")
+    assert [c.name for c in fields.columns] == ["GeoName"]
+
+
+async def test_a_data_error_object_is_not_cached(httpx_mock):
+    httpx_mock.add_response(url=_TABLES_URL, json=_TABLES)
+    httpx_mock.add_response(json={"message": "Updating"})
+    with pytest.raises(UpstreamError, match="returned dict, expected a list"):
+        await client.get_data("UnemploymentRates_14100287")
+    # The error object was not kept for the hour: the next call reads the table again.
+    httpx_mock.add_response(json=[_row("2026-08-01", 7.4)])
+    assert (await client.get_data("UnemploymentRates_14100287")).returned_count == 1
+
+
+@pytest.mark.parametrize("status", [429, 503])
+async def test_a_status_left_after_the_retries_is_unavailable(httpx_mock, status):
+    httpx_mock.add_response(url=_TABLES_URL, status_code=status, text="Busy", is_reusable=True)
+    with pytest.raises(UpstreamUnavailable, match=f"HTTP {status}: Busy Try again shortly"):
+        await client.list_tables()
+    with pytest.raises(UpstreamUnavailable, match="Réessayez sous peu"):
+        await client.list_tables(lang="fr")
+
+
+async def test_other_error_statuses_stay_upstream_errors(httpx_mock):
+    httpx_mock.add_response(url=_TABLES_URL, status_code=403, text="Forbidden")
+    with pytest.raises(UpstreamError) as raised:
+        await client.list_tables()
+    assert not isinstance(raised.value, UpstreamUnavailable)
+
+
+async def test_an_indicator_page_status_left_after_the_retries_is_unavailable(httpx_mock):
+    httpx_mock.add_response(url=re.compile(r".*/api/tile-data/dashboard/.*"), json=_CATALOGUE)
+    httpx_mock.add_response(
+        url="https://economicdashboard.alberta.ca/dashboard/unemployment-rate/",
+        status_code=503,
+        is_reusable=True,
+    )
+    with pytest.raises(UpstreamUnavailable, match="HTTP 503; try again shortly"):
+        await client.get_indicator_series("Unemployment Rate")

@@ -1043,26 +1043,44 @@ async def get_snow_readings(
     ]
     url = current_url
     cut_short = False
-    if low is not None and season_start is not None and low < season_start:
-        archive = constants.SNOW_ARCHIVES.get(code)
-        if archive is None:
-            raise_typed(
-                InvalidInput,
-                pick(
-                    lang,
-                    f"{code} has no archive; its current file starts at {season_start}.",
-                    f"{code} n'a pas d'archive ; son fichier courant commence le {season_start}.",
-                ),
+    archive = constants.SNOW_ARCHIVES.get(code)
+    # Each file keeps its own header: the archive and the current season list different
+    # stations, so a column index from one is not valid in the other.
+    sources: list[tuple[list[str], list[list[str]]]] = []
+    if season_start is None:
+        notes.append(
+            pick(
                 lang,
+                "The current-season file has no rows yet (the season starts on 1 October).",
+                "Le fichier de la saison en cours ne contient encore aucune ligne (la saison "
+                "commence le 1er octobre).",
             )
+        )
+    # With no first row to date the season (the file holds only its header right after the
+    # 1 October rollover), every requested date is archive territory.
+    wants_archive = low is not None and (season_start is None or low < season_start)
+    if wants_archive and archive is None and season_start is not None:
+        raise_typed(
+            InvalidInput,
+            pick(
+                lang,
+                f"{code} has no archive; its current file starts at {season_start}.",
+                f"{code} n'a pas d'archive ; son fichier courant commence le {season_start}.",
+            ),
+            lang,
+        )
+    if wants_archive and archive is not None:
         url = f"{constants.SNOW_BASE}/{archive}"
-        cached = False
         if code == "SW_DAILY":
-            body, cached = await _file(url, constants.CACHE_TTL_ARCHIVE_SECONDS, lang)
-            header, rows = _rows(body)
+            archive_body, archive_cached = await _file(
+                url, constants.CACHE_TTL_ARCHIVE_SECONDS, lang
+            )
+            cached = cached and archive_cached
+            archive_header, archive_rows = _rows(archive_body)
         else:
-            header = await remote_header(url)
-            rows, cut_short = await scan_sorted(
+            cached = False
+            archive_header = await remote_header(url)
+            archive_rows, cut_short = await scan_sorted(
                 url,
                 key_of=lambda row: norm_time(row[0]) if row and row[0][:1].isdigit() else None,
                 target=low,
@@ -1077,6 +1095,7 @@ async def get_snow_readings(
                         "resserrez la période.",
                     )
                 )
+        sources.append((archive_header, archive_rows))
         notes.append(
             pick(
                 lang,
@@ -1084,39 +1103,70 @@ async def get_snow_readings(
                 "Lu dans l'archive (depuis octobre 2003, triée par date).",
             )
         )
-    columns = _pick_columns(_snow_columns(header), stations, lang)
-    readings: list[SnowReading] = []
-    unparsed = 0
-    for row in rows:
-        if not row:
+        if season_start is not None and (high is None or high >= season_start):
+            # The archive stops at the rollover (or lags it by a day), so a period that
+            # reaches the current season needs its file too; it is already in memory. An
+            # end before the season never touches it, so then it is neither noted nor named.
+            url = f"{url}, {current_url}"
+            notes.append(
+                pick(
+                    lang,
+                    f"The current-season file ({constants.SNOW_CURRENT[code]}, from "
+                    f"{season_start}) was read too; a row in both files is listed once, "
+                    "with the current file's value.",
+                    f"Le fichier de la saison en cours ({constants.SNOW_CURRENT[code]}, depuis "
+                    f"le {season_start}) a aussi été lu ; une ligne présente dans les deux "
+                    "fichiers n'est listée qu'une fois, avec la valeur du fichier courant.",
+                )
+            )
+    # The current file goes last so that, for a row in both files, its value replaces the
+    # archive's (it is rewritten hourly; the archive daily).
+    sources.append((header, rows))
+    readings: dict[tuple[str, str], SnowReading] = {}
+    no_match: list[NotFound] = []
+    # Per file: whether it has rows in the period, and whether it lacks the station.
+    checked: list[tuple[bool, bool]] = []
+    for source_header, source_rows in sources:
+        in_period = [row for row in source_rows if row and _in_period(norm_time(row[0]), low, high)]
+        try:
+            columns = _pick_columns(_snow_columns(source_header), stations, lang)
+        except NotFound as exc:
+            # A station may exist in only one of the two files; whether that is an error
+            # depends on which file holds the period, decided after the loop.
+            no_match.append(exc)
+            checked.append((bool(in_period), True))
             continue
-        time = norm_time(row[0])
-        if not _in_period(time, low, high):
-            continue
-        for index, station_id, name in columns:
-            cell = row[index] if index < len(row) else ""
-            if cell == "":
-                continue
-            value = _float(cell)
-            unparsed += value is None
-            readings.append(
-                SnowReading(
+        checked.append((bool(in_period), False))
+        for row in in_period:
+            time = norm_time(row[0])
+            for index, station_id, name in columns:
+                cell = row[index] if index < len(row) else ""
+                if cell == "":
+                    continue
+                readings[(time, station_id)] = SnowReading(
                     time_utc=time,
                     station_id=station_id,
                     station_name=name or None,
                     variable=code,
-                    value=value,
+                    value=_float(cell),
                     unit=unit,
                 )
-            )
+    # An unknown station is an error when every file that has rows in the period lacks it
+    # (with no rows anywhere in the period, when no file has it): a station only the
+    # current file lists, asked for a period wholly inside the archive, is not "no data".
+    relevant = [lacks for has_rows, lacks in checked if has_rows] or [lacks for _, lacks in checked]
+    if all(relevant):
+        raise no_match[0]
+    # Counted on the readings kept: a cell the current file replaced is not in the result.
+    unparsed = sum(1 for r in readings.values() if r.value is None)
     if note := _unparsed_note(unparsed, pick(lang, "cells", "cellules"), lang):
         notes.append(note)
-    readings.sort(key=lambda r: (r.time_utc, r.station_id), reverse=True)
-    kept, truncated = _newest(readings, limit)
+    ordered = sorted(readings.values(), key=lambda r: (r.time_utc, r.station_id), reverse=True)
+    kept, truncated = _newest(ordered, limit)
     return SnowSeries(
         variable=code,
         file=url,
-        total_matched=len(readings),
+        total_matched=len(ordered),
         truncated=truncated,
         readings=kept,
         notes=notes,

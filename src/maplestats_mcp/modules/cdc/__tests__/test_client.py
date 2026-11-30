@@ -17,7 +17,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.cdc import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _HERE = Path(__file__).parent
@@ -29,12 +28,6 @@ def _text(name: str) -> str:
 
 def _bytes(name: str) -> bytes:
     return (_HERE / name).read_bytes()
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture
@@ -188,6 +181,32 @@ async def test_component_prices_missing_past_year_is_not_found(httpx_mock, today
         await client.get_component_prices(2010, 2010)
 
 
+async def test_component_prices_html_page_for_this_year_is_not_no_file_yet(httpx_mock, today):
+    # HTTP 200 with a page in place of the CSV is an outage or a challenge page. It used to
+    # become "No 2026 file yet", so a range ending this year came back without this year's
+    # rows and said only that the file was not posted.
+    httpx_mock.add_response(url=_csv_url(2025), content=_bytes("pricing_history_2026.csv"))
+    httpx_mock.add_response(
+        url=_csv_url(2026), content=_NOT_FOUND_PAGE, headers={"content-type": "text/html"}
+    )
+    with pytest.raises(UpstreamError, match="web page"):
+        await client.get_component_prices(2025, 2026)
+
+
+async def test_component_prices_html_page_for_a_past_year_is_an_upstream_error(httpx_mock, today):
+    httpx_mock.add_response(url=_csv_url(2010), content=_NOT_FOUND_PAGE)
+    with pytest.raises(UpstreamError, match="web page"):
+        await client.get_component_prices(2010, 2010)
+
+
+async def test_component_prices_html_page_is_not_cached(httpx_mock, today):
+    httpx_mock.add_response(url=_csv_url(2026), content=_NOT_FOUND_PAGE)
+    httpx_mock.add_response(url=_csv_url(2026), content=_bytes("pricing_history_2026.csv"))
+    with pytest.raises(UpstreamError):
+        await client.get_component_prices(2026, 2026)
+    assert (await client.get_component_prices(2026, 2026)).row_count == 66
+
+
 @pytest.mark.parametrize(
     ("kwargs", "message"),
     [
@@ -247,6 +266,70 @@ async def test_support_prices_keep_english_labels_when_french_rows_differ(httpx_
     result = await client.get_butter_support_prices(lang="fr")
     assert result.rows[2].effective_label == "2024 (May)"
     assert result.rows[0].butter_per_kg == 10.5662
+
+
+_NOTICE_PAGE = "<html><body><main><p>Service temporarily unavailable.</p></main></body></html>"
+
+
+async def test_a_notice_page_is_not_cached_for_the_support_prices(httpx_mock):
+    # The raw page was cached for 12 hours before it was parsed, so a 200 notice page was
+    # replayed as an upstream error for the whole window.
+    url = constants.SUPPORT_PRICES_PAGE["en"]
+    httpx_mock.add_response(url=url, text=_NOTICE_PAGE)
+    httpx_mock.add_response(url=url, text=_text("support_en.html"))
+    with pytest.raises(UpstreamError, match=r"expected page \(no table in it\)"):
+        await client.get_butter_support_prices()
+    assert (await client.get_butter_support_prices()).row_count == 18
+
+
+async def test_a_notice_page_is_not_cached_for_the_milk_classes(httpx_mock):
+    url = constants.MILK_CLASSES_PAGE["en"]
+    httpx_mock.add_response(url=url, text=_NOTICE_PAGE)
+    httpx_mock.add_response(url=url, text=_text("classes_en.html"))
+    with pytest.raises(UpstreamError):
+        await client.get_milk_classes()
+    assert (await client.get_milk_classes()).class_count == 31
+
+
+async def test_a_notice_page_in_place_of_the_quota_index_is_not_cached(httpx_mock):
+    url = constants.NATIONAL_QUOTA_INDEX["en"]
+    httpx_mock.add_response(url=url, text=_NOTICE_PAGE)
+    httpx_mock.add_response(url=url, text=_text("quota_index_en.html"))
+    httpx_mock.add_response(url=_QUOTA_PAGES[2026], text=_text("quota_2026.html"))
+    with pytest.raises(UpstreamError, match=r"expected page \(no year links in it\)"):
+        await client.get_national_quota()
+    assert (await client.get_national_quota()).row_count == 7
+
+
+async def test_the_expected_page_error_reads_well_in_french(httpx_mock):
+    # "pas de un tableau" and "pas de des liens d'années" were not French.
+    httpx_mock.add_response(url=constants.SUPPORT_PRICES_PAGE["en"], text=_NOTICE_PAGE)
+    with pytest.raises(UpstreamError, match=r"attendue \(pas de tableau\)"):
+        await client.get_butter_support_prices(lang="fr")
+    httpx_mock.add_response(url=constants.NATIONAL_QUOTA_INDEX["en"], text=_NOTICE_PAGE)
+    with pytest.raises(UpstreamError, match=r"attendue \(pas de liens d'années\)"):
+        await client.get_national_quota(lang="fr")
+
+
+async def test_a_bad_french_quota_index_is_not_cached_and_links_english_only_once(httpx_mock):
+    # A French index with no year links cached for 12 hours made every French answer link
+    # the English pages until it expired.
+    english_index = constants.NATIONAL_QUOTA_INDEX["en"]
+    french_index = constants.NATIONAL_QUOTA_INDEX["fr"]
+    httpx_mock.add_response(url=english_index, text=_text("quota_index_en.html"))
+    httpx_mock.add_response(url=_QUOTA_PAGES[2023], text=_text("quota_2023.html"))
+    httpx_mock.add_response(url=french_index, text=_NOTICE_PAGE)
+    french_2023 = (
+        "https://cdc-ccl.ca/fr/cible-nationale-production-laitiere-au-canada-pour-annee-2023"
+    )
+    httpx_mock.add_response(
+        url=french_index,
+        text=f'<main><a href="{french_2023[len("https://cdc-ccl.ca") :]}">2023</a></main>',
+    )
+    first = await client.get_national_quota(2023, 2023, lang="fr")
+    assert first.source_pages == [_QUOTA_PAGES[2023]]
+    second = await client.get_national_quota(2023, 2023, lang="fr")
+    assert second.source_pages == [french_2023]
 
 
 # --- national quota --------------------------------------------------------

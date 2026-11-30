@@ -52,6 +52,7 @@ Checked live on 2026-11-17 (plain requests, the project's User-Agent):
 
 from __future__ import annotations
 
+import math
 from typing import Any, NoReturn
 
 import httpx
@@ -510,9 +511,8 @@ async def _data360_rows(params: dict[str, Any], lang: str) -> list[dict[str, Any
         raw = item.get("OBS_VALUE")
         if not iso or not year.isdigit() or raw in (None, ""):
             continue
-        try:
-            number = float(raw)
-        except (TypeError, ValueError):
+        number = _finite(raw)
+        if number is None:
             continue
         if (iso, year) in seen:
             # Two rows for one country and year are two breakdowns (by sex or by
@@ -572,6 +572,21 @@ def _comparison_codes(compare_with: list[str] | None, lang: str = "en") -> list[
 def _year(value: Any) -> int | None:
     text = str(value or "").strip()
     return int(text) if text.isdigit() else None
+
+
+def _finite(value: Any) -> float | None:
+    """The number in an API value, or None when it is not a finite one.
+
+    float() reads "NaN", "inf" and "-Infinity", and Python's JSON reader accepts the NaN and
+    Infinity literals, so such a value became a real observation: Canada's latest value, and
+    the figure `_rank` compared. A value that is not a number at all (a string such as "n/a")
+    is no value either, in both APIs, rather than an error.
+    """
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _validate_years(
@@ -695,7 +710,7 @@ async def get_canada_series(
                 observations=[],
             ),
         )
-        value = r.get("value")
+        value = _finite(r.get("value"))
         if value is None:
             continue
         # The API ignores a date range with no data and sends every year.
@@ -703,7 +718,7 @@ async def get_canada_series(
             continue
         if end_year is not None and year > end_year:
             continue
-        series.observations.append(Observation(year=year, value=float(value)))
+        series.observations.append(Observation(year=year, value=value))
 
     countries: list[CountrySeries] = []
     for iso in codes:

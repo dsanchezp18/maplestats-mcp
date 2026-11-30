@@ -165,7 +165,16 @@ def _parse_feed(raw_bytes: bytes, lang: str) -> list[ExpressEntryRound]:
         payload = json.loads(text)
         rounds = payload["rounds"]
         parsed = [_round_from_json(obj) for obj in rounds]
-    except (UnicodeDecodeError, json.JSONDecodeError, KeyError, ValueError) as exc:
+    # TypeError and AttributeError: {"rounds": null} is not iterable and a round that is not an
+    # object has no .get, so a feed of the wrong shape was an internal error, not this one.
+    except (
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        KeyError,
+        ValueError,
+        TypeError,
+        AttributeError,
+    ) as exc:
         if lang == "fr":
             raise UpstreamError(
                 french_spacing(

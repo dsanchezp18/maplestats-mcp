@@ -6,15 +6,18 @@ from typing import Literal
 
 from fastmcp.tools import tool
 
-from maplestats_mcp.modules.ourcommons import client, constants, expenditures
+from maplestats_mcp.modules.ourcommons import client, constants, expenditures, votes
 from maplestats_mcp.modules.ourcommons.schemas import (
     ExpenditureReports,
     MemberExpenditureDetails,
     MemberExpenditures,
     MemberList,
     MemberRoles,
+    MemberVotes,
     Ministry,
     PartyStandings,
+    VoteDetail,
+    VoteList,
 )
 
 Lang = Literal["en", "fr"]
@@ -181,4 +184,121 @@ async def ourcommons_get_member_expenditure_details(
     """
     return await expenditures.get_member_expenditure_details(
         name, constituency, fiscal_year, quarter, list(categories) if categories else None, lang
+    )
+
+
+@tool
+async def ourcommons_list_votes(
+    session: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    result: str | None = None,
+    keyword: str | None = None,
+    bill: str | None = None,
+    limit: int = constants.VOTES_LIMIT_DEFAULT,
+    lang: Lang = "en",
+) -> VoteList:
+    """List the House of Commons' recorded votes (divisions) of one session, newest first.
+
+    Use for: which votes a session held, those on a bill (bill like 'C-28'), on a word of
+    the subject (whole words, any case or accent), in a date range (YYYY-MM-DD) or with a
+    result (Agreed To, Negatived, Tie), each with yeas, nays, paired and bill number, and
+    the tally by result and type of business. session is parliament-session such as '45-1'
+    (default the newest; 38-1, 2004, onward; sessions_available lists them). limit is 1-300.
+    Pass session and vote_number to ourcommons_get_vote for each member's ballot, or use
+    ourcommons_get_member_votes for one member's record.
+    Keywords: House of Commons vote, recorded division, yeas and nays, vote on a bill, second
+    reading, third reading, confidence vote, Agreed To, Negatived, how many votes.
+    Mots-clés : vote à la Chambre des communes, vote par appel nominal, division, pour et
+    contre, vote sur un projet de loi, deuxième lecture, troisième lecture, vote de confiance,
+    adoptée, rejetée.
+    """
+    return await votes.list_votes(
+        session=session,
+        start_date=start_date,
+        end_date=end_date,
+        result=result,
+        keyword=keyword,
+        bill=bill,
+        limit=limit,
+        lang=lang,
+    )
+
+
+@tool
+async def ourcommons_get_vote(
+    session: str,
+    vote_number: int,
+    party: str | None = None,
+    province: str | None = None,
+    position: str | None = None,
+    name: str | None = None,
+    limit: int = constants.BALLOTS_LIMIT_MAX,
+    lang: Lang = "en",
+) -> VoteDetail:
+    """Get how every MP voted on one House of Commons vote, with the count of each party.
+
+    Use for: each member's yea, nay or paired on one division with party, riding and
+    province, plus the totals, result, bill number and by_party table. session ('45-1') and
+    vote_number come together from ourcommons_list_votes; a number not in that session is
+    NotFound. Filters: party (whole names or short ones in either language: Conservative,
+    Liberal, Bloc, NDP, Green, Independent; a name that is no caucus is refused, listing
+    the caucuses on the vote; a known party with no ballot gives an empty list), province (name or code such as AB), position
+    (yea, nay, paired) and member name. Party is the caucus on the day of the vote. Members
+    absent or not voting have no ballot.
+    Keywords: how MPs voted, MP ballot, party vote, yea nay paired, caucus split, free vote,
+    who voted against, riding, division number, Conservative, Liberal.
+    Mots-clés : comment les députés ont voté, vote par député, vote d'un parti, pour contre
+    pairé, caucus, vote libre, qui a voté contre, circonscription, numéro de vote, libéral.
+    """
+    return await votes.get_vote(
+        session=session,
+        vote_number=vote_number,
+        party=party,
+        province=province,
+        position=position,
+        name=name,
+        limit=limit,
+        lang=lang,
+    )
+
+
+@tool
+async def ourcommons_get_member_votes(
+    person_id: int,
+    session: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    position: str | None = None,
+    result: str | None = None,
+    keyword: str | None = None,
+    bill: str | None = None,
+    limit: int = constants.VOTES_LIMIT_DEFAULT,
+    lang: Lang = "en",
+) -> MemberVotes:
+    """Get one MP's recorded votes in one session: yea, nay or paired on each division.
+
+    Use for: how an MP voted on a bill (bill 'C-28'), on a word of the subject, within
+    dates, only the nays or only the yeas, with the count of each. person_id comes from
+    ourcommons_list_members; former members work from the 38th Parliament (2004). One
+    session per call (default the newest, '45-1' form); votes the member missed are not
+    listed. current_party, current_constituency and current_province are the member's most
+    recent (current, or last held for a former member), not those of the session:
+    ourcommons_get_vote has the party and riding on the day of a vote. limit is 1-300.
+    Keywords: MP voting record, how did my MP vote, voting history, yea, nay, paired, bill
+    vote, attendance, House of Commons, member votes.
+    Mots-clés : bilan de vote d'un député, comment mon député a voté, historique de vote,
+    pour, contre, pairé, vote sur un projet de loi, présence, Chambre des communes.
+    """
+    return await votes.get_member_votes(
+        person_id=person_id,
+        session=session,
+        start_date=start_date,
+        end_date=end_date,
+        position=position,
+        result=result,
+        keyword=keyword,
+        bill=bill,
+        limit=limit,
+        lang=lang,
     )

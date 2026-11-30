@@ -39,8 +39,11 @@ UNCLOSED = b"<records><record><a>1</a>"
 async def test_ourcommons_xml_with_entities_is_reported_as_no_xml(httpx_mock):
     url = "https://www.ourcommons.ca/Members/en/search/xml"
     httpx_mock.add_response(url=url, content=BOMB)
-    with pytest.raises(NotFound, match="returned no XML"):
+    # A body that is not readable XML is an upstream fault (an outage page looks the
+    # same), not a missing record: it is UpstreamError, and no longer NotFound.
+    with pytest.raises(UpstreamError, match="returned no XML") as caught:
         await ourcommons._xml(url, "the members list", 60)
+    assert not isinstance(caught.value, NotFound)
 
 
 def test_sdmx_xml_with_entities_is_a_bad_body_error():

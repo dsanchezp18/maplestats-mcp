@@ -98,8 +98,11 @@ async def phac_infobase_query(
     "Overall numbers", "Unit": "Number", "Time_Period": "By year"};
     `geography` accepts a province or territory name (English or
     French), abbreviation (ON, QC) or PRUID code, or part of a place
-    name (wastewater sites); one that matches nothing is an error listing
-    the places the dataset has. `start`/`end` are
+    name where the file's geography column holds places; wastewater files
+    key it to the province, so reach a site or city through `filters` on
+    Location with its full name as the file writes it (describe the
+    dataset to see the values); a `geography` that matches nothing is an
+    error listing the places the dataset has. `start`/`end` are
     YYYY, YYYY-MM, YYYY-MM-DD or YYYY Qn (or Tn) on the dataset's date
     column.
     The most recent `limit` matching rows come back, oldest first.

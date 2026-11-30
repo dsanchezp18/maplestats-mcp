@@ -134,6 +134,10 @@ class Router:
     def __init__(self) -> None:
         self.coverage: dict[str, Any] = {}
         self.coverage_status: int | None = None
+        # An empty answer (204, or a 200 with no body) to the metadata requests.
+        self.metadata_status: int | None = None
+        # Collections whose metadata alone answers 204.
+        self.empty_metadata_for: set[str] = set()
         self.calls: list[dict[str, str]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -143,6 +147,10 @@ class Router:
             return httpx.Response(200, json={"collections": [{"id": i, "title": i} for i in ids]})
         parts = path.split("/")
         cid = parts[2]
+        if self.metadata_status is not None and (len(parts) == 3 or parts[3] == "schema"):
+            return httpx.Response(self.metadata_status, content=b"")
+        if cid in self.empty_metadata_for and (len(parts) == 3 or parts[3] == "schema"):
+            return httpx.Response(204)
         if len(parts) == 3:
             return httpx.Response(200, json=DETAILS[cid])
         if parts[3] == "schema":
@@ -406,6 +414,55 @@ async def test_http_204_means_no_cell_with_data(router):
     router.coverage_status = 204
     with pytest.raises(NotFound, match="no data"):
         await client.get_coverage_data(CANDCS, lat=50.0, lon=-135.0, scenarios=["SSP245"])
+
+
+@pytest.mark.parametrize("status", [204, 200])
+async def test_an_empty_metadata_answer_is_an_error_and_is_not_cached(router, status):
+    # _fetch maps 204 and an empty body to None, which _entry turned into {} and cached
+    # for 24 hours: one transient empty answer left the collection with no variables for a
+    # day, and get_data then said "no data at point". Metadata must be real or an error.
+    router.metadata_status = status
+    with pytest.raises(UpstreamError, match="empty"):
+        await client.describe_coverage(CANDCS)
+    with pytest.raises(UpstreamError, match="empty"):
+        await client.get_coverage_data(CANDCS, lat=53.5, lon=-113.5, scenarios=["SSP245"])
+    router.metadata_status = None
+    described = await client.describe_coverage(CANDCS)
+    assert len(described.variables) == 2
+
+
+async def test_search_skips_a_collection_whose_metadata_answers_empty(router):
+    # One collection's empty answer must not fail the whole catalogue search, which reads
+    # every collection's metadata; the others are searched and the skipped one is named.
+    router.empty_metadata_for = {SPEI}
+    result = await client.search_coverages()
+    assert SPEI not in {c.id for c in result.collections}
+    assert result.total_count == len(DETAILS) - 1
+    assert SPEI in (result.provenance.coverage or "")
+    assert "not searched" in (result.provenance.coverage or "")
+    # The strict error stays for the one collection asked for by id.
+    with pytest.raises(UpstreamError, match="empty"):
+        await client.describe_coverage(SPEI)
+
+
+async def test_search_names_the_skipped_collection_in_french(router):
+    router.empty_metadata_for = {SPEI}
+    result = await client.search_coverages(lang="fr")
+    assert SPEI in (result.provenance.coverage or "")
+    assert "non examinées" in (result.provenance.coverage or "")
+
+
+async def test_search_fails_when_no_collection_metadata_can_be_read(router):
+    # Every collection failing is an outage, not an empty catalogue.
+    router.metadata_status = 204
+    with pytest.raises(UpstreamError, match="none of the"):
+        await client.search_coverages()
+
+
+async def test_an_empty_metadata_answer_is_reported_in_french(router):
+    router.metadata_status = 204
+    with pytest.raises(UpstreamError, match="réponse vide"):
+        await client.describe_coverage(CANDCS, lang="fr")
 
 
 async def test_http_500_html_becomes_upstream_error(router):

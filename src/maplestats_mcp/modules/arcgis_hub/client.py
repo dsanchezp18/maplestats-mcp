@@ -474,6 +474,24 @@ async def query_feature_layer(
             row["_geometry"] = record["geometry"]
         rows.append(row)
     exceeded = bool(body.get("exceededTransferLimit", False))
+    # ArcGIS sets exceededTransferLimit whenever more rows exist past the page, so a page
+    # of exactly `limit` rows carries it even when the layer's own cap played no part;
+    # only a page shorter than `limit` was cut by that cap.
+    next_offset = offset + len(rows)
+    if not exceeded:
+        more_en = more_fr = ""
+    elif len(rows) >= limit:
+        more_en = f" (more rows remain: ask for the next page with offset={next_offset})"
+        more_fr = f" (il reste des lignes : demandez la page suivante avec offset={next_offset})"
+    else:
+        more_en = (
+            " (the layer's own transfer limit cut this page short; the next page starts "
+            f"at offset={next_offset})"
+        )
+        more_fr = (
+            " (la limite de transfert propre à la couche a écourté cette page ; la page "
+            f"suivante commence à offset={next_offset})"
+        )
     return FeatureQueryResult(
         portal=portal,
         item_id=canonical_id,
@@ -491,14 +509,9 @@ async def query_feature_layer(
             schema_name="arcgis_hub.FeatureQueryResult",
             limits=pick(
                 lang,
-                f"rows capped at {constants.ROWS_LIMIT_MAX} per request"
-                + (" (upstream layer's own transfer limit reached first)" if exceeded else ""),
+                f"rows capped at {constants.ROWS_LIMIT_MAX} per request" + more_en,
                 f"lignes plafonnées à {constants.ROWS_LIMIT_MAX} par requête"
-                + (
-                    " (la limite de transfert propre à la couche a été atteinte avant)"
-                    if exceeded
-                    else ""
-                )
+                + more_fr
                 + "; noms de champs et valeurs tels que publiés par le service",
             ),
             lang=lang,

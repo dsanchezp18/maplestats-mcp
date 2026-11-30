@@ -24,6 +24,7 @@ from maplestats_mcp.modules.planner.topics import (
     CROSS_BORDER_TERMS,
     FALLBACK_STEPS,
     FOREIGN_PLACES,
+    FOREIGN_SHADOWS,
     TOPICS,
 )
 from maplestats_mcp.modules.socrata.constants import PORTALS as SOCRATA_PORTALS
@@ -254,7 +255,7 @@ def _every_term():
         groups = [topic.terms, topic.shadows, *(step.terms for step in topic.steps)]
         for term in (t for group in groups for t in group):
             yield topic.key, term
-    for term in (*FOREIGN_PLACES, *CROSS_BORDER_TERMS):
+    for term in (*FOREIGN_PLACES, *CROSS_BORDER_TERMS, *FOREIGN_SHADOWS):
         yield "places", term
     for key in (*CITIES, *PROVINCES, *PROVINCE_ALIASES):
         yield "place keys", key
@@ -278,7 +279,7 @@ def test_every_term_is_written_as_the_question_is_normalized():
 def test_no_topic_lists_a_term_twice_or_in_two_plural_forms():
     # Each term that matches is one hit and a topic's score is its hits, so a plural
     # listed beside its singular ("pesticide", "pesticides") counted one word twice.
-    # A term's own pattern already takes an English or French plural on its last word.
+    # A term's own pattern already takes an English or French plural on each of its words.
     repeated = []
     for topic in TOPICS:
         for term in topic.terms:

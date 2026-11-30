@@ -14,7 +14,6 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.mb_stats import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 HEADER = (
@@ -60,12 +59,6 @@ def _retail() -> bytes:
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture

@@ -8,7 +8,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.drivebc import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 
 EVENTS_RE = re.compile(re.escape(constants.EVENTS_URL) + r"\?.*")
@@ -72,12 +71,6 @@ def _page(events: list[dict], offset: int = 0) -> dict:
     }
 
 
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
-
-
 def _serve(httpx_mock, events: list[dict] = EVENTS) -> None:
     httpx_mock.add_response(url=EVENTS_RE, json=_page(events), is_reusable=True)
 
@@ -107,6 +100,51 @@ async def test_road_number_does_not_match_a_longer_number(httpx_mock):
         assert [e.event_id for e in result.events] == ["drivebc.ca/A1"], road
     assert (await client.search_events(road="16")).total_matches == 1
     assert (await client.search_events(road="other")).total_matches == 1
+
+
+async def test_road_number_with_a_letter_suffix_is_a_whole_designator(httpx_mock):
+    # "7b" is not all digits, so it fell through to a substring test and also matched
+    # "Highway 97B"; "1a" matched "Highway 11A". A number plus its letter is one token.
+    events = [
+        _event("B1", road="Highway 7B"),
+        _event("B2", road="Highway 97B"),
+        _event("B3", road="Highway 1A"),
+        _event("B4", road="Highway 11A"),
+        _event("B5", road="Highway 7"),
+        _event("B6", road="Coquihalla Highway"),
+    ]
+    _serve(httpx_mock, events)
+    for road in ("Highway 7B", "hwy 7b", "7B"):
+        result = await client.search_events(road=road)
+        assert [e.event_id for e in result.events] == ["drivebc.ca/B1"], road
+    for road in ("Highway 1A", "1a"):
+        result = await client.search_events(road=road)
+        assert [e.event_id for e in result.events] == ["drivebc.ca/B3"], road
+    # The plain number still means that highway only, and a name stays a substring search.
+    assert [e.event_id for e in (await client.search_events(road="7")).events] == ["drivebc.ca/B5"]
+    named = await client.search_events(road="Coquihalla")
+    assert [e.event_id for e in named.events] == ["drivebc.ca/B6"]
+
+
+async def test_road_designator_is_found_as_a_whole_token_in_a_longer_name(httpx_mock):
+    # The road name can carry extra words; the designator is searched as a token inside it,
+    # not compared with the whole name, and still never inside another number or suffix.
+    events = [
+        _event("C1", road="Highway 97C (Okanagan Connector)"),
+        _event("C2", road="Hwy 97C North"),
+        _event("C3", road="Highway 97B"),
+        _event("C4", road="Highway 7B"),
+        _event("C5", road="Highway 1 (Trans-Canada)"),
+        _event("C6", road="Highway 1A"),
+        _event("C7", road="Highway 16"),
+    ]
+    _serve(httpx_mock, events)
+    both = await client.search_events(road="97C")
+    assert {e.event_id for e in both.events} == {"drivebc.ca/C1", "drivebc.ca/C2"}
+    assert [e.event_id for e in (await client.search_events(road="7B")).events] == ["drivebc.ca/C4"]
+    assert [e.event_id for e in (await client.search_events(road="Hwy 1")).events] == [
+        "drivebc.ca/C5"
+    ]
 
 
 async def test_area_by_id_number_or_name_and_bbox(httpx_mock):

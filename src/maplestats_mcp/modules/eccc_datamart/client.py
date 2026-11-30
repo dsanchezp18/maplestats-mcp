@@ -14,6 +14,7 @@ import asyncio
 import csv
 import io
 import re
+import time
 import unicodedata
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -40,7 +41,7 @@ from maplestats_mcp.modules.eccc_datamart.schemas import (
 )
 from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared import file_tables as tables
-from maplestats_mcp.shared.cache import cached_fetch
+from maplestats_mcp.shared.cache import cached_fetch, forget
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.executor import check_deadline, run_parse
@@ -416,9 +417,11 @@ async def _folder_title(path: str, lang: Lang) -> str | None:
     if path == "/":
         return None
     parent = path.rsplit("/", 1)[0] or "/"
+    # A timeout or network error is an UpstreamUnavailable, which is not an UpstreamError:
+    # the title is only decoration, so none of the three may fail the browse.
     try:
         data, _ = await _listing(parent)
-    except (NotFound, UpstreamError):
+    except (NotFound, UpstreamError, UpstreamUnavailable):
         return None
     for raw in list_or_empty(data, "path_contents"):
         if "/" + str(raw.get("path") or "").lstrip("/") == path:
@@ -444,20 +447,31 @@ def fold(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", plain).split())
 
 
-async def _build_index() -> tuple[list[IndexedFolder], list[str]]:
+async def _build_index(lang: Lang = "en") -> tuple[list[IndexedFolder], list[str], float | None]:
+    """The folder index, the folders skipped, and when to build it again (None: keep a day)."""
     found: list[IndexedFolder] = []
     skipped: list[str] = []
     semaphore = asyncio.Semaphore(constants.INDEX_CONCURRENCY)
 
+    errors: list[ValueError] = []
+    listed_below_root = 0
+
     async def visit(path: str, depth: int) -> None:
+        nonlocal listed_below_root
         async with semaphore:
+            # `_listing` raises UpstreamUnavailable (not an UpstreamError) for a timeout or
+            # a network error, so it is caught here too: one slow folder out of about 60
+            # is listed in skipped_folders instead of failing the whole search.
             try:
                 data, _ = await _listing(path)
-            except (NotFound, UpstreamError) as exc:
+            except (NotFound, UpstreamError, UpstreamUnavailable) as exc:
                 if path == "/":
                     raise
+                errors.append(exc)
                 skipped.append(f"{path} ({type(exc).__name__})")
                 return
+        if path != "/":
+            listed_below_root += 1
         children = []
         for raw in list_or_empty(data, "path_contents"):
             if not raw.get("is_directory"):
@@ -477,12 +491,43 @@ async def _build_index() -> tuple[list[IndexedFolder], list[str]]:
         await asyncio.gather(*children)
 
     await visit("/", 0)
+    # Skipping a few folders is a partial index; skipping every one means the catalogue is
+    # down, and the topics from the root alone would stand for the whole of it. The error
+    # names the catalogue's folders, not the first one that failed, which would read as if
+    # the caller had asked for that folder.
+    if errors and not listed_below_root:
+        _raise(
+            UpstreamError if all(isinstance(e, NotFound) for e in errors) else UpstreamUnavailable,
+            f"{CTX}: the catalogue's folders could not be read ({len(errors)} sub-folder "
+            "listings were tried and none answered); retry in a moment.",
+            f"{CTX} : les dossiers du catalogue n'ont pas pu être lus ({len(errors)} listes "
+            "de sous-dossiers essayées, aucune n'a répondu) ; réessayez dans un instant.",
+            lang,
+        )
+    # A folder that was not found stays out for the day; any other failure may pass.
+    transient = any(not isinstance(e, NotFound) for e in errors)
+    retry_at = time.monotonic() + constants.INDEX_RETRY_SECONDS if transient else None
     found.sort(key=lambda f: f.path)
-    return found, sorted(skipped)
+    return found, sorted(skipped), retry_at
 
 
-async def _index() -> tuple[tuple[list[IndexedFolder], list[str]], bool]:
-    return await cached_fetch(f"{CTX}:index", constants.CACHE_TTL_INDEX_SECONDS, _build_index)
+async def _index(lang: Lang = "en") -> tuple[tuple[list[IndexedFolder], list[str]], bool]:
+    key = f"{CTX}:index"
+
+    async def build() -> tuple[list[IndexedFolder], list[str], float | None]:
+        return await _build_index(lang)
+
+    (found, skipped, retry_at), cached = await cached_fetch(
+        key, constants.CACHE_TTL_INDEX_SECONDS, build
+    )
+    # The cache keeps a build for a day whatever it lacked, so an index built while a
+    # folder could not be read carries the moment after which it is built again.
+    if cached and retry_at is not None and time.monotonic() >= retry_at:
+        forget(key)
+        (found, skipped, retry_at), cached = await cached_fetch(
+            key, constants.CACHE_TTL_INDEX_SECONDS, build
+        )
+    return (found, skipped), cached
 
 
 def score_folder(folder: IndexedFolder, terms: list[str], phrase: str) -> float:
@@ -514,7 +559,7 @@ async def search(
             lang,
         )
     _check_limit(limit, constants.SEARCH_LIMIT_MAX, lang)
-    (folders, skipped), cached = await _index()
+    (folders, skipped), cached = await _index(lang)
     topics = sorted({f.path.split("/")[1] for f in folders})
     wanted_topic = topic.strip().strip("/").lower() if topic else None
     if wanted_topic and wanted_topic not in topics:

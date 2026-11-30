@@ -1,0 +1,451 @@
+{
+ "nserc": {
+  "help": "https://open.canada.ca/data/api/3/action/help_show?name=package_show",
+  "success": true,
+  "result": {
+   "id": "c1b0f627-8c29-427c-ab73-33968ad9176e",
+   "license_id": "ca-ogl-lgo",
+   "title": "NSERC's Awards Data",
+   "resources": [
+    {
+     "name": "Table definition - Awards",
+     "name_translated": {
+      "fr": "Définition de la table - subventions",
+      "en": "Table definition - Awards"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/NSERC_AWARD_DEFINITION.csv.xls.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2016-10-27T15:10:18.721397",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "1992 Awards",
+     "name_translated": {
+      "fr": "1992 subventions",
+      "en": "1992 Awards"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/NSERC_FY1992_Expenditures.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2022-09-28T15:29:25.081749",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "1992 Co-Applicants",
+     "name_translated": {
+      "fr": "1992 co-chercheurs",
+      "en": "1992 Co-Applicants"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/NSERC_FY1992_CO-APP.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2022-09-28T15:18:07.967989",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "1998 Partners",
+     "name_translated": {
+      "fr": "1998 partenaires",
+      "en": "1998 Partners"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/NSERC_FY1998_PARTNER.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2016-10-27T15:10:18.721771",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2019 Awards",
+     "name_translated": {
+      "en": "2019 Awards",
+      "fr": "2019 subventions"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/nserc_grt_fyr2019_award.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2022-06-02T18:47:23.055488",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2019 Co-Applicants",
+     "name_translated": {
+      "fr": "2019 co-chercheurs",
+      "en": "2019 Co-Applicants"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/nserc_grt_fyr2019_co_applicant.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2022-06-02T18:47:23.055490",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2019 Partners",
+     "name_translated": {
+      "fr": "2019 partenaires",
+      "en": "2019 Partners"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/nserc_grt_fyr2019_partner.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2022-06-02T18:47:23.055493",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2024 Co-Applicants",
+     "name_translated": {
+      "en": "2024 Co-Applicants",
+      "fr": "2024 co-chercheurs"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/NSERC_FY2024_CO-APP.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2025-10-29T13:21:16.742103",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2024 Partners",
+     "name_translated": {
+      "en": "2024 Partners",
+      "fr": " 2024 partenaires"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/NSERC_FY2024_PARTNER.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2025-10-29T13:21:16.742108",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2025 Awards",
+     "name_translated": {
+      "en": "2025 Awards",
+      "fr": "2025 subventions"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/NSERC_FY2025_Expenditures.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2026-11-23T19:21:35.521077",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2025 Co-Applicants",
+     "name_translated": {
+      "en": "2025 Co-Applicants",
+      "fr": "2025 co-chercheurs"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/NSERC_FY2025Co-APP.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2026-11-23T19:21:35.521084",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2025 Partners",
+     "name_translated": {
+      "en": "2025 Partners",
+      "fr": " 2025 partenaires"
+     },
+     "url": "https://www.nserc-crsng.gc.ca/opendata/NSERC_FY2025_PARTNER.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2026-11-23T19:21:35.521085",
+     "language": [
+      "en",
+      "fr"
+     ]
+    }
+   ]
+  }
+ },
+ "sshrc": {
+  "help": "https://open.canada.ca/data/api/3/action/help_show?name=package_show",
+  "success": true,
+  "result": {
+   "id": "b4e2b302-9bc6-4b33-b880-6496f8cef0f1",
+   "license_id": "ca-ogl-lgo",
+   "title": "SSHRC’s Expenditures File",
+   "resources": [
+    {
+     "name": "Table Definition",
+     "name_translated": {
+      "fr": "Définition des tables",
+      "en": "Table Definition"
+     },
+     "url": "http://www.sshrc-crsh.gc.ca/opendata/SSHRC_DEFINITION.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2016-10-31T14:40:16.001472",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "1998 payments",
+     "name_translated": {
+      "fr": "1998 dépenses",
+      "en": "1998 payments"
+     },
+     "url": "http://www.sshrc-crsh.gc.ca/opendata/SSHRC_FYR1998_AWARD.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2016-10-31T14:40:16.001537",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "1998 Partners",
+     "name_translated": {
+      "fr": "1998 partenaires",
+      "en": "1998 Partners"
+     },
+     "url": "http://www.sshrc-crsh.gc.ca/opendata/SSHRC_Open_Partner(FY_1998).csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2016-12-19T12:30:16.293011",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2015 payments",
+     "name_translated": {
+      "fr": "2015 dépenses",
+      "en": "2015 payments"
+     },
+     "url": "http://www.sshrc-crsh.gc.ca/opendata/Open Data_FY 2015-16_Expenditures_Revised_p.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2016-10-31T14:40:16.001760",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2019 Partners",
+     "name_translated": {
+      "fr": "2019 partenaires",
+      "en": "2019 Partners"
+     },
+     "url": "http://www.sshrc-crsh.gc.ca/opendata/SSHRC_FY2019_PARTNER.csv.xls.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2021-09-29T14:01:51.363111",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2023 Payments",
+     "name_translated": {
+      "en": "2023 Payments",
+      "fr": "2023 dépenses"
+     },
+     "url": "https://www.sshrc-crsh.gc.ca/opendata/SSHRC_FY2023_Expenditures.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2024-11-26T15:10:24.743890",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2024 Partners",
+     "name_translated": {
+      "en": "2024 Partners",
+      "fr": "2024 partenaires"
+     },
+     "url": "https://www.sshrc-crsh.gc.ca/opendata/SSHRC_FY2024_PARTNER.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2026-02-12T15:57:19.716790",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2024 Co-Applicants",
+     "name_translated": {
+      "en": "2024 Co-Applicants",
+      "fr": "2024 co-chercheurs"
+     },
+     "url": "https://www.sshrc-crsh.gc.ca/opendata/SSHRC_FY2024_CO-APP.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2026-02-12T15:57:19.716796",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "2024 Payments",
+     "name_translated": {
+      "en": "2024 Payments",
+      "fr": "2024 dépenses"
+     },
+     "url": "https://www.sshrc-crsh.gc.ca/opendata/SSHRC_FY2024_Expenditures.csv",
+     "format": "CSV",
+     "size": null,
+     "last_modified": null,
+     "created": "2026-02-12T15:57:23.814079",
+     "language": [
+      "en",
+      "fr"
+     ]
+    }
+   ]
+  }
+ },
+ "cihr": {
+  "help": "https://open.canada.ca/data/api/3/action/help_show?name=package_show",
+  "success": true,
+  "result": {
+   "id": "49edb1d7-5cb4-4fa7-897c-515d1aad5da3",
+   "license_id": "ca-ogl-lgo",
+   "title": "CIHR Grants and Awards",
+   "resources": [
+    {
+     "name": "Metadata (data dictionary)",
+     "name_translated": {
+      "en": "Metadata (data dictionary)",
+      "fr": "Métadonnées (dictionnaire de données)"
+     },
+     "url": "https://open.canada.ca/data/dataset/49edb1d7-5cb4-4fa7-897c-515d1aad5da3/resource/09eeb53b-5455-40af-865c-2f3154f23422/download/metadata-metadonnees.xlsx",
+     "format": "XLSX",
+     "size": 27972,
+     "last_modified": "2025-06-10T18:06:18.907327",
+     "created": "2024-09-25T23:30:36.063061",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "CIHR Investments 2025-26",
+     "name_translated": {
+      "en": "CIHR Investments 2025-26",
+      "fr": "Investissements IRSC 2025-26"
+     },
+     "url": "https://open.canada.ca/data/dataset/49edb1d7-5cb4-4fa7-897c-515d1aad5da3/resource/c7b21862-428e-4107-aa32-0b4a41d368cf/download/cihr_investments_investissements_irsc_202526.xlsx",
+     "format": "XLSX",
+     "size": 12049168,
+     "last_modified": "2026-05-16T00:59:32.264039",
+     "created": "2025-08-06T16:20:57.531320",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "CIHR Investments 2024-25",
+     "name_translated": {
+      "en": "CIHR Investments 2024-25",
+      "fr": "Investissements IRSC 2024-25"
+     },
+     "url": "https://open.canada.ca/data/dataset/49edb1d7-5cb4-4fa7-897c-515d1aad5da3/resource/b9d0adcd-a898-4e70-9dca-5b96db76ffe3/download/cihr_investments_investissements_irsc_202425.xlsx",
+     "format": "XLSX",
+     "size": 12514949,
+     "last_modified": "2026-04-30T17:38:25.253246",
+     "created": "2024-10-18T20:50:28.925638",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "ARCHIVE - CIHR Investments 2000-01 to 2022-23",
+     "name_translated": {
+      "en": "ARCHIVE - CIHR Investments 2000-01 to 2022-23",
+      "fr": "ARCHIVE - Investissements IRSC 2000-01 à 2022-23"
+     },
+     "url": "https://open.canada.ca/data/dataset/49edb1d7-5cb4-4fa7-897c-515d1aad5da3/resource/6a7bc53a-a918-4f3e-8313-d117a202f199/download/cihr_investments_investissments_irsc_200001-202223_archive.xlsx",
+     "format": "XLSX",
+     "size": null,
+     "last_modified": "2025-01-07T23:05:50.663521",
+     "created": "2025-01-07T23:10:53.077367",
+     "language": [
+      "en",
+      "fr"
+     ]
+    },
+    {
+     "name": "CIHR Investments 2026-27 Q2",
+     "name_translated": {
+      "en": "CIHR Investments 2026-27 Q2",
+      "fr": "Investissements IRSC 2026-27 T2"
+     },
+     "url": "https://open.canada.ca/data/dataset/49edb1d7-5cb4-4fa7-897c-515d1aad5da3/resource/612972dd-478c-4124-94c9-e1cc42354b6e/download/cihr_investments_investissements_irsc_202627_q2_t2.xlsx",
+     "format": "XLSX",
+     "size": 10517232,
+     "last_modified": "2026-11-10T14:24:09.868257",
+     "created": "2026-08-21T13:01:50.071171",
+     "language": [
+      "en",
+      "fr"
+     ]
+    }
+   ]
+  }
+ }
+}

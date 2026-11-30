@@ -26,3 +26,14 @@ LIMIT_MAX = 500
 # 5,181, live 2026-10-03) and sorts and pages them here.
 FETCH_PAGE_SIZE = 5000
 FETCH_PAGES_MAX = 20
+
+# Model years a search accepts. A search with only one end of the range given runs to the
+# other end of these bounds: year_from alone to the newest model year (next calendar
+# year's, on sale from the autumn before it), year_to alone from the oldest, so "2019
+# and later" is not read as 2019 alone.
+# Confirmed live 2026-11-28: a range that starts at 1900 is accepted. year_to alone
+# (make="Honda", year_to=2005, so /year-range/1900-2005) answered 741 matching entries
+# with a first page of 50, so the API takes 1900 as the start of a range and nothing
+# lower needs to be found. MODEL_YEAR_LAST is this client's own ceiling, not the API's.
+MODEL_YEAR_FIRST = 1900
+MODEL_YEAR_LAST = 2100

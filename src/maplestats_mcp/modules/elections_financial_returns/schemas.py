@@ -51,3 +51,63 @@ class FinancialReturnPart(BaseModel):
     export_header: dict[str, str]
     sections: dict[str, list[dict[str, object]]]
     provenance: Provenance
+
+
+class Contribution(BaseModel):
+    """One row of the contributions register. The source's postal code is never kept.
+
+    date_received is YYYY-MM-DD. fiscal_year_or_event_date is YYYY-MM-DD, or YYYY when the
+    register gives only a year; null when it is neither.
+    """
+
+    contributor_last_name: str
+    contributor_first_name: str
+    contributor_middle_initial: str = ""
+    city: str
+    province: str
+    contributor_type: str
+    party: str
+    recipient: str
+    date_received: str | None
+    fiscal_year_or_event_date: str | None
+    financial_report: str
+    return_part: str
+    monetary: float | None
+    non_monetary: float | None
+
+
+class ContributionSearchResult(BaseModel):
+    criteria: dict[str, str]
+    contributions: list[Contribution]
+    returned_count: int
+    total_matched: int
+    matched_after_filters: int
+    offset: int = 0
+    has_more: bool = False
+    provenance: Provenance
+
+
+class ContributionGroup(BaseModel):
+    """The totals are null when the group's rows come from more than one kind of return."""
+
+    key: str
+    contributions: int
+    monetary_total: float | None
+    non_monetary_total: float | None
+
+
+class ContributionSummary(BaseModel):
+    criteria: dict[str, str]
+    group_by: str
+    groups: list[ContributionGroup]
+    group_count: int
+    total_matched: int
+    rows_covered: int
+    # Null when the rows come from more than one kind of return: a party's quarterly and
+    # annual returns list the same contribution, so adding them would count it twice.
+    monetary_total: float | None
+    non_monetary_total: float | None
+    first_date: str | None
+    last_date: str | None
+    financial_reports: list[str]
+    provenance: Provenance

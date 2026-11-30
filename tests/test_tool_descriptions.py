@@ -17,7 +17,7 @@ import re
 from maplestats_mcp.catalogue import CATALOGUE_PATH
 
 # Modules whose data are not Canada's own statistics.
-FOREIGN = ("abs", "bis", "ecb", "eurostat", "fed", "ilo", "imf", "oecd", "ons", "worldbank")
+FOREIGN = ("abs", "bis", "ecb", "eurostat", "fed", "ilo", "imf", "oecd", "ons", "who", "worldbank")
 # Tools built to set Canada beside other countries may say so a few more times.
 CANADA_CENTRED = {
     "bis_compare_countries": 4,

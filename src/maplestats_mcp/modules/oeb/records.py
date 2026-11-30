@@ -18,6 +18,9 @@ all leaves):
 
 Parsing is incremental (`iterparse`): each record is removed from its parent
 once read, so a 62 MB file never becomes a tree. A DTD is refused (defusedxml).
+
+In nested groups a record carries the leaf fields its enclosing groups wrote
+before it (a licence's number and name on each of its sites), see `_inherited`.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from typing import Any
 from defusedxml.ElementTree import iterparse
 
 from maplestats_mcp.shared.executor import check_deadline
-from maplestats_mcp.shared.xlsx_sheets import open_workbook
+from maplestats_mcp.shared.xlsx_sheets import fix_dimensions, open_workbook
 
 _ESCAPE = re.compile(r"_x([0-9A-Fa-f]{4})_")
 _SPACES = re.compile(r"\s+")
@@ -75,6 +78,50 @@ def to_cell(text: str | None) -> Cell:
     return value
 
 
+def _inherited(path: list[Any], own_names: set[str]) -> dict[str, Cell]:
+    """The leaf fields written so far inside a record's enclosing groups, outermost first.
+
+    `path` runs from the document root to the record. Each group's own fields (the
+    licence number and name of an Oracle `<G_LICENCE>`) sit before its nested list, so
+    they have been read when a child record ends; a field written after the children
+    cannot be carried (the records have gone by), and the document root's own leaves
+    are report parameters, not group data, so the root is not a group here.
+
+    iterparse reads 16 KB at a time and builds the tree of the whole chunk before it
+    returns the events, so a parent already holds what follows the open child: the next
+    record, started and with no children yet (it looks like an empty leaf), and the
+    fields after the nested list. The walk therefore stops at the open child: what
+    precedes it is complete, what follows is look-ahead. Which records a chunk edge
+    falls inside changed the columns of a flat 5,000-row file for 660 of its rows.
+
+    A field whose name the record already uses keeps the plain name for the record and
+    takes its group's tag as a prefix. `own_names` is every field name the records of
+    this tag have used so far, so a column does not change meaning between rows of one
+    tag; a record that first uses a name later cannot change the rows already returned.
+    """
+    levels: list[dict[str, Cell]] = []
+    taken = set(own_names)
+    for parent, open_child in zip(reversed(path[1:-1]), reversed(path[2:]), strict=True):
+        fields: dict[str, Cell] = {}
+        for child in parent:
+            if child is open_child:
+                break
+            # Before the open child every sibling has ended: records and finished lists
+            # were removed, so what remains are leaves (and schema markup, which is not data).
+            if len(child) or str(child.tag).startswith("{" + _XSD + "}"):
+                continue
+            name = label(child.tag)
+            if name in taken:
+                name = f"{label(parent.tag)} {name}"
+            fields[name] = to_cell(child.text)
+        taken.update(fields)
+        levels.append(fields)
+    merged: dict[str, Cell] = {}
+    for fields in reversed(levels):
+        merged.update(fields)
+    return merged
+
+
 def xml_records(body: bytes) -> Iterator[tuple[str, dict[str, Cell]]]:
     """(record tag, record) for every record element in document order."""
     stack: list[Any] = []
@@ -82,6 +129,7 @@ def xml_records(body: bytes) -> Iterator[tuple[str, dict[str, Cell]]]:
     # removed once read, so without this an emptied <LIST_G_...> would look
     # like a field and its parent like a one-field record.
     holds: list[bool] = []
+    own_names: dict[str, set[str]] = {}
     skip = 0
     count = 0
     for event, elem in iterparse(io.BytesIO(body), events=("start", "end"), forbid_dtd=True):
@@ -99,11 +147,19 @@ def xml_records(body: bytes) -> Iterator[tuple[str, dict[str, Cell]]]:
         if container:
             if holds:
                 holds[-1] = True
+            # Removed like a record, so a finished (now empty) list is not mistaken for
+            # a leaf field of its group when the next child record collects them.
+            if stack:
+                stack[-1].remove(elem)
             continue
         if skip or len(elem) == 0 or any(len(child) for child in elem):
             continue
         record = {label(child.tag): to_cell(child.text) for child in elem}
+        tag = label(elem.tag)
+        names = own_names.setdefault(tag, set())
+        names.update(record)
         if stack:
+            record = {**_inherited([*stack, elem], names), **record}
             stack[-1].remove(elem)
             holds[-1] = True
         else:
@@ -111,7 +167,7 @@ def xml_records(body: bytes) -> Iterator[tuple[str, dict[str, Cell]]]:
         count += 1
         if count % 500 == 0:
             check_deadline()
-        yield label(elem.tag), record
+        yield tag, record
 
 
 def _xlsx_cell(value: Any) -> Cell:
@@ -147,7 +203,11 @@ def xlsx_records(body: bytes, sheet: str) -> Iterator[dict[str, Cell]]:
     """
     workbook = open_workbook(body)
     try:
-        rows = workbook[sheet].iter_rows(values_only=True)
+        worksheet = workbook[sheet]
+        # A sheet declaring just A1 yields no rows at all (confirmed live on other
+        # agencies' workbooks), so this read reported a whole file as empty.
+        fix_dimensions(worksheet)
+        rows = worksheet.iter_rows(values_only=True)
         header: list[str] | None = None
         for index, raw in enumerate(rows):
             cells = [_xlsx_cell(c) for c in raw]

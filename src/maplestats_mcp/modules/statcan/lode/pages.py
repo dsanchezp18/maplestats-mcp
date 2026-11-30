@@ -169,25 +169,36 @@ def _released(text: str) -> re.Match[str] | None:
     )
 
 
+def _modified(text: str) -> re.Match[str] | None:
+    """StatCan's page footer, "Date modified: 2026-09-24" (or "Date de modification")."""
+    return re.search(
+        r"(?:Date modified|Date de modification)\s*:?\s*(\d{4}-\d{2}-\d{2})", text, re.IGNORECASE
+    )
+
+
 def is_landing_page(page: str) -> bool:
     """Whether `page` is the LODE landing page: panels, each with a title and a link."""
     return bool(parse_landing(page))
 
 
 def is_product_page(page: str, page_url: str) -> bool:
-    """Whether `page` is a LODE product page: it links a ZIP on the data host or states a
-    release date, which the module docstring says the product pages do (the fixtures are
-    excerpts of them). A maintenance page or an empty one, which a server can send with
-    a 200, does neither."""
-    return bool(parse_downloads(page, page_url)) or bool(_released(_visible_text(page)))
+    """Whether `page` is a LODE product page: it links a ZIP on the data host, states a
+    release date, or carries StatCan's own page footer ("Date modified: <date>").
+
+    The module docstring says the product pages have the first two (the fixtures are
+    excerpts of them). The footer is for a real page whose files moved or whose date is
+    written another way: it stays a page with no downloads (NotFound), not an error. An
+    empty page, another site's page, and a maintenance page without the footer, which a
+    server can send with a 200, have none of the three.
+    """
+    text = _visible_text(page)
+    return bool(parse_downloads(page, page_url) or _released(text) or _modified(text))
 
 
 def parse_product(page: str, page_url: str) -> ProductPage:
     text = _visible_text(page)
     released = _released(text)
-    modified = re.search(
-        r"(?:Date modified|Date de modification)\s*:?\s*(\d{4}-\d{2}-\d{2})", text, re.IGNORECASE
-    )
+    modified = _modified(text)
     return ProductPage(
         release_date=parse_date(released.group(1)) if released else None,
         date_modified=modified.group(1) if modified else None,

@@ -7,18 +7,10 @@ from __future__ import annotations
 import pytest
 
 from maplestats_mcp.modules.statcan.indicators import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput
 
 _PLACES = ["Canada", "Newfoundland and Labrador", "Prince Edward Island", "Nova Scotia"]
 _PLACES += ["New Brunswick", "Quebec", "Ontario", "Manitoba", "Saskatchewan", "Alberta"]
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-    cache_module._caches.clear()
 
 
 def _indicator(geo_code: int, en: str, fr: str | None = None) -> dict:

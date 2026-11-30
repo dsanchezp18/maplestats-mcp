@@ -48,12 +48,6 @@ _CATALOGUE = {
 }
 
 
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
-
 @pytest.fixture
 def catalogue(httpx_mock):
     httpx_mock.add_response(
@@ -283,17 +277,17 @@ async def test_partial_latest_year_is_flagged_and_the_figures_stay(httpx_mock, c
     httpx_mock.add_response(url=_PR_URL, content=_monthly_tsv((2025, 1, 12), (2026, 1, 7)))
     result = await client.query_table("ODP-PR-PT_IMMCAT", period="year", group_by=[])
     assert {r.period: r.value for r in result.rows} == {"2025": 1200, "2026": 700}
-    assert "2026 has 7 of 12 months (Jan to Jul)" in result.note
+    assert "2026 has rows for 7 of 12 months (Jan to Jul)" in result.note
     assert "2025 has" not in result.note
-    assert "2026 has 7 of 12 months" in (result.provenance.limits or "")
+    assert "2026 has rows for 7 of 12 months" in (result.provenance.limits or "")
 
 
 async def test_partial_periods_are_flagged_in_french_and_by_quarter(httpx_mock, catalogue):
     httpx_mock.add_response(url=_PR_URL, content=_monthly_tsv((2024, 10, 12), (2025, 1, 12)))
     first = await client.query_table("ODP-PR-PT_IMMCAT", period="year", group_by=[], lang="fr")
     # The first year of the table starts in October, which is also a partial period.
-    assert "2024 compte 3 mois sur 12 (oct. à déc.)" in first.note
-    assert "2025 compte" not in first.note
+    assert "2024 a des lignes pour 3 mois sur 12 (oct. à déc.)" in first.note
+    assert "2025 a des lignes" not in first.note
 
     httpx_mock.add_response(url=_PR_URL, content=_monthly_tsv((2026, 1, 7)))
     cache_module._caches.clear()
@@ -303,7 +297,7 @@ async def test_partial_periods_are_flagged_in_french_and_by_quarter(httpx_mock, 
         ("2026-Q2", 300),
         ("2026-Q3", 100),
     ]
-    assert "2026-Q3 has 1 of 3 months (Jul)" in quarters.note
+    assert "2026-Q3 has rows for 1 of 3 months (Jul)" in quarters.note
     assert "2026-Q1" not in quarters.note
 
 
@@ -323,7 +317,7 @@ async def test_year_of_a_quarterly_table_is_flagged_by_quarters(httpx_mock, cata
     )
     httpx_mock.add_response(url=_PR_URL, content=body)
     result = await client.query_table("ODP-PR-PT_IMMCAT", period="year", group_by=[])
-    assert "2026 has 2 of 4 quarters (Q1 to Q2)" in result.note
+    assert "2026 has rows for 2 of 4 quarters (Q1 to Q2)" in result.note
 
 
 def test_month_and_quarter_cells_in_other_spellings_are_read():
@@ -341,6 +335,16 @@ def test_month_and_quarter_cells_in_other_spellings_are_read():
         f"2024\t{q}\t5\n" for q in ("Q1 2024", "T2", "q3", "Quarter 4", "2024-Q1")
     )
     assert [r.quarter for r in client.parse_table(quarter_only.encode()).rows] == [1, 2, 3, 4, 1]
+
+
+def test_a_quarter_written_right_after_the_year_is_read():
+    # "2024Q1" fell into the unread-period row because a digit before the Q was refused;
+    # a letter before it still is ("Dept2" is not a T2).
+    for text, quarter in (("2024Q1", 1), ("2024q3", 3), ("2025T2", 2), ("2024Quarter 4", 4)):
+        assert client._quarter_of(text) == quarter, text
+    assert client._quarter_of("Dept2") is None
+    assert client._quarter_of("Q12") is None
+    assert client._quarter_of("Q1 2024") == 1
 
 
 async def test_unreadable_periods_are_counted_not_pooled_silently(httpx_mock, catalogue):
@@ -374,3 +378,104 @@ async def test_limit_cutting_the_earliest_period_is_said(live):
     assert "earliest period shown" not in whole.note
     ranked = await client.query_table("ODP-PR-PT_IMMCAT", limit=4, sort="value_desc")
     assert "earliest period shown" not in ranked.note
+
+
+# ------------------------------------------------- round 2: unread cells beside readable ones
+
+
+async def test_unread_period_rows_are_one_per_dimension_combination(httpx_mock, catalogue):
+    # Every dimension combination gets its own period=None row, so the note must not say
+    # the rows are "summed into one row".
+    body = (
+        b"EN_YEAR\tEN_QUARTER\tEN_MONTH\tEN_PROVINCE_TERRITORY\tTOTAL\n"
+        b"2026\tQ1\tJan\tAlberta\t100\n"
+        b"2026\tQ1\tSmarch\tAlberta\t40\n"
+        b"2026\tQ1\tSmarch\tQuebec\t60\n"
+    )
+    httpx_mock.add_response(url=_PR_URL, content=body, is_reusable=True)
+    result = await client.query_table("ODP-PR-PT_IMMCAT")
+    assert [r.period for r in result.rows].count(None) == 2
+    assert "they are summed into rows whose period is null" in result.note
+    assert "one row whose period" not in result.note
+    french = await client.query_table("ODP-PR-PT_IMMCAT", lang="fr")
+    assert "dans des lignes dont la période est nulle" in french.note
+
+
+async def test_unread_month_beside_a_readable_quarter_is_counted_in_a_coarser_period(
+    httpx_mock, catalogue
+):
+    # "Total" is no month, but the row's year and quarter are readable, so it was summed
+    # into 2025 (value 10) while the partial note said "1 of 12 months" and nothing counted it.
+    body = (
+        b"EN_YEAR\tEN_QUARTER\tEN_MONTH\tEN_PROVINCE_TERRITORY\tTOTAL\n"
+        b"2025\tQ1\tJanuary\tAlberta\t5\n"
+        b"2025\tQ1\tTotal\tAlberta\t5\n"
+    )
+    httpx_mock.add_response(url=_PR_URL, content=body, is_reusable=True)
+    result = await client.query_table("ODP-PR-PT_IMMCAT", period="year", group_by=[])
+    assert [(r.period, r.value) for r in result.rows] == [("2025", 10)]
+    assert "2025 has rows for 1 of 12 months (Jan)" in result.note
+    assert "1 matched row has a month or quarter cell that cannot be read" in result.note
+    assert "'Total'" in result.note
+    quarter = await client.query_table("ODP-PR-PT_IMMCAT", period="quarter", group_by=[])
+    assert "1 matched row has a month or quarter cell that cannot be read" in quarter.note
+    french = await client.query_table("ODP-PR-PT_IMMCAT", period="year", group_by=[], lang="fr")
+    assert "1 ligne retenue a une cellule de mois ou de trimestre illisible" in french.note
+    # At the month grain such a row has no period and is counted by the other note.
+    monthly = await client.query_table("ODP-PR-PT_IMMCAT")
+    assert "no readable period" in monthly.note
+    assert "month or quarter cell" not in monthly.note
+
+
+def test_quarter_cells_are_read_only_when_the_whole_cell_is_a_quarter():
+    # A subtotal-style cell such as "Q1 Total" was read as Q1 because the search found "q1".
+    for text, quarter in (
+        ("Q1", 1),
+        ("Q1 2024", 1),
+        ("2024-Q1", 1),
+        ("2024Q1", 1),
+        ("T2", 2),
+        ("Quarter 3", 3),
+        ("Trimestre 4", 4),
+        ("2025 T2", 2),
+        ("q3 - 2024", 3),
+    ):
+        assert client._quarter_of(text) == quarter, text
+    for text in ("Q1 Total", "Total Q1", "T2 subtotal", "Q1 and Q2", "Q12", "Dept2", ""):
+        assert client._quarter_of(text) is None, text
+
+
+async def test_a_quarter_subtotal_cell_is_not_added_to_the_quarter(httpx_mock, catalogue):
+    body = (
+        b"EN_YEAR\tEN_QUARTER\tEN_PROVINCE_TERRITORY\tTOTAL\n"
+        b"2025\tQ1\tAlberta\t10\n"
+        b"2025\tQ1 Total\tAlberta\t10\n"
+    )
+    httpx_mock.add_response(url=_PR_URL, content=body, is_reusable=True)
+    result = await client.query_table("ODP-PR-PT_IMMCAT", period="quarter", group_by=[])
+    assert {r.period: r.value for r in result.rows} == {"2025-Q1": 10, None: 10}
+
+
+async def test_many_partial_periods_list_the_newest_first_and_always_include_it(
+    httpx_mock, catalogue
+):
+    # Eight partial years: the list kept the earliest five and cut the latest, the ones a
+    # reader asks about.
+    spans = tuple((year, 1, 6) for year in range(2015, 2023))
+    httpx_mock.add_response(url=_PR_URL, content=_monthly_tsv(*spans), is_reusable=True)
+    result = await client.query_table("ODP-PR-PT_IMMCAT", period="year", group_by=[])
+    note = result.note
+    assert note.index("2022 has rows for 6 of 12 months") < note.index("2021 has rows for")
+    assert "2018 has rows for" in note and "2017 has rows for" not in note
+    assert "3 earlier periods not listed" in note
+    french = await client.query_table("ODP-PR-PT_IMMCAT", period="year", group_by=[], lang="fr")
+    assert "3 périodes antérieures non listées" in french.note
+    assert "2022 a des lignes pour 6 mois sur 12 (janv. à juin)" in french.note
+
+
+async def test_partial_note_does_not_claim_the_months_are_missing(httpx_mock, catalogue):
+    httpx_mock.add_response(url=_PR_URL, content=_monthly_tsv((2025, 1, 12), (2026, 1, 7)))
+    result = await client.query_table("ODP-PR-PT_IMMCAT", period="year", group_by=[])
+    # A month with no rows may be a true zero the publisher leaves out.
+    assert "unless IRCC omits months with no counts" in result.note
+    assert "missing" not in result.note

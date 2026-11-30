@@ -34,13 +34,6 @@ STRUCT_URL = f"{CCEI}/dataflow/CCEI/GHG_IPCC_TABLE/latest?references=all"
 DATA_BASE = f"{CCEI}/data/CCEI,GHG_IPCC_TABLE,2.0"
 
 
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-    cache_module._caches.clear()
-
-
 def _flow(agency: str, flow_id: str, version: str, name: str, description: str = "") -> dict:
     item: dict[str, Any] = {
         "id": flow_id,

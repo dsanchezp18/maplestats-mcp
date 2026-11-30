@@ -9,8 +9,8 @@ import re
 
 import pytest
 
-from maplestats_mcp.modules.ecb import client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
+from maplestats_mcp.modules.ecb import client, constants
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 BASE = "https://data-api.ecb.europa.eu/service/"
 CATALOGUE = re.compile(re.escape(BASE + "dataflow/ECB") + r"$")
@@ -164,3 +164,170 @@ async def test_list_datasets_english_name_and_query(exr):
     found = await client.list_datasets(query="exchange", lang="fr")
     assert [d.id for d in found.datasets] == ["EXR"]
     assert found.datasets[0].description and "euro" in found.datasets[0].description
+
+
+# ---- Review fixes, 2026-11 ----------------------------------------------------------
+
+
+_GATEWAY_PAGE = (
+    "<!DOCTYPE html>\n<html><head><title>Service unavailable</title></head>\n"
+    "<body><h1>Service unavailable</h1></body></html>\n"
+)
+
+
+@pytest.mark.parametrize(
+    "bad_body",
+    [
+        pytest.param(_GATEWAY_PAGE, id="html-page"),
+        pytest.param("", id="empty-body"),
+        pytest.param("<html></html>", id="one-line-html"),
+        pytest.param("MESSAGE,CODE\nNo data,404\n", id="csv-of-another-shape"),
+    ],
+)
+async def test_a_200_answer_that_is_not_csvdata_is_not_series_data(exr, httpx_mock, bad_body):
+    """An HTML page with HTTP 200 parsed to rows with KEY '': ecb_search_series then listed
+    SeriesInfo(key='') as real series (cached 24 h) and ecb_get_series said "no values"
+    (cached 2 h). Now it is an upstream error, and nothing is cached."""
+    httpx_mock.add_response(url=DATA, text=bad_body)
+    with pytest.raises(UpstreamError, match="not CSV data"):
+        await client.search_series("EXR", "D..EUR.SP00.A")
+    httpx_mock.add_response(url=DATA, text=_NODATA)
+    found = await client.search_series("EXR", "D..EUR.SP00.A")
+    assert [s.key for s in found.series] == ["D.CAD.EUR.SP00.A", "D.USD.EUR.SP00.A"]
+    assert found.provenance.cached is False
+
+
+@pytest.mark.parametrize("bad_body", [_GATEWAY_PAGE, ""], ids=["html-page", "empty-body"])
+async def test_get_series_on_a_200_page_is_an_upstream_error_not_no_data(exr, httpx_mock, bad_body):
+    httpx_mock.add_response(url=DATA, text=bad_body)
+    with pytest.raises(UpstreamError, match="not CSV data"):
+        await client.get_series("EXR", "D.CAD.EUR.SP00.A", last_n=2)
+    httpx_mock.add_response(url=DATA, text=_DATA)
+    result = await client.get_series("EXR", "D.CAD.EUR.SP00.A", last_n=2)
+    assert [r.date for r in result.rows] == ["2026-11-04", "2026-11-05"]
+    assert result.provenance.cached is False
+
+
+async def test_csvdata_refusal_is_in_french(exr, httpx_mock):
+    httpx_mock.add_response(url=DATA, text=_GATEWAY_PAGE)
+    with pytest.raises(UpstreamError, match="autre chose que des données CSV"):
+        await client.get_series("EXR", "D.CAD.EUR.SP00.A", last_n=2, lang="fr")
+
+
+async def test_a_header_with_no_rows_is_still_an_answer_with_no_values(exr, httpx_mock):
+    # A well-formed csvdata answer with a header and no observations is what it was:
+    # no values for the key and periods asked for.
+    httpx_mock.add_response(url=DATA, text=_HEADER)
+    with pytest.raises(NotFound, match="no values"):
+        await client.get_series("EXR", "D.CAD.EUR.SP00.A", last_n=2)
+    httpx_mock.add_response(url=DATA, text=_HEADER)
+    listed = await client.search_series("EXR", "D..EUR.SP00.A")
+    assert listed.series == [] and listed.notes
+
+
+def _big_structure(extra_codes: list[tuple[str, str]]) -> str:
+    """The EXR structure with a longer CL_CURRENCY (CURRENCY_DENOM has no constraint)."""
+    original = _codelist(
+        "CL_CURRENCY",
+        [("CAD", "Canadian dollar"), ("USD", "US dollar"), ("EUR", "Euro"), ("XXX", "Unused")],
+    )
+    longer = _codelist(
+        "CL_CURRENCY",
+        [("CAD", "Canadian dollar"), ("USD", "US dollar"), ("EUR", "Euro"), *extra_codes],
+    )
+    assert original in _STRUCTURE
+    return _STRUCTURE.replace(original, longer)
+
+
+async def test_code_query_finds_codes_past_the_cap_and_the_cap_stays(httpx_mock):
+    """The cached structure kept only the first 300 codes of a dimension, so a code_query
+    for a valid code at position 301 or later found nothing. The cap on what is returned
+    is unchanged; it now applies to the matches."""
+    cap = constants.MAX_CODES_PER_DIMENSION
+    filler = [(f"F{i:03d}", f"Filler currency {i}") for i in range(cap + 49)]
+    codes = [*filler, ("ZZZ", "Zorro dollar")]
+    httpx_mock.add_response(url=CATALOGUE, text=_CATALOGUE)
+    httpx_mock.add_response(url=STRUCTURE, text=_big_structure(codes))
+
+    plain = await client.describe_dataset("EXR")
+    denom = plain.dimensions[2]
+    assert denom.id == "CURRENCY_DENOM"
+    # Three leading codes plus the 350 above; the first 300 are listed.
+    assert denom.total_codes == len(codes) + 3
+    assert len(denom.codes) == cap and denom.truncated is True
+    assert "ZZZ" not in {c.id for c in denom.codes}
+
+    found = (await client.describe_dataset("EXR", code_query="zorro")).dimensions[2]
+    assert [c.id for c in found.codes] == ["ZZZ"]
+    # What matched fits within the cap, so nothing it matched is left out.
+    assert (found.total_codes, found.truncated) == (denom.total_codes, False)
+
+    broad = (await client.describe_dataset("EXR", code_query="currency")).dimensions[2]
+    assert len(broad.codes) == cap and broad.truncated is True
+
+
+async def test_status_flags_reach_the_rows(exr, httpx_mock):
+    """The csvdata answer carries OBS_STATUS (A normal, E estimated, F forecast, P
+    provisional); the rows dropped it, so a provisional or estimated value looked final."""
+    text = _HEADER + (
+        "EXR.D.CAD.EUR.SP00.A,D,CAD,EUR,SP00,A,2026-11-03,1.5600,E,Canadian dollar/Euro,"
+        "Long title,CAD,0\n"
+        "EXR.D.CAD.EUR.SP00.A,D,CAD,EUR,SP00,A,2026-11-04,1.5701,A,Canadian dollar/Euro,"
+        "Long title,CAD,0\n"
+        "EXR.D.CAD.EUR.SP00.A,D,CAD,EUR,SP00,A,2026-11-05,1.5675,,Canadian dollar/Euro,"
+        "Long title,CAD,0\n"
+    )
+    httpx_mock.add_response(url=DATA, text=text)
+    result = await client.get_series("EXR", "D.CAD.EUR.SP00.A", last_n=3)
+    # "A" (normal value) is kept as the ECB sends it; an empty cell is no status.
+    assert [(r.date, r.status) for r in result.rows] == [
+        ("2026-11-03", "E"),
+        ("2026-11-04", "A"),
+        ("2026-11-05", None),
+    ]
+    indicator = await client.get_indicator("eur_cad", last_n=3)
+    assert [r.status for r in indicator.rows] == ["E", "A", None]
+
+
+@pytest.mark.parametrize("lead", ["\n", "\r\n\r\n", "  \n"], ids=["lf", "crlf", "spaces"])
+async def test_csvdata_after_blank_lines_is_read(exr, httpx_mock, lead):
+    """DictReader takes a blank first line as an empty header, so a valid body that began
+    with one was refused as "not CSV data" for want of a KEY column."""
+    httpx_mock.add_response(url=DATA, text=lead + _DATA)
+    result = await client.get_series("EXR", "D.CAD.EUR.SP00.A", last_n=2)
+    assert [r.date for r in result.rows] == ["2026-11-04", "2026-11-05"]
+
+
+async def test_stored_codes_are_bounded_and_the_note_says_what_was_searched(
+    httpx_mock, monkeypatch
+):
+    """The cached structure keeps the codes of every dimension, and a dimension with no
+    content constraint keeps its whole code list (tens of thousands of codes on some
+    datasets), for a day. Past MAX_STORED_CODES_PER_DIMENSION it keeps the first ones, and
+    a code_query says it searched only those, so `truncated` and the note stay honest."""
+    monkeypatch.setattr(constants, "MAX_STORED_CODES_PER_DIMENSION", 320)
+    filler = [(f"F{i:03d}", f"Filler currency {i}") for i in range(349)]
+    codes = [*filler, ("ZZZ", "Zorro dollar")]
+    httpx_mock.add_response(url=CATALOGUE, text=_CATALOGUE)
+    httpx_mock.add_response(url=STRUCTURE, text=_big_structure(codes))
+
+    # A code inside the stored part is found, and the answer still says the search was cut.
+    inside = await client.describe_dataset("EXR", code_query="filler currency 310")
+    denom = inside.dimensions[2]
+    assert [c.id for c in denom.codes] == ["F310"]
+    assert denom.total_codes == len(codes) + 3 and denom.truncated is True
+    assert "CURRENCY_DENOM" in (inside.provenance.limits or "")
+    assert "first 320 of 353" in (inside.provenance.limits or "")
+
+    # A code past it is not found, and the note says why.
+    past = await client.describe_dataset("EXR", code_query="zorro")
+    assert past.dimensions[2].codes == [] and past.dimensions[2].truncated is True
+    assert "first 320 of 353" in (past.provenance.limits or "")
+
+    # No code_query: the 300 listed are all within what was stored, so no note.
+    plain = await client.describe_dataset("EXR")
+    assert len(plain.dimensions[2].codes) == constants.MAX_CODES_PER_DIMENSION
+    assert plain.provenance.limits is None
+
+    french = await client.describe_dataset("EXR", code_query="zorro", lang="fr")
+    assert "320 premiers codes sur 353" in (french.provenance.limits or "")

@@ -17,7 +17,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.cmhc import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.brief import shape
 from maplestats_mcp.shared.errors import (
     InvalidInput,
@@ -25,13 +24,6 @@ from maplestats_mcp.shared.errors import (
     UpstreamError,
     UpstreamUnavailable,
 )
-
-
-@pytest.fixture(autouse=True)
-def _reset_shared_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _CATEGORIES_HTML = """
 <html><body>
@@ -1216,3 +1208,118 @@ def test_french_monthly_periods_are_read():
     assert client._monthly_period("déc. 2025") == (2025, 12)
     assert client._monthly_period("Sep 2026") == (2026, 9)
     assert client._monthly_period("2025 October") is None
+
+
+# ---- A 200 answer that is not the data (review fixes, 2026-11) ----------------------
+# HMIP is an IIS server: a maintenance or expired-session page comes back with HTTP 200.
+# Each of these used to be parsed as if it were the CSV (columns ['<body>'], periods like
+# '<h1>Site under maintenance</h1>') and cached for 6 hours, or raised a raw
+# UnicodeDecodeError.
+
+_MAINTENANCE_PAGE = (
+    "<!DOCTYPE html>\r\n<html>\r\n<head><title>Site under maintenance</title></head>\r\n"
+    "<body>\r\n<h1>Site under maintenance</h1>\r\n<p>Please try again later.</p>\r\n"
+    "</body>\r\n</html>\r\n"
+)
+
+
+@pytest.mark.parametrize(
+    "bad_body",
+    [
+        pytest.param(_MAINTENANCE_PAGE.encode("cp1252"), id="html-page"),
+        # A UTF-8 page with a right double quotation mark (bytes e2 80 9d): 0x9d is
+        # undefined in cp1252, so decoding it raised UnicodeDecodeError.
+        pytest.param(_MAINTENANCE_PAGE.replace("later", "”later").encode(), id="utf8-html"),
+        pytest.param(b"Session expired\r\nSign in again\r\nContact support\r\n", id="plain-text"),
+        pytest.param(b"Title \x81\r\nSubtitle\r\n,Total,\r\n1990,2.0,\r\n", id="undecodable-bytes"),
+    ],
+)
+async def test_get_table_data_refuses_a_200_page_that_is_not_the_csv_export(httpx_mock, bad_body):
+    httpx_mock.add_response(
+        url=(
+            f"{constants.BASE_URL}/en/TableMapChart/TableMatchingCriteria"
+            "?GeographyType=Country&GeographyId=1"
+            "&CategoryLevel1=Primary+Rental+Market&CategoryLevel2=Vacancy+Rate+%28%25%29"
+            "&ColumnField=2&RowField=TIMESERIES"
+        ),
+        text=_TABLE_MATCHING_CRITERIA_HTML,
+        is_reusable=True,
+    )
+    export_url = f"{constants.BASE_URL}/en/TableMapChart/ExportTable"
+    httpx_mock.add_response(url=export_url, method="POST", content=bad_body)
+    with pytest.raises(UpstreamError, match="CSV export"):
+        await client.get_table_data("Primary Rental Market", "Vacancy Rate (%)", "2", "TIMESERIES")
+
+    # Nothing was cached: the next call reads the real export instead of the bad page.
+    httpx_mock.add_response(url=export_url, method="POST", content=_EXPORT_CSV)
+    result = await client.get_table_data(
+        "Primary Rental Market", "Vacancy Rate (%)", "2", "TIMESERIES"
+    )
+    assert result.provenance.cached is False
+    assert result.columns == ["Studio", "1 Bedroom", "Total"]
+    assert [row.period for row in result.rows] == ["1990 October", "1991 October"]
+
+
+async def test_get_table_data_csv_refusal_is_in_french(httpx_mock):
+    httpx_mock.add_response(
+        url=re.compile(r".*/fr/TableMapChart/TableMatchingCriteria\?.*"),
+        text=_TABLE_MATCHING_CRITERIA_HTML,
+    )
+    httpx_mock.add_response(
+        url=f"{constants.BASE_URL}/fr/TableMapChart/ExportTable",
+        method="POST",
+        content=_MAINTENANCE_PAGE.encode("cp1252"),
+    )
+    with pytest.raises(UpstreamError, match="export CSV"):
+        await client.get_table_data(
+            "Primary Rental Market", "Vacancy Rate (%)", "2", "TIMESERIES", lang="fr"
+        )
+
+
+async def test_get_table_options_without_links_raises_and_is_not_cached(httpx_mock):
+    """A 200 page with no TableMatchingCriteria link is a changed layout or an expired
+    session, not "no options": cached for 24 h it made this category and geography fail,
+    and every get_table_data call that passes a label (it resolves the label through
+    these options) with it."""
+    url = re.compile(r".*/en/TableMapChart/TableCategory\?.*")
+    httpx_mock.add_response(url=url, text="<html><body><p>Maintenance</p></body></html>")
+    with pytest.raises(UpstreamError, match="no breakdown links"):
+        await client.get_table_options("Primary Rental Market", "Vacancy Rate (%)")
+    httpx_mock.add_response(url=url, text=_TABLE_OPTIONS_HTML)
+    result = await client.get_table_options("Primary Rental Market", "Vacancy Rate (%)")
+    assert result.provenance.cached is False
+    assert {(o.column_field, o.row_field) for o in result.field_options} == {
+        ("2", "21"),
+        ("2", "TIMESERIES"),
+    }
+
+
+async def test_get_table_data_with_labels_is_not_poisoned_by_one_empty_options_page(httpx_mock):
+    url = re.compile(r".*/en/TableMapChart/TableCategory\?.*")
+    httpx_mock.add_response(url=url, text="<html><body></body></html>")
+    with pytest.raises(UpstreamError):
+        await client.get_table_data(
+            "Primary Rental Market", "Vacancy Rate (%)", "Bedroom Type", "Historical Time Periods"
+        )
+    httpx_mock.add_response(url=url, text=_TABLE_OPTIONS_HTML, is_reusable=True)
+    httpx_mock.add_response(
+        url=re.compile(r".*/en/TableMapChart/TableMatchingCriteria\?.*"),
+        text=_TABLE_MATCHING_CRITERIA_HTML,
+    )
+    httpx_mock.add_response(
+        url=f"{constants.BASE_URL}/en/TableMapChart/ExportTable",
+        method="POST",
+        content=_EXPORT_CSV,
+    )
+    result = await client.get_table_data(
+        "Primary Rental Market", "Vacancy Rate (%)", "Bedroom Type", "Historical Time Periods"
+    )
+    assert (result.column_field, result.row_field) == ("2", "TIMESERIES")
+
+
+async def test_get_table_options_without_links_is_bilingual(httpx_mock):
+    httpx_mock.add_response(
+        url=re.compile(r".*/fr/TableMapChart/TableCategory\?.*"), text="<div></div>"
+    )
+    with pytest.raises(UpstreamError, match="aucun lien de répartition"):
+        await client.get_table_options("Primary Rental Market", "Vacancy Rate (%)", lang="fr")

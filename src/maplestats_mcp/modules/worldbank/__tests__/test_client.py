@@ -6,12 +6,12 @@ Data360 API's rows (see the last tests) that series data are read from first."""
 
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
 
 from maplestats_mcp.modules.worldbank import client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
@@ -90,12 +90,6 @@ def _data360_down(httpx_mock):
     httpx_mock.add_response(
         url=DATA360, status_code=503, text="unavailable", is_reusable=True, is_optional=True
     )
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 async def test_search_requires_every_word_and_ranks_name_hits(httpx_mock):
@@ -418,3 +412,62 @@ async def test_both_apis_down_is_unavailable(httpx_mock):
     )
     with pytest.raises(UpstreamUnavailable, match="did not answer"):
         await client.get_canada_series("NY.GDP.MKTP.KD.ZG")
+
+
+# ---- Non-finite values are no value (review fixes, 2026-11) -------------------------
+
+
+async def test_data360_nan_and_inf_are_no_value(httpx_mock):
+    """float("NaN") and float("inf") parse, so a row sent as "NaN" or "inf" became a real
+    observation: Canada's latest value, and the figure the rank compared."""
+    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
+    httpx_mock.add_response(
+        url=DATA360,
+        json=_d360_answer(
+            [
+                _d360("CAN", 2024, "NaN"),
+                _d360("CAN", 2023, 2.0),
+                _d360("USA", 2024, "inf"),
+                _d360("USA", 2023, 1.0),
+                _d360("DEU", 2024, "-Infinity"),
+                _d360("DEU", 2023, 0.5),
+            ]
+        ),
+    )
+    result = await client.get_canada_series("NY.GDP.MKTP.KD.ZG", compare_with=["USA", "DEU"])
+    canada, usa, germany = result.countries
+    assert (canada.latest_year, canada.latest_value) == (2023, 2.0)
+    assert [o.year for o in usa.observations] == [2023]
+    assert [o.year for o in germany.observations] == [2023]
+    assert (result.canada_rank, result.rank_year, result.ranked_countries) == (1, 2023, 3)
+
+
+async def test_v2_nan_and_inf_are_no_value(httpx_mock):
+    # Python's JSON reader accepts the NaN and Infinity literals, and a value can be a string.
+    _data360_down(httpx_mock)
+    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
+    rows = [
+        _row("CAN", "Canada", 2025, float("nan")),
+        _row("CAN", "Canada", 2024, 2.0),
+        _row("USA", "United States", 2025, float("inf")),
+        _row("USA", "United States", 2024, 1.0),
+        _row("DEU", "Germany", 2025, "NaN"),
+        _row("DEU", "Germany", 2024, 0.5),
+    ]
+    # json.dumps writes the literals; httpx's own json= refuses them.
+    httpx_mock.add_response(url=DATA, content=json.dumps(_data(rows)).encode())
+    result = await client.get_canada_series("NY.GDP.MKTP.KD.ZG", compare_with=["USA", "DEU"])
+    canada, usa, germany = result.countries
+    assert (canada.latest_year, canada.latest_value) == (2024, 2.0)
+    assert [o.year for o in usa.observations] == [2024]
+    assert [o.year for o in germany.observations] == [2024]
+    assert (result.canada_rank, result.rank_year, result.ranked_countries) == (1, 2024, 3)
+
+
+async def test_v2_unreadable_value_is_no_value_not_a_crash(httpx_mock):
+    _data360_down(httpx_mock)
+    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
+    rows = [_row("CAN", "Canada", 2025, "n/a"), _row("CAN", "Canada", 2024, 2.0)]
+    httpx_mock.add_response(url=DATA, json=_data(rows))
+    result = await client.get_canada_series("NY.GDP.MKTP.KD.ZG")
+    assert [o.year for o in result.countries[0].observations] == [2024]

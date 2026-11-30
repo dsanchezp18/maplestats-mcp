@@ -19,7 +19,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.ckan import constants, files, licences
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 PKG = "11111111-2222-3333-4444-555555555555"
@@ -27,12 +26,6 @@ RES = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 XLS_FIXTURE = (
     Path(__file__).parents[2] / "nl_stats" / "__tests__" / "migration_quarterly.xls"
 ).read_bytes()
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _ok(result: object) -> dict[str, object]:

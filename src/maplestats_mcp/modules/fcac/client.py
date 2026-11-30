@@ -661,9 +661,68 @@ def _fold(text: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
+def _words(text: str) -> list[str]:
+    """The folded words of a text: runs of letters and digits."""
+    return re.findall(r"[^\W_]+", _fold(text))
+
+
+def _word_forms(word: str) -> set[str]:
+    """`word` with its singular and plural forms, English and French.
+
+    -s and -es, -y and -ies, -f and -fe with -ves, and the French -x plurals (-eau, -ou and
+    -eu take an x; -al becomes -aux). Written the same way as in pmra/client.py. The rules
+    are permissive on purpose: a form that is no word matches nothing.
+    """
+    singulars = {word}
+    if len(word) > 4 and word.endswith("ies"):
+        singulars.add(word[:-3] + "y")
+    if len(word) > 4 and word.endswith("ves"):
+        singulars |= {word[:-3] + "f", word[:-3] + "fe"}
+    if len(word) > 3 and word.endswith("aux"):
+        singulars.add(word[:-2] + "l")
+    if len(word) > 3 and word.endswith(("eaux", "oux", "eux")):
+        singulars.add(word[:-1])
+    if len(word) > 3 and word.endswith("es"):
+        singulars.add(word[:-2])
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        singulars.add(word[:-1])
+    forms = set(singulars)
+    for single in singulars:
+        forms |= {single + "s", single + "es"}
+        if len(single) > 3 and single.endswith("y") and single[-2] not in "aeiou":
+            forms.add(single[:-1] + "ies")
+        if single.endswith("fe"):
+            forms.add(single[:-2] + "ves")
+        elif single.endswith("f"):
+            forms.add(single[:-1] + "ves")
+        if len(single) > 3 and single.endswith("al"):
+            forms.add(single[:-2] + "aux")
+        if single.endswith(("eau", "ou", "eu")):
+            forms.add(single + "x")
+    return forms
+
+
+def _word_in(word: str, tokens: set[str]) -> bool:
+    """Whether `word` is one of `tokens` (singular or plural), or, from 4 letters, starts one.
+
+    A word of 4 or more letters as typed may start a longer one ("scotia" finds
+    "Scotiabank", "cash" finds "CashBack"); a shorter one stays a whole word, so "TD" is not
+    found in "Ltd".
+    """
+    if tokens & _word_forms(word):
+        return True
+    return len(word) >= 4 and any(token.startswith(word) for token in tokens)
+
+
 def _matches(query: str, *texts: str) -> bool:
-    haystack = _fold(" ".join(texts))
-    return all(word in haystack for word in _fold(query).split())
+    """Whether every word of `query` is a word of `texts` (case and accents folded).
+
+    Matching substrings made institution="TD" also return every institution with "Ltd"
+    in its name, and "ron" find "Toronto-Dominion"; whole words alone missed "reward" in
+    "Rewards" and "scotia" in "Scotiabank".
+    """
+    tokens = set(_words(" ".join(texts)))
+    return all(_word_in(word, tokens) for word in _words(query))
 
 
 async def _cards_listing(

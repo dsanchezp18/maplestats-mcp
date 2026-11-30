@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.bc_stats import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
@@ -33,13 +32,6 @@ def _packages() -> list[dict]:
 def _by_name(name: str) -> str:
     """Download URL of the fixture file whose catalogue .xlsx name is `name`."""
     return next(f.url for f in client.parse_packages(_packages()) if f.url.endswith(name))
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    file_download.clear_cache()
-    yield
 
 
 @pytest.fixture
@@ -263,6 +255,11 @@ async def test_a_bad_page_stored_by_another_reader_is_still_refused(httpx_mock, 
         await client.read_file(url)
     # Nothing was requested for the file: the stored copy was what answered.
     assert [r for r in httpx_mock.get_requests() if str(r.url) == url] == []
+    # The refused copy was dropped, so the next call downloads the workbook.
+    httpx_mock.add_response(url=url, content=_bytes("cpidata.xlsx"))
+    result = await client.read_file(url)
+    assert result.sheets
+    assert len([r for r in httpx_mock.get_requests() if str(r.url) == url]) == 1
 
 
 async def test_http_404_is_not_found(httpx_mock, catalogue):

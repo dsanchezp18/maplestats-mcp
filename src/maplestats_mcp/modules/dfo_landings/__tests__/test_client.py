@@ -9,7 +9,6 @@ import re
 import pytest
 
 from maplestats_mcp.modules.dfo_landings import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 HUB = "https://api-proxy.edh-cde.dfo-mpo.gc.ca/catalogue/records"
@@ -86,12 +85,6 @@ SEA_FR = (
     "Année,Province,Groupe d'espèces,Espèces,Quantité (kg),Valeur (CAD)\r\n"
     "2024,Nouvelle-Écosse,Mollusques et crustacés,Homard,44521929,961890880.1\r\n"
 ).encode("cp1252")
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _packages(httpx_mock) -> None:

@@ -3,15 +3,7 @@ from __future__ import annotations
 import pytest
 
 from maplestats_mcp.modules.opendatasoft_vancouver import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _CATALOG_URL = f"https://{constants.DOMAIN}/api/v2/catalog"
 _DATASET_ID = "olympic-city-sites"
@@ -74,7 +66,7 @@ _RECORD_ENTRY = {
 
 async def test_search_parses_catalog_fields(httpx_mock):
     httpx_mock.add_response(
-        url=f"{_CATALOG_URL}/datasets?limit=10&offset=0&where=search%28%2A%2C+%27olympic%27%29",
+        url=f"{_CATALOG_URL}/datasets?limit=10&offset=0&where=search%28%2A%2C+%22olympic%22%29",
         json={"total_count": 1, "datasets": [_SEARCH_ENTRY]},
     )
     result = await client.search_datasets("olympic")
@@ -155,12 +147,69 @@ async def test_query_records_query_param_builds_search_clause_when_no_where(http
     httpx_mock.add_response(
         url=(
             f"{_CATALOG_URL}/datasets/{_DATASET_ID}/records?limit=10&offset=0"
-            "&where=search%28%2A%2C+%27olympic%27%29"
+            "&where=search%28%2A%2C+%22olympic%22%29"
         ),
         json={"total_count": 0, "records": []},
     )
     result = await client.query_records(_DATASET_ID, query="olympic")
     assert result.returned_count == 0
+
+
+async def test_query_and_where_are_both_sent_combined_with_and(httpx_mock):
+    # With both given only `where` was sent, yet the result echoed query="olympic", so
+    # every post-2000 record was presented as matching "olympic". ODSQL takes both in
+    # one where clause: the caller's filter in parentheses, then the same search()
+    # clause the query-only path builds (live-verified, see shared/opendatasoft.py).
+    httpx_mock.add_response(
+        url=(
+            f"{_CATALOG_URL}/datasets/{_DATASET_ID}/records?limit=10&offset=0"
+            "&where=%28year+%3E+2000%29+AND+search%28%2A%2C+%22olympic%22%29"
+        ),
+        json={"total_count": 1, "records": [_RECORD_ENTRY]},
+    )
+    result = await client.query_records(_DATASET_ID, where="year > 2000", query="olympic")
+    assert result.returned_count == 1
+    assert result.where == "year > 2000" and result.query == "olympic"
+
+
+# Free text for the full-text search and the `where` ODSQL clause the portal must receive.
+# Live 2026-11-29 on opendata.vancouver.ca: query="l'Île" went out as search(*, 'l''Île')
+# and ODSQL answered HTTP 400 ODSQLSyntaxError, as it does for any doubled quote. A
+# double-quoted literal takes the apostrophe as it is, a double quote as \" and a
+# backslash as \\ (a lone backslash, \n and a raw line break are syntax errors).
+_SEARCH_TEXTS = [
+    pytest.param("l'Île", 'search(*, "l\'Île")', id="apostrophe"),
+    pytest.param("children's", 'search(*, "children\'s")', id="apostrophe-ascii"),
+    pytest.param('say "hi"', r'search(*, "say \"hi\"")', id="double-quote"),
+    pytest.param('it\'s "x"', r"""search(*, "it's \"x\"")""", id="both-quotes"),
+    pytest.param("a\\b", r'search(*, "a\\b")', id="backslash"),
+    pytest.param("park\\", r'search(*, "park\\")', id="trailing-backslash"),
+    # A backslash before a quote must not close the literal and run the rest as ODSQL.
+    pytest.param('\\" OR 1=1', r'search(*, "\\\" OR 1=1")', id="backslash-then-quote"),
+    pytest.param("park\r\nbench", 'search(*, "park  bench")', id="line-break"),
+]
+
+
+@pytest.mark.parametrize(("text", "clause"), _SEARCH_TEXTS)
+async def test_search_text_is_sent_as_a_double_quoted_odsql_literal(httpx_mock, text, clause):
+    httpx_mock.add_response(json={"total_count": 0, "datasets": []})
+    await client.search_datasets(text)
+    assert httpx_mock.get_requests()[0].url.params["where"] == clause
+
+
+@pytest.mark.parametrize(("text", "clause"), _SEARCH_TEXTS)
+async def test_record_query_text_is_sent_as_a_double_quoted_odsql_literal(httpx_mock, text, clause):
+    httpx_mock.add_response(json={"total_count": 0, "records": []})
+    await client.query_records(_DATASET_ID, query=text)
+    assert httpx_mock.get_requests()[0].url.params["where"] == clause
+
+
+async def test_a_quote_in_the_text_does_not_leak_into_the_callers_where(httpx_mock):
+    httpx_mock.add_response(json={"total_count": 0, "records": []})
+    await client.query_records(_DATASET_ID, where="year > 2000", query='Queen\'s "Park"')
+    assert httpx_mock.get_requests()[0].url.params["where"] == (
+        r"""(year > 2000) AND search(*, "Queen's \"Park\"")"""
+    )
 
 
 async def test_invalid_input_and_not_found_are_typed(httpx_mock):
@@ -235,7 +284,7 @@ async def test_dataset_ids_that_are_not_slugs_are_rejected(bad):
 
 async def test_french_search_provenance(httpx_mock):
     httpx_mock.add_response(
-        url=f"{_CATALOG_URL}/datasets?limit=10&offset=0&where=search%28%2A%2C+%27olympic%27%29",
+        url=f"{_CATALOG_URL}/datasets?limit=10&offset=0&where=search%28%2A%2C+%22olympic%22%29",
         json={"total_count": 1, "datasets": [_SEARCH_ENTRY]},
     )
     result = await client.search_datasets("olympic", lang="fr")
@@ -248,7 +297,7 @@ async def test_french_search_provenance(httpx_mock):
 
 async def test_english_search_provenance_unchanged(httpx_mock):
     httpx_mock.add_response(
-        url=f"{_CATALOG_URL}/datasets?limit=10&offset=0&where=search%28%2A%2C+%27olympic%27%29",
+        url=f"{_CATALOG_URL}/datasets?limit=10&offset=0&where=search%28%2A%2C+%22olympic%22%29",
         json={"total_count": 1, "datasets": [_SEARCH_ENTRY]},
     )
     result = await client.search_datasets("olympic")

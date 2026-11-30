@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.ourcommons import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _HERE = Path(__file__).parent
@@ -21,12 +20,6 @@ _HERE = Path(__file__).parent
 
 def _bytes(name: str) -> bytes:
     return (_HERE / name).read_bytes()
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 async def test_members_filter_by_province_and_party_accent_insensitive(httpx_mock):
@@ -130,6 +123,19 @@ async def test_unknown_person_id_is_not_found(httpx_mock):
     httpx_mock.add_response(url=url, status_code=302, headers={"location": "/error"})
     with pytest.raises(NotFound):
         await client.get_member_roles(2500)
+
+
+async def test_a_200_that_is_not_xml_is_an_upstream_error_not_not_found(httpx_mock):
+    # A maintenance page answers 200 with HTML that does not parse as XML (unclosed
+    # tags). It used to raise NotFound, which says the member does not exist.
+    page = b"<!DOCTYPE html><html><body><p>Down for maintenance<br></body></html>"
+    httpx_mock.add_response(url=constants.ROLES_URL.format(lang="en", person_id=9), content=page)
+    httpx_mock.add_response(url=constants.ROLES_URL.format(lang="fr", person_id=9), content=page)
+    with pytest.raises(UpstreamError, match="returned no XML") as caught:
+        await client.get_member_roles(9)
+    assert not isinstance(caught.value, NotFound)
+    with pytest.raises(UpstreamError, match="aucun XML renvoyé"):
+        await client.get_member_roles(9, lang="fr")
 
 
 async def test_invalid_inputs():

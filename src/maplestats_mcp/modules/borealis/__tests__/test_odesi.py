@@ -5,15 +5,7 @@ import re
 import pytest
 
 from maplestats_mcp.modules.borealis import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _SEARCH = re.compile(re.escape(constants.SEARCH_URL) + r"\?.*")
 _FILES = re.compile(re.escape(constants.FILES_URL) + r"\?.*")
@@ -166,6 +158,27 @@ async def test_other_403_is_an_error_not_missing_metadata(httpx_mock):
     httpx_mock.add_response(url=_EXPORT, status_code=403, text="<html>Access denied</html>")
     with pytest.raises(UpstreamError, match="HTTP 403"):
         await client.search_odesi_variables("doi:10.5683/SP3/TDQHW1")
+
+
+async def test_an_html_page_for_the_ddi_is_not_cached(httpx_mock):
+    # The DDI body was cached for 6 hours before it was parsed, so one maintenance
+    # page (HTTP 200) made the dataset unreadable until the entry expired.
+    # An unclosed <br> makes it malformed XML, as a typical HTML page is.
+    httpx_mock.add_response(url=_EXPORT, text="<html><body>Down for maintenance<br></body></html>")
+    httpx_mock.add_response(url=_EXPORT, content=_FULL_DDI)
+    with pytest.raises(UpstreamError, match="not valid XML"):
+        await client.search_odesi_variables(_PID, "labour")
+    result = await client.search_odesi_variables(_PID, "labour")
+    assert [v.name for v in result.variables] == ["LFSSTAT"]
+
+
+async def test_well_formed_xml_that_is_not_a_ddi_record_is_not_cached(httpx_mock):
+    httpx_mock.add_response(url=_EXPORT, text="<html><body><p>Down</p></body></html>")
+    httpx_mock.add_response(url=_EXPORT, content=_FULL_DDI)
+    with pytest.raises(UpstreamError, match="not a DDI record"):
+        await client.search_odesi_variables(_PID, "labour")
+    result = await client.search_odesi_variables(_PID, "labour")
+    assert result.total_variables == 3
 
 
 async def test_unknown_dataset_is_not_found(httpx_mock):

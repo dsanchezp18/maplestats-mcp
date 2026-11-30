@@ -60,6 +60,21 @@ def test_product_page_fields_survive_abbr_tags_and_foreign_links_are_dropped() -
     assert product.date_modified == "2026-09-24"
 
 
+def test_a_product_page_is_known_by_its_zip_its_release_date_or_the_statcan_page_frame() -> None:
+    url = "https://www150.statcan.gc.ca/n1/pub/13-26-0001/132600012020001-eng.htm"
+    assert pages.is_product_page(PRODUCT, url)
+    assert pages.is_product_page('<a href="2020001/zip/odhf_v2_geojson.zip">ODHF</a>', url)
+    assert pages.is_product_page("<p>Release date: June 26, 2026</p>", url)
+    # StatCan's own footer, in either language, on a page that has neither of the others.
+    assert pages.is_product_page("<p>The files moved.</p><p>Date modified: 2026-09-24</p>", url)
+    assert pages.is_product_page("<dl><dt>Date de modification :</dt><dd>2026-09-24</dd></dl>", url)
+    # An empty page, a maintenance page, and a date that is not StatCan's footer.
+    assert not pages.is_product_page("", url)
+    assert not pages.is_product_page("<h1>Service unavailable</h1><p>Try again later.</p>", url)
+    assert not pages.is_product_page("<p>Last updated: 2026-09-24</p>", url)
+    assert not pages.is_product_page("<p>Date modified: soon</p>", url)
+
+
 def test_variable_list_as_one_item_per_li_with_dashes() -> None:
     page = "<p>The variables included in the ODB are as follows:</p><ul><li>id - Unique building ID</li><li>csduid - Census subdivision unique identifier</li></ul><p>For more information</p>"
     assert pages.parse_fields(page) == [

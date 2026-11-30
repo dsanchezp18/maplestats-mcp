@@ -16,12 +16,11 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
+import httpx
 import pytest
 
 from maplestats_mcp.modules.eccc_datamart import client, constants
-from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared import file_download
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 
 _HERE = Path(__file__).parent
 NPRI_BODY = (_HERE / "npri_2024_sample.csv").read_bytes()
@@ -54,6 +53,12 @@ def _mock_listing(httpx_mock, path: str, body) -> None:
     httpx_mock.add_response(url=_listing_url(path), json=body, is_reusable=True)
 
 
+def _mock_timeout(httpx_mock, path: str) -> None:
+    # api_get makes three attempts on a timeout, so each needs its own answer.
+    for _ in range(3):
+        httpx_mock.add_exception(httpx.ReadTimeout("timed out"), url=_listing_url(path))
+
+
 def _mock_file(httpx_mock, path: str, body: bytes) -> None:
     public = f"{BASE}/public/{quote(path, safe='/')}?se=2026-10-03&sig=abc"
     httpx_mock.add_response(
@@ -74,14 +79,6 @@ GHGRP_ITEMS = [
     _item(f"{constants.GHGRP_FOLDER}/{GHGRP_NAME}", "10 MiB"),
     _item(f"{constants.GHGRP_FOLDER}/a8ba14b7-7f23-462a-bdbb-83b0ef629823.xml", "78 KiB"),
 ]
-
-
-@pytest.fixture(autouse=True)
-def _clear_caches():
-    cache_module._caches.clear()
-    file_download.clear_cache()
-    yield
-    file_download.clear_cache()
 
 
 def test_paths_from_urls_and_text():
@@ -221,6 +218,169 @@ async def test_search_walks_three_levels_and_ranks_titles(httpx_mock):
         await client.search("fish", topic="nowhere")
     with pytest.raises(InvalidInput):
         await client.search("  ")
+
+
+async def test_browse_keeps_the_listing_when_the_parent_times_out(httpx_mock):
+    # The title is decoration taken from the parent listing: a timeout there (an
+    # UpstreamUnavailable, not an UpstreamError) must leave title None, not fail the browse.
+    folder = "/substances/monitor/fish-health"
+    _mock_listing(httpx_mock, folder, _listing("/substances/monitor", GHGRP_ITEMS, "a8ba"))
+    _mock_timeout(httpx_mock, "/substances/monitor")
+    result = await client.browse(folder)
+    assert result.title is None
+    assert result.files == 3
+
+
+def _topic_tree(httpx_mock) -> None:
+    """Root with two topics; `air` is left for the test to answer or time out."""
+    _mock_listing(
+        httpx_mock,
+        "/",
+        _listing(
+            None,
+            [
+                _item("air", "", True, "air", "air"),
+                _item("substances", "", True, "substances", "substances"),
+            ],
+        ),
+    )
+    _mock_listing(
+        httpx_mock,
+        "/substances",
+        _listing("/", [_item("substances/monitor", "", True, "monitor", "surveillance")]),
+    )
+    _mock_listing(
+        httpx_mock,
+        "/substances/monitor",
+        _listing(
+            "/substances",
+            [_item("substances/monitor/fish-health", "", True, "Fish health", None)],
+        ),
+    )
+
+
+async def test_search_lists_a_timed_out_folder_as_skipped(httpx_mock):
+    # `_listing` raises UpstreamUnavailable for a timeout; the walk only skipped
+    # NotFound and UpstreamError, so one slow folder out of ~60 failed the whole search.
+    _topic_tree(httpx_mock)
+    _mock_timeout(httpx_mock, "/air")
+    found = await client.search("fish")
+    assert found.hits[0].path == "/substances/monitor/fish-health"
+    assert found.skipped_folders == ["/air (UpstreamUnavailable)"]
+    assert found.indexed_folders == 4
+
+
+async def test_search_raises_when_every_folder_below_the_root_fails(httpx_mock):
+    # An outage is not an empty index: with every sub-listing down, the topics from the
+    # root alone must not be cached for a day as if they were the whole catalogue.
+    _mock_listing(
+        httpx_mock,
+        "/",
+        _listing(
+            None, [_item("air", "", True, "air", "air"), _item("water", "", True, None, None)]
+        ),
+    )
+    _mock_timeout(httpx_mock, "/air")
+    _mock_timeout(httpx_mock, "/water")
+    # One error about the catalogue's folders, not the first folder's own wording ("no
+    # folder or file '/air'"), which reads as if the caller had asked for that folder.
+    with pytest.raises(UpstreamUnavailable, match="folders could not be read") as excinfo:
+        await client.search("air")
+    assert "'/air'" not in str(excinfo.value)
+
+
+async def test_search_with_every_folder_missing_is_an_upstream_error_not_a_not_found(httpx_mock):
+    _mock_listing(
+        httpx_mock,
+        "/",
+        _listing(
+            None, [_item("air", "", True, "air", "air"), _item("water", "", True, None, None)]
+        ),
+    )
+    httpx_mock.add_response(url=_listing_url("/air"), status_code=404, json="Path not found.")
+    httpx_mock.add_response(url=_listing_url("/water"), status_code=404, json="Path not found.")
+    with pytest.raises(UpstreamError, match="folders could not be read") as excinfo:
+        await client.search("air")
+    assert not isinstance(excinfo.value, NotFound)
+
+
+async def test_search_with_every_folder_down_is_reported_in_french(httpx_mock):
+    _mock_listing(httpx_mock, "/", _listing(None, [_item("air", "", True, "air", "air")]))
+    _mock_timeout(httpx_mock, "/air")
+    with pytest.raises(UpstreamUnavailable, match="pas pu être lus"):
+        await client.search("air", lang="fr")
+
+
+async def test_an_index_with_a_timed_out_folder_is_rebuilt_after_a_short_wait(
+    httpx_mock, monkeypatch
+):
+    # The index was kept for 24 h whatever it lacked, so after /air recovered the search
+    # never asked for /air again and kept listing it as skipped for a day.
+    monkeypatch.setattr(constants, "INDEX_RETRY_SECONDS", 0.0)
+    _topic_tree(httpx_mock)
+    _mock_timeout(httpx_mock, "/air")
+    first = await client.search("pollution")
+    assert first.skipped_folders == ["/air (UpstreamUnavailable)"]
+    assert first.hits == []
+    _mock_listing(
+        httpx_mock,
+        "/air",
+        _listing("/", [_item("air/naps", "", True, "National Air Pollution Surveillance", None)]),
+    )
+    _mock_listing(httpx_mock, "/air/naps", _listing("/air", []))
+    second = await client.search("pollution")
+    assert second.skipped_folders == []
+    assert second.hits[0].path == "/air/naps"
+
+
+async def test_an_index_with_an_http_error_folder_is_rebuilt_too(httpx_mock, monkeypatch):
+    # A listing that kept answering HTTP 503 after the retries is an UpstreamError, but as
+    # transient as a timeout: it must not be kept for a day either.
+    monkeypatch.setattr(constants, "INDEX_RETRY_SECONDS", 0.0)
+    _topic_tree(httpx_mock)
+    for _ in range(3):
+        httpx_mock.add_response(url=_listing_url("/air"), status_code=503)
+    first = await client.search("pollution")
+    assert first.skipped_folders == ["/air (UpstreamError)"]
+    _mock_listing(
+        httpx_mock,
+        "/air",
+        _listing("/", [_item("air/naps", "", True, "National Air Pollution Surveillance", None)]),
+    )
+    _mock_listing(httpx_mock, "/air/naps", _listing("/air", []))
+    assert (await client.search("pollution")).skipped_folders == []
+
+
+async def test_an_index_with_a_timed_out_folder_is_reused_for_a_few_minutes(httpx_mock):
+    # Rebuilding on every search during an outage would cost the failing folders' timeouts
+    # each time, so within INDEX_RETRY_SECONDS the same partial index is served.
+    _topic_tree(httpx_mock)
+    _mock_timeout(httpx_mock, "/air")
+    first = await client.search("fish")
+    httpx_mock.add_response(
+        url=_listing_url("/air"), json=_listing("/", []), is_reusable=True, is_optional=True
+    )
+    second = await client.search("fish")
+    assert second.provenance.cached
+    assert second.skipped_folders == first.skipped_folders == ["/air (UpstreamUnavailable)"]
+
+
+async def test_an_index_with_a_missing_folder_stays_cached(httpx_mock, monkeypatch):
+    # A folder that is not found is not a transient failure: that index keeps its day.
+    monkeypatch.setattr(constants, "INDEX_RETRY_SECONDS", 0.0)
+    _topic_tree(httpx_mock)
+    httpx_mock.add_response(url=_listing_url("/air"), status_code=404, json="Path not found.")
+    first = await client.search("fish")
+    assert first.skipped_folders == ["/air (NotFound)"]
+    second = await client.search("fish")
+    assert second.provenance.cached
+    assert second.skipped_folders == ["/air (NotFound)"]
+
+
+async def test_search_raises_when_the_root_listing_times_out(httpx_mock):
+    _mock_timeout(httpx_mock, "/")
+    with pytest.raises(UpstreamUnavailable):
+        await client.search("air")
 
 
 async def test_archives_and_big_files_are_refused_without_download(httpx_mock):

@@ -28,6 +28,7 @@ def _series(
     scale: float = 1.0,
     rate: bool = False,
     geography: str | None = None,
+    flags: dict[date, str] | None = None,
 ) -> Loaded:
     info = InputSeries(
         source="statcan",
@@ -40,7 +41,7 @@ def _series(
         frequency="Monthly",
         periods_per_year=ppy,
     )
-    return Loaded(info=info, points=points, rate=rate)
+    return Loaded(info=info, points=points, rate=rate, flags=flags or {})
 
 
 def _monthly(year: int, values: Sequence[float | None]) -> list[tuple[date, float | None]]:
@@ -240,6 +241,123 @@ def test_rank_refuses_mixed_units_and_wrong_period_frequency():
         )
 
 
+def test_rank_unit_is_in_full_units_when_the_published_unit_names_a_scale():
+    # 14-10-0287 publishes "Persons in thousands"; the values are multiplied by 1,000
+    # first, so 4,600,000 under "Persons in thousands" read as 4.6 billion.
+    ontario = _series("v1", _monthly(2025, [4_600_000.0]), unit="Persons in thousands", scale=1000)
+    quebec = _series("v2", _monthly(2025, [4_300_000.0]), unit="Persons in thousands", scale=1000)
+    assert compute.check_units([ontario, quebec], "en") == "Persons"
+    # The same series in French, and a series whose unit names no scale, are unchanged.
+    fr = _series("v3", _monthly(2025, [1.0]), unit="Personnes en milliers", scale=1000)
+    assert compute.check_units([fr], "fr") == "Personnes"
+    dollars = _series("v4", _monthly(2025, [1.0]), unit="Dollars", scale=1000)
+    assert compute.check_units([dollars], "en") == "Dollars"
+    assert compute.check_units([_rate("A", [1.0])], "en") == "Percent"
+    assert compute.check_units([_series("v5", [], unit=None)], "en") == "unit not published"
+
+
+@pytest.mark.parametrize(
+    ("unit", "multiplier", "expected"),
+    [
+        # After the unit, with or without a separator, in English and French.
+        ("Persons in thousands", 1000, "Persons"),
+        ("Persons, in thousands", 1000, "Persons"),
+        ("Dollars, en milliers", 1000, "Dollars"),
+        ("Personnes en milliers", 1000, "Personnes"),
+        ("Dollars in millions", 1_000_000, "Dollars"),
+        ("Dollars en milliards", 1_000_000_000, "Dollars"),
+        ("Dollars in billions", 1_000_000_000, "Dollars"),
+        ("Persons, in thousands, seasonally adjusted", 1000, "Persons, seasonally adjusted"),
+        ("Jobs (thousands)", 1000, "Jobs"),
+        ("Dollars (in millions)", 1_000_000, "Dollars"),
+        ("Dollars (x 1,000)", 1000, "Dollars"),
+        ("Dollars x 1,000,000", 1_000_000, "Dollars"),
+        ("Dollars x 1 000", 1000, "Dollars"),
+        # Before the unit.
+        ("Thousands of dollars", 1000, "Dollars"),
+        ("Millions of dollars", 1_000_000, "Dollars"),
+        ("Milliers de dollars", 1000, "Dollars"),
+        ("Thousands of cubic metres", 1000, "Cubic metres"),
+        # The scale word and the multiplier disagree: the unit stays as published.
+        ("Dollars in millions", 1000, "Dollars in millions"),
+        ("Thousands of dollars", 1_000_000, "Thousands of dollars"),
+        ("Dollars x 1,000,000", 1000, "Dollars x 1,000,000"),
+        ("Dollars en milliers", 1_000_000, "Dollars en milliers"),
+        # Not scale words: rates per 1,000, index units, percent.
+        ("Rate per 1,000 population", 1000, "Rate per 1,000 population"),
+        ("Taux pour mille habitants", 1000, "Taux pour mille habitants"),
+        ("2002=100", 1000, "2002=100"),
+        ("Percent", 1000, "Percent"),
+        # A multiplier of 1 means the values were not scaled: nothing is stripped.
+        ("Thousands of cubic metres", 1, "Thousands of cubic metres"),
+        ("Persons in thousands", 1, "Persons in thousands"),
+    ],
+)
+def test_full_unit_drops_a_scale_word_only_when_it_names_the_multiplier(unit, multiplier, expected):
+    # "Persons, in thousands" used to become "Persons," and "Dollars in millions" lost its
+    # scale at a multiplier of 1,000: the words said one scale and the values another.
+    series = _series("v1", _monthly(2025, [1.0]), unit=unit, scale=multiplier)
+    assert compute.full_unit(series) == expected
+
+
+def test_rank_names_the_values_statcan_flags_and_keeps_them_ranked():
+    # "Use with caution" (E) is still a value, ranked like any other, but the entry and
+    # a note carry the flag, so the answer can say so.
+    places = [
+        _rate("Ontario", [7.9]),
+        _rate("Alberta", [7.7]),
+        _rate("Quebec", [5.7]),
+    ]
+    places[1].flags = {date(2025, 1, 1): "use with caution"}
+    _, entries, _, notes = compute.rank(
+        places, period="2025-01", descending=True, frequency=None, aggregation="average", lang="en"
+    )
+    assert [(e.rank, e.label) for e in entries] == [(1, "Ontario"), (2, "Alberta"), (3, "Quebec")]
+    assert [e.series.values_used[0].status for e in entries] == [None, "use with caution", None]
+    flag_notes = [n for n in notes if "use with caution" in n]
+    assert len(flag_notes) == 1
+    assert "Alberta" in flag_notes[0] and "Ontario" not in flag_notes[0]
+    _, _, _, notes_fr = compute.rank(
+        places, period="2025-01", descending=True, frequency=None, aggregation="average", lang="fr"
+    )
+    assert any("Alberta" in n and "Statistique Canada" in n for n in notes_fr)
+
+
+def test_rank_flagged_value_published_as_null_stays_unranked():
+    # "Too unreliable to be published" (F) has no value: unranked as before, flag shown.
+    places = [_rate("Alberta", [7.7]), _rate("Yukon", [None])]
+    places[1].flags = {date(2025, 1, 1): "too unreliable to be published"}
+    _, entries, _, notes = compute.rank(
+        places, period="2025-01", descending=True, frequency=None, aggregation="average", lang="en"
+    )
+    assert [(e.rank, e.label, e.value) for e in entries] == [
+        (1, "Alberta", 7.7),
+        (None, "Yukon", None),
+    ]
+    assert entries[1].series.values_used[0].status == "too unreliable to be published"
+    assert any("Yukon" in n and "too unreliable" in n for n in notes)
+
+
+def test_flag_at_reads_the_flag_of_the_period_a_value_belongs_to():
+    monthly = _series("v1", _monthly(2025, [1.0, 2.0, 3.0]))
+    monthly.flags = {date(2025, 2, 1): "use with caution"}
+    assert compute.flag_at(monthly, date(2025, 2, 1), 12) == "use with caution"
+    assert compute.flag_at(monthly, date(2025, 1, 1), 12) is None
+    # An annual figure built from the months carries a flag one of its months has.
+    assert compute.flag_at(monthly, date(2025, 1, 1), 1) == "use with caution"
+    assert compute.flag_at(monthly, date(2026, 1, 1), 1) is None
+
+
+def test_count_changes_carries_the_flags_of_the_values_it_compares():
+    flagged = _series("v1", _monthly(2024, [1.0, 1.0, 2.0, 2.0]))
+    flagged.flags = {date(2024, 3, 1): "use with caution"}
+    _, events, _, notes = compute.count_changes(
+        flagged, first=date(2024, 1, 1), last=date(2024, 12, 31), threshold=0, lang="en"
+    )
+    assert [(e.period, e.status) for e in events] == [("2024-03", "use with caution")]
+    assert any("2024-03" in n and "use with caution" in n for n in notes)
+
+
 def test_rank_annual_averages():
     places = [_rate("A", [1.0] * 12), _rate("B", [2.0] * 6 + [4.0] * 6)]
     period, entries, ppy, _ = compute.rank(
@@ -420,16 +538,38 @@ def test_count_changes_compares_with_baseline_and_skips_missing():
     assert skipped == 1 and any("skipped" in n for n in notes)
 
 
-def test_count_changes_threshold_and_first_day_move():
-    # A move on the window's first day counts: it differs from the baseline.
+def test_count_changes_threshold_is_inclusive_and_first_day_move_counts():
+    # The tool's docstring and formula say "at least", so a move of exactly the threshold
+    # counts: a user asking for cuts of 25 basis points or more expects all five of 2024's
+    # (three of 0.25 and two of 0.50), not only the two 0.50 ones the strict rule kept.
+    # A move on the window's first day counts too: it differs from the baseline.
     _, events, _, _ = compute.count_changes(
         _policy_rate(), first=date(2024, 6, 6), last=date(2024, 12, 31), threshold=0.25, lang="en"
+    )
+    assert [e.period for e in events] == [
+        "2024-06-06",
+        "2024-07-25",
+        "2024-09-05",
+        "2024-10-24",
+        "2024-12-12",
+    ]
+    _, events, _, _ = compute.count_changes(
+        _policy_rate(), first=date(2024, 6, 6), last=date(2024, 12, 31), threshold=0.26, lang="en"
     )
     assert [e.period for e in events] == ["2024-10-24", "2024-12-12"]
     _, events, _, _ = compute.count_changes(
         _policy_rate(), first=date(2024, 6, 6), last=date(2024, 6, 6), threshold=0, lang="en"
     )
     assert [e.period for e in events] == ["2024-06-06"]
+
+
+def test_count_changes_threshold_zero_never_counts_an_unchanged_value():
+    # With the inclusive rule, |0| >= 0 would count every repeat of the same value.
+    flat = _series("v1", _monthly(2024, [5.0, 5.0, 5.0, 5.0 + 1e-12]))
+    _, events, _, _ = compute.count_changes(
+        flat, first=date(2024, 1, 1), last=date(2024, 12, 31), threshold=0, lang="en"
+    )
+    assert events == []
 
 
 def test_count_changes_without_baseline_says_so():

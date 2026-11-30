@@ -139,6 +139,29 @@ _PARTY_ALIAS_NOTE = {
     "en": "party '{party}' was matched as any of: {needles}.",
     "fr": "Le parti « {party} » a été cherché sous l'une de ces formes : {needles}.",
 }
+_PARTY_FEDERAL_NOTE = {
+    "en": (
+        "party '{party}' names a federal party: only House of Commons members matching "
+        "'{needle}' were searched. Search '{needle}' itself to include provincial parties."
+    ),
+    "fr": (
+        "Le parti « {party} » désigne un parti fédéral : seuls les députés de la Chambre des "
+        "communes correspondant à « {needle} » ont été cherchés. Cherchez « {needle} » tel quel "
+        "pour inclure les partis provinciaux."
+    ),
+}
+_PARTY_DEFAULT_FEDERAL_NOTE = {
+    "en": (
+        "party '{party}' was matched as '{needle}' in the House of Commons only, because no "
+        "level or representative_set was given. Give level 'provincial' or a representative_set "
+        "to search that scope."
+    ),
+    "fr": (
+        "Le parti « {party} » a été cherché sous la forme « {needle} » à la Chambre des communes "
+        "seulement, faute de level ou de representative_set. Donnez level « provincial » ou un "
+        "representative_set pour chercher dans ce cadre."
+    ),
+}
 _PARTY_CAUCUS_NOTE = {
     "en": (
         "Party names come from each legislature's site: Saskatchewan lists caucuses (Government "
@@ -835,7 +858,36 @@ async def search_representatives(
     local_party: tuple[str, ...] = ()
     if party and party.strip():
         needles, aliased = _party_needles(party)
-        if aliased:
+        folded = _fold(party)
+        if folded in constants.FEDERAL_PARTY_ALIASES:
+            # A federal abbreviation reads the House of Commons only: the substring
+            # "Conservative" would otherwise also return every provincial Progressive
+            # Conservative or United Conservative member as a match for CPC.
+            other_set = bool(set_slug) and set_slug != constants.FEDERAL_SET
+            if other_set or level in ("provincial", "municipal"):
+                # The scope is named as given: a slug that is no set at all would be
+                # called provincial or municipal by level_of().
+                scope = f"representative_set {set_slug!r}" if other_set else f"level {level}"
+                raise lang_error(
+                    InvalidInput,
+                    lang,
+                    f"represent: '{party.strip()}' names a federal party and is searched in the "
+                    f"House of Commons only, so it cannot be combined with {scope}. For "
+                    "provincial parties search 'Conservative' or 'Liberal' with level provincial.",
+                    f"represent : « {party.strip()} » désigne un parti fédéral et n'est cherché "
+                    f"qu'à la Chambre des communes ; il ne peut donc pas être combiné à {scope}. "
+                    "Pour les partis provinciaux, cherchez « Conservative » ou « Liberal » avec "
+                    "le palier provincial.",
+                )
+            if not set_slug:
+                level = "federal"
+            notes.append(_PARTY_FEDERAL_NOTE[lang].format(party=party.strip(), needle=needles[0]))
+        elif folded in constants.FEDERAL_DEFAULT_ALIASES and not set_slug and level is None:
+            level = "federal"
+            notes.append(
+                _PARTY_DEFAULT_FEDERAL_NOTE[lang].format(party=party.strip(), needle=needles[0])
+            )
+        elif aliased:
             notes.append(
                 _PARTY_ALIAS_NOTE[lang].format(party=party.strip(), needles=", ".join(needles))
             )

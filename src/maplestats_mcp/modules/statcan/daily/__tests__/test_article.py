@@ -5,7 +5,6 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.statcan.daily import client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _URL = "https://www150.statcan.gc.ca/n1/daily-quotidien/261104/dq261104a-eng.htm"
@@ -54,12 +53,6 @@ while imports decreased 0.3%.</p>
 </section>
 <div class="pagedetails">Date modified: 2026-11-04</div>
 </main></body></html>"""
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.mark.parametrize(

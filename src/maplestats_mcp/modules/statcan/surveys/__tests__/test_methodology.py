@@ -14,18 +14,11 @@ import pytest
 
 from maplestats_mcp.modules.statcan.surveys import client, constants
 from maplestats_mcp.modules.statcan.surveys.schemas import SurveyMethodology
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.brief import shape
 from maplestats_mcp.shared.errors import InvalidInput
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 _ALL_SECTIONS = list(SurveyMethodology.model_fields)
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _page(name: str) -> bytes:

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date
 from urllib.parse import urldefrag, urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup, Tag
+from bs4.element import NavigableString
 from defusedxml import DefusedXmlException, ElementTree
 
 from maplestats_mcp.modules.gazette import constants
@@ -60,7 +62,21 @@ def _part(part: int, lang: str = "en") -> int:
     return part
 
 
-async def _fetch(url: str, ttl: int, lang: str = "en") -> tuple[bytes, bool]:
+async def _fetch(
+    url: str,
+    ttl: int,
+    lang: str = "en",
+    validate: Callable[[bytes], object] | None = None,
+) -> tuple[bytes, bool]:
+    """The body, cached; `validate` raises for a body that is not the expected page.
+
+    It runs inside the cached fetch, so a page served with 200 that is not the page
+    (a maintenance page) is not kept for the TTL. A checked fetch has its own cache
+    entry: sharing one with an unchecked read (get_notice on an issue's index page) let
+    a page that was never checked be served to the check, and the check then failed on
+    the cached copy for the whole TTL.
+    """
+
     async def fetch() -> bytes:
         await _LIMITER.acquire()
         try:
@@ -94,9 +110,12 @@ async def _fetch(url: str, ttl: int, lang: str = "en") -> tuple[bytes, bool]:
                 f"gazette: nothing published at {url} (the site's not-found page).",
                 f"gazette : rien n'est publié à {url} (page « introuvable » du site).",
             )
+        if validate is not None:
+            validate(content)
         return content
 
-    return await cached_fetch(_cache_key(url), ttl, fetch)
+    key = _cache_key(url) if validate is None else f"{_cache_key(url)}#checked"
+    return await cached_fetch(key, ttl, fetch)
 
 
 def _clean(text: str) -> str:
@@ -213,6 +232,27 @@ def _parse_issue(html: str, base_url: str) -> list[Notice]:
     return notices
 
 
+def _issue_notices(page: bytes, url: str, lang: str) -> list[Notice]:
+    """The notices of an issue page; an issue page without any is not one.
+
+    The soft-404 template is the only other 200 page recognised on its own. A
+    maintenance page has no notice links either, and every issue the live pages
+    showed (Part I and Part II) has them, so a page with none is an upstream error
+    rather than an empty issue.
+    """
+    notices = _parse_issue(page.decode("utf-8-sig", "replace"), url)
+    if not notices:
+        raise lang_error(
+            UpstreamError,
+            lang,
+            f"gazette: no notice links on {url}; the page may be a maintenance page or have "
+            "changed.",
+            f"gazette : aucun lien d'avis sur {url} ; la page est peut-être une page "
+            "d'entretien ou a changé.",
+        )
+    return notices
+
+
 async def get_issue(part: int = 1, issue_date: str | None = None, lang: str = "en") -> IssueNotices:
     _part(part, lang)
     if issue_date:
@@ -238,13 +278,17 @@ async def get_issue(part: int = 1, issue_date: str | None = None, lang: str = "e
     url = constants.ISSUE_URL.format(
         part=part, year=when.year, date=when.isoformat(), lang=_lang(lang)
     )
-    page, cached = await _fetch(url, constants.CACHE_TTL_PAGE_SECONDS, lang)
-    html = page.decode("utf-8-sig", "replace")
+    page, cached = await _fetch(
+        url,
+        constants.CACHE_TTL_PAGE_SECONDS,
+        lang,
+        validate=lambda body: _issue_notices(body, url, lang),
+    )
     return IssueNotices(
         part=part,
         date=when,
         url=url,
-        notices=_parse_issue(html, url),
+        notices=_issue_notices(page, url, lang),
         provenance=make_provenance(
             source=constants.RATE_LIMIT_SOURCE,
             url=url,
@@ -255,14 +299,71 @@ async def get_issue(part: int = 1, issue_date: str | None = None, lang: str = "e
     )
 
 
+def _own_lines(el: Tag) -> list[str]:
+    """The lines of one text element, in order.
+
+    An element with no text element inside it is one line. One that wraps others (a
+    list item holding a paragraph and a sub-list, a cell holding two paragraphs) gives
+    each inner text element its own line, and any text of its own between them
+    ("(a) sub one" stays apart from "Item one"). Joining the whole element's text, as
+    this used to, ran the parts together: "Item one(a) sub one" and "Cell para 1Cell
+    para 2". Inline tags (a strong, a link) are joined without a space, so a comma after
+    one stays attached; a line break becomes a space in _notice_text.
+    """
+    lines: list[str] = []
+    own: list[str] = []
+
+    def flush() -> None:
+        text = _clean("".join(own))
+        own.clear()
+        if text:
+            lines.append(text)
+
+    for child in el.children:
+        if isinstance(child, Tag) and (child.name in _TEXT_TAGS or child.find(_TEXT_TAGS)):
+            flush()
+            lines.extend(_own_lines(child))
+        elif isinstance(child, Tag):
+            own.append(child.get_text())
+        elif type(child) is NavigableString:
+            own.append(str(child))
+    flush()
+    return lines
+
+
+def _add_text(el: Tag, lines: list[str], covered: set[int]) -> None:
+    """Append the lines of `el`, a text element, unless it is already covered.
+
+    `covered` holds the elements already read, whose inner elements are part of their
+    lines, and the parts of the page that are not notice text (see _notice_text): an
+    element that is one of them or inside one is skipped, so no text is read twice.
+    """
+    if el.name not in _TEXT_TAGS or id(el) in covered:
+        return
+    if any(id(parent) in covered for parent in el.parents):
+        return
+    covered.add(id(el))
+    for text in _own_lines(el):
+        if not lines or lines[-1] != text:
+            lines.append(text)
+
+
 def _notice_text(soup: BeautifulSoup, fragment: str, lang: str = "en") -> tuple[str | None, str]:
+    for br in soup.find_all("br"):
+        br.replace_with(" ")
+    # Canada.ca pages (WET) end <main> with a page-details block ("Report a problem on
+    # this page", "Date modified: ..."), inside <main>, so stopping at </main> keeps the
+    # footer out but not that block. Marking it covered skips all of it.
+    covered = {
+        id(el) for el in [*soup.find_all(class_="pagedetails"), *soup.find_all(id="wb-dtmd")]
+    }
     if not fragment:
         main = soup.find("main") or soup
         heading = main.find("h1")
-        return (
-            _clean(heading.get_text()) if isinstance(heading, Tag) else None,
-            "\n".join(t for el in main.find_all(_TEXT_TAGS) if (t := _clean(el.get_text()))),
-        )
+        lines: list[str] = []
+        for el in main.find_all(_TEXT_TAGS):
+            _add_text(el, lines, covered)
+        return (_clean(heading.get_text()) if isinstance(heading, Tag) else None, "\n".join(lines))
     anchor = soup.find(id=fragment)
     if not isinstance(anchor, Tag):
         raise lang_error(
@@ -271,13 +372,17 @@ def _notice_text(soup: BeautifulSoup, fragment: str, lang: str = "en") -> tuple[
             f"gazette: no notice #{fragment} on the page.",
             f"gazette : aucun avis #{fragment} sur la page.",
         )
-    lines: list[str] = []
+    main = soup.find("main")
+    # find_all_next() runs to the end of the document: past </main> it would read the
+    # footer and navigation ("Contact us", "Date modified") into the last notice.
+    scope = main if isinstance(main, Tag) and any(p is main for p in anchor.parents) else None
+    lines = []
     for el in anchor.find_all_next():
+        if scope is not None and not any(p is scope for p in el.parents):
+            break
         if el is not anchor and el.get("id") and el.name in ("h2", "h3") and lines:
             break
-        text = _clean(el.get_text()) if el.name in _TEXT_TAGS else ""
-        if text and (not lines or lines[-1] != text):
-            lines.append(text)
+        _add_text(el, lines, covered)
     return _clean(anchor.get_text()) or None, "\n".join(lines)
 
 

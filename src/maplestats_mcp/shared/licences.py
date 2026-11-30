@@ -236,6 +236,32 @@ SOURCE_LICENCES: dict[str, str] = {
     "ab-opendata": OGL_ALBERTA,
     "open-alberta": OGL_ALBERTA,
     "ab_wildfire": OGL_ALBERTA + " Credit: Alberta Wildfire, Government of Alberta.",
+    "gac_aid": OGL_CANADA,
+    "research_awards": OGL_CANADA,
+    "tc-cadors": OGL_CANADA,
+    # Each agency's own licence is passed per system by modules/transit_rt.
+    "transit_rt": PER_RECORD_LICENCE,
+    "petrinex": (
+        "Petrinex terms of use (https://www.petrinex.ca/terms): the material is owned "
+        "by the Government of Alberta. It may be used, reproduced, stored or "
+        "transmitted for non-commercial purposes, with Crown copyright acknowledged; "
+        "for commercial use, consent must be arranged first with the Government of "
+        "Alberta (the terms page names its contact). Petrinex's disclaimer says the "
+        "information is deemed reliable but not guaranteed."
+    ),
+    # WHO's own data terms (owner decision 2026-11-29), not CC BY-NC-SA 3.0 IGO.
+    "who-gho": (
+        "WHO terms and conditions of use for WHO data compilations, aggregations, "
+        "evaluations and analyses "
+        "(https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions): "
+        "licensed for public health purposes only; not for commercial use, sale or "
+        "transfer to third parties outside that use, or to promote a commercial "
+        "enterprise or product; figures may be altered only minimally; WHO's name and "
+        "emblem may not be used and WHO's endorsement may not be stated or implied; WHO "
+        "may modify or withdraw access to the data at any time, with or without notice. "
+        "Attribution: 'WHO, [title of dataset], [year], [date of access]', "
+        "acknowledging the countries that provided the underlying data."
+    ),
     "aer": (
         "Alberta Energy Regulator copyright terms (https://www.aer.ca/copyright-and-disclaimer): "
         "non-commercial reproduction is allowed without permission, identifying the AER as "
@@ -571,6 +597,29 @@ LICENCES_FR: dict[str, str] = {
         "Les licences diffèrent d'un jeu de données à l'autre sur cette plateforme : la licence "
         "de chaque jeu de données figure dans ses champs de licence. Vérifiez-la avant toute "
         "réutilisation."
+    ),
+    SOURCE_LICENCES["petrinex"]: (
+        "Conditions d'utilisation de Petrinex (https://www.petrinex.ca/terms) : le "
+        "contenu appartient au gouvernement de l'Alberta. Il peut être utilisé, "
+        "reproduit, conservé ou transmis à des fins non commerciales, à condition de "
+        "mentionner le droit d'auteur de la Couronne ; pour un usage commercial, il "
+        "faut d'abord obtenir le consentement du gouvernement de l'Alberta (la page des "
+        "conditions indique la personne-ressource). L'avis de non-responsabilité de "
+        "Petrinex précise que l'information est jugée fiable, sans être garantie."
+    ),
+    SOURCE_LICENCES["who-gho"]: (
+        "Conditions d'utilisation de l'OMS pour les compilations, agrégations, "
+        "évaluations et analyses de données de l'OMS "
+        "(https://www.who.int/about/policies/publishing/data-policy/terms-and-conditions) "
+        ": licence pour des fins de santé publique seulement ; ni usage commercial, ni "
+        "vente ou transfert à des tiers en dehors de cet usage, ni promotion d'une "
+        "entreprise ou d'un produit commercial ; les chiffres ne peuvent être modifiés "
+        "que de façon minimale ; le nom et l'emblème de l'OMS ne peuvent pas être "
+        "utilisés et l'appui de l'OMS ne peut être ni déclaré ni sous-entendu ; l'OMS "
+        "peut modifier les données ou en retirer l'accès à tout moment, avec ou sans "
+        "préavis. Attribution : « OMS, [titre du jeu de données], [année], [date "
+        "d'accès] », en reconnaissant les pays qui ont fourni les données "
+        "sous-jacentes."
     ),
     SOURCE_LICENCES["aer"]: (
         "Conditions de droit d'auteur de l'Alberta Energy Regulator "
@@ -981,6 +1030,10 @@ _SOURCE_COMMERCIAL_USE: dict[str, CommercialUse] = {
     "bc_transit": "allowed",
     # "including for commercial purposes", attribution required (read 2026-11-08).
     "toronto": "allowed",
+    # "non-commercial purposes"; commercial use needs Alberta's consent (read 2026-11-29).
+    "petrinex": "not_allowed",
+    # WHO data terms: "public health purposes only", no commercial use (read 2026-11-29).
+    "who-gho": "not_allowed",
     "aer": "not_allowed",
     # No licence for the IRIS files; the site terms ask permission to reproduce; the BCER
     # Open Data Licence covers the GIS portal only (read 2026-11-17).

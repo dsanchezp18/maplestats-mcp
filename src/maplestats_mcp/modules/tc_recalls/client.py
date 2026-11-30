@@ -59,6 +59,11 @@ def _root(lang: str) -> str:
     return constants.BASE_URL.format(lang="fra" if lang == "fr" else "eng")
 
 
+def _newest_model_year() -> int:
+    """The newest model year a recall can name: next calendar year's models."""
+    return date.today().year + 1
+
+
 async def _get(
     url: str, params: dict[str, Any] | None = None, lang: str = "en"
 ) -> tuple[list[list[Any]], bool]:
@@ -132,10 +137,16 @@ def _segment(value: str, name: str, lang: str = "en") -> str:
     return quote(value.lower())
 
 
+def _recall_key(number: str) -> str:
+    """A recall number as it is compared to count recalls: no spaces, one case."""
+    return number.strip().upper()
+
+
 def _row(row: list[dict[str, Any]]) -> RecallRow:
     values = _values(row) + [None] * 6
     return RecallRow(
-        recall_number=str(values[0]),
+        # A null number is empty, not the text "None" (and is no recall when counting).
+        recall_number="" if values[0] is None else str(values[0]),
         manufacturer=values[1],
         model=values[2],
         make=values[3],
@@ -207,15 +218,24 @@ async def search(
         path += f"/make-name/{_segment(make, 'make', lang)}"
     if model:
         path += f"/model-name/{_segment(model, 'model', lang)}"
+    range_note = None
     if year_from or year_to:
-        first, last = year_from or year_to, year_to or year_from
-        if first is None or last is None or first < 1900 or last > 2100:
+        if any(
+            y < constants.MODEL_YEAR_FIRST or y > constants.MODEL_YEAR_LAST
+            for y in (year_from, year_to)
+            if y
+        ):
             raise lang_error(
                 InvalidInput,
                 lang,
                 f"Invalid model-year range {year_from}-{year_to}.",
                 f"plage d'années-modèles invalide : {year_from}-{year_to}.",
             )
+        # The source takes a closed range only. One end alone ("2019 and later", "up to
+        # 2019") runs to the other end of the accepted years: reading year_from=2019 as
+        # 2019-2019 silently returned that one model year.
+        first = year_from or constants.MODEL_YEAR_FIRST
+        last = year_to or max(year_from or 0, _newest_model_year())
         if first > last:
             # Same English text as shared check_range, which has no French.
             raise lang_error(
@@ -226,6 +246,13 @@ async def search(
                 "élargissez la plage.",
             )
         path += f"/year-range/{first}-{last}"
+        if not (year_from and year_to):
+            given = "year_from" if year_from else "year_to"
+            range_note = fr_or_en(
+                lang,
+                f"{given} alone searches model years {first} to {last}.",
+                f"{given} seul recherche les années-modèles {first} à {last}.",
+            )
     url = _root(lang) + path
     # Upstream order is oldest first with no total: a make-only search for
     # Ford started at 1975 and gave no way to reach recent recalls. The rows
@@ -259,6 +286,23 @@ async def search(
     start = (page - 1) * limit
     shown = recalls[start : start + limit]
     has_more = start + len(shown) < len(recalls)
+    # The search lists a recall once per affected model and model year (live 2026-11-28:
+    # make=Honda, year_to=2005, limit=50 held 50 entries of 5 recalls, one repeated 20
+    # times), so the entries are counted as entries and the recalls on the page are
+    # counted apart. The entries themselves are kept: each names a model and year.
+    # Numbers are compared without spaces or case, and a row with no number is no recall.
+    distinct = len({key for r in shown if (key := _recall_key(r.recall_number))})
+    numbered = sum(1 for r in shown if _recall_key(r.recall_number))
+    distinct_total = len({key for r in recalls if (key := _recall_key(r.recall_number))})
+    plural = distinct != 1
+    # Page counts cannot be added (a recall can span two pages), so the count over every
+    # row read is named in the note; it is a lower bound when the read stopped at the cap.
+    in_all = fr_or_en(
+        lang,
+        f", {'' if complete else 'at least '}{distinct_total:,} in all (distinct_recalls_total)",
+        f", {'' if complete else 'au moins '}{_count_fr(distinct_total)} au total "
+        "(distinct_recalls_total)",
+    )
     note = None
     if not recalls:
         note = fr_or_en(
@@ -270,11 +314,29 @@ async def search(
         order_fr = "Plus récents" if order == "newest" else "Plus anciens"
         note = fr_or_en(
             lang,
-            f"{order.capitalize()} first: recalls {start + 1} to {start + len(shown)} of "
-            f"{len(recalls):,}; next page is page={page + 1}.",
-            f"{order_fr} d'abord : rappels {start + 1} à {start + len(shown)} sur "
-            f"{_count_fr(len(recalls))} ; page suivante : page={page + 1}.",
+            f"{order.capitalize()} first: entries {start + 1} to {start + len(shown)} of "
+            f"{len(recalls):,} (one per model and model year, so a recall can fill several); "
+            f"{distinct} distinct recall{'s' if plural else ''} on this page{in_all}; next "
+            f"page is page={page + 1}.",
+            f"{order_fr} d'abord : entrées {start + 1} à {start + len(shown)} sur "
+            f"{_count_fr(len(recalls))} (une par modèle et année-modèle, un même rappel peut "
+            f"donc en occuper plusieurs) ; {distinct} rappel{'s' if plural else ''} "
+            f"distinct{'s' if plural else ''} sur cette page{in_all} ; page suivante : "
+            f"page={page + 1}.",
         )
+    elif distinct < numbered:
+        # The last page: its repeats are still said, with the total when it differs.
+        note = fr_or_en(
+            lang,
+            f"This page holds {len(shown)} entries (one per model and model year) for "
+            f"{distinct} distinct recall{'s' if plural else ''}"
+            f"{in_all if distinct_total != distinct else ''}.",
+            f"Cette page compte {len(shown)} entrées (une par modèle et année-modèle) pour "
+            f"{distinct} rappel{'s' if plural else ''} distinct{'s' if plural else ''}"
+            f"{in_all if distinct_total != distinct else ''}.",
+        )
+    if range_note:
+        note = " ".join(part for part in (range_note, note) if part)
     if lang == "fr":
         note = " ".join(part for part in (note, french_spacing(_FR_ROWS_NOTE)) if part)
     request = fr_or_en(
@@ -288,11 +350,11 @@ async def search(
     partial = fr_or_en(
         lang,
         f"only the first {len(recalls):,} matching rows (the API's oldest) were read, so "
-        "total_matched is a lower bound and the newest recalls may be missing; narrow the "
-        "search",
+        "total_matched and distinct_recalls_total are lower bounds and the newest recalls may "
+        "be missing; narrow the search",
         f"seules les {_count_fr(len(recalls))} premières lignes correspondantes (les plus "
-        "anciennes de l'API) ont été lues : total_matched est donc un minimum et les rappels "
-        "les plus récents peuvent manquer ; resserrez la recherche",
+        "anciennes de l'API) ont été lues : total_matched et distinct_recalls_total sont donc "
+        "des minimums et les rappels les plus récents peuvent manquer ; resserrez la recherche",
     )
     if not complete:
         # The cap is reported where a reader looks first, not only in provenance.
@@ -301,6 +363,8 @@ async def search(
         recalls=shown,
         returned_count=len(shown),
         total_matched=len(recalls),
+        distinct_recalls=distinct,
+        distinct_recalls_total=distinct_total,
         all_rows_read=complete,
         has_more=has_more,
         order=order,

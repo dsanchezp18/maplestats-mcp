@@ -114,6 +114,15 @@ def test_read_rows_counts_only_what_it_scanned() -> None:
     assert skipped == 0  # it stopped at the limit, before the short record
 
 
+def test_read_rows_does_not_count_lines_of_blanks_as_skipped_records() -> None:
+    # A line holding only spaces or tabs is a blank line to a reader, as the empty line is;
+    # a record of empty fields has nothing in it either. A record with a value counts.
+    text = "id,name\n1,Ann\n \n\t\n,,\n2,Bo\n3\n"
+    _, rows, skipped = files.read_rows([text.encode()], True, {}, 10)
+    assert [row["id"] for row in rows] == ["1", "2"]
+    assert skipped == 1  # only "3" has a value and the wrong number of fields
+
+
 def _zip_of(member: str, content: bytes) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:

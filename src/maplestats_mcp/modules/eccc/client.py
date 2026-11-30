@@ -88,6 +88,7 @@ alone):
 from __future__ import annotations
 
 import re
+import unicodedata
 from datetime import date, datetime
 from typing import Any, NoReturn
 from urllib.parse import quote
@@ -260,19 +261,30 @@ async def _all_collections(lang: str = "en") -> tuple[list[CollectionSummary], b
     )
 
 
+def _fold(text: str) -> str:
+    """Lower case with accents removed, on both sides of a match.
+
+    GeoMet's French titles and keywords carry accents ("Alertes météo"), and a query
+    typed without them ("alertes meteo", "qualite de l'air") is what many keyboards
+    and clients send, so a plain .lower() comparison missed it.
+    """
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+
+
 def _filter_collections(
     items: list[CollectionSummary], query: str, limit: int
 ) -> list[CollectionSummary]:
     if not query:
         return items[:limit]
-    needle = query.lower()
+    needle = _fold(query)
     return [
         item
         for item in items
-        if needle in item.id.lower()
-        or needle in item.title.lower()
-        or needle in item.description.lower()
-        or any(needle in kw.lower() for kw in item.keywords)
+        if needle in _fold(item.id)
+        or needle in _fold(item.title)
+        or needle in _fold(item.description)
+        or any(needle in _fold(kw) for kw in item.keywords)
     ][:limit]
 
 
@@ -602,8 +614,11 @@ def _say(english: str, french: str, lang: str) -> str:
 
 
 def _feature_from_json(obj: dict[str, Any]) -> Feature:
+    # GeoJSON lets a feature id be a number, and pydantic's `str` field refuses an int
+    # (a raw ValidationError out of the tool), so the id is turned into text here.
+    feature_id = obj.get("id")
     return Feature(
-        id=obj.get("id"),
+        id=None if feature_id is None else str(feature_id),
         geometry=obj.get("geometry"),
         properties=obj.get("properties") or {},
     )

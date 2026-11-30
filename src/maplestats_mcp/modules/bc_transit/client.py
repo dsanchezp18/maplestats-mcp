@@ -90,6 +90,19 @@ async def _fetch_feed(
                 f"{label} n'a pas renvoyé un flux GTFS-RT valide.",
                 lang,
             )
+        # An empty body parses without error into a feed with no entities and header
+        # timestamp 0, which would read (and be cached) as "no vehicles / predictions /
+        # alerts". Every live feed of 2026-11-07 carried its timestamp, so a feed
+        # without one is an outage or an error page, not an answer.
+        if not message.header.timestamp:
+            raise_localized(
+                UpstreamUnavailable,
+                f"{label} returned an empty or incomplete GTFS-RT feed (no header "
+                "timestamp). Try again shortly.",
+                f"{label} a renvoyé un flux GTFS-RT vide ou incomplet (sans horodatage "
+                "d'en-tête). Réessayez sous peu.",
+                lang,
+            )
         return message
 
     return await cached_fetch(label, ttl, fetch)

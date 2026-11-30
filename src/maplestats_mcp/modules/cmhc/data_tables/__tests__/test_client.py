@@ -12,16 +12,8 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.cmhc.data_tables import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.i18n import reset_call_lang, set_call_lang
-
-
-@pytest.fixture(autouse=True)
-def _reset_shared_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _LISTING_HTML = """
 <html><body>
@@ -432,3 +424,84 @@ async def test_malformed_sitemap_raises_upstream_error(httpx_mock):
             await client.list_tables("household-characteristics", lang="fr")
     finally:
         reset_call_lang(token)
+
+
+# ---- Answers that are not an answer (review fixes, 2026-11) -------------------------
+
+
+@pytest.mark.parametrize("category", ["rental-market", "household-characteristics"])
+async def test_list_tables_refuses_an_empty_listing_where_the_category_has_tables(
+    httpx_mock, category
+):
+    """A maintenance or layout-changed page parsed to no table links, and was cached for
+    24 h as "this category has no tables" (tables=[] total_count=0, no error)."""
+    url = f"{constants.BASE_URL}{constants.DATA_TABLES_PATH}/{category}"
+    httpx_mock.add_response(url=url, text="<html><body><p>Down for maintenance</p></body></html>")
+    with pytest.raises(UpstreamError, match="no table links"):
+        await client.list_tables(category)
+    httpx_mock.add_response(url=url, text=_LISTING_HTML)
+    result = await client.list_tables(category)
+    assert result.total_count >= 1
+    assert result.provenance.cached is False
+
+
+async def test_list_tables_empty_listing_is_bilingual(httpx_mock):
+    httpx_mock.add_response(
+        url=f"{constants.BASE_URL}{constants.DATA_TABLES_PATH}/rental-market", text="<div></div>"
+    )
+    with pytest.raises(UpstreamError, match="aucun lien vers un tableau"):
+        await client.list_tables("rental-market", lang="fr")
+
+
+async def test_list_tables_empty_is_the_right_answer_for_the_survey_landing_page(httpx_mock):
+    # Confirmed live (see client.py's docstring): canadian-housing-survey-data-tables only
+    # cross-links the other two categories, so it has no leaf tables of its own.
+    httpx_mock.add_response(
+        url=(
+            f"{constants.BASE_URL}{constants.DATA_TABLES_PATH}/canadian-housing-survey-data-tables"
+        ),
+        text=_LISTING_HTML,
+    )
+    result = await client.list_tables("canadian-housing-survey-data-tables")
+    assert (result.tables, result.total_count) == ([], 0)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"null", b'{"message": "Service unavailable"}', b"[]"],
+    ids=["null", "object", "list"],
+)
+async def test_report_file_answer_that_is_not_a_string_is_not_cached(httpx_mock, body):
+    """GetReportFileUrl answers a JSON string. Anything else was turned into "" and cached
+    for 24 h, so get_download_url said "no published file" all that time."""
+    httpx_mock.add_response(url=f"{constants.BASE_URL}{_REPORT_PATH}", text=_REPORT_HTML)
+    file_url = (
+        f"{constants.GET_REPORT_FILE_URL}?documentId=2850a1fa-f31c-4d27-a6fd-75de56e2cecb"
+        "&contextLanguage=en"
+    )
+    httpx_mock.add_response(url=file_url, content=body)
+    with pytest.raises(UpstreamError, match="not a file link"):
+        await client.get_download_url(
+            "household-characteristics", "home-equity-net-worth-tenure-canada-provinces"
+        )
+    httpx_mock.add_response(url=file_url, json=_REPORT_FILE)
+    link = await client.get_download_url(
+        "household-characteristics", "home-equity-net-worth-tenure-canada-provinces"
+    )
+    assert link.document_url == _REPORT_FILE
+
+
+async def test_report_file_empty_string_still_means_no_published_file(httpx_mock):
+    # The documented answer for a document with no file: a JSON string, "" (constants.py).
+    httpx_mock.add_response(url=f"{constants.BASE_URL}{_REPORT_PATH}", text=_REPORT_HTML)
+    httpx_mock.add_response(
+        url=(
+            f"{constants.GET_REPORT_FILE_URL}?documentId=2850a1fa-f31c-4d27-a6fd-75de56e2cecb"
+            "&contextLanguage=en"
+        ),
+        json="",
+    )
+    with pytest.raises(NotFound, match="no published file"):
+        await client.get_download_url(
+            "household-characteristics", "home-equity-net-worth-tenure-canada-provinces"
+        )

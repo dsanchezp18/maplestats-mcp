@@ -27,3 +27,11 @@ def test_docstring_has_use_for_and_keywords(fn):
 @pytest.mark.parametrize("fn", TOOLS, ids=lambda f: f.__name__)
 def test_every_tool_takes_lang(fn):
     assert "lang" in inspect.signature(fn).parameters
+
+
+def test_query_table_docstring_says_which_rows_the_limit_drops():
+    # client.query_table keeps the most recent years and drops the oldest past `limit`
+    # (test_limit_caps_rows_and_says_so); the docstring said the latest were dropped.
+    doc = " ".join((inspect.getdoc(tools.nfd_query_table) or "").split())
+    assert "latest rows are dropped" not in doc
+    assert "oldest rows are dropped" in doc

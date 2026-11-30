@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import calendar
 import re
+import unicodedata
 from datetime import date
 from typing import NoReturn
 from urllib.parse import urlparse
@@ -195,6 +196,38 @@ def _row_span(value: str) -> tuple[date, date] | None:
     return None
 
 
+_MONTH_LOOKUP = {
+    name: number for number, names in enumerate(constants.MONTH_NAMES, start=1) for name in names
+}
+
+
+def _month_number(text: str) -> int | None:
+    """1-12 from '6', '06', 'June', 'Jun', 'juin' or 'févr.'; None for anything else."""
+    plain = unicodedata.normalize("NFKD", text.strip())
+    key = "".join(c for c in plain if not unicodedata.combining(c)).lower().rstrip(".")
+    if key.isdigit():
+        return int(key) if 1 <= int(key) <= 12 else None
+    return _MONTH_LOOKUP.get(key)
+
+
+def _year_only_note(count: int, lang: str) -> str | None:
+    """Says that rows with a year and no month are returned whole for a finer start or end."""
+    if not count:
+        return None
+    many = count > 1
+    if lang == "fr":
+        subject = "lignes retenues n'ont" if many else "ligne retenue n'a"
+        whole = "leur année entière" if many else "son année entière"
+        return french_spacing(
+            f"{fr_number(count)} {subject} qu'une année : un start ou un end plus fin que "
+            f"l'année garde {whole}."
+        )
+    return (
+        f"{count:,} matching {'rows have' if many else 'row has'} only a year, so a start or "
+        f"end finer than a year keeps {'their' if many else 'its'} whole year."
+    )
+
+
 def _unreadable_dates_note(count: int, example: str, bounded: bool, lang: str) -> str | None:
     """Says how many rows had a date cell that could not be read, instead of dropping or
     sorting them without a word."""
@@ -305,26 +338,41 @@ async def query_file(
     matching: list[dict[str, str]]
     if date_column:
         bounded = bool(start_date or end_date)
-        dated: list[tuple[dict[str, str], date]] = []
+        month_column = columns_lookup.first_of(constants.MONTH_COLUMNS)
+        dated: list[tuple[dict[str, str], date, bool]] = []
         for row in filtered:
-            span = _row_span(row.get(date_column) or "")
+            value = (row.get(date_column) or "").strip()
+            span = _row_span(value)
+            # A row with only a year is a whole-year span, which overlaps every bound inside
+            # that year. When the file has a Month column beside it the two give a month
+            # span, which is what start, end and "most recent" mean for such a file.
+            year_only = span is not None and len(value) == 4
+            if span is not None and year_only and month_column:
+                month = _month_number(row.get(month_column) or "")
+                if month:
+                    span = _month_span(span[0].year, month)
+                    year_only = False
             if span is None:
                 # Cannot be placed against start/end, so it is left out when a bound is
                 # given, and sorts as the oldest otherwise; either way it is counted.
                 unreadable_dates += 1
                 unreadable_example = unreadable_example or (row.get(date_column) or "").strip()
                 if not bounded:
-                    dated.append((row, date.min))
+                    dated.append((row, date.min, False))
                 continue
             first, last = span
             if (start_date and last < start_date) or (end_date and first > end_date):
                 continue
-            dated.append((row, first))
-        dated.sort(key=lambda pair: pair[1])
-        matching = [row for row, _ in dated]
+            dated.append((row, first, year_only))
+        dated.sort(key=lambda entry: entry[1])
+        matching = [row for row, _, _ in dated]
         kept = matching[-limit:]
+        # Said only when a bound is finer than a year: a year bound is exact for a year row.
+        finer_than_year = any(len(bound.strip()) > 4 for bound in (start, end) if bound)
+        year_only_rows = sum(1 for *_, whole in dated if whole) if finer_than_year else 0
     else:
         bounded = False
+        year_only_rows = 0
         matching = filtered
         kept = matching[:limit]
     selected, selected_rows = csv_files.select(kept, columns_lookup, columns)
@@ -351,6 +399,7 @@ async def query_file(
                 for note in (
                     _ENGLISH_FILE_FR if lang == "fr" and "/open/" in url else None,
                     _unreadable_dates_note(unreadable_dates, unreadable_example, bounded, lang),
+                    _year_only_note(year_only_rows, lang),
                 )
                 if note
             )

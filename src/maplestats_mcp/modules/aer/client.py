@@ -111,6 +111,11 @@ async def _head(url: str, context: str, lang: str) -> httpx.Response:
     return response
 
 
+def _today() -> date:
+    """Today in AER's own reporting timezone (not the host's)."""
+    return datetime.now(ZoneInfo(constants.TIMEZONE)).date()
+
+
 def _join_notes(*notes: str | None) -> str | None:
     return " ".join(n for n in notes if n) or None
 
@@ -146,7 +151,7 @@ async def get_well_licences_daily(
     module docstring for why this stays a text report rather than a
     structured parse (each licence record spans 5 fixed-width lines with
     no stable column boundaries confirmed safe to split on)."""
-    today = datetime.now(ZoneInfo(constants.TIMEZONE)).date()
+    today = _today()
     if day is None:
         day = (today - timedelta(days=1)).strftime("%A").lower()
     day_key = day.strip().lower()
@@ -192,6 +197,18 @@ async def get_well_licences_daily(
                 UpstreamUnavailable,
                 "aer:get_well_licences_daily did not respond in time.",
                 "aer:get_well_licences_daily n'a pas répondu à temps.",
+                lang,
+            )
+        # The report is plain text. cached_fetch stores whatever is returned, so an HTML
+        # error or maintenance page answered with HTTP 200 would be kept for 6 h and
+        # returned as the report, with no date. Raised here so it is not cached.
+        if response.text.lstrip()[:200].lower().startswith(("<!doctype", "<html")):
+            _raise(
+                UpstreamUnavailable,
+                f"aer: {url} returned a web page, not the daily report; AER may be updating "
+                "its site. Try again shortly.",
+                f"aer : {url} a renvoyé une page Web et non le rapport quotidien ; l'AER met "
+                "peut-être son site à jour. Réessayez sous peu.",
                 lang,
             )
         return response.text
@@ -267,7 +284,7 @@ async def get_well_licence_archive_link(
     only publishes monthly ZIPs for the year in progress); omit it for
     a full prior year's ZIP. Discovery-only -- these are large
     fixed-width archives, not parsed here."""
-    today = datetime.now(ZoneInfo(constants.TIMEZONE)).date()
+    today = _today()
     first = constants.WELL_LICENCE_FIRST_YEAR
     if not first <= year <= today.year:
         _raise(
@@ -287,17 +304,29 @@ async def get_well_licence_archive_link(
             lang,
         )
 
+    # AER posts a month's ZIP after the month ends, so the month just ended (and the one in
+    # progress) may be missing now and present soon. The month before this one is last
+    # December in January: (year, month - 1) alone compared against month 0.
+    previous = (today.year, today.month - 1) if today.month > 1 else (today.year - 1, 12)
+    recent = month is not None and (year, month) >= previous
+    # The year's full ZIP replaces its monthly ones after the year ends. AER does not say
+    # when, so only January, the month it is expected, is treated as the posting window.
+    yearly_due = month is None and today.month == 1 and year == today.year - 1
+
     async def fetch() -> httpx.Response:
         return await _head(url, "get_well_licence_archive_link", lang)
 
+    # A 404 for a file that may be posted any day is kept for an hour, not a day, so a ZIP
+    # posted today is found today.
+    short = recent or yearly_due
+    ttl = constants.CACHE_TTL_LINK_RECENT_SECONDS if short else constants.CACHE_TTL_LINK_SECONDS
     cache_key = f"aer:well-licence-archive:{year}:{month}"
-    response, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_LINK_SECONDS, fetch)
+    response, was_cached = await cached_fetch(cache_key, ttl, fetch)
     exists = response.status_code == 200
     size_raw = response.headers.get("content-length")
     size_bytes = int(size_raw) if exists and size_raw is not None and size_raw.isdigit() else None
     note = None
     if not exists:
-        recent = month is not None and (year, month) >= (today.year, today.month - 1)
         if lang == "fr":
             note = french_spacing(
                 "Pas encore publié : l'AER met en ligne le ZIP de chaque mois après la fin du mois."
@@ -949,8 +978,26 @@ async def get_st3_statistics(
         )
 
     total = len(observations)
-    # Rows run oldest year first, so the cap keeps the latest years.
-    kept = fit_to_budget(observations[-constants.ST3_MAX_OBSERVATIONS :][::-1])[::-1]
+    # Rows run year, then line, then month, so cutting from the front of that order left the
+    # oldest year with its first lines complete and the rest missing, while the note said
+    # "latest". The cut is by month instead: whole months, newest first, so every line is
+    # there for each month returned. A month has at most ST3_MAX_SHEET_ROWS lines, far under
+    # the cap, so the newest month always fits (and, as in fit_to_budget, is kept regardless).
+    by_month: dict[str, list[St3Observation]] = {}
+    for observation in observations:
+        by_month.setdefault(observation.period, []).append(observation)
+    within_cap: list[list[St3Observation]] = []
+    count = 0
+    for period in sorted(by_month, reverse=True):
+        if within_cap and count + len(by_month[period]) > constants.ST3_MAX_OBSERVATIONS:
+            break
+        within_cap.append(by_month[period])
+        count += len(by_month[period])
+    fitting = fit_to_budget(
+        within_cap, size=lambda month: sum(len(o.model_dump_json()) + 1 for o in month)
+    )
+    kept_months = {month[0].period for month in fitting}
+    kept = [o for o in observations if o.period in kept_months]
     cut = truncation_note(
         returned=len(kept),
         total=total,
@@ -958,10 +1005,21 @@ async def get_st3_statistics(
         order="latest",
         how_to_get_more="narrow item or the years",
     )
-    if cut and lang == "fr":
-        cut = french_spacing(
-            f"{len(kept)} observations les plus récentes sur {total} renvoyées ; précisez item "
-            "ou les années."
+    if cut:
+        # The years and lines say what the returned observations come from, not what was read.
+        returned_years = {o.year for o in kept}
+        returned_lines = {(o.section, o.item) for o in kept}
+        years = [y for y in years if y.year in returned_years]
+        lines = {key: line for key, line in lines.items() if key in returned_lines}
+        span = f"{min(kept_months)} to {max(kept_months)}"
+        cut = (
+            french_spacing(
+                f"{len(kept)} observations les plus récentes sur {total} renvoyées ; précisez "
+                f"item ou les années. Seuls des mois entiers sont conservés : de {min(kept_months)} "
+                f"à {max(kept_months)}, toutes les lignes pour chaque mois."
+            )
+            if lang == "fr"
+            else f"{cut} Whole months only: {span}, every line for each month."
         )
     revision = constants.ST3_REVISION_NOTE[1 if lang == "fr" else 0]
     if key == "gas" and wanted[-1] >= 2026:

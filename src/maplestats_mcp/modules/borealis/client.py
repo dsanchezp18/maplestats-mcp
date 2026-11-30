@@ -113,7 +113,7 @@ async def _get(url: str, params: dict[str, Any], context: str, lang: str = "en")
     async def fetch() -> Any:
         await _LIMITER.acquire()
         try:
-            return await api_get(url, params=params, timeout=60.0)
+            payload = await api_get(url, params=params, timeout=60.0)
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
             if status == 400 and url == constants.SEARCH_URL:
@@ -130,17 +130,20 @@ async def _get(url: str, params: dict[str, Any], context: str, lang: str = "en")
             raise _http_error(context, status, lang) from exc
         except httpx.HTTPError as exc:
             raise _no_answer(context, lang) from exc
+        # Checked here, before cached_fetch stores it: an error envelope answered under
+        # HTTP 200 would otherwise be replayed for the whole 6-hour TTL.
+        data = payload.get("data") if isinstance(payload, dict) else None
+        if data is None:
+            raise lang_error(
+                UpstreamError,
+                lang,
+                f"borealis:{context}: unexpected response shape (missing data).",
+                f"borealis:{context} : réponse de forme inattendue (data absent).",
+            )
+        return data
 
     key = f"borealis:{url}:{sorted(params.items())}"
-    payload, _ = await cached_fetch(key, constants.CACHE_TTL_SECONDS, fetch)
-    data = payload.get("data") if isinstance(payload, dict) else None
-    if data is None:
-        raise lang_error(
-            UpstreamError,
-            lang,
-            f"borealis:{context}: unexpected response shape (missing data).",
-            f"borealis:{context} : réponse de forme inattendue (data absent).",
-        )
+    data, _ = await cached_fetch(key, constants.CACHE_TTL_SECONDS, fetch)
     return data
 
 
@@ -389,7 +392,12 @@ async def _get_ddi(persistent_id: str, exporter: str, context: str, lang: str = 
             raise _http_error(context, status, lang) from exc
         except httpx.HTTPError as exc:
             raise _no_answer(context, lang) from exc
-        return response.content.decode("utf-8", errors="replace")
+        text = response.content.decode("utf-8", errors="replace")
+        # Read here, before cached_fetch stores it: a maintenance page answered under
+        # HTTP 200 would otherwise be replayed for the whole 6-hour TTL. The caller
+        # parses it again; the DDI text is what is cached, not the parsed tree.
+        _parse_xml(text, context, lang)
+        return text
 
     body, _ = await cached_fetch(
         f"borealis:ddi:{exporter}:{persistent_id}", constants.CACHE_TTL_SECONDS, fetch
@@ -399,7 +407,7 @@ async def _get_ddi(persistent_id: str, exporter: str, context: str, lang: str = 
 
 def _parse_xml(body: str, context: str, lang: str = "en") -> ElementTree.Element:
     try:
-        return DefusedET.fromstring(body)
+        root = DefusedET.fromstring(body)
     except (ElementTree.ParseError, DefusedXmlException) as exc:
         raise lang_error(
             UpstreamError,
@@ -407,6 +415,16 @@ def _parse_xml(body: str, context: str, lang: str = "en") -> ElementTree.Element
             f"borealis:{context}: the DDI record was not valid XML.",
             f"borealis:{context} : la notice DDI n'est pas un XML valide.",
         ) from exc
+    # Both Dataverse exporters (oai_ddi and ddi) write a DDI codeBook; well-formed XML
+    # with another root (an XHTML error page) is not a record to read or to cache.
+    if not root.tag.endswith("codeBook"):
+        raise lang_error(
+            UpstreamError,
+            lang,
+            f"borealis:{context}: the response was not a DDI record.",
+            f"borealis:{context} : la réponse n'est pas une notice DDI.",
+        )
+    return root
 
 
 def _texts(root: ElementTree.Element, path: str) -> list[str]:

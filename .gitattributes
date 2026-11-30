@@ -8,3 +8,13 @@
 
 # Fonts are binary; never normalize their bytes.
 *.woff2 binary
+
+# Binary fixtures: never let text=auto guess (a protobuf feed may hold no NUL byte).
+*.pb binary
+*.xlsx binary
+*.gz binary
+
+# These fixtures are the publishers' files byte for byte, CRLF line ends included:
+# the readers' byte offsets and record splitting are tested on them as served.
+src/maplestats_mcp/modules/research_awards/__tests__/fixtures/*.csv -text
+src/maplestats_mcp/modules/irb/__tests__/fixtures/*.csv -text

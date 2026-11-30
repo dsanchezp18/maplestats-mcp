@@ -3,17 +3,10 @@ from __future__ import annotations
 import pytest
 
 from maplestats_mcp.modules.statcan.sdg import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 _CANADA_BASE = constants.FRAMEWORK_BASE_URLS["canada"]
 _GLOBAL_BASE = constants.FRAMEWORK_BASE_URLS["global"]
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 _INDEX_JSON = {

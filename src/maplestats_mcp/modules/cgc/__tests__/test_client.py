@@ -88,6 +88,13 @@ EXPORTS_FR = (
 ).encode("cp1252")
 
 
+MAINTENANCE_PAGE = (
+    "<!DOCTYPE html>\n<html><head><title>Site maintenance</title></head>"
+    "<body>The Canadian Grain Commission site is being updated. Please come back later.</body>"
+    "</html>"
+)
+
+
 @pytest.fixture(autouse=True)
 def _setup(monkeypatch):
     cache_module._caches.clear()
@@ -489,3 +496,89 @@ async def test_streamed_file_keeps_its_last_modified_header(httpx_mock):
     httpx_mock.add_response(url=_weekly(2026), text=CURRENT, headers={"Last-Modified": modified})
     result = await client.describe_weekly("2026-27")
     assert f"Last-Modified: {modified}" in (result.provenance.freshness or "")
+
+
+async def test_a_maintenance_page_is_unavailable_and_does_not_fall_back(httpx_mock, monkeypatch):
+    # Only the site's "Error 404" page means a missing file. A maintenance page answered with
+    # HTTP 200 was read as one too, so a default query in early August (or any week) fell back
+    # to the previous crop year and returned its data as the latest.
+    monkeypatch.setattr(client, "_today", lambda: date(2026, 8, 3))
+    httpx_mock.add_response(url=_weekly(2026), text=MAINTENANCE_PAGE)
+    httpx_mock.add_response(
+        url=_weekly(2025), text=CURRENT.replace("2026-2027", "2025-2026"), is_optional=True
+    )
+    with pytest.raises(UpstreamUnavailable, match="maintenance"):
+        await client.describe_weekly()
+    assert [str(r.url) for r in httpx_mock.get_requests()] == [_weekly(2026)]
+
+
+async def test_a_not_found_page_with_a_long_head_still_means_a_missing_file(
+    httpx_mock, monkeypatch
+):
+    # The title sat past the first 4 KB of the page (inline styles and scripts), so every
+    # missing file read as "unavailable" and the early-August fall-back stopped working.
+    monkeypatch.setattr(client, "_today", lambda: date(2026, 8, 3))
+    long_head = "<style>" + "a{color:red}" * 1500 + "</style>"
+    assert len(long_head) > 16 * 1024
+    page = NOT_FOUND_PAGE.replace("<head>", f"<head>{long_head}")
+    httpx_mock.add_response(url=_weekly(2026), text=page)
+    httpx_mock.add_response(url=_weekly(2025), text=CURRENT.replace("2026-2027", "2025-2026"))
+    result = await client.describe_weekly()
+    assert result.crop_year == "2025-26"
+
+
+async def test_a_maintenance_page_is_unavailable_in_french(httpx_mock):
+    httpx_mock.add_response(url=_weekly(2026, "fr"), text=MAINTENANCE_PAGE)
+    with pytest.raises(UpstreamUnavailable, match="page Web et non le fichier"):
+        await client.describe_weekly("2026-27", lang="fr")
+
+
+@pytest.mark.parametrize("status", [429, 503])
+async def test_a_status_left_after_the_retries_is_unavailable(httpx_mock, status):
+    httpx_mock.add_response(url=_weekly(2026), status_code=status, is_reusable=True)
+    with pytest.raises(UpstreamUnavailable, match=f"HTTP {status}; try again shortly"):
+        await client.describe_weekly("2026-27")
+
+
+async def test_other_error_statuses_stay_upstream_errors(httpx_mock):
+    httpx_mock.add_response(url=_weekly(2026), status_code=403)
+    with pytest.raises(UpstreamError) as raised:
+        await client.describe_weekly("2026-27")
+    assert not isinstance(raised.value, UpstreamUnavailable)
+
+
+@pytest.mark.parametrize(
+    ("today", "start", "ttl"),
+    [
+        # Open year: the short lifetime.
+        (date(2026, 9, 26), 2026, constants.CURRENT_WEEKLY_TTL_SECONDS),
+        (date(2026, 7, 31), 2025, constants.CURRENT_WEEKLY_TTL_SECONDS),
+        # The year that just ended is still being replaced (its last week) through August.
+        (date(2026, 8, 1), 2025, constants.CURRENT_WEEKLY_TTL_SECONDS),
+        (date(2026, 8, 31), 2025, constants.CURRENT_WEEKLY_TTL_SECONDS),
+        # From September it, and every older year, is past.
+        (date(2026, 9, 1), 2025, constants.PAST_WEEKLY_TTL_SECONDS),
+        (date(2026, 8, 12), 2024, constants.PAST_WEEKLY_TTL_SECONDS),
+        (date(2027, 2, 1), 2025, constants.PAST_WEEKLY_TTL_SECONDS),
+    ],
+)
+def test_weekly_ttl_keeps_the_previous_year_short_through_august(today, start, ttl):
+    assert client.weekly_ttl(start, today) == ttl
+
+
+@pytest.mark.parametrize(
+    ("today", "ttl"),
+    [
+        (date(2026, 8, 12), constants.CURRENT_WEEKLY_TTL_SECONDS),
+        (date(2026, 9, 12), constants.PAST_WEEKLY_TTL_SECONDS),
+    ],
+)
+async def test_previous_crop_year_is_cached_for_the_ttl_of_its_time(
+    httpx_mock, monkeypatch, today, ttl
+):
+    # In August the old year's file was cached for 7 days, so its last grain week (posted
+    # the Thursday after the year ended) was missed for a week.
+    monkeypatch.setattr(client, "_today", lambda: today)
+    httpx_mock.add_response(url=_weekly(2025), text=CURRENT.replace("2026-2027", "2025-2026"))
+    await client.describe_weekly("2025-26")
+    assert f"cgc:weekly:{_weekly(2025)}" in cache_module._caches[ttl]

@@ -1,0 +1,81 @@
+cadorsnumber,aircraftnumber,event_seq_num,event_name_enm,event_name_fnm
+2007P0100,449191,1,Declared emergency/priority,Urgence déclarée/priorité
+2007P0100,449191,2,Fuel - exhaustion,Carburant - panne sèche
+2007P0100,449191,3,Diversion,Déviation
+2007P0146,449561,1,Conflict - potential,Conflit - potentiel
+2007P0146,449561,2,Controlled airspace - unauthorized entry,Espace aérien contrôlé - entrée non autorisée
+2007P0146,449561,3,Alleged Canadian Aviation Regulations (CARs) infraction,Infraction au Règlement de l'aviation canadien (RAC) - alléguée
+2000C0612,3656,1,Conflict - potential,Conflit - potentiel
+2000C0612,3656,2,Alleged Canadian Aviation Regulations (CARs) infraction,Infraction au Règlement de l'aviation canadien (RAC) - alléguée
+1999a0154,7998,1,Forced landing,Atterrissage forcé
+2000C0539,3582,1,Propeller/rotor strike,"Impact hélice, rotor"
+2000C0539,3582,2,Hard landing,Atterrissage dur
+2011Q0288,529703,1,Landing gear,Train d'atterrissage
+2011Q0288,529703,2,Declared emergency/priority,Urgence déclarée/priorité
+2011Q0288,529703,3,Missed approach/Go-around,Approche interrompue/Remise des gaz
+2003C1147,68003,2,Collision with terrain,Collision avec le terrain
+2003C1147,68003,1,Weather - visibility,Météo - visibilité
+2005C0782,95197,1,Medical emergency,Urgence médicale
+2005C0782,95197,2,Declared emergency/priority,Urgence déclarée/priorité
+2019Q0269,690482,1,Decompression/pressurization,Décompression/pressurisation
+2019Q0269,690482,2,Diversion,Déviation
+2019P0324,691488,1,Landing gear,Train d'atterrissage
+2019A0209,691608,1,Medical emergency,Urgence médicale
+2019P1064,695658,1,Bird strike,Impact d'oiseau
+2019C0438,690605,1,Collision with terrain,Collision avec le terrain
+2019C0438,690605,2,SAR/comm search,SAR/recherche par moyens de communication
+2019O0471,691757,1,Collision with terrain,Collision avec le terrain
+2019O0471,691757,2,SAR/comm search,SAR/recherche par moyens de communication
+2019C4425,704286,1,Medical emergency,Urgence médicale
+2019C5062,706768,1,Navigation error,Erreur de navigation
+2020H0044,712346,1,Crew incapacitation,Incapacité d'un membre d'équipage
+2020H0044,712346,2,Diversion,Déviation
+2019C2429,697061,1,Collision with terrain,Collision avec le terrain
+2019C3161,699715,1,Wake turbulence/vortices,Turbulence de sillage/tourbillons
+2019A0902,699061,1,Medical emergency,Urgence médicale
+2019A0902,699061,2,Diversion,Déviation
+2024P0363,786640,1,Collision with terrain,Collision avec le terrain
+2023C6753,783093,1,Missed approach/Go-around,Approche interrompue/Remise des gaz
+2025O1714,820000,1,Incursion - manoeuvring area,Incursion - aire de manoeuvre
+2025O1657,819695,1,Medical emergency,Urgence médicale
+2025O1618,819458,1,Navigation error,Erreur de navigation
+2025O1618,819458,2,Incursion - manoeuvring area,Incursion - aire de manoeuvre
+2025O1618,819458,3,Conflict - potential,Conflit - potentiel
+2025O1618,819460,4,Conflict - potential,Conflit - potentiel
+2025O1639,819579,2,TCAS alert,Avertissement TCAS
+2025O1639,819577,1,TCAS alert,Avertissement TCAS
+2025O1639,819577,3,Conflict - loss of separation,Conflit - perte d'espacement
+2025O1639,819578,4,Conflict - loss of separation,Conflit - perte d'espacement
+2025O1639,819579,5,Conflict - loss of separation,Conflit - perte d'espacement
+2025O1633,819546,1,Bird strike,Impact d'oiseau
+2025O1633,819545,2,Missed approach/Go-around,Approche interrompue/Remise des gaz
+2025O1561,819088,1,Laser interference,Brouillage laser
+2026Q2443,841547,1,Weather - wind shear,Météo - cisaillement du vent
+2026Q2443,841547,2,Missed approach/Go-around,Approche interrompue/Remise des gaz
+2026O1938,842838,1,Missed approach/Go-around,Approche interrompue/Remise des gaz
+2026A1312,846119,1,Navigation error,Erreur de navigation
+2026U0056,846321,1,Collision with terrain,Collision avec le terrain
+2026U0057,846458,1,Blown tire/wheel failure,Crevaison/problème de roue
+2026U0057,846458,2,Diversion,Déviation
+2026U0055,844742,1,Landing gear,Train d'atterrissage
+2026U0055,844742,2,Propeller/rotor strike,"Impact hélice, rotor"
+2026O2376,845059,1,Communication error,Erreur de communication
+2026C4307,844851,1,Rejected take-off,Décollage interrompu
+2025C7382,830161,1,Other operational incident,Autre incident d'exploitation
+2025O1571,819161,2,Wake turbulence/vortices,Turbulence de sillage/tourbillons
+2026A1125,843921,3,Missed approach/Go-around,Approche interrompue/Remise des gaz
+2025O1617,819450,1,Brakes - overheated,Freins - surchauffe des freins
+2026U0052,843969,1,Collision with terrain,Collision avec le terrain
+2026U0052,843969,2,"Fire - aircraft (cockpit, cargo or passenger area)","Incendie aéronef (poste de pilotage, soute ou espace passager)"
+2026U0052,843969,3,ELT,ELT
+2026U0053,844369,1,Door/canopy openings indications,Indicateurs ouverture porte/verrière
+2026U0053,844369,2,Declared emergency/priority,Urgence déclarée/priorité
+2026U0047,843429,1,Landing gear - incorrect configuration,Mauvaise configuration de train d'atterrissage
+2026U0047,843429,2,Declared emergency/priority,Urgence déclarée/priorité
+2026P2710,846881,1,Wake turbulence/vortices,Turbulence de sillage/tourbillons
+2026U0058,846722,1,Tail strike,Accident impliquant la queue
+2026U0058,846722,2,Hard landing,Atterrissage dur
+2026Q1176,835684,1,Communication error,Erreur de communication
+2026Q1176,835684,2,Controlled airspace - unauthorized entry,Espace aérien contrôlé - entrée non autorisée
+2026Q1176,835684,3,Conflict - potential,Conflit - potentiel
+2026Q1176,835686,4,Conflict - potential,Conflit - potentiel

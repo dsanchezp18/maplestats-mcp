@@ -246,6 +246,20 @@ async def test_page_without_a_name_is_a_layout_change(httpx_mock):
         await client.get_first_nation_profile(550)
 
 
+async def test_a_page_without_a_name_is_not_cached(httpx_mock):
+    # The raw page was cached for 6 hours before it was checked, so a maintenance page was
+    # replayed as a layout error for every call in the window.
+    _fnp(httpx_mock, "main", 143, _page("<p>Maintenance</p>"), "fr")
+    _fnp(httpx_mock, "main", 143, _MAIN_143, "fr")
+    _fnp(httpx_mock, "reserves", 143, _RESERVES_FR, "fr")
+    _fnp(httpx_mock, "governance", 143, _GOVERNANCE, "fr")
+    _fnp(httpx_mock, "geography", 143, _GEOGRAPHY, "fr")
+    with pytest.raises(UpstreamError, match="mise en page"):
+        await client.get_first_nation_profile(143, lang="fr")
+    profile = await client.get_first_nation_profile(143, lang="fr")
+    assert profile.name == "Attawapiskat"
+
+
 async def test_band_number_must_be_positive():
     with pytest.raises(InvalidInput):
         await client.get_first_nation_profile(0)
@@ -512,6 +526,67 @@ async def test_short_term_tables_by_region(httpx_mock):
     assert [a.first_nation for a in nova_scotia.advisories] == ["Miawpukek"]
     by_name = await client.list_short_term_advisories(community="pic river")
     assert by_name.total_matched == 1
+
+
+def _stdwa_with_revoked(*cells: str) -> str:
+    """A one-region page whose advisories carry each given 'Date revoked' cell."""
+    rows = "".join(
+        f"<tr><td>FN {i}</td><td>Community {i}</td><td>System {i}</td><td>BWA</td>"
+        f"<td>2026/09/26</td><td>{cell}</td><td>Unknown</td><td>Yes</td></tr>"
+        for i, cell in enumerate(cells)
+    )
+    return _page(
+        "<p>As of October 25, 2026, there were 3 short-term drinking water advisories in place "
+        "in First Nations communities south of 60.</p>"
+        '<section><header><h3 class="mrgn-tp-sm">Atlantic</h3></header>'
+        + _table(rows)
+        + "</section>"
+    )
+
+
+async def test_an_unreadable_revoked_date_is_not_reported_as_active(httpx_mock):
+    # "active = revoked is None" showed an advisory lifted on a date in an unknown format as
+    # still in effect.
+    httpx_mock.add_response(
+        url=constants.STDWA_PAGE.format(lang="eng"),
+        text=_stdwa_with_revoked("Oct. 1, 2026", "None", "", "2026-10-01 00:00", "2026/10/01"),
+    )
+    result = await client.list_short_term_advisories()
+    by_name = {a.first_nation: a for a in result.advisories}
+    for name in ("FN 0", "FN 3"):
+        assert by_name[name].active is False and by_name[name].date_revoked is None
+    # "None" and a blank cell are still in effect; a readable date is still its date.
+    assert by_name["FN 1"].active and by_name["FN 2"].active
+    assert by_name["FN 4"].date_revoked == date(2026, 10, 1) and not by_name["FN 4"].active
+    assert any("revoked date could not be read: 2" in note for note in result.notes)
+    active = await client.list_short_term_advisories(active_only=True)
+    assert [a.first_nation for a in active.advisories] == ["FN 1", "FN 2"]
+    # No unreadable date among the rows returned, no note about one.
+    assert not any("could not be read" in note for note in active.notes)
+
+
+async def test_a_placeholder_without_digits_is_still_in_effect(httpx_mock):
+    # Only a cell holding digits that cannot be read as a date is "revoked, date unreadable":
+    # a placeholder ("N/A", "-", "s.o.", "n.d.") says nothing was revoked.
+    httpx_mock.add_response(
+        url=constants.STDWA_PAGE.format(lang="eng"),
+        text=_stdwa_with_revoked("N/A", "-", "s.o.", "n.d.", "Unknown", "Oct. 1, 2026"),
+    )
+    result = await client.list_short_term_advisories()
+    by_name = {a.first_nation: a for a in result.advisories}
+    assert all(by_name[f"FN {i}"].active for i in range(5))
+    assert by_name["FN 5"].active is False and by_name["FN 5"].date_revoked is None
+    # Only the row with digits is counted as an unreadable revoked date.
+    assert any("revoked date could not be read: 1" in note for note in result.notes)
+
+
+async def test_an_unreadable_revoked_date_note_in_french(httpx_mock):
+    httpx_mock.add_response(
+        url=constants.STDWA_PAGE.format(lang="fra"), text=_stdwa_with_revoked("1er oct. 2026")
+    )
+    result = await client.list_short_term_advisories(lang="fr")
+    assert result.advisories[0].active is False
+    assert any("date de levée" in note and "lue\xa0: 1" in note for note in result.notes)
 
 
 def test_short_term_french_sentence():

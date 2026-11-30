@@ -17,19 +17,12 @@ from datetime import date
 import httpx
 import pytest
 
-from maplestats_mcp.modules.phac_infobase import client, constants
+from maplestats_mcp.modules.phac_infobase import client, constants, tools
 from maplestats_mcp.modules.phac_infobase.catalogue import BY_ID, DATASETS, TOPICS
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 
 _LM = "Tue, 22 Sep 2026 13:25:27 GMT"
 _HARMS_EN = BY_ID["opioid_stimulant_harms"]
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _url(path: str) -> str:
@@ -134,6 +127,9 @@ async def test_french_harms_quarters_apostrophes_places_and_mas(httpx_mock):
         "opioid_stimulant_harms", lang="fr", start="2025 T3", end="2025 Q4"
     )
     assert [r["Année_Trimestre"] for r in quarters.rows] == ["2025 T3", "2025 T4"]
+    # The annual row 2025 starts on 1 January, before the range, so it is not returned.
+    single = await client.query("opioid_stimulant_harms", lang="fr", start="2025 T3", end="2025 T3")
+    assert [r["Année_Trimestre"] for r in single.rows] == ["2025 T3"]
     straight = await client.query(
         "opioid_stimulant_harms",
         lang="fr",
@@ -295,6 +291,134 @@ async def test_pruid_geography_column(httpx_mock):
     assert by_code.rows[0]["Location"] == "Winnipeg West End"
 
 
+_CSADS_CSV = (
+    "School Year,Indicator,Value\n"
+    "2014-15,Alcohol,40.1\n"
+    "2011-12,Alcohol,38.4\n"
+    "2012-13,Alcohol,39.0\n"
+    "2012-13,Cannabis,16.2\n"
+    "2013-14,Alcohol,40.9\n"
+    "2023-24,Alcohol,33.3\n"
+    ",Alcohol,0\n"
+)
+
+
+async def test_school_years_are_ordered_and_filtered_by_their_first_day(httpx_mock):
+    # 2011-12 used to read as December 2011 and 2012-13 as January 2012, so the order and the
+    # bounds disagreed from one year to the next. Every school year starts on 1 January of its
+    # first year, and start and end compare that day.
+    entry = BY_ID["csads_trends"]
+    httpx_mock.add_response(url=_url(entry.url_en), text=_CSADS_CSV)
+    everything = await client.query("csads_trends")
+    assert [(r["School Year"], r["Indicator"]) for r in everything.rows] == [
+        ("", "Alcohol"),
+        ("2011-12", "Alcohol"),
+        ("2012-13", "Alcohol"),
+        ("2012-13", "Cannabis"),
+        ("2013-14", "Alcohol"),
+        ("2014-15", "Alcohol"),
+        ("2023-24", "Alcohol"),
+    ]
+    assert everything.date_column == "School Year"
+
+    def years(result):
+        return [r["School Year"] for r in result.rows]
+
+    # 2012 holds the school years that start in 2012, not 2011-12 (which starts in 2011).
+    assert years(await client.query("csads_trends", start="2012", end="2012")) == [
+        "2012-13",
+        "2012-13",
+    ]
+    assert years(await client.query("csads_trends", start="2011", end="2011")) == ["2011-12"]
+    assert years(await client.query("csads_trends", start="2013", end="2014")) == [
+        "2013-14",
+        "2014-15",
+    ]
+    assert years(await client.query("csads_trends", start="2015")) == ["2023-24"]
+    # A bound typed YYYY-MM is a month: December 2011 starts no school year, and the school
+    # years from then on are the ones that start in 2012 or later.
+    assert years(await client.query("csads_trends", start="2011-12", end="2011-12")) == []
+    assert years(await client.query("csads_trends", start="2011-12")) == [
+        "2012-13",
+        "2012-13",
+        "2013-14",
+        "2014-15",
+        "2023-24",
+    ]
+    # The most recent rows are the latest school years, the blank one never among them.
+    assert years(await client.query("csads_trends", limit=2)) == ["2014-15", "2023-24"]
+    described = await client.describe_dataset("csads_trends")
+    assert (described.date_start, described.date_end) == ("2011-01-01", "2023-01-01")
+
+
+_HOPIC_CSV = (
+    "Indicator,Geography,SingleYear_TimeFrame,MultiYear_TimeFrame,Value\n"
+    "Obesity,Canada,2018,,26.8\n"
+    "Obesity,Canada,,2017-2019,26.5\n"
+    "Obesity,Canada,2019,2017-2019,27.1\n"
+    "Obesity,Canada,,2017 to 2019,26.5\n"
+    "Obesity,Canada,2020,,27.4\n"
+    "Obesity,Canada,,n/a,0\n"
+)
+
+
+async def test_a_row_with_only_a_multi_year_value_is_dated_by_it(httpx_mock):
+    # The dataset lists two date columns and only the first used to count, so the rows that
+    # held a multi-year value alone were dropped under start/end and sorted as oldest.
+    entry = BY_ID["health_of_people_in_canada"]
+    httpx_mock.add_response(
+        url=_url(entry.url_en), content=_zip("IndicatorData.csv", _HOPIC_CSV.encode())
+    )
+
+    def values(result):
+        return [(r["SingleYear_TimeFrame"], r["MultiYear_TimeFrame"]) for r in result.rows]
+
+    everything = await client.query("health_of_people_in_canada")
+    assert everything.date_column == "SingleYear_TimeFrame"
+    assert values(everything) == [
+        ("", "n/a"),
+        ("", "2017-2019"),
+        ("", "2017 to 2019"),
+        ("2018", ""),
+        ("2019", "2017-2019"),
+        ("2020", ""),
+    ]
+    assert values(await client.query("health_of_people_in_canada", end="2017")) == [
+        ("", "2017-2019"),
+        ("", "2017 to 2019"),
+    ]
+    # A multi-year-only row is found where its first year is, and nowhere else in its span.
+    assert values(await client.query("health_of_people_in_canada", start="2017", end="2017")) == [
+        ("", "2017-2019"),
+        ("", "2017 to 2019"),
+    ]
+    assert values(await client.query("health_of_people_in_canada", start="2018", end="2018")) == [
+        ("2018", "")
+    ]
+    # The single-year cell wins when both are filled (2019, not 2017-2019).
+    assert values(await client.query("health_of_people_in_canada", start="2019")) == [
+        ("2019", "2017-2019"),
+        ("2020", ""),
+    ]
+    assert values(await client.query("health_of_people_in_canada", start="2020")) == [("2020", "")]
+    described = await client.describe_dataset("health_of_people_in_canada")
+    assert described.date_column == "SingleYear_TimeFrame"
+    assert (described.date_start, described.date_end) == ("2017-01-01", "2020-01-01")
+
+
+def test_date_columns_are_every_catalogue_column_the_file_has():
+    columns = ["Indicator", "MultiYear_TimeFrame", "SingleYear_TimeFrame"]
+    # Catalogue order, not the file's, and each flagged by its name.
+    assert client._date_columns(columns, BY_ID["health_of_people_in_canada"].date_columns) == [
+        ("SingleYear_TimeFrame", False),
+        ("MultiYear_TimeFrame", False),
+    ]
+    assert client._date_columns(["School Year"], BY_ID["csads_trends"].date_columns) == [
+        ("School Year", True)
+    ]
+    assert client._date_columns(["Year"], BY_ID["csads_trends"].date_columns) == []
+
+
 async def test_api_table_nulls_and_updated_at(httpx_mock):
     entry = BY_ID["cnisp_vri_incidence"]
     httpx_mock.add_response(
@@ -333,7 +457,9 @@ async def test_html_page_and_bad_zip(httpx_mock):
     httpx_mock.add_response(
         url=_url(BY_ID["measles_outbreaks"].url_en), html="<!DOCTYPE html><html></html>"
     )
-    with pytest.raises(NotFound):
+    # An HTML body under HTTP 200 is an outage or a challenge page, not "no such file"
+    # (a missing file redirects to /404.html, which is NotFound above).
+    with pytest.raises(UpstreamError, match="web page"):
         await client.describe_dataset("measles_outbreaks")
     httpx_mock.add_response(url=_url(BY_ID["mpox_cases_by_age_gender"].url_en), content=b"PK\x00")
     with pytest.raises(UpstreamError):
@@ -448,10 +574,128 @@ def test_catalogue_is_consistent():
         ("2025-W02-1", date(2025, 1, 1)),
         ("2025-02-30", date(2025, 1, 1)),
         ("0000-01-01", None),
+        # Spans start where they always did: the first day of the first year.
+        ("2011-12", date(2011, 12, 1)),
+        ("2012-13", date(2012, 1, 1)),
+        ("2017 to 2019", date(2017, 1, 1)),
+        ("2017 à 2019", date(2017, 1, 1)),
+        ("2023/24", date(2023, 1, 1)),
+        ("2024-W05", date(2024, 1, 1)),
     ],
 )
 def test_parse_period(value, expected):
     assert client.parse_period(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "school", "expected"),
+    [
+        # A school or fiscal year is two calendar years; 2011-12 is a month elsewhere.
+        ("2011-12", True, (date(2011, 1, 1), date(2012, 12, 31))),
+        ("2011-12", False, (date(2011, 12, 1), date(2011, 12, 31))),
+        ("2012-13", False, (date(2012, 1, 1), date(2013, 12, 31))),
+        ("2012-13", True, (date(2012, 1, 1), date(2013, 12, 31))),
+        ("2014-15", False, (date(2014, 1, 1), date(2015, 12, 31))),
+        ("2099-00", False, (date(2099, 1, 1), date(2100, 12, 31))),
+        # Not the next year's digits: a month when it can be one, else only the year.
+        ("2011-03", True, (date(2011, 3, 1), date(2011, 3, 31))),
+        ("2024-31", True, (date(2024, 1, 1), date(2024, 12, 31))),
+        ("2008-9", False, (date(2008, 9, 1), date(2008, 9, 30))),
+        # Multi-year spans.
+        ("2017-2019", False, (date(2017, 1, 1), date(2019, 12, 31))),
+        ("2017 to 2019", False, (date(2017, 1, 1), date(2019, 12, 31))),
+        ("2017 TO 2019", False, (date(2017, 1, 1), date(2019, 12, 31))),
+        ("2017 à 2019", False, (date(2017, 1, 1), date(2019, 12, 31))),
+        ("2017 À 2019", False, (date(2017, 1, 1), date(2019, 12, 31))),
+        ("2017–2019", False, (date(2017, 1, 1), date(2019, 12, 31))),
+        ("2017 — 2019", False, (date(2017, 1, 1), date(2019, 12, 31))),
+        ("2023/24", False, (date(2023, 1, 1), date(2024, 12, 31))),
+        ("2099/00", False, (date(2099, 1, 1), date(2100, 12, 31))),
+        # Reversed or out-of-range ends fall back to the leading year.
+        ("2018-2015", False, (date(2018, 1, 1), date(2018, 12, 31))),
+        ("2099-2101", False, (date(2099, 1, 1), date(2099, 12, 31))),
+        ("1799-1801", False, None),
+        # Days, months, quarters and years.
+        ("2025-08-30", False, (date(2025, 8, 30), date(2025, 8, 30))),
+        ("30-08-2025", False, (date(2025, 8, 30), date(2025, 8, 30))),
+        # Day-first dates need a year in range; digits are 0-9 only.
+        ("01-01-0000", False, None),
+        ("01-01-1799", False, None),
+        ("01-01-2101", False, None),
+        ("２０２５", False, None),
+        ("2017-２０１９", False, (date(2017, 1, 1), date(2017, 12, 31))),
+        ("2024-02", False, (date(2024, 2, 1), date(2024, 2, 29))),
+        ("2025 Q3", False, (date(2025, 7, 1), date(2025, 9, 30))),
+        ("2025 T4", False, (date(2025, 10, 1), date(2025, 12, 31))),
+        ("2016", False, (date(2016, 1, 1), date(2016, 12, 31))),
+        # Text that only begins with a year is that year.
+        ("2024-W05", False, (date(2024, 1, 1), date(2024, 12, 31))),
+        ("2026 (Jan to Mar)", False, (date(2026, 1, 1), date(2026, 12, 31))),
+        ("", False, None),
+        ("All", False, None),
+    ],
+)
+def test_parse_span(value, school, expected):
+    assert client.parse_span(value, school) == expected
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("School Year", True),
+        ("school year", True),
+        ("Fiscal Year", True),
+        ("Année scolaire", True),
+        ("ANNEE SCOLAIRE", True),
+        ("Exercice financier", True),
+        ("Year", False),
+        ("Year_Quarter", False),
+        ("SingleYear_TimeFrame", False),
+        ("Date", False),
+    ],
+)
+def test_year_span_column(name, expected):
+    assert client._year_span_column(name) is expected
+
+
+def test_a_bound_typed_year_month_is_always_a_month():
+    # 2011-12 reads as the two school years in a School Year column, never as a bound.
+    assert client._bound("2011-12", "start", end=False) == date(2011, 12, 1)
+    assert client._bound("2011-12", "end", end=True) == date(2011, 12, 31)
+    with pytest.raises(InvalidInput):
+        client._bound("2012-13", "start", end=False)
+
+
+def test_query_docstring_does_not_promise_place_names_for_wastewater():
+    # Wastewater files hold the province (or PRUID) as their geography column, so
+    # geography="Toronto" is an error there; a site or city is reached through `filters`
+    # on Location.
+    doc = tools.phac_infobase_query.__doc__ or ""
+    assert "(wastewater sites)" not in doc
+    assert "Location" in doc and "filters" in doc
+    # Filters are exact matches, so the example must not be the national row and the text
+    # must say the full site name is needed.
+    assert '{"Location": "Canada"}' not in doc and "full name" in doc
+
+
+async def test_a_wastewater_site_is_reached_through_filters(httpx_mock):
+    entry = BY_ID["wastewater_weekly"]
+    body = (
+        "weekstart,province,Location,measureid,w_avg\n"
+        "2026-07-12,Ontario,Toronto Ashbridges Bay,covN2,3.1\n"
+        "2026-07-12,Ontario,Ottawa,covN2,2.2\n"
+        "2026-07-12,Quebec,Montreal,covN2,1.1\n"
+    )
+    httpx_mock.add_response(url=_url(entry.url_en), text=body)
+    with pytest.raises(InvalidInput, match="matches no 'province' value"):
+        await client.query("wastewater_weekly", geography="Toronto")
+    by_site = await client.query("wastewater_weekly", filters={"Location": "Ottawa"})
+    assert [r["w_avg"] for r in by_site.rows] == ["2.2"]
+    # A filter is an exact match: part of a site's name finds nothing.
+    partial = await client.query("wastewater_weekly", filters={"Location": "Toronto"})
+    assert partial.rows == []
+    by_province = await client.query("wastewater_weekly", geography="ON")
+    assert [r["Location"] for r in by_province.rows] == ["Toronto Ashbridges Bay", "Ottawa"]
 
 
 def test_geo_matcher():

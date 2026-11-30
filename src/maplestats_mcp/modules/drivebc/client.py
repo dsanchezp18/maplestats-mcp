@@ -8,6 +8,7 @@ costs one upstream request rather than one per call.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from datetime import UTC, datetime
 from itertools import pairwise
@@ -318,18 +319,25 @@ def _touches_box(box: tuple[float, float, float, float], points: list[tuple[floa
     return any(_segment_crosses(box, a, b) for a, b in pairwise(points))
 
 
+# A highway number with its optional letter suffix (1, 16, 7B, 97C): one designator.
+_DESIGNATOR = re.compile(r"\d+[a-z]?")
+
+
 def _road_matches(raw: dict[str, Any], road: str) -> bool:
-    """'Highway 1', 'hwy 1', '1' all match Highway 1 but not Highway 16."""
+    """'Highway 1', 'hwy 1', '1' all match Highway 1 but not Highway 16; '7B' is not 97B."""
     wanted = road.strip().casefold()
     for prefix in ("highway ", "hwy ", "hwy"):
         wanted = wanted.removeprefix(prefix)
+    # A designator is a whole token of the name: as a substring "7b" would also match
+    # "Highway 97B" and "1a" "Highway 11A", and compared with the whole name it would miss
+    # "Highway 97C (Okanagan Connector)". Anything else is a name ("Coquihalla"), searched
+    # as text.
+    designator = _DESIGNATOR.fullmatch(wanted) is not None
+    token = re.compile(rf"(?<![0-9a-z]){re.escape(wanted)}(?![0-9a-z])")
     for r in list_or_empty(raw, "roads"):
         name = str(r.get("name") or "").casefold()
-        if (
-            name == wanted
-            or name == f"highway {wanted}"
-            or (not wanted.isdigit() and wanted in name)
-        ):
+        found = token.search(name) is not None if designator else wanted in name
+        if found:
             return True
     return False
 

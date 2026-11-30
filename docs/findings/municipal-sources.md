@@ -941,9 +941,9 @@ so `ckan_read_resource` keeps refusing Toronto. DataStore reads go through
 each dataset page's "For Developers" tab (`page-dataset.js`) gives Python
 that calls `/datastore/dump/<id>` and, for a file, says "From here, you can
 use the 'url' attribute to download this file", and its R snippet uses
-`opendatatoronto::get_resource()`, which downloads files too. A question to
-opendata@toronto.ca is drafted in `docs/launch/toronto-open-data-awards.md`;
-the refusal stays until the City says otherwise.
+`opendatatoronto::get_resource()`, which downloads files too. The City has
+not said whether a single file download on a user's request is acceptable;
+the refusal stays until it says otherwise.
 
 **Datasets** (the ones ReyemTech's mcp-canada exposes, plus DineSafe):
 
