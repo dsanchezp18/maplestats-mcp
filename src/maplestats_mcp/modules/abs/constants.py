@@ -16,10 +16,6 @@ DATA_ACCEPT = "application/vnd.sdmx.data+csv;labels=both"
 STRUCTURE_ACCEPT = "application/vnd.sdmx.structure+json;version=1.0"
 
 COPYRIGHT_URL = "https://www.abs.gov.au/website-privacy-copyright-and-disclaimer"
-GUIDE_URL = (
-    "https://www.abs.gov.au/about/data-services/application-programming-interfaces-apis/"
-    "data-api-user-guide"
-)
 
 # The ABS copyright page (read 2026-11-08): "All material presented on this
 # website is provided under a Creative Commons Attribution 4.0 International

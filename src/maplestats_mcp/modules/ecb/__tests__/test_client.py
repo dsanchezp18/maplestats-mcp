@@ -10,7 +10,6 @@ import re
 import pytest
 
 from maplestats_mcp.modules.ecb import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 BASE = "https://data-api.ecb.europa.eu/service/"
@@ -168,12 +167,6 @@ async def test_list_datasets_english_name_and_query(exr):
 
 
 # ---- Review fixes, 2026-11 ----------------------------------------------------------
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 _GATEWAY_PAGE = (

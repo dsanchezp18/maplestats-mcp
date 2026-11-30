@@ -7,15 +7,7 @@ from __future__ import annotations
 import pytest
 
 from maplestats_mcp.modules.statcan.indicators import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-    cache_module._caches.clear()
 
 
 def _indicator(geo_code: int, title: str) -> dict:

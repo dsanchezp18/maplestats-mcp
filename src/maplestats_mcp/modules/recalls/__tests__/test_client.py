@@ -8,7 +8,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.recalls import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
     CloudflareChallenge,
     InvalidInput,
@@ -20,12 +19,6 @@ from maplestats_mcp.shared.errors import (
 EN_URL = constants.DUMP_URLS["en"]
 FR_URL = constants.DUMP_URLS["fr"]
 MODIFIED = {"Last-Modified": "Sat, 26 Sep 2026 02:19:23 GMT"}
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _en(nid, title, org, category, *, product=None, issue="", cls="", updated=None, archived="0"):

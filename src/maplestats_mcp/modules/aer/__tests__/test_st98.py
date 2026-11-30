@@ -29,12 +29,6 @@ _PAGE = """
 """
 
 
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
-
-
 def _workbook() -> bytes:
     """Figures and Tables laid out like st98-2026-executive-summary-data.xlsx."""
     wb = Workbook()

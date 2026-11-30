@@ -11,7 +11,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.elections_results import candidates
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _HEADER = (
@@ -96,12 +95,6 @@ _ROWS = [
     ),
 ]
 _BODY = "\n".join([_HEADER, *_ROWS]).encode("utf-8")
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture

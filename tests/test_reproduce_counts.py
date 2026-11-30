@@ -18,16 +18,9 @@ import pytest
 from maplestats_mcp.modules.reproduce import builders, cleaning, client, probe
 from maplestats_mcp.modules.reproduce.client import RENDERERS
 from maplestats_mcp.modules.reproduce.spec import Filter, Spec
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.arcgis import layer_query_url
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 from maplestats_mcp.shared.http import RecordedRequest
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture

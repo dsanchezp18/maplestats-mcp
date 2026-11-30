@@ -4,16 +4,9 @@ import pytest
 
 from maplestats_mcp.modules.statcan.geo import client, constants
 from maplestats_mcp.modules.statcan.lang import current_lang, use_lang
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _BASE = f"{constants.BASE_URL}/2021/Cartographic_boundary_files/MapServer"
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 _SERVICES_JSON = {

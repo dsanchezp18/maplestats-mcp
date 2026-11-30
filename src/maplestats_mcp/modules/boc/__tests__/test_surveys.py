@@ -14,16 +14,9 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.boc import constants, surveys
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 BASE = constants.BASE_URL
-
-
-@pytest.fixture(autouse=True)
-def _reset_shared_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _groups(*names: str) -> dict:

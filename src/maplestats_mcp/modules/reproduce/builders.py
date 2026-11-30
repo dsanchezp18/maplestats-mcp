@@ -39,7 +39,6 @@ from maplestats_mcp.shared.transform import TransformRequest, parse_period, peri
 Builder = Callable[[dict[str, Any], dict[str, Any]], Awaitable[Spec]]
 _WDS = "https://www150.statcan.gc.ca/t1/wds/rest/"
 _SDMX = "https://www150.statcan.gc.ca/t1/wds/sdmx/statcan/rest/"
-_EXACT = "exact: rebuilt from the tool's arguments"
 _FILTERED = "exact: the source file, then the tool's filters"
 # Every registered tool name matches (tests/test_reproduce.py checks it).
 _TOOL_NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -597,10 +596,6 @@ class _Plan:
     window_start: str | None = None
     window_end: str | None = None
     latest_n: int | None = None
-
-
-def _py_literal(value: Any) -> str:
-    return repr(value)
 
 
 def _python_transform(plan: _Plan) -> Code:

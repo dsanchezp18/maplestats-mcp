@@ -6,16 +6,8 @@ import pytest
 
 from maplestats_mcp.modules.arcgis_hub import client, constants
 from maplestats_mcp.modules.arcgis_hub.schemas import PortalKey
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.arcgis import LayerNotQueryable
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 PORTAL = "ottawa"
 _MISSING = "0123456789abcdef0123456789abcdef"

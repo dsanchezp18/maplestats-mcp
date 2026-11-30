@@ -11,7 +11,6 @@ import pytest
 
 from maplestats_mcp.modules.ab_wildfire import client
 from maplestats_mcp.modules.ab_wildfire import constants as c
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput
 
 
@@ -42,12 +41,6 @@ INACTIVE = [
     _feature("LMR-0007-2026", "Strathcona County", 0.5, 1777010400000, -113.40, 53.55),
     _feature("CMR-0054-2026", "M.D. of Willow Creek No. 26", 3.28, 1788933600000, -113.22, 49.78),
 ]
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture

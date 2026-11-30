@@ -9,10 +9,16 @@ a module's code only when one of its tools is first resolved.
 
 `uv run python scripts/build_tool_catalogue.py` regenerates the file;
 tests/test_tool_catalogue.py fails when it no longer matches the code.
+
+A schema definition that several tools carry word for word (`Provenance` is in
+every output schema) is written once, under "defs", and each tool's `$defs`
+points to it. That halved the file (3.6 MB to 1.7 MB on 2026-11-28).
+read_catalogue puts the definitions back, so every reader sees whole schemas.
 """
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 from collections.abc import Callable, Iterable
@@ -35,7 +41,14 @@ from maplestats_mcp import config, gis_profile
 
 MODULES_ROOT = Path(__file__).parent / "modules"
 CATALOGUE_PATH = Path(__file__).parent / "tool_catalogue.json"
-CATALOGUE_FORMAT = 1
+CATALOGUE_FORMAT = 2
+
+# Format 1 held every schema whole; format 2 stores repeated `$defs` entries once.
+# scripts/check_tool_surface.py reads the file as it was at the merge base, so
+# both are still read.
+_READABLE_FORMATS = frozenset({1, 2})
+_SCHEMA_KEYS = ("parameters", "output_schema")
+_SHARED = "$shared"
 TOOL_FILES = frozenset({"tools.py"})
 EXTRA_FILES = frozenset({"resources.py", "prompts.py"})
 
@@ -206,7 +219,15 @@ def build_catalogue() -> str:
             else:
                 os.environ[name] = value
 
-    lines = [f'{{"format": {CATALOGUE_FORMAT}, "modules": {{']
+    shared = _share_definitions([tool for _, _, tools in modules for tool in tools])
+    lines = [f'{{"format": {CATALOGUE_FORMAT}, "defs": {{']
+    lines.append(
+        ",\n".join(
+            json.dumps(key) + ": " + json.dumps(body, ensure_ascii=False)
+            for key, body in shared.items()
+        )
+    )
+    lines.append('}, "modules": {')
     for index, (name, files, tools) in enumerate(modules):
         head = json.dumps(name) + ': {"files": ' + json.dumps(files) + ', "tools": ['
         body = ",\n".join(json.dumps(tool, ensure_ascii=False) for tool in tools)
@@ -214,6 +235,71 @@ def build_catalogue() -> str:
         lines.append(head + ("\n" + body + "\n" if body else "") + tail)
     lines.append("}}")
     return "\n".join(lines) + "\n"
+
+
+def _definitions(tool: dict[str, Any]) -> Iterable[dict[str, Any]]:
+    """The `$defs` tables of a tool entry's input and output schemas."""
+    for key in _SCHEMA_KEYS:
+        schema = tool.get(key)
+        if isinstance(schema, dict) and isinstance(schema.get("$defs"), dict):
+            yield schema["$defs"]
+
+
+def _share_definitions(tools: list[dict[str, Any]]) -> dict[str, Any]:
+    """Move each definition two or more schemas carry word for word into one table.
+
+    The tool entries are changed in place: a shared definition becomes
+    {"$shared": key}, in the same position, so expanding gives back the same
+    schema, key order included. Two different definitions of one name (models
+    of the same name in two modules) get the keys "Name" and "Name~2", the more
+    common one first, so the keys do not depend on the order of the modules.
+    """
+    counts: dict[str, dict[str, int]] = {}
+    for tool in tools:
+        for defs in _definitions(tool):
+            for name, body in defs.items():
+                text = json.dumps(body, ensure_ascii=False)
+                by_text = counts.setdefault(name, {})
+                by_text[text] = by_text.get(text, 0) + 1
+
+    keys: dict[tuple[str, str], str] = {}
+    shared: dict[str, Any] = {}
+    for name in sorted(counts):
+        repeated = [(n, text) for text, n in counts[name].items() if n > 1]
+        for position, (_, text) in enumerate(sorted(repeated, key=lambda r: (-r[0], r[1]))):
+            key = name if position == 0 else f"{name}~{position + 1}"
+            keys[name, text] = key
+            shared[key] = json.loads(text)
+
+    for tool in tools:
+        for defs in _definitions(tool):
+            for name, body in defs.items():
+                key = keys.get((name, json.dumps(body, ensure_ascii=False)))
+                if key is not None:
+                    defs[name] = {_SHARED: key}
+    return shared
+
+
+def expand_catalogue(data: dict[str, Any]) -> dict[str, Any] | None:
+    """A parsed catalogue file's modules with every schema whole, or None for a format
+    this code does not read.
+
+    Each use of a shared definition gets its own copy: a caller that edits one
+    tool's schema must not change another's.
+    """
+    if data.get("format") not in _READABLE_FORMATS:
+        return None
+    modules = data["modules"]
+    shared = data.get("defs") or {}
+    if not shared:
+        return modules
+    for module in modules.values():
+        for tool in module["tools"]:
+            for defs in _definitions(tool):
+                for name, body in defs.items():
+                    if isinstance(body, dict) and set(body) == {_SHARED}:
+                        defs[name] = copy.deepcopy(shared[body[_SHARED]])
+    return modules
 
 
 def write_catalogue(path: Path = CATALOGUE_PATH) -> None:
@@ -224,7 +310,4 @@ def read_catalogue(path: Path = CATALOGUE_PATH) -> dict[str, Any] | None:
     """The catalogue's modules by folder name, or None to load every module eagerly."""
     if not path.is_file():
         return None
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("format") != CATALOGUE_FORMAT:
-        return None
-    return data["modules"]
+    return expand_catalogue(json.loads(path.read_text(encoding="utf-8")))

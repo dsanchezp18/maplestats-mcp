@@ -8,7 +8,6 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.ourcommons import constants, expenditures
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 BASE = constants.DISCLOSURE_URL.format(lang="en")
@@ -68,12 +67,6 @@ CONTRACT = (
     "Supplier,Description,Date,Total\n"
     "Bilbo Holdings Ltd.,Office Rental,2026-04-01,14503\n"
 )
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _mock_quarter(httpx_mock) -> None:

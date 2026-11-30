@@ -11,18 +11,10 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.statcan.rdaas import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamUnavailable
 
 _BASE = constants.BASE_URL
 _FIXTURES = Path(__file__).parent / "fixtures"
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-    cache_module._caches.clear()
 
 
 def _live_index_graph() -> dict:

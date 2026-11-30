@@ -14,7 +14,6 @@ SOURCE = "ons"
 
 LICENCE_URL = "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
 TERMS_URL = "https://www.ons.gov.uk/help/termsandconditions"
-LIMITS_URL = "https://developer.ons.gov.uk/bots/"
 
 # ONS terms and conditions (read 2026-11-08): most content is Crown copyright
 # under the Open Government Licence; the ONS licences page says ONS material
