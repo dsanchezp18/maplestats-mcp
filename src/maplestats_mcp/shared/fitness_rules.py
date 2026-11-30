@@ -675,8 +675,8 @@ RULES: tuple[FitnessRule, ...] = (
         title_en="Income tables: families or individuals, constant dollars",
         title_fr="Tableaux du revenu : familles ou particuliers, dollars constants",
         note_en=(
-            "Table 11-10-0190 is in constant dollars of its latest income year "
-            "(inflation-adjusted), so growth read from it is real growth: do not set it "
+            "Table 11-10-0190 is in constant dollars of its latest income year, "
+            "so growth read from it is real growth: do not set it "
             "beside growth in current dollars, such as rents, without saying so. Its "
             "'Economic families and persons not in an economic family' member counts each "
             "family, and each person living alone or with non-relatives, once. Income of "
@@ -692,7 +692,7 @@ RULES: tuple[FitnessRule, ...] = (
         ),
         note_fr=(
             "Le tableau 11-10-0190 est en dollars constants de sa dernière année de revenu "
-            "(corrigés de l'inflation) : la croissance qu'on en tire est réelle, à ne pas "
+            ": la croissance qu'on en tire est réelle, à ne pas "
             "comparer à une croissance en dollars courants, comme celle des loyers, sans le "
             "dire. Son membre « Familles économiques et personnes hors famille économique » "
             "compte une fois chaque famille et chaque personne seule ou vivant avec des "

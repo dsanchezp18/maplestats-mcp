@@ -16,8 +16,9 @@ def _fresh(tmp_path, monkeypatch):
     # Small reads, so every file arrives in several chunks that cut through records.
     monkeypatch.setattr(constants, "STREAM_CHUNK_BYTES", 1500)
     monkeypatch.setattr(constants, "RESUME_WAIT_SECONDS", 0.0)
-    # A superseded copy is removed at once, so the tests can see it go.
-    monkeypatch.setattr(constants, "PRUNE_GRACE_SECONDS", 0)
+    # A superseded copy is removed at once, so the tests can see it go. Below zero, as a
+    # file's mtime on Windows can be a moment after time.time() read just after writing it.
+    monkeypatch.setattr(constants, "PRUNE_GRACE_SECONDS", -60)
     # Five minutes after the second build of host.py (DAY_TWO): a rewrite may still be
     # under way, so files from two builds are not yet joined. Tests that need the host to
     # have settled move this.

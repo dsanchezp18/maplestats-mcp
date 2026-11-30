@@ -270,7 +270,7 @@ async def test_a_part_file_of_another_process_is_left_alone(host, tmp_path, monk
     assert result.total_matched == 53
     assert other.exists()
     # The sweep of this process's own parts leaves it; only a long idleness clears it.
-    monkeypatch.setattr(constants, "PART_GRACE_SECONDS", 0)
+    monkeypatch.setattr(constants, "PART_GRACE_SECONDS", -60)  # mtime can lead time.time()
     store._prune()
     assert not other.exists()
 
@@ -640,7 +640,7 @@ async def test_a_part_that_is_not_the_files_size_is_not_converted(host, tmp_path
 
 
 def test_a_paused_download_of_the_current_etag_survives_the_prune(tmp_path, monkeypatch):
-    monkeypatch.setattr(constants, "PART_GRACE_SECONDS", 0)
+    monkeypatch.setattr(constants, "PART_GRACE_SECONDS", -60)  # mtime can lead time.time()
     folder = tmp_path / "tc_cadors"
     folder.mkdir()
     current = folder / f"occurrence__aaaaaaaaaa.{store._TOKEN}.csv.part"
@@ -660,7 +660,7 @@ def test_a_paused_download_of_the_current_etag_survives_the_prune(tmp_path, monk
 
 
 def test_a_file_that_cannot_be_removed_does_not_stop_the_prune(tmp_path, monkeypatch):
-    monkeypatch.setattr(constants, "PART_GRACE_SECONDS", 0)
+    monkeypatch.setattr(constants, "PART_GRACE_SECONDS", -60)  # mtime can lead time.time()
     folder = tmp_path / "tc_cadors"
     folder.mkdir()
     names = [
