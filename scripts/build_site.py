@@ -1176,6 +1176,10 @@ FAMILIES: dict[str, tuple[str, str]] = {
         "Public use microdata files (PUMF)",
         "Fichiers de microdonnées à grande diffusion (FMGD)",
     ),
+    "statcan/concepts": (
+        "Standard definitions: variables, classifications and units",
+        "Définitions normalisées : variables, classifications et unités",
+    ),
     "statcan/rdaas": ("Classifications and concordances", "Classifications et concordances"),
     "statcan/reference": ("Definitions, methods and analysis", "Définitions, méthodes et analyses"),
     "statcan/sdg": ("Sustainable Development Goals", "Objectifs de développement durable"),
@@ -3754,7 +3758,7 @@ STATCAN_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "Releases, catalogues and methods",
         "Diffusions, catalogues et méthodes",
-        ("daily", "reference", "surveys", "access"),
+        ("daily", "reference", "concepts", "surveys", "access"),
     ),
 )
 

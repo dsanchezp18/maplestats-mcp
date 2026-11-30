@@ -776,7 +776,8 @@ Sources, by tool-name prefix:
   StatCan services answer scripts now), statcan_indicators_
   (latest headline figures with growth rates),
   statcan_delta_ (daily bulk-update files, vintage tables),
-  statcan_reference_ (definitions, methods, analysis), statcan_surveys_
+  statcan_reference_ (guides, methods, analysis), statcan_concepts_
+  (official definitions of variables and classifications), statcan_surveys_
   (survey directory, IMDB metadata, RDC/RTRA holdings), statcan_geo_
   (census boundaries; spatial layers: deprivation, housing need, roads),
   statcan_sdg_ (SDG hub), statcan_pumf_ (public use microdata: find,
@@ -915,6 +916,9 @@ docs://statcan/addressing and docs://statcan/gotchas before StatCan work,
 and the docs://boc/, docs://eccc/ and docs://cmhc/ resources for those
 sources. No resources in your client? docs_ tools read any docs:// page
 through call_tool (docs_read_resource with its uri).
+To say what a figure means or how it was made, docs_find_data_documentation
+(tool=<the tool that returned it>) names the definition, method and data
+dictionary tools of that source.
 
 Every result carries a provenance block (source URL, query time,
 freshness, limits, caveats). Cite the source it names and follow its

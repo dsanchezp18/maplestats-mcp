@@ -145,6 +145,24 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         "https://api.statcan.gc.ca/rdaas/search/classifications?q=NAICS",
         "rdaas_",
     ),
+    # The route to StatCan's own wording of a concept while the guides on www150 are
+    # blocked: the list of standards and one IMDB definition page (statcan/concepts).
+    Endpoint(
+        "concepts_list",
+        "Standard variables and classifications list (www.statcan.gc.ca)",
+        "Liste des variables et classifications normalisées (www.statcan.gc.ca)",
+        "https://www.statcan.gc.ca/en/concepts/search",
+        "statcan_concepts_search",
+        headers={"Range": "bytes=0-1023"},
+    ),
+    Endpoint(
+        "imdb",
+        "IMDB definitions and survey records (www23)",
+        "Définitions et fiches d'enquête de la BMDI (www23)",
+        "https://www23.statcan.gc.ca/imdb/p3Var.pl?Function=DEC&Id=80680",
+        "statcan_concepts_get_definition, statcan_surveys_get_survey_metadata",
+        headers={"Range": "bytes=0-1023"},
+    ),
     Endpoint(
         "census_www12",
         "Census site (www12)",

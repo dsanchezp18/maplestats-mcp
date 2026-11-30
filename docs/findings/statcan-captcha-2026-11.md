@@ -109,6 +109,14 @@ from the {cansim} maintainer's.
   check runs from GitHub's network, which StatCan may treat differently from
   the server's (sixfigures reported full-table files refused from GitHub
   runners), so the first scheduled run may need its own record.
+- **Definitions from pages that are not blocked.** StatCan's list of standard
+  variables, classifications and statistical units (www.statcan.gc.ca, 424
+  entries) and their definition pages in the Integrated Metadata Base (www23)
+  answered scripts on 2026-11-29, so `statcan_concepts_search` and
+  `statcan_concepts_get_definition` give StatCan's own wording of a concept
+  (definition, derivation, categories, version history) while the guides on
+  www150 are blocked. The error from a blocked catalogue page names them, and
+  `statcan_check_access` checks both hosts.
 - **Microdata through ODESI.** StatCan's PUMF search and file-list pages are
   blocked, but its PUMF zips still download, and ODESI on Borealis
   (`borealis_odesi_search_datasets`) lists StatCan's PUMFs as deposited by
@@ -122,6 +130,13 @@ from the {cansim} maintainer's.
   to 12-10-0173-01 (annual, by HS product section).
 - **Catalogue, search and publication pages** (`statcan_reference_`,
   `statcan_pumf_search`, `statcan_pumf_list_files`, `statcan_lode_list_databases`).
+  The text of a guide (the Guide to the Labour Force Survey, the CPI Reference
+  Paper) has no automated route; standard definitions and survey methods do
+  (`statcan_concepts_`, `statcan_surveys_get_survey_metadata`). Checked on
+  2026-11-29 and not used: open.canada.ca lists 10,273 StatCan records, of
+  which 10,013 are tables and 27 publications, so it does not replace the
+  catalogue; publications.gc.ca answers for a record whose id is known, but
+  its robots.txt disallows its search pages.
   Tables are still found through `wds_search_cubes`. PUMF and LODE files still
   download when their link is known.
 - **Full tables.** A person downloads the file in a browser. The `wds_`
