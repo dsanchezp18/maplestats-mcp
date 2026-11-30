@@ -60,13 +60,13 @@
               "description": "Latest monthly unemployment rate for one province from the Labour Force Survey.",
               "prompt": "What is the latest unemployment rate in Alberta from the Labour Force Survey?",
               "tools_triggered": "plan_query, call_tool",
-              "expected_behavior": "plan_query returns a labour topic whose steps include statcan_indicators_get_indicators; call_tool runs it for Alberta. The answer gives the seasonally adjusted Alberta unemployment rate for the latest reference month, its monthly change, the release date and source table 14-10-0287, and notes that LFS estimates carry sampling error."
+              "expected_behavior": "plan_query returns a labour topic whose steps include statcan_indicators_get_indicators; call_tool runs it for Alberta. The answer gives the seasonally adjusted Alberta unemployment rate for the latest reference month, its monthly change, the release date and source table 14-10-0287. The tool result carries the caveat that LFS estimates have sampling error, for the answer to pass on."
             },
             {
               "description": "A 2021 Census count for one municipality from the Census Profile API.",
               "prompt": "What was the population of the City of Calgary in the 2021 Census?",
               "tools_triggered": "plan_query, call_tool",
-              "expected_behavior": "call_tool runs statcan_census_profile_search_geography (census_subdivisions, query Calgary) to get code 2021A00054806016, then statcan_census_profile_get_data for that code and the 2021 population characteristic. The answer gives the 2021 population of the City of Calgary (census subdivision), cites the 2021 Census Profile, and notes that census counts are randomly rounded."
+              "expected_behavior": "call_tool runs statcan_census_profile_search_geography (census_subdivisions, query Calgary) to get code 2021A00054806016, then statcan_census_profile_get_data for that code and the 2021 population characteristic. The answer gives the 2021 population of the City of Calgary (census subdivision), and cites the 2021 Census Profile. The tool result carries the caveat that census counts are randomly rounded, for the answer to pass on."
             },
             {
               "description": "A question in French answered in French: the latest Bank of Canada USD/CAD daily exchange rate.",
