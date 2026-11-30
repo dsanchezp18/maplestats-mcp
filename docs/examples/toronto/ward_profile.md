@@ -36,16 +36,18 @@ The same answer can be built step by step with the tools that call combines:
 `divide_by_parent=True`). The full response from the run below is
 `output/ward_10_profile.json`.
 
-## Result (run on 2026-11-18)
+## Result (run on 2026-11-30)
 
 **Councillor.** Ward 10, Spadina-Fort York: Ausma Malik (2022-2026 term, as
 the City last published the table).
 
 **RentSafeTO.** The ward has 62 evaluated buildings (10,610 units) at their
-latest evaluation since 2023. Their mean score is 90.4 and the median 93,
+latest evaluation since 2023. Their mean score is 90.9 and the median 93,
 against 90.9 and 92 for the city's 3,611 buildings. The lowest is
-15 Gore Vale Ave (45, evaluated 2026-08-19), followed by 164 Grange Ave (71),
-49 McCaul St (73), 25 Henry Lane Terrace (76, TCHC) and 165 Bathurst St (79).
+164 Grange Ave (71, evaluated 2025-07-29), followed by 49 McCaul St (73),
+25 Henry Lane Terrace (76, TCHC), 15 Gore Vale Ave (79) and 50 Stephanie St
+(80). 15 Gore Vale Ave scored 45 in August 2026 and 79 when it was evaluated
+again on 2026-11-18; the tools keep each building's latest evaluation.
 
 **Neighbourhoods.** Six of the City's 140 neighbourhoods overlap the ward:
 
@@ -53,7 +55,7 @@ against 90.9 and 92 for the city's 3,611 buildings. The lowest is
 |---|---|---|---|---|---|
 | Waterfront Communities-The Island (77) | 69% | 97% | 20 | 90.9 | 59% |
 | Niagara (82) | 17% | 100% | 10 | 92.9 | 50% |
-| Trinity-Bellwoods (81) | 5% | 54% | 5 | 80.6 | 48% |
+| Trinity-Bellwoods (81) | 5% | 54% | 5 | 87.4 | 48% |
 | Kensington-Chinatown (78) | 4% | 46% | 15 | 86.6 | 71% |
 | Bay Street Corridor (76) | 3% | 28% | 1 | 90.0 | 68% |
 | South Parkdale (85) | 2% | 16% | 2 | 91.5 | 87% |

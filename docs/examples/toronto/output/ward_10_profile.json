@@ -31,10 +31,10 @@
     "label": "Spadina-Fort York",
     "buildings": 62,
     "units": 10610,
-    "mean_score": 90.37,
+    "mean_score": 90.94,
     "median_score": 93.0,
     "p25_score": 87.0,
-    "min_score": 45.0,
+    "min_score": 71.0,
     "max_score": 100.0
    },
    "city": {
@@ -42,32 +42,13 @@
     "label": null,
     "buildings": 3611,
     "units": 330292,
-    "mean_score": 90.88,
+    "mean_score": 90.91,
     "median_score": 92.0,
     "p25_score": 88.0,
-    "min_score": 45.0,
+    "min_score": 13.0,
     "max_score": 100.0
    },
    "lowest": [
-    {
-     "rsn": "5369828",
-     "address": "15 GORE VALE AVE",
-     "ward": "10",
-     "ward_name": "Spadina-Fort York",
-     "property_type": "PRIVATE",
-     "year_built": 1913,
-     "year_registered": 2023,
-     "storeys": 3,
-     "units": 10,
-     "evaluation_date": "2026-08-19",
-     "score": 45.0,
-     "proactive_score": 46.0,
-     "reactive_score": -1.0,
-     "areas_evaluated": 33,
-     "latitude": 43.646503767,
-     "longitude": -79.41168935,
-     "evaluations_on_record": 2
-    },
     {
      "rsn": "4153409",
      "address": "164 GRANGE AVE",
@@ -126,22 +107,41 @@
      "evaluations_on_record": 2
     },
     {
-     "rsn": "5046735",
-     "address": "165 BATHURST ST",
+     "rsn": "5369828",
+     "address": "15 GORE VALE AVE",
      "ward": "10",
      "ward_name": "Spadina-Fort York",
      "property_type": "PRIVATE",
-     "year_built": 1918,
-     "year_registered": null,
-     "storeys": 6,
-     "units": 47,
-     "evaluation_date": "2025-07-29",
+     "year_built": 1913,
+     "year_registered": 2023,
+     "storeys": 3,
+     "units": 10,
+     "evaluation_date": "2026-11-18",
      "score": 79.0,
      "proactive_score": 80.0,
      "reactive_score": -1.0,
-     "areas_evaluated": 38,
-     "latitude": 43.64673173,
-     "longitude": -79.40357889,
+     "areas_evaluated": 33,
+     "latitude": 43.646503767,
+     "longitude": -79.41168935,
+     "evaluations_on_record": 2
+    },
+    {
+     "rsn": "4153403",
+     "address": "50 STEPHANIE ST",
+     "ward": "10",
+     "ward_name": "Spadina-Fort York",
+     "property_type": "PRIVATE",
+     "year_built": 1966,
+     "year_registered": 2017,
+     "storeys": 24,
+     "units": 284,
+     "evaluation_date": "2025-07-25",
+     "score": 80.0,
+     "proactive_score": 80.0,
+     "reactive_score": 0.0,
+     "areas_evaluated": 44,
+     "latitude": 43.651457871,
+     "longitude": -79.39239786,
      "evaluations_on_record": 2
     }
    ]
@@ -156,7 +156,7 @@
     "share_of_ward": 0.693,
     "share_of_neighbourhood": 0.966,
     "buildings_evaluated": 20,
-    "mean_score": 90.9,
+    "mean_score": 90.95,
     "renter_households": 23930.0,
     "private_households": 40760.0,
     "renter_share": 0.5871
@@ -182,7 +182,7 @@
     "share_of_ward": 0.05,
     "share_of_neighbourhood": 0.537,
     "buildings_evaluated": 5,
-    "mean_score": 80.6,
+    "mean_score": 87.4,
     "renter_households": 3305.0,
     "private_households": 6920.0,
     "renter_share": 0.4776
@@ -240,41 +240,41 @@
     "landing_page": "https://open.toronto.ca/dataset/elected-officials-contact-information/",
     "resource_id": "16d6b1b3-b474-47f4-8c09-8bf5b3aa0e68",
     "licence": "shared_notes[0]",
-    "citation": "City of Toronto, Elected Officials' Contact Information, open.toronto.ca (https://open.toronto.ca/dataset/elected-officials-contact-information/), DataStore resource 16d6b1b3-b474-47f4-8c09-8bf5b3aa0e68, retrieved 2026-11-19. Contains information licensed under the Open Government Licence - Toronto."
+    "citation": "City of Toronto, Elected Officials' Contact Information, open.toronto.ca (https://open.toronto.ca/dataset/elected-officials-contact-information/), DataStore resource 16d6b1b3-b474-47f4-8c09-8bf5b3aa0e68, retrieved 2026-11-30. Contains information licensed under the Open Government Licence - Toronto."
    },
    {
     "dataset": "Apartment Building Evaluations (RentSafeTO)",
     "landing_page": "https://open.toronto.ca/dataset/apartment-building-evaluation/",
     "resource_id": "244f7a02-da5c-425b-b55f-fbdd133dd732",
     "licence": "shared_notes[0]",
-    "citation": "City of Toronto, Apartment Building Evaluations (RentSafeTO), open.toronto.ca (https://open.toronto.ca/dataset/apartment-building-evaluation/), DataStore resource 244f7a02-da5c-425b-b55f-fbdd133dd732, retrieved 2026-11-19. Contains information licensed under the Open Government Licence - Toronto."
+    "citation": "City of Toronto, Apartment Building Evaluations (RentSafeTO), open.toronto.ca (https://open.toronto.ca/dataset/apartment-building-evaluation/), DataStore resource 244f7a02-da5c-425b-b55f-fbdd133dd732, retrieved 2026-11-30. Contains information licensed under the Open Government Licence - Toronto."
    },
    {
     "dataset": "City Wards",
     "landing_page": "https://open.toronto.ca/dataset/city-wards/",
     "resource_id": "7672dac5-b383-4d7c-90ec-291dc69d37bf",
     "licence": "shared_notes[0]",
-    "citation": "City of Toronto, City Wards, open.toronto.ca (https://open.toronto.ca/dataset/city-wards/), DataStore resource 7672dac5-b383-4d7c-90ec-291dc69d37bf, retrieved 2026-11-19. Contains information licensed under the Open Government Licence - Toronto."
+    "citation": "City of Toronto, City Wards, open.toronto.ca (https://open.toronto.ca/dataset/city-wards/), DataStore resource 7672dac5-b383-4d7c-90ec-291dc69d37bf, retrieved 2026-11-30. Contains information licensed under the Open Government Licence - Toronto."
    },
    {
     "dataset": "Neighbourhoods",
     "landing_page": "https://open.toronto.ca/dataset/neighbourhoods/",
     "resource_id": "7d3ae06b-0217-4cc9-92ed-97adafca2f7b",
     "licence": "shared_notes[0]",
-    "citation": "City of Toronto, Neighbourhoods, open.toronto.ca (https://open.toronto.ca/dataset/neighbourhoods/), DataStore resource 7d3ae06b-0217-4cc9-92ed-97adafca2f7b, retrieved 2026-11-19. Contains information licensed under the Open Government Licence - Toronto."
+    "citation": "City of Toronto, Neighbourhoods, open.toronto.ca (https://open.toronto.ca/dataset/neighbourhoods/), DataStore resource 7d3ae06b-0217-4cc9-92ed-97adafca2f7b, retrieved 2026-11-30. Contains information licensed under the Open Government Licence - Toronto."
    },
    {
     "dataset": "Neighbourhood Profiles",
     "landing_page": "https://open.toronto.ca/dataset/neighbourhood-profiles/",
     "resource_id": "7f8eee5e-85fb-415c-aef3-c3bd4998445f",
     "licence": "shared_notes[0]",
-    "citation": "City of Toronto, Neighbourhood Profiles, open.toronto.ca (https://open.toronto.ca/dataset/neighbourhood-profiles/), DataStore resource 7f8eee5e-85fb-415c-aef3-c3bd4998445f, retrieved 2026-11-19. Contains information licensed under the Open Government Licence - Toronto."
+    "citation": "City of Toronto, Neighbourhood Profiles, open.toronto.ca (https://open.toronto.ca/dataset/neighbourhood-profiles/), DataStore resource 7f8eee5e-85fb-415c-aef3-c3bd4998445f, retrieved 2026-11-30. Contains information licensed under the Open Government Licence - Toronto."
    }
   ],
   "provenance": {
    "source": "toronto",
    "url": "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/datastore_search?resource_id=7672dac5-b383-4d7c-90ec-291dc69d37bf&fields=_id%2CAREA_SHORT_CODE%2CAREA_NAME%2Cgeometry&sort=_id&limit=1000",
-   "queried_at": "2026-11-19T04:30:19.625096Z",
+   "queried_at": "2026-11-30T15:00:50.120248Z",
    "as_of": null,
    "freshness": null,
    "coverage": null,
