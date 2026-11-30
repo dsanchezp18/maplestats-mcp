@@ -404,6 +404,20 @@ def test_sdmx_dataflow_counts_as_a_table():
     assert any("Economic families and persons not in an economic family" in n for n in notes)
 
 
+def test_an_indicator_source_table_counts_as_a_table():
+    # statcan_indicators names the table as source_table; Alberta's unemployment rate
+    # comes from the LFS table 14-10-0287, live 2026-11-30.
+    payload = {
+        "indicators": [{"title": "Unemployment rate", "source_table": "14100287"}],
+        "provenance": {},
+    }
+    assert result_product_ids(payload) == [14100287]
+    notes = caveats_for(
+        "statcan_indicators_get_indicators", {"_result_product_ids": [14100287]}, "en"
+    )
+    assert any("LFS figures are survey estimates" in n for n in notes)
+
+
 # A cell of a census table (98-10-0061, coordinate 151.1.1.2: Kelowna's median household
 # income) has vectorId 0, read live on 2026-11-17; the citation used to say "Vector v0".
 CENSUS_CELL = VectorSeries(

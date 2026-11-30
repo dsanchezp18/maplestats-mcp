@@ -99,6 +99,12 @@ def result_product_ids(payload: dict[str, Any]) -> list[int]:
     flow = body.get("dataflow_id")
     if isinstance(flow, str) and flow.startswith("DF_") and flow[3:].isdigit():
         found.append(int(flow[3:]))
+    # statcan_indicators names each indicator's table as source_table ("14100287"):
+    # without it an LFS headline got no sampling-variability caveat (2026-11-30).
+    for item in body.get("indicators", []) or []:
+        table = item.get("source_table") if isinstance(item, dict) else None
+        if isinstance(table, str) and len(table) == 8 and table.isdigit():
+            found.append(int(table))
     return sorted({p for p in found if isinstance(p, int) and not isinstance(p, bool)})
 
 
