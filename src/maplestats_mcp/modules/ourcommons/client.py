@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Callable
 from datetime import datetime
 from typing import Literal
 from xml.etree.ElementTree import Element
@@ -106,38 +107,63 @@ def _check_lang(lang: str) -> None:
         raise InvalidInput("ourcommons: lang must be 'en' or 'fr'.")
 
 
-async def _xml(
-    url: str, context: str, ttl: int, lang: str = "en", context_fr: str = ""
-) -> tuple[Node, bool]:
-    async def fetch() -> Node:
-        await _LIMITER.acquire()
-        try:
-            response = await get_raw(url, timeout=60.0, max_bytes=constants.MAX_BODY_BYTES)
-        except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code
-            if status in (301, 302, 404):
-                # An unknown person id answers 302 to an error page.
-                raise lang_error(
-                    NotFound,
-                    lang,
-                    f"ourcommons: {context} not found.",
-                    f"ourcommons : {context_fr} introuvable.",
-                ) from exc
+async def _body(url: str, context: str, lang: str = "en", context_fr: str = "") -> bytes:
+    """One rate-limited GET through the shared client: the body, or a typed error.
+
+    A redirect or 404 is NotFound (an unknown person id answers 302 to an error page);
+    any other status is UpstreamError and a network failure UpstreamUnavailable. The
+    votes feeds (votes.py) read their pages through here too.
+    """
+    await _LIMITER.acquire()
+    try:
+        response = await get_raw(url, timeout=60.0, max_bytes=constants.MAX_BODY_BYTES)
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if status in (301, 302, 404):
             raise lang_error(
-                UpstreamError,
+                NotFound,
                 lang,
-                f"ourcommons: {url} returned HTTP {status}.",
-                f"ourcommons : {url} a renvoyé HTTP {status}.",
+                f"ourcommons: {context} not found.",
+                f"ourcommons : {context_fr} introuvable.",
             ) from exc
-        except httpx.HTTPError as exc:
-            raise lang_error(
-                UpstreamUnavailable,
-                lang,
-                f"ourcommons: {url} did not respond in time.",
-                f"ourcommons : {url} n'a pas répondu à temps.",
-            ) from exc
+        raise lang_error(
+            UpstreamError,
+            lang,
+            f"ourcommons: {url} returned HTTP {status}.",
+            f"ourcommons : {url} a renvoyé HTTP {status}.",
+        ) from exc
+    except httpx.HTTPError as exc:
+        raise lang_error(
+            UpstreamUnavailable,
+            lang,
+            f"ourcommons: {url} did not respond in time.",
+            f"ourcommons : {url} n'a pas répondu à temps.",
+        ) from exc
+    return response.content
+
+
+async def _parsed[T](
+    url: str,
+    context: str,
+    ttl: int,
+    lang: str,
+    context_fr: str,
+    build: Callable[[Node], T],
+    kind: str = "",
+) -> tuple[T, bool]:
+    """The XML at `url` read by `build`, cached as what `build` returns.
+
+    `build` runs inside the cached fetch, so a body that is XML but not the expected
+    document raises a typed error there and is never cached (a maintenance page served
+    with 200 must not be kept for the whole TTL). The votes feeds cache their typed
+    rows this way instead of a whole element tree. `kind` keeps two builds of the same
+    URL apart in the cache.
+    """
+
+    async def fetch() -> T:
+        body = await _body(url, context, lang, context_fr)
         try:
-            return ElementTree.fromstring(response.content)
+            root = ElementTree.fromstring(body)
         except (ElementTree.ParseError, DefusedXmlException) as exc:
             # A 200 that is not XML is an outage or maintenance page, not a missing
             # record: unknown ids answer 301/302/404 above, and NotFound would tell the
@@ -149,8 +175,16 @@ async def _xml(
                 f"ourcommons : {context_fr} : aucun XML renvoyé ; le service est peut-être en "
                 "panne ou a changé.",
             ) from exc
+        return build(root)
 
-    return await cached_fetch(f"ourcommons:{url}", ttl, fetch)
+    key = f"ourcommons:{kind}:{url}" if kind else f"ourcommons:{url}"
+    return await cached_fetch(key, ttl, fetch)
+
+
+async def _xml(
+    url: str, context: str, ttl: int, lang: str = "en", context_fr: str = ""
+) -> tuple[Node, bool]:
+    return await _parsed(url, context, ttl, lang, context_fr, lambda root: root)
 
 
 def parse_members(root: Node) -> list[Member]:

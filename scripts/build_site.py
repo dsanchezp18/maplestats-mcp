@@ -1040,6 +1040,65 @@ SOURCES: dict[str, Source] = {
         "Transports Canada",
         domain="transport",
     ),
+    "tc_cadors": Source(
+        "Transport Canada: civil aviation occurrence reports (CADORS)",
+        "Transports Canada : comptes rendus d'événements de l'aviation civile (SIRAC)",
+        "national",
+        "CADORS",
+        "SIRAC",
+        domain="transport",
+    ),
+    "transit_rt": Source(
+        "Transit in real time (GTFS-RT): delays, alerts and vehicle positions",
+        "Transport en commun en temps réel (GTFS-RT) : retards, alertes et positions",
+        "municipal",
+        "Real-time transit",
+        "Transport en temps réel",
+        places=("AB", "ON", "NS"),
+        row="municipal_feed",
+    ),
+    "gac_aid": Source(
+        "Global Affairs Canada: international assistance (IATI)",
+        "Affaires mondiales Canada : aide internationale (IITA)",
+        "national",
+        "International assistance",
+        "Aide internationale",
+        domain="money",
+    ),
+    "irb": Source(
+        "Immigration and Refugee Board: refugee claim outcomes",
+        "Commission de l'immigration et du statut de réfugié : issue des demandes d'asile",
+        "national",
+        "IRB",
+        "CISR",
+        domain="immigration",
+    ),
+    "petrinex": Source(
+        "Petrinex: Alberta and Saskatchewan oil and gas volumes",
+        "Petrinex : volumes de pétrole et de gaz de l'Alberta et de la Saskatchewan",
+        "provincial",
+        "Petrinex",
+        "Petrinex",
+        domain="energy",
+        places=("AB", "SK"),
+        row="provincial_agency",
+    ),
+    "research_awards": Source(
+        "Research grants and awards: NSERC, SSHRC and CIHR",
+        "Subventions et bourses de recherche : CRSNG, CRSH et IRSC",
+        "national",
+        "Research awards",
+        "Subventions de recherche",
+        domain="money",
+    ),
+    "who": Source(
+        "World Health Organization Global Health Observatory (Canada and peers)",
+        "Observatoire mondial de la santé de l'OMS (Canada et pays comparables)",
+        "international",
+        "WHO health statistics",
+        "Statistiques de l'OMS",
+        domain="health",
+    ),
 }
 
 # Sub-API folders (modules/<key>/<family>/tools.py), keyed "<key>/<family>".
@@ -1175,6 +1234,7 @@ PORTAL_PLACES: dict[str, dict[str, tuple[str, PortalLevel]]] = {
         "mb": ("MB", _P),
         "sk": ("SK", _P),
         "pe": ("PE", _P),
+        "prince_edward_county": ("ON", _M),
         "alberta_geological_survey": ("AB", _P),
         "london": ("ON", _M),
         "kitchener": ("ON", _M),
@@ -1265,6 +1325,8 @@ PORTAL_PLACES: dict[str, dict[str, tuple[str, PortalLevel]]] = {
         "calgary": ("AB", _M),
         "edmonton": ("AB", _M),
         "winnipeg": ("MB", _M),
+        # A United States portal kept for cross-border comparison: no Canadian place.
+        "bts": ("", "national"),
     },
 }
 

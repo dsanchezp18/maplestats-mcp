@@ -2,7 +2,10 @@
 
 One tool family serves every portal via a `portal` key; see
 modules/arcgis_hub/tools.py for why per-portal tool families were
-collapsed.
+collapsed. One portal is foreign (`bts`, a United States federal agency):
+the docstrings name it in one clause each and point to this country's own
+tools by prefix (AGENTS.md, "Style"), so its words do not pull questions
+about Canadian figures here.
 """
 
 from __future__ import annotations
@@ -31,7 +34,9 @@ async def socrata_list_portals(lang: Lang = "en") -> PortalList:
     """List every Socrata open-data portal and its portal key.
 
     Use for: finding the `portal` key other socrata_ tools need — Nova
-    Scotia (ns), New Brunswick (nb), Calgary, Edmonton, Winnipeg.
+    Scotia (ns), New Brunswick (nb), Calgary, Edmonton, Winnipeg — and
+    portal-specific caveats. One United States portal (bts) is kept for
+    cross-border comparison.
     Keywords: Socrata, SODA, list portals, portal key, which catalogues,
     available portals, portal directory, coverage.
     Mots-clés : Socrata, SODA, liste des portails, clé de portail,
@@ -54,10 +59,13 @@ async def socrata_search_datasets(
     """Search a Socrata open-data catalogue (Nova Scotia, New Brunswick, Calgary, Edmonton, Winnipeg).
 
     Use for: finding datasets by topic, category, tag, or free-text
-    query. Keywords: Nova Scotia, New Brunswick, Calgary, Edmonton,
-    Winnipeg, open data, Socrata, dataset search, catalogue,
-    government, province, city, category, tags, building permits,
-    business licences, development permits.
+    query. portal="bts" is the U.S. Bureau of Transportation Statistics,
+    a United States comparator (crossings into the U.S. at the land
+    border by port and month); for this country's own border counts
+    use the wds_ and cbsa_ tools. Keywords: Nova Scotia, New Brunswick,
+    Calgary, Edmonton, Winnipeg, open data, Socrata, dataset search,
+    catalogue, government, province, city, category, tags, building
+    permits, business licences, development permits.
     Mots-clés : Nouvelle-Écosse, Nouveau-Brunswick, Calgary, Edmonton,
     Winnipeg, données ouvertes, Socrata, recherche de jeux de données,
     catalogue, gouvernement, province, ville, catégorie, étiquettes, permis

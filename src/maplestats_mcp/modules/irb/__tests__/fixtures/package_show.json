@@ -1,0 +1,247 @@
+{
+ "help": "cut from the live package_show answer, 2026-11-28",
+ "success": true,
+ "result": {
+  "id": "6e47f705-71ed-41f0-8fd5-d1a8508a3b63",
+  "title": "Refugee Protection Division (RPD) Decisions",
+  "license_id": "ca-ogl-lgo",
+  "metadata_modified": "2026-11-15T21:31:01.330568",
+  "frequency": "P3M",
+  "resources": [
+   {
+    "id": "e6966014-6f2b-48ac-8cb3-f4d9e26f9194",
+    "name": "Refugee Protection Division (RPD) Decisions - Data Dictionary",
+    "name_translated": {
+     "fr": "Décisions de la Section de la protection des réfugiés - Dictionnaire de données",
+     "en": "Refugee Protection Division (RPD) Decisions - Data Dictionary"
+    },
+    "format": "XLSX",
+    "language": [
+     "en"
+    ],
+    "datastore_active": false,
+    "size": null,
+    "last_modified": null,
+    "created": "2018-07-18T14:50:33.244395",
+    "resource_type": "terminology",
+    "url": "https://www.canada.ca/content/dam/irb-cisr/documents/RPD-Open-Data-Dictionary-July2018-eng.xlsx"
+   },
+   {
+    "id": "24e71ba5-a774-4ec0-8766-05f129fcf539",
+    "name": "Refugee Protection Division Decisions 2025 Q4",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2025 Q4",
+     "fr": "Décisions de la Section de la protection des réfugiés 2025 T4"
+    },
+    "format": "XLSX",
+    "language": [
+     "en"
+    ],
+    "datastore_active": false,
+    "size": 127779,
+    "last_modified": "2026-06-02T23:27:29.733071",
+    "created": "2026-02-11T22:17:08.762355",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/24e71ba5-a774-4ec0-8766-05f129fcf539/download/qr7-rpd-open-data-2025-q4-eng-revised.xlsx"
+   },
+   {
+    "id": "6bf05451-a925-412f-b06d-1e655d67a291",
+    "name": "Refugee Protection Division Decisions 2025 Q4",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2025 Q4",
+     "fr": "Décisions de la Section de la protection des réfugiés 2025 T4"
+    },
+    "format": "CSV",
+    "language": [
+     "en"
+    ],
+    "datastore_active": false,
+    "size": 149742,
+    "last_modified": "2026-06-02T23:28:13.183682",
+    "created": "2026-02-11T22:17:24.714351",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/6bf05451-a925-412f-b06d-1e655d67a291/download/qr7-rpd-open-data-2025-q4-eng-revised.csv"
+   },
+   {
+    "id": "2979ad4f-f64a-4320-a428-068f190b1445",
+    "name": "Refugee Protection Division Decisions 2025 Q4",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2025 Q4",
+     "fr": "Décisions de la Section de la protection des réfugiés 2025 T4"
+    },
+    "format": "XLSX",
+    "language": [
+     "fr"
+    ],
+    "datastore_active": false,
+    "size": 128270,
+    "last_modified": "2026-06-02T23:28:54.229128",
+    "created": "2026-02-11T22:26:58.815733",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/2979ad4f-f64a-4320-a428-068f190b1445/download/qr7-rpd-open-data-2025-q4-fra-revised.xlsx"
+   },
+   {
+    "id": "ff2c1954-5231-49f6-8478-7de52f20a621",
+    "name": "Refugee Protection Division Decisions 2025 Q4",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2025 Q4",
+     "fr": "Décisions de la Section de la protection des réfugiés 2025 T4"
+    },
+    "format": "CSV",
+    "language": [
+     "fr"
+    ],
+    "datastore_active": true,
+    "size": 152343,
+    "last_modified": "2026-06-02T23:29:52.110607",
+    "created": "2026-02-11T22:26:58.815737",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/ff2c1954-5231-49f6-8478-7de52f20a621/download/qr7-rpd-open-data-2025-q4-fra-revised.csv"
+   },
+   {
+    "id": "62f63e53-ed05-4e3a-b709-c596dd34a8d2",
+    "name": "Refugee Protection Division Decisions 2026 Q2",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2026 Q2",
+     "fr": "Décisions de la Section de la protection des réfugiés 2026 T2"
+    },
+    "format": "XLSX",
+    "language": [
+     "en"
+    ],
+    "datastore_active": false,
+    "size": 140481,
+    "last_modified": "2026-08-17T18:06:11.068355",
+    "created": "2026-08-17T18:01:31.440758",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/62f63e53-ed05-4e3a-b709-c596dd34a8d2/download/qr7-rpd-open-data-2026-q2-eng.xlsx"
+   },
+   {
+    "id": "ac04e37f-54b4-4c27-874f-0eda1bf87ff4",
+    "name": "Refugee Protection Division Decisions 2026 Q2",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2026 Q2",
+     "fr": "Décisions de la Section de la protection des réfugiés 2026 T2"
+    },
+    "format": "CSV",
+    "language": [
+     "en"
+    ],
+    "datastore_active": false,
+    "size": 160293,
+    "last_modified": "2026-08-17T18:07:21.387004",
+    "created": "2026-08-17T18:01:31.440763",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/ac04e37f-54b4-4c27-874f-0eda1bf87ff4/download/qr7-rpd-open-data-2026-q2-eng.csv"
+   },
+   {
+    "id": "02ebf83c-6cb7-4aa2-b369-db0351b4e932",
+    "name": "Refugee Protection Division Decisions 2026 Q2",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2026 Q2",
+     "fr": "Décisions de la Section de la protection des réfugiés 2026 T2"
+    },
+    "format": "XLSX",
+    "language": [
+     "fr"
+    ],
+    "datastore_active": false,
+    "size": null,
+    "last_modified": "2026-08-17T17:55:00.282928",
+    "created": "2026-08-17T18:01:31.440764",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/02ebf83c-6cb7-4aa2-b369-db0351b4e932/download/qr7-rpd-open-data-2026-q2-fra.xlsx"
+   },
+   {
+    "id": "ca03db72-81ad-4d2a-853f-ac5616cacf1a",
+    "name": "Refugee Protection Division Decisions 2026 Q2",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2026 Q2",
+     "fr": "Décisions de la Section de la protection des réfugiés 2026 T2"
+    },
+    "format": "CSV",
+    "language": [
+     "fr"
+    ],
+    "datastore_active": true,
+    "size": null,
+    "last_modified": "2026-08-17T18:08:52.973248",
+    "created": "2026-08-17T18:11:29.296724",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/ca03db72-81ad-4d2a-853f-ac5616cacf1a/download/qr7-rpd-open-data-2026-q2-fra.csv"
+   },
+   {
+    "id": "48743767-0123-44f8-9109-40b0d09ea07f",
+    "name": "Refugee Protection Division Decisions 2026 Q3",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2026 Q3",
+     "fr": "Décisions de la Section de la protection des réfugiés 2026 T3"
+    },
+    "format": "XLSX",
+    "language": [
+     "en"
+    ],
+    "datastore_active": false,
+    "size": null,
+    "last_modified": "2026-11-13T21:24:30.324397",
+    "created": "2026-11-13T21:33:48.154091",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/48743767-0123-44f8-9109-40b0d09ea07f/download/qr7-rpd-open-data-2026-q3-eng.xlsx"
+   },
+   {
+    "id": "5e718cdc-d470-4edd-b1f9-5010551bd69c",
+    "name": "Refugee Protection Division Decisions 2026 Q3",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2026 Q3",
+     "fr": "Décisions de la Section de la protection des réfugiés 2026 T3"
+    },
+    "format": "CSV",
+    "language": [
+     "en"
+    ],
+    "datastore_active": false,
+    "size": null,
+    "last_modified": "2026-11-13T21:25:18.420999",
+    "created": "2026-11-13T21:33:48.154096",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/5e718cdc-d470-4edd-b1f9-5010551bd69c/download/qr7-rpd-open-data-2026-q3-eng.csv"
+   },
+   {
+    "id": "35b7b69d-a8a8-4294-8988-ecbd66dd44e5",
+    "name": "Refugee Protection Division Decisions 2026 Q3",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2026 Q3",
+     "fr": "Décisions de la Section de la protection des réfugiés 2026 T3"
+    },
+    "format": "XLSX",
+    "language": [
+     "fr"
+    ],
+    "datastore_active": false,
+    "size": null,
+    "last_modified": "2026-11-13T21:30:58.921384",
+    "created": "2026-11-13T21:33:48.154097",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/35b7b69d-a8a8-4294-8988-ecbd66dd44e5/download/qr7-rpd-open-data-2026-q3-fra.xlsx"
+   },
+   {
+    "id": "48d14076-a23a-4112-a023-1998dfee7e79",
+    "name": "Refugee Protection Division Decisions 2026 Q3",
+    "name_translated": {
+     "en": "Refugee Protection Division Decisions 2026 Q3",
+     "fr": "Décisions de la Section de la protection des réfugiés 2026 T3"
+    },
+    "format": "CSV",
+    "language": [
+     "fr"
+    ],
+    "datastore_active": true,
+    "size": null,
+    "last_modified": "2026-11-13T21:31:30.217265",
+    "created": "2026-11-13T21:33:48.154098",
+    "resource_type": "dataset",
+    "url": "/data/dataset/6e47f705-71ed-41f0-8fd5-d1a8508a3b63/resource/48d14076-a23a-4112-a023-1998dfee7e79/download/qr7-rpd-open-data-2026-q3-fra.csv"
+   }
+  ]
+ }
+}

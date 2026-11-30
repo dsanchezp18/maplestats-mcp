@@ -83,6 +83,7 @@ PortalKey = Literal[
     "penticton",
     "new_westminster",
     "nanaimo",
+    "prince_edward_county",
     "orangeville",
     "canmore",
     "ntgs",

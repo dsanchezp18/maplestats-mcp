@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import re
 from typing import get_args
 
 import httpx
 import pytest
 
-from maplestats_mcp.modules.socrata import client, constants
+from maplestats_mcp.modules.socrata import client, constants, tools
 from maplestats_mcp.modules.socrata.schemas import PortalKey
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
@@ -388,3 +389,228 @@ async def test_other_400s_keep_the_generic_message(httpx_mock):
     httpx_mock.add_response(status_code=400, json={"message": "Invalid app token"})
     with pytest.raises(InvalidInput, match=r"rejected the request \(Invalid app token\)"):
         await client.query_dataset_rows("calgary", "c2es-76ed")
+
+
+# data.bts.gov, the one United States portal (answers cut from live responses, 2026-11-29).
+_BTS = constants.PORTALS["bts"].domain
+_BTS_VIEW = {
+    "id": "keg4-3bc2",
+    "name": "Border Crossing Entry Data",
+    "description": "Summary statistics for inbound crossings at the U.S.-Canada and the "
+    "U.S.-Mexico border at the port level.",
+    "category": "Research and Statistics",
+    "attribution": "U.S. Department of Homeland Security, Customs and Border Protection",
+    # No termsLink on this dataset: the licence has a name only.
+    "license": {"name": "Public Domain"},
+    "licenseId": "PUBLIC_DOMAIN",
+    "tags": ["ports", "trucks", "canada", "mexico"],
+    "columns": [
+        {"name": "Port Name", "fieldName": "port_name", "dataTypeName": "text"},
+        {"name": "Border", "fieldName": "border", "dataTypeName": "text"},
+        {"name": "Date", "fieldName": "date", "dataTypeName": "calendar_date"},
+        {"name": "Measure", "fieldName": "measure", "dataTypeName": "text"},
+        {"name": "Value", "fieldName": "value", "dataTypeName": "number"},
+    ],
+    "rowsUpdatedAt": 1795465685,
+}
+
+
+def test_every_portal_note_has_a_french_text():
+    noted = {key for key, info in constants.PORTALS.items() if info.note}
+    assert noted == set(constants.NOTES_FR)
+
+
+def test_the_united_states_portal_says_so_in_both_languages():
+    en = {p.portal: p for p in client.list_portals("en").portals}
+    fr = {p.portal: p for p in client.list_portals("fr").portals}
+    note_en, note_fr = en["bts"].note or "", fr["bts"].note or ""
+    assert note_en.startswith("United States federal portal, not a Canadian source")
+    assert note_fr.startswith("Portail fédéral des États-Unis, et non une source canadienne")
+    assert "keg4-3bc2" in note_en and "keg4-3bc2" in note_fr
+    # The Canadian portals carry no note, as before.
+    assert en["calgary"].note is None and fr["nb"].note is None
+
+
+async def test_bts_dataset_keeps_a_licence_that_has_a_name_but_no_link(httpx_mock):
+    httpx_mock.add_response(url=f"https://{_BTS}/api/views/keg4-3bc2.json", json=_BTS_VIEW)
+    detail = await client.get_dataset("bts", "keg4-3bc2")
+    assert detail.license_name == "Public Domain"
+    assert detail.license_url is None
+    assert (
+        detail.attribution == "U.S. Department of Homeland Security, Customs and Border Protection"
+    )
+    assert detail.rows_updated_at is not None and detail.rows_updated_at.year == 2026
+    assert [c.field_name for c in detail.columns][:2] == ["port_name", "border"]
+    assert detail.query_url == f"https://{_BTS}/resource/keg4-3bc2.json"
+
+
+async def test_bts_border_filter_and_monthly_sum_reach_socrata(httpx_mock):
+    where = "border='US-Canada Border' AND measure='Trucks' AND date >= '2026-08-01'"
+    httpx_mock.add_response(
+        url=httpx.URL(
+            f"https://{_BTS}/resource/keg4-3bc2.json",
+            params={
+                "$limit": "12",
+                "$offset": "0",
+                "$select": "date, sum(value) AS crossings",
+                "$where": where,
+                "$group": "date",
+                "$order": "date DESC",
+            },
+        ),
+        json=[
+            {"date": "2026-10-01T00:00:00.000", "crossings": "447781"},
+            {"date": "2026-09-01T00:00:00.000", "crossings": "449121"},
+            {"date": "2026-08-01T00:00:00.000", "crossings": "456254"},
+        ],
+    )
+    result = await client.query_dataset_rows(
+        "bts",
+        "keg4-3bc2",
+        select="date, sum(value) AS crossings",
+        where=where,
+        group="date",
+        order="date DESC",
+        limit=12,
+    )
+    assert result.rows[0] == {"date": "2026-10-01T00:00:00.000", "crossings": "447781"}
+    assert result.provenance.source == "socrata-bts"
+
+
+async def test_a_story_page_has_no_rows_and_the_refusal_is_not_cached(httpx_mock):
+    # TransBorder Freight Data (kijm-95mr) is a "story", not a table: HTTP 403.
+    for _ in range(2):
+        httpx_mock.add_response(
+            url=f"https://{_BTS}/resource/kijm-95mr.json?%24limit=10&%24offset=0",
+            status_code=403,
+            json={"error": True, "message": "no row or column access to non-tabular tables"},
+        )
+    for lang in ("en", "fr"):
+        with pytest.raises(InvalidInput, match="non-tabular tables"):
+            await client.query_dataset_rows("bts", "kijm-95mr", lang=lang)
+    assert len(httpx_mock.get_requests()) == 2
+
+
+def test_tool_descriptions_name_the_foreign_portal_sparingly():
+    """AGENTS.md, "Style": a foreign source points to Canadian tools by prefix and says
+    "Canada" at most twice (tests/test_tool_descriptions.py holds the same rule for the
+    wholly foreign modules)."""
+    canada = re.compile(r"\bCanad(?:a|ian|ien|ienne|iens|iennes)\b", re.IGNORECASE)
+    agency = re.compile(r"Statistics Canada|Statistique Canada|\bStatCan\b|Border Services Agency")
+    for name in dir(tools):
+        if not name.startswith("socrata_"):
+            continue
+        text = getattr(tools, name).__doc__ or ""
+        assert "Use for:" in text, name
+        assert len(canada.findall(text)) <= 2, name
+        assert not agency.search(text), name
+    search_doc = tools.socrata_search_datasets.__doc__ or ""
+    assert "wds_" in search_doc and "cbsa_" in search_doc
+
+
+def test_every_portal_caveat_has_a_french_text():
+    caveated = {key for key, info in constants.PORTALS.items() if info.caveat}
+    assert caveated == set(constants.CAVEATS_FR)
+    assert "bts" in caveated
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+async def test_every_bts_result_says_it_is_a_united_states_source(httpx_mock, lang):
+    # Only socrata_list_portals carried the portal's note, so a search, dataset or rows
+    # result for data.bts.gov read like a Canadian one: nothing said that the border
+    # counts are entries into the United States only.
+    domain = constants.PORTALS["bts"].domain
+    httpx_mock.add_response(
+        url=re.compile(re.escape(_CATALOG_URL) + r"\?domains="),
+        json={"results": [_SEARCH_RESULT], "resultSetSize": 1},
+    )
+    httpx_mock.add_response(url=f"https://{domain}/api/views/keg4-3bc2.json", json=_BTS_VIEW)
+    httpx_mock.add_response(
+        url=re.compile(re.escape(f"https://{domain}/resource/keg4-3bc2.json")),
+        json=[{"date": "2026-10-01T00:00:00.000", "crossings": "447781"}],
+    )
+    httpx_mock.add_response(
+        url=f"{_CATALOG_URL}/domain_categories?domains={domain}",
+        json={"results": [{"domain_category": "Research and Statistics", "count": 12}]},
+    )
+    httpx_mock.add_response(
+        url=f"{_CATALOG_URL}/domain_tags?domains={domain}",
+        json={"results": [{"domain_tag": "ports", "count": 3}]},
+    )
+    results = [
+        await client.search_datasets("bts", "border", lang=lang),
+        await client.get_dataset("bts", "keg4-3bc2", lang=lang),
+        await client.query_dataset_rows(
+            "bts", "keg4-3bc2", select="date, sum(value) AS crossings", group="date", lang=lang
+        ),
+        await client.list_categories("bts", lang=lang),
+        await client.list_tags("bts", lang=lang),
+    ]
+    phrases = {
+        "en": ("United States source, not a Canadian one", "entries into the United States only"),
+        "fr": ("Source des États-Unis, et non canadienne", "ne portent que sur les entrées"),
+    }[lang]
+    for result in results:
+        caveats = " ".join(result.provenance.caveats)
+        assert all(phrase in caveats for phrase in phrases), type(result).__name__
+
+
+async def test_a_canadian_portal_result_carries_no_portal_caveat(httpx_mock):
+    httpx_mock.add_response(
+        url=_search_url("crown"), json={"results": [_SEARCH_RESULT], "resultSetSize": 1}
+    )
+    result = await client.search_datasets(PORTAL, "crown")
+    assert result.provenance.caveats == []
+
+
+# Aggregates beside a plain column with no `group`. Socrata itself refuses every one of
+# these with HTTP 400 query.soql.column-not-in-group-bys, however the aggregate is
+# wrapped: checked live 2026-11-29 on data.bts.gov, data.calgary.ca, data.edmonton.ca,
+# data.novascotia.ca, gnb.socrata.com and data.winnipeg.ca (select "<column>, count(*)"
+# and its "(count(*))", "1*count(*)" forms; "state, sum(value)+1", "max(value)-min(value)"
+# and a case() around sum() on data.bts.gov). None returned a grand total repeated per
+# row, so the client does not try to spot an aggregate itself: a text scan would also have
+# to tell sum( inside a string literal or a column name from the function, and the portal's
+# own answer is the rule. The refusal reaches the caller as InvalidInput with the
+# group= hint, whatever form the aggregate takes.
+_NOT_IN_GROUP_BY = {
+    "message": (
+        "Query coordinator error: query.soql.column-not-in-group-bys; Column 'state' is not "
+        'in group by; position: Map(row -> 1, column -> 8, line -> "SELECT `state`, '
+        '(sum(`value`)) AS `sum_value` LIMIT 3\\n       ^")'
+    ),
+    "errorCode": "query.soql.column-not-in-group-bys",
+    "data": {"column": "state", "dataset": "foxtrot.59845"},
+}
+
+
+@pytest.mark.parametrize(
+    "select",
+    [
+        "port_name, sum(value)",
+        "port_name, (sum(value))",
+        "port_name, 1*sum(value)",
+        "port_name, sum(value)+1",
+        "port_name, max(value)-min(value)",
+        "(count(*)), port_name",
+        "port_name, case(sum(value) > 0, 1, true, 0)",
+    ],
+)
+async def test_an_aggregate_in_any_form_beside_a_column_gets_socratas_refusal(httpx_mock, select):
+    httpx_mock.add_response(status_code=400, json=_NOT_IN_GROUP_BY)
+    with pytest.raises(InvalidInput, match="group=") as caught:
+        await client.query_dataset_rows("bts", "keg4-3bc2", select=select)
+    assert "query.soql.column-not-in-group-bys" in str(caught.value)
+    # The query went out as written, with no $group invented for it.
+    sent = httpx_mock.get_requests()[0].url.params
+    assert sent["$select"] == select and "$group" not in sent
+
+
+@pytest.mark.parametrize("select", ["sum(value), count(*)", "(sum(value)), 1*count(*)"])
+async def test_aggregates_alone_are_sent_without_a_group(httpx_mock, select):
+    # Legitimate: a grand total. Live on data.bts.gov: [{"sum_value": "11711365117",
+    # "count": "277772"}].
+    httpx_mock.add_response(json=[{"sum_value": "11711365117", "count": "277772"}])
+    result = await client.query_dataset_rows("bts", "keg4-3bc2", select=select)
+    assert result.rows == [{"sum_value": "11711365117", "count": "277772"}]
+    assert httpx_mock.get_requests()[0].url.params["$select"] == select

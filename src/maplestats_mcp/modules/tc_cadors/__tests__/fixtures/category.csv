@@ -1,0 +1,85 @@
+cadorsnumber,occurrence_category_etxt,occurrence_category_ftxt
+2007P0100,Fuel related,Problèmes reliés au carburant
+2007P0146,Airprox/TCAS alert/loss of separation/(near) midair collisions,Airprox/avertissement TCAS/perte d'espacement/collision/quasi-collision en vol
+2006C0586,Aerodrome,Aérodrome
+1999a0154,Other,Autre
+2006C0814,Other,Autre
+2010O2403,ATM/CNS,ATM/CNS
+2000C0612,Airprox/TCAS alert/loss of separation/(near) midair collisions,Airprox/avertissement TCAS/perte d'espacement/collision/quasi-collision en vol
+2005C0001,ATM/CNS,ATM/CNS
+2005O1444,Aerodrome,Aérodrome
+2007P0146,ATM/CNS,ATM/CNS
+2007P0146,Other,Autre
+2007P0100,Other,Autre
+2000C0539,Abnormal runway contact,Contact anormal avec la piste
+2011Q0288,Other,Autre
+2000C0612,Other,Autre
+2006C0814,Airprox/TCAS alert/loss of separation/(near) midair collisions,Airprox/avertissement TCAS/perte d'espacement/collision/quasi-collision en vol
+2006C0586,ATM/CNS,ATM/CNS
+2005O1444,Runway incursion - animal,Incursion sur piste - animal
+2011Q0288,System/component failure or malfunction [non-powerplant],Panne ou mauvais fonctionnement d'un circuit ou d'un composant (ne faisant pas partie du groupe motopropulseur)
+2011Q0288,Undershoot/overshoot,Atterrissage trop court/trop long
+2003C1147,Controlled flight into or toward terrain,Impact sans perte de contrôle
+2003C1147,Other,Autre
+2005C0782,Medical,Médical
+2005C0782,Other,Autre
+2019Q0269,System/component failure or malfunction [non-powerplant],Panne ou mauvais fonctionnement d'un circuit ou d'un composant (ne faisant pas partie du groupe motopropulseur)
+2019Q0269,Other,Autre
+2019P0324,System/component failure or malfunction [non-powerplant],Panne ou mauvais fonctionnement d'un circuit ou d'un composant (ne faisant pas partie du groupe motopropulseur)
+2019O0471,Unknown or undetermined,Inconnu ou indéterminé
+2019C0438,Unknown or undetermined,Inconnu ou indéterminé
+2019C3161,Turbulence encounter,Passage dans une zone de turbulence
+2019Q2536,Other,Autre
+2019A0902,Medical,Médical
+2019A0902,Other,Autre
+2019C4425,Medical,Médical
+2019C5062,Navigation Errors,Erreurs de navigation
+2019P1064,Bird,Oiseau
+2019A0209,Medical,Médical
+2019C2429,Loss of control - inflight,Perte de contrôle - en vol
+2019C2429,Unknown or undetermined,Inconnu ou indéterminé
+2020H0044,Medical,Médical
+2020H0044,Other,Autre
+2024P0363,Controlled flight into or toward terrain,Impact sans perte de contrôle
+2024P0363,Other,Autre
+2023C6753,Undershoot/overshoot,Atterrissage trop court/trop long
+2025O1561,Security related,Problèmes reliés à la sécurité
+2025O1714,Aerodrome,Aérodrome
+2025O1657,Medical,Médical
+2025O1618,Aerodrome,Aérodrome
+2025O1618,Navigation Errors,Erreurs de navigation
+2025O1618,Other,Autre
+2025O1639,Airprox/TCAS alert/loss of separation/(near) midair collisions,Airprox/avertissement TCAS/perte d'espacement/collision/quasi-collision en vol
+2025O1633,Bird,Oiseau
+2025O1633,Undershoot/overshoot,Atterrissage trop court/trop long
+2025O1617,System/component failure or malfunction [non-powerplant],Panne ou mauvais fonctionnement d'un circuit ou d'un composant (ne faisant pas partie du groupe motopropulseur)
+2026Q2443,Other,Autre
+2026Q2443,"Wind shear or thunderstorm",Cisaillement du vent ou orage
+2026Q1176,Other,Autre
+2025O1571,ATM/CNS,ATM/CNS
+2025O1571,Turbulence encounter,Passage dans une zone de turbulence
+2025C7382,Aerodrome,Aérodrome
+2025C7382,Other,Autre
+2026O2376,Other,Autre
+2026U0056,Unknown or undetermined,Inconnu ou indéterminé
+2026U0057,Other,Autre
+2026U0057,System/component failure or malfunction [non-powerplant],Panne ou mauvais fonctionnement d'un circuit ou d'un composant (ne faisant pas partie du groupe motopropulseur)
+2026U0055,Abnormal runway contact,Contact anormal avec la piste
+2026U0055,System/component failure or malfunction [non-powerplant],Panne ou mauvais fonctionnement d'un circuit ou d'un composant (ne faisant pas partie du groupe motopropulseur)
+2026P2518,ATM/CNS,ATM/CNS
+2026A1312,Navigation Errors,Erreurs de navigation
+2026C4307,Abrupt manoeuvre,Manoeuvre brusque
+2026O1938,Other,Autre
+2026A1125,ATM/CNS,ATM/CNS
+2026A1125,Other,Autre
+2026A1125,Wildlife,Faune
+2026U0052,Fire/smoke (post-impact),Incendie/fumée (après impact)
+2026U0052,Other,Autre
+2026U0052,Unknown or undetermined,Inconnu ou indéterminé
+2026U0047,Abnormal runway contact,Contact anormal avec la piste
+2026U0047,Aerodrome,Aérodrome
+2026U0047,Other,Autre
+2026U0058,Abnormal runway contact,Contact anormal avec la piste
+2026P2710,Turbulence encounter,Passage dans une zone de turbulence
+2026U0053,Other,Autre
+2026U0053,System/component failure or malfunction [non-powerplant],Panne ou mauvais fonctionnement d'un circuit ou d'un composant (ne faisant pas partie du groupe motopropulseur)

@@ -112,3 +112,64 @@ DOWNLOAD_FORMAT_JSON = "3"
 # caller should narrow with last_name/party_id/province_id rather than
 # pull the full roster through this tool.
 CANDIDATE_SEARCH_MAX = 300
+
+# --- Contributions search (WPF "Search for Contributions", /CCS/) ---------------------
+# Everything below was read from the live form and its answers on 2026-11-28/29; see
+# contributions.py's docstring for the request sequence.
+CONTRIBUTIONS_URLS = {
+    "en": "https://www.elections.ca/WPAPPS/WPF/EN/CCS",
+    "fr": "https://www.elections.ca/WPAPPS/WPF/FR/CCS",
+}
+# The value of the form's submit button, as each language's page writes it.
+CONTRIBUTIONS_FIND_BUTTON = {"en": "Search", "fr": "Rechercher"}
+# "Political Entity" list (EntityTypeIds); "all" ticks the form's "Select All" box.
+CONTRIBUTION_ENTITY_TYPES: dict[str, str] = {
+    "candidates": "1",
+    "leadership_contestants": "2",
+    "nomination_contestants": "3",
+    "registered_associations": "5",
+    "registered_parties": "6",
+}
+# "Type of Contributor" list (SelectedContribClassIds).
+CONTRIBUTOR_TYPES: dict[str, str] = {
+    "individuals": "1",
+    "corporations": "2",
+    "trade_unions": "3",
+    "unincorporated_associations": "4",
+    "governments": "5",
+}
+# "Type of Contribution" radio (ValueType).
+CONTRIBUTION_KINDS: dict[str, str] = {"all": "3", "monetary": "1", "non_monetary": "2"}
+# "Province/Territory" list (SelectedProvinceId), keyed by the two-letter code the
+# export's Province column uses.
+CONTRIBUTION_PROVINCE_IDS: dict[str, str] = {
+    "NL": "10",
+    "PE": "11",
+    "NS": "12",
+    "NB": "13",
+    "QC": "24",
+    "ON": "35",
+    "MB": "46",
+    "SK": "47",
+    "AB": "48",
+    "BC": "59",
+    "YT": "60",
+    "NT": "61",
+    "NU": "62",
+}
+# The export always carries every row of a search (12,491 rows were 7.3 MB of JSON and
+# took 12 s on 2026-11-29, about 590 bytes a row), so a search is read only when the
+# portal's own count is at most this many rows (about 6 MB); a wider one is refused
+# before any download. This is this module's limit, not the portal's.
+CONTRIBUTIONS_MAX_ROWS = 10_000
+CONTRIBUTIONS_PAGE_MAX = 200
+CONTRIBUTIONS_GROUPS_MAX = 200
+# This many days (a leap year counted from both ends) is the longest window one search
+# may span unless a candidate's name or a party is given: those two reach the portal and
+# narrow the search to a recipient, while a contributor name alone is the open-ended
+# question the window bounds, and a longer window is a way to read the register in bulk.
+# This is this module's rule, not the portal's.
+CONTRIBUTIONS_MAX_SPAN_DAYS = 366
+# A search with only a name took 14.5 s and one with only an entity type did not answer
+# in 30 s, so this flow waits longer than the module's other requests.
+CONTRIBUTIONS_TIMEOUT_SECONDS = 90.0

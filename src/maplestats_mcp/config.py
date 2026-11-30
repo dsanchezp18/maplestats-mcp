@@ -596,6 +596,27 @@ def get_on_fir_cache_max_bytes() -> int:
     return int(max(50.0, value) * 1024**2)
 
 
+def get_tc_cadors_cache_dir() -> Path:
+    """Where Transport Canada's CADORS files are kept as Parquet (about 21 MB a build).
+
+    The five files are downloaded once a day when Transport Canada rewrites them. A hosted
+    deployment should point this at a persistent volume, or every restart downloads about
+    270 MB again.
+    """
+    raw = os.environ.get("MAPLE_TC_CADORS_CACHE_DIR", "").strip()
+    return Path(raw) if raw else Path(tempfile.gettempdir()) / "maplestats-mcp" / "tc_cadors"
+
+
+def get_research_awards_cache_dir() -> Path:
+    """Where the NSERC, SSHRC and CIHR award files are kept while and after they are read.
+
+    The largest NSERC year is about 57 MB and takes two calls to read; the folder is capped
+    at 512 MB. A hosted deployment should point this at a persistent volume.
+    """
+    raw = os.environ.get("MAPLE_RESEARCH_AWARDS_CACHE_DIR", "").strip()
+    return Path(raw) if raw else Path(tempfile.gettempdir()) / "maplestats-mcp" / "research_awards"
+
+
 def get_census_cache_dir() -> Path | None:
     """Where the census profile's values are kept between restarts (one small file).
 

@@ -8,6 +8,7 @@ status of each source is in [`ROADMAP.md`](../ROADMAP.md).
 - [CanData's GTA housing benchmark, 2026-11-02](candata-gta-benchmark.md)
 - [CAPP Statistics Handbook](capp-statistics-handbook.md)
 - [Competition Bureau Canada](competition-bureau.md)
+- [House of Commons recorded votes, 2026-11-29](commons-votes.md)
 - [Disclaimer claim check, 2026-10-27](disclaimer-audit.md)
 - [Federal contracts: proactive disclosure and CanadaBuys overlap, 2026-11-24](federal-contracts-overlap.md)
 - [Federal sources](federal-sources.md)

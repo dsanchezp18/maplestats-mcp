@@ -1705,6 +1705,12 @@ TOPICS: tuple[Topic, ...] = (
                     r"\bwells?\b.*\b(bc|british columbia)\b",
                 ),
             ),
+            # Kept only when the question names a province Petrinex covers.
+            PlanStep(
+                "petrinex_summarize_production",
+                "Petrinex volumes",
+                cues=("petrinex", "alberta", "saskatchewan"),
+            ),
             PlanStep(
                 "sdmx_space_search",
                 "CCEI energy information flows (efficiency, supply): query=<topic>",
@@ -4464,4 +4470,82 @@ CROSS_BORDER_TERMS: tuple[str, ...] = (
     "canadian",
     "canadien*",
     "federal",
+)
+
+# Sources asked about by name or by a narrow subject: each is its own topic, so its
+# step joins a plan only when the question is about it (2026-11-29; a step in the
+# spending or transport topic was added to every plan of that topic).
+RESEARCH_FUNDING = Topic(
+    "research_funding",
+    "Research grants and awards",
+    (
+        "research grant*",
+        "research funding",
+        "nserc",
+        "sshrc",
+        "cihr",
+        "crsng",
+        "crsh",
+        "irsc",
+        "subventions de recherche",
+    ),
+    (PlanStep("research_awards_search", "NSERC, SSHRC and CIHR research grants"),),
+)
+FOREIGN_AID = Topic(
+    "foreign_aid",
+    "International assistance",
+    (
+        "foreign aid",
+        "international assistance",
+        "development assistance",
+        "aide internationale",
+        "aide au developpement",
+        "aide publique au developpement",
+    ),
+    (
+        PlanStep(
+            "gac_aid_summarize",
+            "Global Affairs Canada international assistance by country or sector",
+        ),
+    ),
+)
+AVIATION = Topic(
+    "aviation",
+    "Civil aviation occurrences",
+    ("aviation", "aircraft", "cadors", "avion", "aeronef*", "sirac"),
+    (PlanStep("tc_cadors_search_occurrences", "civil aviation occurrences (CADORS)"),),
+)
+WHO_HEALTH = Topic(
+    "who_health",
+    "World Health Organization indicators",
+    (
+        "world health organization",
+        "who data",
+        "global health observatory",
+        "organisation mondiale de la sante",
+        "observatoire mondial de la sante",
+    ),
+    (PlanStep("who_compare_countries", "Canada beside other countries on a WHO health indicator"),),
+)
+REFUGEE_CLAIMS = Topic(
+    "refugee_claims",
+    "Refugee claims and their outcomes",
+    (
+        "irb",
+        "cisr",
+        "refugee claim*",
+        "asylum claim*",
+        "refugee protection",
+        "demande d'asile",
+        "statut de refugie",
+    ),
+    (PlanStep("irb_get_rpd_outcomes", "IRB refugee claim outcomes by country and quarter"),),
+)
+TOPICS = (
+    *TOPICS,
+    RESEARCH_FUNDING,
+    FOREIGN_AID,
+    AVIATION,
+    WHO_HEALTH,
+    REFUGEE_CLAIMS,
 )
