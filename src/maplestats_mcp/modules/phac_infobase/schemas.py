@@ -66,8 +66,16 @@ class DatasetDescription(BaseModel):
     row_count: int
     columns: list[ColumnSummary]
     date_column: str | None = None
-    date_start: str | None = Field(default=None, description="Earliest parsed date (ISO).")
-    date_end: str | None = Field(default=None, description="Latest parsed date (ISO).")
+    date_start: str | None = Field(
+        default=None,
+        description="Earliest row date (ISO); a school or multi-year period is dated by its "
+        "first day.",
+    )
+    date_end: str | None = Field(
+        default=None,
+        description="Latest row date (ISO), dated the same way: the first day of the latest "
+        "period, not its end.",
+    )
     geo_column: str | None = None
     geo_values: list[str] = Field(
         default_factory=list,

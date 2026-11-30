@@ -28,12 +28,14 @@ async def tc_recalls_search(
     Use for: checking whether a vehicle has recalls, e.g. make="Honda",
     model="Civic", year_from=2019, year_to=2020. Results are sorted by
     recall date, newest first (order="oldest" reverses it), with
-    total_matched and has_more; page through with `page`. A make that
-    no recall lists is an error. The rows (recall numbers, manufacturer,
-    make and model names as Transport Canada publishes them, dates) are
-    identical with lang="fr": the source does not translate them, and
-    `note` says so in French. Pass a recall number to tc_recalls_get
-    for the French category, system and description.
+    total_matched and has_more; page through with `page`. There is one
+    entry per recall, model and model year, so a recall number repeats:
+    total_matched counts entries, distinct_recalls_total the recalls matched.
+    A make that no recall lists is an error. The rows (recall numbers,
+    manufacturer, make and model names as Transport Canada publishes them,
+    dates) are identical with lang="fr": the source does not translate
+    them, and `note` says so in French. Pass a recall number to
+    tc_recalls_get for the French category, system and description.
     Keywords: vehicle recall, car recall, Transport Canada, safety
     recall, make, model, model year, defect, motor vehicle.
     Mots-clés : rappel de véhicule, rappel automobile, Transports

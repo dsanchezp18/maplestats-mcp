@@ -121,14 +121,25 @@ _served: ContextVar[list[datetime] | None] = ContextVar("maplestats_last_good", 
 # Objects visited per size estimate; past it the rest is extrapolated, so a
 # huge result costs a bounded walk rather than one proportional to its size.
 _SIZE_WALK_LIMIT = 50_000
+# A list, tuple or set longer than this is sized from a sample of its elements
+# times its length. Extrapolating from the objects visited instead counted each
+# unvisited row on the stack as one object, not its whole subtree: a parsed year
+# of research awards (32.5 MB measured) came out at 5.7 MB, so the cache's byte
+# budget never bound it.
+_SAMPLE_OVER = 2_000
+_SAMPLE_SIZE = 200
 
 
 def approx_size(value: Any) -> int:
     """Rough deep size in bytes of a cached result (containers, models, text).
 
-    Not exact: shared objects are counted once. It only has to tell a 2 KB
-    result from a 50 MB one.
+    Not exact: shared objects are counted once (within a sampled element, each
+    on its own). It only has to tell a 2 KB result from a 50 MB one.
     """
+    return _walk(value, _SIZE_WALK_LIMIT)
+
+
+def _walk(value: Any, limit: int) -> int:
     seen: set[int] = set()
     stack = [value]
     total = 0
@@ -139,7 +150,7 @@ def approx_size(value: Any) -> int:
             continue
         seen.add(id(obj))
         visited += 1
-        if visited > _SIZE_WALK_LIMIT:
+        if visited > limit:
             # Assume the objects not yet visited look like the visited ones.
             return int(total * (1 + len(stack) / visited))
         total += sys.getsizeof(obj, 64)
@@ -149,9 +160,25 @@ def approx_size(value: Any) -> int:
             stack.extend(obj.keys())
             stack.extend(obj.values())
         elif isinstance(obj, (list, tuple, set, frozenset)):
-            stack.extend(obj)
-        elif hasattr(obj, "__dict__") and not isinstance(obj, type):
-            stack.extend(vars(obj).values())
+            if len(obj) > _SAMPLE_OVER:
+                items = list(obj) if isinstance(obj, (set, frozenset)) else obj
+                step = len(items) // _SAMPLE_SIZE
+                sample = [items[i] for i in range(0, step * _SAMPLE_SIZE, step)]
+                per_item = limit // (4 * _SAMPLE_SIZE)
+                sampled = sum(_walk(item, per_item) for item in sample)
+                total += sampled * len(items) // len(sample)
+            else:
+                stack.extend(obj)
+        elif not isinstance(obj, type):
+            if hasattr(obj, "__dict__"):
+                stack.extend(vars(obj).values())
+            # A @dataclass(slots=True) or other __slots__ class has no __dict__: without
+            # this, a cached list of slotted rows counted as its bare container (a whole
+            # year of research awards measured 88 bytes) and was never evicted.
+            for cls in type(obj).__mro__:
+                for slot in getattr(cls, "__slots__", ()):
+                    if isinstance(slot, str) and slot not in ("__dict__", "__weakref__"):
+                        stack.append(getattr(obj, slot, None))
     return total
 
 

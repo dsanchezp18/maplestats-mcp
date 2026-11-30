@@ -45,12 +45,12 @@ async def arcgis_hub_list_portals(lang: Lang = "en") -> PortalList:
     Oshawa, Niagara Falls, Niagara Region, St. Catharines, Thunder Bay,
     Peterborough, Coquitlam, Saanich, Kamloops, Prince George, Delta,
     Yellowknife, Cambridge, Maple Ridge, Pickering, Sarnia, Saint John,
-    Port Moody, White Rock, Penticton, New Westminster, Nanaimo, Orangeville,
-    Canmore, BC Energy Regulator, Toronto Police Service, Ottawa Police
-    Service, Conservation Halton, Credit Valley, Niagara Peninsula,
-    Hamilton and Central Lake Ontario conservation authorities, Quinte
-    Conservation, Ontario GeoHub (Land Information Ontario) and Parks
-    Canada.
+    Port Moody, White Rock, Penticton, New Westminster, Nanaimo, Prince
+    Edward County (Ontario), Orangeville, Canmore, BC Energy Regulator,
+    Toronto Police Service, Ottawa Police Service, Conservation Halton,
+    Credit Valley, Niagara Peninsula, Hamilton and Central Lake Ontario
+    conservation authorities, Quinte Conservation, Ontario GeoHub (Land
+    Information Ontario) and Parks Canada.
     Keywords: ArcGIS Hub, list portals, portal key, which catalogues,
     municipal portals, available portals, portal directory, coverage, GIS.
     Mots-clés : ArcGIS Hub, liste des portails, clé de portail,

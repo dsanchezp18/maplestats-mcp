@@ -82,6 +82,7 @@ CITY_NAMES: dict[str, tuple[str, str]] = {
     "kamloops": ("Kamloops", "British Columbia"),
     "kelowna": ("Kelowna", "British Columbia"),
     "kingston": ("Kingston", "Ontario"),
+    "prince edward county": ("Prince Edward County", "Ontario"),
     "kitchener": ("Kitchener", "Ontario"),
     "laval": ("Laval", "Quebec"),
     "lethbridge": ("Lethbridge", "Alberta"),

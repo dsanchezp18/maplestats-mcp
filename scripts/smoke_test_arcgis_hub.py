@@ -92,6 +92,10 @@ async def check_portal(portal: str) -> int:
     if await check_links(portal):
         return 1
 
+    if constants.PORTALS[portal].links_only:
+        print("OK (skip): this portal lists links and documents only, no layer to query")
+        return 0
+
     # Portals list secured and submit-only layers as data (Red Deer, 2026-09-26),
     # so a LayerNotQueryable on one result moves on to the next rather than failing;
     # any other error still fails, and so does a run where none can be queried.

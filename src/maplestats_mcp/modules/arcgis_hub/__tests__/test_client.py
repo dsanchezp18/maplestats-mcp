@@ -643,3 +643,89 @@ async def test_cloudflare_challenge_on_download_api_still_returns_the_detail(htt
     assert result.title == "An item"
     assert result.download_urls == []
     assert result.service_url == url
+
+
+# Prince Edward County, Ontario (open-data-pec.hub.arcgis.com), live 2026-11-29: the site
+# has no "dataset" collection (HTTP 404 'Collection with id "dataset" not found'), and its
+# "all" collection lists 5 Feature Services beside 2 Hub Pages and 1 PDF.
+_PEC = "prince_edward_county"
+_PEC_ITEMS = f"https://{constants.PORTALS[_PEC].domain}/api/search/v1/collections/all/items"
+_PEC_WARDS = {
+    "id": "890edf50c1ff4d0c8d641e085ed033ee",
+    "type": "Feature",
+    "geometry": None,
+    "properties": {
+        "id": "890edf50c1ff4d0c8d641e085ed033ee",
+        "title": "Current Voting Ward Boundaries",
+        "type": "Feature Service",
+        "tags": ["Prince Edward County"],
+        "owner": "gispublisher_PEC",
+        "modified": 1793134378000,
+        "licenseInfo": (
+            "<p><i><strong>Use of this dataset is subject to the Open Government Licence – "
+            "The Corporation of the County of Prince Edward, Version 1.0.</strong></i></p>"
+        ),
+    },
+}
+_PEC_LICENCE_PDF = {
+    "id": "e3c463f8beaf4e9fa8edae6ecb7e98b0",
+    "type": "Feature",
+    "geometry": None,
+    "properties": {
+        "id": "e3c463f8beaf4e9fa8edae6ecb7e98b0",
+        "title": "Open Data License",
+        "type": "PDF",
+        "owner": "gispublisher_PEC",
+        "url": None,
+    },
+}
+
+
+async def test_prince_edward_county_searches_the_all_collection_for_layers(httpx_mock):
+    httpx_mock.add_response(
+        url=f"{_PEC_ITEMS}?limit=10&startindex=1&type=Feature+Service",
+        json={"features": [_PEC_WARDS], "numberMatched": 5},
+    )
+    result = await client.search_datasets(_PEC)
+    assert result.total_count == 5
+    assert result.items[0].title == "Current Voting Ward Boundaries"
+    assert result.provenance.source == "arcgis-prince-edward-county"
+    assert result.provenance.url == _PEC_ITEMS
+
+
+async def test_prince_edward_county_other_item_types_stay_reachable(httpx_mock):
+    # The default type filter must not hide the licence PDF from a caller who asks for it.
+    httpx_mock.add_response(
+        url=f"{_PEC_ITEMS}?limit=10&startindex=1&type=PDF",
+        json={"features": [_PEC_LICENCE_PDF], "numberMatched": 1},
+    )
+    result = await client.search_datasets(_PEC, item_type="PDF")
+    assert [item.item_type for item in result.items] == ["PDF"]
+
+
+def test_prince_edward_county_is_not_prince_edward_island():
+    en = {p.portal: p for p in client.list_portals("en").portals}
+    fr = {p.portal: p for p in client.list_portals("fr").portals}
+    assert constants.PORTALS[_PEC].domain != constants.PORTALS["pe"].domain
+    note_en, note_fr = en[_PEC].note or "", fr[_PEC].note or ""
+    assert "not the province of Prince Edward Island" in note_en
+    assert "Île-du-Prince-Édouard" in note_fr
+    licence_page = "https://open-data-pec.hub.arcgis.com/pages/open-data-license"
+    assert licence_page in note_en and licence_page in note_fr
+
+
+def test_every_portal_note_has_a_french_text():
+    noted = {key for key, info in constants.PORTALS.items() if info.note}
+    assert noted <= set(constants.NOTES_FR), noted - set(constants.NOTES_FR)
+
+
+async def test_coquitlam_searches_the_all_collection(httpx_mock):
+    # data.coquitlam.ca dropped its "dataset" collection (404, checked 2026-11-30); a
+    # search there failed with NotFound until the portal was moved to "all".
+    items = "https://data.coquitlam.ca/api/search/v1/collections/all/items"
+    httpx_mock.add_response(
+        url=f"{items}?limit=10&startindex=1",
+        json={"features": [], "numberMatched": 0},
+    )
+    result = await client.search_datasets("coquitlam")
+    assert result.provenance.url == items

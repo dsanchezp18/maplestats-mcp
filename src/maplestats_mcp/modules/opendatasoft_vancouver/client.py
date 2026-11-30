@@ -233,7 +233,7 @@ async def query_records(
     """Query records from one Vancouver dataset with ODSQL filtering/sorting; ``lang`` is accepted for consistency.
 
     ``where`` is raw ODSQL (e.g. ``"service_category_1 = 'Housing'"``);
-    ``query`` runs a full-text ``search(*, '...')`` match. If both are given,
+    ``query`` runs a full-text ``search(*, "...")`` match (a double-quoted literal, so apostrophes work). If both are given,
     a record must meet both -- see shared/opendatasoft.py.
     """
     dataset_id = _dataset_id(dataset_id, lang)

@@ -2,8 +2,9 @@
 
 Each topic lists trigger terms (English and French, matched without
 accents) and the steps an agent should take, in order, across sources.
-A term matches whole words, with an English or French plural ("rent"
-meets "rents", "industry" meets "industries"); a term ending in "*" is
+A term matches whole words, with an English or French plural on any of its
+words ("rent" meets "rents", "industry" meets "industries", "conseil tribal"
+meets "conseils tribaux"); a term ending in "*" is
 a stem and matches any word it begins ("affordab*" meets
 "affordability"). A step's own `terms` move it to the front of its
 topic when the question used one of them, so an earthquake question
@@ -35,8 +36,9 @@ class PlanStep:
     # names a place drops a step none of its places are, or whose province none are.
     places: tuple[str, ...] = ()
     # Words the question must use for this step to stay in a plan that matched a topic;
-    # empty means always. Only a place's steps use it (an Edmonton rent question does
-    # not need Edmonton Transit); a topic's step cues are its `terms`, which order it.
+    # empty means always. A place's steps use it (an Edmonton rent question does not need
+    # Edmonton Transit), and so may a topic's step that only one kind of question needs (the
+    # job-vacancy tables); otherwise a topic's step cues are its `terms`, which order it.
     cues: tuple[str, ...] = ()
 
 
@@ -53,6 +55,23 @@ class Topic:
     # reported as its first named group that matched, or else the whole match.
     patterns: tuple[str, ...] = ()
 
+
+# "North American" (the industry classification, the free-trade area) includes Canada: it is
+# neither a foreign place nor the United States comparator topic.
+_NORTH_AMERICAN = ("north american", "nord-americain*")
+
+# Job vacancies come from the Job Vacancy and Wage Survey, not the Labour Force Survey: the
+# step for them reads as the question's own words and stays out of every other labour plan.
+_VACANCY_TERMS = (
+    "job vacancy",
+    "job opening",
+    "vacant job",
+    "vacant position",
+    "emploi vacant",
+    "poste vacant",
+    "poste a pourvoir",
+    "offre d'emploi",
+)
 
 # Pump prices: NRCan's retail prices by city answer these (nrcan_fuel_prices_), and the
 # words also bring a question about them to the prices topic ("price of gas in Calgary").
@@ -282,9 +301,7 @@ _ANIMAL_DISEASE_TERMS = (
     "bovine tuberculosis",
     "bse",
     "maladie animale",
-    "maladies animales",
     "maladie a declaration obligatoire",
-    "maladies a declaration obligatoire",
     "maladie debilitante chronique",
     "tremblante",
     "tuberculose bovine",
@@ -296,7 +313,6 @@ _FINANCE_TERMS = (
     "campaign",
     "financial return",
     "don politique",
-    "dons politiques",
     "dons aux partis",
     "contributions politiques",
     "financement des partis",
@@ -353,11 +369,8 @@ _CENSUS_GEOGRAPHY_TERMS = (
     "code geographique*",
     "codes geographiques",
     "secteur de recensement",
-    "secteurs de recensement",
     "aire de diffusion",
-    "aires de diffusion",
     "ilot de diffusion",
-    "ilots de diffusion",
 )
 
 CENSUS_COUNTS_STEP = (
@@ -403,7 +416,22 @@ TOPICS: tuple[Topic, ...] = (
         (
             "housing",
             "house",
-            "home",
+            # Bare "home" is also home care and working from home; "homes" is a count of
+            # dwellings (nursing homes are shadowed below).
+            "homes",
+            "home price",
+            "home sale",
+            "home resale",
+            "home value",
+            "home ownership",
+            "home buyer",
+            "home owner",
+            "home construction",
+            "home equity",
+            "home loan",
+            "home purchase",
+            "homeowner*",
+            "homebuyer*",
             "rent",
             "rental",
             "vacancy",
@@ -430,7 +458,6 @@ TOPICS: tuple[Topic, ...] = (
             "short-term rental*",
             "airbnb",
             "location a court terme",
-            "locations a court terme",
         ),
         (
             PlanStep(
@@ -508,7 +535,22 @@ TOPICS: tuple[Topic, ...] = (
                 "each figure uses."
             ),
         ),
-        ("house of commons", "house of assembly", "house vote", "white house"),
+        (
+            "house of commons",
+            "house of assembly",
+            "house vote",
+            "white house",
+            # A job vacancy is the labour market's; "vacancy" alone is CMHC's rental vacancy.
+            "job vacancy",
+            "labour vacancy",
+            "labor vacancy",
+            # Care homes are health, not dwellings.
+            "nursing home",
+            "care home",
+            "retirement home",
+            "group home",
+            "foster home",
+        ),
     ),
     Topic(
         "prices",
@@ -603,6 +645,24 @@ TOPICS: tuple[Topic, ...] = (
             "involuntary part-time",
             "temps partiel",
             "population active",
+            "job vacancy",
+            "job opening",
+            "job loss",
+            "job gain",
+            "job posting",
+            "vacant position",
+            "work from home",
+            "working from home",
+            "telework*",
+            "remote work*",
+            "poste vacant",
+            "poste a pourvoir",
+            "remuneration hebdomadaire",
+            "gain hebdomadaire",
+            "teletravail*",
+            "travaille a domicile",
+            "travaillent a domicile",
+            "travailler a domicile",
         ),
         (
             PlanStep(
@@ -611,6 +671,14 @@ TOPICS: tuple[Topic, ...] = (
                 "'employment'), geo_code for a province",
             ),
             PlanStep("wds_search_cubes", "LFS tables by province, CMA, industry or age"),
+            PlanStep(
+                "wds_search_cubes",
+                "job vacancies, the vacancy rate and payroll employees by province, industry "
+                "or occupation (Job Vacancy and Wage Survey, JVWS, not the LFS): "
+                "query='job vacancies'",
+                _VACANCY_TERMS,
+                cues=_VACANCY_TERMS,
+            ),
             PlanStep(
                 "ab_economic_list_tables", "Alberta dashboard tables, when the question is Alberta"
             ),
@@ -1084,6 +1152,7 @@ TOPICS: tuple[Topic, ...] = (
             "vers les etats-unis",
             "en provenance des etats-unis",
             "avec les etats-unis",
+            *_NORTH_AMERICAN,
         ),
     ),
     Topic(
@@ -1100,6 +1169,7 @@ TOPICS: tuple[Topic, ...] = (
             "industry",
             "manufacturing",
             "retail sales",
+            "vente au detail",
             "produit interieur brut",
             "pib",
             "economie",
@@ -1190,11 +1260,8 @@ TOPICS: tuple[Topic, ...] = (
             "dissemination block*",
             "census tract*",
             "aire de diffusion",
-            "aires de diffusion",
             "ilot de diffusion",
-            "ilots de diffusion",
             "secteur de recensement",
-            "secteurs de recensement",
         ),
         (
             PlanStep(
@@ -1295,7 +1362,6 @@ TOPICS: tuple[Topic, ...] = (
             "off reserve",
             "drinking water advisor*",
             "boil water",
-            "premieres nations",
             "premiere nation",
             "conseil tribal",
             "loi sur les indiens",
@@ -1354,17 +1420,16 @@ TOPICS: tuple[Topic, ...] = (
             "crs",
             "asylum",
             "international student",
+            "etudiant etranger",
+            "etudiant international",
             "resident permanent",
-            "residents permanents",
             "refugie",
             "demandeur d'asile",
-            "demandeurs d'asile",
             "permis d'etudes",
             "permis de travail",
             "entree express",
             "processing time",
             "delai de traitement",
-            "delais de traitement",
         ),
         (
             PlanStep(
@@ -1402,15 +1467,22 @@ TOPICS: tuple[Topic, ...] = (
             "readmission",
             "mortality",
             "life expectancy",
+            "home care",
+            "long-term care",
+            "nursing home",
+            "retirement home",
             "sante",
             "esperance de vie",
             "mortalite",
             "hopital",
-            "hopitaux",
             "temps d'attente",
             "medecin",
             "infirmi*",
             "urgence",
+            "soins a domicile",
+            "soins de longue duree",
+            "maison de retraite",
+            "chsld",
         ),
         (
             PlanStep("cihi_search_indicators", "CIHI indicator for the measure"),
@@ -1455,7 +1527,6 @@ TOPICS: tuple[Topic, ...] = (
             "pharmaceutical",
             "pmprb",
             "prix des medicaments",
-            "medicaments brevetes",
             "medicament brevete",
             "pharmaceutique",
             "cepmb",
@@ -1634,6 +1705,12 @@ TOPICS: tuple[Topic, ...] = (
                     r"\bwells?\b.*\b(bc|british columbia)\b",
                 ),
             ),
+            # Kept only when the question names a province Petrinex covers.
+            PlanStep(
+                "petrinex_summarize_production",
+                "Petrinex volumes",
+                cues=("petrinex", "alberta", "saskatchewan"),
+            ),
             PlanStep(
                 "sdmx_space_search",
                 "CCEI energy information flows (efficiency, supply): query=<topic>",
@@ -1674,10 +1751,10 @@ TOPICS: tuple[Topic, ...] = (
             "climat",
             "qualite de l'air",
             "feu de foret",
-            "feux de foret",
             "incendie",
             "inondation",
             "seisme",
+            "tremblement de terre",
             "maree",
             "streamflow",
             "river",
@@ -1773,7 +1850,9 @@ TOPICS: tuple[Topic, ...] = (
                 "cwfis_get_weather_stations", "Fire Weather Index by station or point", _FIRE_TERMS
             ),
             PlanStep(
-                "earthquakes_search", "earthquakes by area and date", ("earthquake", "seisme")
+                "earthquakes_search",
+                "earthquakes by area and date",
+                ("earthquake", "seisme", "tremblement de terre"),
             ),
             PlanStep(
                 "dfo_iwls_search_stations",
@@ -1913,6 +1992,11 @@ TOPICS: tuple[Topic, ...] = (
             "main estimates",
             "supplementary estimates",
             "budget des depenses",
+            "depense du gouvernement",
+            "depense gouvernementale",
+            "depense publique",
+            "depense federale",
+            "depense provinciale",
             "public accounts",
             "contract",
             "procurement",
@@ -2220,7 +2304,6 @@ TOPICS: tuple[Topic, ...] = (
             "campagne",
             "circonscription",
             "don politique",
-            "dons politiques",
             "dons aux partis",
             "contributions politiques",
             "financement des partis",
@@ -2523,9 +2606,7 @@ AGRICULTURE = Topic(
         "grippe aviaire",
         "influenza aviaire",
         "maladie a declaration obligatoire",
-        "maladies a declaration obligatoire",
         "maladie animale",
-        "maladies animales",
         "maladie debilitante chronique",
         "tremblante",
         "tuberculose bovine",
@@ -2607,13 +2688,9 @@ BANKING = Topic(
         "overdraft",
         "fcac",
         "carte de credit",
-        "cartes de credit",
         "compte bancaire",
-        "comptes bancaires",
         "compte-cheque",
-        "compte cheque",
         "compte d'epargne",
-        "comptes d'epargne",
         "frais bancaire",
         "forfait bancaire",
         "caisse populaire",
@@ -2754,7 +2831,6 @@ STATCAN_UPDATES = Topic(
         "daily release",
         "what changed",
         "real-time table",
-        "real time table",
         "real-time data",
         "vintage",
         "revision history",
@@ -2982,10 +3058,8 @@ STATCAN_TABLES = Topic(
         "vector id",
         "cansim",
         "tableau complet",
-        "tableaux complets",
         "tout le tableau",
         "telecharger le tableau",
-        "telecharger les tableaux",
         "telecharger des tableaux",
         "identifiant de vecteur",
     ),
@@ -3104,7 +3178,6 @@ EMISSIONS = Topic(
         "ghgrp",
         "large emitter",
         "grand emetteur",
-        "grands emetteurs",
     ),
     (
         PlanStep(
@@ -3141,7 +3214,6 @@ _SDG_TERMS = (
     "sdg",
     "sustainable development goal",
     "2030 agenda",
-    "objectifs de developpement durable",
     "objectif de developpement durable",
     "programme 2030",
 )
@@ -3215,7 +3287,7 @@ LOBBYING = Topic(
         ),
         PlanStep(
             "ckan_search_datasets",
-            "federal Registry of Lobbyists extracts: portal='federal', q='lobbyists registry'",
+            "federal Registry of Lobbyists extracts: portal='federal', query='lobbyists registry'",
         ),
     ),
     (
@@ -3347,13 +3419,9 @@ HEALTH_PRODUCTS = Topic(
         "canada vigilance",
         "base de donnees sur les produits pharmaceutiques",
         "produit de sante naturel",
-        "produits de sante naturels",
         "instrument medical",
-        "instruments medicaux",
         "effet indesirable",
-        "effets indesirables",
         "reaction indesirable",
-        "reactions indesirables",
     ),
     (
         PlanStep(
@@ -3425,7 +3493,6 @@ TAXATION = Topic(
         "registered charity",
         "statistiques de l'impot",
         "declaration de revenus",
-        "declarations de revenus",
         "agence du revenu du canada",
         "contribuables",
         "tps tvh",
@@ -3760,9 +3827,7 @@ BUSINESS_LICENCES = Topic(
         "number of business",
         "permis d'affaires",
         "licence d'entreprise",
-        "licences d'entreprise",
         "licence commerciale",
-        "licences commerciale",
         "nombre d'entreprises",
     ),
     (
@@ -3836,13 +3901,10 @@ FOOD_INSPECTIONS = Topic(
         "dinesafe",
         "critical infraction",
         "inspection des restaurants",
-        "inspections des restaurants",
         "inspections des aliments",
         "inspection alimentaire",
-        "inspections alimentaires",
         "salubrite alimentaire",
         "etablissement alimentaire",
-        "etablissements alimentaires",
         "contrevenant",
     ),
     (
@@ -3927,9 +3989,7 @@ PLANNING_APPLICATIONS = Topic(
         "land use redesignation",
         "land use amendment",
         "demande de developpement",
-        "demandes de developpement",
         "demande d'urbanisme",
-        "demandes d'urbanisme",
         "permis d'amenagement",
         "changement de zonage",
         "modification de zonage",
@@ -4023,17 +4083,12 @@ TELECOM = Topic(
         "mobile data",
         "cellulaire",
         "forfait mobile",
-        "forfaits mobiles",
         "forfait cellulaire",
-        "forfaits cellulaires",
         "forfait de donnees",
-        "forfaits de donnees",
         "forfait internet",
-        "forfaits internet",
         "telephonie mobile",
         "telephone mobile",
         "sans-fil",
-        "sans fil",
         "large bande",
         "rmpu",
         "revenu par go",
@@ -4329,6 +4384,8 @@ FOREIGN_PLACES: tuple[str, ...] = (
     "espagne",
     "russie",
 )
+# Phrases that hold a foreign-place word without naming a foreign place.
+FOREIGN_SHADOWS: tuple[str, ...] = _NORTH_AMERICAN
 # Matched on the question as typed, so "US" counts and the pronoun "us" does not.
 FOREIGN_CODES: tuple[str, ...] = ("US", "USA", "UK", "EU")
 # The United Kingdom is in scope for what the ONS module covers: a UK question
@@ -4420,4 +4477,82 @@ CROSS_BORDER_TERMS: tuple[str, ...] = (
     "canadian",
     "canadien*",
     "federal",
+)
+
+# Sources asked about by name or by a narrow subject: each is its own topic, so its
+# step joins a plan only when the question is about it (2026-11-29; a step in the
+# spending or transport topic was added to every plan of that topic).
+RESEARCH_FUNDING = Topic(
+    "research_funding",
+    "Research grants and awards",
+    (
+        "research grant*",
+        "research funding",
+        "nserc",
+        "sshrc",
+        "cihr",
+        "crsng",
+        "crsh",
+        "irsc",
+        "subventions de recherche",
+    ),
+    (PlanStep("research_awards_search", "NSERC, SSHRC and CIHR research grants"),),
+)
+FOREIGN_AID = Topic(
+    "foreign_aid",
+    "International assistance",
+    (
+        "foreign aid",
+        "international assistance",
+        "development assistance",
+        "aide internationale",
+        "aide au developpement",
+        "aide publique au developpement",
+    ),
+    (
+        PlanStep(
+            "gac_aid_summarize",
+            "Global Affairs Canada international assistance by country or sector",
+        ),
+    ),
+)
+AVIATION = Topic(
+    "aviation",
+    "Civil aviation occurrences",
+    ("aviation", "aircraft", "cadors", "avion", "aeronef*", "sirac"),
+    (PlanStep("tc_cadors_search_occurrences", "civil aviation occurrences (CADORS)"),),
+)
+WHO_HEALTH = Topic(
+    "who_health",
+    "World Health Organization indicators",
+    (
+        "world health organization",
+        "who data",
+        "global health observatory",
+        "organisation mondiale de la sante",
+        "observatoire mondial de la sante",
+    ),
+    (PlanStep("who_compare_countries", "Canada beside other countries on a WHO health indicator"),),
+)
+REFUGEE_CLAIMS = Topic(
+    "refugee_claims",
+    "Refugee claims and their outcomes",
+    (
+        "irb",
+        "cisr",
+        "refugee claim*",
+        "asylum claim*",
+        "refugee protection",
+        "demande d'asile",
+        "statut de refugie",
+    ),
+    (PlanStep("irb_get_rpd_outcomes", "IRB refugee claim outcomes by country and quarter"),),
+)
+TOPICS = (
+    *TOPICS,
+    RESEARCH_FUNDING,
+    FOREIGN_AID,
+    AVIATION,
+    WHO_HEALTH,
+    REFUGEE_CLAIMS,
 )

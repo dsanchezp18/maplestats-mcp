@@ -821,7 +821,9 @@ Sources, by tool-name prefix:
   yields, USD/CAD, industrial production): fed_. European Central Bank (key
   rates, euro exchange rates incl. EUR/CAD, HICP, money and credit): ecb_.
   International Monetary Fund (consumer prices, exchange rates, balance of payments,
-  WEO; the IMF's figures, never StatCan's): imf_.
+  WEO; the IMF's figures, never StatCan's): imf_. WHO Global Health
+  Observatory (life expectancy, mortality, risk factors; WHO's own
+  non-commercial terms), Canada and peers: who_.
 - ISED: ised_corporations_, ised_spectrum_, ised_cipo_ (trademarks),
   ised_ip_horizons_ (patents, bulk IP files), ised_clean_growth_.
 - Federal agencies: finance_frt_ (Fiscal Reference Tables: federal and
@@ -843,6 +845,9 @@ Sources, by tool-name prefix:
   gc_infobase_ (federal spending, FTEs), disclosure_ (proactive disclosure:
   contracts over $10,000, grants and contributions, ministers' and senior
   officials' travel and hospitality; search and totals),
+  gac_aid_ (Global Affairs international assistance projects, IATI),
+  research_awards_ (NSERC, SSHRC and CIHR grants and awards),
+  irb_ (refugee claim outcomes by country, IRB),
   cihi_ (health-system indicators), cihi_workforce_ (CIHI health workforce
   tables: physicians, nurses, pharmacists, therapists), phac_infobase_
   (surveillance files),
@@ -851,7 +856,8 @@ Sources, by tool-name prefix:
   (burned areas), nrcan_minerals_ (annual mineral production by
   province), cer_ (Canada Energy Regulator), cgc_ (Canadian Grain
   Commission), cdc_ (Canadian Dairy Commission), cfia_ (reportable animal
-  diseases), tc_recalls_ (vehicle recalls), recalls_ (all recalls and
+  diseases), tc_recalls_ (vehicle recalls), tc_cadors_ (civil aviation
+  occurrence reports), recalls_ (all recalls and
   safety alerts), cbsa_ (current border wait times), cbsa_tariff_
   (Customs Tariff duty rates by tariff item), gazette_ (Canada Gazette),
   earthquakes_, dfo_iwls_ (tides, water levels), dfo_landings_ (commercial
@@ -859,12 +865,14 @@ Sources, by tool-name prefix:
   Database), cwfis_ (wildfire hotspots, fire weather), isc_ (First Nation
   profiles, registered population, drinking water advisories).
 - Elections and Parliament: elections_results_ (federal results by
-  riding), elections_financial_returns_ (candidate returns),
+  riding), elections_financial_returns_ (candidate returns, contributions),
   elections_provincial_ (QC, AB, BC, SK, MB results), ourcommons_ (official
-  House of Commons MPs, roles, party standings, MPs' expenses), senate_ (Senate votes),
+  House of Commons MPs, roles, party standings, MPs' expenses, recorded
+  votes), senate_ (Senate votes),
   represent_ (who represents a postal code; unofficial Open North).
 - Provincial and municipal sources: aer_ (Alberta Energy Regulator),
   bcer_ (BC Energy Regulator wells, monthly production, drilling and facility files),
+  petrinex_ (Alberta and Saskatchewan well and facility volumes; non-commercial),
   ab_wildfire_ (Alberta wildfire status), bc_env_ (BC air quality,
   AQHI, snow, groundwater wells, provincial streamflow), bcgw_ (BC Geographic
   Warehouse), bc_lobbyists_ (BC Registrar of Lobbyists), drivebc_ (BC
@@ -872,7 +880,9 @@ Sources, by tool-name prefix:
   opendatasoft_vancouver_, calgary_ (Calgary building permits, civic census
   community populations), eps_ (Edmonton police occurrences), ets_
   (Edmonton real-time transit), bc_transit_ (BC Transit real-time:
-  Victoria, Kelowna and ten more systems), epcor_ (Edmonton water quality),
+  Victoria, Kelowna and ten more systems), transit_rt_ (real-time
+  delays, alerts and vehicles: Calgary, Grand River, Durham, Halifax,
+  Kingston), epcor_ (Edmonton water quality),
   toronto_ (City of Toronto: councillors, wards and their neighbourhoods,
   neighbourhood profiles, RentSafeTO building scores, short-term rentals,
   DineSafe),
@@ -887,7 +897,7 @@ Sources, by tool-name prefix:
   ckan_datastore_search for rows, ckan_describe_resource and
   ckan_read_resource for Excel and CSV files), arcgis_hub_ (provincial,
   city and regional ArcGIS Hub portals), socrata_ (Nova Scotia, New
-  Brunswick, Calgary, Edmonton, Winnipeg).
+  Brunswick, Calgary, Edmonton, Winnipeg; U.S. BTS border crossings).
 - Static transit timetables: transit_, with an `agency` argument --
   transit_list_agencies (including exo, RTC, STL, STS and STQ ferries in
   Quebec), and transit_list_national_agencies for about 100 more from

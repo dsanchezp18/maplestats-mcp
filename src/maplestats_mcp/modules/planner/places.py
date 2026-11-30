@@ -161,7 +161,7 @@ PROVINCES: dict[str, tuple[str, tuple[PlanStep, ...]]] = {
     "nunavut": (
         "Nunavut",
         (
-            _ckan("federal", ", q='Nunavut' (no Nunavut portal is covered)"),
+            _ckan("federal", ", query='Nunavut' (no Nunavut portal is covered)"),
             PlanStep("wds_search_cubes", "StatCan tables with Nunavut as a geography"),
         ),
     ),
@@ -201,10 +201,46 @@ PROVINCE_CODES: dict[str, str] = {
     "NU": "nunavut",
 }
 
+# The same codes written with dots count too, and so do the French ones ("C.-B.", "T.-N.-L.",
+# "Î.-P.-É.", "N.-É.", "T.N.-O."), but only with their dots: bare "CB" or "NE" are too often
+# something else. Keys are the capitals of the dotted form as typed, dots taken out and
+# hyphens kept ("C.-B." is "C-B", "T.N.-O." is "TN-O"). Nova Scotia's is only "N-É", with
+# its accent: "N.-E." is nord-est, and "N.E." a northeast.
+DOTTED_CODES: dict[str, str] = {
+    **PROVINCE_CODES,
+    "C-B": "british columbia",
+    "T-N-L": "newfoundland",
+    "TNL": "newfoundland",
+    "Î-P-É": "prince edward island",
+    "I-P-E": "prince edward island",
+    "IPE": "prince edward island",
+    "PEI": "prince edward island",
+    "N-B": "new brunswick",
+    "N-É": "nova scotia",
+    "NWT": "northwest territories",
+    "T-N-O": "northwest territories",
+    "TN-O": "northwest territories",
+    "TNO": "northwest territories",
+}
+
 # Phrases in which a city name means something else: StatCan's Delta File
 # is not Delta, British Columbia.
 CITY_SHADOWS: dict[str, tuple[str, ...]] = {
-    "delta": ("delta file", "delta files", "fichier delta", "fichiers delta", "statcan delta"),
+    "delta": (
+        "delta file",
+        "delta files",
+        "fichier delta",
+        "fichiers delta",
+        "statcan delta",
+        # The covid variant (hyphenated or spaced) is no city.
+        "delta variant",
+        "variant delta",
+        "variante delta",
+    ),
+    # The English cities, not Kingston, Ontario.
+    "kingston": ("kingston upon hull", "kingston upon thames"),
+    # The bank's name, hyphenated or spaced ("Toronto-Dominion Bank"), is not the city.
+    "toronto": ("toronto dominion",),
     # The region is its own place; "Waterloo" alone is the city.
     "waterloo": ("region of waterloo", "waterloo region", "region de waterloo"),
 }
@@ -229,6 +265,12 @@ CITIES: dict[str, tuple[str, tuple[PlanStep, ...]]] = {
         "Calgary",
         (
             _socrata("calgary"),
+            PlanStep(
+                "transit_rt_get_service_alerts",
+                "Calgary Transit real-time: system='calgary'",
+                args=(("system", "calgary"),),
+                cues=cues.TRANSIT,
+            ),
             PlanStep(
                 "calgary_get_community_populations",
                 "Calgary civic census population by community, 1968-2019",
@@ -258,7 +300,18 @@ CITIES: dict[str, tuple[str, tuple[PlanStep, ...]]] = {
         ),
     ),
     "ottawa": ("Ottawa", (_arcgis("ottawa"), _arcgis("ottawa_police", cues.POLICE))),
-    "halifax": ("Halifax", (_arcgis("halifax"),)),
+    "halifax": (
+        "Halifax",
+        (
+            _arcgis("halifax"),
+            PlanStep(
+                "transit_rt_get_service_alerts",
+                "Halifax Transit real-time: system='halifax'",
+                args=(("system", "halifax"),),
+                cues=cues.TRANSIT,
+            ),
+        ),
+    ),
     "london": ("London (Ontario)", (_arcgis("london"),)),
     "kitchener": ("Kitchener", (_arcgis("kitchener"), _arcgis("waterloo_region"))),
     # "Waterloo" alone is the city; the region has its own aliases.
@@ -282,7 +335,20 @@ CITIES: dict[str, tuple[str, tuple[PlanStep, ...]]] = {
     "halton": ("Halton Region", (_arcgis("oakville"), _arcgis("burlington"), _arcgis("milton"))),
     "cochrane": ("Cochrane (Alberta)", (_arcgis("cochrane"),)),
     "okotoks": ("Okotoks", (_arcgis("okotoks"),)),
-    "kingston": ("Kingston", (_arcgis("kingston"),)),
+    "kingston": (
+        "Kingston",
+        (
+            _arcgis("kingston"),
+            PlanStep(
+                "transit_rt_get_service_alerts",
+                "Kingston Transit real-time: system='kingston'",
+                args=(("system", "kingston"),),
+                cues=cues.TRANSIT,
+            ),
+        ),
+    ),
+    # The full name only: "Prince Edward" alone is the island (PEI).
+    "prince edward county": ("Prince Edward County", (_arcgis("prince_edward_county"),)),
     "kelowna": ("Kelowna", (_arcgis("kelowna"),)),
     "barrie": ("Barrie", (_arcgis("barrie"),)),
     "burnaby": ("Burnaby", (_arcgis("burnaby"),)),
@@ -334,6 +400,7 @@ CITIES: dict[str, tuple[str, tuple[PlanStep, ...]]] = {
 # province-only tool (BC Transit, Alberta wildfires) whether it belongs in the plan;
 # tests/test_planner.py fails when a CITIES label has no entry here.
 CITY_PROVINCES: dict[str, str] = {
+    "Prince Edward County": "Ontario",
     "Toronto": "Ontario",
     "Montreal": "Quebec",
     "Regina": "Saskatchewan",

@@ -16,6 +16,8 @@ Rules every result relies on:
   is refused; a ranking needs every series in one unit.
 - Values are multiplied by their StatCan scalar factor first, so a series in
   thousands and one in units divide correctly.
+- A value StatCan flags (use with caution) is used like any other, and the flag
+  travels with it: on the value in the result and in a note.
 """
 
 from __future__ import annotations
@@ -51,12 +53,17 @@ from maplestats_mcp.shared.transform import (
 _INDEX_UNIT = re.compile(r"=\s*100\b|\bindex\b|\bindice\b", re.IGNORECASE)
 _REAL_DOLLARS = re.compile(r"constant|chained|encha[iî]n", re.IGNORECASE)
 _DOLLARS = re.compile(r"dollar", re.IGNORECASE)
-# StatCan units that name the scale ("Persons in thousands"): the values here
-# are already in full units, so the scale words would misstate the result's unit.
-_SCALE_WORDS = re.compile(
-    r"\s*(?:\bin\s+(?:thousands|millions|billions)|\ben\s+(?:milliers|millions|milliards))\b",
-    re.IGNORECASE,
-)
+# StatCan units that name the scale: after the unit ("Persons in thousands", "Dollars, en
+# milliers", "Jobs (thousands)"), before it ("Thousands of dollars") or as a product
+# ("Dollars x 1,000,000", "Dollars (x 1,000)"). The values here are already multiplied by the
+# scalar factor, so those words would misstate the result's unit. They are dropped only when
+# they name the multiplier that was applied; a unit whose words and multiplier disagree is
+# left as published. multiplier -> (the words that name it, groups of 000 in its number).
+_SCALES = {
+    1_000: (("thousands", "milliers"), 1),
+    1_000_000: (("millions",), 2),
+    1_000_000_000: (("billions", "milliards"), 3),
+}
 # Two published values whose difference is below this are equal: StatCan and
 # Valet publish at most 6 decimals, and a float subtraction leaves noise at 1e-15.
 _EQUAL = 1e-9
@@ -71,6 +78,9 @@ class Loaded:
     rate: bool = False
     member_name: str | None = None
     notes: list[str] = field(default_factory=list)
+    # StatCan's own status text ("use with caution") for each flagged observation,
+    # by the observation's date. Only StatCan series have any.
+    flags: dict[date, str] = field(default_factory=dict)
 
 
 def error(lang: str, en: str, fr: str) -> InvalidInput:
@@ -92,6 +102,42 @@ def number(value: float, lang: str) -> str:
 
 def same_unit(a: str | None, b: str | None) -> bool:
     return (a or "").strip().casefold() == (b or "").strip().casefold()
+
+
+# Quality flags -------------------------------------------------------------------
+# A list of flagged places in a note stops here; each entry still carries its own flag.
+_MAX_FLAGGED = 12
+
+
+def flag_at(series: Loaded, key: date, ppy: int | None) -> str | None:
+    """StatCan's flag on the value for the period starting at `key`, if it has one.
+
+    A figure built from finer periods (an annual average of months) carries the flag
+    of any month inside it.
+    """
+    found: list[str] = []
+    for day, text in series.flags.items():
+        if (period_start(day, ppy) if ppy else day) == key and text not in found:
+            found.append(text)
+    return "; ".join(found) or None
+
+
+def flag_note(items: Sequence[str], lang: str) -> list[str]:
+    """The note naming each flagged value ("Alberta 2025-09 (use with caution)"), or none."""
+    if not items:
+        return []
+    listed = "; ".join(items[:_MAX_FLAGGED])
+    if len(items) > _MAX_FLAGGED:
+        more = len(items) - _MAX_FLAGGED
+        listed += pick(lang, f"; and {more} more", f"; et {more} autres")
+    return [
+        pick(
+            lang,
+            f"Quality flag from StatCan on the values used: {listed}. Say so when quoting them.",
+            f"Indicateur de qualité de Statistique Canada sur les valeurs utilisées : {listed}. "
+            "Signalez-le en les citant.",
+        )
+    ]
 
 
 # Periods -------------------------------------------------------------------------
@@ -222,10 +268,35 @@ def unit_clash(numerator: Loaded, denominator: Loaded, lang: str) -> None:
         )
 
 
+def _without_scale(unit: str, multiplier: float) -> str:
+    """`unit` without the words that name `multiplier`, or as published if none does."""
+    scale = _SCALES.get(round(multiplier))
+    if scale is None:
+        return unit
+    words, groups = scale
+    named = "|".join(words)
+    # \s also matches the no-break spaces French thousands use.
+    digits = rf"1(?:[,\s]?000){{{groups}}}(?![,\s]?\d)"
+    leading = re.search(rf"(?i)^\s*(?:{named})\s+(?:(?:of|de)\s+|d['’]\s*)(?P<rest>\S.*)$", unit)
+    if leading:
+        rest = leading["rest"]
+        return rest[0].upper() + rest[1:]
+    trailing = (
+        rf"(?i)\s*\(\s*(?:(?:in|en)\s+)?(?:{named})\s*\)",
+        rf"(?i)\s*[,;]?\s*\b(?:in|en)\s+(?:{named})\b",
+        rf"(?i)\s*(?:\(\s*[x×*]\s*{digits}\s*\)|[x×*]\s*{digits})",
+    )
+    for pattern in trailing:
+        stripped, count = re.subn(pattern, "", unit, count=1)
+        if count:
+            return stripped.strip(" ,;")
+    return unit
+
+
 def full_unit(series: Loaded) -> str | None:
     unit = series.info.unit
     if unit and series.info.scale_multiplier != 1:
-        return _SCALE_WORDS.sub("", unit).strip() or unit
+        return _without_scale(unit, series.info.scale_multiplier) or unit
     return unit
 
 
@@ -362,7 +433,9 @@ def check_units(loaded: Sequence[Loaded], lang: str) -> str:
             f"Les séries ne sont pas dans la même unité ({listed}) : leurs valeurs ne se "
             "classent pas. Correctif : choisissez la même mesure pour chaque lieu.",
         )
-    unit = loaded[0].info.unit if loaded else None
+    # The values are in full units, so a unit that names a scale ("Persons in thousands")
+    # would read the 4,600,000 beside it as 4.6 billion; ratio_unit strips it the same way.
+    unit = full_unit(loaded[0]) if loaded else None
     return unit or pick(lang, "unit not published", "unité non publiée")
 
 
@@ -459,6 +532,16 @@ def rank(
                 "(non publiée, confidentielle ou pas encore diffusée).",
             )
         )
+    notes.extend(
+        flag_note(
+            [
+                f"{e.label} {label(key, ppy)} ({e.series.values_used[0].status})"
+                for e in entries
+                if e.series.values_used[0].status
+            ],
+            lang,
+        )
+    )
     return label(key, ppy), entries, ppy, notes
 
 
@@ -469,9 +552,8 @@ def _name(series: Loaded) -> str:
 def _entry(
     series: Loaded, rank_: int | None, value: float | None, key: date, ppy: int | None
 ) -> RankEntry:
-    info = series.info.model_copy(
-        update={"values_used": [SeriesValue(period=label(key, ppy), value=value)]}
-    )
+    used = SeriesValue(period=label(key, ppy), value=value, status=flag_at(series, key, ppy))
+    info = series.info.model_copy(update={"values_used": [used]})
     return RankEntry(rank=rank_, label=_name(series), value=value, series=info)
 
 
@@ -618,34 +700,48 @@ def count_changes(
 
     Each value in the window is compared with the previous published value
     (the last one before the window for the first): a missing value is
-    skipped, never read as a change to and from zero.
+    skipped, never read as a change to and from zero. A change counts when it
+    is at least `threshold` (in the series' full unit) and not zero.
     """
     ppy = series.info.periods_per_year
     points = sorted(series.points, key=lambda p: p[0])
     before = [(d, v) for d, v in points if d < first and v is not None]
     baseline = (
-        SeriesValue(period=label(*_lab(before[-1][0], ppy)), value=before[-1][1])
+        SeriesValue(
+            period=label(*_lab(before[-1][0], ppy)),
+            value=before[-1][1],
+            status=series.flags.get(before[-1][0]),
+        )
         if before
         else None
     )
     previous = before[-1][1] if before else None
     events: list[ChangeEvent] = []
+    flagged = [f"{baseline.period} ({baseline.status})"] if baseline and baseline.status else []
     skipped = 0
     for day, value in points:
         if day < first or day > last:
             continue
+        status = series.flags.get(day)
+        if status:
+            flagged.append(f"{label(*_lab(day, ppy))} ({status})")
         if value is None:
             skipped += 1
             continue
         if previous is not None:
             change = round(value - previous, 10)
-            if abs(change) > threshold + _EQUAL * max(1.0, abs(value)):
+            noise = _EQUAL * max(1.0, abs(value))
+            # Inclusive, as the tool's docstring and formula say ("at least"): a cut of
+            # exactly the threshold counts. A zero change never does, whatever the
+            # threshold (0 asks for every change, not for every value).
+            if abs(change) > noise and abs(change) >= threshold - noise:
                 events.append(
                     ChangeEvent(
                         period=label(*_lab(day, ppy)),
                         previous=previous,
                         value=value,
                         change=change,
+                        status=status,
                     )
                 )
         previous = value
@@ -670,6 +766,7 @@ def count_changes(
                 "est comparée à la dernière publiée avant elle.",
             )
         )
+    notes.extend(flag_note(flagged, lang))
     return baseline, events, skipped, notes
 
 
