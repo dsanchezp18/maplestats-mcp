@@ -41,11 +41,11 @@ paging loop, the point-in-polygon step and the join.
 
 ## Method
 
-1. Read every RentSafeTO evaluation since 2023 (7,151 rows on 2026-11-08) and
-   keep each building's latest one (3,608 buildings). Scores are text in the
+1. Read every RentSafeTO evaluation since 2023 (7,159 rows on 2026-11-30) and
+   keep each building's latest one (3,611 buildings). Scores are text in the
    table; one is "81.1", so they are read as decimals.
 2. Place each building in one of the 140 neighbourhoods by its coordinates.
-   The 149 buildings with no coordinates in the table are left out; every
+   The 186 buildings with no coordinates in the table are left out; every
    building with coordinates fell inside a boundary.
 3. Take each neighbourhood's renter households over all private households
    from the 2016 profile (the 25% sample tenure rows).
@@ -53,17 +53,16 @@ paging loop, the point-in-polygon step and the join.
    correlation (Spearman) between renter share and mean score, over the 122
    neighbourhoods with five or more evaluated buildings.
 
-## Result (run on 2026-11-08)
+## Result (run on 2026-11-30)
 
 The rank correlation is −0.16: neighbourhoods with more renters score a
 little lower on average, and the relation is weak. The lowest mean scores
-were University (83.7, 6 buildings), Rouge (84.0, 19), Junction Area
-(85.0, 7), Dovercourt-Wallace Emerson-Junction (85.2, 17) and Rustic
-(85.6, 15). Rouge has the second-lowest mean and one of the lowest renter
-shares (16%), which is part of why the correlation is weak. The highest
-were Markland Wood (95.7), Bedford Park-Nortown (95.7), Humber
-Heights-Westmount (95.6), St. Andrew-Windfields (95.4) and
-Willowridge-Martingrove-Richview (95.3). The full table is
+were Rouge (84.0, 19 buildings), Junction Area (85.0, 7), Rustic (85.2, 12),
+Dovercourt-Wallace Emerson-Junction (85.5, 18) and Mount Dennis (86.1, 19).
+Rouge has the lowest mean and one of the lowest renter shares (16%), which
+is part of why the correlation is weak. The highest were Markland Wood
+(95.7), Bedford Park-Nortown (95.6), Humber Heights-Westmount (95.5),
+St. Andrew-Windfields (95.4) and Willowridge-Martingrove-Richview (95.4). The full table is
 `output/rentsafe_by_neighbourhood.csv`.
 
 ## What this does not show
