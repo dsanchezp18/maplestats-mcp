@@ -4,8 +4,8 @@ This is the canonical guide for any agent (or human) contributing code
 to MapleStats MCP. `CLAUDE.md` in this repo intentionally carries no
 independent content — it points here.
 
-Read [`docs/PROJECT_GUIDE.md`](docs/PROJECT_GUIDE.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md)
-first for project scope and source status. This file is about *how*
+Read [`docs/ROADMAP.md`](docs/ROADMAP.md) first for project scope and
+source status. This file is about *how*
 to build things here, not *what* to build.
 
 ## Architecture
@@ -463,7 +463,7 @@ script to run by hand after editing a page's links.
   and retry, then raise — never return or cache that page as a result.
   See `statcan/reference`, `statcan/surveys`, and
   `elections_financial_returns` for the pattern.
-- No CLI companion yet (deferred by design, see `docs/PROJECT_GUIDE.md`).
+- No CLI companion yet (deferred by design).
 
 ## Acknowledgments
 

@@ -110,7 +110,6 @@ other tools on public benchmarks: [see how it does](https://maplestats.danielsta
   then save the download under `data/raw/`), and saving a workbook to disk is
   opt-in (`MAPLE_EXPORT_DIR`, on a local server).
 
-Project vision: [`docs/PROJECT_GUIDE.md`](https://github.com/dsanchezp18/maplestats-mcp/blob/main/docs/PROJECT_GUIDE.md).
 Source coverage: [`docs/ROADMAP.md`](https://github.com/dsanchezp18/maplestats-mcp/blob/main/docs/ROADMAP.md).
 Website: <https://maplestats.danielstats.io/>.
 
