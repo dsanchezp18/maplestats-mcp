@@ -4,6 +4,7 @@ docstring for the feed shapes and per-agency quirks confirmed live.
 
 from __future__ import annotations
 
+import asyncio
 import html
 import re
 from dataclasses import dataclass
@@ -165,6 +166,18 @@ async def _get(system: System, url: str, label: str) -> httpx.Response:
 
 async def _fetch_one(system: System, url: str, label: str, ttl: int) -> tuple[Any, bool]:
     async def fetch() -> Any:
+        # Grand River's feeds now and then answer HTTP 200 with an empty body (live smoke,
+        # 2026-11-30: the alerts feed, whose real empty answer is a 15-byte header). One
+        # more read after a short pause gets the real feed; a second empty answer is the
+        # feed being down.
+        for attempt in range(2):
+            message = await read()
+            if message.header.timestamp or attempt:
+                return _checked(message)
+            await asyncio.sleep(constants.EMPTY_FEED_RETRY_SECONDS)
+        raise AssertionError("unreachable")
+
+    async def read() -> Any:
         try:
             response = await _get(system, url, label)
         except httpx.HTTPStatusError as exc:
@@ -196,6 +209,9 @@ async def _fetch_one(system: System, url: str, label: str, ttl: int) -> tuple[An
                 "web ou un téléchargement interrompu, pas du Protocol Buffers). Réessayez "
                 "sous peu.",
             ) from None
+        return message
+
+    def _checked(message: Any) -> Any:
         # An empty body parses into a feed with no entities and header timestamp 0,
         # which would read (and be cached) as "no vehicles / predictions / alerts".
         # Every live feed of 2026-11-29 carried its timestamp, the empty alert feeds
