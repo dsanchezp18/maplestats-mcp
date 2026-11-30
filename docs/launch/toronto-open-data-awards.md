@@ -71,16 +71,18 @@ spaces.
 
 MapleStats MCP is a Model Context Protocol server: one connection gives
 Claude, ChatGPT, Cursor and other MCP clients typed access to Canadian open
-data from 89 modules (Statistics Canada, the Bank of Canada, CMHC and
+data from 99 modules (Statistics Canada, the Bank of Canada, CMHC and
 federal, provincial and city portals). For Toronto it offers two layers:
 
 1. The whole open.toronto.ca catalogue through the CKAN API (`ckan_*` tools
    with `portal="toronto"`): search, dataset details and any DataStore table.
-2. Five tools for the Toronto datasets people ask about most, returning tidy
-   rows: Neighbourhood Profiles for one of the 140 neighbourhoods (census
-   2016 to 2001), RentSafeTO evaluation scores by building, ward or property
-   type, short-term rental registrations counted by ward, property type or
-   FSA, and DineSafe inspections.
+2. Nine tools for the Toronto datasets people ask about most, returning tidy
+   rows: Neighbourhood Profiles for one of the 140 neighbourhoods or one
+   indicator compared across all of them (census 2016 to 2001), RentSafeTO
+   evaluation scores by building, ward or property type, short-term rental
+   registrations counted by ward, property type or FSA, DineSafe
+   inspections, the mayor and councillors, the neighbourhoods that overlap
+   a ward, and a ward profile that joins these.
 
 Every result carries the dataset's citation line, the DataStore resource id
 and the Open Government Licence – Toronto with its attribution statement.
@@ -105,7 +107,7 @@ counts, never operators' addresses.
 
 The code is MIT-licensed on GitHub, with typed response models, tests
 against recorded City responses, a live smoke test of every Toronto tool and
-a public changelog. The website documents all 457 tools in English and
+a public changelog. The website documents all 518 tools in English and
 French. `docs/findings/municipal-sources.md` records what was checked on the
 City's portal (terms, robots.txt, table quirks) and why the 311 requests,
 TTC GTFS and 2021 neighbourhood profiles are not read.
@@ -116,7 +118,7 @@ The documentation routes are a plain table (`shared/documentation.py`): a
 new city or agency adds one line naming its dataset-record or data-dictionary
 tool, and a test fails if the line names a tool that does not exist.
 
-Toronto is one of ten CKAN portals the same code serves, next to 86 ArcGIS
+Toronto is one of eleven CKAN portals the same code serves, next to 86 ArcGIS
 Hub and five Socrata portals; adding a city on one of these platforms is a
 configuration entry. The server runs locally from PyPI or from the hosted
 endpoint https://mcp.maplestats.danielstats.io/mcp, and anyone can fork it.
