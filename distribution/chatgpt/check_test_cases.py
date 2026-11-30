@@ -66,7 +66,7 @@ async def cpi_inflation(client: Client) -> str:
     )
     series = data["series"][0]
     assert series["context"]["table_id"] == "18-10-0004-01"
-    assert "not seasonally adjusted" in series["context"]["table_title"]
+    assert "not seasonally adjusted" in series["context"]["citation"]
     point = series["transformed"]["points"][-1]
     assert -5 < point["value"] < 20, point
     return f"CPI y/y {point['value']:.1f}% for {point['period']} ({series['context']['citation']})"
@@ -127,7 +127,7 @@ async def french_exchange_rate(client: Client) -> str:
         "boc_get_observations",
         {"series_names": ["FXUSDCAD"], "recent": 1, "lang": "fr"},
     )
-    assert data["provenance"]["lang"] == "fr"
+    assert "Banque du Canada" in data["provenance"]["licence"]
     assert "dollar" in data["series"]["FXUSDCAD"]["unit"].lower()
     observation = data["observations"][-1]
     return f"USD/CAD {observation['values']['FXUSDCAD']} le {observation['ref_date']}"
