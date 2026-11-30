@@ -184,6 +184,11 @@ def test_route_key_matches_whole_ids_only():
     assert client.route_key("06") != client.route_key("6")
 
 
+@pytest.fixture(autouse=True)
+def _no_retry_pause(monkeypatch):
+    monkeypatch.setattr(constants, "BAD_FEED_RETRY_PAUSES", (0.0, 0.0))
+
+
 async def test_unknown_system_and_bad_limit():
     with pytest.raises(InvalidInput, match="calgary, grt, durham, halifax, kingston"):
         await client.get_vehicle_positions("toronto")
@@ -648,6 +653,10 @@ async def test_grt_frozen_feed_is_unavailable_and_not_cached(httpx_mock):
 async def test_grt_vehicles_survive_one_failed_feed(httpx_mock, answer, reason, failing, part):
     answering = 1 - failing
     httpx_mock.add_response(url=_url("grt", "vehicles", failing), **answer)
+    if answer.get("content") in (b"", b"<html>Down</html>"):
+        # An empty or unreadable answer is read twice more before the feed counts as down.
+        httpx_mock.add_response(url=_url("grt", "vehicles", failing), **answer)
+        httpx_mock.add_response(url=_url("grt", "vehicles", failing), **answer)
     _mock(httpx_mock, "grt", "vehicles", f"grt_vehicles_{answering + 1}", answering)
     result = await client.get_vehicle_positions("grt")
     # The feed that answered is returned, and the one that did not is named, with why.
@@ -795,11 +804,24 @@ async def test_kingston_alerts_without_header_or_language(httpx_mock):
 
 
 async def test_empty_body_is_unavailable_and_not_cached(httpx_mock):
+    # Empty three times: the re-reads do not hide a feed that stays down.
+    httpx_mock.add_response(url=_url("halifax", "alerts"), content=b"")
+    httpx_mock.add_response(url=_url("halifax", "alerts"), content=b"")
     httpx_mock.add_response(url=_url("halifax", "alerts"), content=b"")
     with pytest.raises(UpstreamUnavailable, match="empty or incomplete"):
         await client.get_service_alerts("halifax")
     _mock(httpx_mock, "halifax", "alerts")
     assert (await client.get_service_alerts("halifax")).total_matches == 2
+
+
+async def test_one_empty_answer_is_read_again(httpx_mock):
+    # Grand River's alerts feed answered 200 with an empty body during the live smoke of
+    # 2026-11-30, then its real 15-byte header on the next read.
+    httpx_mock.add_response(url=_url("grt", "alerts"), content=b"")
+    _mock(httpx_mock, "grt", "alerts")
+    result = await client.get_service_alerts("grt")
+    assert result.total_matches == 0 and result.feed_timestamp is not None
+    assert len(httpx_mock.get_requests(url=_url("grt", "alerts"))) == 2
 
 
 @pytest.mark.parametrize(
@@ -815,6 +837,9 @@ async def test_empty_body_is_unavailable_and_not_cached(httpx_mock):
     ],
 )
 async def test_undecodable_body_is_unavailable_and_not_cached(httpx_mock, body):
+    # Three times: the re-reads do not hide a feed that stays unreadable.
+    httpx_mock.add_response(url=_url("kingston", "vehicles"), content=body)
+    httpx_mock.add_response(url=_url("kingston", "vehicles"), content=body)
     httpx_mock.add_response(url=_url("kingston", "vehicles"), content=body)
     with pytest.raises(UpstreamUnavailable, match="not a readable GTFS-RT feed"):
         await client.get_vehicle_positions("kingston")
@@ -822,7 +847,19 @@ async def test_undecodable_body_is_unavailable_and_not_cached(httpx_mock, body):
     assert (await client.get_vehicle_positions("kingston")).total_matches == 3
 
 
+async def test_one_unreadable_answer_is_read_again(httpx_mock):
+    # Calgary's alerts file did not parse in two of three live smoke runs on 2026-11-30
+    # and parsed on the next read.
+    half = _bytes("kingston_vehicles")[: len(_bytes("kingston_vehicles")) // 2]
+    httpx_mock.add_response(url=_url("kingston", "vehicles"), content=half)
+    _mock(httpx_mock, "kingston", "vehicles")
+    assert (await client.get_vehicle_positions("kingston")).total_matches == 3
+    assert len(httpx_mock.get_requests(url=_url("kingston", "vehicles"))) == 2
+
+
 async def test_undecodable_body_message_in_french(httpx_mock):
+    httpx_mock.add_response(url=_url("kingston", "vehicles"), content=b"<html></html>")
+    httpx_mock.add_response(url=_url("kingston", "vehicles"), content=b"<html></html>")
     httpx_mock.add_response(url=_url("kingston", "vehicles"), content=b"<html></html>")
     with pytest.raises(UpstreamUnavailable, match="n'est pas un flux GTFS-RT lisible"):
         await client.get_vehicle_positions("kingston", lang="fr")
@@ -836,6 +873,8 @@ async def test_text_error_of_the_pure_python_backend_is_unavailable(httpx_mock, 
             raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
 
     monkeypatch.setattr(client, "gtfs_realtime_pb2", SimpleNamespace(FeedMessage=Refusing))
+    httpx_mock.add_response(url=_url("halifax", "vehicles"), content=b"anything")
+    httpx_mock.add_response(url=_url("halifax", "vehicles"), content=b"anything")
     httpx_mock.add_response(url=_url("halifax", "vehicles"), content=b"anything")
     with pytest.raises(UpstreamUnavailable, match="not a readable GTFS-RT feed"):
         await client.get_vehicle_positions("halifax")

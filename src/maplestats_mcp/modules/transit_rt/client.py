@@ -4,6 +4,7 @@ docstring for the feed shapes and per-agency quirks confirmed live.
 
 from __future__ import annotations
 
+import asyncio
 import html
 import re
 from dataclasses import dataclass
@@ -163,8 +164,37 @@ async def _get(system: System, url: str, label: str) -> httpx.Response:
     )
 
 
+class _Unreadable(Exception):
+    """A body that did not parse; fetch() reads once more before raising `failure`."""
+
+    def __init__(self, failure: Exception) -> None:
+        super().__init__(str(failure))
+        self.failure = failure
+
+
 async def _fetch_one(system: System, url: str, label: str, ttl: int) -> tuple[Any, bool]:
     async def fetch() -> Any:
+        # A feed is now and then caught empty or half-written. Grand River's alerts feed
+        # answered HTTP 200 with an empty body, and Calgary's trip updates (a file behind
+        # a signed S3 link) a partial one, 69,632 or 98,304 bytes (whole 4 KB blocks, with
+        # a matching Content-Length) where the file is 143,689, for several seconds at a
+        # time (live, 2026-11-30). The feed is read again after each pause; one still
+        # empty or partial after the last is the feed being down.
+        pauses = constants.BAD_FEED_RETRY_PAUSES
+        for attempt in range(len(pauses) + 1):
+            last = attempt == len(pauses)
+            try:
+                message = await read()
+            except _Unreadable as bad:
+                if last:
+                    raise bad.failure from None
+            else:
+                if message.header.timestamp or last:
+                    return _checked(message)
+            await asyncio.sleep(pauses[attempt])
+        raise AssertionError("unreachable")
+
+    async def read() -> Any:
         try:
             response = await _get(system, url, label)
         except httpx.HTTPStatusError as exc:
@@ -188,14 +218,19 @@ async def _fetch_one(system: System, url: str, label: str, ttl: int) -> tuple[An
             # cut off mid-download is the feed being down, not a different API. The
             # default (upb) backend raises DecodeError; the pure-Python backend raises
             # UnicodeDecodeError, a ValueError, for invalid text (checked 2026-11-29).
-            raise _FeedFailure(
-                UpstreamUnavailable,
-                f"{label} returned a body that is not a readable GTFS-RT feed (a web page or "
-                "a cut-off download, not Protocol Buffers). Try again shortly.",
-                f"{label} a renvoyé un contenu qui n'est pas un flux GTFS-RT lisible (une page "
-                "web ou un téléchargement interrompu, pas du Protocol Buffers). Réessayez "
-                "sous peu.",
+            raise _Unreadable(
+                _FeedFailure(
+                    UpstreamUnavailable,
+                    f"{label} returned a body that is not a readable GTFS-RT feed (a web page "
+                    "or a cut-off download, not Protocol Buffers). Try again shortly.",
+                    f"{label} a renvoyé un contenu qui n'est pas un flux GTFS-RT lisible (une "
+                    "page web ou un téléchargement interrompu, pas du Protocol Buffers). "
+                    "Réessayez sous peu.",
+                )
             ) from None
+        return message
+
+    def _checked(message: Any) -> Any:
         # An empty body parses into a feed with no entities and header timestamp 0,
         # which would read (and be cached) as "no vehicles / predictions / alerts".
         # Every live feed of 2026-11-29 carried its timestamp, the empty alert feeds
