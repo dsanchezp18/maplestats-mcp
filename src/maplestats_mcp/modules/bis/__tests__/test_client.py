@@ -10,7 +10,6 @@ import re
 import pytest
 
 from maplestats_mcp.modules.bis import client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
@@ -120,12 +119,6 @@ def _row(area, area_name, sector, period, value, unit="367: Per cent", title=Non
         f"dataflow,BIS:WS_DSR(1.0): Debt service ratios,I,Q: Quarterly,{area}: {area_name},"
         f'{sector}: Sector {sector},{period},{value},"{unit}",0: Units,{title}\n'
     )
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _mock_dsr(httpx_mock, csv_text):

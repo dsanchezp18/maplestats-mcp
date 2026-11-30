@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.bc_stats import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
@@ -33,13 +32,6 @@ def _packages() -> list[dict]:
 def _by_name(name: str) -> str:
     """Download URL of the fixture file whose catalogue .xlsx name is `name`."""
     return next(f.url for f in client.parse_packages(_packages()) if f.url.endswith(name))
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    file_download.clear_cache()
-    yield
 
 
 @pytest.fixture

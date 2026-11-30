@@ -19,17 +19,10 @@ import pytest
 
 from maplestats_mcp.modules.phac_infobase import client, constants, tools
 from maplestats_mcp.modules.phac_infobase.catalogue import BY_ID, DATASETS, TOPICS
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 
 _LM = "Tue, 22 Sep 2026 13:25:27 GMT"
 _HARMS_EN = BY_ID["opioid_stimulant_harms"]
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _url(path: str) -> str:

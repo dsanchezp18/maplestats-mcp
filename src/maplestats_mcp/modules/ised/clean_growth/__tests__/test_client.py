@@ -9,18 +9,11 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.ised.clean_growth import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _HERE = Path(__file__).parent
 _EN = (_HERE / "investment_en.html").read_text(encoding="utf-8")
 _FR = (_HERE / "investment_fr.html").read_text(encoding="utf-8")
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def test_amounts_and_percentages_in_both_languages():

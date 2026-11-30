@@ -20,10 +20,6 @@ sdmx-sfs.statcan.gc.ca, one tenant per explorer.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
-
-SpaceKey = Literal["ccei", "stcshared"]
-TenantKey = Literal["ccei", "rural", "cith", "pceip"]
 
 
 @dataclass(frozen=True)

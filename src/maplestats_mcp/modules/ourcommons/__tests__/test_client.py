@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.ourcommons import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _HERE = Path(__file__).parent
@@ -21,12 +20,6 @@ _HERE = Path(__file__).parent
 
 def _bytes(name: str) -> bytes:
     return (_HERE / name).read_bytes()
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 async def test_members_filter_by_province_and_party_accent_insensitive(httpx_mock):

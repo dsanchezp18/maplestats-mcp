@@ -3,15 +3,7 @@ from __future__ import annotations
 import pytest
 
 from maplestats_mcp.modules.statcan.indicators import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _RESPONSE = {
     "results": {

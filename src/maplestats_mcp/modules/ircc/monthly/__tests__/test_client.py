@@ -48,12 +48,6 @@ _CATALOGUE = {
 }
 
 
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
-
 @pytest.fixture
 def catalogue(httpx_mock):
     httpx_mock.add_response(

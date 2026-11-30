@@ -17,26 +17,12 @@ import pytest
 
 from maplestats_mcp.modules.boc import client, constants
 from maplestats_mcp.modules.boc.schemas import SeriesSummary
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
     UpstreamError,
     UpstreamUnavailable,
 )
-
-
-@pytest.fixture(autouse=True)
-def _reset_shared_cache():
-    """shared/cache.py's TTLCache is a process-local singleton keyed only
-    by (ttl, cache_key) - not per-test. Without clearing it, a prior
-    test's successful fetch (e.g. list_series, cached for 24h) would
-    silently serve its cached result to a later test reusing the same
-    cache key instead of exercising that test's own httpx_mock
-    registration, making the suite order-dependent.
-    """
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture(autouse=True)

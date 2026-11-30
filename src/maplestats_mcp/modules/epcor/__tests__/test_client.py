@@ -11,7 +11,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.epcor import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
 
 _DAILY_PAGE = """
@@ -25,12 +24,6 @@ _DAILY_PAGE = """
 <tr><td><span id="SodaDoseLabel1">1.17</span></td><td><span id="SodaDoseLabel2">0.000</span></td></tr>
 </table>
 """
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def test_infer_label_date_rolls_back_across_new_year():

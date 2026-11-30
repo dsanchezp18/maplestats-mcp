@@ -20,16 +20,9 @@ import pytest
 from maplestats_mcp.modules.reproduce import client, probe
 from maplestats_mcp.modules.reproduce.render import RENDERERS
 from maplestats_mcp.modules.reproduce.spec import Code, Filter, Spec
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.errors import InvalidInput
 from maplestats_mcp.shared.http import RecordedRequest, api_get, recording
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture(autouse=True)

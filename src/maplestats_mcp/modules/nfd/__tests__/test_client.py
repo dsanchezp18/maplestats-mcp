@@ -200,12 +200,6 @@ def _url(path: str) -> str:
     return client._file_url(path)
 
 
-@pytest.fixture(autouse=True)
-def _setup():
-    cache_module._caches.clear()
-    yield
-
-
 def _mock_pages(httpx_mock):
     httpx_mock.add_response(url=constants.PAGE_EN, text=EN_PAGE, is_reusable=True)
     httpx_mock.add_response(url=constants.PAGE_FR, content=FR_PAGE, is_reusable=True)

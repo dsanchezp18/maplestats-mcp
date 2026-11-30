@@ -8,10 +8,8 @@ the data it could reach instead of that ECCC publishes none.
 from __future__ import annotations
 
 import httpx
-import pytest
 
 from maplestats_mcp.modules.eccc import client, constants
-from maplestats_mcp.shared import cache as cache_module
 
 _NORMALS_QUERYABLES = {
     "properties": {
@@ -19,12 +17,6 @@ _NORMALS_QUERYABLES = {
         "STATION_NAME": {"type": "string"},
     }
 }
-
-
-@pytest.fixture(autouse=True)
-def _reset_shared_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _empty_normals(httpx_mock, query: str, lang: str = "en") -> None:

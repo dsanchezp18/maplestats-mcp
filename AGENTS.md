@@ -82,7 +82,11 @@ removed or renamed, or its docstring, parameters or return model change:**
 uv run python scripts/build_tool_catalogue.py
 ```
 
-`tests/test_tool_catalogue.py` fails while the file is stale. A tool that
+`tests/test_tool_catalogue.py` fails while the file is stale. The file holds a
+schema definition that several tools share word for word (`Provenance` is in
+every output schema) once, under `"defs"`, with `{"$shared": key}` in its place
+in each tool's `$defs`; `catalogue.read_catalogue()` puts them back, so read the
+catalogue through it, not with `json.load`, whenever you need a schema. A tool that
 a module defines only under a setting (`statcan_pumf_tabulate` with
 `MAPLE_PUMF_TABULATE`) also needs an entry in `catalogue.TOOL_SWITCHES`;
 the same test fails without it. Code that needs a tool's module should call

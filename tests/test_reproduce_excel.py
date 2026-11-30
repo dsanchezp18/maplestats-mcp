@@ -18,13 +18,6 @@ import pytest
 from maplestats_mcp.modules.reproduce import client
 from maplestats_mcp.modules.reproduce.excel import m_text, m_value, render_excel
 from maplestats_mcp.modules.reproduce.spec import Code, Filter, Spec
-from maplestats_mcp.shared import cache as cache_module
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture(autouse=True)

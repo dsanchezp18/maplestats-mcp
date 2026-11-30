@@ -18,7 +18,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.cfia import client, constants, tools
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
 
 _HERE = Path(__file__).parent
@@ -36,12 +35,6 @@ _DETECTION_FIXTURES = {
 
 def _text(name: str) -> str:
     return (_HERE / name).read_text(encoding="utf-8")
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _mock(httpx_mock, url: str, name: str | None = None, text: str | None = None) -> None:

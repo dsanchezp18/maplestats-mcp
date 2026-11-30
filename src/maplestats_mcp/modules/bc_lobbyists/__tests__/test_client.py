@@ -23,7 +23,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.bc_lobbyists import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _REG_URL = f"{constants.DOWNLOAD_URL}?file={constants.REGISTRATION_ZIP}"
@@ -40,12 +39,6 @@ _PERSONAL = [
     "Business Conduct",
     "Beneficiary Person",
 ]
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _csv(header: list[str], rows: list[dict[str, str]]) -> bytes:

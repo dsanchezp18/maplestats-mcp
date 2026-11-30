@@ -18,19 +18,12 @@ import pytest
 from maplestats_mcp.modules.ab_wildfire import client
 from maplestats_mcp.modules.ab_wildfire import constants as c
 from maplestats_mcp.modules.ab_wildfire.client import FireFilters
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 
 # Handlers are keyed by a distinctive piece of the layer URL.
 Handler = Callable[[dict[str, str]], dict[str, Any]]
 
 LAYER_INFO = {"editingInfo": {"dataLastEditDate": 1790975349776}}
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 class Server:

@@ -9,7 +9,6 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.electricity import client, constants, tools
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 NS = 'xmlns="http://www.ieso.ca/schema"'
@@ -116,12 +115,6 @@ _HOEP_XML = f"""<?xml version="1.0" encoding="UTF-8"?>
 <ArithmeticOnPeakAve>50.0</ArithmeticOnPeakAve><ArithmeticOffPeakAve>35.0</ArithmeticOffPeakAve>
 <WeightedOnPeakAve>51.0</WeightedOnPeakAve><WeightedOffPeakAve>36.0</WeightedOffPeakAve></HOEP>
 </DocBody></Document>"""
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def test_parse_demand_csv_skips_comments_and_blank_cells():

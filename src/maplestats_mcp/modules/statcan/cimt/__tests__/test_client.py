@@ -7,19 +7,12 @@ import pytest
 
 from maplestats_mcp.modules.statcan.cimt import client, constants
 from maplestats_mcp.modules.statcan.lang import use_lang
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import CloudflareChallenge, InvalidInput, NotFound, UpstreamError
 
 _REST = constants.BASE_URL
 _CODES = constants.CODES_BASE_URL
 _EXPORT_REFERER = constants.REFERER_BY_DIRECTION["exports"]
 _IMPORT_REFERER = constants.REFERER_BY_DIRECTION["imports"]
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 # The real files are JavaScript array literals: a byte-order mark, CRLF line

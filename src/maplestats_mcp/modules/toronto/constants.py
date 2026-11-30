@@ -126,8 +126,7 @@ NEIGHBOURHOOD_FIELDS = ("_id", "AREA_SHORT_CODE", "AREA_NAME", "CLASSIFICATION",
 # Scanline spacing for boundary overlaps, in degrees of latitude (about 55 m).
 SCANLINE_DEGREES = 0.0005
 
-# 2016 tenure rows, the renter share's numerator and denominator.
-TENURE_TOTAL_LABEL = "Total - Private households by tenure - 25% sample data"
+# 2016 tenure row, the renter share's numerator.
 TENURE_RENTER_LABEL = "Renter"
 
 DATASET_TITLES = {

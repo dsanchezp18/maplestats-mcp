@@ -12,7 +12,6 @@ import re
 import pytest
 
 from maplestats_mcp.modules.worldbank import client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
@@ -91,12 +90,6 @@ def _data360_down(httpx_mock):
     httpx_mock.add_response(
         url=DATA360, status_code=503, text="unavailable", is_reusable=True, is_optional=True
     )
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 async def test_search_requires_every_word_and_ranks_name_hits(httpx_mock):

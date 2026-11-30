@@ -145,12 +145,6 @@ CSD_HTML = """<HTML><BODY>
 </TABLE></BODY></HTML>"""
 
 
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
-
-
 def test_pool_price_csv_keeps_the_repeated_hour_and_unsettled_rows():
     hours = alberta_client.parse_pool_price_csv(POOL_CSV)
     assert len(hours) == 7

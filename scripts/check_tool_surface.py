@@ -82,8 +82,31 @@ def surface(catalogue: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return dict(sorted(tools.items()))
 
 
+def expand(catalogue: dict[str, Any]) -> dict[str, Any]:
+    """The catalogue with every schema whole.
+
+    Since format 2 a definition several tools share is written once, under
+    "defs", and a tool's `$defs` holds {"$shared": key} in its place
+    (maplestats_mcp/catalogue.py, whose expand_catalogue this mirrors so the
+    script still runs with the standard library alone). The merge base may hold
+    either format, and format 1 has no "defs", so it comes back as it is.
+    """
+    shared = catalogue.get("defs") or {}
+    for module in catalogue["modules"].values():
+        for tool in module["tools"]:
+            for key in ("parameters", "output_schema"):
+                schema = tool.get(key)
+                defs = schema.get("$defs") if isinstance(schema, dict) else None
+                if not isinstance(defs, dict):
+                    continue
+                for name, body in defs.items():
+                    if isinstance(body, dict) and set(body) == {"$shared"}:
+                        defs[name] = shared[body["$shared"]]
+    return catalogue
+
+
 def read_catalogue() -> dict[str, Any]:
-    return json.loads((ROOT / CATALOGUE).read_text(encoding="utf-8"))
+    return expand(json.loads((ROOT / CATALOGUE).read_text(encoding="utf-8")))
 
 
 def _git(*args: str) -> str:
@@ -114,7 +137,7 @@ def base_catalogue(ref: str) -> tuple[dict[str, Any] | None, str]:
         text = _git("show", f"{base}:{CATALOGUE}")
     except subprocess.CalledProcessError:
         return None, f"{CATALOGUE} does not exist at the merge base {base[:12]}"
-    return json.loads(text), base
+    return expand(json.loads(text)), base
 
 
 def unreleased_notes(changelog: str) -> str:

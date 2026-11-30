@@ -14,7 +14,6 @@ import pytest
 from bs4 import BeautifulSoup
 
 from maplestats_mcp.modules.statcan.daily import client
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 _FIXTURES = Path(__file__).parent / "fixtures"
@@ -25,12 +24,6 @@ _ARTICLE_FR = f"{_DAY}/dq180209a-fra.htm"
 
 def _fixture(name: str) -> str:
     return (_FIXTURES / name).read_text(encoding="utf-8")
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _text(html: str) -> str:

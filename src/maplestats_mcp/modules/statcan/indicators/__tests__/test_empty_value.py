@@ -7,18 +7,7 @@ clients) and `provenance.limits` names the indicators and says where the level i
 
 from __future__ import annotations
 
-import pytest
-
 from maplestats_mcp.modules.statcan.indicators import client, constants
-from maplestats_mcp.shared import cache as cache_module
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-    cache_module._caches.clear()
-
 
 _GEO = [
     {"geo_code": "0", "label": {"en": "Canada", "fr": "Canada"}},

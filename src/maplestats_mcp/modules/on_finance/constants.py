@@ -45,7 +45,6 @@ PAGES = {
         "https://www.ontario.ca/fr/page/comptes-economiques-de-lontario",
     ),
 }
-PAGES_DOMAIN = "www.ontario.ca"
 PAGES_RATE_SOURCE = "ontario-ca"
 PAGES_RATE_PER_SECOND = 1.0
 CACHE_TTL_PAGE_SECONDS = 6 * 60 * 60

@@ -6,15 +6,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.nrcan_minerals import client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
-
 
 _PAGE = """<html><body><main><form id="Form1"><select id="vYear" name="vYear">
 <option value="2025" selected="selected">2025p</option><option value="2019">2019</option>

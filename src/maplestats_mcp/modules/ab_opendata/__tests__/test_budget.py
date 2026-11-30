@@ -18,7 +18,6 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.ab_opendata import budget_sheets, client, constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 CURRENT_ID = "8055ff9a-6109-45ac-b4dc-b90084c0d28d"
@@ -139,12 +138,6 @@ def _package(name: str, dataset_id: str, resources: list[dict]) -> dict:
             "resources": resources,
         },
     }
-
-
-@pytest.fixture(autouse=True)
-def _clear_cache():
-    cache_module._caches.clear()
-    yield
 
 
 @pytest.fixture

@@ -12,17 +12,10 @@ from google.transit import gtfs_realtime_pb2
 
 from maplestats_mcp.modules.bc_transit import client, constants
 from maplestats_mcp.modules.transit import constants as transit_constants
-from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
 
 VICTORIA = 48
 rt = gtfs_realtime_pb2
-
-
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
 
 
 def _url(feed: str, operator_id: int = VICTORIA) -> str:

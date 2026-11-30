@@ -30,12 +30,6 @@ _SAMPLE_DAILY_TEXT = """                                        ALBERTA ENERGY R
 """
 
 
-@pytest.fixture(autouse=True)
-def _reset_cache():
-    cache_module._caches.clear()
-    yield
-
-
 async def test_get_well_licences_daily_parses_report_date(httpx_mock):
     httpx_mock.add_response(
         url=constants.WELL_LICENCE_DAILY_URL.format(day_code="TUE"), text=_SAMPLE_DAILY_TEXT
