@@ -230,6 +230,12 @@ CITIES: dict[str, tuple[str, tuple[PlanStep, ...]]] = {
         (
             _socrata("calgary"),
             PlanStep(
+                "transit_rt_get_service_alerts",
+                "Calgary Transit real-time: system='calgary'",
+                args=(("system", "calgary"),),
+                cues=cues.TRANSIT,
+            ),
+            PlanStep(
                 "calgary_get_community_populations",
                 "Calgary civic census population by community, 1968-2019",
                 cues=cues.CIVIC_CENSUS,
@@ -258,7 +264,18 @@ CITIES: dict[str, tuple[str, tuple[PlanStep, ...]]] = {
         ),
     ),
     "ottawa": ("Ottawa", (_arcgis("ottawa"), _arcgis("ottawa_police", cues.POLICE))),
-    "halifax": ("Halifax", (_arcgis("halifax"),)),
+    "halifax": (
+        "Halifax",
+        (
+            _arcgis("halifax"),
+            PlanStep(
+                "transit_rt_get_service_alerts",
+                "Halifax Transit real-time: system='halifax'",
+                args=(("system", "halifax"),),
+                cues=cues.TRANSIT,
+            ),
+        ),
+    ),
     "london": ("London (Ontario)", (_arcgis("london"),)),
     "kitchener": ("Kitchener", (_arcgis("kitchener"), _arcgis("waterloo_region"))),
     # "Waterloo" alone is the city; the region has its own aliases.
@@ -282,7 +299,20 @@ CITIES: dict[str, tuple[str, tuple[PlanStep, ...]]] = {
     "halton": ("Halton Region", (_arcgis("oakville"), _arcgis("burlington"), _arcgis("milton"))),
     "cochrane": ("Cochrane (Alberta)", (_arcgis("cochrane"),)),
     "okotoks": ("Okotoks", (_arcgis("okotoks"),)),
-    "kingston": ("Kingston", (_arcgis("kingston"),)),
+    "kingston": (
+        "Kingston",
+        (
+            _arcgis("kingston"),
+            PlanStep(
+                "transit_rt_get_service_alerts",
+                "Kingston Transit real-time: system='kingston'",
+                args=(("system", "kingston"),),
+                cues=cues.TRANSIT,
+            ),
+        ),
+    ),
+    # The full name only: "Prince Edward" alone is the island (PEI).
+    "prince edward county": ("Prince Edward County", (_arcgis("prince_edward_county"),)),
     "kelowna": ("Kelowna", (_arcgis("kelowna"),)),
     "barrie": ("Barrie", (_arcgis("barrie"),)),
     "burnaby": ("Burnaby", (_arcgis("burnaby"),)),
@@ -334,6 +364,7 @@ CITIES: dict[str, tuple[str, tuple[PlanStep, ...]]] = {
 # province-only tool (BC Transit, Alberta wildfires) whether it belongs in the plan;
 # tests/test_planner.py fails when a CITIES label has no entry here.
 CITY_PROVINCES: dict[str, str] = {
+    "Prince Edward County": "Ontario",
     "Toronto": "Ontario",
     "Montreal": "Quebec",
     "Regina": "Saskatchewan",

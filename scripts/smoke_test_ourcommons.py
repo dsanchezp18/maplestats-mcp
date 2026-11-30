@@ -8,8 +8,8 @@ import sys
 
 import httpx
 
-from maplestats_mcp.modules.ourcommons import client, expenditures
-from maplestats_mcp.shared.errors import NotFound
+from maplestats_mcp.modules.ourcommons import client, expenditures, votes
+from maplestats_mcp.shared.errors import InvalidInput, NotFound
 from maplestats_mcp.shared.http import new_client
 
 
@@ -24,6 +24,141 @@ async def blocked_on_ci() -> bool:
     async with httpx.AsyncClient(timeout=30) as http:
         response = await http.get("https://www.ourcommons.ca/members/en/search/xml")
     return response.status_code == 403
+
+
+async def recorded_votes() -> int:
+    """Recorded votes: the House's totals must equal the ballots, in both languages.
+
+    Checks the feeds against themselves (a vote's totals in the session list against the
+    ballots file, a member's ballot against the vote's), so it needs no figure that goes
+    stale when a new vote is held.
+    """
+    failures = 0
+    listing = await votes.list_votes(limit=300)
+    current = [s for s in listing.sessions_available if s.current]
+    print(
+        f"OK: list_votes -> session {listing.session}, {listing.total_matches} votes, "
+        f"{len(listing.sessions_available)} sessions"
+    )
+    failures += not (
+        len(current) == 1
+        and current[0].session == listing.session
+        and listing.total_matches >= 100
+        and len(listing.sessions_available) >= 13
+        and listing.votes[0].vote_number == max(v.vote_number for v in listing.votes)
+        and sum(t.votes for t in listing.by_result) == listing.total_matches
+    )
+
+    latest = next(v for v in listing.votes if v.yeas is not None)
+    for lang in ("en", "fr"):
+        detail = await votes.get_vote(listing.session, latest.vote_number, lang=lang)
+        counted = (detail.matching.yeas, detail.matching.nays, detail.matching.paired)
+        ok = (
+            counted == (detail.yeas, detail.nays, detail.paired)
+            and detail.ballots_published == sum(counted)
+            and sum(p.total for p in detail.by_party) == detail.ballots_published
+            and len(detail.ballots) == detail.ballots_published
+            and detail.provenance.limits is None
+        )
+        print(f"{'OK' if ok else 'FAIL'}: vote {latest.vote_number} ({lang}) -> {counted}")
+        failures += not ok
+    biggest = detail.by_party[0].party
+    one_party = await votes.get_vote(listing.session, latest.vote_number, party=biggest, lang="fr")
+    ok = one_party.ballots and {b.party for b in one_party.ballots} == {biggest}
+    print(f"{'OK' if ok else 'FAIL'}: only {biggest} ballots with a party filter")
+    failures += not ok
+
+    # The same member's ballot in the vote's file and in the member's own feed.
+    ballot = detail.ballots[0]
+    member = await votes.get_member_votes(ballot.person_id, session=listing.session, limit=300)
+    row = next((v for v in member.votes if v.vote_number == latest.vote_number), None)
+    ok = (
+        row is not None
+        and row.position == ballot.position
+        and member.votes_recorded > 0
+        and member.current_party is not None
+        and member.current_constituency is not None
+    )
+    print(
+        f"{'OK' if ok else 'FAIL'}: {ballot.last_name} -> {member.votes_recorded} votes, same ballot"
+    )
+    failures += not ok
+
+    old = await votes.list_votes(session="44-1", result="Negatived", limit=300)
+    first_old = await votes.get_vote("44-1", 1)
+    ok = (
+        old.total_matches > 100
+        and {v.result for v in old.votes} == {"Negatived"}
+        and (first_old.yeas, first_old.nays, first_old.paired)
+        == (first_old.matching.yeas, first_old.matching.nays, first_old.matching.paired)
+    )
+    print(f"{'OK' if ok else 'FAIL'}: 44-1 -> {old.total_matches} negatived, vote 1 adds up")
+    failures += not ok
+    # Short names reach their caucus in either language, and a name no caucus answers to is
+    # refused with the caucuses the vote has (it used to give an empty list).
+    bloc = await votes.get_vote("44-1", 1, party="Bloc")
+    liberals = await votes.get_vote("44-1", 1, party="libéraux", lang="fr")
+    ok = (
+        bloc.ballots
+        and {b.party for b in bloc.ballots} == {"Bloc Québécois"}
+        and liberals.ballots
+        and {b.party for b in liberals.ballots} == {"Libéral"}
+    )
+    print(f"{'OK' if ok else 'FAIL'}: party short names -> {len(bloc.ballots)} Bloc ballots")
+    failures += not ok
+    # A party the House knows that had no seat then is an empty list with a note, not an error.
+    greens = await votes.get_vote("38-1", 1, party="Green")
+    ok = not greens.ballots and "caucuses on it" in (greens.provenance.limits or "")
+    print(f"{'OK' if ok else 'FAIL'}: a known party with no ballot (38-1 vote 1) -> empty list")
+    failures += not ok
+    try:
+        await votes.get_vote("44-1", 1, party="Progressive Conservative")
+        print("FAIL: a party no caucus answers to did not raise")
+        failures += 1
+    except InvalidInput as exc:
+        ok = "Bloc Québécois" in str(exc)
+        print(
+            f"{'OK' if ok else 'FAIL'}: an unmatched party raises InvalidInput naming the caucuses"
+        )
+        failures += not ok
+
+    # A member's own feed prints the current riding on every row; the ballot has the one held
+    # on the day (Pierre Poilievre sat for Carleton in 44-1 and holds another riding now).
+    carleton = (await votes.get_vote("44-1", 1, name="Poilievre")).ballots
+    poilievre = await votes.get_member_votes(25524, session="44-1", limit=1)
+    ok = (
+        len(carleton) == 1
+        and carleton[0].constituency == "Carleton"
+        and poilievre.votes_recorded > 500
+        and poilievre.current_constituency
+    )
+    print(
+        f"{'OK' if ok else 'FAIL'}: 44-1 ballot says Carleton, feed says {poilievre.current_constituency}"
+    )
+    failures += not ok
+    french = await votes.list_votes(result="Adoptée", lang="fr", limit=300)
+    ok = french.total_matches > 0 and {v.result for v in french.votes} == {"Adoptée"}
+    print(f"{'OK' if ok else 'FAIL'}: French list -> {french.total_matches} adoptées")
+    failures += not ok
+
+    # The House answers an unknown session, vote or person with an empty 200, so each is
+    # checked another way; a former member before 2004 has an empty list, not an error.
+    for what, call in (
+        ("session", votes.list_votes(session="99-9")),
+        ("vote", votes.get_vote(listing.session, 99999)),
+        ("person", votes.get_member_votes(99999999)),
+    ):
+        try:
+            await call
+            print(f"FAIL: an unknown {what} did not raise")
+            failures += 1
+        except NotFound:
+            print(f"OK: an unknown {what} raises NotFound")
+    baker = await votes.get_member_votes(9)
+    ok = baker.last_name == "Baker" and baker.votes_recorded == 0
+    print(f"{'OK' if ok else 'FAIL'}: a member with no vote since 2004 -> empty list")
+    failures += not ok
+    return failures
 
 
 async def main() -> int:
@@ -98,6 +233,8 @@ async def main() -> int:
             failures += 1
         except NotFound:
             print("OK: an unknown quarter raises NotFound")
+
+        failures += await recorded_votes()
     print("OURCOMMONS SMOKE TEST", "FAILED" if failures else "PASSED")
     return 1 if failures else 0
 

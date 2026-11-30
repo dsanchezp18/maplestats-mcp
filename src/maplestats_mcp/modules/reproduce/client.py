@@ -87,6 +87,12 @@ _DOCUMENTS = (
     "gazette_get_notice",
 )
 _IP_HORIZONS = ("ised_ip_horizons_get_patent", "ised_ip_horizons_search_patents")
+# Tools that answer from whole bulk files (tens to hundreds of MB, several per call), kept
+# in a cache or a disk store. Their requests are whole-file reads a script cannot repeat as
+# one call, and a script would have to download and re-implement the matching the module
+# does over them; so these are refused before anything runs, pointing to the file links
+# each result's provenance gives.
+_BULK_FILE_PREFIXES = ("petrinex_", "tc_cadors_", "gac_aid_", "research_awards_")
 # excel is a Power Query M query (excel.py), rendered from the same Spec.
 RENDERERS = {**SCRIPT_RENDERERS, "sas": render_sas, "excel": render_excel}
 ALL_LANGUAGES: list[Language] = ["r", "python", "stata", "julia", "sas", "excel"]
@@ -312,6 +318,19 @@ async def reproduce(
                 "script for it; cite the links it returns instead.",
                 f"{tool} renvoie des documents ou du texte, pas des données ; reproduce_code "
                 "n'écrit donc pas de script. Citez plutôt les liens qu'il renvoie.",
+            )
+        )
+    if tool.startswith(_BULK_FILE_PREFIXES):
+        raise InvalidInput(
+            _say(
+                lang,
+                f"{tool} answers from whole bulk files (tens to hundreds of MB), so "
+                "reproduce_code writes no script for it; download the files named in the "
+                "result's provenance and read them in your own tools.",
+                f"{tool} répond à partir de fichiers complets en bloc ; reproduce_code n'écrit "
+                "donc pas de script (ils pèsent des dizaines, voire des centaines de Mo). "
+                "Téléchargez les fichiers nommés dans la provenance du résultat et lisez-les "
+                "avec vos propres outils.",
             )
         )
     try:

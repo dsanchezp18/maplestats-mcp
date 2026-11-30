@@ -515,6 +515,23 @@ PORTALS: dict[str, Portal] = {
         collection="all",
         default_item_type="Feature Service",
     ),
+    "prince_edward_county": Portal(
+        "open-data-pec.hub.arcgis.com",
+        "Prince Edward County (Ontario) Open Data",
+        "Données ouvertes du comté de Prince Edward (Ontario)",
+        note=(
+            "The County of Prince Edward, a municipality in Ontario, not the province of Prince "
+            "Edward Island (portal 'pe'). Only the 'all' collection exists (8 items, checked "
+            "2026-11-29), so searches default to Feature Service (5 layers, owner "
+            "gispublisher_PEC: voting ward boundaries, urban boundary, zoning, zoning "
+            "watercourses, parcel boundaries). Open Government Licence - The Corporation of the "
+            "County of Prince Edward, Version 1.0 "
+            "(https://open-data-pec.hub.arcgis.com/pages/open-data-license), based on the Open "
+            "Government Licence - Canada 2.0: commercial use allowed with attribution."
+        ),
+        collection="all",
+        default_item_type="Feature Service",
+    ),
     "orangeville": Portal(
         "open-orangeville.hub.arcgis.com",
         "Town of Orangeville Open Data",
@@ -667,6 +684,17 @@ NOTES_FR: dict[str, str] = {
         "(https://www.nanaimo.ca/your-government/maps-data/open-data-catalogue/"
         "open-data-catalogue-licence), fondée sur la licence de la Colombie-Britannique 2.0 : "
         "usage commercial permis avec mention de la source."
+    ),
+    "prince_edward_county": (
+        "Le comté de Prince Edward, une municipalité de l'Ontario, et non la province de "
+        "l'Île-du-Prince-Édouard (portail « pe »). Seule la collection « all » existe (8 "
+        "éléments, vérifié le 2026-11-29) : les recherches se limitent donc par défaut aux "
+        "Feature Service (5 couches, propriétaire gispublisher_PEC : limites des quartiers "
+        "électoraux, limite urbaine, zonage, cours d'eau du zonage, limites des parcelles). "
+        "Open Government Licence – The Corporation of the County of Prince Edward, version 1.0 "
+        "(https://open-data-pec.hub.arcgis.com/pages/open-data-license), fondée sur la Licence "
+        "du gouvernement ouvert – Canada 2.0 : usage commercial permis avec mention de la "
+        "source."
     ),
     "durham": (
         "Les éléments pointent vers une couche d'un MapServer commun de plus de 200 couches ; "

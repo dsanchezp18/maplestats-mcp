@@ -40,6 +40,7 @@ from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 from maplestats_mcp.shared.http import api_get
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.json_utils import get_or, list_or_empty
+from maplestats_mcp.shared.models import Provenance
 from maplestats_mcp.shared.rate_limiter import get_limiter
 from maplestats_mcp.shared.socrata import (
     CATALOG_BASE_URL,
@@ -123,6 +124,16 @@ def _config(portal: str, lang: str = "en") -> SocrataConfig:
     )
 
 
+def _provenance(portal: str, **fields: Any) -> Provenance:
+    """make_provenance, plus the portal's own caveat (a foreign portal says so on every result)."""
+    provenance = make_provenance(**fields)
+    info = constants.PORTALS[portal]
+    caveat = pick(fields.get("lang"), info.caveat or "", constants.CAVEATS_FR.get(portal, ""))
+    if caveat:
+        provenance.caveats.append(caveat)
+    return provenance
+
+
 def list_portals(lang: str = "en") -> PortalList:
     """Every portal key this module accepts, with its display name and domain."""
     return PortalList(
@@ -132,6 +143,7 @@ def list_portals(lang: str = "en") -> PortalList:
                 name=pick(lang, info.name_en, info.name_fr),
                 domain=info.domain,
                 bilingual_content=info.bilingual_content,
+                note=pick(lang, info.note or "", constants.NOTES_FR.get(key, "")) or None,
             )
             for key, info in constants.PORTALS.items()
         ],
@@ -209,7 +221,8 @@ async def search_datasets(
     raw_results = list_or_empty(result, "results")
     total_count = get_or(result, "resultSetSize", len(raw_results))
     datasets = [_dataset_summary(obj) for obj in raw_results]
-    provenance = make_provenance(
+    provenance = _provenance(
+        portal,
         source=config.source,
         url=f"{CATALOG_BASE_URL}?domains={config.domain}",
         cached=was_cached,
@@ -296,7 +309,8 @@ async def get_dataset(portal: str, dataset_id: str, lang: str = "en") -> Dataset
         landing_page_url=f"https://{config.domain}/d/{obj['id']}",
         csv_download_url=f"https://{config.domain}/api/views/{obj['id']}/rows.csv?accessType=DOWNLOAD",
         query_url=f"https://{config.domain}/resource/{obj['id']}.json",
-        provenance=make_provenance(
+        provenance=_provenance(
+            portal,
             source=config.source,
             url=f"https://{config.domain}/api/views/{dataset_id}.json",
             cached=was_cached,
@@ -485,7 +499,8 @@ async def query_dataset_rows(
         group=group,
         having=having,
         q=q,
-        provenance=make_provenance(
+        provenance=_provenance(
+            portal,
             source=config.source,
             url=f"https://{config.domain}/resource/{dataset_id}.json",
             cached=was_cached,
@@ -531,7 +546,8 @@ async def list_categories(portal: str, lang: str = "en") -> CategoryList:
     return CategoryList(
         portal=portal,
         categories=categories,
-        provenance=make_provenance(
+        provenance=_provenance(
+            portal,
             source=config.source,
             url=f"{CATALOG_BASE_URL}/domain_categories?domains={config.domain}",
             cached=was_cached,
@@ -559,7 +575,8 @@ async def list_tags(portal: str, lang: str = "en") -> TagList:
     return TagList(
         portal=portal,
         tags=tags,
-        provenance=make_provenance(
+        provenance=_provenance(
+            portal,
             source=config.source,
             url=f"{CATALOG_BASE_URL}/domain_tags?domains={config.domain}",
             cached=was_cached,

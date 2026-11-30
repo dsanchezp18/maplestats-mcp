@@ -15,6 +15,18 @@ from maplestats_mcp.modules.planner import topics as _en
 from maplestats_mcp.shared.i18n import french_text
 
 FR: dict[str, str] = {
+    # New sources, 2026-11-29
+    "IRB refugee claim outcomes by country and quarter": "issue des demandes d'asile à la CISR par pays et trimestre",
+    "Alberta and Saskatchewan oil and gas volumes (Petrinex)": "volumes de pétrole et de gaz de l'Alberta et de la Saskatchewan (Petrinex)",
+    "real-time delays and alerts: system from transit_rt_list_systems": "retards et alertes en temps réel : system tiré de transit_rt_list_systems",
+    "civil aviation occurrences (CADORS)": "événements de l'aviation civile (SIRAC)",
+    "Canada beside other countries on a WHO health indicator": "le Canada et d'autres pays sur un indicateur de santé de l'OMS",
+    "NSERC, SSHRC and CIHR research grants": "subventions de recherche du CRSNG, du CRSH et des IRSC",
+    "Global Affairs Canada international assistance by country or sector": "aide internationale d'Affaires mondiales Canada par pays ou secteur",
+    "Halifax Transit real-time: system='halifax'": "Halifax Transit en temps réel : system='halifax'",
+    "Kingston Transit real-time: system='kingston'": "Kingston Transit en temps réel : system='kingston'",
+    "Calgary Transit real-time: system='calgary'": "Calgary Transit en temps réel : system='calgary'",
+    "Prince Edward County": "comté de Prince Edward",
     # Housing
     "Housing: starts, rents, prices, mortgages": (
         "Logement : mises en chantier, loyers, prix, prêts hypothécaires"

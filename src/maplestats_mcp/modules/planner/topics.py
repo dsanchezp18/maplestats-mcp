@@ -834,6 +834,8 @@ TOPICS: tuple[Topic, ...] = (
             "peer countries",
             "ppp",
             "comparaison internationale",
+            "world health organization",
+            "organisation mondiale de la sante",
             "banque mondiale",
             "ocde",
             "autres pays",
@@ -923,6 +925,11 @@ TOPICS: tuple[Topic, ...] = (
                     "bce",
                     "banque centrale europeenne",
                 ),
+            ),
+            PlanStep(
+                "who_compare_countries",
+                "Canada beside other countries on a WHO health indicator",
+                ("world health organization", "organisation mondiale de la sante", "oms"),
             ),
             PlanStep(
                 "ilo_compare_countries",
@@ -1374,6 +1381,11 @@ TOPICS: tuple[Topic, ...] = (
             ),
             PlanStep("ircc_monthly_query", "query that table_id by year_from, year_to and filters"),
             PlanStep(
+                "irb_get_rpd_outcomes",
+                "IRB refugee claim outcomes by country and quarter",
+                ("refugee", "asylum", "refugie", "demandeur d'asile", "irb", "cisr"),
+            ),
+            PlanStep(
                 "ircc_list_express_entry_rounds",
                 "Express Entry draws and CRS cutoffs",
                 ("express entry", "crs", "entree express"),
@@ -1632,6 +1644,15 @@ TOPICS: tuple[Topic, ...] = (
                 (
                     r"\b(bc|british columbia)\b.*\bwells?\b",
                     r"\bwells?\b.*\b(bc|british columbia)\b",
+                ),
+            ),
+            PlanStep(
+                "petrinex_summarize_production",
+                "Alberta and Saskatchewan oil and gas volumes (Petrinex)",
+                ("petrinex", "alberta", "saskatchewan"),
+                (
+                    r"\b(alberta|saskatchewan)\b.*\b(wells?|gas|oil|production|volumes?)\b",
+                    r"\b(wells?|gas|oil|production|volumes?)\b.*\b(alberta|saskatchewan)\b",
                 ),
             ),
             PlanStep(
@@ -1923,6 +1944,18 @@ TOPICS: tuple[Topic, ...] = (
             "marche public",
             "appel d'offres",
             "subvention",
+            "foreign aid",
+            "international assistance",
+            "development assistance",
+            "aide internationale",
+            "aide au developpement",
+            "research grant*",
+            "nserc",
+            "sshrc",
+            "cihr",
+            "crsng",
+            "crsh",
+            "irsc",
             "contrat",
             "proactive disclosure",
             "divulgation proactive",
@@ -1988,6 +2021,22 @@ TOPICS: tuple[Topic, ...] = (
                 "disclosure_search_grants",
                 "federal grants and contributions by recipient, program, province or riding",
                 ("grant", "transfer payment", "contribution", "subvention"),
+            ),
+            PlanStep(
+                "research_awards_search",
+                "NSERC, SSHRC and CIHR research grants",
+                ("research grant*", "nserc", "sshrc", "cihr", "crsng", "crsh", "irsc"),
+            ),
+            PlanStep(
+                "gac_aid_summarize",
+                "Global Affairs Canada international assistance by country or sector",
+                (
+                    "foreign aid",
+                    "international assistance",
+                    "development assistance",
+                    "aide internationale",
+                    "aide au developpement",
+                ),
             ),
             PlanStep(
                 "disclosure_search_travel",
@@ -2137,6 +2186,12 @@ TOPICS: tuple[Topic, ...] = (
             "fermeture de route",
             "transport en commun",
             "transport collectif",
+            "service alert*",
+            "aviation",
+            "aircraft",
+            "cadors",
+            "avion",
+            "aeronef*",
         ),
         (
             PlanStep(
@@ -2162,6 +2217,16 @@ TOPICS: tuple[Topic, ...] = (
                 "BC Transit real-time (Victoria, Kelowna, Kamloops, Nanaimo...): system "
                 "'bct_<city>' and stop_id or route_id",
                 _TRANSIT_TERMS,
+            ),
+            PlanStep(
+                "transit_rt_get_service_alerts",
+                "real-time delays and alerts: system from transit_rt_list_systems",
+                ("real-time", "delay*", "service alert*", "temps reel", "retard*"),
+            ),
+            PlanStep(
+                "tc_cadors_search_occurrences",
+                "civil aviation occurrences (CADORS)",
+                ("aviation", "aircraft", "cadors", "avion", "aeronef*", "sirac"),
             ),
             PlanStep(
                 "drivebc_search_events",

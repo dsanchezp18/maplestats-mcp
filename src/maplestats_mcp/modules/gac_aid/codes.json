@@ -1,0 +1,3341 @@
+{
+"_source":"IATI codelists (https://codelists.codeforiati.org/api/json/{en,fr}/<List>.json), read 2026-11-28; names only. A French name the codelist lacks is null. country: without the withdrawn codes BU, CS, NT, TP, YU and ZR, which no GAC project uses (AN is kept: 2 projects); Burma, Zaire and East Timor are aliases in constants.py. sector_gac: the sector codes of Global Affairs Canada's own (seven digits, and 15296, 15298, 15299), with the labels its Project Browser shows in each language.",
+"sector":{
+"11110":[
+"Education policy and administrative management",
+"Politique de l'éducation et gestion administrative"
+],
+"11120":[
+"Education facilities and training",
+"Equipements scolaires et formation"
+],
+"11130":[
+"Teacher training",
+"Formation des enseignants"
+],
+"11182":[
+"Educational research",
+"Recherche en éducation"
+],
+"11220":[
+"Primary education",
+"Enseignement primaire"
+],
+"11230":[
+"Basic life skills for adults",
+"Education pour une meilleure qualité de vie pour les adultes"
+],
+"11231":[
+"Basic life skills for youth",
+"Éducation pour une meilleure qualité de vie pour les jeunes"
+],
+"11232":[
+"Primary education equivalent for adults",
+"Education primaire des adultes"
+],
+"11240":[
+"Early childhood education",
+"Education de la petite enfance"
+],
+"11250":[
+"School feeding",
+"Alimentation à l'école"
+],
+"11260":[
+"Lower secondary education",
+"Premier cycle de l'enseignement secondaire"
+],
+"11320":[
+"Upper Secondary Education (modified and includes data from 11322)",
+"Enseignement secondaire supérieur (modifié et comprend les données de 11322)"
+],
+"11321":[
+"Lower secondary education",
+"Premier cycle de l'enseignement secondaire"
+],
+"11322":[
+"Upper secondary education",
+"Deuxième cycle de l'enseignement secondaire"
+],
+"11330":[
+"Vocational training",
+"Formation professionnelle"
+],
+"11420":[
+"Higher education",
+"Enseignement supérieur"
+],
+"11430":[
+"Advanced technical and managerial training",
+"Formation technique supérieure de gestion"
+],
+"12110":[
+"Health policy and administrative management",
+"Politique de la santé et gestion administrative"
+],
+"12181":[
+"Medical education/training",
+"Education et formation médicales"
+],
+"12182":[
+"Medical research",
+"Recherche médicale"
+],
+"12191":[
+"Medical services",
+"Services médicaux"
+],
+"12196":[
+"Health statistics and data",
+"Statistiques et données sur la santé"
+],
+"12220":[
+"Basic health care",
+"Soins et services de santé de base"
+],
+"12230":[
+"Basic health infrastructure",
+"Infrastructure pour la santé de base"
+],
+"12240":[
+"Basic nutrition",
+"Nutrition de base"
+],
+"12250":[
+"Infectious disease control",
+"Lutte contre les maladies infectieuses"
+],
+"12261":[
+"Health education",
+"Education sanitaire"
+],
+"12262":[
+"Malaria control",
+"Lutte contre le paludisme"
+],
+"12263":[
+"Tuberculosis control",
+"Lutte contre la tuberculose"
+],
+"12264":[
+"COVID-19 control",
+"Lutte contre la COVID-19"
+],
+"12281":[
+"Health personnel development",
+"Formation de personnel de santé"
+],
+"12310":[
+"NCDs control, general",
+"Lutte contre les MNT, général"
+],
+"12320":[
+"Tobacco use control",
+"Lutte contre l'usage du tabac"
+],
+"12330":[
+"Control of harmful use of alcohol and drugs",
+"Lutte contre l'usage nocif de l'alcool et des drogues"
+],
+"12340":[
+"Promotion of mental health and well-being",
+"Promotion de la santé mentale et du bien-être"
+],
+"12350":[
+"Other prevention and treatment of NCDs",
+"Autre prévention et traitement des MNT"
+],
+"12382":[
+"Research for prevention and control of NCDs",
+"Recherche pour la prévention et le contrôle des MNT"
+],
+"13010":[
+"Population policy and administrative management",
+"Politique/programmes en matière de population et gestion administrative"
+],
+"13020":[
+"Reproductive health care",
+"Soins en matière de fertilité"
+],
+"13030":[
+"Family planning",
+"Planification familiale"
+],
+"13040":[
+"STD control including HIV/AIDS",
+"Lutte contre les MST et VIH/sida"
+],
+"13081":[
+"Personnel development for population and reproductive health",
+"Formation de personnel en matière de population et de santé et fertilité"
+],
+"13096":[
+"Population statistics and data",
+"Statistiques et données démographiques"
+],
+"14010":[
+"Water sector policy and administrative management",
+"Politique et gestion administrative du secteur de l'eau"
+],
+"14015":[
+"Water resources conservation (including data collection)",
+"Préservation des ressources en eau (y compris collecte de données)"
+],
+"14020":[
+"Water supply and sanitation - large systems",
+"Approvisionnement en eau et assainissement - systèmes à grande échelle"
+],
+"14021":[
+"Water supply - large systems",
+"Approvisionnement en eau – systèmes à grande échelle"
+],
+"14022":[
+"Sanitation - large systems",
+"Assainissement - systèmes à grande échelle"
+],
+"14030":[
+"Basic drinking water supply and basic sanitation",
+"Approvisionnement en eau potable et assainissement - dispositifs de base"
+],
+"14031":[
+"Basic drinking water supply",
+"Approvisionnement en eau potable – dispositifs de base"
+],
+"14032":[
+"Basic sanitation",
+"Assainissement - dispositifs de base"
+],
+"14040":[
+"River basins development",
+"Aménagement de bassins fluviaux"
+],
+"14050":[
+"Waste management/disposal",
+"Traitement des déchets"
+],
+"14081":[
+"Education and training in water supply and sanitation",
+"Education et formation dans la distribution d'eau et d'assainissement"
+],
+"15110":[
+"Public sector policy and administrative management",
+"Politiques publiques et gestion administrative"
+],
+"15111":[
+"Public finance management (PFM)",
+"Gestion des finances publiques"
+],
+"15112":[
+"Decentralisation and support to subnational government",
+"Décentralisation et soutien aux administrations infranationales"
+],
+"15113":[
+"Anti-corruption organisations and institutions",
+"Organisations et institutions pour la lutte contre la corruption"
+],
+"15114":[
+"Domestic revenue mobilisation",
+"Mobilisation des ressources intérieures"
+],
+"15116":[
+"Tax collection",
+"Recouvrement de l'impôt"
+],
+"15117":[
+"Budget planning",
+"Planification budgétaire"
+],
+"15118":[
+"National audit",
+"Contrôle interne national"
+],
+"15119":[
+"Debt and aid management",
+"Gestion de l'aide et de la dette publique"
+],
+"15120":[
+"Public sector financial management",
+"Gestion financière du secteur public"
+],
+"15121":[
+"Foreign affairs",
+"Affaires étrangères"
+],
+"15122":[
+"Diplomatic missions",
+"Missions diplomatiques"
+],
+"15123":[
+"Administration of developing countries' foreign aid",
+"Gestion de l'aide étrangère des pays en développement"
+],
+"15124":[
+"General personnel services",
+"Services généraux de personnel"
+],
+"15125":[
+"Public Procurement",
+"Marchés publics"
+],
+"15126":[
+"Other general public services",
+"Autres services généraux"
+],
+"15127":[
+"National monitoring and evaluation",
+"Suivi et evaluation au niveau national"
+],
+"15128":[
+"Local government finance",
+"Financement des gouvernements locaux"
+],
+"15129":[
+"Other central transfers to institutions",
+"Autres transferts du centre à des institutions"
+],
+"15130":[
+"Legal and judicial development",
+"Développement des services légaux et judiciaires"
+],
+"15131":[
+"Justice, law and order policy, planning and administration",
+"Développement et administration des politiques de justice et de maintien de l'ordre"
+],
+"15132":[
+"Police",
+"Police"
+],
+"15133":[
+"Fire and rescue services",
+"Incendies et services de sauvetage"
+],
+"15134":[
+"Judicial affairs",
+"Système judiciaire"
+],
+"15135":[
+"Ombudsman",
+"Ombudsman"
+],
+"15136":[
+"Immigration",
+"Immigration"
+],
+"15137":[
+"Prisons",
+"Prisons"
+],
+"15140":[
+"Government administration",
+"Administration gouvernementale"
+],
+"15142":[
+"Macroeconomic policy",
+"Politique macroéconomique"
+],
+"15143":[
+"Meteorological services",
+"Services météorologiques"
+],
+"15144":[
+"National standards development",
+"Élaboration des normes nationales"
+],
+"15150":[
+"Democratic participation and civil society",
+"Participation démocratique et société civile"
+],
+"15151":[
+"Elections",
+"Élections"
+],
+"15152":[
+"Legislatures and political parties",
+"Assemblées législatives et partis politiques"
+],
+"15153":[
+"Media and free flow of information",
+"Médias et liberté de l'information"
+],
+"15154":[
+"Executive office",
+"Exécutif"
+],
+"15155":[
+"Tax policy and administration support",
+"Politique et administration fiscales"
+],
+"15156":[
+"Other non-tax revenue mobilisation",
+"Mobilisation des ressources intérieures autre que les recettes non-fiscales"
+],
+"15160":[
+"Human rights",
+"Droits de la personne"
+],
+"15161":[
+"Elections",
+"Élections"
+],
+"15162":[
+"Human rights",
+"Droits de la personne"
+],
+"15163":[
+"Free flow of information",
+"Liberté de l’information"
+],
+"15164":[
+"Women's equality organisations and institutions",
+"Organisations et institutions pour l’égalité des femmes"
+],
+"15170":[
+"Women's rights organisations and movements, and government institutions",
+"Organisations et mouvements de défense des droits des femmes et institutions gouvernementales"
+],
+"15180":[
+"Ending violence against women and girls",
+"Élimination de la violence à l'égard des femmes et des filles"
+],
+"15185":[
+"Local government administration",
+"Administration publique locale"
+],
+"15190":[
+"Facilitation of orderly, safe, regular and responsible migration and mobility",
+"Faciliter la migration et la mobilité de façon ordonnée, sans danger, régulière et responsable"
+],
+"15196":[
+"Government and civil society statistics and data",
+"Statistiques et données du gouvernement et de la société civile"
+],
+"15210":[
+"Security system management and reform",
+"Gestion et réforme des systèmes de sécurité"
+],
+"15220":[
+"Civilian peace-building, conflict prevention and resolution",
+"Dispositifs civils de construction de la paix, et de prévention et de règlement des conflits"
+],
+"15230":[
+"Participation in international peacekeeping operations",
+"Participation à des opérations internationales de maintien de la paix"
+],
+"15240":[
+"Reintegration and SALW control",
+"Réintégration et contrôle des armes légères et de petit calibre"
+],
+"15250":[
+"Removal of land mines and explosive remnants of war",
+"Enlèvement des mines terrestres et restes explosifs de guerre"
+],
+"15261":[
+"Child soldiers (prevention and demobilisation)",
+"Enfants soldats (Prévention et démobilisation)"
+],
+"16010":[
+"Social Protection",
+"Protection sociale"
+],
+"16011":[
+"Social protection and welfare services policy, planning and administration",
+"Politiques, planification et administration des services de protection sociale"
+],
+"16012":[
+"Social security (excl pensions)",
+"Protection sociale (excluant retraites)"
+],
+"16013":[
+"General pensions",
+"Retraites"
+],
+"16014":[
+"Civil service pensions",
+"Régimes de retraite des fonctionnaires"
+],
+"16015":[
+"Social services (incl youth development and women+ children)",
+"Services sociaux (y compris jeunes, femmes et enfants)"
+],
+"16020":[
+"Employment creation",
+"Création d'emplois"
+],
+"16030":[
+"Housing policy and administrative management",
+"Politique du logement et gestion administrative"
+],
+"16040":[
+"Low-cost housing",
+"Logement à coût réduit"
+],
+"16050":[
+"Multisector aid for basic social services",
+"Aide plurisectorielle pour les services sociaux de base"
+],
+"16061":[
+"Culture and cultural diversity",
+"Culture et diversité culturelle"
+],
+"16062":[
+"Statistical capacity building",
+"Renforcement des capacités statistiques"
+],
+"16063":[
+"Narcotics control",
+"Lutte contre le trafic de drogues"
+],
+"16064":[
+"Social mitigation of HIV/AIDS",
+"Atténuation de l'impact social du VIH/sida"
+],
+"16065":[
+"Recreation and sport",
+"Récréation et sport"
+],
+"16066":[
+"Culture",
+"Culture"
+],
+"16070":[
+"Labour rights",
+"Droits du travail"
+],
+"16080":[
+"Social dialogue",
+"Dialogue social"
+],
+"21010":[
+"Transport policy and administrative management",
+"Politique des transports et gestion administrative"
+],
+"21011":[
+"Transport policy, planning and administration",
+"Politiques, planification et administration des transports"
+],
+"21012":[
+"Public transport services",
+"Transports en commun"
+],
+"21013":[
+"Transport regulation",
+"Réglementation des transports"
+],
+"21020":[
+"Road transport",
+"Transport routier"
+],
+"21021":[
+"Feeder road construction",
+"Construction des voies de desserte"
+],
+"21022":[
+"Feeder road maintenance",
+"Entretien des voies de desserte"
+],
+"21023":[
+"National road construction",
+"Construction des routes nationales"
+],
+"21024":[
+"National road maintenance",
+"Entretien des routes nationales"
+],
+"21030":[
+"Rail transport",
+"Transport ferroviaire"
+],
+"21040":[
+"Water transport",
+"Transport par voies d'eau"
+],
+"21050":[
+"Air transport",
+"Transport aérien"
+],
+"21061":[
+"Storage",
+"Stockage"
+],
+"21081":[
+"Education and training in transport and storage",
+"Education/formation dans les transports et le stockage"
+],
+"22010":[
+"Communications policy and administrative management",
+"Politique des communications et gestion administrative"
+],
+"22011":[
+"Communications policy, planning and administration",
+"Politiques, planification et administration des communications"
+],
+"22012":[
+"Postal services",
+"Services postaux"
+],
+"22013":[
+"Information services",
+"Services d'information"
+],
+"22020":[
+"Telecommunications",
+"Télécommunications"
+],
+"22030":[
+"Radio, television, print and online media",
+"Radio, télévision, médias imprimés et en ligne"
+],
+"22040":[
+"Information and communication technology (ICT)",
+"Technologies de l'information et de la communication (TIC)"
+],
+"22081":[
+"Education and training in ICT, telecommunications and media",
+"Éducation et formation en TIC, télécommunications et médias"
+],
+"23010":[
+"Energy policy and administrative management",
+"Politique de l’énergie et gestion administrative"
+],
+"23020":[
+"Power generation/non-renewable sources",
+"Production d’énergie (sources non renouvelables)"
+],
+"23030":[
+"Power generation/renewable sources",
+"Production d’énergie (sources renouvelables)"
+],
+"23040":[
+"Electrical transmission/ distribution",
+"Transmission et distribution d’électricité"
+],
+"23050":[
+"Gas distribution",
+"Distribution de gaz"
+],
+"23061":[
+"Oil-fired power plants",
+"Centrales alimentées au fuel"
+],
+"23062":[
+"Gas-fired power plants",
+"Centrales alimentées au gaz"
+],
+"23063":[
+"Coal-fired power plants",
+"Centrales alimentées au charbon"
+],
+"23064":[
+"Nuclear power plants",
+"Centrales nucléaires"
+],
+"23065":[
+"Hydro-electric power plants",
+"Centrales et barrages hydroélectriques"
+],
+"23066":[
+"Geothermal energy",
+"Énergie géothermique"
+],
+"23067":[
+"Solar energy",
+"Énergie solaire"
+],
+"23068":[
+"Wind power",
+"Énergie éolienne"
+],
+"23069":[
+"Ocean power",
+"Énergie marémotrice"
+],
+"23070":[
+"Biomass",
+"Biomasse"
+],
+"23081":[
+"Energy education/training",
+"Éducation et formation dans le domaine de l’énergie"
+],
+"23082":[
+"Energy research",
+"Recherche dans le domaine de l’énergie"
+],
+"23110":[
+"Energy policy and administrative management",
+"Politique énergétique et gestion administrative"
+],
+"23111":[
+"Energy sector policy, planning and administration",
+"Politiques, planification et administration du secteur de l'énergie"
+],
+"23112":[
+"Energy regulation",
+"Réglementation de l'énergie"
+],
+"23181":[
+"Energy education/training",
+"Éducation et formation dans le domaine de l'énergie"
+],
+"23182":[
+"Energy research",
+"Recherche dans le domaine de l'énergie"
+],
+"23183":[
+"Energy conservation and demand-side efficiency",
+"Économies d'énergie et efficacité du côté de la demande"
+],
+"23210":[
+"Energy generation, renewable sources - multiple technologies",
+"Production d'énergie, sources renouvelables - multiples technologies"
+],
+"23220":[
+"Hydro-electric power plants",
+"Centrales hydrauliques"
+],
+"23230":[
+"Solar energy for centralised grids",
+"Energie solaire pour réseaux centralisés"
+],
+"23231":[
+"Solar energy for isolated grids and standalone systems",
+"Energie solaire pour réseaux isolés et systèmes autonomes"
+],
+"23232":[
+"Solar energy - thermal applications",
+"Energie solaire - usage thermique"
+],
+"23240":[
+"Wind energy",
+"Énergie éolienne"
+],
+"23250":[
+"Marine energy",
+"Énergie marine"
+],
+"23260":[
+"Geothermal energy",
+"Énergie géothermique"
+],
+"23270":[
+"Biofuel-fired power plants",
+"Centrales à biocombustibles"
+],
+"23310":[
+"Energy generation, non-renewable sources, unspecified",
+"Production d'énergie, sources non renouvelables - non spécifié"
+],
+"23320":[
+"Coal-fired electric power plants",
+"Centrales au charbon"
+],
+"23330":[
+"Oil-fired electric power plants",
+"Centrales au fioul"
+],
+"23340":[
+"Natural gas-fired electric power plants",
+"Centrales au gaz naturel"
+],
+"23350":[
+"Fossil fuel electric power plants with carbon capture and storage (CCS)",
+"Centrales thermiques classiques avec captage et stockage du carbone (CSC)"
+],
+"23360":[
+"Non-renewable waste-fired electric power plants",
+"Production d'électricité, déchets non renouvelables"
+],
+"23410":[
+"Hybrid energy electric power plants",
+"Centrales hybrides"
+],
+"23510":[
+"Nuclear energy electric power plants and nuclear safety",
+"Centrales nucléaires et sûreté nucléaire"
+],
+"23610":[
+"Heat plants",
+"Production de chaleur seule"
+],
+"23620":[
+"District heating and cooling",
+"Réseaux urbains de chaleur et de froid"
+],
+"23630":[
+"Electric power transmission and distribution (centralised grids)",
+"Transport et distribution d'électricité (réseaux centralisés)"
+],
+"23631":[
+"Electric power transmission and distribution (isolated mini-grids)",
+"Transport et distribution d'électricité (petits réseaux isolés)"
+],
+"23640":[
+"Retail gas distribution",
+"Distribution au détail de gaz"
+],
+"23641":[
+"Retail distribution of liquid or solid fossil fuels",
+"Distribution au détail de carburants fossiles liquide ou solides"
+],
+"23642":[
+"Electric mobility infrastructures",
+"Infrastructures électriques à l'usage de la mobilité"
+],
+"24010":[
+"Financial policy and administrative management",
+"Politique des finances et gestion administrative"
+],
+"24020":[
+"Monetary institutions",
+"Institutions monétaires"
+],
+"24030":[
+"Formal sector financial intermediaries",
+"Intermédiaires financiers officiels"
+],
+"24040":[
+"Informal/semi-formal financial intermediaries",
+"Intermédiaires financiers du secteur informel et semi formel"
+],
+"24050":[
+"Remittance facilitation, promotion and optimisation",
+"Facilitation, promotion et optimisation des transferts de fonds des migrants"
+],
+"24081":[
+"Education/training in banking and financial services",
+"Education/formation bancaire et dans les services financiers"
+],
+"25010":[
+"Business policy and administration",
+"Politique commerciale et administration"
+],
+"25020":[
+"Privatisation",
+"Privatisation"
+],
+"25030":[
+"Business development services",
+"Services pour le développement des entreprises"
+],
+"25040":[
+"Responsible business conduct",
+"Code de conduite responsable"
+],
+"31110":[
+"Agricultural policy and administrative management",
+"Politique agricole et gestion administrative"
+],
+"31120":[
+"Agricultural development",
+"Développement agricole"
+],
+"31130":[
+"Agricultural land resources",
+"Ressources en terres cultivables"
+],
+"31140":[
+"Agricultural water resources",
+"Ressources en eau à usage agricole"
+],
+"31150":[
+"Agricultural inputs",
+"Produits à usage agricole"
+],
+"31161":[
+"Food crop production",
+"Production agricole"
+],
+"31162":[
+"Industrial crops/export crops",
+"Production industrielle de récoltes/récoltes destinées à l'exportation"
+],
+"31163":[
+"Livestock",
+"Bétail"
+],
+"31164":[
+"Agrarian reform",
+"Réforme agraire"
+],
+"31165":[
+"Agricultural alternative development",
+"Développement agricole alternatif"
+],
+"31166":[
+"Agricultural extension",
+"Vulgarisation agricole"
+],
+"31181":[
+"Agricultural education/training",
+"Education et formation dans le domaine agricole"
+],
+"31182":[
+"Agricultural research",
+"Recherche agronomique"
+],
+"31191":[
+"Agricultural services",
+"Services agricoles"
+],
+"31192":[
+"Plant and post-harvest protection and pest control",
+"Protection des plantes et des récoltes, lutte antiacridienne"
+],
+"31193":[
+"Agricultural financial services",
+"Services financiers agricoles"
+],
+"31194":[
+"Agricultural co-operatives",
+"Coopératives agricoles"
+],
+"31195":[
+"Livestock/veterinary services",
+"Services vétérinaires (bétail)"
+],
+"31210":[
+"Forestry policy and administrative management",
+"Politique de la sylviculture et gestion administrative"
+],
+"31220":[
+"Forestry development",
+"Développement sylvicole"
+],
+"31261":[
+"Fuelwood/charcoal",
+"Reboisement (bois de chauffage et charbon de bois)"
+],
+"31281":[
+"Forestry education/training",
+"Education et formation en sylviculture"
+],
+"31282":[
+"Forestry research",
+"Recherche en sylviculture"
+],
+"31291":[
+"Forestry services",
+"Services sylvicoles"
+],
+"31310":[
+"Fishing policy and administrative management",
+"Politique de la pêche et gestion administrative"
+],
+"31320":[
+"Fishery development",
+"Développement de la pêche"
+],
+"31381":[
+"Fishery education/training",
+"Education et formation dans le domaine de la pêche"
+],
+"31382":[
+"Fishery research",
+"Recherche dans le domaine de la pêche"
+],
+"31391":[
+"Fishery services",
+"Services dans le domaine de la pêche"
+],
+"32110":[
+"Industrial policy and administrative management",
+"Politique de l'industrie et gestion administrative"
+],
+"32120":[
+"Industrial development",
+"Développement industriel"
+],
+"32130":[
+"Small and medium-sized enterprises (SME) development",
+"Développement des Petites et moyennes entreprises (PME)"
+],
+"32140":[
+"Cottage industries and handicraft",
+"Artisanat"
+],
+"32161":[
+"Agro-industries",
+"Agro-industries"
+],
+"32162":[
+"Forest industries",
+"Industries forestières"
+],
+"32163":[
+"Textiles, leather and substitutes",
+"Industrie textile, cuirs et produits similaires"
+],
+"32164":[
+"Chemicals",
+"Produits chimiques"
+],
+"32165":[
+"Fertilizer plants",
+"Production d'engrais chimiques"
+],
+"32166":[
+"Cement/lime/plaster",
+"Ciment, chaux et plâtre"
+],
+"32167":[
+"Energy manufacturing (fossil fuels)",
+"Fabrication d'énergie (combustibles fossiles)"
+],
+"32168":[
+"Pharmaceutical production",
+"Produits pharmaceutiques"
+],
+"32169":[
+"Basic metal industries",
+"Industrie métallurgique de base"
+],
+"32170":[
+"Non-ferrous metal industries",
+"Industries des métaux non ferreux"
+],
+"32171":[
+"Engineering",
+"Construction mécanique et électrique"
+],
+"32172":[
+"Transport equipment industry",
+"Matériel de transport"
+],
+"32173":[
+"Modern biofuels manufacturing",
+"Production de biocarburants modernes"
+],
+"32174":[
+"Clean cooking appliances manufacturing, market development and distribution",
+"Production d'appareils de cuisine propres, développement du marché et distribution"
+],
+"32182":[
+"Technological research and development",
+"Recherche et développement technologiques"
+],
+"32210":[
+"Mineral/mining policy and administrative management",
+"Politique de l'industrie extractive et gestion administrative"
+],
+"32220":[
+"Mineral prospection and exploration",
+"Prospection et exploration des minerais"
+],
+"32261":[
+"Coal",
+"Charbon"
+],
+"32262":[
+"Oil and gas (upstream)",
+"Pétrole et gaz (en amont)"
+],
+"32263":[
+"Ferrous metals",
+"Métaux ferreux"
+],
+"32264":[
+"Nonferrous metals",
+"Métaux non ferreux"
+],
+"32265":[
+"Precious metals/materials",
+"Métaux et minerais précieux"
+],
+"32266":[
+"Industrial minerals",
+"Minerais industriels"
+],
+"32267":[
+"Fertilizer minerals",
+"Engrais minéraux"
+],
+"32268":[
+"Offshore minerals",
+"Ressources des fonds marins"
+],
+"32310":[
+"Construction policy and administrative management",
+"Politique de la construction et gestion administrative"
+],
+"33110":[
+"Trade policy and administrative management",
+"Politique commerciale et gestion administrative"
+],
+"33120":[
+"Trade facilitation",
+"Facilitation du commerce"
+],
+"33130":[
+"Regional trade agreements (RTAs)",
+"Accords commerciaux régionaux"
+],
+"33140":[
+"Multilateral trade negotiations",
+"Négociations commerciales multilatérales"
+],
+"33150":[
+"Trade-related adjustment",
+"Ajustement lié au commerce"
+],
+"33181":[
+"Trade education/training",
+"Education/formation dans le domaine du commerce"
+],
+"33210":[
+"Tourism policy and administrative management",
+"Politique du tourisme et gestion administrative"
+],
+"41010":[
+"Environmental policy and administrative management",
+"Politique de l'environnement et gestion administrative"
+],
+"41020":[
+"Biosphere protection",
+"Protection de la biosphère"
+],
+"41030":[
+"Biodiversity",
+"Diversité biologique"
+],
+"41040":[
+"Site preservation",
+"Protection des sites"
+],
+"41050":[
+"Flood prevention/control",
+"Prévention et lutte contre les inondations"
+],
+"41081":[
+"Environmental education/training",
+"Education et formation environnementales"
+],
+"41082":[
+"Environmental research",
+"Recherche environnementale"
+],
+"43010":[
+"Multisector aid",
+"Aide plurisectorielle"
+],
+"43030":[
+"Urban development and management",
+"Développement et gestion urbaine"
+],
+"43031":[
+"Urban land policy and management",
+"Politique et gestion du territoire urbain"
+],
+"43032":[
+"Urban development",
+"Développement urbain"
+],
+"43040":[
+"Rural development",
+"Développement rural"
+],
+"43041":[
+"Rural land policy and management",
+"Administration de l'aménagement du territoire rural"
+],
+"43042":[
+"Rural development",
+"Développement rural"
+],
+"43050":[
+"Non-agricultural alternative development",
+"Développement alternatif non agricole"
+],
+"43060":[
+"Disaster Risk Reduction",
+"Réduction des risques de catastrophe"
+],
+"43071":[
+"Food security policy and administrative management",
+"Politique de sécurité alimentaire et gestion administrative"
+],
+"43072":[
+"Household food security programmes",
+"Programmes de sécurité alimentaire des ménages"
+],
+"43073":[
+"Food safety and quality",
+"Sécurité et qualité alimentaire"
+],
+"43081":[
+"Multisector education/training",
+"Education et formation plurisectorielles"
+],
+"43082":[
+"Research/scientific institutions",
+"Institutions scientifiques et de recherche"
+],
+"51010":[
+"General budget support-related aid",
+"Aide relative au soutien budgétaire général"
+],
+"52010":[
+"Food assistance",
+"Assistance alimentaire"
+],
+"53030":[
+"Import support (capital goods)",
+"Subventions à l'importation (biens d'équipement)"
+],
+"53040":[
+"Import support (commodities)",
+"Subventions à l'importation (produits)"
+],
+"60010":[
+"Action relating to debt",
+"Actions se rapportant à la dette"
+],
+"60020":[
+"Debt forgiveness",
+"Annulation de la dette"
+],
+"60030":[
+"Relief of multilateral debt",
+"Allégement de la dette multilatérale"
+],
+"60040":[
+"Rescheduling and refinancing",
+"Rééchelonnement d'échéances et refinancement"
+],
+"60061":[
+"Debt for development swap",
+"Echange de dette à des fins de développement"
+],
+"60062":[
+"Other debt swap",
+"Autres échanges de dette"
+],
+"60063":[
+"Debt buy-back",
+"Rachat de la dette"
+],
+"72010":[
+"Material relief assistance and services",
+"Assistance matérielle et services d'urgence"
+],
+"72011":[
+"Basic Health Care Services in Emergencies",
+"Services de soins de santé de base dans les situations d'urgence"
+],
+"72012":[
+"Education in emergencies",
+"Education dans les situations d'urgence"
+],
+"72040":[
+"Emergency food assistance",
+"Assistance alimentaire d'urgence"
+],
+"72050":[
+"Relief co-ordination and support services",
+"Coordination des secours et services de soutien"
+],
+"73010":[
+"Immediate post-emergency reconstruction and rehabilitation",
+"Reconstruction et réhabilitation immédiate post-urgence"
+],
+"74010":[
+"Disaster prevention and preparedness",
+"Prévention des catastrophes et préparation à leur survenue"
+],
+"74020":[
+"Multi-hazard response preparedness",
+"Préparation aux interventions multi-risques"
+],
+"91010":[
+"Administrative costs (non-sector allocable)",
+"Frais administratifs (non alloués par secteur)"
+],
+"92010":[
+"Support to national NGOs",
+"En faveur des ONG nationales"
+],
+"92020":[
+"Support to international NGOs",
+"En faveur des ONG internationales"
+],
+"92030":[
+"Support to local and regional NGOs",
+"En faveur des ONG locales et régionales"
+],
+"93010":[
+"Refugees/asylum seekers in donor countries (non-sector allocable)",
+"Refugiés/demandeurs d'asile dans les pays donneurs (non alloués)"
+],
+"93011":[
+"Refugees/asylum seekers in donor countries - food and shelter",
+"Refugiés/demandeurs d'asile dans les pays donneurs - nourriture et hébergement"
+],
+"93012":[
+"Refugees/asylum seekers in donor countries - training",
+"Refugiés/demandeurs d'asile dans les pays donneurs - formation"
+],
+"93013":[
+"Refugees/asylum seekers in donor countries - health",
+"Refugiés/demandeurs d'asile dans les pays donneurs - santé"
+],
+"93014":[
+"Refugees/asylum seekers in donor countries - other temporary sustenance",
+"Refugiés/demandeurs d'asile dans les pays donneurs - autre entretien temporaire"
+],
+"93015":[
+"Refugees/asylum seekers in donor countries - voluntary repatriation",
+"Refugiés/demandeurs d'asile dans les pays donneurs - retour volontaire"
+],
+"93016":[
+"Refugees/asylum seekers in donor countries - transport",
+"Refugiés/demandeurs d'asile dans les pays donneurs - transport"
+],
+"93017":[
+"Refugees/asylum seekers in donor countries - rescue at sea",
+"Refugiés/demandeurs d'asile dans les pays donneurs - sauvetage en mer"
+],
+"93018":[
+"Refugees/asylum seekers in donor countries - administrative costs",
+"Refugiés/demandeurs d'asile dans les pays donneurs - coûts administratifs"
+],
+"99810":[
+"Sectors not specified",
+"Secteur non spécifié"
+],
+"99820":[
+"Promotion of development awareness (non-sector allocable)",
+"Sensibilisation au développement (non alloués par secteur)"
+]
+},
+"sector_category":{
+"111":[
+"Education, Level Unspecified",
+"Education, Niveau non spécifié"
+],
+"112":[
+"Basic Education",
+"Education de Base"
+],
+"113":[
+"Secondary Education",
+"Education Secondaire"
+],
+"114":[
+"Post-Secondary Education",
+"Education Post Secondaire"
+],
+"121":[
+"Health, General",
+"Santé, Général"
+],
+"122":[
+"Basic Health",
+"Santé de Base"
+],
+"123":[
+"Non-communicable diseases (NCDs)",
+"Maladies non-transmissibles (MNT)"
+],
+"130":[
+"Population Policies/Programmes & Reproductive Health",
+"Politique en Matière de Population/Santé&Fertilité"
+],
+"140":[
+"Water Supply & Sanitation",
+"Distribution d'Eau et Assainissement"
+],
+"151":[
+"Government & Civil Society-general",
+"Gouvernement & Société Civile-général"
+],
+"152":[
+"Conflict, Peace & Security",
+"Conflits, Paix et Sécurité"
+],
+"160":[
+"Other Social Infrastructure & Services",
+"Infrastructure et Services Sociaux Divers"
+],
+"210":[
+"Transport & Storage",
+"Transports et Entreposage"
+],
+"220":[
+"Communications",
+"Communications"
+],
+"230":[
+"ENERGY GENERATION AND SUPPLY",
+"PRODUCTION ET DISTRIBUTION D’ENERGIE"
+],
+"231":[
+"Energy Policy",
+"Politique de l'énergie"
+],
+"232":[
+"Energy generation, renewable sources",
+"Production d'électricité, sources renouvelables"
+],
+"233":[
+"Energy generation, non-renewable sources",
+"Production d'électricité, sources non renouvelables"
+],
+"234":[
+"Hybrid energy plants",
+"Centrales hybrides"
+],
+"235":[
+"Nuclear energy plants",
+"Centrales nucléaires"
+],
+"236":[
+"Energy distribution",
+"Distribution de l'énergie"
+],
+"240":[
+"Banking & Financial Services",
+"Banques et Services Financiers"
+],
+"250":[
+"Business & Other Services",
+"Entreprises et Autres Services"
+],
+"311":[
+"Agriculture",
+"Agriculture"
+],
+"312":[
+"Forestry",
+"Sylviculture"
+],
+"313":[
+"Fishing",
+"Pêche"
+],
+"321":[
+"Industry",
+"Industries Manufacturières"
+],
+"322":[
+"Mineral Resources & Mining",
+"Industries Extractives"
+],
+"323":[
+"Construction",
+"Construction"
+],
+"331":[
+"Trade Policies & Regulations",
+"Politique Commerciale et Réglementations"
+],
+"332":[
+"Tourism",
+"Tourisme"
+],
+"410":[
+"General Environment Protection",
+"Protection de l'Environnement Général"
+],
+"430":[
+"Other Multisector",
+"Autres Multisecteurs"
+],
+"510":[
+"General Budget Support",
+"Soutien Budgétaire"
+],
+"520":[
+"Development Food Assistance",
+"Aide Alimentaire Dévelopmentale"
+],
+"530":[
+"Other Commodity Assistance",
+"Aide sous forme de Produits, Autre"
+],
+"600":[
+"Action Relating to Debt",
+"Actions se Rapportant a la Dette"
+],
+"720":[
+"Emergency Response",
+"Intervention d'Urgence"
+],
+"730":[
+"Reconstruction Relief & Rehabilitation",
+"Reconstruction & Réhabilitation"
+],
+"740":[
+"Disaster Prevention & Preparedness",
+"Prévention catastrophes/Préparation à leur survenue"
+],
+"910":[
+"Administrative Costs of Donors",
+"Frais Administratifs des Donneurs"
+],
+"920":[
+"SUPPORT TO NON- GOVERNMENTAL ORGANISATIONS (NGOs)",
+"CONCOURS FOURNIS AUX ORGANISATIONS NON-GOUVERNEMENTALES (ONG)"
+],
+"930":[
+"Refugees in Donor Countries",
+"Refugiés dans les Pays Donneurs"
+],
+"998":[
+"Unallocated / Unspecified",
+"Non Affecté / Non Specifié"
+]
+},
+"country":{
+"AD":[
+"Andorra",
+"Andorre (l')"
+],
+"AE":[
+"United Arab Emirates (the)",
+"Émirats arabes unis (les)"
+],
+"AF":[
+"Afghanistan",
+"Afghanistan (l')"
+],
+"AG":[
+"Antigua and Barbuda",
+"Antigua-et-Barbuda"
+],
+"AI":[
+"Anguilla",
+"Anguilla"
+],
+"AL":[
+"Albania",
+"Albanie (l')"
+],
+"AM":[
+"Armenia",
+"Arménie (l')"
+],
+"AN":[
+"Netherlands Antilles",
+"Antilles néerlandaises (les )"
+],
+"AO":[
+"Angola",
+"Angola (l')"
+],
+"AQ":[
+"Antarctica",
+"Antarctique (l')"
+],
+"AR":[
+"Argentina",
+"Argentine (l')"
+],
+"AS":[
+"American Samoa",
+"Samoa américaines (les)"
+],
+"AT":[
+"Austria",
+"Autriche (l')"
+],
+"AU":[
+"Australia",
+"Australie (l')"
+],
+"AW":[
+"Aruba",
+"Aruba"
+],
+"AX":[
+"Åland Islands",
+"Åland(les Îles)"
+],
+"AZ":[
+"Azerbaijan",
+"Azerbaïdjan (l')"
+],
+"BA":[
+"Bosnia and Herzegovina",
+"Bosnie-Herzégovine (la)"
+],
+"BB":[
+"Barbados",
+"Barbade (la)"
+],
+"BD":[
+"Bangladesh",
+"Bangladesh (le)"
+],
+"BE":[
+"Belgium",
+"Belgique (la)"
+],
+"BF":[
+"Burkina Faso",
+"Burkina Faso (le)"
+],
+"BG":[
+"Bulgaria",
+"Bulgarie (la)"
+],
+"BH":[
+"Bahrain",
+"Bahreïn"
+],
+"BI":[
+"Burundi",
+"Burundi (le)"
+],
+"BJ":[
+"Benin",
+"Bénin (le)"
+],
+"BL":[
+"Saint Barthélemy",
+"Saint-Barthélemy"
+],
+"BM":[
+"Bermuda",
+"Bermudes (les)"
+],
+"BN":[
+"Brunei Darussalam",
+"Brunéi Darussalam (le)"
+],
+"BO":[
+"Bolivia (Plurinational State of)",
+"Bolivie (État plurinational de)"
+],
+"BQ":[
+"Bonaire, Sint Eustatius and Saba",
+"Bonaire, Saint-Eustache et Saba"
+],
+"BR":[
+"Brazil",
+"Brésil (le)"
+],
+"BS":[
+"Bahamas (the)",
+"Bahamas (les)"
+],
+"BT":[
+"Bhutan",
+"Bhoutan (le)"
+],
+"BV":[
+"Bouvet Island",
+"Bouvet (l'Île)"
+],
+"BW":[
+"Botswana",
+"Botswana (le)"
+],
+"BY":[
+"Belarus",
+"Bélarus (le)"
+],
+"BZ":[
+"Belize",
+"Belize (le)"
+],
+"CA":[
+"Canada",
+"Canada (le)"
+],
+"CC":[
+"Cocos (Keeling) Islands (the)",
+"Cocos (les Îles)/ Keeling (les Îles)"
+],
+"CD":[
+"Congo (the Democratic Republic of the)",
+"Congo (la République démocratique du)"
+],
+"CF":[
+"Central African Republic (the)",
+"République centrafricaine (la)"
+],
+"CG":[
+"Congo (the)",
+"Congo (le)"
+],
+"CH":[
+"Switzerland",
+"Suisse (la)"
+],
+"CI":[
+"Côte d'Ivoire",
+"Côte d'Ivoire (la)"
+],
+"CK":[
+"Cook Islands (the)",
+"Cook (les Îles)"
+],
+"CL":[
+"Chile",
+"Chili (le)"
+],
+"CM":[
+"Cameroon",
+"Cameroun (le)"
+],
+"CN":[
+"China",
+"Chine (la)"
+],
+"CO":[
+"Colombia",
+"Colombie (la)"
+],
+"CR":[
+"Costa Rica",
+"Costa Rica (le)"
+],
+"CU":[
+"Cuba",
+"Cuba"
+],
+"CV":[
+"Cabo Verde",
+"Cabo Verde"
+],
+"CW":[
+"Curaçao",
+"Curaçao"
+],
+"CX":[
+"Christmas Island",
+"Christmas (l'Île)"
+],
+"CY":[
+"Cyprus",
+"Chypre"
+],
+"CZ":[
+"Czechia",
+"Tchéquie (la)"
+],
+"DE":[
+"Germany",
+"Allemagne (l')"
+],
+"DJ":[
+"Djibouti",
+"Djibouti"
+],
+"DK":[
+"Denmark",
+"Danemark (le)"
+],
+"DM":[
+"Dominica",
+"Dominique (la)"
+],
+"DO":[
+"Dominican Republic (the)",
+"dominicaine (la République)"
+],
+"DZ":[
+"Algeria",
+"Algérie (l')"
+],
+"EC":[
+"Ecuador",
+"Équateur (l')"
+],
+"EE":[
+"Estonia",
+"Estonie (l')"
+],
+"EG":[
+"Egypt",
+"Égypte (l')"
+],
+"EH":[
+"Western Sahara",
+"Sahara occidental (le)"
+],
+"ER":[
+"Eritrea",
+"Érythrée (l')"
+],
+"ES":[
+"Spain",
+"Espagne (l')"
+],
+"ET":[
+"Ethiopia",
+"Éthiopie (l')"
+],
+"FI":[
+"Finland",
+"Finlande (la)"
+],
+"FJ":[
+"Fiji",
+"Fidji (les)"
+],
+"FK":[
+"Falkland Islands (the) [Malvinas]",
+"Falkland (les Îles)/Malouines (les Îles)"
+],
+"FM":[
+"Micronesia (Federated States of)",
+"Micronésie (États fédérés de)"
+],
+"FO":[
+"Faroe Islands (the)",
+"Féroé (les Îles)"
+],
+"FR":[
+"France",
+"France (la)"
+],
+"GA":[
+"Gabon",
+"Gabon (le)"
+],
+"GB":[
+"United Kingdom of Great Britain and Northern Ireland (the)",
+"Royaume-Uni de Grande-Bretagne et d'Irlande du Nord (le)"
+],
+"GD":[
+"Grenada",
+"Grenade (la)"
+],
+"GE":[
+"Georgia",
+"Géorgie (la)"
+],
+"GF":[
+"French Guiana",
+"Guyane française (la )"
+],
+"GG":[
+"Guernsey",
+"Guernesey"
+],
+"GH":[
+"Ghana",
+"Ghana (le)"
+],
+"GI":[
+"Gibraltar",
+"Gibraltar"
+],
+"GL":[
+"Greenland",
+"Groenland (le)"
+],
+"GM":[
+"Gambia (the)",
+"Gambie (la)"
+],
+"GN":[
+"Guinea",
+"Guinée (la)"
+],
+"GP":[
+"Guadeloupe",
+"Guadeloupe (la)"
+],
+"GQ":[
+"Equatorial Guinea",
+"Guinée équatoriale (la)"
+],
+"GR":[
+"Greece",
+"Grèce (la)"
+],
+"GS":[
+"South Georgia and the South Sandwich Islands",
+"Géorgie du Sud-et-les Îles Sandwich du Sud (la)"
+],
+"GT":[
+"Guatemala",
+"Guatemala (le)"
+],
+"GU":[
+"Guam",
+"Guam"
+],
+"GW":[
+"Guinea-Bissau",
+"Guinée-Bissau (la)"
+],
+"GY":[
+"Guyana",
+"Guyana (le)"
+],
+"HK":[
+"Hong Kong",
+"Hong Kong"
+],
+"HM":[
+"Heard Island and McDonald Islands",
+"Heard-et-Îles MacDonald (l'Île)"
+],
+"HN":[
+"Honduras",
+"Honduras (le)"
+],
+"HR":[
+"Croatia",
+"Croatie (la)"
+],
+"HT":[
+"Haiti",
+"Haïti"
+],
+"HU":[
+"Hungary",
+"Hongrie (la)"
+],
+"ID":[
+"Indonesia",
+"Indonésie (l')"
+],
+"IE":[
+"Ireland",
+"Irlande (l')"
+],
+"IL":[
+"Israel",
+"Israël"
+],
+"IM":[
+"Isle of Man",
+"Île de Man"
+],
+"IN":[
+"India",
+"Inde (l')"
+],
+"IO":[
+"British Indian Ocean Territory (the)",
+"Indien (le Territoire britannique de l'océan)"
+],
+"IQ":[
+"Iraq",
+"Iraq (l')"
+],
+"IR":[
+"Iran (Islamic Republic of)",
+"Iran (République Islamique d')"
+],
+"IS":[
+"Iceland",
+"Islande (l')"
+],
+"IT":[
+"Italy",
+"Italie (l')"
+],
+"JE":[
+"Jersey",
+"Jersey"
+],
+"JM":[
+"Jamaica",
+"Jamaïque (la)"
+],
+"JO":[
+"Jordan",
+"Jordanie (la)"
+],
+"JP":[
+"Japan",
+"Japon (le)"
+],
+"KE":[
+"Kenya",
+"Kenya (le)"
+],
+"KG":[
+"Kyrgyzstan",
+"Kirghizistan (le)"
+],
+"KH":[
+"Cambodia",
+"Cambodge (le)"
+],
+"KI":[
+"Kiribati",
+"Kiribati"
+],
+"KM":[
+"Comoros (the)",
+"Comores (les)"
+],
+"KN":[
+"Saint Kitts and Nevis",
+"Saint-Kitts-et-Nevis"
+],
+"KP":[
+"Korea (the Democratic People's Republic of)",
+"Corée (la République populaire démocratique de)"
+],
+"KR":[
+"Korea (the Republic of)",
+"Corée (la République de)"
+],
+"KW":[
+"Kuwait",
+"Koweït (le)"
+],
+"KY":[
+"Cayman Islands (the)",
+"Caïmans (les Îles)"
+],
+"KZ":[
+"Kazakhstan",
+"Kazakhstan (le)"
+],
+"LA":[
+"Lao People's Democratic Republic (the)",
+"Lao (la République démocratique populaire)"
+],
+"LB":[
+"Lebanon",
+"Liban (le)"
+],
+"LC":[
+"Saint Lucia",
+"Sainte-Lucie"
+],
+"LI":[
+"Liechtenstein",
+"Liechtenstein (le)"
+],
+"LK":[
+"Sri Lanka",
+"Sri Lanka"
+],
+"LR":[
+"Liberia",
+"Libéria (le)"
+],
+"LS":[
+"Lesotho",
+"Lesotho (le)"
+],
+"LT":[
+"Lithuania",
+"Lituanie (la)"
+],
+"LU":[
+"Luxembourg",
+"Luxembourg (le)"
+],
+"LV":[
+"Latvia",
+"Lettonie (la)"
+],
+"LY":[
+"Libya",
+"Libye (la)"
+],
+"MA":[
+"Morocco",
+"Maroc (le)"
+],
+"MC":[
+"Monaco",
+"Monaco"
+],
+"MD":[
+"Moldova (the Republic of)",
+"Moldova (la République de)"
+],
+"ME":[
+"Montenegro",
+"Monténégro (le)"
+],
+"MF":[
+"Saint Martin (French part)",
+"Saint-Martin (partie française)"
+],
+"MG":[
+"Madagascar",
+"Madagascar"
+],
+"MH":[
+"Marshall Islands (the)",
+"Marshall (les Îles)"
+],
+"MK":[
+"North Macedonia",
+"Macédoine du Nord (la)"
+],
+"ML":[
+"Mali",
+"Mali (le)"
+],
+"MM":[
+"Myanmar",
+"Myanmar (le)"
+],
+"MN":[
+"Mongolia",
+"Mongolie (la)"
+],
+"MO":[
+"Macao",
+"Macao"
+],
+"MP":[
+"Northern Mariana Islands (the)",
+"Mariannes du Nord (les Îles)"
+],
+"MQ":[
+"Martinique",
+"Martinique (la)"
+],
+"MR":[
+"Mauritania",
+"Mauritanie (la)"
+],
+"MS":[
+"Montserrat",
+"Montserrat"
+],
+"MT":[
+"Malta",
+"Malte"
+],
+"MU":[
+"Mauritius",
+"Maurice"
+],
+"MV":[
+"Maldives",
+"Maldives (les)"
+],
+"MW":[
+"Malawi",
+"Malawi (le)"
+],
+"MX":[
+"Mexico",
+"Mexique (le)"
+],
+"MY":[
+"Malaysia",
+"Malaisie (la)"
+],
+"MZ":[
+"Mozambique",
+"Mozambique (le)"
+],
+"NA":[
+"Namibia",
+"Namibie (la)"
+],
+"NC":[
+"New Caledonia",
+"Nouvelle-Calédonie (la)"
+],
+"NE":[
+"Niger (the)",
+"Niger (le)"
+],
+"NF":[
+"Norfolk Island",
+"Norfolk (l'Île)"
+],
+"NG":[
+"Nigeria",
+"Nigéria (le)"
+],
+"NI":[
+"Nicaragua",
+"Nicaragua (le)"
+],
+"NL":[
+"Netherlands (Kingdom of the)",
+"Pays-Bas (Royaume des)"
+],
+"NO":[
+"Norway",
+"Norvège (la)"
+],
+"NP":[
+"Nepal",
+"Népal (le)"
+],
+"NR":[
+"Nauru",
+"Nauru"
+],
+"NU":[
+"Niue",
+"Niue"
+],
+"NZ":[
+"New Zealand",
+"Nouvelle-Zélande (la)"
+],
+"OM":[
+"Oman",
+"Oman"
+],
+"PA":[
+"Panama",
+"Panama (le)"
+],
+"PE":[
+"Peru",
+"Pérou (le)"
+],
+"PF":[
+"French Polynesia",
+"Polynésie française (la)"
+],
+"PG":[
+"Papua New Guinea",
+"Papouasie-Nouvelle-Guinée (la)"
+],
+"PH":[
+"Philippines (the)",
+"Philippines (les)"
+],
+"PK":[
+"Pakistan",
+"Pakistan (le)"
+],
+"PL":[
+"Poland",
+"Pologne (la)"
+],
+"PM":[
+"Saint Pierre and Miquelon",
+"Saint-Pierre-et-Miquelon"
+],
+"PN":[
+"Pitcairn",
+"Pitcairn"
+],
+"PR":[
+"Puerto Rico",
+"Porto Rico"
+],
+"PS":[
+"Palestine, State of",
+"Palestine, État de"
+],
+"PT":[
+"Portugal",
+"Portugal (le)"
+],
+"PW":[
+"Palau",
+"Palaos (les)"
+],
+"PY":[
+"Paraguay",
+"Paraguay (le)"
+],
+"QA":[
+"Qatar",
+"Qatar (le)"
+],
+"RE":[
+"Réunion",
+"Réunion (La)"
+],
+"RO":[
+"Romania",
+"Roumanie (la)"
+],
+"RS":[
+"Serbia",
+"Serbie (la)"
+],
+"RU":[
+"Russian Federation (the)",
+"Russie (la Fédération de)"
+],
+"RW":[
+"Rwanda",
+"Rwanda (le)"
+],
+"SA":[
+"Saudi Arabia",
+"Arabie saoudite (l')"
+],
+"SB":[
+"Solomon Islands",
+"Salomon (les Îles)"
+],
+"SC":[
+"Seychelles",
+"Seychelles (les)"
+],
+"SD":[
+"Sudan (the)",
+"Soudan (le)"
+],
+"SE":[
+"Sweden",
+"Suède (la)"
+],
+"SG":[
+"Singapore",
+"Singapour"
+],
+"SH":[
+"Saint Helena, Ascension and Tristan da Cunha",
+"Sainte-Hélène, Ascension et Tristan da Cunha"
+],
+"SI":[
+"Slovenia",
+"Slovénie (la)"
+],
+"SJ":[
+"Svalbard and Jan Mayen",
+"Svalbard et l'Île Jan Mayen (le)"
+],
+"SK":[
+"Slovakia",
+"Slovaquie (la)"
+],
+"SL":[
+"Sierra Leone",
+"Sierra Leone (la)"
+],
+"SM":[
+"San Marino",
+"Saint-Marin"
+],
+"SN":[
+"Senegal",
+"Sénégal (le)"
+],
+"SO":[
+"Somalia",
+"Somalie (la)"
+],
+"SR":[
+"Suriname",
+"Suriname (le)"
+],
+"SS":[
+"South Sudan",
+"Soudan du Sud (le)"
+],
+"ST":[
+"Sao Tome and Principe",
+"Sao Tomé-et-Principe"
+],
+"SV":[
+"El Salvador",
+"El Salvador"
+],
+"SX":[
+"Sint Maarten (Dutch part)",
+"Saint-Martin (partie néerlandaise)"
+],
+"SY":[
+"Syrian Arab Republic (the)",
+"République arabe syrienne (la)"
+],
+"SZ":[
+"Eswatini",
+"Eswatini (l')"
+],
+"TC":[
+"Turks and Caicos Islands (the)",
+"Turks-et-Caïcos (les Îles)"
+],
+"TD":[
+"Chad",
+"Tchad (le)"
+],
+"TF":[
+"French Southern Territories (the)",
+"Terres australes françaises (les)"
+],
+"TG":[
+"Togo",
+"Togo (le)"
+],
+"TH":[
+"Thailand",
+"Thaïlande (la)"
+],
+"TJ":[
+"Tajikistan",
+"Tadjikistan (le)"
+],
+"TK":[
+"Tokelau",
+"Tokelau (les)"
+],
+"TL":[
+"Timor-Leste",
+"Timor-Leste (le)"
+],
+"TM":[
+"Turkmenistan",
+"Turkménistan (le)"
+],
+"TN":[
+"Tunisia",
+"Tunisie (la)"
+],
+"TO":[
+"Tonga",
+"Tonga (les)"
+],
+"TR":[
+"Türkiye",
+"Türkiye (la)"
+],
+"TT":[
+"Trinidad and Tobago",
+"Trinité-et-Tobago (la)"
+],
+"TV":[
+"Tuvalu",
+"Tuvalu (les)"
+],
+"TW":[
+"Taiwan (Province of China)",
+"Taïwan (Province de Chine)"
+],
+"TZ":[
+"Tanzania, the United Republic of",
+"Tanzanie (la République-Unie de)"
+],
+"UA":[
+"Ukraine",
+"Ukraine (l')"
+],
+"UG":[
+"Uganda",
+"Ouganda (l')"
+],
+"UM":[
+"United States Minor Outlying Islands (the)",
+"Îles mineures éloignées des États-Unis (les)"
+],
+"US":[
+"United States of America (the)",
+"États-Unis d'Amérique (les)"
+],
+"UY":[
+"Uruguay",
+"Uruguay (l')"
+],
+"UZ":[
+"Uzbekistan",
+"Ouzbékistan (l')"
+],
+"VA":[
+"Holy See (the)",
+"Saint-Siège (le)"
+],
+"VC":[
+"Saint Vincent and the Grenadines",
+"Saint-Vincent-et-les Grenadines"
+],
+"VE":[
+"Venezuela (Bolivarian Republic of)",
+"Venezuela (République bolivarienne du)"
+],
+"VG":[
+"Virgin Islands (British)",
+"Vierges britanniques (les Îles)"
+],
+"VI":[
+"Virgin Islands (U.S.)",
+"Vierges des États-Unis (les Îles)"
+],
+"VN":[
+"Viet Nam",
+"Viet Nam (le)"
+],
+"VU":[
+"Vanuatu",
+"Vanuatu (le)"
+],
+"WF":[
+"Wallis and Futuna",
+"Wallis-et-Futuna"
+],
+"WS":[
+"Samoa",
+"Samoa (le)"
+],
+"XK":[
+"Kosovo",
+null
+],
+"YE":[
+"Yemen",
+"Yémen (le)"
+],
+"YT":[
+"Mayotte",
+"Mayotte"
+],
+"ZA":[
+"South Africa",
+"Afrique du Sud (l')"
+],
+"ZM":[
+"Zambia",
+"Zambie (la)"
+],
+"ZW":[
+"Zimbabwe",
+"Zimbabwe (le)"
+]
+},
+"region":{
+"1027":[
+"Eastern Africa, regional",
+"Afrique de l'est, régional"
+],
+"1028":[
+"Middle Africa, regional",
+"Afrique centrale, régional"
+],
+"1029":[
+"Southern Africa, regional",
+"Afrique australe, régional"
+],
+"1030":[
+"Western Africa, regional",
+"Afrique occidentale, régional"
+],
+"1031":[
+"Caribbean, regional",
+"Caraïbes, régional"
+],
+"1032":[
+"Central America, regional",
+"Amérique centrale, régional"
+],
+"1033":[
+"Melanesia, regional",
+"Mélanésie, régional"
+],
+"1034":[
+"Micronesia, regional",
+"Micronésie, régional"
+],
+"1035":[
+"Polynesia, regional",
+"Polynésie, régional"
+],
+"189":[
+"North of Sahara, regional",
+"Nord du Sahara, régional"
+],
+"289":[
+"South of Sahara, regional",
+"Sud du Sahara, régional"
+],
+"298":[
+"Africa, regional",
+"Afrique, régional"
+],
+"380":[
+"West Indies, regional",
+"Indes occ., régional"
+],
+"389":[
+"Caribbean & Central America, regional",
+"Caraïbes et Amérique centrale, régional"
+],
+"489":[
+"South America, regional",
+"Amérique du Sud, régional"
+],
+"498":[
+"America, regional",
+"Amérique, régional"
+],
+"589":[
+"Middle East, regional",
+"Moyen-Orient, régional"
+],
+"619":[
+"Central Asia, regional",
+"Asie centrale, régional"
+],
+"679":[
+"South Asia, regional",
+"Asie du Sud, régional"
+],
+"689":[
+"South & Central Asia, regional",
+"Asie du Sud & C., régional"
+],
+"789":[
+"Far East Asia, regional",
+"Extrême-Orient, régional"
+],
+"798":[
+"Asia, regional",
+"Asie, régional"
+],
+"88":[
+"States Ex-Yugoslavia unspecified",
+"Etats ex-Yougoslavie non spécifié"
+],
+"889":[
+"Oceania, regional",
+"Océanie, régional"
+],
+"89":[
+"Europe, regional",
+"Europe, régional"
+],
+"998":[
+"Developing countries, unspecified",
+"Pays en développement, non spécifié"
+]
+},
+"status":{
+"1":[
+"Pipeline/identification",
+"Planification"
+],
+"2":[
+"Implementation",
+"Actif"
+],
+"3":[
+"Finalisation",
+"Finalisation"
+],
+"4":[
+"Closed",
+"Fermé"
+],
+"5":[
+"Cancelled",
+"Annulé"
+],
+"6":[
+"Suspended",
+"Suspendu"
+]
+},
+"transaction_type":{
+"1":[
+"Incoming Funds",
+"Fonds entrants"
+],
+"10":[
+"Credit Guarantee",
+"Caution"
+],
+"11":[
+"Incoming Commitment",
+"Engagement entrant"
+],
+"12":[
+"Outgoing Pledge",
+"Promesse sortante"
+],
+"13":[
+"Incoming Pledge",
+"Promesse entrante"
+],
+"2":[
+"Outgoing Commitment",
+"Engagement sortant"
+],
+"3":[
+"Disbursement",
+"Décaissement"
+],
+"4":[
+"Expenditure",
+"Dépenses"
+],
+"5":[
+"Interest Payment",
+"Paiements d’intérêts"
+],
+"6":[
+"Loan Repayment",
+"Remboursement du prêt"
+],
+"7":[
+"Reimbursement",
+"Remboursement"
+],
+"8":[
+"Purchase of Equity",
+"Achat d'équité"
+],
+"9":[
+"Sale of Equity",
+"Vente d'équité"
+]
+},
+"org_role":{
+"1":[
+"Funding",
+"Financement"
+],
+"2":[
+"Accountable",
+"Responsabilité"
+],
+"3":[
+"Extending",
+"Octroi"
+],
+"4":[
+"Implementing",
+"Mise en œuvre"
+]
+},
+"org_type":{
+"10":[
+"Government",
+"Gouvernement"
+],
+"11":[
+"Local Government",
+"Gouvernement local"
+],
+"15":[
+"Other Public Sector",
+"Autre secteur public"
+],
+"21":[
+"International NGO",
+"ONG internationale"
+],
+"22":[
+"National NGO",
+"ONG nationale"
+],
+"23":[
+"Regional NGO",
+"ONG regionale"
+],
+"24":[
+"Partner Country based NGO",
+"ONG dans le pays bénéficiaire"
+],
+"30":[
+"Public Private Partnership",
+"Partenariat public-privé"
+],
+"40":[
+"Multilateral",
+"Multilatéral"
+],
+"60":[
+"Foundation",
+"Fondation"
+],
+"70":[
+"Private Sector",
+"Secteur privé"
+],
+"71":[
+"Private Sector in Provider Country",
+"Secteur privé situé dans un pays fournisseur/donateur"
+],
+"72":[
+"Private Sector in Aid Recipient Country",
+"Secteur privé situé dans un pays bénéficiaire de l’aide."
+],
+"73":[
+"Private Sector in Third Country",
+"Secteur privé situé dans un pays tiers"
+],
+"80":[
+"Academic, Training and Research",
+"Universitaire, formation et recherche"
+],
+"90":[
+"Other",
+"Autre"
+]
+},
+"policy_marker":{
+"1":[
+"Gender Equality",
+"Egalité des genres"
+],
+"10":[
+"Disaster Risk Reduction(DRR)",
+null
+],
+"11":[
+"Disability",
+null
+],
+"12":[
+"Nutrition",
+null
+],
+"2":[
+"Aid to Environment",
+"Aide à l'environnement"
+],
+"3":[
+"Participatory Development/Good Governance",
+"Développement participatif/Bonne gouvernance"
+],
+"4":[
+"Trade Development",
+"Développement du commerce"
+],
+"5":[
+"Aid Targeting the Objectives of the Convention on Biological Diversity",
+"Aide axée sur les objectifs de la Convention des Nations Unies sur la diversité biologique"
+],
+"6":[
+"Aid Targeting the Objectives of the Framework Convention on Climate Change - Mitigation",
+"Aide axée sur les objectifs de la Convention-cadre des Nations Unies sur les changements climatiques - Atténuation"
+],
+"7":[
+"Aid Targeting the Objectives of the Framework Convention on Climate Change - Adaptation",
+"Aide axée sur les objectifs de la Convention-cadre des Nations Unies sur les changements climatiques - Adaptation"
+],
+"8":[
+"Aid Targeting the Objectives of the Convention to Combat Desertification",
+"Aide axée sur les objectifs de la Convention des Nations Unies sur la lutte contre la désertification"
+],
+"9":[
+"Reproductive, Maternal, Newborn and Child Health (RMNCH)",
+"Santé génésique, maternelle, néonatale et infantile"
+]
+},
+"policy_significance":{
+"0":[
+"not targeted",
+null
+],
+"1":[
+"significant objective",
+null
+],
+"2":[
+"principal objective",
+null
+],
+"3":[
+"principal objective AND in support of an action programme",
+null
+],
+"4":[
+"Explicit primary objective",
+null
+]
+},
+"budget_type":{
+"1":[
+"Original",
+"Original"
+],
+"2":[
+"Revised",
+"Révisé"
+]
+},
+"aid_type":{
+"A01":[
+"General budget support",
+"Soutien budgétaire général"
+],
+"A02":[
+"Sector budget support",
+"Soutien budgétaire sectoriel"
+],
+"B01":[
+"Core support to NGOs, other private bodies, PPPs and research institutes",
+"Contributions aux budgets réguliers des ONG, autres organismes privés, partenariats public-privé (PPP) et instituts de recherche"
+],
+"B02":[
+"Core contributions to multilateral institutions and global funds",
+"Contributions aux budgets réguliers des institutions multilatérales"
+],
+"B021":[
+"Core contributions to multilateral institutions",
+"Contributions aux budgets réguliers des institutions multilatérales"
+],
+"B022":[
+"Core contributions to global funds",
+"Contributions de base aux fonds mondiaux"
+],
+"B03":[
+"Contributions to specific-purpose programmes and funds managed by implementing partners",
+"Contributions à des programmes ou fonds à objectif spécifique gérés par des partenaires d'exécution"
+],
+"B031":[
+"Contributions to multi-donor/multi-entity funding mechanisms",
+"Contributions aux mécanismes de financement multi-donateurs / multi-entités"
+],
+"B032":[
+"Contributions to multi-donor/single-entity funding mechanisms",
+"Contributions aux mécanismes de financement multi-donateurs / entité unique"
+],
+"B033":[
+"Contributions to single-donor funding mechanisms and contributions earmarked for a specific funding window or geographical location",
+"Contributions aux mécanismes de financement à un seul donateur et contributions affectées à un guichet de financement ou à un emplacement géographique"
+],
+"B04":[
+"Basket funds/pooled funding",
+"Fonds communs/financements groupés"
+],
+"B05":[
+"PSI intra-governmental transfers",
+"Transfert intra-gouvernemental pour ISP"
+],
+"C01":[
+"Project-type interventions",
+"Interventions de type projet"
+],
+"D01":[
+"Donor country personnel",
+"Personnel du pays donneur"
+],
+"D02":[
+"Other technical assistance",
+"Autres formes d’assistance technique"
+],
+"E01":[
+"Scholarships/training in donor country",
+"Bourses/formations dans le pays donneur"
+],
+"E02":[
+"Imputed student costs",
+"Coûts imputés des étudiants"
+],
+"F01":[
+"Debt relief",
+"Allégement de la dette"
+],
+"G01":[
+"Administrative costs not included elsewhere",
+"Frais administratifs non inclus ailleurs"
+],
+"H01":[
+"Development awareness",
+"Sensibilisation au développement"
+],
+"H02":[
+"Refugees/asylum seekers in donor countries",
+"Refugiés/demandeurs d’asile dans les pays donneurs"
+],
+"H03":[
+"Asylum-seekers ultimately accepted",
+"Demandeurs d’asile finalement acceptés"
+],
+"H04":[
+"Asylum-seekers ultimately rejected",
+"Demandeurs d’asile finalement déboutés"
+],
+"H05":[
+"Recognised refugees",
+"Personnes auxquelles le statut de réfugié a été accordé"
+],
+"H06":[
+"Refugees and asylum seekers in other provider countries",
+"Réfugiés et demandeurs d'asile dans d'autres pays fournisseurs"
+],
+"J01":[
+"In-kind donation of goods",
+"Dons en nature"
+]
+},
+"finance_type":{
+"1":[
+"GNI: Gross National Income",
+"RNB : Revenu national brut"
+],
+"110":[
+"Standard grant",
+"Dons ordinaires"
+],
+"1100":[
+"Guarantees/insurance",
+"Garanties/assurances"
+],
+"1101":[
+"Individual loan guarantee",
+"Garantie individuelle accordée prêt par prêt"
+],
+"1102":[
+"Loan portfolio guarantee",
+"Garantie de portefeuille de prêts"
+],
+"1103":[
+"Individual mezzanine finance guarantee",
+"Garantie individuelle pour le financement mezzanine"
+],
+"1104":[
+"Mezzanine finance portfolio guarantee",
+"Garantie de portefeuille des instruments mezzanine"
+],
+"1105":[
+"Individual equity finance guarantee",
+"Garantie individuelle pour le financement en fonds propres"
+],
+"1106":[
+"Equity portfolio guarantee",
+"Garantie de portefeuille d'actions"
+],
+"1107":[
+"First-loss guarantee",
+"Garantie des premières pertes"
+],
+"1108":[
+"Other guarantees",
+"Autres garanties"
+],
+"111":[
+"Subsidies to national private investors",
+"Don hors réorganisation de la dette (y compris quasi-dons)"
+],
+"2":[
+"ODA % GNI",
+"APD en % du RNB"
+],
+"210":[
+"Interest subsidy",
+"Bonification d'intérêt"
+],
+"211":[
+"Interest subsidy to national private exporters",
+"Bonification d’intérêt octroyée aux exportateurs privés nationaux"
+],
+"3":[
+"Total Flows % GNI",
+"Apports totaux en % du RNB"
+],
+"310":[
+"Capital subscription on deposit basis",
+"Souscriptions au capital sur la base des dépôt"
+],
+"311":[
+"Capital subscription on encashment basis",
+"Souscriptions au capital sur la base des encaissements"
+],
+"4":[
+"Population",
+"Population"
+],
+"410":[
+"Aid loan excluding debt reorganisation",
+"Prêt d’aide hors réorganisation de la dette"
+],
+"411":[
+"Investment-related loan to developing countries",
+"Prêt lié à un investissement dans les pays en développement"
+],
+"412":[
+"Loan in a joint venture with the recipient",
+"Prêt dans une coentreprise avec le pays bénéficiaire"
+],
+"413":[
+"Loan to national private investor",
+"Prêt à un investisseur privé national"
+],
+"414":[
+"Loan to national private exporter",
+"Prêt à un exportateur privé national"
+],
+"421":[
+"Standard loan",
+"Prêt ordinaire"
+],
+"422":[
+"Reimbursable grant",
+"Don remboursable"
+],
+"4221":[
+"Loan-type reimbursable grant",
+"Don remboursable de type prêt"
+],
+"4222":[
+"Reflow-based reimbursable grant",
+"Don remboursable par retour de capitaux"
+],
+"423":[
+"Bonds",
+"Obligations"
+],
+"424":[
+"Asset-backed securities",
+"Titres adossés à des actifs"
+],
+"425":[
+"Other debt securities",
+"Autres actifs de dette"
+],
+"431":[
+"Subordinated loan",
+"Prêt subordonné"
+],
+"432":[
+"Preferred equity",
+"Action privilégiée"
+],
+"433":[
+"Other hybrid instruments",
+"Autres instruments hybrides"
+],
+"434":[
+"Multilateral hybrid capital",
+"Capital hybride multilatéral"
+],
+"451":[
+"Non-banks guaranteed export credits",
+"Crédits à l'exportation garantis du secteur non bancaire"
+],
+"452":[
+"Non-banks non-guaranteed portions of guaranteed export credits",
+"Fraction non garantie des crédits à l'exportation garantis du secteur bancaire"
+],
+"453":[
+"Bank export credits",
+"Crédits à l'exportation du secteur bancaire"
+],
+"510":[
+"Common equity",
+"Action ordinaire"
+],
+"511":[
+"Acquisition of equity not part of joint venture in developing countries",
+"Acquisition de prises de participation en dehors des coentreprises avec les pays en développement"
+],
+"512":[
+"Other acquisition of equity",
+"Autre acquisition de prises de participation"
+],
+"520":[
+"Shares in collective investment vehicles",
+"Parts dans des organismes collectifs d'investissement"
+],
+"530":[
+"Reinvested earnings",
+"Bénéfices réinvestis"
+],
+"610":[
+"Debt forgiveness: ODA claims (P)",
+"Annulation/conversion de la dette : créance APD (P)"
+],
+"611":[
+"Debt forgiveness: ODA claims (I)",
+"Annulation/conversion de la dette : créance APD (I)"
+],
+"612":[
+"Debt forgiveness: OOF claims (P)",
+"Annulation/conversion de la dette : créance AASP (P)"
+],
+"613":[
+"Debt forgiveness: OOF claims (I)",
+"Annulation/conversion de la dette : créance AASP (I)"
+],
+"614":[
+"Debt forgiveness: Private claims (P)",
+"Annulation/conversion de la dette : créance du secteur privé (P)"
+],
+"615":[
+"Debt forgiveness: Private claims (I)",
+"Annulation/conversion de la dette : créance du secteur privé (I)"
+],
+"616":[
+"Debt forgiveness: OOF claims (DSR)",
+"Annulation/conversion de la dette : créance AASP (DSR)"
+],
+"617":[
+"Debt forgiveness: Private claims (DSR)",
+"Annulation/conversion de la dette : créance du secteur privé (DSR)"
+],
+"618":[
+"Debt forgiveness: Other",
+"Annulation/conversion de la dette : autre"
+],
+"620":[
+"Debt rescheduling: ODA claims (P)",
+"Rééchelonnement de la dette : créance APD (P)"
+],
+"621":[
+"Debt rescheduling: ODA claims (I)",
+"Rééchelonnement de la dette : créance APD (I)"
+],
+"622":[
+"Debt rescheduling: OOF claims (P)",
+"Rééchelonnement de la dette : créance AASP (P)"
+],
+"623":[
+"Debt rescheduling: OOF claims (I)",
+"Rééchelonnement de la dette : créance AASP (I)"
+],
+"624":[
+"Debt rescheduling: Private claims (P)",
+"Rééchelonnement de la dette : créance du secteur privé (P)"
+],
+"625":[
+"Debt rescheduling: Private claims (I)",
+"Rééchelonnement de la dette : créance du secteur privé (I)"
+],
+"626":[
+"Debt rescheduling: OOF claims (DSR)",
+"Rééchelonnement de la dette : créance AASP (RSD)"
+],
+"627":[
+"Debt rescheduling: Private claims (DSR)",
+"Rééchelonnement de la dette : créance du secteur privé (RSD)"
+],
+"630":[
+"Debt rescheduling: OOF claim (DSR – original loan principal)",
+"Rééchelonnement de la dette : créance AASP (RSD – principal du prêt d’origine)"
+],
+"631":[
+"Debt rescheduling: OOF claim (DSR – original loan interest)",
+"Rééchelonnement de la dette : créance AASP (RSD – intérêts du prêt d’origine)"
+],
+"632":[
+"Debt rescheduling: Private claim (DSR – original loan principal)",
+"Rééchelonnement de la dette : créance du secteur privé (RSD – principal du prêt d’origine)"
+],
+"633":[
+"Debt forgiveness/conversion: export credit claims (P)",
+"Annulation/conversion de la dette : créance de crédit à l'exportation (P)"
+],
+"634":[
+"Debt forgiveness/conversion: export credit claims (I)",
+"Annulation/conversion de la dette : créance de crédit à l'exportation (I)"
+],
+"635":[
+"Debt forgiveness: export credit claims (DSR)",
+"Annulation de la dette : créance de crédit à l'exportation (DSR)"
+],
+"636":[
+"Debt rescheduling: export credit claims (P)",
+"Rééchelonnement de la dette : créance de crédit à l'exportation (P)"
+],
+"637":[
+"Debt rescheduling: export credit claims (I)",
+"Rééchelonnement de la dette : créance de crédit à l'exportation (I)"
+],
+"638":[
+"Debt rescheduling: export credit claims (DSR)",
+"Rééchelonnement de la dette : créance de crédit à l'exportation (DSR)"
+],
+"639":[
+"Debt rescheduling: export credit claim (DSR – original loan principal)",
+"Rééchelonnement de la dette : créance de crédit à l'exportation (DSR - principal du prêt originel)"
+],
+"710":[
+"Foreign direct investment, new capital outflow (includes reinvested earnings if separate identification not available)",
+"Investissement direct international"
+],
+"711":[
+"Other foreign direct investment, including reinvested earnings",
+"Autre investissement direct international , y compris les bénéfices réinvestis"
+],
+"712":[
+"Foreign direct investment, reinvested earnings",
+"Investissement étranger direct, bénéfices réinvestis"
+],
+"810":[
+"Bank bonds",
+"Obligations du secteur bancaire"
+],
+"811":[
+"Non-bank bonds",
+"Obligations du secteur non bancaire"
+],
+"910":[
+"Other bank securities/claims",
+"Autres titres/créances du secteur bancaire"
+],
+"911":[
+"Other non-bank securities/claims",
+"Autres titres/créances du secteur non bancaire"
+],
+"912":[
+"Purchase of securities from issuing agencies",
+"Titres et autres instruments émis par les agences multilatérales"
+],
+"913":[
+"Securities and other instruments originally issued by multilateral agencies",
+"Titres et autres instruments émis à l’origine par des organismes multilatéraux"
+]
+},
+"collaboration_type":{
+"1":[
+"Bilateral",
+"Bilatéral"
+],
+"2":[
+"Multilateral (inflows)",
+"Multilatéral (contributions des donneurs du CAD)"
+],
+"3":[
+"Bilateral, core contributions to NGOs and other private bodies / PPPs",
+"Contributions bilatérales au budget général d'organisations non gouvernementales, d'autres organisations de la société civile, de partenariats publics-privés et d'instituts de recherches"
+],
+"4":[
+"Multilateral outflows",
+"Apports des agences multilatérales"
+],
+"6":[
+"Private sector outflows",
+"Apports du secteur privé"
+],
+"7":[
+"Bilateral, ex-post reporting on NGOs’ activities funded through core contributions",
+"Contributions bilatérales, notification ex post des activités des ONG financées par des contributions des donneurs au budget général de l'ONG."
+],
+"8":[
+"Bilateral, triangular co-operation.",
+"Coopération triangulaire bilatérale."
+]
+},
+"sector_gac":{
+"1513010":[
+"Fight against transnational organised crime",
+"Lutte contre la criminalité transnationale organisée"
+],
+"1513020":[
+"Countering violent extremism",
+"Lutte contre l’extrémisme violent"
+],
+"1513030":[
+"Cyber security",
+"Cybercrime"
+],
+"1516010":[
+"Transitional justice",
+"Justice transitionnelle"
+],
+"1516020":[
+"International criminal justice",
+"Justice pénale internationale"
+],
+"1520010":[
+"Disarmament of Weapons of Mass Destruction (WMD)",
+"Désarmement des armes de destruction massive"
+],
+"1520020":[
+"Prevention of Violent Extremism",
+"Prévention du terrorisme"
+],
+"15296":[
+"Countering Violent Extremism (CVE) and Foreign Terrorist Fighters (FTF)",
+"Lutte contre la violence extrémiste et les combattants terroristes étrangers"
+],
+"15298":[
+"Preventing violent extremism",
+"Lutte contre le terrorisme"
+],
+"15299":[
+"CBRN threat reduction",
+"Réduction des menaces CBRN"
+]
+}
+}

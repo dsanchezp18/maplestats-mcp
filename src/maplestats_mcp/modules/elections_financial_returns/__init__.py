@@ -42,8 +42,12 @@ MODULE_DESCRIPTION = (
     "federal election candidates by name, party, or province, then retrieve "
     "any of the 13 parts of a candidate's official campaign financial return "
     "(declaration, contributions received, loans, expenses, transfers, bank "
-    "reconciliation) as structured line-item data. Covers the Candidates "
-    "political entity only; distinct from the bulk poll-by-poll results and "
+    "reconciliation) as structured line-item data. Returns cover the Candidates "
+    "political entity only. The same portal's contributions search covers every "
+    "entity: the contributions recorded for a party, candidate, riding association "
+    "or contestant, with totals by recipient, party, year or province (contributor "
+    "names as filed, cities and provinces; no postal codes). Distinct from the bulk "
+    "poll-by-poll results and "
     'donor-contribution CKAN datasets already reachable via ckan_* (portal="federal").'
 )
 MODULE_DESCRIPTION_FR = (
@@ -52,7 +56,12 @@ MODULE_DESCRIPTION_FR = (
     "province, puis récupération de l'une des 13 parties du rapport de "
     "campagne officiel d'un candidat (déclaration, contributions reçues, "
     "prêts, dépenses, transferts, rapprochement bancaire) sous forme de "
-    "données structurées. Couvre uniquement l'entité politique Candidats; "
-    "distinct des jeux de données CKAN de résultats par bureau de scrutin et "
+    "données structurées. Les rapports couvrent uniquement l'entité politique "
+    "Candidats. La recherche de contributions du même portail couvre toutes les "
+    "entités : les contributions déclarées pour un parti, un candidat, une association "
+    "de circonscription ou un candidat à une course, avec totaux par destinataire, "
+    "parti, année ou province (noms de donateurs tels que déclarés, villes et "
+    "provinces; aucun code postal). "
+    "Distinct des jeux de données CKAN de résultats par bureau de scrutin et "
     'de contributions déjà accessibles via ckan_* (portal="federal").'
 )

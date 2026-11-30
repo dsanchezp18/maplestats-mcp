@@ -1,4 +1,4 @@
-"""Typed responses for the Canadian Socrata (SODA) portal family."""
+"""Typed responses for the Socrata (SODA) portal family."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from maplestats_mcp.shared.models import Provenance
 
 # Kept in sync with constants.PORTALS by a unit test.
-PortalKey = Literal["ns", "nb", "calgary", "edmonton", "winnipeg"]
+PortalKey = Literal["ns", "nb", "calgary", "edmonton", "winnipeg", "bts"]
 
 
 class PortalInfo(BaseModel):
@@ -18,6 +18,7 @@ class PortalInfo(BaseModel):
     name: str
     domain: str
     bilingual_content: bool
+    note: str | None = None
 
 
 class PortalList(BaseModel):

@@ -150,8 +150,16 @@ def approx_size(value: Any) -> int:
             stack.extend(obj.values())
         elif isinstance(obj, (list, tuple, set, frozenset)):
             stack.extend(obj)
-        elif hasattr(obj, "__dict__") and not isinstance(obj, type):
-            stack.extend(vars(obj).values())
+        elif not isinstance(obj, type):
+            if hasattr(obj, "__dict__"):
+                stack.extend(vars(obj).values())
+            # A @dataclass(slots=True) or other __slots__ class has no __dict__: without
+            # this, a cached list of slotted rows counted as its bare container (a whole
+            # year of research awards measured 88 bytes) and was never evicted.
+            for cls in type(obj).__mro__:
+                for slot in getattr(cls, "__slots__", ()):
+                    if isinstance(slot, str) and slot not in ("__dict__", "__weakref__"):
+                        stack.append(getattr(obj, slot, None))
     return total
 
 
