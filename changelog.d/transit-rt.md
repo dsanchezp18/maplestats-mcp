@@ -31,3 +31,6 @@
   second with no burst, as data.calgary.ca's robots.txt asks (a Calgary feed is three requests).
 - An error from a feed that two calls were reading at once is given in each caller's own
   language.
+- A feed that answers HTTP 200 with an empty or partial body is read again after 2 s and
+  after 5 s before it counts as down: Grand River's feeds come back empty now and then,
+  and Calgary's trip updates are served half-written for several seconds at a time.

@@ -11,9 +11,8 @@ of Toronto's robots.txt disallows automated downloads of its resource files,
 and its website's copyright notice bars copying its pages without permission
 (checked 2026-11-18), so the reader opens them in a browser.
 
-The idea comes from the CKAN MCP Server (github.com/ruchir321/ckan-mcp-server,
-2025 Toronto Open Data Awards honourable mention), which reads the pages a
-dataset links to; that code is MPL-2.0 and nothing is copied from it. This
+The idea comes from the CKAN MCP Server (github.com/ruchir321/ckan-mcp-server),
+which reads the pages a dataset links to; that code is MPL-2.0 and nothing is copied from it. This
 version reads only what the portal's API serves.
 """
 
