@@ -10,7 +10,9 @@ Where the files are
 - NSERC: www.nserc-crsng.gc.ca/opendata/, fiscal years 1991 to 2025, three CSV
   files a year (awards, co-applicants, partners). Award files run from 9.5 MB to
   56.6 MB (FY2014 to FY2025 are over the 40 MB file cap) because each row carries
-  the application summary. The server sends about 330 KB/s per connection, no
+  the application summary. FY2008 to FY2013, read live 2026-11-30 (one-byte range
+  requests): 32.4, 32.1, 34.1, 36.4, 38.2 and 38.9 MB, under the cap; their
+  co-applicant and partner files are 0.5 to 0.7 MB. The server sends about 330 KB/s per connection, no
   compression, and honours Range (206 with Content-Range).
 - SSHRC: the portal lists www.sshrc-crsh.gc.ca, which answers 302 to
   sshrc-crsh.canada.ca; that host answers GET (200, or 206 for a Range) but 404
