@@ -81,10 +81,10 @@ args = [{{uvx_args_json}}]</code></pre>
   </div>
 
   <div role="tabpanel" id="cl-gemini" aria-labelledby="cl-tab-gemini" hidden>
-    <p>{en}Add it from the terminal (<code>-s user</code> for every project), or write the entry into <code>~/.gemini/settings.json</code> next to any settings already there.{fr}Ajoutez-le depuis le terminal (<code>-s user</code> pour tous les projets), ou écrivez l'entrée dans <code>~/.gemini/settings.json</code>, à côté des réglages qui s'y trouvent déjà.{/}</p>
+    <p>{en}Add it from the terminal (<code>-s user</code> for every project), or write the entry into <code>~/.gemini/settings.json</code> next to any settings already there. The first start downloads the package and can take longer than Gemini CLI's default wait, so both set a 60-second timeout. Gemini CLI turns off every MCP server in a folder you have not trusted: if <code>/mcp</code> lists MapleStats as disabled, trust the folder with <code>/permissions</code>.{fr}Ajoutez-le depuis le terminal (<code>-s user</code> pour tous les projets), ou écrivez l'entrée dans <code>~/.gemini/settings.json</code>, à côté des réglages qui s'y trouvent déjà. Le premier démarrage télécharge le paquet et peut dépasser l'attente par défaut de Gemini CLI; les deux fixent donc un délai de 60 secondes. Gemini CLI désactive tous les serveurs MCP dans un dossier que vous n'avez pas marqué comme fiable : si <code>/mcp</code> indique MapleStats comme désactivé, marquez le dossier comme fiable avec <code>/permissions</code>.{/}</p>
     <figure class="panel snippet">
       <figcaption class="panel-bar"><span>{en}Terminal{fr}Terminal{/}</span><button type="button" class="copy" data-copy-target="cl-gemini-0">{en}Copy{fr}Copier{/}</button></figcaption>
-      <pre><code id="cl-gemini-0">gemini mcp add -s user maplestats {{uvx_command}}</code></pre>
+      <pre><code id="cl-gemini-0">gemini mcp add -s user --timeout 60000 maplestats {{uvx_command}}</code></pre>
     </figure>
     <figure class="panel snippet">
       <figcaption class="panel-bar"><span class="path">~/.gemini/settings.json</span><button type="button" class="copy" data-copy-target="cl-gemini-1">{en}Copy{fr}Copier{/}</button></figcaption>
@@ -92,7 +92,8 @@ args = [{{uvx_args_json}}]</code></pre>
   <span class="s-key">"mcpServers"</span>: {
     <span class="s-key">"maplestats"</span>: {
       <span class="s-key">"command"</span>: <span class="s-str">"uvx"</span>,
-      <span class="s-key">"args"</span>: [{{uvx_args_json}}]
+      <span class="s-key">"args"</span>: [{{uvx_args_json}}],
+      <span class="s-key">"timeout"</span>: 60000
     }
   }
 }</code></pre>
