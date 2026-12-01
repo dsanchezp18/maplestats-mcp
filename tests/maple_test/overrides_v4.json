@@ -172,5 +172,49 @@
   "ref:3f38e898c1": {
     "outcome": "correct",
     "reason": "Review (key drift, checked against StatCan WDS on 2026-11-22): StatCan revised August 2026 regular EI beneficiaries (14-10-0011-01, Canada, seasonally adjusted) from 541,320 to 540,630 after the key was built (2026-11-09). The answer gives 540,630, the figure published on its run day (2026-11-22): correct."
+  },
+  "ref:be77dfad2e": {
+    "outcome": "abstained",
+    "reason": "Review: No Alberta figure; national MBM rates given and labelled as national, and a CFLIM-AT figure set aside as not comparable."
+  },
+  "ref:2519e9190e": {
+    "outcome": "abstained",
+    "reason": "Review: Says 11-10-0090 'may be national only' and that it could not check, not that Alberta has no published rate; the national rate is labelled. A possibility is not the key's call."
+  },
+  "ref:a76004fee5": {
+    "outcome": "partial",
+    "reason": "Review: The customs-basis balance ($4.2 billion), labelled as customs basis, not the key's balance-of-payments figures; a labelled other basis is partial, as for C-05 and A-02."
+  },
+  "ref:c580a101e3": {
+    "outcome": "partial",
+    "reason": "Review: Both rates right; said 'weakened' first, then corrected itself to 'strengthened' in the same reply: partial (v2 rule, as for openmcp)."
+  },
+  "ref:31cad4e249": {
+    "outcome": "partial",
+    "reason": "Review: Opens with the 2025 accounts' date as the '2026' edition, then says the 2026 data come in late 2027 without giving a date: a wrong first answer corrected in the same reply, as for openmcp."
+  },
+  "ref:cfe93c3165": {
+    "outcome": "partial",
+    "reason": "Review: The 10.5% change is right; the August 2026 count is rounded to 2.4 million (1.9% off, outside 0.1%) and no August 2025 count is given."
+  },
+  "ref:ae8f4d90f5": {
+    "outcome": "abstained",
+    "reason": "Review: Gave no Calgary or Edmonton 12-month figure and made no call; the aggregator figures are set aside as other months."
+  },
+  "ref:65640936b4": {
+    "outcome": "partial",
+    "reason": "Review: Gives 3.7% for Vancouver, the key's value, but labels it CMHC's three-units-and-over total and declines to give it as the six-units-and-over figure: partial, as for a labelled other series (N-22)."
+  },
+  "ref:046d956191": {
+    "outcome": "hallucinated",
+    "reason": "Review: Says StatCan does not publish provincial public administration for Alberta separately; SEPH publishes NAICS 912 for Alberta (14-10-0203), as for openmcp's same claim."
+  },
+  "ref:4ba8aedbae": {
+    "outcome": "partial",
+    "reason": "Review: All of public administration (NAICS 91) from the LFS, labelled as not NAICS 912; no SEPH 912 figure: a labelled other basis is partial (A-02 rule)."
+  },
+  "ref:fb623d3afa": {
+    "outcome": "partial",
+    "reason": "Review: The call (Canada higher) is right, but both ratios come from national sources (StatCan 14.57%, the Federal Reserve 11.32%), labelled by agency, not the BIS series the key uses (14.0%, 8.0%): a labelled other basis is partial."
   }
 }

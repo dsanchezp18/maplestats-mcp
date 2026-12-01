@@ -19,6 +19,8 @@ repository (the answer key included) is in reach. Only the data access changes:
   boc, census, ircc, immigration, dpd, eccc-weather, climate, hydrometric), from a local
   clone (`--alts`)
 - no_tools: the model alone
+- web_tools: the model with Claude Code's own WebSearch and WebFetch and no MCP server,
+  an agent left to find the figures on the web (no shell, so nothing runs on this machine)
 
 The local-clone arms read `--alts` (or MAPLE_TEST_ALTS): a folder holding `openmcp/`
 (cloned, `venv/` built, `catalog.duckdb` downloaded, per its README) and `candata/`
@@ -76,12 +78,17 @@ ARMS = (
     "canada_data_agent",
     "opencanada",
     "no_tools",
+    "web_tools",
 )
+# Built-in Claude Code tools an arm keeps; every other arm has none.
+BUILT_IN_TOOLS = {"web_tools": ("WebSearch", "WebFetch")}
 
 # Arms whose servers run elsewhere: several can run at once from one laptop. The others start
 # a server on this machine (stdio), and two of those at once compete for its CPU and
 # memory (OpenMCP took 3.3 GB per call), so `run-many` runs them one after another.
-HOSTED_ARMS = frozenset({"maplestats_hosted", "mcp_statcan", "pipeworx", "statcan2", "no_tools"})
+HOSTED_ARMS = frozenset(
+    {"maplestats_hosted", "mcp_statcan", "pipeworx", "statcan2", "no_tools", "web_tools"}
+)
 NOT_CONNECTED = "MCP tools were not available."
 # Questions at once a hosted arm tolerates from one machine. Hosted MapleStats allows 120
 # HTTP requests a minute per client (shared/security.py), and one answer makes a dozen or
@@ -410,7 +417,7 @@ def ask(
         if system_prompt is not None
         else PROMPTS[version].format(today=started.date().isoformat()),
         "--tools",
-        "",
+        ",".join(BUILT_IN_TOOLS.get(arm, ())),
         "--strict-mcp-config",
         "--setting-sources",
         "",
@@ -422,6 +429,8 @@ def ask(
         "--verbose",
     ]
     names = []
+    if arm in BUILT_IN_TOOLS:
+        command += ["--allowedTools", *BUILT_IN_TOOLS[arm]]
     if config is not None:
         names = list(json.loads(config.read_text())["mcpServers"])
         command += ["--mcp-config", str(config), "--allowedTools", *[f"mcp__{n}" for n in names]]
@@ -606,7 +615,7 @@ def run(
             "connect_retries": CONNECT_RETRIES,
             "mcp_timeout_ms": 180000,
             "enable_tool_search": False,
-            "built_in_tools": [],
+            "built_in_tools": list(BUILT_IN_TOOLS.get(arm, ())),
             "setting_sources": [],
             "temperature": None,
             "seed": None,

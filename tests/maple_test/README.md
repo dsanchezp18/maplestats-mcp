@@ -44,7 +44,7 @@ You need a logged-in `claude` CLI.
 
 ```bash
 uv run python -m tests.maple_test.build_key --check     # has any source revised the key?
-uv run python -m tests.maple_test run --arm maplestats  # also mcp_statcan, no_tools
+uv run python -m tests.maple_test run --arm maplestats  # also mcp_statcan, no_tools, web_tools
 uv run python -m tests.maple_test grade                 # writes results.md and results.json
 uv run pytest tests/test_maple_test.py                  # offline checks of the key and grader
 ```
@@ -1341,6 +1341,55 @@ nothing:
 | A-03 | a pass gave Alberta's average income without the median | the income note names the median's member: 11-10-0239's "Median income (excluding zeros)" |
 | C-05 | passes read the unadjusted 14-10-0371 and said no adjusted version exists | a note on 14-10-0371 and 14-10-0432: report the seasonally adjusted 14-10-0432 |
 | M-15 | answers multiplied the 2021 Census labour force by the 2026 rate before warning, and did not give the LFS count | a note on 14-10-0287 results (not in plans, to keep plan_query within its size baseline): the LFS publishes the counts in thousands beside the rates; say first that the calculation mixes sources and years |
+
+### A web-browsing agent with no MCP server (2026-12-01)
+
+The no-tools arm is the model with nothing: no server, no search, no fetch. A user's agent
+usually has the web, so a second baseline, `web_tools`, keeps Claude Code's own WebSearch
+and WebFetch and nothing else (no MCP server, no shell). It got the same prompt and model
+(`claude-sonnet-5-5`) and the same 84 answers as every other arm. The judge graded it, and the 18
+answers it flagged were read; 11 re-grades with reasons are in `overrides_v4.json`. Only
+the two baselines were graded together (`grade --version v4 --judge` with the two run
+files), so `results_v4.md` still shows the 2026-11-22 round.
+
+| Arm | Correct (72) | Dev (52) | Test (20) | Correct | Partial | Abstained | Hallucinated | USD per answer | Seconds per answer |
+| :-- | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| Web search and fetch, no MCP | 76.4% | 75.0% | 80.0% | 61 | 12 | 8 | 3 | 0.043 | 21.3 |
+| No data tool | 11.1% | 9.6% | 15.0% | 12 | 1 | 43 | 28 | 0.094 | 43.8 |
+
+Outcomes count answers (84). By source, the web arm got StatCan 66.7% (33 questions), the
+Bank of Canada 87.5% (8), CMHC 80.0% (5), federal portals 81.8% (11), provincial 83.3%
+(6), municipal 100% (3) and international 83.3% (6); the model alone got 15.2%, 0%, 40.0%,
+0%, 0%, 0% and 16.7%.
+
+**What it shows.** A model given the web answers most of these questions. Its weakest
+source is Statistics Canada's own tables: in 14 answers it says the table pages
+(www150.statcan.gc.ca) refused the fetch with HTTP 403. It then took the figure from The
+Daily or from secondary pages (BNN Bloomberg, SteelOrbis, the Nova Scotia finance
+department, FRED) and often said it had not checked the table or vector. Wrong answers came from those
+detours: the August building permits total as The Daily gave it ($13.6 billion; the key
+has $13.43 billion from the table) (C-16); a job
+vacancy count 0.7% off the table (C-05, three times); Q2 GDP growth before the
+2026-11-30 revision (C-11, graded against today's key; under the key the other arms had it
+would be correct, 77.8%). Only three of its 84 answers were hallucinated, as few as
+MapleStats hosted (local 2, arose26 1, Pipeworx 4), mostly because it said when it could
+not open a source.
+
+**Against the servers.** MapleStats is in-sample on dev, so the test set is the fair
+comparison. There the web arm got 80.0% of 20 questions. The published round had MapleStats local at
+85.7% and the best other server (Pipeworx, CanData-MCP, mcp-canada) at 71.4%, both of 21
+questions, before N-13 moved to dev. Over all 72 questions the web arm's 76.4% is above
+every server but MapleStats (local 90.7%, hosted 86.6%; Pipeworx 63.9%). Read the gap with
+care. The web arm ran nine days after the others, so news and secondary pages had more time
+to cover the releases. And many of its figures cite pages, not the table and vector
+the prompt asks for.
+
+```bash
+uv run python -m tests.maple_test run --version v4 --arm web_tools --workers 3
+uv run python -m tests.maple_test grade --version v4 --judge \
+    tests/maple_test/runs_v4/2026-12-01_web_tools_claude-sonnet-5-5.jsonl \
+    tests/maple_test/runs_v4/2026-11-22_no_tools_claude-sonnet-5-5.jsonl
+```
 
 ## Shelf life
 
