@@ -12,7 +12,7 @@ with `overrides_v3.json` applied, then writes, per question:
 - `grader_error`: the share of answers whose hand-reviewed outcome differs from the regex
   grader's (where the grader most needs the structured answer and the judge).
 
-Comparable arms leave out the model alone (`no_tools*`) and MapleStats runs that are
+Comparable arms leave out the two baselines (`no_tools*`, `web_tools*`) and MapleStats runs that are
 in-sample (`grade.IN_SAMPLE`, and v3's `maplestats-postfix`): a question that only the
 model alone fails still separates no servers. `maplestats-release` counts on the release
 questions, which it was the first to answer.
@@ -46,7 +46,9 @@ OUT_OF_SAMPLE_FOR = {"maplestats-release": "release"}
 def comparable(arm: str, group: str) -> bool:
     if OUT_OF_SAMPLE_FOR.get(arm) == group:
         return True
-    return not (arm.startswith("no_tools") or arm in grade.IN_SAMPLE or arm in V3_IN_SAMPLE)
+    return not (
+        arm.startswith(("no_tools", "web_tools")) or arm in grade.IN_SAMPLE or arm in V3_IN_SAMPLE
+    )
 
 
 def rows_for(version: str, v3_runs: list[Path]) -> list[dict[str, Any]]:
