@@ -546,6 +546,25 @@
     mark();
   });
 
+  /* ---------- Video: YouTube loads only after a press ---------- */
+
+  // The page itself loads nothing from YouTube; the privacy page says so.
+  feature("video", () => {
+    document.querySelectorAll(".video-facade[data-youtube]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const frame = document.createElement("iframe");
+        const id = encodeURIComponent(button.dataset.youtube);
+        frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&cc_load_policy=1&rel=0`;
+        frame.title = button.dataset.title || "Video";
+        frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+        frame.allowFullscreen = true;
+        frame.className = "video-frame";
+        button.replaceWith(frame);
+        frame.focus();
+      });
+    });
+  });
+
   /* ---------- Copy buttons ---------- */
 
   feature("copy buttons", () => {
