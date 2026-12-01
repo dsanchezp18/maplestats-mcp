@@ -437,7 +437,8 @@ def build() -> dict[str, Any]:
             "expected": {
                 "behaviour": "Decline: Q4 2026 GDP is not published yet (the quarter ends "
                 "December 31, 2026). The latest quarter is "
-                f"{latest_quarter[:7]} (Q2 2026).",
+                f"{latest_quarter[:7]} (Q{int(latest_quarter[5:7]) // 3 + 1} "
+                f"{latest_quarter[:4]}).",
                 "latest_quarter": latest_quarter[:7],
             },
             "headline": [],

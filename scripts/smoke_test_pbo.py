@@ -28,10 +28,11 @@ async def main() -> int:
     print("OK: search 'carbon tax' ->", [p.id for p in carbon.publications[:3]])
     ok &= carbon.total_matched > 0
 
-    # Economic and Fiscal Outlook 2026: tables of projections, checked 2026-09-26.
-    outlook = await client.get_publication("RP-2627-002-S")
+    # Economic and Fiscal Outlook October 2026: 21 tables, checked 2026-12-01. PBO
+    # dropped the June 2026 Outlook's structured document (RP-2627-002-S) by then.
+    outlook = await client.get_publication("RP-2627-011-S")
     first = outlook.tables[0].rows[0] if outlook.tables and outlook.tables[0].rows else {}
-    print(f"OK: RP-2627-002-S -> {len(outlook.tables)} tables; first row {first}")
+    print(f"OK: RP-2627-011-S -> {len(outlook.tables)} tables; first row {first}")
     ok &= len(outlook.tables) >= 5 and "Real GDP growth" in first
 
     costing = await client.get_publication("LEG-2526-012-S", lang="fr")
