@@ -51,10 +51,10 @@
               "expected_behavior": "call_tool runs a Statistics Canada tool (wds_get_data_from_vectors on vector v41690973 with transform yoy_pct_change, or statcan_indicators_get_indicators). The answer gives the all-items CPI 12-month change for the latest reference month, names table 18-10-0004-01 and its release date, and says the series is not seasonally adjusted."
             },
             {
-              "description": "The Bank of Canada's current policy interest rate from the Valet API.",
-              "prompt": "What is the Bank of Canada's current policy interest rate, and when was it last observed?",
-              "tools_triggered": "search_tools, call_tool",
-              "expected_behavior": "call_tool runs boc_get_observations on series V39079 (target for the overnight rate) with recent=1. The answer gives the rate in percent with the observation date and cites the Bank of Canada."
+              "description": "City of Toronto open data (CKAN DataStore): a ward's councillor and its apartment buildings' RentSafeTO scores, with the City's citations.",
+              "prompt": "How do apartment buildings in Toronto's Ward 10 score on RentSafeTO, and who is its councillor?",
+              "tools_triggered": "plan_query, call_tool",
+              "expected_behavior": "plan_query returns a Toronto wards topic whose first step is toronto_get_ward_profile; call_tool runs it with ward 10. The answer names the councillor and gives the ward's evaluated buildings, mean and median score beside the city's, and its lowest-scoring buildings, citing the City of Toronto's DataStore resources under the Open Government Licence - Toronto."
             },
             {
               "description": "Latest monthly unemployment rate for one province from the Labour Force Survey.",
@@ -63,10 +63,10 @@
               "expected_behavior": "plan_query returns a labour topic whose steps include statcan_indicators_get_indicators; call_tool runs it for Alberta. The answer gives the seasonally adjusted Alberta unemployment rate for the latest reference month, its monthly change, the release date and source table 14-10-0287. The tool result carries the caveat that LFS estimates have sampling error, for the answer to pass on."
             },
             {
-              "description": "A 2021 Census count for one municipality from the Census Profile API.",
-              "prompt": "What was the population of the City of Calgary in the 2021 Census?",
+              "description": "City of Regina open data (CKAN): building permits issued so far this year, read from the City's weekly permit report.",
+              "prompt": "How many building permits has the City of Regina issued so far this year, according to its open data?",
               "tools_triggered": "plan_query, call_tool",
-              "expected_behavior": "call_tool runs statcan_census_profile_search_geography (census_subdivisions, query Calgary) to get code 2021A00054806016, then statcan_census_profile_get_data for that code and the 2021 population characteristic. The answer gives the 2021 population of the City of Calgary (census subdivision), and cites the 2021 Census Profile. The tool result carries the caveat that census counts are randomly rounded, for the answer to pass on."
+              "expected_behavior": "plan_query returns a building permits topic whose first step reads Regina's permit report with ckan_read_resource (portal regina); call_tool runs it. The answer gives the number of permits in the current year's report, the date the report was last updated, and cites the City of Regina dataset and its licence."
             },
             {
               "description": "A question in French answered in French: the latest Bank of Canada USD/CAD daily exchange rate.",
