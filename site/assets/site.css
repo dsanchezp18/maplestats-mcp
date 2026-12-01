@@ -3516,6 +3516,68 @@ dl.t-kw code {
 }
 
 /* One line of caveats under the chat; the chat page lists them in full. */
+/* The video shows a local still until pressed; site.js then swaps in the player. */
+.try-video {
+  margin: 0;
+}
+
+.video-facade,
+.video-frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--ink-2);
+  border-radius: 6px;
+  background: #111;
+}
+
+.video-facade {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.video-facade img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.video-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.video-play::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 54%;
+  transform: translate(-50%, -50%);
+  border-style: solid;
+  border-width: 14px 0 14px 24px;
+  border-color: transparent transparent transparent #fff;
+}
+
+.video-facade:hover .video-play,
+.video-facade:focus-visible .video-play {
+  background: var(--accent-hover);
+}
+
+.try-video figcaption {
+  margin-top: 10px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
 .try-note {
   grid-column: 1 / -1;
   margin: 0;
