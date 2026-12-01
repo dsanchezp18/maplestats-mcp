@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -72,13 +73,24 @@ async def cpi_inflation(client: Client) -> str:
     return f"CPI y/y {point['value']:.1f}% for {point['period']} ({series['context']['citation']})"
 
 
-async def policy_rate(client: Client) -> str:
-    assert "boc_get_observations" in await search(client, "Bank of Canada policy interest rate")
-    data = await run(client, "boc_get_observations", {"series_names": ["V39079"], "recent": 1})
-    observation = data["observations"][-1]
-    value = observation["values"]["V39079"]
-    assert 0 <= value <= 25, value
-    return f"policy rate {value}% on {observation['ref_date']}"
+async def toronto_ward(client: Client) -> str:
+    question = (
+        "How do apartment buildings in Toronto's Ward 10 score on RentSafeTO, "
+        "and who is its councillor?"
+    )
+    assert "toronto_get_ward_profile" in plan_tools(await plan(client, question))
+    data = await run(client, "toronto_get_ward_profile", {"ward": "10"})
+    assert data["councillor"]["name"], data["councillor"]
+    ward = data["scores"]["ward"]
+    assert ward["buildings"] > 0 and 0 < ward["mean_score"] <= 100, ward
+    resources = {source["resource_id"] for source in data["sources"]}
+    # RentSafeTO evaluations and the councillors table, both on Toronto's CKAN DataStore.
+    assert "244f7a02-da5c-425b-b55f-fbdd133dd732" in resources, resources
+    assert "16d6b1b3-b474-47f4-8c09-8bf5b3aa0e68" in resources, resources
+    return (
+        f"Ward 10: {data['councillor']['name']}, {ward['buildings']} buildings, "
+        f"mean {ward['mean_score']}"
+    )
 
 
 async def alberta_unemployment(client: Client) -> str:
@@ -97,27 +109,20 @@ async def alberta_unemployment(client: Client) -> str:
     return f"Alberta unemployment {row['value']} for {row['reference_period']}"
 
 
-async def calgary_population(client: Client) -> str:
-    question = "What was the population of the City of Calgary in the 2021 Census?"
-    assert "statcan_census_profile_get_data" in plan_tools(await plan(client, question))
-    level = "census_subdivisions"
-    found = await run(
-        client, "statcan_census_profile_search_geography", {"level": level, "query": "Calgary"}
+async def regina_permits(client: Client) -> str:
+    question = (
+        "How many building permits has the City of Regina issued so far this year, "
+        "according to its open data?"
     )
-    code = found["matches"][0]["code"]
-    assert code == "2021A00054806016", found["matches"]
-    data = await run(
-        client,
-        "statcan_census_profile_get_data",
-        {"level": level, "geography_codes": [code], "characteristic_codes": ["1"]},
-    )
-    text = json.dumps(data)
-    assert "Population, 2021" in text, text[:500]
-    # 1,306,784 in the 2021 Census Profile; randomly rounded to a multiple of 5.
-    assert "130678" in text, text[:800]
-    caveats = " ".join(data["provenance"].get("caveats") or [])
-    assert "randomly rounded" in caveats, caveats
-    return "Calgary 2021 population found in the Census Profile"
+    query_plan = await plan(client, question)
+    assert "ckan_read_resource" in plan_tools(query_plan)
+    steps = [st for topic in query_plan["topics"] for st in topic["steps"]]
+    purpose = next(st["purpose"] for st in steps if st["tool"] == "ckan_read_resource")
+    resource_id = re.search(r"resource_id='([0-9a-f-]{36})'", purpose).group(1)
+    data = await run(client, "ckan_read_resource", {"portal": "regina", "resource_id": resource_id})
+    assert data["source"]["organization"] == "City of Regina", data["source"]
+    assert data["total_rows"] > 0, data["total_rows"]
+    return f"Regina: {data['total_rows']} permits in {data['source']['resource_name']}"
 
 
 async def french_exchange_rate(client: Client) -> str:
@@ -165,7 +170,7 @@ async def confidential_microdata(client: Client) -> str:
     return f"routes to public microdata and RDC holdings: {public[:3]}"
 
 
-POSITIVE = [cpi_inflation, policy_rate, alberta_unemployment, calgary_population,
+POSITIVE = [cpi_inflation, toronto_ward, alberta_unemployment, regina_permits,
             french_exchange_rate]  # fmt: skip
 NEGATIVE = [stock_price, named_person, confidential_microdata]
 
