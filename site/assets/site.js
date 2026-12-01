@@ -554,7 +554,7 @@
       button.addEventListener("click", () => {
         const frame = document.createElement("iframe");
         const id = encodeURIComponent(button.dataset.youtube);
-        frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&cc_load_policy=1&rel=0`;
+        frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
         frame.title = button.dataset.title || "Video";
         frame.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
         frame.allowFullscreen = true;
