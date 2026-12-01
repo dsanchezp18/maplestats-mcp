@@ -9,7 +9,7 @@ from typing import Any
 
 from maplestats_mcp.modules.arcgis_hub import client, constants
 from maplestats_mcp.shared.arcgis import LayerNotQueryable
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 from maplestats_mcp.shared.http import new_client
 
 RETRY_PAUSE_SECONDS = 60
@@ -116,6 +116,16 @@ async def check_portal(portal: str) -> int:
             rows = await client.query_feature_layer(portal, candidate.id, limit=2)
         except LayerNotQueryable as exc:
             print(f"OK (skip): {candidate.id} cannot be queried: {exc}")
+            unqueryable += 1
+            continue
+        except UpstreamError as exc:
+            # One broken layer is the portal's, not ours: County of Grande Prairie
+            # listed a layer on its /arcgisadmin/ service that answers HTTP 500
+            # (2026-12-01). Any other upstream error still fails.
+            if "returned HTTP 5" not in str(exc):
+                print(f"FAIL: query_feature_layer -> UpstreamError: {exc}")
+                raise
+            print(f"OK (skip): {candidate.id} answers a server error: {exc}")
             unqueryable += 1
             continue
         except Exception as exc:

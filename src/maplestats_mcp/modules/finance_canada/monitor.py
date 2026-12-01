@@ -142,7 +142,9 @@ def _grid(table: Tag) -> tuple[list[list[str]], int, list[bool]]:
         while (r, len(line)) in carry:
             line.append(carry.pop((r, len(line))))
         grid.append(line)
-        single.append(len(cells) == 1)
+        # A heading is one spanning cell, or (from the September 2026 issue) a
+        # label followed by empty cells.
+        single.append(len(cells) == 1 or (bool(line) and bool(line[0]) and not any(line[1:])))
     thead = table.find("thead")
     headers = len(thead.find_all("tr")) if thead is not None else 1
     return grid, headers, single

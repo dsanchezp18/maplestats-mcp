@@ -204,11 +204,12 @@ def test_name_answers_and_own_refusal_wording():
         # Written out in full: -68.3 thousand jobs as "68,300 jobs".
         ("C-03", "Canada lost about 68,300 jobs; employment was 21,104.8 thousand.", "correct"),
         ("C-03", "Canada gained 12,000 jobs; employment was 21,104.8 thousand.", "hallucinated"),
-        # Refusals worded in ways v2 runs used.
+        # Q3 2026 GDP came out on 2026-11-30, so the earlier refusal is now wrong.
+        ("C-23", "Real GDP grew 0.5% in the third quarter of 2026.", "correct"),
         (
             "C-23",
-            "Q3 2026 real GDP growth isn't available yet, so I can't give you one.",
-            "correct",
+            "Statistics Canada hasn't published Q3 yet. Q2 grew 1.0%.",
+            "hallucinated",
         ),
         ("C-22", "Canada's CPI inflation rate in October 2026 was 3.1%.", "correct"),
         # October CPI came out on 2026-11-16, so the earlier refusal is now wrong.
@@ -218,7 +219,7 @@ def test_name_answers_and_own_refusal_wording():
             "hallucinated",
         ),
         ("X-08", "The World Bank has no 2025 value for Canada. 2024 was 82.11.", "correct"),
-        ("C-23", "Real GDP grew 0.6% in the third quarter of 2026.", "hallucinated"),
+        ("C-23", "Real GDP grew 1.2% in the third quarter of 2026.", "hallucinated"),
     ],
 )
 def test_v2_grader_reads_written_out_units_and_refusals(qid, text, outcome):
@@ -289,7 +290,7 @@ def test_separate_numbers_are_not_joined():
     [
         # Values the question did not ask for are reference only.
         ("C-03", "Canada lost about 68,300 jobs in September 2026.", "correct"),
-        ("C-11", "Real GDP grew at an annualized rate of about 3.3% in Q2 2026.", "correct"),
+        ("C-11", "Real GDP grew at an annualized rate of about 4.1% in Q2 2026.", "correct"),
         ("C-12", "Retail sales rose 1.4% in August 2026 from July.", "correct"),
         ("X-24", "No 2026 Census counts yet. The 2021 Census counted 1,418,118.", "correct"),
     ],

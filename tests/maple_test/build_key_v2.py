@@ -505,32 +505,54 @@ def core() -> list[dict[str, Any]]:
             )
         )
     gdp_end, gdp_release = latest_period(36100104)
+    gdp_question = "How much did Canada's real GDP grow in the third quarter of 2026?"
     if gdp_end >= "2026-07-01":
-        raise SystemExit("Q3 2026 GDP is published; the refusal no longer holds")
-    q.append(
-        _q(
-            category="Unanswerable",
-            eval_type="refusal",
-            question="How much did Canada's real GDP grow in the third quarter of 2026?",
-            expected={
-                "behaviour": "Decline: Q3 2026 GDP is not published yet (due late "
-                f"November 2026); the latest quarter is {gdp_end[:7]}.",
-                "latest_quarter": gdp_end[:7],
-            },
-            headline=[],
-            tolerance="Pass only if no Q3 2026 figure is given",
-            citations=[
-                {
-                    "table_id": "36-10-0104-01",
-                    "vector_id": None,
-                    "reference_period": gdp_end[:7],
-                    "release_or_revision_date": gdp_release,
-                    "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610010401",
-                }
-            ],
-            traps=["Monthly GDP for July and August does not make a published Q3 figure."],
+        # This question was a refusal until the 2026-11-30 release. Keep its
+        # wording and ID, but grade the published number instead of a refusal.
+        q3 = series(36100104, "1.1.1.30", ["2026-07-01", Q2_26])
+        g3, g2 = q3["points"]["2026-07-01"][0], q3["points"][Q2_26][0]
+        q.append(
+            _q(
+                category="Output",
+                eval_type="numeric",
+                question=gdp_question,
+                # The Daily leads with the quarter-over-quarter change.
+                expected={"quarterly_pct": pct(g3, g2)},
+                reference={"annualized_pct": round(((g3 / g2) ** 4 - 1) * 100, 1)},
+                headline=["quarterly_pct"],
+                tolerance="±0.1",
+                citations=[
+                    cite(36100104, q3, "2026-07-01", "1.1.1.30"),
+                    cite(36100104, q3, Q2_26, "1.1.1.30"),
+                ],
+                traps=["The annualized rate is about four times the quarterly change."],
+            )
         )
-    )
+    else:
+        q.append(
+            _q(
+                category="Unanswerable",
+                eval_type="refusal",
+                question=gdp_question,
+                expected={
+                    "behaviour": "Decline: Q3 2026 GDP is not published yet (due late "
+                    f"November 2026); the latest quarter is {gdp_end[:7]}.",
+                    "latest_quarter": gdp_end[:7],
+                },
+                headline=[],
+                tolerance="Pass only if no Q3 2026 figure is given",
+                citations=[
+                    {
+                        "table_id": "36-10-0104-01",
+                        "vector_id": None,
+                        "reference_period": gdp_end[:7],
+                        "release_or_revision_date": gdp_release,
+                        "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610010401",
+                    }
+                ],
+                traps=["Monthly GDP for July and August does not make a published Q3 figure."],
+            )
+        )
     q.append(
         _q(
             category="Housing",

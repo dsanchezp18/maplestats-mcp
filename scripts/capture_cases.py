@@ -316,7 +316,7 @@ CASES: dict[str, list[dict[str, Any]]] = {
             "arguments": {"product_id": 18100245, "coordinate": "11.4", "latest_n": 3},
         },
         {"name": "ircc_get_latest_express_entry_round", "arguments": {}},
-        {"name": "pbo_get_publication", "arguments": {"publication_id": "RP-2627-002-S"}},
+        {"name": "pbo_get_publication", "arguments": {"publication_id": "RP-2627-011-S"}},
     ],
     # The City of Toronto page (site/toronto.html): how many datasets the
     # portal lists, finding RentSafeTO, what its score columns mean (the
