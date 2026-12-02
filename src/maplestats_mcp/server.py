@@ -852,8 +852,7 @@ Sources, by tool-name prefix:
   tables: physicians, nurses, pharmacists, therapists), phac_infobase_
   (surveillance files),
   nrcan_geo_ (geocoding, place names), nrcan_energy_use_, nrcan_fuel_prices_
-  (retail gasoline and diesel prices by city), nrcan_nbac_
-  (burned areas), nrcan_minerals_ (annual mineral production by
+  (retail gasoline and diesel prices by city), nrcan_minerals_ (annual mineral production by
   province), cer_ (Canada Energy Regulator), cgc_ (Canadian Grain
   Commission), cdc_ (Canadian Dairy Commission), cfia_ (reportable animal
   diseases), tc_recalls_ (vehicle recalls), tc_cadors_ (civil aviation
@@ -1086,7 +1085,7 @@ def build_server() -> FastMCP:
         # A module the catalogue does not list yet (a new one) loads eagerly.
         if entry is None:
             mcp.add_provider(ModuleProvider(root=module_dir))
-        # MAPLE_GIS=0 hides bcgw, nrcan_nbac and nrcan_geo whole: no provider, so no
+        # MAPLE_GIS=0 hides bcgw and nrcan_geo whole: no provider, so no
         # tools, and preload has nothing of theirs to import.
         elif not module_hidden(entry):
             mcp.add_provider(LazyModuleProvider(module_dir, entry))

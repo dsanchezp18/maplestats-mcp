@@ -36,7 +36,7 @@ from tests.discovery_benchmark.runner import load_queries
 from tests.gis_profiles import DEFAULT, STATS_ONLY, profile_env, server_for
 
 # Modules that are nothing but PURE tools: not registered at all under MAPLE_GIS=0.
-WHOLLY_PURE_MODULES = {"bcgw", "nrcan_geo", "nrcan_nbac"}
+WHOLLY_PURE_MODULES = {"bcgw", "nrcan_geo"}
 # Where the GIS-class tools live, as the catalogue names a tool's module. A tool added
 # to one of them has to be classified (PURE or HYBRID) before the suite passes.
 GIS_MODULE_PREFIXES = (
@@ -50,13 +50,12 @@ GIS_MODULE_PREFIXES = (
     "eps.",
     "ised.spectrum.",
     "nrcan_geo.",
-    "nrcan_nbac.",
     "statcan.geo.",
     "statcan.lode.",
 )
 # Names the PURE class leaves nowhere in text: the full tool names, and the prefixes no
 # HYBRID tool shares (`statcan_geo_`, `cwfis_` and `ab_wildfire_` stay in use).
-PURE_ONLY_PREFIXES = ("bcgw_", "eccc_coverages_", "nrcan_geo_", "nrcan_nbac_")
+PURE_ONLY_PREFIXES = ("bcgw_", "eccc_coverages_", "nrcan_geo_")
 _HIDDEN_NAMES = "|".join(sorted(map(re.escape, PURE_GIS_TOOLS), key=len, reverse=True))
 HIDDEN_NAME = re.compile(
     rf"(?<![a-z0-9_])(?:(?:{_HIDDEN_NAMES})(?![a-z0-9_])|{'|'.join(PURE_ONLY_PREFIXES)})"
@@ -326,7 +325,7 @@ async def test_the_instructions_and_the_module_page_name_no_hidden_tool(stats_on
     assert not _leaks(text), _leaks(text)
     for module in WHOLLY_PURE_MODULES:
         assert f"\n## {module}\n" not in text, module
-    # The page lists a module per registered folder: the catalogue's, less the three.
+    # The page lists a module per registered folder: the catalogue's, less the two.
     assert text.count("\n## ") == len(read_catalogue() or {}) - len(WHOLLY_PURE_MODULES)
 
 
@@ -480,7 +479,7 @@ _FRESH = textwrap.dedent(
         for root in server.module_dirs():
             eager |= {tool.name for tool in await server.ModuleProvider(root=root)._list_tools()}
         print(json.dumps({
-            "imported": sorted(imported & {"bcgw", "nrcan_geo", "nrcan_nbac"}),
+            "imported": sorted(imported & {"bcgw", "nrcan_geo"}),
             "loaded_boc": "boc" in imported,
             "only_lazy": sorted(lazy - eager),
             "only_eager": sorted(eager - lazy),
@@ -513,11 +512,11 @@ def _fresh(env_value: str | None) -> dict:
 
 
 def test_preload_skips_the_wholly_pure_modules_under_the_profile():
-    """Preload imports every registered module; the three PURE-only ones are not registered."""
+    """Preload imports every registered module; the two PURE-only ones are not registered."""
     off = _fresh("0")
     assert off["imported"] == []
     assert off["loaded_boc"] is True
     assert off["only_lazy"] == [] and off["only_eager"] == []
     on = _fresh(None)
-    assert on["imported"] == ["bcgw", "nrcan_geo", "nrcan_nbac"]
+    assert on["imported"] == ["bcgw", "nrcan_geo"]
     assert on["tools"] - off["tools"] == len(PURE_GIS_TOOLS)

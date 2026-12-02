@@ -78,8 +78,8 @@ async def cwfis_get_fire_perimeters(
     Not agency-mapped perimeters: polygons modelled from clustered hotspots this
     season (first/last detection date, hotspot count, area). Set
     include_geometry for GeoJSON polygons; those rows stop at about 400 KB of
-    geometry (note and has_more say so; page on with offset). For final burned area by year use
-    nrcan_nbac_query_fires; for BC agency fires use bcgw_get_active_wildfires.
+    geometry (note and has_more say so; page on with offset). For final area burned by year use
+    nfd_query_table (table 3.2.1); for BC agency fires use bcgw_get_active_wildfires.
     Use for: biggest fires this season, current fire footprint in a region.
     Keywords: fire perimeter, wildfire polygon, current season, M3, active fire
     size, area burned this year, CWFIS, NRCan, fire map, GeoJSON.

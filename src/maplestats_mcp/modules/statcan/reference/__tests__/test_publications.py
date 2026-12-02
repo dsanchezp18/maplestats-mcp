@@ -115,7 +115,7 @@ def _pdf(
         return body.getvalue()
     writer = PdfWriter(clone_from=io.BytesIO(body.getvalue()))
     for title, page in outline:
-        writer.add_outline_item(title, page)
+        writer.add_outline_item(title=title, page_number=page)
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()

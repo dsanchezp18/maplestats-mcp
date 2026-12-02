@@ -28,7 +28,7 @@ ROWS_LIMIT_MAX = 1000
 # GEOMETRY_RESPONSE_BYTES_MAX (GeoServer streams it chunked with no
 # Content-Length, so the cap is enforced while reading). Parsed, 20 MB is on
 # the order of 100 MB of Python objects, which the hosted instance (512 MB)
-# can hold once. The same limits the NBAC module applies to its polygons.
+# can hold once.
 GEOMETRY_ROWS_MAX = 25
 GEOMETRY_BYTES_MAX = 2_000_000
 GEOMETRY_RESPONSE_BYTES_MAX = 20 * 1024 * 1024

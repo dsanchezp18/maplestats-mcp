@@ -914,14 +914,6 @@ SOURCES: dict[str, Source] = {
         "Base nationale de données forestières",
         domain="environment",
     ),
-    "nrcan_nbac": Source(
-        "Natural Resources Canada: burned areas",
-        "Ressources naturelles Canada : zones brûlées",
-        "national",
-        "NRCan burned areas",
-        "RNCan zones brûlées",
-        domain="environment",
-    ),
     "isc": Source(
         "Indigenous Services Canada and CIRNAC: First Nations and drinking water advisories",
         "Services aux Autochtones Canada et RCAANC : Premières Nations et avis sur l'eau potable",

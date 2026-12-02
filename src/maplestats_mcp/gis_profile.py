@@ -3,14 +3,14 @@
 One server keeps every tool by default. `MAPLE_GIS=0` runs the same install as a
 statistics-only profile: the PURE class below leaves `search_tools`, `plan_query`,
 `call_tool`, the server instructions and `docs://catalogue`, and a whole module that is
-nothing but PURE tools (bcgw, nrcan_nbac, nrcan_geo) is not registered, so preload does not
+nothing but PURE tools (bcgw, nrcan_geo) is not registered, so preload does not
 import it. Nothing changes while the variable is unset (see docs/ROADMAP.md, "GIS tools").
 
 PURE: geometry, a layer, a grid or a boundary file, or geocoding is the product.
 HYBRID: rows or figures served from a GIS endpoint (ArcGIS REST, WFS, OGC API) or carrying
 coordinates; the answer a statistics user wants is tabular. HYBRID tools are never hidden:
 the class is recorded here for the documentation and the tests, so a tool added later has
-one obvious place to be classified. Six PURE tools are borderline (marked `*`): their
+one obvious place to be classified. Five PURE tools are borderline (marked `*`): their
 default answer is attributes or a time series, but the source is a polygon composite, a
 grid or a geocoder.
 
@@ -40,8 +40,6 @@ PURE_GIS_TOOLS: frozenset[str] = frozenset(
         "eccc_coverages_describe",
         "eccc_coverages_get_data",
         "eccc_coverages_search",
-        # nrcan_nbac (*): burned-area polygon composite through WFS.
-        "nrcan_nbac_query_fires",
         # nrcan_geo (*): geolocator and gazetteer.
         "nrcan_geo_locate",
         "nrcan_geo_search_names",
@@ -148,12 +146,11 @@ def cut_text(text: str, cuts: Iterable[Cut]) -> str:
     return text
 
 
-# server.SERVER_INSTRUCTIONS: the prefixes of the three wholly PURE modules and of the
+# server.SERVER_INSTRUCTIONS: the prefixes of the two wholly PURE modules and of the
 # coverages. `statcan_geo_`, `cwfis_` and `ab_wildfire_` stay named: HYBRID tools use them.
 INSTRUCTION_CUTS: tuple[Cut, ...] = (
     Cut("\n  gridded climate projections (CMIP6/CMIP5, SSP/RCP): eccc_coverages_;"),
     Cut("nrcan_geo_ (geocoding, place names), "),
-    Cut("nrcan_nbac_\n  (burned areas), "),
     Cut("bcgw_ (BC Geographic\n  Warehouse), "),
     # The census-boundary tools are PURE; the spatial layers after them are HYBRID.
     Cut("census boundaries; "),
