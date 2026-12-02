@@ -88,7 +88,7 @@ async def test_tool_names_written_in_full_exist(profile: str):
 
 def test_stats_only_instructions_name_no_hidden_tool():
     text = _instructions(STATS_ONLY)
-    for prefix in ("bcgw_", "eccc_coverages_", "nrcan_geo_", "nrcan_nbac_"):
+    for prefix in ("bcgw_", "eccc_coverages_", "nrcan_geo_"):
         assert prefix not in text, prefix
     assert not any(tool in text for tool in gis_profile.PURE_GIS_TOOLS)
     # The prefixes that still have a tool in the profile stay named.

@@ -441,7 +441,6 @@ SOURCE_LICENCES: dict[str, str] = {
     "national-forestry-database": OGL_CANADA,
     "nfd": OGL_CANADA,
     "nrcan-geo": OGL_CANADA,
-    "nrcan-nbac": OGL_CANADA,
     "phac-infobase": OGL_CANADA,
     "pmra": OGL_CANADA,
     # Proactive Publication packages on open.canada.ca: licence_id ca-ogl-lgo

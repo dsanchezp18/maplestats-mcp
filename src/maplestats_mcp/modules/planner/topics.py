@@ -1840,7 +1840,6 @@ TOPICS: tuple[Topic, ...] = (
                 "satellite fire hotspots, last 24 hours or archive",
                 _FIRE_TERMS,
             ),
-            PlanStep("nrcan_nbac_query_fires", "burned area by year (national)", _FIRE_TERMS),
             PlanStep(
                 "nfd_list_tables",
                 "National Forestry Database fire statistics by province since 1970",

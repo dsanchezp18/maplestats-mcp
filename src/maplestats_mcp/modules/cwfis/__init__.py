@@ -1,10 +1,8 @@
 """Canadian Wildland Fire Information System (CWFIS), Natural Resources Canada.
 
 Confirmed live 2026-09-29. Two upstreams: the CWFIS GeoServer OGC WFS 2.0
-(cwfis.cfs.nrcan.gc.ca/geoserver, the same deployment nrcan_nbac uses for the
-burned-area composite, which this module deliberately does not duplicate) and
-the national situation-report JSON API (api.cwfif.nrcan.gc.ca) that the
-CWFIS website itself calls.
+(cwfis.cfs.nrcan.gc.ca/geoserver) and the national situation-report JSON API
+(api.cwfif.nrcan.gc.ca) that the CWFIS website itself calls.
 """
 
 MODULE_NAME = "cwfis"

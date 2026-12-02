@@ -5,8 +5,7 @@ See shared/wfs.py for the OGC WFS 2.0 platform quirks this relies on
 narrows fields and suppresses geometry). One quirk specific to BCGW,
 confirmed live against both curated layers below: date fields (e.g.
 `ISSUE_DATE`, `TRACK_DATE`) are plain calendar dates with a trailing
-literal "Z" (e.g. "2026-07-16Z"), the same GML date-encoding quirk
-already documented for NRCan's NBAC in modules/nrcan_nbac/client.py --
+literal "Z" (e.g. "2026-07-16Z"), a GML date-encoding quirk:
 `date.fromisoformat` rejects the "Z" suffix directly, so `_parse_bc_date`
 strips it first.
 

@@ -111,7 +111,6 @@ CASES = [
     ("Alberta pool price yesterday by hour", "electricity_alberta_get_pool_price"),
     ("how much wind is Alberta generating now", "electricity_alberta_get_supply_demand"),
     ("Alberta monthly average electricity price", "electricity_alberta_get_monthly_summary"),
-    ("wildfire burned area by year", "nrcan_nbac_query_fires"),
     ("Alberta wildfires out of control by cause", "ab_wildfire_get_fires"),
     ("Alberta fire danger rating extreme near Hinton", "ab_wildfire_get_fire_danger"),
     ("is there a fire ban in my Alberta county", "ab_wildfire_get_fire_restrictions"),

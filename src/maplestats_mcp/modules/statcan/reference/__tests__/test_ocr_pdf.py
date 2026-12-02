@@ -131,8 +131,8 @@ async def test_a_bookmark_section_reads_the_scans_it_spans(httpx_mock, engine):
     from pypdf import PdfWriter
 
     writer = PdfWriter(clone_from=io.BytesIO(build_pdf([scan()] * 6)))
-    writer.add_outline_item("Part one", 0)
-    writer.add_outline_item("Part two", 3)
+    writer.add_outline_item(title="Part one", page_number=0)
+    writer.add_outline_item(title="Part two", page_number=3)
     out = io.BytesIO()
     writer.write(out)
     httpx_mock.add_response(url=URL, content=out.getvalue(), is_reusable=True)

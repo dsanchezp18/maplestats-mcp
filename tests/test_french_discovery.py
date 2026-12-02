@@ -35,7 +35,6 @@ CASES = [
     ("projections climatiques température future 2050 scénario", "eccc_coverages_get_data"),
     ("recherche de marques de commerce", "ised_cipo_search_trademarks"),
     ("ronde d'invitations entrée express", "ircc_list_express_entry_rounds"),
-    ("superficie brûlée feux de forêt", "nrcan_nbac_query_fires"),
     ("danger d'incendie Alberta cote extrême", "ab_wildfire_get_fire_danger"),
     ("interdiction de feu restriction Alberta comté", "ab_wildfire_get_fire_restrictions"),
     ("recherche de jeux de données ouverts Québec", "ckan_search_datasets"),

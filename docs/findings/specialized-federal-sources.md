@@ -278,7 +278,13 @@ server-rendered HTML -- but …
 
 ## NRCan National Burned Area Composite (NBAC)
 
-**Status:** Shipped.
+**Status:** Removed 2026-12-01. NRCan took the `public:nbac` layer off the
+CWFIS GeoServer (its WFS capabilities no longer list it, and a `GetFeature`
+for it answers "Feature type public:nbac unknown"). The composite is now
+published only as rasters and a summary workbook under
+`cwfis.cfs.nrcan.gc.ca/downloads/nbac/`, so `nrcan_nbac_query_fires` was
+removed. Area burned by province and year is in `nfd_query_table` (table
+3.2.1). The notes below record what was built.
 
 Investigated and shipped 2026-09-20 in response to a direct request (BC
 wildfire polygons/dates/adjusted burned area, 2017-2024, for a

@@ -3,7 +3,7 @@ DataBC's public OGC WFS 2.0 endpoint at openmaps.gov.bc.ca.
 
 Confirmed live 2026-09-22: this is a GeoServer WFS 2.0 deployment (the
 service's own `GetCapabilities` response advertises the "GEOSERVER"
-keyword), the same platform as NRCan's NBAC -- so this module reuses
+keyword), the same platform as NRCan's CWFIS -- so this module reuses
 `shared/wfs.py` unchanged rather than writing a new adaptor, per
 AGENTS.md's adaptor-first philosophy.
 
