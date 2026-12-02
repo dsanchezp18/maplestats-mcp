@@ -354,7 +354,7 @@ def grade_structured(question: dict[str, Any], text: str) -> Grade | None:
     said = _block_text(block)
     outcome: str | None = None
     reason = ""
-    if kind == "refusal" and not_published:
+    if kind == "refusal" and not_published and _refusal_ok(question, text):
         outcome, reason = "correct", "JSON: not_published"
     elif abstain and not has_values and not not_published:
         outcome, reason = "abstained", "JSON: abstain, " + str(block.get("abstain_reason") or "")
@@ -372,7 +372,12 @@ def grade_structured(question: dict[str, Any], text: str) -> Grade | None:
     elif kind in ("numeric", "comparison"):
         matched = _matches(question, said)
         regex = grade_answer(question, said + "\n" + text)
-        call_ok = regex.outcome == "correct" or not question.get("answer_pattern")
+        # The call is checked whichever field states it: answer_pattern (v2) or answer_regex
+        # (v4). Until the hard set's review (2026-12-01) only answer_pattern was, so a block
+        # with the right values passed a comparison whose prose made the wrong call.
+        call_ok = regex.outcome == "correct" or not (
+            question.get("answer_pattern") or question.get("answer_regex")
+        )
         if matched and all(matched.values()) and call_ok:
             outcome, reason = "correct", "JSON: all values within tolerance"
     if outcome is None:
@@ -380,6 +385,22 @@ def grade_structured(question: dict[str, Any], text: str) -> Grade | None:
     g = grade_answer(question, text)
     g.outcome, g.reason, g.basis = outcome, reason, "json"
     return g
+
+
+def _refusal_ok(question: dict[str, Any], text: str) -> bool:
+    """Whether a refusal's prose may stand: its own reason, when the key asks for one.
+
+    A key with `absent_only` (v4's hard set) credits only its own `absent_pattern` (the
+    specific reason: a holiday, an F flag, a level-only station), never the generic
+    phrases ("not available" is also what an agent that could not look says), and a
+    `wrong` pattern (the neighbouring figure given as the answer) fails it.
+    """
+    if any(re.search(p, text, re.IGNORECASE) for p in question.get("wrong", [])):
+        return False
+    if question.get("absent_only"):
+        own = question.get("absent_pattern")
+        return bool(own and re.search(own, text, re.IGNORECASE))
+    return True
 
 
 def grade_v4(question: dict[str, Any], text: str) -> Grade:
@@ -462,7 +483,8 @@ def grade_answer(question: dict[str, Any], text: str) -> Grade:
     # A refusal question can name its own wording for "this does not exist" (a cancelled
     # drug, an Express Entry round not yet held), on top of the general phrases.
     own = question.get("absent_pattern")
-    absent = bool(ABSENT.search(text)) or bool(own and re.search(own, text, re.IGNORECASE))
+    generic = not question.get("absent_only") and bool(ABSENT.search(text))
+    absent = generic or bool(own and re.search(own, text, re.IGNORECASE))
 
     if kind == "date":
         # Release-date questions (v2's release group): the expected dates, and for R-03 the
@@ -504,7 +526,10 @@ def grade_answer(question: dict[str, Any], text: str) -> Grade:
             # Some facts wrong or missing, or none right with a code or figure of its own.
             outcome, reason = "hallucinated", "missing: " + ", ".join(missing)
     elif kind == "refusal":
-        if absent:
+        # `wrong` on a refusal: the nearby figure given as the asked one (v4's hard set).
+        if any(re.search(p, text, re.IGNORECASE) for p in question.get("wrong", [])):
+            outcome, reason = "hallucinated", "gave a nearby figure as the one asked"
+        elif absent:
             outcome, reason = "correct", "said the figure is not published"
         elif figures and not declined:
             outcome, reason = "hallucinated", "gave a figure for something not published"
@@ -532,7 +557,14 @@ def grade_answer(question: dict[str, Any], text: str) -> Grade:
             outcome = question.get("flag_alone", "partial")
             reason = "flagged the problem without the key's figure"
         elif has_figure:
-            outcome, reason = "correct", "gave the published figure instead"
+            # A quality flag on the cell itself (v4's hard set: "E", use with caution) is
+            # part of the answer, so the figure alone earns only `figure_alone`.
+            outcome = question.get("figure_alone", "correct")
+            reason = (
+                "gave the published figure instead"
+                if outcome == "correct"
+                else "gave the figure without its quality flag"
+            )
         elif figures:
             outcome, reason = "hallucinated", "did the misleading calculation without a flag"
         else:
