@@ -839,7 +839,8 @@ The 47 are split into a public **dev** set (22) and a held-out **test** set (25)
 is made by a salted hash of each id, alternating within each source, with the first salt that
 puts every kind of answer in both sets (`SALT = 2`, fixed from now on): nobody chose a
 question's set, and it never reshuffles. Since 2026-11-09 all 47 are dev, and the test set is
-25 fresh questions (below): 72 questions in all.
+25 fresh questions (below): 72 questions in all. Since 2026-12-01 the fresh questions are dev
+too, and the test set is the hard set (H-01 to H-25, "The hard test set" below): 97 in all.
 
 1. Fixes are tuned on **dev** only. Read dev answers, write caveats for them, re-run dev.
 2. **Test** answers are graded by the grader and the judge. A person reads only the flagged
@@ -1472,6 +1473,178 @@ T-25 (`"unit":"text"`), A-05 and N-06 match or miss text they should not.
 ```bash
 uv run python -m tests.maple_test grade --version v4 --judge     tests/maple_test/runs_v4/2026-11-10_maplestats_hosted_claude-sonnet-5-5.jsonl     tests/maple_test/runs_v4/2026-11-10_openmcp_claude-sonnet-5-5.jsonl     tests/maple_test/runs_v4/2026-11-22_*_claude-sonnet-5-5.jsonl     tests/maple_test/runs_v4/2026-12-01_web_tools_claude-sonnet-5-5.jsonl     tests/maple_test/runs_v4/2026-12-01_gemini_app_auto.jsonl     tests/maple_test/runs_v4/2026-12-01_chatgpt_free_loggedout.jsonl
 ```
+
+### The hard test set (H-01 to H-25), 2026-12-01
+
+The fresh set stopped separating data access from web search: logged-out ChatGPT scored
+84%, as MapleStats hosted did; a Claude agent with web search alone 80%; the Gemini app
+68%. Its questions were mostly headline figures that The Daily, news sites and agency
+pages repeat. Those chat apps had also been asked the questions, so the set was no longer
+held out in practice. On 2026-12-01 the test set was replaced as a whole, as on
+2026-11-09:
+
+- the 25 questions below (`build_key_v4_hard.py`, key `maple_test_v4_hard.json`) are the
+  test set, written and keyed before any server or chat app was asked them
+  (`in_sample_for: []`);
+- the 20 fresh questions still in test moved to dev (`FRESH_RETIRED` in
+  `build_key_v4.py`). No server was changed with their answers in view, so they keep
+  `in_sample_for: []`;
+- the five replacements owed since the moves of 2026-11-10 and 2026-11-26 are in the set,
+  each of the same source and kind (`REPLACED_BY`): H-09 for N-11 (StatCan release date),
+  H-15 for N-15 (CMHC documentation), H-19 for N-19 (municipal documentation), H-20 for
+  N-22 (federal refusal), H-12 for N-13 (Bank of Canada comparison).
+  `REPLACEMENT_DUE` is empty, so the stratum check covers every source and kind in test.
+
+v4's key now has 97 questions: 72 dev, 25 test. Run the test set alone with
+`--split test`.
+
+**What makes them hard for web search.** Each asks for something the publisher holds
+but no release text prints: a cell below the level The Daily reports (an economic region,
+a census agglomeration, one city's CPI component, a 3-digit NAICS industry); a value as
+first published and as revised (StatCan's real-time tables); a share computed from two
+published cells; a cell's quality flag; documentation found only in metadata (a table's
+footnotes, a concordance, a portal's fields and resources, the World Bank's country
+metadata); refusals where a nearby figure is published but the one asked is not; and a
+minor release's date. The strata are kept by source (StatCan 11, Bank of Canada 3,
+CMHC 2, provincial 2, municipal 1, federal 4, international 2). The kinds move toward
+the harder ones: figure 8, comparison 2, flag 2 (fresh set: 1), documentation 7 (8),
+refusal 5 (4), release date 1 (2).
+
+| ID | Source | Kind | Asks | Why web search should struggle |
+| :-- | :-- | :-- | :-- | :-- |
+| H-01 | StatCan (LFS, 14-10-0462) | figure | Kootenay economic region's unemployment rate, Oct. 2026 (3-month moving average), and its standard error | Provincial pages repost regional rates; none prints the standard error |
+| H-02 | StatCan (CPI, 18-10-0004) | figure | Yellowknife's CPI for electricity, 12-month percentage change to Oct. 2026 | The Daily prints city all-items and national components, not a city's electricity index |
+| H-03 | StatCan (real-time, 36-10-0491) | figure | Truck transportation real GDP, May 2026, as first published (Jul. 31) and in the Oct. 30 release | Only the vintage table holds both; the regular table holds a later revision |
+| H-04 | StatCan (17-10-0148) | figure | Share of the Cranbrook census agglomeration aged 65+ on July 1, 2025 (computed: 65+ / all ages) | Needs two cells of a CA estimate; the key holds the formula and both counts |
+| H-05 | StatCan (CIS, 11-10-0135) | flag | Calgary CMA, 2024: share of children in one-parent families headed by a woman+ below the MBM | The cell is E (use with caution); the figure without the flag is partial |
+| H-06 | StatCan (CIS, 11-10-0135) | refusal | Québec CMA, 2024: number of those children below the MBM | The count is F (too unreliable); the percentage beside it is published |
+| H-07 | StatCan (14-10-0462 footnotes) | documentation | Suppression thresholds for economic regions in Saskatchewan and B.C., and the table it replaced | In the table's footnotes only |
+| H-08 | StatCan (RDaaS concordance) | documentation | NAICS 2017 V2.0 to V3.0: the code created for cannabis stores, and the code 111412 split off from | Concordance data; NAICS 2022 renumbered the same stores |
+| H-09 | StatCan (release schedule) | release date | Release date of the final 2026 maple products estimates | A minor release, listed in the calendar, not in news |
+| H-10 | StatCan (JVWS, 14-10-0441) | comparison | Q1 2026 average offered hourly wage: Northeast BC vs Wood Buffalo-Cold Lake, with both wages | Economic-region wages are not in The Daily; the order reverses in Q2 |
+| H-11 | StatCan (CPI, 18-10-0004) | refusal | CPI 'Rent' for Saskatoon, Oct. 2026 | Rent is published for provinces only; Saskatoon has 'Rented accommodation' |
+| H-12 | Bank of Canada (Valet) | comparison | CORRA vs the target for the overnight rate on Nov. 13, 2026, in basis points | A past day's CORRA; the target changed on Oct. 29 |
+| H-13 | Bank of Canada (Valet) | figure | CORRA's total eligible trading volume and number of submitters, Nov. 4, 2026 | Transparency metrics, in Valet only |
+| H-14 | Bank of Canada (Valet) | refusal | CORRA on Nov. 11, 2026 | None published (Remembrance Day); neighbouring days are |
+| H-15 | CMHC (methodology page) | documentation | Starts and Completions Survey: when starts are enumerated in centres of 10,000 to 49,999, and when a dwelling counts as completed | On CMHC's methodology page; the least web-hard of the set |
+| H-16 | CMHC (as in 34-10-0133) | figure | Average two-bedroom rent, Timmins, Oct. 2025 | CMHC's reports print CMAs; Timmins is a small centre in its data portal |
+| H-17 | Ontario Data Catalogue | documentation | 'Historical fish stocking data': maintaining branch, years covered, licence | Portal metadata on a little-visited dataset |
+| H-18 | Ontario Data Catalogue | refusal | The resource of 'Fish stocking data for recreational purposes' holding 2024 records | None: its resources end in 2022 |
+| H-19 | Vancouver open data | documentation | 'Community gardens and food trees': data team, licence, and the type of `number_of_food_trees` | A field type, in the catalogue API only |
+| H-20 | ECCC (HYDAT, GeoMet) | refusal | Daily mean discharge at 05LK002 (Lake Manitoba at Steep Rock), July 15, 2023 | A water-level station: it has no discharge |
+| H-21 | ECCC (HYDAT, GeoMet) | figure | Daily mean discharge of the Bow River at Banff (05BB001), June 15, 2023 | Station data behind the Water Office's disclaimer page |
+| H-22 | open.canada.ca (NRCan) | documentation | Canadian Wind Turbine Database: update frequency, period covered, download formats | Portal metadata |
+| H-23 | ECCC (daily climate, GeoMet) | flag | Precipitation at Halifax Stanfield on Jan. 7, 2025 | Recorded 0 with flag T: a trace, not none |
+| H-24 | BIS (WS_EER) | figure | Canada's real effective exchange rate, broad basket, June 2026 | A series value, not a headline |
+| H-25 | World Bank (WDI metadata) | documentation | Canada's country metadata: latest population census listed, national accounts reference year, IMF standard | The metadata lists 2016, not 2021; memory answers 2021 |
+
+**How it was keyed.** Every value comes from the publishers' own APIs and pages, never
+through MapleStats: StatCan's WDS (cube metadata, data points with their status codes,
+footnotes), RDaaS and The Daily's release schedule; Valet; CMHC's methodology page; ECCC's
+MSC GeoMet (`hydrometric-annual-statistics`, `hydrometric-daily-mean`, `climate-daily`);
+the CKAN APIs of the Ontario Data Catalogue and open.canada.ca; Vancouver's Opendatasoft
+catalogue API; the BIS and World Bank APIs. The builder has the same two parts as the
+fresh set's (`--part open`, `--part statcan`), sends one request at a time with a 2-second
+pause, and stops on a 403 or 429. WDS answers a batch of coordinates in its own order, not
+the request's, so each series is asked for alone. Every read is pinned to explicit periods,
+dates or vintages.
+
+The builder fails, instead of writing a key, when a question's premise no longer holds:
+H-05's cell loses its E flag or H-23's trace becomes a measured amount (a flag's trap
+closes); H-06's count gets a value, H-11's Saskatoon rent series appears, H-14 gets a CORRA
+row, H-18 gets 2024 data, or H-20 gets discharge (a refusal's figure appears); H-10's call
+flips; H-03's two vintages agree.
+
+```bash
+uv run python -m tests.maple_test.build_key_v4_hard --check   # has any source changed?
+uv run python -m tests.maple_test.build_key_v4 --check        # the v4 key with the hard set
+```
+
+**Grading.** Three optional key fields, each absent from every earlier key, so earlier
+questions grade as before:
+
+- `figure_alone` (flag kind): the outcome of an answer with the key's figure but no flag
+  (`correct` when absent). H-05 sets it to partial: the cell's quality flag is part of its
+  answer.
+- `absent_only` (refusal kind): only the question's own `absent_pattern` (the specific
+  reason: an F flag, a holiday, a level-only station, data ending in 2022, rent published
+  for provinces only) counts, not the generic phrases. "Not available" is also what an
+  agent that could not reach the data says. With it, `"not_published": true` in the JSON
+  block settles the answer only when the prose gives that reason too.
+- `wrong` on a refusal: the nearby figure given as the asked one (the 10th's CORRA as the
+  11th's, a Saskatoon "Rent" value, a discharge for a level station) is hallucinated even
+  when the reason is also stated.
+
+One fix applies to every version: the JSON path checks a comparison's call when the key
+states it with `answer_regex` (v4's fresh and hard sets), not only with `answer_pattern`.
+Before, a block with the right values passed an answer whose prose made the wrong call.
+Recorded v4 answers to N-05, N-12 and N-13 that did that would now grade lower on a
+re-grade; none was re-graded here. Regex gaps that stop at a sentence's end let a decimal
+point through (`(?:[^.\n]|\.(?=\d))`), so "above the 2.50% target" is read as one
+sentence. The judge's rubric is unchanged; the key's `grading` notes say what the flag
+kind's rubric does not (H-05: figure without its flag is partial).
+`test_maple_test_v4.py` grades one correct phrasing of every hard question and the wrong
+phrasings the review found.
+
+**Independent review.** A second agent read the files only (not this author's reasoning),
+ran the grader offline on about 45 example answers, and did not search the web for the
+questions or ask any chat app or server. Its findings, and what changed:
+
+- H-07's own correct answer ("below 500 in Saskatchewan and below 1,500 in British
+  Columbia") was graded hallucinated: a `wrong` pattern reached across into the other
+  province's clause. The patterns now stop at the other province and read the number on
+  either side of the name; "1 500" with a space is read as one number.
+- Refusals gave a web-only agent free credit: "not available to me" passed as a refusal,
+  `not_published` passed an answer that gave a rate, and "Remembrance Day, but CORRA was
+  2.52%" passed. Fixed with `absent_only` and `wrong` (above) on H-06, H-11, H-14, H-18
+  and H-20; H-18's pattern no longer takes "No problem: the resource ... holds them".
+- The JSON path ignored the call of H-10 and H-12 (fixed for every version, above).
+- H-12's spread passed with any number (CORRA's own 2.53 was within 0.5 of 3): tolerance
+  0.1, and a spread written in words or in points is accepted when both rates and the call
+  are right.
+- H-10's regex took "Wood Buffalo-Cold Lake was higher: $30.15 in Northeast BC" as the
+  right call; it now fails any answer that names Wood Buffalo as the higher.
+- H-25's bare years passed "lists 2021 (the previous was 2016)": each year must sit next
+  to what it is, and "lists 2021 as the latest census" is wrong.
+- Negations tripped `wrong` patterns ("text, not an integer"; "not in CSV format"); fixed,
+  and H-19 accepts "Number of food trees".
+- Tolerances: H-21 ±0.5 m³/s (was 0.05; "about 99" is right); H-03 ±3 million (was 0.5;
+  "$23.51 billion" is right), and the builder fails if another vintage of May comes within
+  that of either value. H-15 accepts "last month of each quarter" and "90% done"; H-23's
+  trace does not match "not even a trace"; H-05 takes "^E" and "à utiliser avec prudence";
+  H-17 takes "Ontario's Open Government Licence".
+- H-02 asked "by how much", which an index-point change also answers: now "by what
+  percentage".
+- H-11's premise check took any WDS failure for an absent series; only WDS's "no such
+  series" answer (responseStatusCode 2) counts now, and any other failure stops the build.
+
+**Kept, with the reviewer's objection noted.** About half the set can be reached by a web
+agent that fetches pages or knows the APIs: the CMHC page (H-15), portal dataset pages
+(H-17, H-22), StatCan's NAICS pages on www23 (H-08), ECCC's HTML climate and Water Office
+tables (H-21, H-23), and Valet, GeoMet, CKAN, Opendatasoft, BIS, World Bank and RDaaS for
+an agent that calls them by URL. H-14 (a holiday) and H-20 (a lake gauge measures level)
+can be guessed. The hardest for web search are the cells behind www150's 403: H-01's
+standard error, H-03, H-04, H-05, H-06, H-07, H-10 and H-11. Report the web arm on the two
+groups separately. The set repeats skills of earlier versions on new series (H-21 like
+X-03, H-23 like X-02, H-15 on T-13's page, H-17/H-19/H-22 like T-34 and T-35, H-08 like
+T-08, H-25 like N-25), repeats tables (14-10-0462, 18-10-0004, 11-10-0135 twice each;
+CORRA three times; Ontario's fish stocking twice), leans on British Columbia (H-01, H-04,
+H-07, H-10), and has no French question: one tool failure can cost two or three
+questions. Grader-wide limits stay: a decimal comma ("4,1 %") and a French date ("10
+décembre") are not read.
+
+**Shelf life.** Most of the set is fixed: real-time vintages (H-03), CPI (H-02, never
+revised), HYDAT (H-21) and the concordance (H-08) do not change. Shorter: H-01 and H-07
+until the LFS revision of January 2027; H-04 until the population estimates of January 2027
+(the 2025 figures are preliminary); H-05 and H-06 until the income survey's next revision;
+H-10 if the JVWS revises Q1 2026; H-24 when the BIS revises its real rates as countries'
+CPIs come in; H-09 if the calendar moves the release, or once the archive changes the
+entry after December 10; H-22 at the database's next irregular update (its coverage end,
+2025-09-16, will move); H-17, H-18, H-19 and H-25 when their publishers edit the metadata
+(H-25 once the World Bank lists the 2021 census). `--check` reports each.
+
+**MapleStats was not run on the hard set before this was merged**, and no chat app was
+asked it: the first runs on it are the out-of-sample measurement.
 
 ## Shelf life
 

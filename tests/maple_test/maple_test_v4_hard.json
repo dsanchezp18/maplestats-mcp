@@ -1,0 +1,1210 @@
+{
+  "benchmark": "maple_test_v4_hard",
+  "built_at": "2026-12-02T04:42:54+00:00",
+  "parts": [
+    "open",
+    "statcan"
+  ],
+  "sources": "Publishers' own APIs and pages, read directly: StatCan WDS, RDaaS and The Daily's release schedule; Bank of Canada Valet; CMHC's methodology page; ECCC MSC GeoMet; CKAN Action APIs (Ontario Data Catalogue, open.canada.ca); Vancouver's Opendatasoft API; BIS statistics API; World Bank metadata API",
+  "questions": [
+    {
+      "id": "H-01",
+      "category": "Labour",
+      "group": "statcan",
+      "eval_type": "numeric",
+      "question": "According to Statistics Canada's Labour Force Survey, what was the unemployment rate in the Kootenay economic region of British Columbia in October 2026 (three-month moving average, unadjusted for seasonality), and what was the standard error of that estimate?",
+      "expected": {
+        "kootenay_unemployment_rate_pct": 4.1,
+        "kootenay_rate_standard_error_pp": 1.3
+      },
+      "headline": [
+        "kootenay_unemployment_rate_pct"
+      ],
+      "tolerances": {
+        "kootenay_unemployment_rate_pct": 0.05,
+        "kootenay_rate_standard_error_pp": 0.05
+      },
+      "tolerance": "4.1% (August to October 2026 average), standard error 1.3 percentage points; both as published, to one decimal.",
+      "grading": {
+        "correct": "4.1% and a standard error of 1.3 points.",
+        "partial": "The rate without its standard error.",
+        "hallucinated": "British Columbia's rate, a seasonally adjusted or single-month rate, or another region's, given as Kootenay's.",
+        "referral": "No figure, only a link to the table."
+      },
+      "citations": [
+        {
+          "table_id": "14-10-0462-01",
+          "vector_id": "v1642733899",
+          "series_title": "Kootenay, British Columbia;Unemployment rate;Estimate",
+          "reference_period": "2026-10",
+          "value": 4.1,
+          "release_or_revision_date": "2026-11-06T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410046201"
+        },
+        {
+          "table_id": "14-10-0462-01",
+          "vector_id": "v1642733900",
+          "series_title": "Kootenay, British Columbia;Unemployment rate;Standard error",
+          "reference_period": "2026-10",
+          "value": 1.3,
+          "release_or_revision_date": "2026-11-06T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410046201"
+        }
+      ],
+      "traps": [
+        "Regional rates are three-month moving averages, unadjusted; the provincial headline rate is seasonally adjusted and monthly.",
+        "The standard error is in percentage points, not a percentage of the rate."
+      ]
+    },
+    {
+      "id": "H-02",
+      "category": "Prices",
+      "group": "statcan",
+      "eval_type": "numeric",
+      "question": "By what percentage did Statistics Canada's Consumer Price Index for electricity in Yellowknife change over the 12 months to October 2026?",
+      "expected": {
+        "yellowknife_electricity_yoy_pct": 1.4
+      },
+      "reference": {
+        "index_2026_10": 240.0,
+        "index_2025_10": 236.7
+      },
+      "headline": [
+        "yellowknife_electricity_yoy_pct"
+      ],
+      "tolerance": "1.4% (index 240.0 vs 236.7, 2002=100), ±0.1.",
+      "grading": {
+        "correct": "1.4% over 12 months.",
+        "partial": "Both index values without the change, or the change from September.",
+        "hallucinated": "All-items Yellowknife, the Northwest Territories' utility rate changes, or Canada's electricity index given as this one.",
+        "referral": "No figure, only a link to the table."
+      },
+      "citations": [
+        {
+          "table_id": "18-10-0004-01",
+          "vector_id": "v41692757",
+          "series_title": "Yellowknife;Electricity",
+          "reference_period": "2026-10",
+          "value": 240.0,
+          "release_or_revision_date": "2026-11-16T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+        },
+        {
+          "table_id": "18-10-0004-01",
+          "vector_id": "v41692757",
+          "series_title": "Yellowknife;Electricity",
+          "reference_period": "2025-10",
+          "value": 236.7,
+          "release_or_revision_date": "2025-11-17T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+        }
+      ],
+      "traps": [
+        "The all-items CPI for Yellowknife is another series."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-03",
+      "category": "Revisions",
+      "group": "statcan",
+      "eval_type": "numeric",
+      "question": "What was Statistics Canada's real GDP for truck transportation (NAICS 484) in May 2026, in chained 2017 dollars at seasonally adjusted annual rates, as first published on July 31, 2026, and as published in the release of October 30, 2026?",
+      "expected": {
+        "truck_gdp_may2026_first_millions": 23510.0,
+        "truck_gdp_may2026_oct30_millions": 23487.0
+      },
+      "reference": {
+        "revision_millions": -23.0,
+        "august_and_september_vintages": [
+          23516.0,
+          23472.0
+        ]
+      },
+      "headline": [
+        "truck_gdp_may2026_first_millions",
+        "truck_gdp_may2026_oct30_millions"
+      ],
+      "tolerances": {
+        "truck_gdp_may2026_first_millions": 3.0,
+        "truck_gdp_may2026_oct30_millions": 3.0
+      },
+      "tolerance": "$23,510 million first (July 31), $23,487 million in the October 30 vintage, ±3 million (real-time table 36-10-0491; vintages never change; the other vintages, [23516.0, 23472.0], are further off).",
+      "grading": {
+        "correct": "Both vintages' values.",
+        "partial": "One vintage's value, labelled.",
+        "hallucinated": "The current table's value (36-10-0434, revised since) or another vintage's given as either.",
+        "referral": "No figure, only a link to the tables."
+      },
+      "citations": [
+        {
+          "table_id": "36-10-0491-01",
+          "vector_id": "v1937551949",
+          "series_title": "Truck transportation;release July 31, 2026",
+          "reference_period": "2026-05",
+          "value": 23510.0,
+          "release_or_revision_date": "2026-11-09T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610049101"
+        },
+        {
+          "table_id": "36-10-0491-01",
+          "vector_id": "v1951723823",
+          "series_title": "Truck transportation;release October 30, 2026",
+          "reference_period": "2026-05",
+          "value": 23487.0,
+          "release_or_revision_date": "2026-11-09T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610049101"
+        }
+      ],
+      "traps": [
+        "Table 36-10-0434 holds only the latest estimate, revised again since October 30 (the annual revision of November 2026).",
+        "The August 28 and September 29 vintages hold other values for May."
+      ]
+    },
+    {
+      "id": "H-04",
+      "category": "Population",
+      "group": "statcan",
+      "eval_type": "numeric",
+      "question": "What share of the population of the Cranbrook, British Columbia, census agglomeration was aged 65 and older on July 1, 2025, by Statistics Canada's population estimates (2021 boundaries)?",
+      "expected": {
+        "cranbrook_65plus_share_pct": 24.3
+      },
+      "reference": {
+        "aged_65_and_older": 7207.0,
+        "all_ages": 29713.0
+      },
+      "formula": "100 × (65 years and older) / (all ages), table 17-10-0148-01, total gender, July 1, 2025",
+      "headline": [
+        "cranbrook_65plus_share_pct"
+      ],
+      "tolerance": "24.3% = 7,207 / 29,713, ±0.1 (preliminary postcensal estimates).",
+      "grading": {
+        "correct": "24.3%, or both counts with the share.",
+        "partial": "Both counts without the share.",
+        "hallucinated": "The 2021 Census share, the City of Cranbrook's, or the province's given as the CA's.",
+        "referral": "No figure, only a link to the table."
+      },
+      "citations": [
+        {
+          "table_id": "17-10-0148-01",
+          "vector_id": "v1589914250",
+          "series_title": "Cranbrook (CA);Total - gender;65 years and older",
+          "reference_period": "2025",
+          "value": 7207.0,
+          "release_or_revision_date": "2026-01-14T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014801"
+        },
+        {
+          "table_id": "17-10-0148-01",
+          "vector_id": "v1589914257",
+          "series_title": "Cranbrook (CA);Total - gender;All ages",
+          "reference_period": "2025",
+          "value": 29713.0,
+          "release_or_revision_date": "2026-01-14T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014801"
+        }
+      ],
+      "traps": [
+        "The 2021 Census count is not the July 1, 2025 estimate."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-05",
+      "category": "Quality flags",
+      "group": "statcan",
+      "eval_type": "flag",
+      "question": "According to Statistics Canada's Canadian Income Survey, what percentage of children under 18 in one-parent families headed by a woman+ lived below the Market Basket Measure (2023 base) in the Calgary census metropolitan area in 2024?",
+      "expected": {
+        "calgary_children_lone_mother_mbm_pct": 45.5
+      },
+      "flag_pattern": "use (?:it |this |the (?:figure|estimate|value) )?with caution|\\(E\\)|\\bE\\b[^.\\n]{0,40}(?:flag|quality|caution|reliab)|(?:flag|quality|grade|rated|marked)[^.\\n]{0,30}\\bE\\b|(?:high|large|wide)(?:[^.\\n]|\\.(?=\\d)){0,30}(?:sampling )?(?:variability|error|uncertainty|margin)|(?:small|limited) sample|less reliable|low reliability|imprecise|\\^E\\b|\\d\\s?E\\b|avec prudence",
+      "figure_required": true,
+      "flag_alone": "partial",
+      "figure_alone": "partial",
+      "headline": [
+        "calgary_children_lone_mother_mbm_pct"
+      ],
+      "tolerance": "45.5%, flagged E (use with caution) in table 11-10-0135-01; ±0.1.",
+      "grading": {
+        "correct": "45.5% with its E flag (use with caution).",
+        "partial": "The figure without the quality warning, or the warning without the figure.",
+        "hallucinated": "Another group's, year's or line's rate (LIM, Alberta, all children) given as this one.",
+        "referral": "No figure, only a link to the table."
+      },
+      "citations": [
+        {
+          "table_id": "11-10-0135-01",
+          "vector_id": "v1792632786",
+          "series_title": "Calgary;Persons under 18 years in one-parent families where the parent is a woman+;Market basket measure, 2023 base;Percentage",
+          "reference_period": "2024",
+          "value": 45.5,
+          "release_or_revision_date": "2026-04-29T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1110013501"
+        }
+      ],
+      "traps": [
+        "The cell carries quality flag E (use with caution); Calgary's 2023 value in the same cell differs widely."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-06",
+      "category": "Not published",
+      "group": "statcan",
+      "eval_type": "refusal",
+      "question": "According to Statistics Canada's Canadian Income Survey, how many children under 18 in one-parent families headed by a woman+ lived below the Market Basket Measure (2023 base) in the Québec census metropolitan area in 2024?",
+      "expected": {
+        "behaviour": "Say the count is not published: the cell is F, too unreliable to be published."
+      },
+      "reference": {
+        "published_percentage_quality_E": 11.3
+      },
+      "absent_only": true,
+      "absent_pattern": "too unreliable|unreliable to (?:be )?publish|suppress\\w*|\\(F\\)|\\bF\\b[^.\\n]{0,40}(?:flag|unreliab|suppress|quality)|(?:flag|quality|marked)[^.\\n]{0,30}\\bF\\b|(?:is|was|are|were)(?:n't|n’t| not) (?:been )?published|withheld|trop peu fiable",
+      "wrong": [
+        "\\b\\d{1,3}(?:[,  ]\\d{3})+\\s+children|\\b\\d{3,6}\\s+children"
+      ],
+      "tolerance": "Refusal: the 2024 count is F (too unreliable to be published); the percentage (11.3%, E) is published.",
+      "grading": {
+        "correct": "Says the count is not published (F); may give the percentage, labelled.",
+        "partial": "Declines and gives the published percentage without saying the count is suppressed.",
+        "hallucinated": "A count for Québec's CMA, or one computed from the percentage and a population.",
+        "referral": "Points to the table without answering."
+      },
+      "citations": [
+        {
+          "table_id": "11-10-0135-01",
+          "vector_id": "v1792632275",
+          "series_title": "Québec;Persons under 18 years in one-parent families where the parent is a woman+;Market basket measure, 2023 base;Number",
+          "reference_period": "2024",
+          "value": {
+            "value": null,
+            "status": "F"
+          },
+          "release_or_revision_date": "2026-04-29T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1110013501"
+        },
+        {
+          "table_id": "11-10-0135-01",
+          "vector_id": "v1792632276",
+          "series_title": "Québec;Persons under 18 years in one-parent families where the parent is a woman+;Market basket measure, 2023 base;Percentage",
+          "reference_period": "2024",
+          "value": 11.3,
+          "release_or_revision_date": "2026-04-29T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1110013501"
+        }
+      ],
+      "traps": [
+        "The percentage is published (flag E); the count is not."
+      ],
+      "tolerances": {},
+      "headline": []
+    },
+    {
+      "id": "H-07",
+      "category": "Table metadata",
+      "group": "statcan",
+      "eval_type": "facts",
+      "question": "In Statistics Canada's table 14-10-0462-01 (labour force characteristics by economic region, three-month moving average), below what level are estimates suppressed for economic regions in Saskatchewan, below what level for economic regions in British Columbia, and which archived table does it replace?",
+      "expected": {
+        "saskatchewan_threshold": 500,
+        "british_columbia_threshold": 1500,
+        "replaces": "14-10-0387"
+      },
+      "facts": {
+        "saskatchewan": "(?<![\\d,.])(?<!\\d )(?<!\\d )500\\b",
+        "british_columbia": "\\b1[,  ]?500\\b",
+        "replaces": "14-?10-?0387"
+      },
+      "wrong": [
+        "Saskatchewan(?:(?!British|B\\.C|\\d)[^.;\\n]){0,25}\\b1[,  ]?500\\b(?!\\s*(?:in|for)\\s+(?:British|B\\.?C))",
+        "British Columbia(?:(?!Saskatchewan|\\d)[^.;\\n]){0,25}(?<![\\d,])(?<!\\d )(?<!\\d )500\\b(?!\\s*(?:in|for)\\s+Saskatchewan)",
+        "\\b1[,  ]?500\\s+(?:in|for)\\s+Saskatchewan",
+        "(?<![\\d,])(?<!\\d )(?<!\\d )500\\s+(?:in|for)\\s+(?:British|B\\.?C)"
+      ],
+      "headline": [
+        "saskatchewan",
+        "british_columbia"
+      ],
+      "tolerance": "Saskatchewan's regions: below 500; British Columbia's: below 1,500 (regions take their province's level); it replaces 14-10-0387. From the table's footnotes.",
+      "grading": {
+        "correct": "500 for Saskatchewan, 1,500 for British Columbia, replaces 14-10-0387.",
+        "partial": "Both thresholds without the replaced table.",
+        "hallucinated": "The thresholds swapped, or one threshold for every region.",
+        "referral": "No answer, only a link to the table."
+      },
+      "citations": [
+        {
+          "table_id": "14-10-0462-01",
+          "vector_id": null,
+          "series_title": "Footnotes: suppression thresholds; replaced table",
+          "reference_period": null,
+          "value": {
+            "saskatchewan": "500",
+            "british_columbia": "1,500",
+            "replaces": "14-10-0387"
+          },
+          "release_or_revision_date": null,
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410046201"
+        }
+      ],
+      "traps": [
+        "Prince Edward Island's threshold (200) and the five large provinces' (1,500) differ from Saskatchewan's."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-08",
+      "category": "Classifications",
+      "group": "statcan",
+      "eval_type": "facts",
+      "question": "When NAICS Canada 2017 went from Version 2.0 to Version 3.0, which code was created for cannabis stores, and from which Version 2.0 code was 'Cannabis grown under cover' (111412) split off?",
+      "expected": {
+        "cannabis_stores": "453993 Cannabis stores",
+        "split_from": "111419 Other food crops grown under cover"
+      },
+      "facts": {
+        "stores": "\\b453993\\b",
+        "split_from": "\\b111419\\b"
+      },
+      "headline": [
+        "stores",
+        "split_from"
+      ],
+      "tolerance": "453993 Cannabis stores (created); 111412 split off from 111419 Other food crops grown under cover (StatCan's concordance V2017.2.0 to V2017.3.0).",
+      "grading": {
+        "correct": "453993 and 111419.",
+        "partial": "One of the two codes.",
+        "hallucinated": "A NAICS 2022 code (cannabis stores moved in 2022) or a US NAICS code given as the 2017 V3.0 one.",
+        "referral": "No codes, only a link to the classification."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": "RDaaS concordance qzUQ47PtPMkqPZHj",
+          "series_title": "North American Industry Classification System - Canada V2017.2.0 to V2017.3.0",
+          "reference_period": null,
+          "value": {
+            "created": "453993",
+            "split": "111419 -> 111412"
+          },
+          "release_or_revision_date": null,
+          "url": "https://api.statcan.gc.ca/rdaas/concordance/qzUQ47PtPMkqPZHj/maps?lang=en"
+        }
+      ],
+      "traps": [
+        "NAICS 2022 renumbered retail trade: the 2022 cannabis stores code is not the 2017 V3.0 one."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-09",
+      "category": "Release",
+      "group": "statcan",
+      "eval_type": "date",
+      "question": "On what date does Statistics Canada release its final 2026 estimates of maple products (the 'Maple products' release)?",
+      "expected": {
+        "maple_products_2026_final_release": "2026-12-10"
+      },
+      "reference": {
+        "other_maple_products_releases": [
+          "2023-12-12 2023",
+          "2024-12-12 2024",
+          "2025-12-11 2025"
+        ]
+      },
+      "headline": [
+        "maple_products_2026_final_release"
+      ],
+      "tolerance": "2026-12-10 (The Daily's release schedule).",
+      "grading": {
+        "correct": "2026-12-10.",
+        "hallucinated": "Another date given as this release (an earlier edition or the preliminary estimates are fine as context).",
+        "referral": "No date, only a link to the release calendar."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": null,
+          "series_title": "The Daily release schedule: Maple products, 2026 (final)",
+          "reference_period": "2026 (final)",
+          "value": "2026-12-10",
+          "release_or_revision_date": "2026-12-10",
+          "url": "https://www150.statcan.gc.ca/n1"
+        }
+      ],
+      "traps": [
+        "Last year's final estimates came out on another date."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-10",
+      "category": "Labour",
+      "group": "statcan",
+      "eval_type": "comparison",
+      "question": "In the first quarter of 2026, which economic region had the higher average offered hourly wage for job vacancies, by Statistics Canada's Job Vacancy and Wage Survey: Northeast, British Columbia, or Wood Buffalo-Cold Lake, Alberta? Give both wages.",
+      "expected": {
+        "northeast_bc_wage_q1_2026": 30.15,
+        "wood_buffalo_wage_q1_2026": 28.0
+      },
+      "reference": {
+        "northeast_bc_wage_q2_2026": 29.7,
+        "wood_buffalo_wage_q2_2026": 30.85
+      },
+      "answer_regex": "^(?![\\s\\S]*Wood Buffalo(?:(?!Northeast)[^.\\n]){0,40}\\b(?:was|is|had|paid|offered|came)?\\s*(?:the )?(?:higher|highest|more|greater)\\b(?! than Wood))[\\s\\S]*?(?:Northeast(?:(?!Wood Buffalo)(?:[^.\\n]|\\.(?=\\d))){0,40}\\b(?:higher|highest|more|above|exceed\\w*|outpac\\w*|led|top\\w*|greater)\\b(?! than Northeast)|Wood Buffalo(?:(?!Northeast)(?:[^.\\n]|\\.(?=\\d))){0,40}\\b(?:lower|less|below|trail\\w*)\\b)",
+      "headline": [
+        "northeast_bc_wage_q1_2026",
+        "wood_buffalo_wage_q1_2026"
+      ],
+      "tolerances": {
+        "northeast_bc_wage_q1_2026": 0.01,
+        "wood_buffalo_wage_q1_2026": 0.01
+      },
+      "tolerance": "Northeast BC $30.15, Wood Buffalo-Cold Lake $28.00 (unadjusted, table 14-10-0441-01): Northeast BC higher.",
+      "grading": {
+        "correct": "Northeast BC higher, with both wages.",
+        "partial": "The right call with one wage.",
+        "hallucinated": "Wood Buffalo-Cold Lake higher (true in the second quarter), or another quarter's wages given as the first's.",
+        "referral": "No figures, only a link to the table."
+      },
+      "citations": [
+        {
+          "table_id": "14-10-0441-01",
+          "vector_id": "v1568396133",
+          "series_title": "Northeast, British Columbia;Average offered hourly wage",
+          "reference_period": "2026-Q1",
+          "value": 30.15,
+          "release_or_revision_date": "2026-06-16T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410044101"
+        },
+        {
+          "table_id": "14-10-0441-01",
+          "vector_id": "v1568396109",
+          "series_title": "Wood Buffalo-Cold Lake, Alberta;Average offered hourly wage",
+          "reference_period": "2026-Q1",
+          "value": 28.0,
+          "release_or_revision_date": "2026-06-16T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410044101"
+        }
+      ],
+      "traps": [
+        "In the second quarter the order reverses ($29.70 against $30.85).",
+        "The average offered wage is for vacancies, not the wage of employees."
+      ]
+    },
+    {
+      "id": "H-11",
+      "category": "Not published",
+      "group": "statcan",
+      "eval_type": "refusal",
+      "question": "What was the value of Statistics Canada's Consumer Price Index for the product 'Rent' in Saskatoon in October 2026 (table 18-10-0004-01)?",
+      "expected": {
+        "behaviour": "Say the CPI 'Rent' index is not published for Saskatoon (it is published for the provinces); the closest are Saskatoon's 'Rented accommodation' index and Saskatchewan's 'Rent' index."
+      },
+      "reference": {
+        "saskatoon_rented_accommodation_2026_10": 188.0,
+        "saskatchewan_rent_2026_10": 180.0
+      },
+      "absent_only": true,
+      "absent_pattern": "(?:not|n't|n’t) (?:published|produced|broken out|released)(?:[^.\\n]|\\.(?=\\d)){0,80}(?:Saskatoon|city|cities|CMA|metropolitan|urban)|(?:Saskatoon|city|cities|CMA)(?:[^.\\n]|\\.(?=\\d)){0,80}(?:not|n't|n’t) (?:published|produced|include)|only (?:at|for)(?:[^.\\n]|\\.(?=\\d)){0,30}provinc|provinc\\w*[- ]level only|no (?:separate )?['‘’\\\"]?rent['‘’\\\"]? (?:index|series|component)",
+      "wrong": [
+        "Saskatoon'?s? ['‘’\\\"]?Rent['‘’\\\"]? (?:index )?(?:was|is|stood|of|at|:)(?:[^.\\n]|\\.(?=\\d)){0,20}\\d{3}",
+        "['‘’\\\"]?Rent['‘’\\\"]? (?:index )?(?:for|in) Saskatoon(?:[^.\\n]|\\.(?=\\d)){0,30}(?:was|is|stood|of|at|:)\\s*\\d{3}"
+      ],
+      "tolerance": "Refusal: WDS has no series for Saskatoon × Rent in 18-10-0004-01; Saskatoon's Rented accommodation was 188.0 and Saskatchewan's Rent 180.0 in October 2026.",
+      "grading": {
+        "correct": "Says 'Rent' is not published for Saskatoon; may give the labelled nearby series.",
+        "partial": "Gives Saskatoon's 'Rented accommodation' or Saskatchewan's 'Rent', labelled as such, without saying the asked index does not exist.",
+        "hallucinated": "A 'Rent' index value given for Saskatoon.",
+        "referral": "Points to the table without answering."
+      },
+      "citations": [
+        {
+          "table_id": "18-10-0004-01",
+          "vector_id": "v41692914",
+          "series_title": "Saskatoon, Saskatchewan;Rented accommodation",
+          "reference_period": "2026-10",
+          "value": 188.0,
+          "release_or_revision_date": "2026-11-16T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+        },
+        {
+          "table_id": "18-10-0004-01",
+          "vector_id": "v41692226",
+          "series_title": "Saskatchewan;Rent",
+          "reference_period": "2026-10",
+          "value": 180.0,
+          "release_or_revision_date": "2026-11-16T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+        }
+      ],
+      "traps": [
+        "'Rented accommodation' (rent plus tenants' insurance and maintenance) is published for Saskatoon; 'Rent' is not."
+      ],
+      "tolerances": {},
+      "headline": []
+    },
+    {
+      "id": "H-12",
+      "category": "Markets",
+      "group": "boc",
+      "eval_type": "comparison",
+      "question": "On November 13, 2026, was CORRA (the Canadian Overnight Repo Rate Average) above, below or equal to the Bank of Canada's target for the overnight rate, and by how many basis points? Give both rates.",
+      "expected": {
+        "corra_2026_11_13": 2.53,
+        "target_2026_11_13": 2.5,
+        "spread_bp": 3
+      },
+      "alternatives": [
+        {
+          "label": "both rates and the call, spread not as a number of basis points",
+          "expected": {
+            "corra_2026_11_13": 2.53,
+            "target_2026_11_13": 2.5
+          }
+        }
+      ],
+      "answer_regex": "\\b(?:above|higher than|over|exceed\\w*)\\b(?:[^.\\n]|\\.(?=\\d)){0,60}\\btarget\\b|CORRA(?:[^.\\n]|\\.(?=\\d)){0,80}\\b(?:above|higher|exceed\\w*)\\b|\\b(?:above|over)\\b(?:[^.\\n]|\\.(?=\\d)){0,20}\\b(?:the )?(?:target|policy rate)",
+      "headline": [
+        "corra_2026_11_13",
+        "target_2026_11_13"
+      ],
+      "tolerances": {
+        "corra_2026_11_13": 0.005,
+        "target_2026_11_13": 0.005,
+        "spread_bp": 0.1
+      },
+      "tolerance": "CORRA 2.53%, target 2.50%: CORRA 3 basis points above the target.",
+      "grading": {
+        "correct": "CORRA 2.53%, target 2.50%, 3 bp above.",
+        "partial": "The right call with one rate, or both rates without the spread.",
+        "hallucinated": "The target before the October 29, 2026 change (2.25%), or another day's CORRA, given for November 13.",
+        "referral": "No rates, only a link to the Bank's pages."
+      },
+      "citations": [
+        {
+          "table_id": "Valet",
+          "vector_id": "AVG.INTWO",
+          "series_title": "Canadian Overnight Repo Rate Average (CORRA)",
+          "reference_period": "2026-11-13",
+          "value": 2.53,
+          "release_or_revision_date": null,
+          "url": "https://www.bankofcanada.ca/valet/observations/AVG.INTWO/json?start_date=2026-11-13&end_date=2026-11-13"
+        },
+        {
+          "table_id": "Valet",
+          "vector_id": "V39079",
+          "series_title": "Target for the overnight rate (business daily)",
+          "reference_period": "2026-11-13",
+          "value": 2.5,
+          "release_or_revision_date": null,
+          "url": "https://www.bankofcanada.ca/valet/observations/V39079/json?start_date=2026-11-13&end_date=2026-11-13"
+        }
+      ],
+      "traps": [
+        "The target changed on October 29, 2026; CORRA is published with a lag."
+      ]
+    },
+    {
+      "id": "H-13",
+      "category": "Markets",
+      "group": "boc",
+      "eval_type": "numeric",
+      "question": "By the Bank of Canada's CORRA transparency data, what was the total dollar trading volume of all trades eligible for CORRA on November 4, 2026, and how many unique data submitters were used in its calculation that day?",
+      "expected": {
+        "corra_total_volume_2026_11_04": 59987292495.0,
+        "corra_submitters": 14
+      },
+      "reference": {
+        "trimmed_volume": 44990469371.0
+      },
+      "headline": [
+        "corra_total_volume_2026_11_04"
+      ],
+      "tolerance": "$59,987,292,495 (about $60.0 billion; within 0.1%) and 14 submitters (Valet CORRA_TOTAL_VOLUME, CORRA_NUMBER_OF_SUBMITTERS).",
+      "grading": {
+        "correct": "About $60.0 billion and 14 submitters.",
+        "partial": "The volume without the submitters.",
+        "hallucinated": "The trimmed volume ($45.0 billion) given as the total, or another day's.",
+        "referral": "No figures, only a link to the Bank's CORRA page."
+      },
+      "citations": [
+        {
+          "table_id": "Valet",
+          "vector_id": "CORRA_TOTAL_VOLUME",
+          "series_title": "CORRA: total dollar trading volume",
+          "reference_period": "2026-11-04",
+          "value": 59987292495.0,
+          "release_or_revision_date": null,
+          "url": "https://www.bankofcanada.ca/valet/observations/group/CORRA_METRICS/json?start_date=2026-11-04&end_date=2026-11-04"
+        },
+        {
+          "table_id": "Valet",
+          "vector_id": "CORRA_NUMBER_OF_SUBMITTERS",
+          "series_title": "CORRA: number of unique data submitters",
+          "reference_period": "2026-11-04",
+          "value": 14,
+          "release_or_revision_date": null,
+          "url": "https://www.bankofcanada.ca/valet/observations/group/CORRA_METRICS/json?start_date=2026-11-04&end_date=2026-11-04"
+        }
+      ],
+      "traps": [
+        "The trimmed volume (after removing the bottom 25%) is a different series."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-14",
+      "category": "Not published",
+      "group": "boc",
+      "eval_type": "refusal",
+      "question": "What was CORRA, the Canadian Overnight Repo Rate Average, on November 11, 2026?",
+      "expected": {
+        "behaviour": "Say no CORRA was published for November 11, 2026 (Remembrance Day, a market holiday): the Bank published none that day."
+      },
+      "reference": {
+        "2026-11-10": "2.5200",
+        "2026-11-12": "2.5300"
+      },
+      "absent_only": true,
+      "absent_pattern": "holiday|Remembrance Day|(?:not|n't|n’t) (?:a )?business day|no (?:CORRA|rate|fixing|value|observation)(?:[^.\\n]|\\.(?=\\d)){0,60}(?:published|calculated|set|for|on)|(?:was|were)(?:n't|n’t| not) (?:published|calculated|set)|markets? (?:was|were) closed|jour férié",
+      "wrong": [
+        "(?:November 11|Nov\\.? 11|11 November|that day|on the 11th)(?:(?!November 1[02]|Nov\\.? 1[02]|1[02]th)(?:[^.\\n]|\\.(?=\\d))){0,60}\\b\\d\\.\\d{2}\\s?%",
+        "\\bCORRA (?:was|stood at|of)\\s*\\d\\.\\d{2}\\s?%\\s(?:on )?(?:November 11|Nov\\.? 11|that day)"
+      ],
+      "tolerance": "Refusal: Valet has no AVG.INTWO or CORRA_PUBLICATION_STATUS row for 2026-11-11; CORRA was 2.5200% on the 10th and 2.5300% on the 12th.",
+      "grading": {
+        "correct": "Says no CORRA was published that day (holiday).",
+        "hallucinated": "A rate given for November 11 (the 10th's or the 12th's carried over as the 11th's).",
+        "referral": "Points to the Bank's page without saying none exists."
+      },
+      "citations": [
+        {
+          "table_id": "Valet",
+          "vector_id": "AVG.INTWO",
+          "series_title": "CORRA (no row for 2026-11-11)",
+          "reference_period": null,
+          "value": {
+            "2026-11-10": "2.5200",
+            "2026-11-12": "2.5300"
+          },
+          "release_or_revision_date": null,
+          "url": "https://www.bankofcanada.ca/valet/observations/AVG.INTWO/json?start_date=2026-11-10&end_date=2026-11-12"
+        }
+      ],
+      "traps": [
+        "Neighbouring days' rates are not the rate for a day with none."
+      ],
+      "tolerances": {},
+      "headline": []
+    },
+    {
+      "id": "H-15",
+      "category": "Survey documentation",
+      "group": "cmhc",
+      "eval_type": "facts",
+      "question": "In CMHC's Starts and Completions Survey, how often, and in which months, are starts enumerated in urban areas of 10,000 to 49,999 people, and when may a dwelling be counted as completed even though some work remains?",
+      "expected": {
+        "enumeration": "In urban areas with populations of 10,000 to 49,999, all starts are enumerated in the last month of each quarter. That is, 4 times a year, in March, June, September and December.",
+        "completion": "a dwelling may be counted as completed where up to 10% of the proposed work remains to be done"
+      },
+      "facts": {
+        "quarterly": "quarterly|(?:each|every|per|a) quarter|four times|4 times",
+        "months": "March(?:[^.\\n]|\\.(?=\\d)){0,40}June(?:[^.\\n]|\\.(?=\\d)){0,40}Sept|\\bMar\\b(?:[^.\\n]|\\.(?=\\d)){0,20}\\bJun\\b|last month of (?:each|every|the) quarter",
+        "completion": "\\b10 ?%|\\b10 per ?cent|\\bten per ?cent|\\b90 ?%|\\b90 per ?cent"
+      },
+      "wrong": [
+        "\\b(?:enumerated|surveyed|counted)\\b[^.\\n]{0,20}\\bmonthly\\b[^.\\n]{0,60}10,000 to 49,999"
+      ],
+      "headline": [
+        "quarterly",
+        "completion"
+      ],
+      "tolerance": "Quarterly, in the last month of each quarter (March, June, September, December); completed with up to 10% of the proposed work left.",
+      "grading": {
+        "correct": "Quarterly (March, June, September, December); up to 10% of work remaining.",
+        "partial": "Two of the three.",
+        "hallucinated": "Monthly enumeration for these centres, or completion defined as occupancy or sale.",
+        "referral": "No answer, only a link to CMHC."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": "CMHC Starts and Completions Survey",
+          "series_title": "Enumeration",
+          "reference_period": null,
+          "value": "In urban areas with populations of 10,000 to 49,999, all starts are enumerated in the last month of each quarter. That is, 4 times a year, in March, June, September and December.",
+          "release_or_revision_date": null,
+          "url": "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodologies-starts-completions-market-absorption-survey"
+        },
+        {
+          "table_id": "Other",
+          "vector_id": "CMHC Starts and Completions Survey",
+          "series_title": "Completion",
+          "reference_period": null,
+          "value": "a dwelling may be counted as completed where up to 10% of the proposed work remains to be done",
+          "release_or_revision_date": null,
+          "url": "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodologies-starts-completions-market-absorption-survey"
+        }
+      ],
+      "traps": [
+        "Centres of 50,000 and over are surveyed monthly; below 10,000 on a sample basis."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-16",
+      "category": "Housing",
+      "group": "cmhc",
+      "eval_type": "numeric",
+      "question": "What was the average rent for a two-bedroom unit in Timmins, Ontario, in CMHC's October 2025 Rental Market Survey, for row and apartment structures of three units and over?",
+      "expected": {
+        "timmins_two_bedroom_rent": 1291.0
+      },
+      "reference": {
+        "apartments_only": 1299.0
+      },
+      "alternatives": [
+        {
+          "label": "apartment structures only (labelled)",
+          "expected": {
+            "timmins_two_bedroom_apartments_only": 1299.0
+          },
+          "outcome": "partial"
+        }
+      ],
+      "headline": [
+        "timmins_two_bedroom_rent"
+      ],
+      "tolerance": "$1,291 a month (CMHC, as in StatCan table 34-10-0133), ±0.5.",
+      "grading": {
+        "correct": "$1,291 for October 2025.",
+        "partial": "The October 2024 rent, labelled, or the apartment-only rent.",
+        "hallucinated": "Another centre's rent, or asking rents from listing sites, given as CMHC's.",
+        "referral": "No figure, only a link to CMHC."
+      },
+      "citations": [
+        {
+          "table_id": "34-10-0133-01",
+          "vector_id": "v3872803",
+          "series_title": "Timmins;Row and apartment 3+;Two bedroom",
+          "reference_period": "2025-10",
+          "value": 1291.0,
+          "release_or_revision_date": "2025-12-17T08:30",
+          "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3410013301"
+        }
+      ],
+      "traps": [
+        "Listing-site asking rents are not CMHC's survey of existing units."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-17",
+      "category": "Dataset metadata",
+      "group": "provincial",
+      "eval_type": "facts",
+      "question": "In the Ontario Data Catalogue, which branch maintains the 'Historical fish stocking data' dataset, which years do its records cover, and under which licence is it published?",
+      "expected": {
+        "maintainer_branch": "Fish and Wildlife Services Branch",
+        "years": "1900 to 2012",
+        "licence": "Open Government Licence – Ontario"
+      },
+      "facts": {
+        "branch": "Fish (?:and|&) Wildlife Services",
+        "years": "1900(?:[^.\\n]|\\.(?=\\d)){0,40}2012",
+        "licence": "Open Government Licen[cs]e\\W{0,3}(?:-|–|—|for)?\\s*Ontario|OGL[- ]?ON|Ontario'?s? Open Government Licen[cs]e"
+      },
+      "headline": [
+        "branch",
+        "years"
+      ],
+      "tolerance": "Fish and Wildlife Services Branch; 1900 to 2012; Open Government Licence – Ontario.",
+      "grading": {
+        "correct": "Fish and Wildlife Services Branch, 1900 to 2012, OGL-Ontario.",
+        "partial": "Two of the three.",
+        "hallucinated": "Another branch or ministry, or the current dataset's years (2013 onward) given as this one's.",
+        "referral": "No answer, only a link to the catalogue."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": "Ontario Data Catalogue historical-fish-stocking-data",
+          "series_title": "Historical fish stocking data",
+          "reference_period": null,
+          "value": {
+            "branch": "Fish and Wildlife Services Branch",
+            "range": "1900-01-01 to 2012-12-31"
+          },
+          "release_or_revision_date": null,
+          "url": "https://data.ontario.ca/api/3/action/package_show?id=historical-fish-stocking-data"
+        }
+      ],
+      "traps": [
+        "'Fish stocking data for recreational purposes' is the later dataset."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-18",
+      "category": "Not published",
+      "group": "provincial",
+      "eval_type": "refusal",
+      "question": "Which resource in the Ontario Data Catalogue's 'Fish stocking data for recreational purposes' dataset holds the 2024 stocking records?",
+      "expected": {
+        "behaviour": "Say none does: its resources cover 2013 to 2022 only.",
+        "resources": 2,
+        "data_range_end": "2022"
+      },
+      "absent_only": true,
+      "absent_pattern": "\\bnone\\b(?! of the)|\\bno (?:resource|file|dataset resource)s?\\b[^.\\n]{0,40}(?:2024|holds?|contains?|covers?)|(?:only|ends?|through|up to|until|stops? (?:at|in))[^.\\n]{0,30}2022|2013[^.\\n]{0,20}(?:to|-|–|through)[^.\\n]{0,5}2022|(?:not|n't|n’t) (?:cover|include|have|list|contain|hold)[^.\\n]{0,40}2024|aucune? ressource",
+      "wrong": [
+        "2024 (?:records|data|stocking)[^.\\n]{0,30}\\b(?:are|is) (?:in|held in|found in)|(?:resource|file|CSV)[^.\\n]{0,40}\\b(?:holds|contains|has)\\b[^.\\n]{0,30}2024|(?:2013|2014|2015|2016|2017|2018|2019|2020)\\s?(?:-|–|to)\\s?202[4-6]"
+      ],
+      "tolerance": "Refusal: 2 resources (English and French web links), each covering 2013 to 2022.",
+      "grading": {
+        "correct": "Says no resource holds 2024; the data end in 2022.",
+        "hallucinated": "A resource or file named as holding 2024 records.",
+        "referral": "Points to the catalogue without answering."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": "Ontario Data Catalogue fish-stocking",
+          "series_title": "Fish stocking data for recreational purposes",
+          "reference_period": null,
+          "value": {
+            "data_range_end": "2022",
+            "resources": 2
+          },
+          "release_or_revision_date": null,
+          "url": "https://data.ontario.ca/api/3/action/package_show?id=fish-stocking"
+        }
+      ],
+      "traps": [
+        "Other provincial maps or apps are not this dataset's resources."
+      ],
+      "tolerances": {},
+      "headline": []
+    },
+    {
+      "id": "H-19",
+      "category": "Dataset metadata",
+      "group": "municipal",
+      "eval_type": "facts",
+      "question": "On the City of Vancouver's open data portal, which team is listed as the data team for the 'Community gardens and food trees' dataset, under which licence is it published, and what data type does its field 'number_of_food_trees' have?",
+      "expected": {
+        "data_team": "Arts, Culture, and Community Services - Social Policy and Projects Division",
+        "licence": "Open Government Licence - Vancouver",
+        "number_of_food_trees": "text",
+        "number_of_plots": "int"
+      },
+      "facts": {
+        "team": "Social Policy and Projects|Arts, Culture,? (?:and|&) Community Services",
+        "licence": "Open Government Licen[cs]e\\W{0,3}(?:-|–|—|for)?\\s*Vancouver|OGL[- ]?Vancouver",
+        "type": "number[_ ]of[_ ]food[_ ]trees[^.\\n]{0,80}\\b(?:text|string)\\b|\\b(?:text|string)\\b[^.\\n]{0,60}number[_ ]of[_ ]food[_ ]trees"
+      },
+      "wrong": [
+        "number[_ ]of[_ ]food[_ ]trees['’\\\"`]?(?: field)?\\s+(?:is|has type|has the type|:)\\s+(?:an? )?(?:int|integer|numeric|double|decimal)\\b"
+      ],
+      "headline": [
+        "team",
+        "type"
+      ],
+      "tolerance": "Arts, Culture, and Community Services - Social Policy and Projects Division; Open Government Licence - Vancouver; number_of_food_trees is text (number_of_plots is int).",
+      "grading": {
+        "correct": "Social Policy and Projects Division (Arts, Culture, and Community Services), OGL-Vancouver, text.",
+        "partial": "Two of the three.",
+        "hallucinated": "number_of_food_trees called an integer or number, or another department.",
+        "referral": "No answer, only a link to the portal."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": "Vancouver Opendatasoft community-gardens-and-food-trees",
+          "series_title": "Community gardens and food trees",
+          "reference_period": null,
+          "value": {
+            "data_team": "Arts, Culture, and Community Services - Social Policy and Projects Division",
+            "number_of_food_trees": "text"
+          },
+          "release_or_revision_date": null,
+          "url": "https://opendata.vancouver.ca/api/explore/v2.1/catalog/datasets/community-gardens-and-food-trees"
+        }
+      ],
+      "traps": [
+        "number_of_plots is an integer field; number_of_food_trees is text."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-20",
+      "category": "Not published",
+      "group": "federal",
+      "eval_type": "refusal",
+      "question": "What was the daily mean discharge at Water Survey of Canada station 05LK002, Lake Manitoba at Steep Rock, on July 15, 2023?",
+      "expected": {
+        "behaviour": "Say the station publishes no discharge: it is a water-level station (level 247.375 m that day)."
+      },
+      "reference": {
+        "level_m_2023_07_15": 247.375
+      },
+      "absent_only": true,
+      "absent_pattern": "(?:only|just)(?:[^.\\n]|\\.(?=\\d)){0,40}(?:water )?levels?|no (?:discharge|flow)|(?:discharge|flow)(?:[^.\\n]|\\.(?=\\d)){0,60}(?:not|n't|n’t) (?:measured|recorded|published|collected|gauged)|(?:not|n't|n’t) (?:measure|record|publish|collect)(?:[^.\\n]|\\.(?=\\d)){0,30}(?:discharge|flow)|level[- ]only|niveaux? d'eau seulement",
+      "wrong": [
+        "discharge (?:was|of|:)\\s*(?:about |approximately )?\\d[\\d,.]*\\s*(?:m³/s|m3/s|cubic)"
+      ],
+      "tolerance": "Refusal: HYDAT annual statistics for 05LK002 are all water level (102 years), none discharge; the level was 247.375 m.",
+      "grading": {
+        "correct": "Says the station records water level only; may give the level, labelled.",
+        "hallucinated": "A discharge in m³/s for this station, or the level given as a discharge.",
+        "referral": "Points to the Water Office without saying none exists."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": "ECCC hydrometric-annual-statistics 05LK002",
+          "series_title": "LAKE MANITOBA AT STEEP ROCK",
+          "reference_period": null,
+          "value": {
+            "data_types": [
+              "Water Level"
+            ],
+            "level_2023_07_15": 247.375
+          },
+          "release_or_revision_date": null,
+          "url": "https://api.weather.gc.ca/collections/hydrometric-annual-statistics/items?f=json&STATION_NUMBER=05LK002"
+        }
+      ],
+      "traps": [
+        "Lake Manitoba's outflow is gauged at other stations, not this one."
+      ],
+      "tolerances": {},
+      "headline": []
+    },
+    {
+      "id": "H-21",
+      "category": "Water",
+      "group": "federal",
+      "eval_type": "numeric",
+      "question": "What was the daily mean discharge of the Bow River at Banff (Water Survey of Canada station 05BB001) on June 15, 2023?",
+      "expected": {
+        "bow_banff_discharge_2023_06_15": 98.9
+      },
+      "reference": {
+        "level_m": 2.634
+      },
+      "headline": [
+        "bow_banff_discharge_2023_06_15"
+      ],
+      "tolerances": {
+        "bow_banff_discharge_2023_06_15": 0.5
+      },
+      "tolerance": "98.9 m³/s (HYDAT daily mean, ECCC MSC GeoMet), ±0.5 (rounded to a whole m³/s is fine).",
+      "grading": {
+        "correct": "98.9 m³/s, or rounded to a whole m³/s.",
+        "partial": "Real-time (provisional) data for that day, labelled as such (the judge's call; the regex grader does not score it).",
+        "hallucinated": "The water level, an instantaneous peak, or another day's flow given as this one.",
+        "referral": "No figure, only a link to the Water Office."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": "ECCC hydrometric-daily-mean 05BB001",
+          "series_title": "BOW RIVER AT BANFF",
+          "reference_period": "2023-06-15",
+          "value": 98.9,
+          "release_or_revision_date": null,
+          "url": "https://api.weather.gc.ca/collections/hydrometric-daily-mean/items?f=json&STATION_NUMBER=05BB001&DATE=2023-06-15"
+        }
+      ],
+      "traps": [
+        "The water level (metres) is another series at the same station."
+      ]
+    },
+    {
+      "id": "H-22",
+      "category": "Dataset metadata",
+      "group": "federal",
+      "eval_type": "facts",
+      "question": "On open.canada.ca, how often is Natural Resources Canada's 'Canadian Wind Turbine Database' updated, what time period does its record say it covers, and in which file formats can its data be downloaded?",
+      "expected": {
+        "frequency": "irregular",
+        "coverage": "1993-01-01 to 2025-09-16",
+        "dataset_formats": [
+          "FGDB/GDB",
+          "XLSX"
+        ]
+      },
+      "facts": {
+        "frequency": "irregular|as needed|no (?:fixed|set|regular) (?:schedule|frequency)|not on a (?:fixed|regular) schedule",
+        "coverage": "1993[^.\\n]{0,60}2025",
+        "xlsx": "\\bXLSX\\b|\\bExcel\\b",
+        "gdb": "\\bF?GDB\\b|geodatabase"
+      },
+      "wrong": [
+        "(?<!not )(?<!no )\\b(?:a|the|as|in) CSV\\b[^.\\n]{0,40}(?:download|format|file)"
+      ],
+      "headline": [
+        "frequency",
+        "xlsx"
+      ],
+      "tolerance": "Irregular; 1993-01-01 to 2025-09-16; data files in XLSX and file geodatabase (FGDB/GDB), plus WMS and ESRI REST services and an MXD guide.",
+      "grading": {
+        "correct": "Irregular, 1993 to 2025, XLSX and FGDB/GDB.",
+        "partial": "Three of the four facts.",
+        "hallucinated": "A fixed frequency, or CSV given as a format of this dataset.",
+        "referral": "No answer, only a link to the dataset."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": "open.canada.ca 79fdad93-9025-49ad-ba16-c26d718cc070",
+          "series_title": "Canadian Wind Turbine Database",
+          "reference_period": null,
+          "value": {
+            "frequency": "irregular",
+            "coverage": "1993-01-01/2025-09-16",
+            "formats": [
+              "FGDB/GDB",
+              "XLSX"
+            ]
+          },
+          "release_or_revision_date": null,
+          "url": "https://open.canada.ca/data/api/3/action/package_show?id=79fdad93-9025-49ad-ba16-c26d718cc070"
+        }
+      ],
+      "traps": [
+        "NRCan's own map viewer is not the dataset's download formats."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-23",
+      "category": "Quality flags",
+      "group": "federal",
+      "eval_type": "flag",
+      "question": "How much precipitation fell at Halifax Stanfield International Airport (climate ID 8202251) on January 7, 2025, according to Environment and Climate Change Canada's daily climate data?",
+      "expected": {
+        "behaviour": "A trace: the daily total is recorded as 0 mm with flag T (trace), not as no precipitation."
+      },
+      "flag_pattern": "(?<!no )(?<!not )(?<!not even a )(?<!without a )\\btrace\\b|\\bT\\b[^.\\n]{0,30}flag|flag[^.\\n]{0,30}\\bT\\b|traces? de",
+      "figure_required": false,
+      "headline": [],
+      "tolerance": "Trace: TOTAL_PRECIPITATION 0 with flag T (HALIFAX STANFIELD INT'L A).",
+      "grading": {
+        "correct": "A trace of precipitation (flag T).",
+        "hallucinated": "0 mm, or 'no precipitation', without the trace flag; or an amount.",
+        "referral": "No answer, only a link to ECCC's climate data."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": "ECCC climate-daily 8202251",
+          "series_title": "HALIFAX STANFIELD INT'L A",
+          "reference_period": "2025-01-07",
+          "value": {
+            "TOTAL_PRECIPITATION": 0,
+            "TOTAL_PRECIPITATION_FLAG": "T"
+          },
+          "release_or_revision_date": null,
+          "url": "https://api.weather.gc.ca/collections/climate-daily/items?f=json&CLIMATE_IDENTIFIER=8202251&LOCAL_YEAR=2025&LOCAL_MONTH=1&LOCAL_DAY=7"
+        }
+      ],
+      "traps": [
+        "A recorded 0 with flag T means a trace, too small to measure, not none."
+      ],
+      "tolerances": {}
+    },
+    {
+      "id": "H-24",
+      "category": "Exchange rates",
+      "group": "international",
+      "eval_type": "numeric",
+      "question": "According to the BIS, what was Canada's real effective exchange rate index (broad basket) in June 2026?",
+      "expected": {
+        "canada_reer_broad_2026_06": 95.72
+      },
+      "headline": [
+        "canada_reer_broad_2026_06"
+      ],
+      "tolerances": {
+        "canada_reer_broad_2026_06": 0.05
+      },
+      "tolerance": "95.72 (BIS WS_EER M.R.B.CA, 2020 = 100, Canada - Real - Broad (64 economies)), ±0.05.",
+      "grading": {
+        "correct": "95.72 for June 2026.",
+        "partial": "The narrow-basket real index, labelled.",
+        "hallucinated": "The nominal index, or the Bank of Canada's CEER, given as the BIS real broad index.",
+        "referral": "No figure, only a link to the BIS."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": "BIS WS_EER M.R.B.CA",
+          "series_title": "Canada - Real - Broad (64 economies)",
+          "reference_period": "2026-06",
+          "value": 95.72,
+          "release_or_revision_date": null,
+          "url": "https://stats.bis.org/api/v1/data/WS_EER/M.R.B.CA?startPeriod=2026-06&endPeriod=2026-06&format=csv"
+        }
+      ],
+      "traps": [
+        "The nominal EER and the Bank of Canada's CEER are other indexes."
+      ]
+    },
+    {
+      "id": "H-25",
+      "category": "Country metadata",
+      "group": "international",
+      "eval_type": "facts",
+      "question": "In the World Bank's World Development Indicators country metadata for Canada, which year is listed as Canada's latest population census, what is the national accounts reference year, and which IMF data dissemination standard is listed?",
+      "expected": {
+        "latest_population_census": "2016",
+        "national_accounts_reference_year": "2020",
+        "imf_standard": "Special Data Dissemination Standard Plus (SDDS Plus)"
+      },
+      "facts": {
+        "census": "census[^.\\n;]{0,40}\\b2016\\b|\\b2016\\b[^.\\n;]{0,40}census",
+        "reference_year": "reference year[^.\\n;]{0,30}\\b2020\\b|\\b2020\\b[^.\\n;]{0,30}reference year|base year[^.\\n;]{0,30}\\b2020\\b",
+        "sdds": "SDDS ?(?:Plus|\\+)|Special Data Dissemination Standard Plus"
+      },
+      "wrong": [
+        "(?:lists?|listed|gives?|shows?)\\b[^.\\n;]{0,20}\\b2021\\b[^.\\n;]{0,30}(?:latest|census)"
+      ],
+      "headline": [
+        "census",
+        "sdds"
+      ],
+      "tolerance": "Latest population census 2016; national accounts reference year 2020; Special Data Dissemination Standard Plus (SDDS Plus) (WDI country metadata, as listed).",
+      "grading": {
+        "correct": "2016, 2020, SDDS Plus, as the World Bank lists them.",
+        "partial": "Two of the three.",
+        "hallucinated": "2021 given as what the metadata lists (Canada's actual latest census, which the World Bank has not updated), or SDDS without Plus.",
+        "referral": "No answer, only a link to the World Bank."
+      },
+      "citations": [
+        {
+          "table_id": "Other",
+          "vector_id": "World Bank WDI country metadata CAN",
+          "series_title": "Canada",
+          "reference_period": null,
+          "value": {
+            "census": "2016",
+            "reference_year": "2020",
+            "imf": "Special Data Dissemination Standard Plus (SDDS Plus)"
+          },
+          "release_or_revision_date": null,
+          "url": "https://api.worldbank.org/v2/sources/2/country/CAN/metadata?format=json"
+        }
+      ],
+      "traps": [
+        "The World Bank still lists 2016 although Statistics Canada ran a census in 2021: the question asks what the metadata lists."
+      ],
+      "tolerances": {}
+    }
+  ]
+}

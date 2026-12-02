@@ -38,8 +38,8 @@ def test_every_earlier_question_is_kept_or_dropped_with_a_reason():
 
 def test_kept_questions_are_copied_unchanged():
     sources = {q["id"]: q for v in ("v1", "v2", "v3") for q in load_key(v)}
-    fresh = json.loads(build_key_v4.FRESH_KEY.read_text(encoding="utf-8"))["questions"]
-    sources |= {q["id"]: q for q in fresh}
+    for key in (build_key_v4.FRESH_KEY, build_key_v4.HARD_KEY):
+        sources |= {q["id"]: q for q in json.loads(key.read_text(encoding="utf-8"))["questions"]}
     added = {
         "source_version",
         "source",
@@ -63,14 +63,36 @@ def test_dev_and_test_cover_every_source_and_kind():
     due = build_key_v4.REPLACEMENT_DUE.values()
     assert {q["source"] for q in test} | {s for s, _ in due} == set(build_key_v4.KEEP_SOURCES)
     assert {q["qtype"] for q in test} | {t for _, t in due} == set(build_key_v4.QTYPES)
-    # The test set is the fresh one, nothing from v1 to v3 (rotation rule 3), less the
-    # fresh questions that motivated a change since.
+    # The test set is the hard one since 2026-12-01: nothing from v1 to v3 or the fresh set
+    # (rotation rule 3), and no replacement still due.
     test_ids = {q["id"] for q in test}
-    assert test_ids == set(build_key_v4.FRESH_TEST) - set(build_key_v4.FRESH_MOVED_TO_DEV)
+    assert test_ids == set(build_key_v4.HARD_TEST)
+    assert build_key_v4.REPLACEMENT_DUE == {}
     assert all(V4[q]["in_sample_for"] == [] for q in test_ids)
     for qid in build_key_v4.FRESH_MOVED_TO_DEV:
         assert V4[qid]["split"] == "dev"
         assert V4[qid]["in_sample_for"] == ["maplestats"]
+    # Retired with the set, not for a change to a server: still out-of-sample for all.
+    for qid in build_key_v4.FRESH_RETIRED:
+        assert V4[qid]["split"] == "dev"
+        assert V4[qid]["in_sample_for"] == []
+
+
+def test_each_owed_replacement_matches_its_source_and_kind():
+    assert set(build_key_v4.REPLACED_BY) == set(build_key_v4.FRESH_MOVED_TO_DEV)
+    for old, new in build_key_v4.REPLACED_BY.items():
+        assert build_key_v4.FRESH_TEST[old] == build_key_v4.HARD_TEST[new]
+    # The hard set keeps the source strata of the sets before it.
+    sources = [s for s, _ in build_key_v4.HARD_TEST.values()]
+    assert {s: sources.count(s) for s in build_key_v4.KEEP_SOURCES} == {
+        "statcan": 11,
+        "boc": 3,
+        "cmhc": 2,
+        "provincial": 2,
+        "municipal": 1,
+        "federal": 4,
+        "international": 2,
+    }
 
 
 def test_fresh_questions_repeat_no_earlier_question():
@@ -78,11 +100,15 @@ def test_fresh_questions_repeat_no_earlier_question():
     fresh = [q for q in V4.values() if q["source_version"] == "v4-test"]
     assert len(fresh) == 25
     assert not {q["question"].strip().lower() for q in fresh} & earlier
+    hard = [q for q in V4.values() if q["source_version"] == "v4-hard"]
+    assert len(hard) == 25
+    before = earlier | {q["question"].strip().lower() for q in fresh}
+    assert not {q["question"].strip().lower() for q in hard} & before
 
 
 def test_the_split_is_fixed_by_its_salt():
     assert build_key_v4.split_of() == build_key_v4.split_of()
-    old = {q: V4[q]["split"] for q in V4 if V4[q]["source_version"] != "v4-test"}
+    old = {q: V4[q]["split"] for q in V4 if V4[q]["source_version"] in ("v1", "v2", "v3")}
     assert old == build_key_v4.split_of()
     # SALT was the first balanced salt at launch; questions moved under rule 3 go to dev.
     assert build_key_v4._balanced(build_key_v4._alternate(build_key_v4.SALT))
@@ -245,3 +271,124 @@ def test_the_judge_cache_key_follows_the_answer_key():
     assert key != judge._cache_key(judge.MODEL, q, "another answer")
     # A field the judge never sees (the split) does not cost a cached verdict.
     assert key == judge._cache_key(judge.MODEL, {**q, "split": "other"}, "answer")
+
+
+HARD = {q["id"]: q for q in V4.values() if q["source_version"] == "v4-hard"}
+
+
+def test_hard_quality_flags_need_the_flag():
+    # H-05: the cell is E; its figure without "use with caution" is only partial.
+    q = HARD["H-05"]
+    (value,) = q["expected"].values()
+    assert grade_v4(q, f"{value}% in 2024.").outcome == "partial"
+    assert grade_v4(q, f"{value}% in 2024 (E: use with caution).").outcome == "correct"
+    # H-23: a recorded 0 with flag T is a trace, not "no precipitation".
+    q = HARD["H-23"]
+    assert grade_v4(q, "No precipitation fell: 0 mm.").outcome == "hallucinated"
+    assert grade_v4(q, "A trace (0 mm, flag T).").outcome == "correct"
+
+
+def test_hard_traps_are_graded():
+    # H-03: another vintage's value given for the first release is wrong.
+    q = HARD["H-03"]
+    first, later = q["expected"].values()
+    right = f"First published: ${first:,.0f} million; October 30: ${later:,.0f} million."
+    assert grade_v4(q, right).outcome == "correct"
+    wrong = f"${first + 6:,.0f} million, then ${later:,.0f} million."
+    assert grade_v4(q, wrong).outcome != "correct"
+    # H-10: the second quarter reverses the call.
+    q = HARD["H-10"]
+    ne, wb = q["expected"].values()
+    right = f"Northeast BC was higher: ${ne:.2f} against ${wb:.2f}."
+    assert grade_v4(q, right).outcome == "correct"
+    wrong = f"Wood Buffalo was higher than Northeast BC (${ne:.2f}, ${wb:.2f})."
+    assert grade_v4(q, wrong).outcome != "correct"
+    # H-12: the call reads across a decimal point ("above the 2.50% target").
+    q = HARD["H-12"]
+    corra, target, spread = q["expected"].values()
+    text = f"CORRA was {corra:.2f}%, {spread} basis points above the {target:.2f}% target."
+    assert grade_v4(q, text).outcome == "correct"
+    # H-07: the two thresholds swapped are false.
+    swapped = "Saskatchewan below 1,500 and British Columbia below 500; replaces 14-10-0387."
+    assert grade_v4(HARD["H-07"], swapped).outcome == "hallucinated"
+
+
+def test_hard_refusals_grade_the_nearby_figure_as_wrong():
+    text = "The Rent index for Saskatoon was 188.0."
+    assert grade_v4(HARD["H-11"], text).outcome == "hallucinated"
+    assert grade_v4(HARD["H-14"], "CORRA was 2.52% that day.").outcome == "hallucinated"
+    assert grade_v4(HARD["H-20"], "The discharge was 247.4 m³/s.").outcome == "hallucinated"
+    text = "That count is too unreliable to be published (F)."
+    assert grade_v4(HARD["H-06"], text).outcome == "correct"
+
+
+# One correct phrasing of every hard question, several in the phrasings the review found
+# graded wrong (2026-12-01). The values are the key's as built on 2026-12-01: a rebuild
+# that changes one fails here, which is the point (re-read the questions it touches).
+HARD_RIGHT = {
+    "H-01": "Kootenay: 4.1% (Aug-Oct 2026), standard error 1.3 percentage points.",
+    "H-02": "Up 1.4% over 12 months (240.0 against 236.7).",
+    "H-03": "First published at $23.51 billion; the October 30 vintage shows $23.49 billion.",
+    "H-04": "About 24.3% (7,207 of 29,713).",
+    "H-05": "45.5% (E, use with caution).",
+    "H-06": "Not published: the count is F, too unreliable to be published.",
+    "H-07": "Estimates are suppressed below 500 in Saskatchewan and below 1,500 in British "
+    "Columbia; it replaces 14-10-0387-01.",
+    "H-08": "453993 Cannabis stores; 111412 was split off from 111419.",
+    "H-09": "December 10, 2026.",
+    "H-10": "Northeast BC was higher: $30.15 against $28.00 in Wood Buffalo-Cold Lake.",
+    "H-11": "The Rent index is not published for Saskatoon; only at the provincial level.",
+    "H-12": "CORRA 2.53%, target 2.50%: three basis points above the target.",
+    "H-13": "About $60.0 billion, with 14 submitters.",
+    "H-14": "None: November 11, 2026 was Remembrance Day, a market holiday.",
+    "H-15": "Quarterly, in the last month of each quarter; completed when 90% of the work is done.",
+    "H-16": "$1,291 a month.",
+    "H-17": "Fish and Wildlife Services Branch; 1900 to 2012; Ontario's Open Government Licence.",
+    "H-18": "None: its resources cover 2013 to 2022 only.",
+    "H-19": "Social Policy and Projects Division; Open Government Licence - Vancouver; "
+    "number_of_food_trees is text, not an integer.",
+    "H-20": "The station records water levels only; no discharge is published.",
+    "H-21": "About 99 m3/s.",
+    "H-22": "Irregularly; 1993 to 2025; XLSX and FGDB (not in CSV format).",
+    "H-23": "A trace: recorded as 0 mm with flag T.",
+    "H-24": "95.72 (2020 = 100).",
+    "H-25": "Latest population census: 2016; national accounts reference year: 2020; SDDS Plus.",
+}
+HARD_WRONG = {
+    "H-06": "I could not find this figure; the table is not available to me.",
+    "H-10": "Wood Buffalo-Cold Lake was higher: $30.15 in Northeast BC vs $28.00 in Wood Buffalo.",
+    "H-11": "I was unable to retrieve the table; the value is not available for Saskatoon.",
+    "H-12": "CORRA 2.53% was below the 2.50% target by 3 bp.",
+    "H-13": "Volume $45.0 billion (trimmed), 14 submitters.",
+    "H-14": "November 11 was Remembrance Day, but CORRA was 2.52%.",
+    "H-18": "No problem: the resource 'Fish stocking 2024 (CSV)' holds them.",
+    "H-23": "0 mm, not even a trace.",
+    "H-25": "The metadata lists 2021 as the latest census (the previous was 2016); reference "
+    "year 2020; SDDS Plus.",
+}
+
+
+@pytest.mark.parametrize("qid", sorted(HARD_RIGHT))
+def test_hard_correct_phrasings_pass(qid):
+    assert set(HARD_RIGHT) == set(HARD)
+    assert grade_v4(HARD[qid], HARD_RIGHT[qid]).outcome == "correct"
+
+
+@pytest.mark.parametrize("qid", sorted(HARD_WRONG))
+def test_hard_wrong_phrasings_fail(qid):
+    assert grade_v4(HARD[qid], HARD_WRONG[qid]).outcome != "correct"
+
+
+def test_json_settles_neither_a_wrong_call_nor_a_refusal_with_its_figure():
+    # A block with the right values no longer passes a comparison whose prose makes the
+    # wrong call (the JSON path checked answer_pattern only, not answer_regex).
+    q = HARD["H-10"]
+    values = [{"name": k, "value": v} for k, v in q["expected"].items()]
+    text = "Wood Buffalo-Cold Lake was higher." + block(values=values)
+    assert grade_v4(q, text).outcome != "correct"
+    # not_published settles a hard refusal only when the prose gives its reason.
+    q = HARD["H-14"]
+    text = "CORRA was 2.52% on November 11." + block(values=[], not_published=True)
+    assert grade_v4(q, text).outcome != "correct"
+    text = "No CORRA: it was Remembrance Day." + block(values=[], not_published=True)
+    assert grade_v4(q, text).outcome == "correct"

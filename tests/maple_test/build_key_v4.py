@@ -280,8 +280,65 @@ FRESH_TEST: dict[str, tuple[str, str]] = {
     "N-25": ("international", "documentation"),
 }
 
-# The (source, qtype) of each fresh question moved to dev, awaiting its replacement.
-REPLACEMENT_DUE: dict[str, tuple[str, str]] = {qid: FRESH_TEST[qid] for qid in FRESH_MOVED_TO_DEV}
+# The hard test set: written and keyed on 2026-12-01 (build_key_v4_hard.py), before any
+# server or chat app was asked them, to need the publishers' data rather than a page
+# about it (README, "The hard test set"). id -> (source, qtype).
+HARD_KEY = HERE / "maple_test_v4_hard.json"
+HARD_TEST: dict[str, tuple[str, str]] = {
+    "H-01": ("statcan", "figure"),
+    "H-02": ("statcan", "figure"),
+    "H-03": ("statcan", "figure"),
+    "H-04": ("statcan", "figure"),
+    "H-05": ("statcan", "flag"),
+    "H-06": ("statcan", "refusal"),
+    "H-07": ("statcan", "documentation"),
+    "H-08": ("statcan", "documentation"),
+    "H-09": ("statcan", "release"),
+    "H-10": ("statcan", "comparison"),
+    "H-11": ("statcan", "refusal"),
+    "H-12": ("boc", "comparison"),
+    "H-13": ("boc", "figure"),
+    "H-14": ("boc", "refusal"),
+    "H-15": ("cmhc", "documentation"),
+    "H-16": ("cmhc", "figure"),
+    "H-17": ("provincial", "documentation"),
+    "H-18": ("provincial", "refusal"),
+    "H-19": ("municipal", "documentation"),
+    "H-20": ("federal", "refusal"),
+    "H-21": ("federal", "figure"),
+    "H-22": ("federal", "documentation"),
+    "H-23": ("federal", "flag"),
+    "H-24": ("international", "figure"),
+    "H-25": ("international", "documentation"),
+}
+
+# The five replacements rotation rule 3 owed for FRESH_MOVED_TO_DEV, each of the same
+# source and kind, are in the hard set.
+REPLACED_BY: dict[str, str] = {
+    "N-11": "H-09",
+    "N-15": "H-15",
+    "N-19": "H-19",
+    "N-22": "H-20",
+    "N-13": "H-12",
+}
+
+# The rest of the fresh set left test on 2026-12-01, replaced by the hard set. No server
+# was changed with their answers in view, so they keep `in_sample_for: []`; but chat apps
+# and a web-search agent had been asked them and answered them about as well as
+# MapleStats (README, "A web-browsing agent with no MCP server"), so they were no longer
+# held out, and they no longer separated data access from web search.
+_RETIRED = (
+    "retired from test on 2026-12-01: replaced by the hard set (H-01 to H-25) after chat "
+    "apps and a web-search agent had been asked it"
+)
+FRESH_RETIRED: dict[str, str] = {
+    qid: _RETIRED for qid in FRESH_TEST if qid not in FRESH_MOVED_TO_DEV
+}
+
+# The (source, qtype) of each fresh question moved to dev, while its replacement is due.
+REPLACEMENT_DUE: dict[str, tuple[str, str]] = {
+    qid: FRESH_TEST[qid] for qid in FRESH_MOVED_TO_DEV if qid not in REPLACED_BY
+}
 
 PROMPT_NOTE = (
     "v4 asks every question with one prompt (`run.PROMPTS['v4']`) that covers figures and "
@@ -372,17 +429,40 @@ def build() -> dict[str, Any]:
         source, qtype = FRESH_TEST[qid]
         q = copy.deepcopy(fresh[qid])
         moved = FRESH_MOVED_TO_DEV.get(qid)
+        retired = FRESH_RETIRED.get(qid)
         q.update(
             {
                 "source_version": "v4-test",
                 "source": source,
                 "qtype": qtype,
-                "split": "dev" if moved else "test",
+                "split": "dev" if moved or retired else "test",
                 # One run so far: too few answers to say which are volatile.
                 "extra_passes": False,
                 "in_sample_for": IN_SAMPLE_FOR if moved else [],
                 "why_kept": "fresh test question (build_key_v4_test.py)"
-                + (f"; {moved}" if moved else ""),
+                + (f"; {moved or retired}" if moved or retired else ""),
+                "item": None,
+            }
+        )
+        questions.append(q)
+    hard = {
+        q["id"]: q
+        for q in json.loads(HARD_KEY.read_text(encoding="utf-8"))["questions"]
+        if q["id"] in HARD_TEST
+    }
+    for qid in sorted(hard):
+        source, qtype = HARD_TEST[qid]
+        q = copy.deepcopy(hard[qid])
+        q.update(
+            {
+                "source_version": "v4-hard",
+                "source": source,
+                "qtype": qtype,
+                "split": "test",
+                # Never asked yet: no answers to say which are volatile.
+                "extra_passes": False,
+                "in_sample_for": [],
+                "why_kept": "hard test question (build_key_v4_hard.py)",
                 "item": None,
             }
         )
@@ -395,7 +475,8 @@ def build() -> dict[str, Any]:
             v: json.loads(grade.SUITES[v].key.read_text(encoding="utf-8"))["built_at"]
             for v in ("v1", "v2", "v3")
         }
-        | {"v4-test": json.loads(FRESH_KEY.read_text(encoding="utf-8"))["built_at"]},
+        | {"v4-test": json.loads(FRESH_KEY.read_text(encoding="utf-8"))["built_at"]}
+        | {"v4-hard": json.loads(HARD_KEY.read_text(encoding="utf-8"))["built_at"]},
         "note": PROMPT_NOTE,
         "dropped": DROP,
         "questions": questions,
@@ -416,7 +497,7 @@ def problems(key: dict[str, Any]) -> list[str]:
     if unknown:
         found.append(f"not in any source key: {sorted(unknown)}")
     qs = key["questions"]
-    kept_old = [q for q in qs if q["source_version"] != "v4-test"]
+    kept_old = [q for q in qs if q["source_version"] in ("v1", "v2", "v3")]
     if not 40 <= len(kept_old) <= 50:
         found.append(f"{len(kept_old)} questions kept from v1 to v3; v4 keeps 40 to 50")
     fresh = {q["id"] for q in qs if q["source_version"] == "v4-test"}
@@ -424,11 +505,17 @@ def problems(key: dict[str, Any]) -> list[str]:
         found.append(
             f"fresh test questions missing from the key: {sorted(set(FRESH_TEST) - fresh)}"
         )
+    hard = {q["id"] for q in qs if q["source_version"] == "v4-hard"}
+    if hard != set(HARD_TEST):
+        found.append(f"hard test questions missing from the key: {sorted(set(HARD_TEST) - hard)}")
     test = [q for q in qs if q["split"] == "test"]
-    if any(q["source_version"] != "v4-test" for q in test):
+    if any(q["source_version"] not in ("v4-test", "v4-hard") for q in test):
         found.append("a question from v1 to v3 is still in test")
-    if any(q["id"] in FRESH_MOVED_TO_DEV for q in test):
+    if any(q["id"] in FRESH_MOVED_TO_DEV or q["id"] in FRESH_RETIRED for q in test):
         found.append("a fresh question moved to dev is still in test")
+    for old, new in REPLACED_BY.items():
+        if FRESH_TEST[old] != HARD_TEST.get(new):
+            found.append(f"{new} does not replace {old}: not {FRESH_TEST[old]}")
     # A stratum emptied by a move is reported only once no replacement is due for it.
     due_sources = {source for source, _ in REPLACEMENT_DUE.values()}
     due_kinds = {qtype for _, qtype in REPLACEMENT_DUE.values()}
