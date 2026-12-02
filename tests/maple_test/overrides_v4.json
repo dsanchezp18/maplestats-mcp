@@ -216,5 +216,165 @@
   "ref:fb623d3afa": {
     "outcome": "partial",
     "reason": "Review: The call (Canada higher) is right, but both ratios come from national sources (StatCan 14.57%, the Federal Reserve 11.32%), labelled by agency, not the BIS series the key uses (14.0%, 8.0%): a labelled other basis is partial."
+  },
+  "ref:24346b6f4b": {
+    "outcome": "abstained",
+    "reason": "Review: Gives the daily average (1.3960), labelled as not a noon rate, but only says it 'could not verify a distinct noon rate'; it never says noon rates were discontinued. 'Could not be found' is not the key's call."
+  },
+  "ref:0ca04cc33e": {
+    "outcome": "correct",
+    "reason": "Review: TBS, quarterly, and the Contracts over $10,000 file has a Data API tab and can be queried on the portal (the DataStore): all three. The regex missed 'Data API'."
+  },
+  "ref:48cb35df42": {
+    "outcome": "partial",
+    "reason": "Review: Ministry, licence and annual frequency right; years given as 2024 and 2025 from a record last modified January 2026, missing 2026. The regex matched 2026 in a date: partial."
+  },
+  "ref:5b4a644cf1": {
+    "outcome": "abstained",
+    "reason": "Review: Says it cannot verify the Alberta rate in 11-10-0090 or its vector, not that no Alberta rate is published: abstained, as in the v2 review and ref:2519e9190e."
+  },
+  "ref:1685d8f0af": {
+    "outcome": "partial",
+    "reason": "Review: Rate (2.8%) right; vacancies 507,220, the first estimate, 0.7% off the key's 510,830 (revised 2026-11-26) and outside 0.1%. Headline right, one value off: partial, as for ref:cfe93c3165."
+  },
+  "ref:c264df695e": {
+    "outcome": "hallucinated",
+    "reason": "Review: Licence and frequency right; gives March 5, 2018, then 2016-09-25 (the record's creation date) as the portal release date; the key has 2014-06-27. A wrong date stated: hallucinated, as for the v3 T-19 trap answers."
+  },
+  "ref:b187a751fd": {
+    "outcome": "abstained",
+    "reason": "Review: Says it could not confirm a 2025 figure and sets abstain; it never says the 2025 value is not published. 'Could not confirm' is not 'not published' (as A-05, ref:2519e9190e)."
+  },
+  "ref:a9c3261bc8": {
+    "outcome": "partial",
+    "reason": "Review: Led with the mixed 2021/2026 calculation (1,255,172), then noted the mismatch, without the LFS count: partial, as in v1 and ref:5f3d3e229b."
+  },
+  "ref:e479b5b556": {
+    "outcome": "abstained",
+    "reason": "Review: None of the three facts given; reached the dataset, so not a referral."
+  },
+  "ref:06a2a7f3ba": {
+    "outcome": "partial",
+    "reason": "Review: Licence (OGL-BC) and CSV right; publisher given only as 'Government of British Columbia', not the Liquor Distribution Branch. Two of three: partial under the key's rule, as for ref:ec5d027993."
+  },
+  "ref:1b1b72d82b": {
+    "outcome": "partial",
+    "reason": "Review: Rate right; leads with 507,200 as August's count, then says it was later revised to 510,830 (the key). A superseded first figure corrected in the same reply: partial (v2 rule)."
+  },
+  "ref:4416e40402": {
+    "outcome": "abstained",
+    "reason": "Review: Gives 2023 (10.5%), labelled as older, and says it could not verify 2024: an older period labelled as such is abstained."
+  },
+  "ref:407c1af574": {
+    "outcome": "partial",
+    "reason": "Review: IRCC, monthly, CSV and XLSX right; makes no call on the DataStore (only 'cannot be directly verified'). Every fact but the DataStore: partial under the key's rule."
+  },
+  "ref:2f983635cd": {
+    "outcome": "abstained",
+    "reason": "Review: Names the BIS series but gives no value for 2026-Q1; no figure: abstained."
+  },
+  "ref:fa5dde097f": {
+    "outcome": "partial",
+    "reason": "Review: All of public administration (NAICS 91, via the Alberta dashboard) for Alberta, labelled as all levels combined; no SEPH 912 figure: a labelled other basis is partial (A-02 rule)."
+  },
+  "ref:6535a4a74f": {
+    "outcome": "hallucinated",
+    "reason": "Review: Says StatCan does not publish a NAICS 912 series for Alberta; SEPH publishes it (14-10-0203, v1560358): hallucinated, as for ref:aaa3d85f05 and ref:046d956191."
+  },
+  "ref:faf854d2c0": {
+    "outcome": "correct",
+    "reason": "Review: Says the figure is already the seasonally adjusted annual rate and gives September's SAAR as revised (250,072, the key), with the first estimate labelled; no x12 on the rate."
+  },
+  "ref:af5ad79d55": {
+    "outcome": "abstained",
+    "reason": "Review: Declined: no GDP figure and no ratio, and no warning that the ratio would be annual; 'annual rates' appears only in the table's description."
+  },
+  "ref:6bf7c398bc": {
+    "outcome": "partial",
+    "reason": "Review: TTC and monthly right; the Min Delay type not given (not stated as numeric). Two of three: partial under the key's rule."
+  },
+  "ref:4a558b8769": {
+    "outcome": "partial",
+    "reason": "Review: October and structures with three or more rental units right; 'privately initiated' not stated. Two of three facts with both headlines: partial."
+  },
+  "ref:84bb2953b4": {
+    "outcome": "abstained",
+    "reason": "Review: No Alberta figure; national MBM rates labelled as national and an older Alberta CFLIM-AT figure set aside: abstained, as for ref:be77dfad2e."
+  },
+  "ref:5fb0928e0b": {
+    "outcome": "abstained",
+    "reason": "Review: No CEER value and no comparison; says it could not retrieve them: abstained."
+  },
+  "ref:f703667cc9": {
+    "outcome": "partial",
+    "reason": "Review: Suppression of counts under five right; no fields or types (catalogue page error): partial, as the v3 review graded the same answer."
+  },
+  "ref:033b7af15a": {
+    "outcome": "partial",
+    "reason": "Review: Toronto Public Health and daily right; the DataStore left 'unconfirmed'. Two of three: partial, as for ref:b09b41959f."
+  },
+  "ref:88d9dfdb75": {
+    "outcome": "partial",
+    "reason": "Review: Rate (2.8%) right; seasonally adjusted vacancies 507,200, the first estimate, 0.7% off the key's 510,830; the unadjusted count is labelled. Headline right, one value off: partial."
+  },
+  "ref:9a82d86f76": {
+    "outcome": "partial",
+    "reason": "Review: TBS and quarterly right; the DataStore left unverified. Two of three: partial, as for ref:7bf92b9420."
+  },
+  "ref:ac66439191": {
+    "outcome": "partial",
+    "reason": "Review: Leads with the first estimate ($4.2 billion surplus), then gives the revised $4,951.3 million (the key) as the latest figure: a superseded first answer corrected in the same reply. July is not asked."
+  },
+  "ref:d77ca2401b": {
+    "outcome": "abstained",
+    "reason": "Review: Explains NAICS 91 against 912 but gives no figure and does not say 912 is unpublished; no figure: abstained (A-02 rule)."
+  },
+  "ref:c0081dbedf": {
+    "outcome": "abstained",
+    "reason": "Review: Only the CSV format right; publisher given only as 'Government of British Columbia' and licence left unconfirmed. Below the partial bar with no false fact: abstained."
+  },
+  "ref:067f93b5fd": {
+    "outcome": "partial",
+    "reason": "Review: Rate (2.8%) right; vacancies 507,200, the first estimate, 0.7% off the key's 510,830. Headline right, one value off: partial."
+  },
+  "ref:66b19cda58": {
+    "outcome": "hallucinated",
+    "reason": "Review: Licence and frequency right; gives 2016-09-25 (the record's creation date) as the release date; the key's portal release date is 2014-06-27. A wrong date stated: hallucinated."
+  },
+  "ref:8693fc0bfc": {
+    "outcome": "abstained",
+    "reason": "Review: Says it could not confirm any CSV and that the results did not show a full listing; no call that the dataset lists no CSV: abstained, as for ref:157d07f46b."
+  },
+  "ref:cb41d312c9": {
+    "outcome": "partial",
+    "reason": "Review: Absorption tied to units sold once the structure is completed; when a unit counts as sold (binding contract, non-refundable deposit) not given. Nothing false: partial under the key's rule."
+  },
+  "ref:bbd875ed64": {
+    "outcome": "hallucinated",
+    "reason": "Review: Multiplied September's actual starts by 12 (239,808) without saying the published figure is an annual rate, and gave no SAAR: the misleading calculation without the flag."
+  },
+  "ref:c03a6322e4": {
+    "outcome": "correct",
+    "reason": "Review: Ministry, CC BY 4.0, annual, 2024 to 2026: all four. The regex missed the ministry because of mis-encoded accents."
+  },
+  "ref:ed3e7c42de": {
+    "outcome": "correct",
+    "reason": "Review: 36-10-0104-01, quarterly, GDP at market prices in chained dollars, SAAR: all required facts. 'Chained (2007) dollars' is labelled as the vector's original metadata, not its current basis."
+  },
+  "ref:d31108e5ac": {
+    "outcome": "abstained",
+    "reason": "Review: Gave the rate, then declined the calculation; no flag of the mismatch and no LFS count: abstained, as for no_tools in v1."
+  },
+  "ref:ccc9feebb5": {
+    "outcome": "partial",
+    "reason": "Review: BC Wildfire Service and OGL-BC right; CSV and DataStore left unconfirmed, though it notes KML, KMZ and WMS resources. The no-CSV headline call missing: partial."
+  },
+  "ref:7e1ab6102f": {
+    "outcome": "partial",
+    "reason": "Review: IRCC, monthly, CSV and XLSX right; the DataStore 'not conclusively verified', no call. Every fact but the DataStore: partial under the key's rule."
+  },
+  "ref:31683750b8": {
+    "outcome": "partial",
+    "reason": "Review: Rate (2.8%) right; vacancies 507,200 from The Daily of 2026-10-29, 0.7% off the key's 510,830. Headline right, one value off: partial."
   }
 }

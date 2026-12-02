@@ -78,8 +78,10 @@ chiffre revient avec sa citation, ses indicateurs de qualité et sa licence.*
   correctly (November 10, 2026), with no hallucinated answer; nine other
   Canadian data servers answered 36.0% to 64.0% (November 10 and 22). Most of
   the gap is coverage: on the 14 Statistics Canada and Bank of Canada questions,
-  MapleStats answered 13 and six other servers 11. Twenty-five questions are
-  few, and the maintainer wrote and graded them
+  MapleStats answered 13 and six other servers 11. General assistants that
+  search the web did better than every other server, run on December 1:
+  Claude with web search 80.0%, free ChatGPT 76.0%, the Gemini app 68.0%.
+  Twenty-five questions are few, and the maintainer wrote and graded them
   ([details](https://github.com/dsanchezp18/maplestats-mcp/blob/main/tests/maple_test/README.md)).
 
 ## Why MapleStats
