@@ -1873,7 +1873,18 @@ STEPS: list[Step] = [
             "url": "https://www150.statcan.gc.ca/n1/pub/89m0025x/2022001/2024.zip",
             "rows": ["GENDER"],
         },
-        _non_empty("cells"),
+        lambda data: (
+            data["weight"] == "WTPM"
+            and {
+                c["groups"][0]["code"]: (
+                    c["unweighted_n"],
+                    round(c["estimate"], 2),
+                    round(c["standard_error"], 2),
+                )
+                for c in data["cells"]
+            }
+            == {"1": (2657, 3185183.84, 49671.54), "2": (4340, 4440731.39, 50480.80)}
+        ),
     ),
     # LFS: no bootstrap weights shipped; the guide's Poisson bootstrap gives SEs.
     Step(
