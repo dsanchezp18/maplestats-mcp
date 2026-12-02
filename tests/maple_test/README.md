@@ -1391,6 +1391,88 @@ uv run python -m tests.maple_test grade --version v4 --judge \
     tests/maple_test/runs_v4/2026-11-22_no_tools_claude-sonnet-5-5.jsonl
 ```
 
+### Every v4 run audited, and two chat apps (2026-12-01)
+
+Two more baselines were run on 2026-12-01, by an agent driving each app in a browser with the
+v4 prompt and question pasted as one message, one new chat per answer: the **Gemini app**
+(`gemini_app`, signed in, model "Auto", Google Search on, temporary chats) and **free ChatGPT**
+(`chatgpt_free`, signed out, model not shown, web search on by default). Neither had a
+MapleStats or other data connector. The agent copied each answer from the page: whitespace
+is collapsed, JSON fences were added back where the page dropped them, and citation chips
+are kept as text. Their seconds per answer are not comparable with the CLI arms (the
+browser timed them), and they have no cost. A first Gemini attempt on the default model hit
+the account's usage limit after 7 answers and Gemini switched models; it is set aside in
+`runs_v4/invalidated/`. A signed-in ChatGPT run was not possible: the account's workspace
+installs MapleStats for every member, and ChatGPT used it even in a temporary chat.
+
+**Their flags were settled by a Claude agent, not by a person**, at the owner's request: 40
+flagged answers, shuffled, arm hidden, with the key, the judge's rubric and the earlier
+overrides as precedent (`ref:` entries added on 2026-12-01 in `overrides_v4.json`). It
+agreed with the judge on 32 of 40. Where precedent was close (T-12, X-08) the stricter rule
+was kept: "could not confirm" is abstained, not "not published".
+
+**Every run was then graded together against today's key**, so the rows below share one key.
+That moves some earlier numbers: MapleStats hosted 86.6% to 85.6% over 72 questions, and
+the older arms lose C-11, which StatCan revised on 2026-11-30 (unless an override grades it
+by its run day). The run files with no recorded inputs (all but `web_tools`) use the current
+key, as `grade` warns.
+
+**What is left out, and why.**
+
+| Run | Why |
+| :-- | :-- |
+| MapleStats local, 2026-11-21 | In-sample on four fresh questions (N-11, N-15, N-19, N-22: it ran after their fixes), and five answers met StatCan outages (four HTTP 500 errors from WDS, one Cloudflare block), half of its ten misses. Kept on disk, out of every comparison. |
+| MapleStats hosted, 2026-11-09 dry run | A pipeline check on questions MapleStats was tuned on. |
+| `runs_v4/paused/`, `errors/`, `invalidated/` | Rate-limited, never connected, usage-limit replies, or a model switch; each was asked again or replaced. |
+
+Not usable from any run: MapleStats' dev and all-72 shares (in-sample), and the hosted
+run's 100% on the 20 test questions (its four misses were moved out of test).
+
+**The fresh 25, every arm kept.** Shares of N-01 to N-25 under today's key. The November
+22 arms' flags are still open (the ranges are in the 2026-11-22 section); the November 10
+and December 1 arms' are settled, except where today's key raised a new flag.
+
+| Arm | Run | Fresh (25) | StatCan and BoC (14) | Other (11) | Hallucinated |
+| :-- | :-- | --: | --: | --: | --: |
+| MapleStats (hosted) | Nov. 10 | 84.0% | 92.9% | 72.7% | 0 |
+| Claude with web search and fetch | Dec. 1 | 80.0% | 78.6% | 81.8% | 0 |
+| ChatGPT, free, signed out | Dec. 1 | 76.0% | 92.9% | 54.5% | 0 |
+| Gemini app, Auto | Dec. 1 | 68.0% | 78.6% | 54.5% | 0 |
+| CanData-MCP | Nov. 22 | 64.0% | 78.6% | 45.5% | 2 |
+| Pipeworx | Nov. 22 | 64.0% | 78.6% | 45.5% | 0 |
+| mcp-canada | Nov. 22 | 60.0% | 78.6% | 36.4% | 5 |
+| OpenCanadaPublicDataMCP | Nov. 22 | 60.0% | 78.6% | 36.4% | 1 |
+| arose26 | Nov. 22 | 56.0% | 78.6% | 27.3% | 0 |
+| mcp-statcan | Nov. 22 | 56.0% | 78.6% | 27.3% | 1 |
+| OpenMCP | Nov. 10 | 52.0% | 64.3% | 36.4% | 2 |
+| canada-data-agent | Nov. 22 | 48.0% | 57.1% | 36.4% | 2 |
+| statcan2 | Nov. 22 | 36.0% | 35.7% | 36.4% | 2 |
+| No data tool | Nov. 22 | 16.0% | 14.3% | 18.2% | 10 |
+
+Over all 72 questions: ChatGPT 69.9%, Gemini 59.3%, the web arm 76.4%.
+
+**What it shows.** An assistant that searches the web answers most of these questions: the
+three ran between 68.0% and 80.0%, above every data server but MapleStats, and on the 14
+StatCan and Bank of Canada questions free ChatGPT matched MapleStats (13 of 14). The fresh
+set mostly asks for headline figures that The Daily, news and agency pages repeat, and the
+chat apps ran three weeks after the key, when those pages had had time to cover them. They
+also cite pages more often than the table and vector the prompt asks for, which the share
+correct does not count. **The set no longer separates a data server from a web search**, so
+the next held-out set asks for what a search does not find: table cells below the headline,
+revisions, quality flags, calculations across series, and documentation found only in
+metadata. It is written and keyed before any arm answers it, and every arm, the chat apps
+included, runs it in the same few days.
+
+Flags found by the review that need a key or grader fix (not made here, since every arm is
+graded on the same key): M-09's July balance is `expected` but the question asks only for
+August; T-19's "released on the portal" reads as either of two CKAN dates; and regexes in
+N-18 (a year inside any date), N-20 ("Data API"), T-17 and T-20 (hedged "not verified"),
+T-25 (`"unit":"text"`), A-05 and N-06 match or miss text they should not.
+
+```bash
+uv run python -m tests.maple_test grade --version v4 --judge     tests/maple_test/runs_v4/2026-11-10_maplestats_hosted_claude-sonnet-5-5.jsonl     tests/maple_test/runs_v4/2026-11-10_openmcp_claude-sonnet-5-5.jsonl     tests/maple_test/runs_v4/2026-11-22_*_claude-sonnet-5-5.jsonl     tests/maple_test/runs_v4/2026-12-01_web_tools_claude-sonnet-5-5.jsonl     tests/maple_test/runs_v4/2026-12-01_gemini_app_auto.jsonl     tests/maple_test/runs_v4/2026-12-01_chatgpt_free_loggedout.jsonl
+```
+
 ## Shelf life
 
 Two questions depend on today's calendar: M-13 holds until StatCan publishes Q4 2026 GDP
