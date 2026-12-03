@@ -35,7 +35,7 @@ from typing import Any, Self
 
 from _smoke_common import SKIPPED_EXIT
 from fastmcp import Client
-from mcp.types import TextContent
+from mcp.types import Implementation, TextContent
 
 from maplestats_mcp.server import mcp
 
@@ -119,6 +119,12 @@ _HOSTED_RETRY_WAITS_SECONDS = (15.0, 30.0)
 _HOSTED_MAX_RETRY_AFTER_SECONDS = 65.0
 
 
+# The name the hosted server's /stats labels these calls by (shared/usage.py's
+# CLIENT_LABELS): "smoke-check" is left out of last_7_days, as uptime.yml's
+# "uptime-check" is, so the deliberate expect_error failures do not read as callers'.
+_SMOKE_CLIENT_INFO = Implementation(name="smoke-check", version="1")
+
+
 class _HostedClient:
     """The call_tool of fastmcp.Client, one HTTP session per call to a hosted server.
 
@@ -176,7 +182,7 @@ class _HostedClient:
             refused.clear()
             transport = StreamableHttpTransport(self.url, httpx_client_factory=factory)
             try:
-                async with Client(transport, timeout=180) as client:
+                async with Client(transport, timeout=180, client_info=_SMOKE_CLIENT_INFO) as client:
                     return await client.call_tool(name, arguments, **kwargs)
             except (MCPError, OSError, RuntimeError) as exc:
                 problem = exc

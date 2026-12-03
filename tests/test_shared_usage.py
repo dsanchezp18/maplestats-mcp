@@ -557,6 +557,7 @@ def test_client_names_map_to_a_fixed_label() -> None:
     assert client_label("Claude Code (v2.1)") == "claude"  # not claude-code's exact spelling
     assert client_label("Cursor-Desktop") == "cursor"
     assert client_label("uptime-check") == "uptime-check"
+    assert client_label("smoke-check") == "smoke-check"  # not mcp-sdk, though it holds "mcp"
     assert client_label("mcp") == "mcp-sdk"
     assert client_label("my neighbour's private tool") == "other"
     assert client_label("") == "unknown" and client_label(None) == "unknown"
@@ -715,6 +716,7 @@ def test_last_7_days_counts_callers_only_with_codes_and_daily_series() -> None:
     stats.record("boc_get_observations", False, code="invalid_input", client="internal")
     stats.record("wds_search_cubes", False, code="upstream_error", client="maple-test")
     stats.record("wds_search_cubes", True, client="uptime-check")
+    stats.record("wds_search_cubes", False, code="invalid_input", client="smoke-check")
     recent = stats.snapshot()["last_7_days"]
     assert recent["calls"] == 2 and recent["errors"] == 1 and recent["error_rate"] == 0.5
     assert recent["error_codes"] == {"not_found": 1}
@@ -730,7 +732,13 @@ def test_last_7_days_counts_callers_only_with_codes_and_daily_series() -> None:
     [series] = recent["daily"]["boc_get_observations"].values()
     assert series == {"calls": 2, "errors": 1}
     # by_client keeps every label, so the left-out traffic is still visible.
-    assert set(recent["by_client"]) == {"claude", "internal", "maple-test", "uptime-check"}
+    assert set(recent["by_client"]) == {
+        "claude",
+        "internal",
+        "maple-test",
+        "smoke-check",
+        "uptime-check",
+    }
 
 
 def test_last_7_days_leaves_out_older_days() -> None:

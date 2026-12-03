@@ -161,6 +161,33 @@ NOTES: tuple[ChallengeNote, ...] = (
         "statcan_census_profile_ (api.statcan.gc.ca, non bloqué), et les tableaux de "
         "géographie du recensement par statcan_geosuite_.",
     ),
+    # Checked live 2026-12-03: every path of open.yukon.ca (the CKAN API the yukon_stats_
+    # tools and the ckan_ Yukon portal read, and the CSV downloads) and of yukon.ca answered
+    # HTTP 403 with the challenge, from a home connection as from the hosted server. The
+    # four tables named were checked through WDS the same day: each has a Yukon member.
+    ChallengeNote(
+        "open.yukon.ca",
+        (),
+        "The Government of Yukon put open.yukon.ca (its open data portal, which holds the "
+        "Yukon Bureau of Statistics tables) behind this check, so the yukon_stats_ tools and "
+        "the Yukon portal of the ckan_ tools cannot read it while it lasts. StatCan tables "
+        "with a Yukon member still answer through WDS: 17-10-0009-01 (population, "
+        "quarterly), 18-10-0004-01 (Consumer Price Index, Yukon and Whitehorse), "
+        "14-10-0292-01 (labour force by territory, three-month moving average) and "
+        "36-10-0402-01 (GDP by industry, provinces and territories); read them with "
+        "wds_get_cube_metadata and wds_get_data_from_cube_coord. The Bureau's own tables can "
+        "still be opened by a person in a web browser.",
+        "Le gouvernement du Yukon a placé open.yukon.ca (son portail de données ouvertes, qui "
+        "contient les tableaux du Bureau de la statistique du Yukon) derrière cette "
+        "vérification ; les outils yukon_stats_ et le portail Yukon des outils ckan_ ne "
+        "peuvent donc pas le lire tant qu'elle dure. Les tableaux de StatCan qui ont un membre "
+        "Yukon répondent toujours par le WDS : 17-10-0009-01 (population, trimestriel), "
+        "18-10-0004-01 (Indice des prix à la consommation, Yukon et Whitehorse), "
+        "14-10-0292-01 (population active par territoire, moyenne mobile de trois mois) et "
+        "36-10-0402-01 (PIB par industrie, provinces et territoires) ; lisez-les avec "
+        "wds_get_cube_metadata et wds_get_data_from_cube_coord. Une personne peut toujours "
+        "ouvrir les tableaux du Bureau dans un navigateur.",
+    ),
 )
 
 _PUBLISHER: dict[str, tuple[str, str]] = {
