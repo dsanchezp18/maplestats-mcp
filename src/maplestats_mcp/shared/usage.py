@@ -80,8 +80,9 @@ TOP_FAILING = 20
 TOOL_DAYS = 35
 RECENT_DAYS = 7
 # Labels left out of the per-tool daily counts: the maintainer's own calls, the
-# benchmark and the uptime probe, which are not what callers meet.
-NOT_CALLERS = frozenset({"internal", "maple-test", "uptime-check"})
+# benchmark, the uptime probe and the live module check after each deploy, which are
+# not what callers meet.
+NOT_CALLERS = frozenset({"internal", "maple-test", "smoke-check", "uptime-check"})
 # The bucket for a call to an unknown tool name with no registered name close to it.
 NO_CLOSE_MATCH = "no_close_match"
 
@@ -120,6 +121,11 @@ CLIENT_HINT_PARAM = "client"
 # anything not matched is "other": a caller cannot add a label.
 CLIENT_LABELS: tuple[tuple[str, str], ...] = (
     ("uptime-check", "uptime-check"),
+    # scripts/smoke_test_modules.py --url, which docker.yml's check-azure-live runs after
+    # every deploy. It announced the default "mcp" name until 2026-12-03, so its ~245
+    # calls a run, a third of them deliberate failures (expect_error steps), counted as
+    # mcp-sdk callers and filled last_7_days' top failing tools.
+    ("smoke-check", "smoke-check"),
     ("maple-test", "maple-test"),
     ("maplestats-chat", "chat-demo"),
     ("maplestats", "maplestats-client"),
