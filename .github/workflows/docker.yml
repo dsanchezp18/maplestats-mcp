@@ -301,15 +301,14 @@ jobs:
             -H "Accept: application/json, text/event-stream" "https://$fqdn/mcp" \
             -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"deploy-check","version":"1"}}}'
 
-  # One live step per module of scripts/smoke_test_modules.py (--quick), run over
+  # One live step per tool of scripts/smoke_test_modules.py (--quick), run over
   # HTTP against the revision just deployed: the deployed code on Azure's own
   # network, where a source can answer differently than from a laptop or a GitHub
   # runner (the NL portal sent Azure a page that was not its own on 2026-11-19).
   # Until 2026-12-04 every deploy ran all 230 steps, two thirds of the hosted
-  # server's calls; smoke.yml runs them all weekly from a runner. A module's other
-  # tools are not called from Azure here: one that fails only from Azure shows in
-  # /stats, not in this job. The calls are spaced under the server's rate limit,
-  # so a pass takes about 5 minutes.
+  # server's calls; smoke.yml runs them all weekly from a runner. Per tool, not
+  # per module: a module's tools often read different files or hosts. The calls
+  # are spaced under the server's rate limit, so a pass takes about 12 minutes.
   # Exit 75 means a source was down or blocked: a warning, not a failure. A failure
   # does not roll the deploy back; it says the new revision needs a look.
   check-azure-live:

@@ -14,13 +14,13 @@ Azure endpoint after a deploy, say), so what is checked is the deployed code
 on the host's network. Each call opens its own session and the calls are
 spaced to stay under the hosted rate limit.
 
-With --quick, one step per module runs: its first step with fixed arguments that
-must answer, or, for a module whose only steps must be refused, its first such
-step. The check after each deploy uses it. The full chain of 230 steps ran after
-every deploy until 2026-12-04, about 35 times a week. It was two thirds of the
-hosted server's calls and sent a share of every publisher's traffic on each
-deploy. One call per module still shows that the deployed code reaches each
-source from Azure's network, and the weekly run (smoke.yml) checks the rest.
+With --quick, one step per tool runs: its first step with fixed arguments that
+must answer (110 steps), plus, for a module with no such step, its first refusal.
+The check after each deploy uses it. The full chain of 230 steps ran after every
+deploy until 2026-12-04, about 35 times a week. It was two thirds of the hosted
+server's calls and sent a share of every publisher's traffic on each deploy. One
+call per tool still shows that the deployed code reaches each source from Azure's
+network, and the weekly run (smoke.yml) checks the rest.
 
 Usage:
     uv run python scripts/smoke_test_modules.py            # every module
@@ -2076,18 +2076,25 @@ async def _eps_reloading() -> bool:
 
 
 def quick_steps(steps: list[Step]) -> list[Step]:
-    """One step per module, in STEPS order: the first that answers, else the first refusal.
+    """One step per tool that answers, in STEPS order, and one per module without any.
 
-    Only steps with fixed arguments, so none needs an earlier step's result.
+    Per tool, not per module: a module's tools often read different files or hosts
+    (aer's six tools, six AER reports), and one blocked only from Azure must show.
+    A module with no such step keeps its first refusal. Only steps with fixed
+    arguments, so none needs an earlier step's result.
     """
     fixed = [step for step in steps if not callable(step.args)]
     chosen: dict[str, Step] = {}
     for step in fixed:
-        if step.expect_error is None and step.module not in chosen:
-            chosen[step.module] = step
+        if step.expect_error is None:
+            chosen.setdefault(step.tool, step)
+    covered = {step.module for step in chosen.values()}
     for step in fixed:
-        chosen.setdefault(step.module, step)
-    return [step for step in steps if chosen.get(step.module) is step]
+        if step.module not in covered:
+            chosen.setdefault(step.tool, step)
+            covered.add(step.module)
+    picked = {id(step) for step in chosen.values()}
+    return [step for step in steps if id(step) in picked]
 
 
 async def main(modules: set[str], url: str | None = None, *, quick: bool = False) -> int:
