@@ -260,6 +260,10 @@ jobs:
       # and the live check below met refusals at 90 requests a minute of its own.
       # MAPLE_RATE_LIMIT_REQUESTS is stated here because the app had 60 set by hand
       # (found 2026-11-23), and --set-env-vars keeps any value it does not name.
+      # Raised to 180 a minute and 12 slots on 2026-12-04, after 8 slots held by slow
+      # calls refused every other /mcp request for over 20 minutes. MAPLE_INTERNAL_TOKEN
+      # (the app secret maple-internal-token) gives the maintainer's calls their own 4
+      # slots and no rate limit, so a full public pool cannot lock them out.
       - name: Deploy the image
         if: steps.guard.outputs.deploy == 'true'
         run: |
@@ -271,7 +275,8 @@ jobs:
               MAPLE_DUCKDB_MEMORY_LIMIT=384MB MAPLE_TOOL_TIMEOUT_SECONDS=230 \
               MAPLE_CENSUS_CACHE_DIR=/data/census \
               MAPLE_TRUST_PROXY_HEADERS=1 MAPLE_TRUSTED_PROXY_HOPS=1 \
-              MAPLE_RATE_LIMIT_REQUESTS=120 \
+              MAPLE_RATE_LIMIT_REQUESTS=180 MAPLE_MAX_CONCURRENT_REQUESTS=12 \
+              MAPLE_INTERNAL_TOKEN=secretref:maple-internal-token \
             --only-show-errors --output none
       # The app keeps serving the previous revision until the new one passes
       # its probes, so a bad image fails this step without taking the server down.

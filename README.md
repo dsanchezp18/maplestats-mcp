@@ -152,7 +152,7 @@ The default is the hosted server: nothing to install, no account, no key.
      turns on Developer mode (Workspace Settings → Permissions & Roles →
      Connected Data), creates the app, and publishes it (Workspace settings →
      Apps → Drafts → Publish). The hosted server is shared and limits each
-     client to 120 requests a minute, so a large organization should run its own
+     client to 180 requests a minute, so a large organization should run its own
      copy.
    - **VS Code:** the same entry under a `servers` key, with `"type": "http"`,
      in `.vscode/mcp.json`.
@@ -173,7 +173,7 @@ The default is the hosted server: nothing to install, no account, no key.
    (needs [uv](https://docs.astral.sh/uv/)), or the equivalent `uvx
    maplestats-mcp` entry for other clients (see [Install](#install)).
 
-Each client gets 120 requests a minute. Your agent's tool calls (a search phrase, a table number)
+Each client gets 180 requests a minute. Your agent's tool calls (a search phrase, a table number)
 reach the server and its host, Microsoft Azure (Canada Central). The code keeps
 no log of them, but its in-memory cache can hold a search phrase or filter in a
 key or a response until the entry expires or the server restarts. Check
@@ -412,7 +412,8 @@ sécurité"), and reports it.
 | `MAPLE_HOST` / `MAPLE_PORT` | `127.0.0.1` / `8000` | HTTP bind address |
 | `MAPLE_AUTH_TOKEN`, `MAPLE_REQUIRE_AUTH` | unset, `0` | Bearer token required on `/mcp`; refuse to start without one if `1`. The Docker image and `docker-compose.yml` default `MAPLE_REQUIRE_AUTH` to `1` |
 | `MAPLE_RATE_LIMIT_REQUESTS` / `MAPLE_RATE_LIMIT_WINDOW_SECONDS` | `120` / `60` | Per-client rate limit |
-| `MAPLE_MAX_CONCURRENT_REQUESTS` | `8` | In-flight request cap; the excess waits 5 s, then gets 503 |
+| `MAPLE_MAX_CONCURRENT_REQUESTS` | `12` | In-flight request cap; the excess waits 10 s, then gets 503 |
+| `MAPLE_ADMIN_CONCURRENT_REQUESTS` | `4` | Slots kept for calls carrying `MAPLE_INTERNAL_TOKEN`, which also skip the rate limit and the per-client cap, so a full public pool cannot lock the maintainer out |
 | `MAPLE_MAX_REQUESTS_PER_CLIENT` | `0` (off) | In-flight requests one client (IPv6: one /64) may hold; past it, 429. Leave off where many people share an address |
 | `MAPLE_SSL_CERTFILE` / `MAPLE_SSL_KEYFILE` | unset | TLS in-process |
 | `MAPLE_TRUST_PROXY_HEADERS` | `0` | Rate-limit on `X-Forwarded-For`; only behind a proxy that sets it (the Azure deploy sets it: Container Apps' ingress appends the caller's address) |
@@ -451,7 +452,7 @@ sécurité"), and reports it.
 | `MAPLE_INSTANCE_NAME` | `server` | The `<instance>` label in those events (`azure`, `render`) |
 | `MAPLE_OPENAI_APPS_CHALLENGE` | unset | Token served as plain text at `GET /.well-known/openai-apps-challenge` (no auth), which OpenAI's plugin portal fetches to verify the domain; unset, that path answers 404 |
 | `MAPLE_USAGE_STATS` | `1` | Counts calls and durations per tool name and UTC day, each failure's error code (`not_found`, `invalid_input`, ...: a fixed list, never the message), and upstream errors per host (never arguments or client addresses), in memory, and serves them at the public `/stats` route; `0` turns both off |
-| `MAPLE_INTERNAL_TOKEN` | unset | A secret that marks your own calls in the `/stats` counts: a client that sends it in an `X-Maple-Internal` header is counted under the client label `internal` (`/stats` also gives `calls_excluding_internal`), so your use and benchmark runs do not mix with other people's. Every other call is labelled by the kind of client (`claude-code`, `cursor`, `python-fastmcp`, ... or `other`), matched from the name the client announces when it connects, or from a `?client=` value on the endpoint URL (the chat demo adds `?client=maplestats-chat`), against a fixed list; neither the name nor the token is stored. Unset labels nothing internal |
+| `MAPLE_INTERNAL_TOKEN` | unset | A secret that marks your own calls in the `/stats` counts: a client that sends it in an `X-Maple-Internal` header is counted under the client label `internal` (`/stats` also gives `calls_excluding_internal`), so your use and benchmark runs do not mix with other people's. Every other call is labelled by the kind of client (`claude-code`, `cursor`, `python-fastmcp`, ... or `other`), matched from the name the client announces when it connects, or from a `?client=` value on the endpoint URL (the chat demo adds `?client=maplestats-chat`), against a fixed list; neither the name nor the token is stored. The same header also gives the call its own slots and no rate limit (`MAPLE_ADMIN_CONCURRENT_REQUESTS`). Unset labels nothing internal |
 | `MAPLE_USAGE_STATS_FILE` | unset | A JSON file the `/stats` call counts and error codes (per tool and per UTC day, kept 400 days) are read from at startup and saved to every minute and on exit, so a restart or deploy does not reset them; point it at a persistent volume. Several processes saving to one file add up rather than overwrite each other. Latencies stay in memory |
 | `MAPLE_DELTA_MAX_SCAN_MB` / `MAPLE_DELTA_MAX_SCAN_SECONDS` | `400` / `75` | How much of a Delta File one `statcan_delta_read_table` call streams (seconds kept 30 under the tool timeout) |
 | `MAPLE_DELTA_INDEX_DIR` | system temp | Saved Delta File resume points (a few MB per day); `off` keeps them in memory only |

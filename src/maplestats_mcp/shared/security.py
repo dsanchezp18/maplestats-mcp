@@ -32,7 +32,11 @@ _HOST_LABEL = re.compile(r"[a-z0-9_-]+")
 # previous 50 ms turned a 9th simultaneous call into an error), short
 # enough that a saturated server still sheds load instead of queueing
 # without bound.
-_QUEUE_TIMEOUT_SECONDS = 5.0
+_QUEUE_TIMEOUT_SECONDS = 10.0
+
+# Header the maintainer's own clients send with MAPLE_INTERNAL_TOKEN (shared/usage.py
+# reads the same header to label their calls "internal").
+ADMIN_HEADER = b"x-maple-internal"
 
 # Largest request body /mcp accepts. A JSON-RPC tool call is a few KB; the
 # MCP SDK reads the whole body and parses it, so 8 concurrent 100 MB posts
@@ -228,6 +232,8 @@ def with_http_security(
     max_body_bytes: int = MAX_BODY_BYTES,
     on_refusal: Callable[[str], None] | None = None,
     on_request: Callable[[int, str, int], None] | None = None,
+    admin_token: str | None = None,
+    admin_concurrent_requests: int = 4,
 ) -> ASGIApp:
     """Protect MCP requests while leaving health checks and stdio untouched.
 
@@ -244,6 +250,12 @@ def with_http_security(
     many entries, and whether the last is "private", "public" or "none") and how many
     callers the rate limit holds, never an address: whether the per-client limit
     tells callers apart behind a proxy can then be read from /stats.
+
+    A request whose `X-Maple-Internal` header matches `admin_token` (MAPLE_INTERNAL_TOKEN)
+    is the maintainer's: it skips the rate limit and the per-client cap and takes a slot
+    from its own pool of `admin_concurrent_requests`, so a public pool held full by slow
+    calls (2026-12-04: every /mcp request refused for over 20 minutes) cannot lock the
+    maintainer out. A wrong or missing header is an ordinary request.
     """
 
     def refused(reason: str) -> None:
@@ -251,12 +263,47 @@ def with_http_security(
             on_refusal(reason)
 
     slots = asyncio.Semaphore(max(1, max_concurrent_requests))
+    admin_slots = asyncio.Semaphore(max(1, admin_concurrent_requests))
+    admin_secret = (admin_token or "").encode("utf-8")
     rate_limit_requests = max(0, rate_limit_requests)
     rate_limit_window_seconds = max(1.0, rate_limit_window_seconds)
     rate_hits: dict[str, list[float]] = {}
     rate_lock = asyncio.Lock()
     in_flight: dict[str, int] = {}
     last_sweep = [time.monotonic()]
+
+    async def _admin_request(scope: dict, receive: Callable, send: Callable) -> None:
+        if auth_token:
+            scheme, _, token = (_header(scope, b"authorization") or "").partition(" ")
+            if not (
+                scheme.lower() == "bearer"
+                and hmac.compare_digest(token.encode("latin-1"), auth_token.encode("utf-8"))
+            ):
+                await _json_response(
+                    send,
+                    401,
+                    {"error": "A valid Bearer token is required for /mcp."},
+                    [(b"www-authenticate", b"Bearer")],
+                )
+                return
+        if scope.get("method") == "GET":
+            await inner_app(scope, receive, send)
+            return
+        try:
+            await asyncio.wait_for(admin_slots.acquire(), timeout=_QUEUE_TIMEOUT_SECONDS)
+        except TimeoutError:
+            refused("server_busy")
+            await _json_response(
+                send,
+                503,
+                {"error": "Server is busy; please try again."},
+                [(b"retry-after", b"1")],
+            )
+            return
+        try:
+            await inner_app(scope, _capped_receive(receive, max_body_bytes), send)
+        finally:
+            admin_slots.release()
 
     async def app(scope: dict, receive: Callable, send: Callable) -> None:
         # OPTIONS is a CORS preflight: browsers send it without credentials
@@ -274,6 +321,15 @@ def with_http_security(
         declared = _header(scope, b"content-length")
         if declared and declared.strip().isdigit() and int(declared) > max_body_bytes:
             await _json_response(send, 413, {"error": "Request body too large."})
+            return
+
+        sent_admin = _header(scope, ADMIN_HEADER) or ""
+        if (
+            admin_secret
+            and sent_admin
+            and hmac.compare_digest(sent_admin.encode("latin-1"), admin_secret)
+        ):
+            await _admin_request(scope, receive, send)
             return
 
         client_key = _bucket(
