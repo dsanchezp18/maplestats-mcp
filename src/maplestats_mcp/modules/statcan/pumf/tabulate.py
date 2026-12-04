@@ -334,9 +334,9 @@ class DataSource:
             return f"TRIM(SUBSTR(line, {int(var.position or 0)}, {int(var.width or 0)}))"
         return f'TRIM("{name}")'
 
-    def select(self, names: list[str]) -> str:
+    def select(self, names: list[str], *, relation: str | None = None) -> str:
         columns = ", ".join(f'{self.column(n)} AS "{n}"' for n in names)
-        return f"SELECT {columns} FROM {self.relation()}"
+        return f"SELECT {columns} FROM {relation or self.relation()}"
 
 
 def _conditions(
@@ -428,11 +428,13 @@ def _run_query(
     relation = (
         f"({main.select(needed + ([id_variable] if from_replicates and id_variable else []))}) AS m"
     )
+    bootstrap_scan = None
     if from_replicates and replicates is not None and id_variable:
-        relation += (
-            f" JOIN ({replicates.select([id_variable, *from_replicates])}) AS r "
-            f'ON m."{id_variable}" = r."{id_variable}"'
+        bootstrap_scan = replicates.relation() if replicates.fixed_width else None
+        projection = replicates.select(
+            [id_variable, *from_replicates], relation="bootstrap_lines" if bootstrap_scan else None
         )
+        relation += f' JOIN ({projection}) AS r ON m."{id_variable}" = r."{id_variable}"'
 
     def col(name: str) -> str:
         return f'"{name}"' if name not in (id_variable,) else f'm."{name}"'
@@ -453,6 +455,12 @@ def _run_query(
     totals_sql = f"SELECT COUNT(*), SUM({weight_expr}) FROM {relation} {condition}"
 
     def run(connection: Any) -> tuple[list[tuple[Any, ...]], int, float]:
+        if bootstrap_scan:
+            # Scan the wide text file once. DuckDB can use the stored string statistics
+            # when slicing each line at 1,000 different bootstrap-weight positions.
+            connection.execute(
+                f"CREATE TEMP TABLE bootstrap_lines AS SELECT * FROM {bootstrap_scan}"
+            )
         rows = connection.execute(sql, params).fetchall()
         total_n, total_weight = connection.execute(totals_sql, params).fetchone() or (0, 0.0)
         return rows, int(total_n or 0), float(total_weight or 0.0)
