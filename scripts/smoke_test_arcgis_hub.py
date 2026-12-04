@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import time
 from collections.abc import Awaitable
 from typing import Any
 
-from maplestats_mcp.modules.arcgis_hub import client, constants
+from maplestats_mcp.modules.arcgis_hub import client, constants, files
 from maplestats_mcp.shared.arcgis import LayerNotQueryable
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 from maplestats_mcp.shared.http import new_client
@@ -72,17 +73,175 @@ async def check_links(portal: str) -> int:
     return failed
 
 
+async def check_ottawa_files() -> None:
+    datasets = await _check("Ottawa datasets", client.search_datasets("ottawa", limit=1))
+    catalogue = await _check(
+        "full Ottawa catalogue", client.search_datasets("ottawa", include_all=True, limit=1)
+    )
+    excel = await _check(
+        "Ottawa Excel search",
+        client.search_datasets("ottawa", include_all=True, item_type="Microsoft Excel", limit=1),
+    )
+    if not datasets.items or catalogue.total_count <= datasets.total_count or not excel.items:
+        raise AssertionError("Ottawa catalogue did not include the expected Excel entries")
+    for item_id, member in (
+        ("b60d39e570114311b69a76bb94206050", None),
+        (
+            "e88c52d7727e4a9dba6d427c9bd6445c",
+            "2026 Draft Budget Explorer/1_Operating_overview_expenditure.csv",
+        ),
+    ):
+        result = await _check(
+            f"Ottawa CSV table {item_id}",
+            files.query_file("ottawa", item_id, member=member, limit=2),
+        )
+        if result.format != "csv" or not result.columns or not result.rows:
+            raise AssertionError(f"Ottawa item {item_id} did not return CSV table rows")
+
+    await check_ottawa_election_results()
+    await check_ottawa_construction_permits()
+
+
+async def check_ottawa_service_requests() -> None:
+    failed = []
+    for label, item_id in (
+        ("Current Year", "65fe42e2502d442b8a774fd3d954cac5"),
+        ("Previous Year", "87abd7493677492f83295ec56e6a4929"),
+    ):
+        try:
+            started = time.perf_counter()
+            result = await _check(
+                f"Ottawa {label} Service Requests",
+                files.query_file("ottawa", item_id, limit=1),
+            )
+            if (
+                result.format != "csv"
+                or not result.columns
+                or not result.rows
+                or not result.total_rows
+            ):
+                raise AssertionError("expected a CSV with columns, rows and a complete count")
+            elapsed = time.perf_counter() - started
+            print(f"  {result.total_rows:,} rows in {elapsed:.2f}s from {result.provenance.url}")
+            started = time.perf_counter()
+            offsets = range(1, 5)
+            pages = await asyncio.gather(
+                *(files.query_file("ottawa", item_id, offset=offset, limit=1) for offset in offsets)
+            )
+            for offset, page in zip(offsets, pages, strict=True):
+                if (
+                    page.total_rows != result.total_rows
+                    or len(page.rows) != 1
+                    or page.next_offset != offset + 1
+                    or not page.provenance.cached
+                ):
+                    raise AssertionError(f"unexpected cached page at offset {offset}")
+            print(f"  {len(pages)} concurrent cached pages in {time.perf_counter() - started:.2f}s")
+        except Exception as exc:  # noqa: BLE001
+            failed.append(f"{label}: {type(exc).__name__}: {exc}")
+    if failed:
+        raise AssertionError("\n".join(failed))
+
+
+async def check_ottawa_election_results() -> None:
+    item_id = "28d0d0f0d4704ba295dd362a31c07aee"
+    summary_sheet, ward_sheet = "Summary_résumé", "Ward_quartier_2"
+    choices = await _check("Ottawa election worksheets", files.query_file("ottawa", item_id))
+    if (
+        choices.format != "xlsx"
+        or choices.selection_required != "sheet"
+        or not {summary_sheet, ward_sheet}.issubset(choices.sheets)
+    ):
+        raise AssertionError("Ottawa election workbook did not list the expected worksheets")
+
+    voting_place = "Voting place / Bureau de vote"
+    subdivision = "02-002 - Blackburn Hamlet Arena and Community Hall"
+    results = await _check(
+        "Ottawa Ward 2 results for polling subdivision 02-002",
+        files.query_file(
+            "ottawa",
+            item_id,
+            sheet=ward_sheet,
+            header_row=3,
+            filters={voting_place: subdivision},
+            columns=[
+                voting_place,
+                "Votes cast / Nombre de votes exprimés",
+                "Laura Dudas",
+                "Jenna Jessop",
+                "David Purchase",
+            ],
+        ),
+    )
+    if results.total_rows != 1 or results.rows != [
+        {
+            voting_place: subdivision,
+            "Votes cast / Nombre de votes exprimés": "931",
+            "Laura Dudas": "593",
+            "Jenna Jessop": "120",
+            "David Purchase": "215",
+        }
+    ]:
+        raise AssertionError(f"Unexpected official results for {subdivision}: {results.rows}")
+
+
+async def check_ottawa_construction_permits() -> None:
+    query = "Construction, Demolition, and Pool Permits"
+    title = f"{query} 2026"
+    search = await _check(
+        "Ottawa construction permits keyword search",
+        client.search_datasets(
+            "ottawa", query, include_all=True, item_type="Microsoft Excel", limit=15
+        ),
+    )
+    match = next((item for item in search.items if item.title == title), None)
+    if match is None:
+        raise AssertionError(f"Ottawa Excel search did not find {title!r}")
+    detail = await _check(
+        "Ottawa construction permits detail", client.get_dataset("ottawa", match.id)
+    )
+    if detail.title != title or detail.item_type != "Microsoft Excel":
+        raise AssertionError(f"Ottawa item {match.id} did not resolve to the permits workbook")
+
+    sheet = "January 2026"
+    choices = await _check("Ottawa permits worksheets", files.query_file("ottawa", match.id))
+    if choices.selection_required != "sheet" or sheet not in choices.sheets:
+        raise AssertionError("Ottawa permits workbook did not list the January worksheet")
+    columns = ["PERMIT NUMBER", "ISSUED DATE", "BUILDING TYPE"]
+    permits = await _check(
+        "Ottawa January 2026 permit rows",
+        files.query_file("ottawa", match.id, sheet=sheet, header_row=9, columns=columns, limit=2),
+    )
+    if (
+        permits.format != "xlsx"
+        or permits.columns != columns
+        or len(permits.rows) != 2
+        or not all(
+            row["PERMIT NUMBER"] and row["ISSUED DATE"].startswith("2026-01-")
+            for row in permits.rows
+        )
+    ):
+        raise AssertionError(f"Ottawa permits workbook did not return January rows: {permits.rows}")
+
+
 async def check_portal(portal: str) -> int:
     print(f"--- {portal}")
+    item_type = None
+    if portal == "ottawa":
+        await check_ottawa_files()
+        item_type = "Feature Service"  # The broader catalogue is checked above.
     search = await _check(
-        "search_datasets(water)", client.search_datasets(portal, "water", limit=10)
+        "search_datasets(water)",
+        client.search_datasets(portal, "water", item_type=item_type, limit=10),
     )
     if not search.items:
         # A catalogue's content is not guaranteed to include any given
         # keyword -- confirmed live that some portals return zero
         # "water" matches despite having plenty of other datasets.
         print("(no 'water' matches; falling back to an unfiltered listing)")
-        search = await _check("search_datasets()", client.search_datasets(portal, limit=10))
+        search = await _check(
+            "search_datasets()", client.search_datasets(portal, item_type=item_type, limit=10)
+        )
     if not search.items:
         print(f"FAIL: {portal} returned no search results at all")
         return 1
@@ -178,6 +337,9 @@ async def _failing(portals: list[str]) -> list[str]:
 
 
 async def main() -> int:
+    if sys.argv[1:] == ["--ottawa-311"]:
+        await check_ottawa_service_requests()
+        return 0
     portals = sys.argv[1:] or list(constants.PORTALS)
     failed = await _failing(portals)
     if failed:

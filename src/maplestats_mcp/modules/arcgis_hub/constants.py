@@ -33,6 +33,10 @@ class Portal:
     # True when the site lists only links and documents, no feature service: its items
     # come with download links, and the live smoke test does not look for rows.
     links_only: bool = False
+    # A narrower default search collection when item detail needs the full catalogue.
+    search_collection: str | None = None
+    # Exact HTTPS hosts for file URLs in this portal's Document Link items.
+    file_hosts: tuple[str, ...] = ()
 
 
 PORTALS: dict[str, Portal] = {
@@ -96,7 +100,13 @@ PORTALS: dict[str, Portal] = {
         "Catalogue de données ouvertes de la Ville de Surrey",
     ),
     "ottawa": Portal(
-        "open.ottawa.ca", "City of Ottawa Open Data", "Données ouvertes de la Ville d'Ottawa"
+        "open.ottawa.ca",
+        "City of Ottawa Open Data",
+        "Données ouvertes de la Ville d'Ottawa",
+        # Excel workbooks and linked 311 files are outside the dataset collection.
+        collection="all",
+        search_collection="dataset",
+        file_hosts=("opendata.ottawa.ca", "311opendatastorage.blob.core.windows.net"),
     ),
     "halifax": Portal(
         "data-hrm.hub.arcgis.com",

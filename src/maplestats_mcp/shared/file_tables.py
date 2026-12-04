@@ -15,14 +15,18 @@ missing), so the real format is read from the file's first bytes.
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 import zipfile
+from collections import Counter
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, time
 from itertools import chain, islice
+from pathlib import PurePosixPath
 from typing import Any, Literal
+from urllib.parse import unquote, urlsplit
 
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 from maplestats_mcp.shared.executor import check_deadline
@@ -60,6 +64,8 @@ _UTF8_BOM = b"\xef\xbb\xbf"
 # Leading bytes read to tell HTML, XML and JSON apart: room for a BOM and some whitespace.
 _SNIFF_BYTES = 4096
 _DELIMITERS = (",", ";", "\t", "|")
+_CSV_SAMPLE_CHARS = 20_000
+_ENCODING_CHUNK_BYTES = 64 * 1024
 
 csv.field_size_limit(CSV_FIELD_LIMIT)
 
@@ -102,19 +108,21 @@ def decode(body: bytes) -> str:
             return body.decode("latin-1")
 
 
-def _is_workbook_zip(body: bytes) -> bool:
-    try:
-        names = zipfile.ZipFile(io.BytesIO(body)).namelist()
-    except zipfile.BadZipFile:
-        return False
+def is_workbook_archive(archive: zipfile.ZipFile) -> bool:
+    """Recognize the Office workbook container inside a ZIP directory."""
+    names = archive.namelist()
     return "[Content_Types].xml" in names and any(n.startswith("xl/") for n in names)
 
 
 def detect_format(body: bytes, declared: str | None) -> FileFormat:
     """The real format from the first bytes; `declared` only breaks a text tie."""
     if body.startswith(_XLSX_MAGIC):
-        if _is_workbook_zip(body):
-            return "xlsx"
+        try:
+            with zipfile.ZipFile(io.BytesIO(body)) as archive:
+                if is_workbook_archive(archive):
+                    return "xlsx"
+        except zipfile.BadZipFile:
+            pass
         # Confirmed live: "XLSX"/"CSV" resources that are zipped shapefiles or CSVs.
         raise call_error(
             UpstreamError,
@@ -163,18 +171,58 @@ def detect_format(body: bytes, declared: str | None) -> FileFormat:
     )
 
 
+def linked_table_hint(declared: str, content_type: str, *urls: str) -> str | None:
+    """A catalogue format, filename or media-type hint for a linked table."""
+    media_type = content_type.partition(";")[0].strip().lower()
+    if media_type in ("text/html", "application/xhtml+xml"):
+        raise call_error(
+            UpstreamError,
+            "the link returned a web page, not a data file.",
+            "le lien a renvoyé une page Web, pas un fichier de données.",
+        )
+    label = declared.strip().casefold()
+    if label in {
+        "csv",
+        "csv collection",
+        "xls",
+        "xlsx",
+        "excel",
+        "microsoft excel",
+        "zip",
+        "zip archive",
+    }:
+        return label
+    for url in urls:
+        suffix = PurePosixPath(unquote(urlsplit(url).path)).suffix.lower()
+        if suffix in (".csv", ".xls", ".xlsx", ".zip"):
+            return suffix[1:]
+    return {
+        "text/csv": "csv",
+        "application/csv": "csv",
+        "application/vnd.ms-excel": "xls",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+        "application/zip": "zip",
+    }.get(media_type)
+
+
 def _normal(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
 def _unique_names(header: list[str], width: int) -> list[str]:
+    bases = [
+        (" ".join(header[index].split()) if index < len(header) else "") or f"column_{index + 1}"
+        for index in range(width)
+    ]
+    reserved = {base.casefold() for base in bases}
     names: list[str] = []
     seen: dict[str, int] = {}
-    for index in range(width):
-        base = " ".join(header[index].split()) if index < len(header) else ""
-        base = base or f"column_{index + 1}"
-        count = seen.get(base.casefold(), 0) + 1
-        seen[base.casefold()] = count
+    for base in bases:
+        key = base.casefold()
+        count = seen.get(key, 0) + 1
+        while count > 1 and f"{key}_{count}" in reserved:
+            count += 1
+        seen[key] = count
         names.append(base if count == 1 else f"{base}_{count}")
     return names
 
@@ -240,6 +288,7 @@ def scan_rows(
     contains: str | None = None,
     offset: int = 0,
     limit: int = ROWS_LIMIT_DEFAULT,
+    max_page_cells: int | None = None,
 ) -> ScanResult:
     """One pass over `rows`: header, filters, count, and the requested page."""
     if header_row is not None and header_row > MAX_HEADER_ROW:
@@ -281,6 +330,14 @@ def scan_rows(
 
     wanted = [(locate(k), _normal(v)) for k, v in (filters or {}).items()]
     chosen = [locate(c) for c in columns] if columns else list(range(len(names)))
+    if max_page_cells is not None and limit * len(chosen) > max_page_cells:
+        raise call_error(
+            InvalidInput,
+            f"limit times the number of selected columns must be at most {max_page_cells}; "
+            "request fewer rows or select fewer columns.",
+            f"le produit de limit et du nombre de colonnes doit être au plus {max_page_cells} ; "
+            "demandez moins de lignes ou sélectionnez moins de colonnes.",
+        )
     needle = _normal(contains) if contains else None
 
     total = 0
@@ -315,14 +372,61 @@ def scan_rows(
     )
 
 
-def _csv_rows(body: bytes) -> Iterator[list[str]]:
-    text = decode(body)
-    first = next((line for line in text[:20000].splitlines()[:20] if line.strip()), "")
-    delimiter = max(_DELIMITERS, key=first.count) if first else ","
-    for index, row in enumerate(csv.reader(io.StringIO(text), delimiter=delimiter)):
-        if index % _DEADLINE_EVERY == 0:
-            check_deadline()
-        yield [cell.strip() for cell in row]
+def _csv_encoding(body: bytes) -> str:
+    if body.startswith(_UTF16_BOMS):
+        return "utf-16"
+    # Validate in chunks so a late non-UTF-8 byte still selects the legacy
+    # fallback without allocating a second copy of the whole file as text.
+    for encoding in ("utf-8-sig", "cp1252"):
+        decoder = codecs.getincrementaldecoder(encoding)()
+        try:
+            for start in range(0, len(body), _ENCODING_CHUNK_BYTES):
+                check_deadline()
+                decoder.decode(body[start : start + _ENCODING_CHUNK_BYTES])
+            decoder.decode(b"", final=True)
+        except UnicodeDecodeError:
+            continue
+        return encoding
+    return "latin-1"
+
+
+def _csv_delimiter(sample: str) -> str:
+    try:
+        # Ottawa's bilingual 311 headers contain more pipes than commas,
+        # but only the commas are consistent across the data records.
+        return csv.Sniffer().sniff(sample, delimiters="".join(_DELIMITERS)).delimiter
+    except csv.Error:
+        # Sniffer can fail when Ottawa's header contains pipes and only some rows
+        # have quoted commas. Compare parsed record widths before counting raw separators.
+        def consistent_records(delimiter: str) -> int:
+            rows = csv.reader(io.StringIO(sample, newline=""), delimiter=delimiter)
+            widths = Counter(len(row) for row in islice(rows, 20) if len(row) > 1)
+            return max(widths.values(), default=0)
+
+        best = max(_DELIMITERS, key=consistent_records)
+        if consistent_records(best) > 1:
+            return best
+        first = next((line for line in sample.splitlines()[:20] if line.strip()), "")
+        return max(_DELIMITERS, key=first.count) if first else ","
+
+
+def _csv_rows(body: bytes, *, strict: bool = False) -> Iterator[list[str]]:
+    with io.TextIOWrapper(io.BytesIO(body), encoding=_csv_encoding(body), newline="") as text:
+        sample = text.read(_CSV_SAMPLE_CHARS)
+        if len(sample) == _CSV_SAMPLE_CHARS:
+            last_break = max(sample.rfind("\n"), sample.rfind("\r"))
+            if last_break >= 0:
+                sample = sample[:last_break]
+        delimiter = _csv_delimiter(sample)
+        if strict and (not sample.strip() or sample.lstrip().startswith("<")):
+            raise csv.Error("expected CSV records, found an empty file or markup")
+        text.seek(0)
+        for index, row in enumerate(csv.reader(text, delimiter=delimiter, strict=strict)):
+            if index % _DEADLINE_EVERY == 0:
+                check_deadline()
+            if strict and any("\x00" in cell for cell in row):
+                raise csv.Error("unexpected NUL character in CSV")
+            yield [cell.strip() for cell in row]
 
 
 def cell_text(value: Any) -> str:
@@ -526,6 +630,8 @@ def scan(
     contains: str | None,
     offset: int,
     limit: int,
+    max_page_cells: int | None = None,
+    strict_csv: bool = False,
 ) -> ScanResult:
     options: dict[str, Any] = {
         "header_row": header_row,
@@ -535,10 +641,11 @@ def scan(
         "contains": contains,
         "offset": offset,
         "limit": limit,
+        "max_page_cells": max_page_cells,
     }
     try:
         if fmt == "csv":
-            return scan_rows(_csv_rows(body), csv_like=True, **options)
+            return scan_rows(_csv_rows(body, strict=strict_csv), csv_like=True, **options)
         if fmt == "xlsx":
             book = _open_xlsx(body)
             try:

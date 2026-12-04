@@ -15,13 +15,15 @@ MODULE_NAME = "arcgis_hub"
 MODULE_DESCRIPTION = (
     "Provincial and municipal ArcGIS Hub open-data portals (Manitoba, Saskatchewan, PEI, "
     "Ottawa, Halifax, Durham, York, Peel, Metro Vancouver, and 78 more): dataset "
-    "search and detail, direct FeatureServer/MapServer row queries, and CSV/Shapefile/"
+    "search and detail, FeatureServer/MapServer row queries, CSV and Excel tables "
+    "(including ZIP bundles), and CSV/Shapefile/"
     "GeoJSON/KML download links. Call arcgis_hub_list_portals for every portal key."
 )
 MODULE_DESCRIPTION_FR = (
     "Portails de données ouvertes ArcGIS Hub provinciaux et municipaux (Manitoba, "
     "Saskatchewan, Î.-P.-É., Ottawa, Halifax, Durham, York, Peel, Metro Vancouver "
     "et 78 autres) : recherche et détail des jeux de données, requêtes directes sur les "
-    "couches FeatureServer/MapServer, et liens de téléchargement CSV/Shapefile/GeoJSON/KML. "
+    "couches FeatureServer/MapServer, lecture de tableaux CSV et Excel (y compris dans des ZIP), "
+    "et liens de téléchargement CSV/Shapefile/GeoJSON/KML. "
     "Appelez arcgis_hub_list_portals pour la liste des clés de portail."
 )
