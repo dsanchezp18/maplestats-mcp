@@ -212,8 +212,18 @@ def get_require_auth() -> bool:
 
 
 def get_max_concurrent_requests() -> int:
-    value = _env_int("MAPLE_MAX_CONCURRENT_REQUESTS", 8)
+    value = _env_int("MAPLE_MAX_CONCURRENT_REQUESTS", 12)
     return min(256, max(1, value))
+
+
+def get_admin_concurrent_requests() -> int:
+    """Slots kept for the maintainer's calls (MAPLE_ADMIN_CONCURRENT_REQUESTS, default 4).
+
+    Only used when MAPLE_INTERNAL_TOKEN is set: calls carrying it skip the rate limits
+    and take these slots instead of the public ones (shared/security.py).
+    """
+    value = _env_int("MAPLE_ADMIN_CONCURRENT_REQUESTS", 4)
+    return min(64, max(1, value))
 
 
 def get_max_requests_per_client() -> int:

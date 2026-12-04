@@ -128,7 +128,7 @@ def test_unparsable_port_raises_instead_of_binding_the_default(monkeypatch):
 
 
 _NUMERIC_GETTERS = [
-    ("MAPLE_MAX_CONCURRENT_REQUESTS", config.get_max_concurrent_requests, 8),
+    ("MAPLE_MAX_CONCURRENT_REQUESTS", config.get_max_concurrent_requests, 12),
     ("MAPLE_RATE_LIMIT_WINDOW_SECONDS", config.get_rate_limit_window_seconds, 60.0),
     ("MAPLE_CACHE_MAX_ENTRIES", config.get_cache_max_entries, 2000),
     ("MAPLE_CACHE_MAX_MB", config.get_cache_max_bytes, 128 * 1024**2),

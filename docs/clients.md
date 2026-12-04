@@ -64,7 +64,7 @@ Transport rules the clients follow:
   "detail" is raised, not repeated. On the raw call, a `detail` the user gives
   for `search_tools` or `plan_query` goes inside that tool's arguments, where it
   is read (`plan_query` takes none, and the server's error says so).
-- HTTP 429 (120 requests a minute per client) raises an error that carries
+- HTTP 429 (180 requests a minute per client) raises an error that carries
   `Retry-After`; the client does not sleep and retry on its own.
 - A `User-Agent` of `maplestats-<language>/<version>`. No token: the hosted
   endpoint is public. `MAPLESTATS_URL` (and a `url` argument) point a client
@@ -143,7 +143,7 @@ use a default one and take an optional client.
 
 Deliberately left out: one wrapper function per tool (about 500 tools that
 change every week; `search_tools` is the index), caching (the server caches
-upstream), async (one call at a time is the right pace against a 120 a minute
+upstream), async (one call at a time is the right pace against a 180 a minute
 limit), and value typing.
 
 ## Names and where they live

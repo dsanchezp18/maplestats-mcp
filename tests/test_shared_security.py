@@ -445,3 +445,49 @@ def test_ipv6_addresses_share_their_slash_64_bucket():
     assert security._bucket("::ffff:1.2.3.4") == "1.2.3.4"
     assert security._bucket("1.2.3.4") == "1.2.3.4"
     assert security._bucket("unknown") == "unknown"
+
+
+async def test_admin_header_gets_its_own_slots_when_public_pool_is_full(monkeypatch):
+    monkeypatch.setattr(security, "_QUEUE_TIMEOUT_SECONDS", 0.05)
+    release = asyncio.Event()
+
+    async def blocking_app(scope, receive, send):
+        if scope["path"] == "/mcp" and not any(
+            k == b"x-maple-internal" for k, _ in scope["headers"]
+        ):
+            await release.wait()
+        await _ok_app(scope, receive, send)
+
+    app = with_http_security(
+        blocking_app, max_concurrent_requests=1, rate_limit_requests=0, admin_token="god"
+    )
+    held = asyncio.create_task(_call(app, _scope()))
+    await asyncio.sleep(0)
+    assert await _call(app, _scope()) == 503
+    admin = [(b"x-maple-internal", b"god")]
+    assert await _call(app, _scope(headers=admin)) == 200
+    assert await _call(app, _scope(headers=[(b"x-maple-internal", b"nope")])) == 503
+    release.set()
+    assert await held == 200
+
+
+async def test_admin_header_skips_rate_limit():
+    app = with_http_security(_ok_app, rate_limit_requests=1, admin_token="god")
+    assert await _call(app, _scope()) == 200
+    assert await _call(app, _scope()) == 429
+    admin = [(b"x-maple-internal", b"god")]
+    assert [await _call(app, _scope(headers=admin)) for _ in range(5)] == [200] * 5
+
+
+async def test_admin_header_without_configured_token_is_ordinary():
+    app = with_http_security(_ok_app, rate_limit_requests=1)
+    assert await _call(app, _scope(headers=[(b"x-maple-internal", b"")])) == 200
+    assert await _call(app, _scope(headers=[(b"x-maple-internal", b"anything")])) == 429
+
+
+async def test_admin_header_still_needs_the_bearer_token_when_auth_is_on():
+    app = with_http_security(_ok_app, auth_token="secret", admin_token="god")
+    admin = [(b"x-maple-internal", b"god")]
+    assert await _call(app, _scope(headers=admin)) == 401
+    both = [*admin, (b"authorization", b"Bearer secret")]
+    assert await _call(app, _scope(headers=both)) == 200

@@ -191,6 +191,8 @@ def build_asgi_app():
         client_ip_header=config.get_client_ip_header(),
         on_refusal=STATS.record_refusal,
         on_request=STATS.record_request,
+        admin_token=config.get_internal_token(),
+        admin_concurrent_requests=config.get_admin_concurrent_requests(),
     )
     cors = with_cors(secured, allowed_origins=config.get_allowed_origins())
     png = (ASSETS_DIR / "favicon.png").read_bytes()
