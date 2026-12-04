@@ -464,6 +464,12 @@ def get_delta_max_scan_seconds() -> float:
     return min(max(5.0, value), max(1.0, get_tool_timeout_seconds() - 30.0))
 
 
+def get_arcgis_linked_file_max_bytes() -> int:
+    """Cap for an ArcGIS Hub Document Link (MAPLE_ARCGIS_LINKED_FILE_MAX_MIB, default 32)."""
+    value = _env_int("MAPLE_ARCGIS_LINKED_FILE_MAX_MIB", 32)
+    return min(64, max(1, value)) * 1024 * 1024
+
+
 def get_delta_index_dir() -> Path | None:
     """Where Delta File scan indexes (resume points) are saved; None keeps them in memory.
 

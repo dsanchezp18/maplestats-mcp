@@ -12,6 +12,7 @@ domain; they now share this one client keyed by `portal`.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from maplestats_mcp.modules.arcgis_hub import constants
@@ -173,10 +174,17 @@ async def search_datasets(
     limit: int = constants.SEARCH_LIMIT_DEFAULT,
     offset: int = 0,
     lang: str = "en",
+    include_all: bool = False,
 ) -> DatasetSearchResult:
     """Search one portal's ArcGIS Hub dataset catalogue in the language ``lang``."""
     config = _config(portal, lang)
-    item_type = item_type or constants.PORTALS[portal].default_item_type
+    info = constants.PORTALS[portal]
+    if include_all:
+        config = replace(config, collection="all")
+    else:
+        if info.search_collection is not None:
+            config = replace(config, collection=info.search_collection)
+        item_type = item_type or info.default_item_type
     _check_page(limit, offset, constants.SEARCH_LIMIT_MAX, lang)
     if offset + limit > SEARCH_WINDOW_MAX:
         raise_localized(
@@ -201,7 +209,9 @@ async def search_datasets(
         )
 
     # repr of a tuple, not a ":" join: free text can hold ":" (see socrata rows).
-    cache_key = f"{config.source}:search:{(query, tag, item_type, limit, offset)!r}"
+    cache_key = (
+        f"{config.source}:search:{(config.collection, query, tag, item_type, limit, offset)!r}"
+    )
     result, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_SEARCH_SECONDS, fetch)
     features = list_or_empty(result, "features")
     total_count = get_or(result, "numberMatched", len(features))
