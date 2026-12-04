@@ -301,11 +301,14 @@ jobs:
             -H "Accept: application/json, text/event-stream" "https://$fqdn/mcp" \
             -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"deploy-check","version":"1"}}}'
 
-  # The live module steps of scripts/smoke_test_modules.py, run over HTTP against
-  # the revision just deployed: the deployed code on Azure's own network, where a
-  # source can answer differently than from a laptop or a GitHub runner (the NL
-  # portal sent Azure a page that was not its own on 2026-11-19). The calls are
-  # spaced under the server's rate limit, so a full pass takes about 20 minutes.
+  # One live step per tool of scripts/smoke_test_modules.py (--quick), run over
+  # HTTP against the revision just deployed: the deployed code on Azure's own
+  # network, where a source can answer differently than from a laptop or a GitHub
+  # runner (the NL portal sent Azure a page that was not its own on 2026-11-19).
+  # Until 2026-12-04 every deploy ran all 230 steps, two thirds of the hosted
+  # server's calls; smoke.yml runs them all weekly from a runner. Per tool, not
+  # per module: a module's tools often read different files or hosts. The calls
+  # are spaced under the server's rate limit, so a pass takes about 12 minutes.
   # Exit 75 means a source was down or blocked: a warning, not a failure. A failure
   # does not roll the deploy back; it says the new revision needs a look.
   check-azure-live:
@@ -332,7 +335,7 @@ jobs:
       - name: Module steps against the Azure endpoint
         shell: bash -o pipefail {0}
         run: |
-          uv run python scripts/smoke_test_modules.py --url "$URL" 2>&1 | tee live.log && exit 0 || status=$?
+          uv run python scripts/smoke_test_modules.py --quick --url "$URL" 2>&1 | tee live.log && exit 0 || status=$?
           { echo "### Live check on Azure (exit $status)"; echo '```'; grep -E "^(FAIL|SKIP)" live.log | head -n 40; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -eq 75 ]; then
             echo "::warning::check-azure-live SKIPPED steps: an upstream source was unavailable"
