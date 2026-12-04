@@ -90,6 +90,11 @@ HOSTED_ARMS = frozenset(
     {"maplestats_hosted", "mcp_statcan", "pipeworx", "statcan2", "no_tools", "web_tools"}
 )
 NOT_CONNECTED = "MCP tools were not available."
+# Variables that describe the runner's own Python; ask() drops them, and every UV_ one,
+# from the environment of the CLI and the servers it starts.
+_RUNNER_PYTHON_VARS = frozenset(
+    {"VIRTUAL_ENV", "__PYVENV_LAUNCHER__", "PYTHONHOME", "PYTHONPATH", "PYTHONEXECUTABLE"}
+)
 # Questions at once a hosted arm tolerates from one machine. Hosted MapleStats allows 120
 # HTTP requests a minute per client (shared/security.py), and one answer makes a dozen or
 # more: three at once got "Rate limit exceeded" on 16 of 64 answers (2026-11-09).
@@ -452,7 +457,20 @@ def ask(
                 # took 85 s to answer initialize on Windows (2026-11-05), and MapleStats
                 # sometimes missed the default under load; both then answered with no
                 # tools. Three minutes, for every arm alike.
-                env={**os.environ, "ENABLE_TOOL_SEARCH": "false", "MCP_TIMEOUT": "180000"},
+                # The runner's own Python settings must not reach the servers it starts:
+                # with uv's UV_INTERNAL__PYTHONHOME and the venv's __PYVENV_LAUNCHER__
+                # passed on, `uvx mcp-canada` loaded another Python's standard library,
+                # stopped with "SRE module mismatch", and every answer of that arm had no
+                # tools (2026-12-04).
+                env={
+                    **{
+                        k: v
+                        for k, v in os.environ.items()
+                        if k not in _RUNNER_PYTHON_VARS and not k.startswith("UV_")
+                    },
+                    "ENABLE_TOOL_SEARCH": "false",
+                    "MCP_TIMEOUT": "180000",
+                },
                 timeout=TIMEOUT_S,
                 check=False,
             )
