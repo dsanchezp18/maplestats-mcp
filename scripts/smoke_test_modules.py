@@ -2177,6 +2177,11 @@ async def main(modules: set[str], url: str | None = None, *, quick: bool = False
                 )
                 if result.is_error and any(w in text for w in wanted):
                     print(f"OK   {label} {args} (refused as expected)")
+                elif result.is_error and text.startswith("[data_locked]"):
+                    # StatCan locks its tables from 12am to 8:30am ET, before the refusal
+                    # is decided (four calc_ steps on the 1:56am ET deploy, 2026-12-04).
+                    skipped.append(label)
+                    print(f"SKIP {label}: {text[:200]}")
                 elif (
                     os.environ.get("GITHUB_ACTIONS") == "true"
                     and result.is_error
@@ -2205,9 +2210,10 @@ async def main(modules: set[str], url: str | None = None, *, quick: bool = False
                     print(f"SKIP {label}: Cloudflare challenge for this GitHub runner")
                     blocked.add(step.tool)
                     continue
-                # The server codes an outage (a timeout, a 5xx, a source that is down
-                # or locked) as [upstream_unavailable]: a skip, not a regression.
-                if text.startswith("[upstream_unavailable]"):
+                # The server codes an outage (a timeout, a 5xx, a source that is down)
+                # as [upstream_unavailable] and StatCan's 12am-8:30am ET lock as
+                # [data_locked]: a skip, not a regression.
+                if text.startswith(("[upstream_unavailable]", "[data_locked]")):
                     skipped.append(label)
                     print(f"SKIP {label}: {text[:200]}")
                     continue

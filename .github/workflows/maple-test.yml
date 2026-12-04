@@ -17,8 +17,9 @@ name: Maple Test
 #   It needs an ANTHROPIC_API_KEY repository secret.
 on:
   schedule:
-    # Thursdays 07:41 UTC; an off-the-hour minute avoids the :00 queue spike.
-    - cron: "41 7 * * 4"
+    # Thursdays 14:41 UTC: after StatCan's 12am-8:30am ET lock (its keys check met HTTP 409
+    # at 1:47am ET on 2026-12-04). An off-the-hour minute avoids the :00 queue spike.
+    - cron: "41 14 * * 4"
   workflow_dispatch:
     inputs:
       benchmark:

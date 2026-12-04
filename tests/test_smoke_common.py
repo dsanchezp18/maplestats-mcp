@@ -18,7 +18,7 @@ from _smoke_common import (  # pyright: ignore[reportMissingImports]
     verdict,
 )
 
-from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import DataLocked, UpstreamError, UpstreamUnavailable
 
 
 def test_outages_are_timeouts_network_failures_and_5xx() -> None:
@@ -27,6 +27,10 @@ def test_outages_are_timeouts_network_failures_and_5xx() -> None:
     assert not is_upstream_outage(UpstreamError("x returned HTTP 404: gone"))
     assert not is_upstream_outage(UpstreamError("the response shape changed"))
     assert not is_upstream_outage(ValueError("not an upstream error"))
+
+
+def test_statcans_overnight_lock_is_skipped_not_failed() -> None:
+    assert is_upstream_outage(DataLocked("HTTP 409: The product is not released yet"))
 
 
 def test_an_outage_is_reported_and_the_caller_goes_on_to_its_verdict(capsys) -> None:

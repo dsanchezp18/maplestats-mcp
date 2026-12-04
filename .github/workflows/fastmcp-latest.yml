@@ -10,8 +10,9 @@ name: Newest FastMCP
 # the run red; the run summary and an error annotation report it instead.
 on:
   schedule:
-    # Mondays 07:41 UTC, after the live smoke tests; off the hour to avoid the :00 queue spike.
-    - cron: "41 7 * * 1"
+    # Mondays 15:41 UTC, after the live smoke tests and StatCan's 12am-8:30am ET lock;
+    # off the hour to avoid the :00 queue spike.
+    - cron: "41 15 * * 1"
   workflow_dispatch:
 
 permissions:

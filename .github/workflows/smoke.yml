@@ -5,8 +5,9 @@ name: Live smoke tests
 # pull_request: an upstream outage must never block a merge.
 on:
   schedule:
-    # Mondays 06:17 UTC; an off-the-hour minute avoids the :00 queue spike.
-    - cron: "17 6 * * 1"
+    # Mondays 14:17 UTC (9:17 ET in winter): after StatCan's 12am-8:30am ET lock, which
+    # answered HTTP 409 to the 1-3am ET runs. An off-the-hour minute avoids the :00 queue spike.
+    - cron: "17 14 * * 1"
   workflow_dispatch:
 
 permissions:

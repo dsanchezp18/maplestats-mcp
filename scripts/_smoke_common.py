@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from maplestats_mcp.shared.breaker import BREAKER
-from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import DataLocked, UpstreamError, UpstreamUnavailable
 
 # Exit status for a run that was cut short by an outage: not a failure of ours, but not a
 # pass either (sysexits.h's EX_TEMPFAIL). smoke.yml retries a non-zero run once.
@@ -19,9 +19,10 @@ def is_upstream_outage(exc: BaseException) -> bool:
     """True for a timeout, a network failure, a Cloudflare challenge or an HTTP 5xx.
 
     A 4xx or a changed response shape is not an outage: it is a possible
-    regression, so the smoke test must still fail on it.
+    regression, so the smoke test must still fail on it. StatCan's 12am-8:30am ET lock
+    (DataLocked, its documented HTTP 409) is the source's state, not ours: a skip too.
     """
-    if isinstance(exc, UpstreamUnavailable):
+    if isinstance(exc, (UpstreamUnavailable, DataLocked)):
         return True
     return isinstance(exc, UpstreamError) and re.search(r"HTTP 5\d\d", str(exc)) is not None
 
