@@ -14,10 +14,19 @@ Azure endpoint after a deploy, say), so what is checked is the deployed code
 on the host's network. Each call opens its own session and the calls are
 spaced to stay under the hosted rate limit.
 
+With --quick, one step per module runs: its first step with fixed arguments that
+must answer, or, for a module whose only steps must be refused, its first such
+step. The check after each deploy uses it. The full chain of 230 steps ran after
+every deploy until 2026-12-04, about 35 times a week. It was two thirds of the
+hosted server's calls and sent a share of every publisher's traffic on each
+deploy. One call per module still shows that the deployed code reaches each
+source from Azure's network, and the weekly run (smoke.yml) checks the rest.
+
 Usage:
     uv run python scripts/smoke_test_modules.py            # every module
     uv run python scripts/smoke_test_modules.py cihi aer   # some modules
     uv run python scripts/smoke_test_modules.py --url https://mcp.maplestats.danielstats.io/mcp
+    uv run python scripts/smoke_test_modules.py --quick --url https://mcp.maplestats.danielstats.io/mcp
 """
 
 from __future__ import annotations
@@ -2066,8 +2075,24 @@ async def _eps_reloading() -> bool:
     return False
 
 
-async def main(modules: set[str], url: str | None = None) -> int:
+def quick_steps(steps: list[Step]) -> list[Step]:
+    """One step per module, in STEPS order: the first that answers, else the first refusal.
+
+    Only steps with fixed arguments, so none needs an earlier step's result.
+    """
+    fixed = [step for step in steps if not callable(step.args)]
+    chosen: dict[str, Step] = {}
+    for step in fixed:
+        if step.expect_error is None and step.module not in chosen:
+            chosen[step.module] = step
+    for step in fixed:
+        chosen.setdefault(step.module, step)
+    return [step for step in steps if chosen.get(step.module) is step]
+
+
+async def main(modules: set[str], url: str | None = None, *, quick: bool = False) -> int:
     ctx: Context = {}
+    steps = quick_steps(STEPS) if quick else STEPS
     failures: list[str] = []
     # Outages seen during this run: reported as SKIPPED (not a pass), never as FAILED.
     skipped: list[str] = []
@@ -2084,7 +2109,7 @@ async def main(modules: set[str], url: str | None = None) -> int:
     # the steps that read its result are the runner's block, not counted as outages.
     blocked: set[str] = set()
     async with _HostedClient(url) if url else Client(mcp) as client:
-        for step in STEPS:
+        for step in steps:
             if modules and step.module not in modules:
                 continue
             if step.module in DOWN_MODULES or step.tool in DOWN_TOOLS:
@@ -2207,4 +2232,7 @@ if __name__ == "__main__":
         at = argv.index("--url")
         hosted_url = argv[at + 1]
         del argv[at : at + 2]
-    sys.exit(asyncio.run(main(set(argv), hosted_url)))
+    quick = "--quick" in argv
+    if quick:
+        argv.remove("--quick")
+    sys.exit(asyncio.run(main(set(argv), hosted_url, quick=quick)))
