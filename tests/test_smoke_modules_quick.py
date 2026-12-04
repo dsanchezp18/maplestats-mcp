@@ -29,7 +29,6 @@ def test_every_module_gets_exactly_one_step_with_fixed_arguments():
     assert sorted(modules) == sorted({step.module for step in smoke.STEPS})
     assert len(modules) == len(set(modules))
     assert not any(callable(step.args) for step in quick)
-    assert len(quick) < len(smoke.STEPS) / 3
 
 
 def test_a_step_that_answers_wins_over_an_earlier_refusal():

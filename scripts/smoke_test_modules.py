@@ -2235,4 +2235,9 @@ if __name__ == "__main__":
     quick = "--quick" in argv
     if quick:
         argv.remove("--quick")
+    # A name that matches no module would filter out every step and pass having
+    # called nothing (`--help` did, 2026-12-04).
+    unknown = set(argv) - {step.module for step in STEPS}
+    if unknown:
+        sys.exit(f"smoke_test_modules.py: no such module: {', '.join(sorted(unknown))}")
     sys.exit(asyncio.run(main(set(argv), hosted_url, quick=quick)))
