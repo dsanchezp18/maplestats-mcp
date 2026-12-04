@@ -429,6 +429,16 @@ def _csv_rows(body: bytes, *, strict: bool = False) -> Iterator[list[str]]:
             yield [cell.strip() for cell in row]
 
 
+def csv_rows(body: bytes, *, strict: bool = False) -> Iterator[list[str]]:
+    """A CSV's rows exactly as scan() reads them (shared/table_store.py stores them)."""
+    return _csv_rows(body, strict=strict)
+
+
+def normal(text: str) -> str:
+    """The form scan_rows compares filter values and column names in."""
+    return _normal(text)
+
+
 def cell_text(value: Any) -> str:
     """Shared cell text, but a date at midnight is just the date (as Excel shows it)."""
     if isinstance(value, datetime) and value.time() == time(0):

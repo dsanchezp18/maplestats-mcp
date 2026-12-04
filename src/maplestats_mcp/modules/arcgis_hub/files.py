@@ -7,14 +7,16 @@ import io
 import stat
 import zipfile
 import zlib
-from pathlib import PurePosixPath
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path, PurePosixPath
 
 import anyio
 
 from maplestats_mcp import config as settings
 from maplestats_mcp.modules.arcgis_hub import client, constants
 from maplestats_mcp.modules.arcgis_hub.schemas import FileTableProvenance, FileTableResult
-from maplestats_mcp.shared import file_download, file_tables
+from maplestats_mcp.shared import file_download, file_tables, table_store
 from maplestats_mcp.shared.arcgis import item_data_url, parse_epoch_millis
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, TooLarge, UpstreamError, UpstreamUnavailable
@@ -33,6 +35,36 @@ ROWS_LIMIT_MAX = 100
 # Hold one slot across both the download and the scan so concurrent requests
 # cannot fill the parsing pool or queue up downloaded bodies in memory.
 _FILE_SLOTS = anyio.CapacityLimiter(2)
+# CSV tables this large are parsed once into Parquet and paged with DuckDB
+# (shared/table_store.py); smaller ones parse in well under a second.
+PARQUET_MIN_BYTES = 8 * 1024 * 1024
+_STORED_ENTRIES_MAX = 64
+
+
+@dataclass
+class _Stored:
+    """A table kept as Parquet, and the download it came from."""
+
+    path: Path
+    final_url: str
+    retrieved_at: datetime
+    member: str | None
+    members: list[str]
+
+    def fresh(self) -> bool:
+        age = datetime.now(UTC) - self.retrieved_at
+        return age < timedelta(seconds=constants.CACHE_TTL_ITEM_SECONDS)
+
+
+_stored: dict[str, _Stored] = {}
+
+
+def _remember(key: str, entry: _Stored) -> None:
+    for old in [k for k, v in _stored.items() if not v.fresh()]:
+        del _stored[old]
+    while len(_stored) >= _STORED_ENTRIES_MAX:
+        del _stored[next(iter(_stored))]
+    _stored[key] = entry
 
 
 def _select_archive_member(
@@ -111,7 +143,7 @@ def _select_archive_member(
         ) from exc
 
 
-def _read_table(
+def _select_table(
     body: bytes,
     result: FileTableResult,
     *,
@@ -119,18 +151,12 @@ def _read_table(
     linked: bool,
     max_bytes: int,
     member: str | None,
-    sheet: str | None,
-    header_row: int | None,
-    header_rows: int,
-    columns: list[str] | None,
-    filters: dict[str, str] | None,
-    contains: str | None,
-    limit: int,
-) -> FileTableResult:
+) -> bytes | None:
+    """The table's own bytes (a ZIP member or the file), or None if a member must be chosen."""
     if body.startswith((b"PK\x03\x04", b"PK\x05\x06")):
         selected = _select_archive_member(body, member, result, max_bytes)
         if selected is None:
-            return result
+            return None
         body = selected
     if member is not None and result.member is None:
         raise call_error(
@@ -146,6 +172,24 @@ def _read_table(
             "format de fichier lié non pris en charge ; fichier CSV, Excel ou ZIP attendu.",
         )
     result.format = fmt
+    return body
+
+
+def _read_table(
+    body: bytes,
+    result: FileTableResult,
+    *,
+    linked: bool,
+    sheet: str | None,
+    header_row: int | None,
+    header_rows: int,
+    columns: list[str] | None,
+    filters: dict[str, str] | None,
+    contains: str | None,
+    limit: int,
+) -> FileTableResult:
+    fmt = result.format
+    assert fmt != "zip"
     sizes = file_tables.sheet_sizes(body, fmt)
     if not sizes:
         raise call_error(UpstreamError, "the workbook has no sheets.", "le classeur est vide.")
@@ -170,13 +214,19 @@ def _read_table(
         max_page_cells=_MAX_PAGE_CELLS,
         strict_csv=linked,
     )
+    return _apply_scan(result, scan, linked=linked, limit=limit)
+
+
+def _apply_scan(
+    result: FileTableResult, scan: file_tables.ScanResult, *, linked: bool, limit: int
+) -> FileTableResult:
     if scan.capped:
         raise call_error(
             TooLarge,
             f"the scan exceeds {file_tables.MAX_SCAN_ROWS:,} rows; a complete count is unavailable.",
             f"la lecture dépasse {file_tables.MAX_SCAN_ROWS} lignes ; le total complet est indisponible.",
         )
-    if linked and fmt == "csv" and not scan.all_columns:
+    if linked and result.format == "csv" and not scan.all_columns:
         raise call_error(
             UpstreamError, "the CSV has no columns.", "le CSV ne contient aucune colonne."
         )
@@ -277,34 +327,23 @@ async def query_file(
                 f"{context} : le téléchargement du fichier a dépassé 75 secondes.",
             ) from exc
 
-    async with _FILE_SLOTS:
-        # A cached redirect chain is reusable only under the policy that approved it.
-        downloaded, download_cached = await file_download.cached_download(
-            file_download.cache_key(url) + f":arcgis-hub:{(sorted(allowed_hosts), max_bytes)!r}",
-            constants.CACHE_TTL_ITEM_SECONDS,
-            fetch,
-        )
-        modified = parse_epoch_millis(props.get("modified"))
-        landing = (
-            f"https://{config.domain}/documents/{item_id}/about"
-            if linked
-            else f"{constants.landing_page_url(portal)}{item_id}"
-        )
-        declared = item_type
-        if linked:
-            declared = (
-                file_tables.linked_table_hint(
-                    str(props.get("format") or ""),
-                    downloaded.content_type,
-                    url,
-                    downloaded.final_url,
-                )
-                or ""
-            )
+    # A cached redirect chain is reusable only under the policy that approved it.
+    download_key = (
+        file_download.cache_key(url) + f":arcgis-hub:{(sorted(allowed_hosts), max_bytes)!r}"
+    )
+    stored_key = f"{download_key}:member={member!r}"
+    modified = parse_epoch_millis(props.get("modified"))
+    landing = (
+        f"https://{config.domain}/documents/{item_id}/about"
+        if linked
+        else f"{constants.landing_page_url(portal)}{item_id}"
+    )
+
+    def new_result(final_url: str, cached: bool, retrieved_at: datetime) -> FileTableResult:
         provenance = make_provenance(
             source=config.source,
-            url=downloaded.final_url,
-            cached=download_cached,
+            url=final_url,
+            cached=cached,
             schema_name="arcgis_hub.FileTableResult",
             freshness=pick(
                 lang,
@@ -321,8 +360,8 @@ async def query_file(
             ),
             lang=lang,
         )
-        provenance.queried_at = downloaded.retrieved_at
-        result = FileTableResult(
+        provenance.queried_at = retrieved_at
+        return FileTableResult(
             portal=portal,
             item_id=item_id,
             title=props.get("title") or item_id,
@@ -331,14 +370,86 @@ async def query_file(
             offset=offset,
             provenance=FileTableProvenance(**provenance.model_dump(), catalogue_url=landing),
         )
-        return await run_parse(
-            _read_table,
+
+    async def stored_page(path: Path, result: FileTableResult) -> FileTableResult:
+        file_tables.choose_sheet(
+            [(file_tables.CSV_SHEET, 0, 0)], sheet, "csv", "arcgis_hub_query_file"
+        )
+        result.format = "csv"
+        result.sheets, result.sheet = [file_tables.CSV_SHEET], file_tables.CSV_SHEET
+        scan = await run_parse(
+            table_store.query,
+            path,
+            header_row=header_row,
+            header_rows=header_rows,
+            columns=columns,
+            filters=filters,
+            contains=contains,
+            offset=offset,
+            limit=limit,
+            max_page_cells=_MAX_PAGE_CELLS,
+        )
+        return _apply_scan(result, scan, linked=linked, limit=limit)
+
+    # A table stored as Parquet within its download's lifetime needs no download.
+    # Ottawa's two 311 files (55 and 59 MB) do not fit the byte cache together, so
+    # paging one after the other downloaded each again (7-19 s, 2026-12-04).
+    known = _stored.get(stored_key)
+    if known is not None and known.fresh() and known.path.exists():
+        result = new_result(known.final_url, True, known.retrieved_at)
+        result.member, result.members = known.member, known.members
+        return await stored_page(known.path, result)
+
+    async with _FILE_SLOTS:
+        downloaded, download_cached = await file_download.cached_download(
+            download_key, constants.CACHE_TTL_ITEM_SECONDS, fetch
+        )
+        declared = item_type
+        if linked:
+            declared = (
+                file_tables.linked_table_hint(
+                    str(props.get("format") or ""),
+                    downloaded.content_type,
+                    url,
+                    downloaded.final_url,
+                )
+                or ""
+            )
+        result = new_result(downloaded.final_url, download_cached, downloaded.retrieved_at)
+        table = await run_parse(
+            _select_table,
             downloaded.body,
             result,
             declared=declared,
             linked=linked,
             max_bytes=max_bytes,
             member=member,
+        )
+        if table is None:
+            return result
+        if result.format == "csv" and len(table) >= PARQUET_MIN_BYTES:
+            path = await table_store.local_table(
+                table,
+                strict=linked,
+                root=settings.get_arcgis_file_cache_dir(),
+                max_bytes=settings.get_arcgis_file_cache_max_bytes(),
+            )
+            _remember(
+                stored_key,
+                _Stored(
+                    path,
+                    downloaded.final_url,
+                    downloaded.retrieved_at,
+                    result.member,
+                    list(result.members),
+                ),
+            )
+            return await stored_page(path, result)
+        return await run_parse(
+            _read_table,
+            table,
+            result,
+            linked=linked,
             sheet=sheet,
             header_row=header_row,
             header_rows=header_rows,

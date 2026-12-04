@@ -448,6 +448,7 @@ sécurité"), and reports it.
 | `MAPLE_CBSA_TARIFF_CACHE_DIR` | system temp | Customs Tariff editions as Parquet (under 1 MB each, newest 12 kept) |
 | `MAPLE_CENSUS_CACHE_DIR` | system temp | Census profile values kept between restarts: one file of at most 8 MB, each value 14 days (a census request takes 33 to 47 s); `off` keeps them in memory only; use a persistent volume when hosted |
 | `MAPLE_ON_FIR_CACHE_DIR`, `MAPLE_ON_FIR_CACHE_MAX_MB` | system temp, `500` | Ontario FIR years kept as Parquet (about 3 MB each); use a persistent volume when hosted |
+| `MAPLE_ARCGIS_FILE_CACHE_DIR`, `MAPLE_ARCGIS_FILE_CACHE_MAX_MB` | system temp, `500` | ArcGIS Hub CSV tables of 8 MiB or more, parsed once and kept as Parquet so each page is a DuckDB query; use a persistent volume when hosted |
 | `MAPLE_TC_CADORS_CACHE_DIR` | system temp | Transport Canada CADORS files kept as Parquet (about 21 MB a daily build); use a persistent volume when hosted |
 | `MAPLE_RESEARCH_AWARDS_CACHE_DIR` | system temp | NSERC, SSHRC and CIHR award files kept on disk (capped at 512 MB; the largest NSERC year takes two calls to read); use a persistent volume when hosted |
 | `MAPLE_EXPORT_DIR` | unset (no files saved) | Folder where `reproduce_workbook` saves Excel workbooks on a local server. Unset, the workbook comes back as base64 and every tool is read-only |

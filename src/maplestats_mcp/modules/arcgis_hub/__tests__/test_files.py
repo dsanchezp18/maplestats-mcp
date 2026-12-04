@@ -21,6 +21,13 @@ CSV = b"code,place,count\n001,Centretown,3\n002,Kanata,7\n003,Kanata,9\n"
 AZURE_URL = "https://311opendatastorage.blob.core.windows.net/311data/311opendata_currentyear.csv"
 
 
+@pytest.fixture(autouse=True)
+def _fresh_table_store(monkeypatch, tmp_path):
+    # Tables of PARQUET_MIN_BYTES or more are stored; no test may reuse another's.
+    monkeypatch.setattr(files, "_stored", {})
+    monkeypatch.setenv("MAPLE_ARCGIS_FILE_CACHE_DIR", str(tmp_path / "arcgis_files"))
+
+
 def _item(item_type: str) -> dict:
     return {"properties": {"id": ITEM_ID, "type": item_type, "title": "Ottawa table"}}
 
@@ -306,3 +313,21 @@ async def test_scan_cap_fails_even_with_a_full_page(httpx_mock, monkeypatch):
     monkeypatch.setattr(files.file_tables, "MAX_SCAN_ROWS", 2)
     with pytest.raises(TooLarge, match="complete count is unavailable"):
         await files.query_file("ottawa", ITEM_ID, limit=1)
+
+
+async def test_large_csv_is_paged_from_its_parquet_copy(httpx_mock, monkeypatch, tmp_path):
+    monkeypatch.setattr(files, "PARQUET_MIN_BYTES", 0)
+    monkeypatch.setenv("MAPLE_ARCGIS_FILE_CACHE_DIR", str(tmp_path))
+    _mock_file(httpx_mock, "CSV", CSV)
+    first = await files.query_file("ottawa", ITEM_ID, filters={"place": "kanata"}, limit=1)
+    assert first.format == "csv" and first.sheet == "csv" and first.sheets == ["csv"]
+    assert first.rows == [{"code": "002", "place": "Kanata", "count": "7"}]
+    assert first.total_rows == 2 and first.next_offset == 1
+    assert len(list(tmp_path.glob("*.parquet"))) == 1
+    # The next page reads the stored copy; the download is not needed again.
+    monkeypatch.setattr(files.file_download, "cached_download", None)
+    second = await files.query_file("ottawa", ITEM_ID, filters={"place": "kanata"}, offset=1)
+    assert second.rows == [{"code": "003", "place": "Kanata", "count": "9"}]
+    assert second.provenance.cached and second.next_offset is None
+    with pytest.raises(InvalidInput, match="has no sheets"):
+        await files.query_file("ottawa", ITEM_ID, sheet="Totals")
