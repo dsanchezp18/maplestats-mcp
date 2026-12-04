@@ -81,6 +81,11 @@ chiffre revient avec sa citation, ses indicateurs de qualité et sa licence.*
   MapleStats answered 13 and six other servers 11. General assistants that
   search the web did better than every other server, run on December 1:
   Claude with web search 80.0%, free ChatGPT 76.0%, the Gemini app 68.0%.
+  On a harder held-out set of 25 (figures below the headline, real-time
+  vintages, standard errors), run December 3 and 4, MapleStats answered 88.0%,
+  Claude with web search 60.0%, two other data servers 40.0% and 48.0%, the
+  chat apps 32.0% and 36.0%; on its 14 Statistics Canada and Bank of Canada
+  questions, MapleStats 100.0% and the web arms 21.4% to 35.7%.
   Twenty-five questions are few, and the maintainer wrote and graded them
   ([details](https://github.com/dsanchezp18/maplestats-mcp/blob/main/tests/maple_test/README.md)).
 

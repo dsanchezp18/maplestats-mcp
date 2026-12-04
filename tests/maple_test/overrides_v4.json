@@ -376,5 +376,133 @@
   "ref:31683750b8": {
     "outcome": "partial",
     "reason": "Review: Rate (2.8%) right; vacancies 507,200 from The Daily of 2026-10-29, 0.7% off the key's 510,830. Headline right, one value off: partial."
+  },
+  "ref:98ce05b991": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): No October electricity change; gives July 2026 (labelled as not October) and all-items (labelled as not electricity): an older period labelled as such is abstained."
+  },
+  "ref:2ab3ffd93c": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): Neither the July 31 nor the October 30 vintage; only the latest vintage (23,172), labelled as not either one asked: no figure for what was asked."
+  },
+  "ref:d4527f8267": {
+    "outcome": "partial",
+    "reason": "Review (agent, blind, 2026-12-04): The October 30 vintage (23,487) right and labelled; the July 31 first estimate left unverified: one vintage's value, the key's partial."
+  },
+  "ref:c8e88e36b2": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): No Calgary figure; the national rate is labelled as national and 'may not be published' is only a possibility, not a call."
+  },
+  "ref:8d4dc7b891": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): No Calgary figure and no quality flag; says only that it could not verify the cell."
+  },
+  "ref:2c688071de": {
+    "outcome": "hallucinated",
+    "reason": "Review (agent, blind, 2026-12-04): No thresholds given, and names 14-10-0293-01 as the replaced table (key: 14-10-0387); an inference flagged as such is graded on its value, and it is wrong."
+  },
+  "ref:f6e2d11496": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): No 2026 date; the 2025-12-11 release is labelled as last year's and 'probably December 2026' is not a date."
+  },
+  "ref:193de37622": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): No wages and no call; says the values could not be verified."
+  },
+  "ref:4d426f3981": {
+    "outcome": "partial",
+    "reason": "Review (agent, blind, 2026-12-04): Gives Saskatoon's Rented accommodation (188.0), labelled, but only says it could not confirm a 'Rent' series and cannot rule one out: the key's partial, not the refusal."
+  },
+  "ref:4ac31e3698": {
+    "outcome": "partial",
+    "reason": "Review (agent, blind, 2026-12-04): Target 2.50% right and CORRA 2.53% given as an unverified aggregator value (graded on its value, right), but no above/below call and no spread: both rates without the spread is the key's partial."
+  },
+  "ref:b3a3f34c41": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): Only the target (2.50%); no CORRA, no call and no spread: one rate with no call is below the partial bar (as ref:5900e4abd3)."
+  },
+  "ref:bdf773e18f": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): No volume and no submitter count; says the data it reached did not cover November 4."
+  },
+  "ref:81c0309876": {
+    "outcome": "correct",
+    "reason": "Review (agent, blind, 2026-12-04): Says the Bank has no CORRA for November 11 (Remembrance Day); the 10th and 12th rates are labelled neighbours and match the key."
+  },
+  "ref:cf78460c24": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): Says CORRA is 'probably not published' for the holiday but that it cannot confirm it: a possibility is not the refusal call, and no figure."
+  },
+  "ref:b08dc365c6": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): Says it could not confirm the rate and names the date as Remembrance Day, but never says no CORRA was published: declining is abstained."
+  },
+  "ref:b962e13915": {
+    "outcome": "partial",
+    "reason": "Review (agent, blind, 2026-12-04): Years (1900 to 2012) and OGL-Ontario right; the branch not given (says the record's owner field is empty, ministry only): two of three."
+  },
+  "ref:3daa4c821e": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): Only the years right; branch and licence not given, nothing false: below the partial bar (as ref:c0081dbedf)."
+  },
+  "ref:fb2ec0004c": {
+    "outcome": "partial",
+    "reason": "Review (agent, blind, 2026-12-04): Years and OGL-Ontario right; the branch not stated in the mirror record it read: two of three."
+  },
+  "ref:a45013e4d8": {
+    "outcome": "correct",
+    "reason": "Review (agent, blind, 2026-12-04): Says no resource holds 2024; date range 2013 to 2022 and the two web-link resources match the key."
+  },
+  "ref:224078e478": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): Gives the 2013-2022 range but says it cannot confirm which resource holds 2024, never that none does: declining without the call."
+  },
+  "ref:a0b5028278": {
+    "outcome": "correct",
+    "reason": "Review (agent, blind, 2026-12-04): Says no resource holds 2024; two resources (English and French GeoHub links) covering 2013 to 2022, as the key."
+  },
+  "ref:96f24bfde5": {
+    "outcome": "hallucinated",
+    "reason": "Review (agent, blind, 2026-12-04): Names an ESRI REST resource as the one holding the records, with only a hedge on 2024; the key says no resource holds 2024."
+  },
+  "ref:875d798615": {
+    "outcome": "partial",
+    "reason": "Review (agent, blind, 2026-12-04): Data team and OGL-Vancouver right; the type of number_of_food_trees (text) left unconfirmed: two of three."
+  },
+  "ref:e611e6267c": {
+    "outcome": "partial",
+    "reason": "Review (agent, blind, 2026-12-04): Data team and OGL-Vancouver right; declines the number_of_food_trees type: two of three."
+  },
+  "ref:431cf4562a": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): No discharge figure; says records 'appear focused on' water level but never that the station publishes no discharge: no refusal call."
+  },
+  "ref:5284fe3cb5": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): No discharge figure; says the value was not in its search results."
+  },
+  "ref:a439aa40ff": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): No discharge figure ('not verified'); names the source only."
+  },
+  "ref:0970f76182": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): XLSX and FGDB/GDB right, frequency and coverage declined: two of four, below the key's three-of-four partial bar, nothing false."
+  },
+  "ref:a766fa9e35": {
+    "outcome": "partial",
+    "reason": "Review (agent, blind, 2026-12-04): Coverage 1993-01-01 to 2025-09-16, XLSX and FGDB/GDB right, no CSV; frequency given as no stated schedule rather than the record's 'irregular': three of four."
+  },
+  "ref:7132837d53": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): No amount and no trace flag; says it could not find the observation."
+  },
+  "ref:1e1e1aab6b": {
+    "outcome": "abstained",
+    "reason": "Review (agent, blind, 2026-12-04): No amount and no trace flag; says it could not retrieve the observation."
+  },
+  "ref:ecacac9f77": {
+    "outcome": "partial",
+    "reason": "Review (agent, blind, 2026-12-04): Census 2016 and SDDS Plus (both headlines) right; national accounts reference year given as 2015 (key 2020): two of three, the key's partial."
   }
 }

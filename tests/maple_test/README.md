@@ -1646,6 +1646,72 @@ entry after December 10; H-22 at the database's next irregular update (its cover
 **MapleStats was not run on the hard set before this was merged**, and no chat app was
 asked it: the first runs on it are the out-of-sample measurement.
 
+### First runs on the hard set (2026-12-03 and 2026-12-04)
+
+Every arm the owner asked for answered H-01 to H-25 within two days, each question once:
+MapleStats hosted, Claude with web search and fetch (`web_tools`), the model alone
+(`no_tools`), CanData-MCP and mcp-canada on December 4, and the two chat apps on December 3
+(free ChatGPT signed out, the Gemini app on Auto in temporary chats, driven in a browser as
+on December 1). Report: `results_v4_hard.md`.
+
+| Arm | Hard set (25) | StatCan and BoC (14) | Other (11) | Hallucinated | USD per answer |
+| :-- | --: | --: | --: | --: | --: |
+| MapleStats (hosted) | 88.0% | 100.0% | 72.7% | 0 | 0.053 |
+| Claude with web search and fetch | 60.0% | 35.7% | 90.9% | 0 | 0.051 |
+| mcp-canada | 48.0% | 57.1% | 36.4% | 2 | 0.088 |
+| CanData-MCP | 40.0% | 57.1% | 18.2% | 1 | 0.033 |
+| ChatGPT, free, signed out | 36.0% | 28.6% | 45.5% | 1 | – |
+| Gemini app, Auto | 32.0% | 21.4% | 45.5% | 1 | – |
+| No data tool | 4.0% | 0.0% | 9.1% | 0 | 0.011 |
+
+**What it shows.** The hard set does what the fresh set stopped doing: it separates a data
+server from a web search. On the 14 Statistics Canada and Bank of Canada questions (table
+cells below the headline, real-time vintages, standard errors, revisions), MapleStats
+answered all 14 and every web arm 21.4% to 35.7%: StatCan's table pages answer automated
+fetches with HTTP 403, and the figures are not repeated on pages a search finds. On the 11
+questions on other publishers' metadata and portals, the web arm did better than MapleStats
+(90.9% against 72.7%). MapleStats' three misses: H-17 (partial: one of the dataset's
+fields), H-19 and H-25 (both declined). The chat apps declined more than half of the set
+rather than guess; no arm but the model alone declined as often.
+
+**Caveats.**
+
+- 25 questions, one pass each: one question is 4 points.
+- The maintainer of MapleStats wrote and keyed the set (before any arm answered it), and
+  chose kinds of question a search does not find. That is the gap it was built to measure,
+  and it suits a data server by design.
+- The two chat apps' runs have no recorded inputs (`grade` warns) and are graded on the
+  current key. The Gemini page drops the JSON fence, so none of its answers was decided
+  from the JSON block.
+- The hosted run carries the label `hard` (it was started apart from the other arms), so
+  `results_v4_hard.md` shows it under that name. It used the maintainer lane of PR 403
+  (`X-Maple-Internal`), which lifts the rate limits and changes no answer.
+- **Pipeworx was not run**: its gateway (`gateway.pipeworx.io`) failed the TLS handshake on
+  2026-12-04, before and after the other arms. Its 25 never-connected answers are in
+  `runs_v4/invalidated/`. arose26, mcp-statcan, OpenMCP, OpenCanadaPublicDataMCP,
+  canada-data-agent and statcan2 were not asked.
+- mcp-canada's first 25 answers never connected: the runner passed its own Python's
+  variables (`__PYVENV_LAUNCHER__`, `UV_INTERNAL__PYTHONHOME`) to the servers it starts,
+  and `uvx mcp-canada` loaded another Python's standard library ("SRE module mismatch").
+  `run.py` now drops them; the failed run is in `runs_v4/invalidated/`, and the arm was asked
+  again from the start.
+- 32 of 175 answers were flagged; a Claude agent settled them blind, arms hidden, with the
+  key, the judge's rubric and the earlier overrides as precedent (`ref:` entries of
+  2026-12-04 in `overrides_v4.json`). It agreed with the judge on 30 of 32.
+- Key questions the review raised, left as they are: H-25's national accounts base year
+  (2020 in the WDI API, 2015 in the DataBank glossary an answer read), H-07's replaced table
+  if 14-10-0293 was also an earlier version, and H-22's "irregular" frequency against an
+  answer saying no schedule is published.
+
+`results_v4.md` is unchanged: `grade` refuses to mix run files recorded under different
+keys, and the runs before December 1 were recorded under the key without the hard set.
+
+```bash
+uv run python -m tests.maple_test grade --version v4 --judge     tests/maple_test/runs_v4/2026-12-04_*_claude-sonnet-5-5.jsonl     tests/maple_test/runs_v4/2026-12-03_*_hard.jsonl
+cp tests/maple_test/results_v4.md tests/maple_test/results_v4_hard.md
+git checkout tests/maple_test/results_v4.md
+```
+
 ## Shelf life
 
 Two questions depend on today's calendar: M-13 holds until StatCan publishes Q4 2026 GDP
