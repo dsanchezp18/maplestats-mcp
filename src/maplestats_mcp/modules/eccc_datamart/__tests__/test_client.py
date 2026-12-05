@@ -86,6 +86,11 @@ def test_paths_from_urls_and_text():
     assert client.normalize_path(f"{BASE}/data/air/monitor?lang=en") == "/air/monitor"
     assert client.normalize_path(f"{BASE}/api/file?path=%2Fair%2Fa%20b.csv") == "/air/a b.csv"
     assert client.normalize_path("") == "/"
+    # open.canada.ca links the catalogue on its old host, which redirects to DOMAIN.
+    old = "https://data-donnees.ec.gc.ca/data/substances/monitor/canada-s-official-greenhouse-gas-inventory/"
+    assert client.normalize_path(old) == (
+        "/substances/monitor/canada-s-official-greenhouse-gas-inventory"
+    )
     for bad in ("/air/../etc", "https://example.com/data/air"):
         with pytest.raises(InvalidInput):
             client.normalize_path(bad)

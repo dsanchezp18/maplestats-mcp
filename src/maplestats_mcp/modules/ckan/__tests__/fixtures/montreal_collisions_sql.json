@@ -1,0 +1,352 @@
+{
+ "schema": {
+  "fields": [
+   {
+    "id": "_id",
+    "type": "int"
+   },
+   {
+    "id": "NO_SEQ_COLL",
+    "type": "text"
+   },
+   {
+    "id": "JR_SEMN_ACCDN",
+    "type": "text"
+   },
+   {
+    "id": "DT_ACCDN",
+    "type": "timestamp"
+   },
+   {
+    "id": "CD_MUNCP",
+    "type": "numeric"
+   },
+   {
+    "id": "NO_CIVIQ_ACCDN",
+    "type": "numeric"
+   },
+   {
+    "id": "SFX_NO_CIVIQ_ACCDN",
+    "type": "text"
+   },
+   {
+    "id": "BORNE_KM_ACCDN",
+    "type": "text"
+   },
+   {
+    "id": "RUE_ACCDN",
+    "type": "text"
+   },
+   {
+    "id": "TP_REPRR_ACCDN",
+    "type": "numeric"
+   },
+   {
+    "id": "ACCDN_PRES_DE",
+    "type": "text"
+   },
+   {
+    "id": "NB_METRE_DIST_ACCD",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_GENRE_ACCDN",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_SIT_PRTCE_ACCDN",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_ETAT_SURFC",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_ECLRM",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_ENVRN_ACCDN",
+    "type": "numeric"
+   },
+   {
+    "id": "NO_ROUTE",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_CATEG_ROUTE",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_ETAT_CHASS",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_ASPCT_ROUTE",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_LOCLN_ACCDN",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_POSI_ACCDN",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_CONFG_ROUTE",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_ZON_TRAVX_ROUTR",
+    "type": "numeric"
+   },
+   {
+    "id": "CD_PNT_CDRNL_ROUTE",
+    "type": "text"
+   },
+   {
+    "id": "CD_PNT_CDRNL_REPRR",
+    "type": "text"
+   },
+   {
+    "id": "CD_COND_METEO",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_VEH_IMPLIQUES_ACCDN",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_MORTS",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_BLESSES_GRAVES",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_BLESSES_LEGERS",
+    "type": "numeric"
+   },
+   {
+    "id": "HEURE_ACCDN",
+    "type": "text"
+   },
+   {
+    "id": "AN",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_VICTIMES_TOTAL",
+    "type": "numeric"
+   },
+   {
+    "id": "GRAVITE",
+    "type": "text"
+   },
+   {
+    "id": "REG_ADM",
+    "type": "text"
+   },
+   {
+    "id": "MRC",
+    "type": "text"
+   },
+   {
+    "id": "nb_automobile_camion_leger",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_camionLourd_tractRoutier",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_outil_equipement",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_tous_autobus_minibus",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_bicyclette",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_cyclomoteur",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_motocyclette",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_taxi",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_urgence",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_motoneige",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_VHR",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_autres_types",
+    "type": "numeric"
+   },
+   {
+    "id": "nb_veh_non_precise",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_DECES_PIETON",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_BLESSES_PIETON",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_VICTIMES_PIETON",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_DECES_MOTO",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_BLESSES_MOTO",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_VICTIMES_MOTO",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_DECES_VELO",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_BLESSES_VELO",
+    "type": "numeric"
+   },
+   {
+    "id": "NB_VICTIMES_VELO",
+    "type": "numeric"
+   },
+   {
+    "id": "VITESSE_AUTOR",
+    "type": "numeric"
+   },
+   {
+    "id": "LOC_X",
+    "type": "numeric"
+   },
+   {
+    "id": "LOC_Y",
+    "type": "numeric"
+   },
+   {
+    "id": "LOC_COTE_QD",
+    "type": "text"
+   },
+   {
+    "id": "LOC_COTE_PD",
+    "type": "numeric"
+   },
+   {
+    "id": "LOC_DETACHEE",
+    "type": "text"
+   },
+   {
+    "id": "LOC_IMPRECISION",
+    "type": "text"
+   },
+   {
+    "id": "LOC_LONG",
+    "type": "numeric"
+   },
+   {
+    "id": "LOC_LAT",
+    "type": "numeric"
+   }
+  ],
+  "total": 218272
+ },
+ "sql": {
+  "sql": "SELECT \"AN\", COUNT(*) AS \"m0\", SUM(\"NB_VICTIMES_VELO\") AS \"m1\" FROM \"05deae93-d9fc-4acb-9779-e0942b5e962f\" WHERE \"GRAVITE\" IN ('Mortel', 'Grave') AND \"NB_VICTIMES_VELO\" > 0 GROUP BY 1 ORDER BY \"AN\" LIMIT 21",
+  "records": [
+   {
+    "AN": 2012,
+    "m0": 32,
+    "m1": 32
+   },
+   {
+    "AN": 2013,
+    "m0": 52,
+    "m1": 52
+   },
+   {
+    "AN": 2014,
+    "m0": 30,
+    "m1": 31
+   },
+   {
+    "AN": 2015,
+    "m0": 43,
+    "m1": 43
+   },
+   {
+    "AN": 2016,
+    "m0": 32,
+    "m1": 32
+   },
+   {
+    "AN": 2017,
+    "m0": 36,
+    "m1": 36
+   },
+   {
+    "AN": 2018,
+    "m0": 23,
+    "m1": 23
+   },
+   {
+    "AN": 2019,
+    "m0": 11,
+    "m1": 11
+   },
+   {
+    "AN": 2020,
+    "m0": 23,
+    "m1": 23
+   },
+   {
+    "AN": 2021,
+    "m0": 28,
+    "m1": 28
+   }
+  ],
+  "fields": [
+   {
+    "id": "AN",
+    "type": "numeric"
+   },
+   {
+    "id": "m0",
+    "type": "int8"
+   },
+   {
+    "id": "m1",
+    "type": "numeric"
+   }
+  ]
+ }
+}

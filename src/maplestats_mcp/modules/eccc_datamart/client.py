@@ -184,7 +184,7 @@ def normalize_path(raw: str, lang: Lang = "en") -> str:
     text = (raw or "").strip()
     if text.lower().startswith(("http://", "https://")):
         parsed = urlparse(text)
-        if parsed.hostname != constants.DOMAIN:
+        if parsed.hostname not in (constants.DOMAIN, *constants.DOMAIN_ALIASES):
             _raise(
                 InvalidInput,
                 f"{CTX}: only {constants.DOMAIN} paths are read; got {parsed.hostname!r}.",

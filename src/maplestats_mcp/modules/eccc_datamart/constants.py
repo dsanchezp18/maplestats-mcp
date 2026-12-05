@@ -27,6 +27,10 @@ Verified live on 2026-10-03 against data-donnees.az.ec.gc.ca:
 """
 
 DOMAIN = "data-donnees.az.ec.gc.ca"
+# open.canada.ca's records link the catalogue as data-donnees.ec.gc.ca, which answers
+# with a 301 to the same path on DOMAIN (checked 2026-12-05): such links are accepted
+# and read from DOMAIN.
+DOMAIN_ALIASES = ("data-donnees.ec.gc.ca",)
 SITE = f"https://{DOMAIN}"
 LISTING_URL = f"{SITE}/api/path_contents"
 FILE_URL = f"{SITE}/api/file"

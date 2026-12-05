@@ -28,7 +28,7 @@ from collections.abc import Awaitable, Callable
 
 from _smoke_common import is_upstream_outage, skip_outage, verdict
 
-from maplestats_mcp.modules.ckan import files
+from maplestats_mcp.modules.ckan import files, pdf_search
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 failures: list[str] = []
@@ -204,6 +204,16 @@ async def qc() -> None:
     )
 
 
+async def federal_eccc_folder() -> None:
+    # The federal GHG inventory record links only a folder of ECCC's Data Catalogue.
+    await expect_error(
+        "federal GHG inventory folder points to eccc_datamart_browse",
+        InvalidInput,
+        files.read_resource("federal", "4f6d8a72-c11e-4576-b170-0176964e02cc", limit=1),
+        "eccc_datamart_browse",
+    )
+
+
 async def toronto() -> None:
     # The reader must refuse Toronto's files.
     try:
@@ -220,10 +230,21 @@ async def ab() -> None:
         aish.format == "xlsx" and aish.rows[0]["Geography"] == "Alberta",
         f"ab AISH caseload -> {aish.total_rows} rows",
     )
+    # ckan_search_pdf: the Government of Alberta 2025-26 annual report (dataset
+    # 2291-6431, about 150 pages), checked 2026-12-05.
+    report = await pdf_search.search_pdf(
+        "ab", "3d001693-e3c4-47ac-824c-604440df2eb0", "total revenue", limit=5
+    )
+    check(
+        report.pages_total > 100 and any("79,750" in " ".join(h.lines) for h in report.hits),
+        f"ab annual report PDF search -> {report.total_hits} passages over "
+        f"{report.pages_searched} pages",
+    )
 
 
 PORTALS: dict[str, Callable[[], Awaitable[None]]] = {
     "federal": federal,
+    "federal_eccc": federal_eccc_folder,
     "on": on,
     "bc": bc,
     "nt": nt,

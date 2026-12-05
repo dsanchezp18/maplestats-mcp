@@ -1,0 +1,150 @@
+{
+ "@context": [
+  "https://api.statcan.gc.ca/rdaas/context/codemap-detail",
+  {
+   "@language": "en"
+  }
+ ],
+ "@graph": [
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/Ek4s47res1sUPPKd",
+   "maptype": "Many to Many",
+   "sourceCode": "2173",
+   "sourceDescriptor": "Software engineers and designers",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "21211",
+   "targetDescriptor": "Data scientists",
+   "targetSinceVersion": "2021.1.0",
+   "explanatoryNote": "2173 continues as 21231 and part split off to emerging item 21211"
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/w1oMpQtEDWhuEHKS",
+   "maptype": "One to Many",
+   "sourceCode": "6331",
+   "sourceDescriptor": "Butchers, meat cutters and fishmongers - retail and wholesale",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "65202",
+   "targetDescriptor": "Meat cutters and fishmongers - retail and wholesale",
+   "targetSinceVersion": "2021.1.0",
+   "explanatoryNote": "6331 expired and the denotations distributed among emerging items 63201 and 65202"
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/dSkxfBqjQP9rQzNN",
+   "maptype": "Simple",
+   "sourceCode": "8615",
+   "sourceDescriptor": "Oil and gas drilling, servicing and related labourers",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "85111",
+   "targetDescriptor": "Oil and gas drilling, servicing and related labourers",
+   "targetSinceVersion": "2021.1.0"
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/T3E5X6alau2UFdZH",
+   "maptype": "Simple",
+   "sourceCode": "0132",
+   "sourceDescriptor": "Postal and courier services managers",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "70021",
+   "targetDescriptor": "Postal and courier services managers",
+   "targetSinceVersion": "2021.1.0"
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/Ek4s47res1sUPPKd",
+   "maptype": "Many to Many",
+   "sourceCode": "2173",
+   "sourceDescriptor": "Software engineers and designers",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "21211",
+   "targetDescriptor": "Data scientists",
+   "targetSinceVersion": "2021.1.0",
+   "explanatoryNote": "2173 continues as 21231 and part split off to emerging item 21211"
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/eqBw8KDn766WG2lG",
+   "maptype": "Many to Many",
+   "sourceCode": "2175",
+   "sourceDescriptor": "Web designers and developers",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "21233",
+   "targetDescriptor": "Web designers",
+   "targetSinceVersion": "2021.1.0",
+   "explanatoryNote": "2175 expired and the denotations distributed among emerging items 21233 and 21234"
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/RUfZHmbzvN0PViNr",
+   "maptype": "Many to Many",
+   "sourceCode": "2174",
+   "sourceDescriptor": "Computer programmers and interactive media developers",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "21234",
+   "targetDescriptor": "Web developers and programmers",
+   "targetSinceVersion": "2021.1.0",
+   "explanatoryNote": "2174 expired and the denotations distributed among emerging items 21230, 21232 and 21234"
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/EVmCGzHOh8v9Pgxz",
+   "maptype": "Simple",
+   "sourceCode": "2147",
+   "sourceDescriptor": "Computer engineers (except software engineers and designers)",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "21311",
+   "targetDescriptor": "Computer engineers (except software engineers and designers)",
+   "targetSinceVersion": "2021.1.0"
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/F5CpZHYA9VagoxCd",
+   "maptype": "Many to Many",
+   "sourceCode": "2175",
+   "sourceDescriptor": "Web designers and developers",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "21234",
+   "targetDescriptor": "Web developers and programmers",
+   "targetSinceVersion": "2021.1.0",
+   "explanatoryNote": "2175 expired and the denotations distributed among emerging items 21233 and 21234"
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/oTjX6gtiiLhV6zxV",
+   "maptype": "Many to Many",
+   "sourceCode": "2174",
+   "sourceDescriptor": "Computer programmers and interactive media developers",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "21232",
+   "targetDescriptor": "Software developers and programmers",
+   "targetSinceVersion": "2021.1.0",
+   "explanatoryNote": "2174 expired and the denotations distributed among emerging items 21230, 21232 and 21234"
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/EkYqr4z8vdTHAKys",
+   "maptype": "Many to Many",
+   "sourceCode": "2171",
+   "sourceDescriptor": "Information systems analysts and consultants",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "21233",
+   "targetDescriptor": "Web designers",
+   "targetSinceVersion": "2021.1.0",
+   "explanatoryNote": "2171 continues as 21222 and part split off to emerging items 21211, 21220, 21221 and 21233 "
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/owdIHtxp6jAOzCNq",
+   "maptype": "Many to Many",
+   "sourceCode": "2174",
+   "sourceDescriptor": "Computer programmers and interactive media developers",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "21230",
+   "targetDescriptor": "Computer systems developers and programmers",
+   "targetSinceVersion": "2021.1.0",
+   "explanatoryNote": "2174 expired and the denotations distributed among emerging items 21230, 21232 and 21234"
+  },
+  {
+   "@id": "https://api.statcan.gc.ca/rdaas/codemap/CcJcrVxygj21K7oq",
+   "maptype": "Many to Many",
+   "sourceCode": "2173",
+   "sourceDescriptor": "Software engineers and designers",
+   "sourceSinceVersion": "2016.1.0",
+   "targetCode": "21231",
+   "targetDescriptor": "Software engineers and designers",
+   "targetSinceVersion": "2021.1.0",
+   "explanatoryNote": "2173 continues as 21231 and part split off to emerging item 21211"
+  }
+ ]
+}

@@ -279,6 +279,57 @@ class DatastoreSearchResult(BaseModel):
     provenance: Provenance
 
 
+ConditionOp = Literal[
+    "=", "!=", ">", ">=", "<", "<=", "in", "not_in", "contains", "starts_with", "is_null",
+    "not_null",
+]  # fmt: skip
+
+
+class Condition(BaseModel):
+    """One row filter of ckan_datastore_aggregate."""
+
+    column: str = Field(description="Column name, exactly as the DataStore lists it.")
+    op: ConditionOp = Field(
+        default="=",
+        description="'=' and '!=' compare exactly; '>' '>=' '<' '<=' compare numbers (also "
+        "numbers stored as text) or ISO dates; 'in'/'not_in' take a list; 'contains' and "
+        "'starts_with' match text without regard to case ('starts_with' with '2025-03' keeps "
+        "a month of dates); 'is_null'/'not_null' test for blank cells and take no value.",
+    )
+    value: str | int | float | list[str | int | float] | None = None
+
+
+class DatastoreAggregateResult(BaseModel):
+    portal: str
+    resource_id: str
+    group_by: list[str]
+    metrics: list[str]
+    where: list[Condition]
+    groups: list[dict[str, Any]] = Field(
+        description="One row per group: the group_by columns, then each metric under its "
+        "own name ('count', 'sum:Min Delay')."
+    )
+    returned_groups: int
+    more_groups: bool = Field(description="True when groups beyond `limit` were left out.")
+    rows_matched: int | None = Field(
+        default=None, description="Rows that passed every condition, when known."
+    )
+    rows_scanned: int | None = Field(
+        default=None, description="Rows read from the portal (scan method only)."
+    )
+    method: Literal["sql", "scan"] = Field(
+        description="'sql': the portal's datastore_search_sql computed the totals; 'scan': "
+        "the rows were paged through datastore_search and totalled here."
+    )
+    sql: str | None = Field(default=None, description="The SELECT sent, for the sql method.")
+    skipped_values: dict[str, int] = Field(
+        default_factory=dict,
+        description="Per metric, non-blank cells that are not numbers and were left out of "
+        "a sum, average, minimum or maximum (scan method).",
+    )
+    provenance: Provenance
+
+
 class FileSource(BaseModel):
     """Where a file's numbers come from and under what terms they may be reused."""
 
@@ -433,4 +484,28 @@ class DatasetDocuments(BaseModel):
         description="Pages and files that document the dataset, listed but not opened.",
     )
     notes: list[str] = Field(default_factory=list)
+    provenance: Provenance
+
+
+class PdfHit(BaseModel):
+    page: int = Field(description="1-based page number in the PDF.")
+    lines: list[str] = Field(
+        description="The matching line(s) with up to `context_lines` lines before and after, "
+        "as extracted (a table row comes out as one line, its cells separated by spaces)."
+    )
+    url: str = Field(description="The PDF link opened at this page (#page=N).")
+
+
+class PdfSearchResult(BaseModel):
+    source: FileSource
+    phrase: str
+    pages_total: int
+    pages_searched: int = Field(description="Pages whose text was searched.")
+    pages_without_text: list[int] = Field(
+        default_factory=list,
+        description="Searched pages with no text layer (scans or images), not searchable.",
+    )
+    hits: list[PdfHit]
+    total_hits: int = Field(description="Matching passages found, before `limit`.")
+    more_hits: bool
     provenance: Provenance

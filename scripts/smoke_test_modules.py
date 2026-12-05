@@ -1861,6 +1861,13 @@ STEPS: list[Step] = [
         lambda ctx: {"concordance_id": ctx["rdaas_search_concordances"]["results"][0]["id"]},
         _non_empty("maps"),
     ),
+    # NOC 2016 V1.3 to NOC 2021 V1.0 (about 97,000 characters whole): one code's rows.
+    Step(
+        "statcan/rdaas",
+        "rdaas_get_concordance_maps",
+        {"concordance_id": "IydGI6CpZT3Y7GuA", "code": "21231"},
+        _non_empty("maps"),
+    ),
     # StatCan PUMFs (range reads inside the ZIPs)
     Step("statcan/pumf", "statcan_pumf_search", {"query": "labour"}, _non_empty("products")),
     Step(

@@ -4,6 +4,9 @@ live responses fetched from api.statcan.gc.ca/rdaas this session
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from maplestats_mcp.modules.statcan.rdaas import client
@@ -336,3 +339,50 @@ def test_page_note_english_unchanged():
     assert client._page_note(1, 2, 0) == (
         "returned 1 of 2 matching entries; use limit/offset or query for the rest"
     )
+
+
+# A slice of the live NOC 2016 V1.3 to NOC 2021 V1.0 maps (recorded 2026-12-05): the
+# whole table is about 97,000 characters once shaped, too much to return at once.
+_NOC_MAPS = json.loads(
+    (Path(__file__).parent / "fixtures" / "noc_2016_2021_maps_slice.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+
+async def test_get_concordance_maps_filters_by_source_or_target_code(httpx_mock):
+    httpx_mock.add_response(json=_NOC_MAPS)
+    by_target = await client.get_concordance_maps("IydGI6CpZT3Y7GuA", code="21231")
+    assert [(m.source_code, m.target_code) for m in by_target.maps] == [("2173", "21231")]
+    assert by_target.total_count == 1
+    assert by_target.provenance.limits is None
+    # The full table was cached once: a second filter reads no new response.
+    by_source = await client.get_concordance_maps("IydGI6CpZT3Y7GuA", code="2173")
+    assert {m.source_code for m in by_source.maps} == {"2173"}
+    assert len(by_source.maps) >= 1
+
+
+async def test_get_concordance_maps_code_prefix_and_text_query(httpx_mock):
+    httpx_mock.add_response(json=_NOC_MAPS)
+    group = await client.get_concordance_maps("IydGI6CpZT3Y7GuA", code="2123")
+    assert group.maps
+    assert all(
+        m.target_code.startswith("2123") or m.source_code.startswith("2123") for m in group.maps
+    )
+    text = await client.get_concordance_maps("IydGI6CpZT3Y7GuA", query="SOFTWARE ENGINEERS")
+    assert text.maps
+    assert all(
+        "software engineers" in f"{m.source_descriptor} {m.target_descriptor}".lower()
+        for m in text.maps
+    )
+
+
+async def test_get_concordance_maps_pages_the_whole_table(httpx_mock):
+    httpx_mock.add_response(json=_NOC_MAPS)
+    page = await client.get_concordance_maps("IydGI6CpZT3Y7GuA", limit=2, offset=1)
+    assert len(page.maps) == 2
+    assert page.total_count == len(_NOC_MAPS["@graph"])
+    assert page.offset == 1
+    assert page.provenance.limits and "returned 2 of" in page.provenance.limits
+    with pytest.raises(InvalidInput):
+        await client.get_concordance_maps("IydGI6CpZT3Y7GuA", limit=0)

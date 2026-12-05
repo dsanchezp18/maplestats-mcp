@@ -714,10 +714,48 @@ async def get_concordance(concordance_id: str, *, lang: str = "en") -> Concordan
     )
 
 
-async def get_concordance_maps(concordance_id: str, *, lang: str = "en") -> CodeMapList:
+async def get_concordance_maps(
+    concordance_id: str,
+    *,
+    lang: str = "en",
+    code: str = "",
+    query: str = "",
+    limit: int = constants.DEFAULT_LIST_LIMIT,
+    offset: int = 0,
+) -> CodeMapList:
+    _check_page(limit, offset, lang)
     resource_id = _resource_id(concordance_id, lang)
-    obj = await _get(f"/concordance/{resource_id}/maps", params={"lang": lang}, lang=lang)
-    entries = list_or_empty(obj, "@graph")
+    path = f"/concordance/{resource_id}/maps"
+
+    async def fetch() -> list[dict[str, Any]]:
+        # The maps endpoint has no filter or paging parameters: the whole table comes
+        # back at once (NOC 2016 V1.3 to NOC 2021 V1.0 is about 97,000 characters
+        # once shaped, checked live 2026-12-05), so it is cached and cut here.
+        obj = await _get(path, params={"lang": lang}, lang=lang)
+        return [e for e in list_or_empty(obj, "@graph") if isinstance(e, dict)]
+
+    all_entries, was_cached = await cached_fetch(
+        f"rdaas:maps:{resource_id}:{lang}", constants.CACHE_TTL_SECONDS, fetch
+    )
+    wanted = code.strip().lower()
+    needle = query.strip().lower()
+
+    def keep(e: dict[str, Any]) -> bool:
+        # `code` matches a source or target code exactly, or as a prefix ending at a
+        # code boundary ("2111" keeps 21110 and 21111 in a five-digit NOC, "41" keeps
+        # every NAICS 41xx row); `query` is text in either descriptor.
+        if wanted:
+            codes = (str(e.get("sourceCode", "")).lower(), str(e.get("targetCode", "")).lower())
+            if not any(c == wanted or c.startswith(wanted) for c in codes):
+                return False
+        if needle:
+            text = f"{e.get('sourceDescriptor', '')} {e.get('targetDescriptor', '')}".lower()
+            if needle not in text:
+                return False
+        return True
+
+    matching = [e for e in all_entries if keep(e)]
+    page = matching[offset : offset + limit]
     maps = [
         CodeMapEntry(
             id=e.get("@id", ""),
@@ -729,16 +767,19 @@ async def get_concordance_maps(concordance_id: str, *, lang: str = "en") -> Code
             target_descriptor=e.get("targetDescriptor", ""),
             target_since_version=e.get("targetSinceVersion"),
         )
-        for e in entries
+        for e in page
     ]
     return CodeMapList(
         concordance_id=resource_id,
         maps=maps,
+        total_count=len(matching),
+        offset=offset,
         provenance=make_provenance(
             source="statcan-rdaas",
-            url=f"{constants.BASE_URL}/concordance/{resource_id}/maps",
-            cached=False,
+            url=f"{constants.BASE_URL}{path}",
+            cached=was_cached,
             schema_name="statcan.rdaas.CodeMapList",
+            limits=_page_note(len(page), len(matching), offset, lang),
             lang=lang,
         ),
     )
