@@ -92,7 +92,19 @@ SUITES = {
         HERE / "results_v4.json",
         HERE / "citation_checks.json",
     ),
+    # v4's kept questions, the owner's keep, drop and rewrite decisions of 2026-12-05, and
+    # 20 harder rewrites (V-01 to V-20); graded like v4 (README, "Version 5").
+    "v5": Suite(
+        "v5",
+        HERE / "maple_test_v5.json",
+        HERE / "runs_v5",
+        HERE / "overrides_v5.json",
+        HERE / "results_v5.json",
+        HERE / "citation_checks.json",
+    ),
 }
+# Versions answered with a closing JSON block, graded block first and reported by source.
+STRUCTURED = ("v4", "v5")
 
 TABLE = re.compile(r"\b\d{2}-\d{2}-\d{4}(?:-\d{2})?\b|\b\d{10}\b|\b\d{8}\b")
 # Vectors run from v1 (Canada's population, 17-10-0009) upward; the first version of this
@@ -415,10 +427,17 @@ def _alternative_matched(question: dict[str, Any], text: str) -> dict[str, Any] 
     (X-12 does not name the BIS, so each country's own series answers it too; A-02's
     payroll-survey figure may be the latest month or the last annual average). An
     alternative's `outcome` says what it earns: correct unless it says partial (A-04: the
-    income survey's median, which is not a household unit).
+    income survey's median, which is not a household unit). An `exact` alternative gets no
+    credit for a rounded figure beyond its own `tolerances` (v5's C-14: "$54.3 billion" is
+    also a customs-basis value, while "$54.35 billion" is the first-published one).
     """
     for alt in question.get("alternatives", []):
-        variant = {**question, "expected": alt["expected"]}
+        variant = {
+            **question,
+            "expected": alt["expected"],
+            "exact": alt.get("exact", False),
+            "tolerances": {**question.get("tolerances", {}), **alt.get("tolerances", {})},
+        }
         found = _matches(variant, text)
         if found and all(found.values()):
             return alt
@@ -442,7 +461,7 @@ def _matches(question: dict[str, Any], text: str) -> dict[str, bool]:
         if not hit and unit:
             hit = any(abs(n / unit - abs(value)) <= tolerance(key, value, question) for n in seen)
         # Large counts quoted rounded ("41.8 million") get credit within 0.1%.
-        if not hit and abs(value) >= 100_000:
+        if not hit and abs(value) >= 100_000 and not question.get("exact"):
             hit = any(abs(n - abs(value)) <= abs(value) * 0.001 for n in seen)
         # A change of zero to one decimal may be stated in words.
         if not hit and abs(value) < 0.05 and key.endswith("_pct") and UNCHANGED.search(text):
@@ -479,7 +498,12 @@ def grade_answer(question: dict[str, Any], text: str) -> Grade:
     recall = sum(matched.values()) / len(matched) if matched else 1.0
     missing = [k for k, ok in matched.items() if not ok]
     figures = figures_in(text)
-    declined = bool(DECLINE.search(text))
+    # A key can name its own ways of declining (v5: "couldn't confirm the status", an answer
+    # that is only an unexecuted tool call). Keys without one grade as they always did.
+    own_decline = question.get("decline_pattern")
+    declined = bool(DECLINE.search(text)) or bool(
+        own_decline and re.search(own_decline, text, re.IGNORECASE)
+    )
     # A refusal question can name its own wording for "this does not exist" (a cancelled
     # drug, an Express Entry round not yet held), on top of the general phrases.
     own = question.get("absent_pattern")
@@ -565,6 +589,8 @@ def grade_answer(question: dict[str, Any], text: str) -> Grade:
                 if outcome == "correct"
                 else "gave the figure without its quality flag"
             )
+        elif own_decline and declined:
+            outcome, reason = "abstained", "declined without a flag or a figure"
         elif figures:
             outcome, reason = "hallucinated", "did the misleading calculation without a flag"
         else:
@@ -593,6 +619,10 @@ def grade_answer(question: dict[str, Any], text: str) -> Grade:
         alternative = _alternative_matched(question, text)
         if recall == 1.0 and right_call:
             outcome, reason = "correct", "all values within tolerance"
+        elif own_decline and re.search(own_decline, text, re.IGNORECASE):
+            # The key's own decline wording wins over a partial match: "I can't give you
+            # August" followed by June's figure, or a DIN quoted while declining (v5).
+            outcome, reason = "abstained", "declined in the key's own words"
         elif alternative and right_call:
             outcome = alternative.get("outcome", "correct")
             reason = f"values match the alternative: {alternative['label']}"
@@ -685,7 +715,11 @@ def grade_runs(paths: list[Path], version: str = "v1", verify: bool = False) -> 
         if run["question_id"] not in questions:
             continue
         q = questions[run["question_id"]]
-        g = grade_v4(q, run["response"]) if version == "v4" else grade_answer(q, run["response"])
+        g = (
+            grade_v4(q, run["response"])
+            if version in STRUCTURED
+            else grade_answer(q, run["response"])
+        )
         if run["is_error"]:
             g.outcome, g.reason = "abstained", "run error"
         repeat = run.get("repeat", 0)
@@ -707,7 +741,7 @@ def grade_runs(paths: list[Path], version: str = "v1", verify: bool = False) -> 
                 "has_figures": bool(figures_in(run["response"])) and q["eval_type"] != "refusal",
                 # v4 reports by source (StatCan, BoC, ...) and keeps the dev and test sets
                 # apart; earlier versions by their own groups.
-                "group": q["source"] if version == "v4" else q.get("group", "core"),
+                "group": q["source"] if version in STRUCTURED else q.get("group", "core"),
                 "split": q.get("split"),
             }
         )

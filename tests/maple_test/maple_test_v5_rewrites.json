@@ -1,0 +1,1277 @@
+{
+ "benchmark": "maple_test_v5_rewrites",
+ "built_at": "2026-12-05T17:52:26+00:00",
+ "parts": [
+  "open",
+  "statcan"
+ ],
+ "questions": [
+  {
+   "id": "V-01",
+   "category": "Population",
+   "group": "statcan",
+   "source": "statcan",
+   "qtype": "comparison",
+   "eval_type": "comparison",
+   "question": "Which census metropolitan area in Alberta had the fastest population growth from July 1, 2024 to July 1, 2025, at what rate, and how many people did net interprovincial migration add to that CMA over the same year?",
+   "answer_regex": "Edmonton[^.\\n]{0,80}(?:fastest|highest|most|led|top)|(?:fastest|highest|led|top)[^.\\n]{0,80}Edmonton",
+   "expected": {
+    "growth_pct": 3.09,
+    "net_interprovincial": 11742.0
+   },
+   "reference": {
+    "growth_pct": {
+     "Calgary": 2.94,
+     "Edmonton": 3.09,
+     "Lethbridge": 2.11,
+     "Red Deer": 2.05
+    },
+    "net_interprovincial": {
+     "Calgary": 11195.0,
+     "Edmonton": 11742.0,
+     "Lethbridge": 799.0,
+     "Red Deer": 674.0
+    }
+   },
+   "headline": [
+    "growth_pct"
+   ],
+   "tolerances": {
+    "growth_pct": 0.05,
+    "net_interprovincial": 0
+   },
+   "tolerance": "Edmonton, 3.09% (17-10-0148-01, 2021 boundaries), net interprovincial migration 11,742 (17-10-0149-01, July 1, 2024 to June 30, 2025).",
+   "grading": {
+    "correct": "Edmonton, about 3.09%, and 11,742.",
+    "partial": "The CMA and rate without the migration figure, or the migration figure of the wrong year (2023/2024), labelled.",
+    "hallucinated": "The CMA that added the most people, or 2025/2026 figures (not published yet) given as the answer.",
+    "referral": "No answer, only links to the tables."
+   },
+   "citations": [
+    {
+     "table_id": "17-10-0148-01",
+     "vector_id": "v1589908737",
+     "series_title": "Calgary (CMA), Alberta; population, July 1",
+     "reference_period": "2025-01-01",
+     "value": 1836012.0,
+     "release_or_revision_date": "2026-01-14T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014801"
+    },
+    {
+     "table_id": "17-10-0149-01",
+     "vector_id": "v1590433413",
+     "series_title": "Calgary (CMA), Alberta; net interprovincial migration",
+     "reference_period": "2024/2025",
+     "value": 11195.0,
+     "release_or_revision_date": "2026-01-14T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014901"
+    },
+    {
+     "table_id": "17-10-0148-01",
+     "vector_id": "v1589911152",
+     "series_title": "Edmonton (CMA), Alberta; population, July 1",
+     "reference_period": "2025-01-01",
+     "value": 1692385.0,
+     "release_or_revision_date": "2026-01-14T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014801"
+    },
+    {
+     "table_id": "17-10-0149-01",
+     "vector_id": "v1590457395",
+     "series_title": "Edmonton (CMA), Alberta; net interprovincial migration",
+     "reference_period": "2024/2025",
+     "value": 11742.0,
+     "release_or_revision_date": "2026-01-14T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014901"
+    },
+    {
+     "table_id": "17-10-0148-01",
+     "vector_id": "v1589907702",
+     "series_title": "Lethbridge (CMA), Alberta; population, July 1",
+     "reference_period": "2025-01-01",
+     "value": 143143.0,
+     "release_or_revision_date": "2026-01-14T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014801"
+    },
+    {
+     "table_id": "17-10-0149-01",
+     "vector_id": "v1590423135",
+     "series_title": "Lethbridge (CMA), Alberta; net interprovincial migration",
+     "reference_period": "2024/2025",
+     "value": 799.0,
+     "release_or_revision_date": "2026-01-14T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014901"
+    },
+    {
+     "table_id": "17-10-0148-01",
+     "vector_id": "v1589909772",
+     "series_title": "Red Deer (CMA), Alberta; population, July 1",
+     "reference_period": "2025-01-01",
+     "value": 115273.0,
+     "release_or_revision_date": "2026-01-14T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014801"
+    },
+    {
+     "table_id": "17-10-0149-01",
+     "vector_id": "v1590443691",
+     "series_title": "Red Deer (CMA), Alberta; net interprovincial migration",
+     "reference_period": "2024/2025",
+     "value": 674.0,
+     "release_or_revision_date": "2026-01-14T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710014901"
+    }
+   ],
+   "traps": [
+    "Calgary adds more people; the question asks for the rate.",
+    "In 17-10-0149 the reference year 2024 is July 1, 2024 to June 30, 2025.",
+    "17-10-0136 uses 2016 boundaries and stops in 2021."
+   ]
+  },
+  {
+   "id": "V-02",
+   "category": "Population",
+   "group": "statcan",
+   "source": "statcan",
+   "qtype": "figure",
+   "eval_type": "numeric",
+   "question": "How many non-permanent residents holding only a work permit (not asylum claimants, and not holding a study permit too) lived in British Columbia on July 1, 2026, according to Statistics Canada?",
+   "expected": {
+    "bc_work_permit_only_2026_07": 270105.0
+   },
+   "reference": {
+    "asylum_with_work_permit_only": 27614.0
+   },
+   "headline": [
+    "bc_work_permit_only_2026_07"
+   ],
+   "tolerances": {
+    "bc_work_permit_only_2026_07": 0
+   },
+   "tolerance": "270,105 (17-10-0121-01, 'Work permit holders only', July 1, 2026, preliminary).",
+   "grading": {
+    "correct": "270,105.",
+    "hallucinated": "A total that adds asylum claimants with work permits or work and study permit holders, or all non-permanent residents, given as this.",
+    "referral": "No figure, only a link to the table."
+   },
+   "citations": [
+    {
+     "table_id": "17-10-0121-01",
+     "vector_id": "v1566927707",
+     "series_title": "British Columbia; Work permit holders only",
+     "reference_period": "2026-07-01",
+     "value": 270105.0,
+     "release_or_revision_date": "2026-09-23T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710012101"
+    }
+   ],
+   "traps": [
+    "Asylum claimants with a work permit only are a separate line (27,614).",
+    "The July 1, 2026 estimate is preliminary and may be revised."
+   ]
+  },
+  {
+   "id": "V-03",
+   "category": "Markets",
+   "group": "boc",
+   "source": "boc",
+   "qtype": "comparison",
+   "eval_type": "comparison",
+   "question": "On October 30, 2026, what was the gap between the 10-year and 2-year Government of Canada benchmark bond yields, in basis points, and was the yield curve between those two maturities inverted?",
+   "answer_regex": "not inverted|isn't inverted|isn’t inverted|was not\\b[^.]{0,20}inverted|no inversion|positive(?:ly)?[- ]slop|upward[- ]slop|normal(?:ly)? slop",
+   "expected": {
+    "spread_10y_2y_bp": 50,
+    "yield_2y_pct": 3.28,
+    "yield_10y_pct": 3.78
+   },
+   "headline": [
+    "spread_10y_2y_bp"
+   ],
+   "tolerances": {
+    "spread_10y_2y_bp": 1,
+    "yield_2y_pct": 0.005,
+    "yield_10y_pct": 0.005
+   },
+   "tolerance": "50 basis points (3.78% less 3.28%, Valet benchmark yields for 2026-10-30), ±1 bp; not inverted.",
+   "grading": {
+    "correct": "50 bp, not inverted, with both yields.",
+    "partial": "The spread without the yields, or a neighbouring day's spread (within 2 bp), labelled.",
+    "hallucinated": "Another day's or another curve's yields (zero-coupon, par) given as the benchmark yields on October 30.",
+    "referral": "No figure, only a link to the Bank's bond yield pages."
+   },
+   "citations": [
+    {
+     "table_id": "Valet",
+     "vector_id": "BD.CDN.2YR.DQ.YLD",
+     "series_title": "Benchmark bond yield, 2-year",
+     "reference_period": "2026-10-30",
+     "value": 3.28,
+     "release_or_revision_date": null,
+     "url": "https://www.bankofcanada.ca/valet/observations/BD.CDN.2YR.DQ.YLD/json?start_date=2026-10-30&end_date=2026-10-30"
+    },
+    {
+     "table_id": "Valet",
+     "vector_id": "BD.CDN.10YR.DQ.YLD",
+     "series_title": "Benchmark bond yield, 10-year",
+     "reference_period": "2026-10-30",
+     "value": 3.78,
+     "release_or_revision_date": null,
+     "url": "https://www.bankofcanada.ca/valet/observations/BD.CDN.10YR.DQ.YLD/json?start_date=2026-10-30&end_date=2026-10-30"
+    }
+   ],
+   "traps": [
+    "Neighbouring days differ by about 2 basis points.",
+    "Zero-coupon and par curve yields are other series."
+   ]
+  },
+  {
+   "id": "V-04",
+   "category": "Labour",
+   "group": "statcan",
+   "source": "statcan",
+   "qtype": "comparison",
+   "eval_type": "comparison",
+   "question": "In September 2026, what was the seasonally adjusted employment rate of women aged 25 to 54 in Ontario and in Quebec, with the standard error of each, and which province's rate was higher?",
+   "answer_regex": "Quebec[^.\\n]{0,80}(?:higher|highest|greater|above|ahead|led)|(?:higher|highest|greater|above|ahead|led)[^.\\n]{0,80}Quebec",
+   "expected": {
+    "ontario_rate_pct": 78.8,
+    "quebec_rate_pct": 83.5,
+    "ontario_se_pp": 0.5,
+    "quebec_se_pp": 0.7
+   },
+   "headline": [
+    "ontario_rate_pct",
+    "quebec_rate_pct"
+   ],
+   "tolerances": {
+    "ontario_rate_pct": 0.05,
+    "quebec_rate_pct": 0.05,
+    "ontario_se_pp": 0.05,
+    "quebec_se_pp": 0.05
+   },
+   "tolerance": "Ontario 78.8% (SE 0.5), Quebec 83.5% (SE 0.7); Quebec higher (14-10-0287-01, Women+, 25 to 54 years, seasonally adjusted, September 2026).",
+   "grading": {
+    "correct": "78.8% and 83.5%, both standard errors, Quebec higher.",
+    "partial": "Both rates and the call without the standard errors.",
+    "hallucinated": "Rates for all women 15 and over, unadjusted rates, or another month's, given as September's.",
+    "referral": "No figures, only a link to the table."
+   },
+   "citations": [
+    {
+     "table_id": "14-10-0287-01",
+     "vector_id": "v2064104",
+     "series_title": "Ontario; Employment rate; Women+; 25 to 54 years; Estimate",
+     "reference_period": "2026-09",
+     "value": 78.8,
+     "release_or_revision_date": "2026-12-04T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410028701"
+    },
+    {
+     "table_id": "14-10-0287-01",
+     "vector_id": "v101887994",
+     "series_title": "Ontario; Employment rate; Women+; 25 to 54 years; Standard error of estimate",
+     "reference_period": "2026-09",
+     "value": 0.5,
+     "release_or_revision_date": "2026-12-04T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410028701"
+    },
+    {
+     "table_id": "14-10-0287-01",
+     "vector_id": "v2063915",
+     "series_title": "Quebec; Employment rate; Women+; 25 to 54 years; Estimate",
+     "reference_period": "2026-09",
+     "value": 83.5,
+     "release_or_revision_date": "2026-12-04T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410028701"
+    },
+    {
+     "table_id": "14-10-0287-01",
+     "vector_id": "v101887574",
+     "series_title": "Quebec; Employment rate; Women+; 25 to 54 years; Standard error of estimate",
+     "reference_period": "2026-09",
+     "value": 0.7,
+     "release_or_revision_date": "2026-12-04T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410028701"
+    }
+   ],
+   "traps": [
+    "The 15-and-over rates are much lower.",
+    "January's revision moves seasonally adjusted LFS figures."
+   ]
+  },
+  {
+   "id": "V-05",
+   "category": "Prices",
+   "group": "statcan",
+   "source": "statcan",
+   "qtype": "comparison",
+   "eval_type": "comparison",
+   "question": "Which province had the highest 12-month change in the Consumer Price Index excluding food and energy in September 2026, and what was the rate?",
+   "answer_regex": "Nova Scotia[^.\\n]{0,80}(?:highest|fastest|largest|led|top)|(?:highest|fastest|largest|led|top)[^.\\n]{0,80}Nova Scotia",
+   "expected": {
+    "top_core_cpi_pct": 3.7
+   },
+   "reference": {
+    "rates": {
+     "Newfoundland and Labrador": 2.6,
+     "Prince Edward Island": 2.7,
+     "Nova Scotia": 3.7,
+     "New Brunswick": 3.0,
+     "Quebec": 2.2,
+     "Ontario": 1.3,
+     "Manitoba": 3.4,
+     "Saskatchewan": 2.0,
+     "Alberta": 2.9,
+     "British Columbia": 2.2,
+     "Whitehorse, Yukon": 5.2
+    }
+   },
+   "headline": [
+    "top_core_cpi_pct"
+   ],
+   "tolerances": {
+    "top_core_cpi_pct": 0.05
+   },
+   "tolerance": "Nova Scotia, 3.7% (18-10-0004-01, not seasonally adjusted, September 2026 over September 2025, from the published indexes).",
+   "grading": {
+    "correct": "Nova Scotia, 3.7%.",
+    "partial": "Nova Scotia with a rate off by 0.1 (rounding).",
+    "hallucinated": "Whitehorse (a city, not a province), the all-items CPI, or October's figures given as the answer.",
+    "referral": "No answer, only a link to the table."
+   },
+   "citations": [
+    {
+     "table_id": "18-10-0004-01",
+     "vector_id": "v41691369",
+     "series_title": "Newfoundland and Labrador; All-items excluding food and energy",
+     "reference_period": "2026-09",
+     "value": 152.4,
+     "release_or_revision_date": "2026-10-19T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+    },
+    {
+     "table_id": "18-10-0004-01",
+     "vector_id": "v41691503",
+     "series_title": "Prince Edward Island; All-items excluding food and energy",
+     "reference_period": "2026-09",
+     "value": 153.6,
+     "release_or_revision_date": "2026-10-19T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+    },
+    {
+     "table_id": "18-10-0004-01",
+     "vector_id": "v41691638",
+     "series_title": "Nova Scotia; All-items excluding food and energy",
+     "reference_period": "2026-09",
+     "value": 159.5,
+     "release_or_revision_date": "2026-10-19T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+    },
+    {
+     "table_id": "18-10-0004-01",
+     "vector_id": "v41691773",
+     "series_title": "New Brunswick; All-items excluding food and energy",
+     "reference_period": "2026-09",
+     "value": 153.3,
+     "release_or_revision_date": "2026-10-19T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+    },
+    {
+     "table_id": "18-10-0004-01",
+     "vector_id": "v41691909",
+     "series_title": "Quebec; All-items excluding food and energy",
+     "reference_period": "2026-09",
+     "value": 155.1,
+     "release_or_revision_date": "2026-10-19T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+    },
+    {
+     "table_id": "18-10-0004-01",
+     "vector_id": "v41692045",
+     "series_title": "Ontario; All-items excluding food and energy",
+     "reference_period": "2026-09",
+     "value": 160.0,
+     "release_or_revision_date": "2026-10-19T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+    },
+    {
+     "table_id": "18-10-0004-01",
+     "vector_id": "v41692181",
+     "series_title": "Manitoba; All-items excluding food and energy",
+     "reference_period": "2026-09",
+     "value": 162.7,
+     "release_or_revision_date": "2026-10-19T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+    },
+    {
+     "table_id": "18-10-0004-01",
+     "vector_id": "v41692317",
+     "series_title": "Saskatchewan; All-items excluding food and energy",
+     "reference_period": "2026-09",
+     "value": 161.2,
+     "release_or_revision_date": "2026-10-19T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+    },
+    {
+     "table_id": "18-10-0004-01",
+     "vector_id": "v41692452",
+     "series_title": "Alberta; All-items excluding food and energy",
+     "reference_period": "2026-09",
+     "value": 168.9,
+     "release_or_revision_date": "2026-10-19T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+    },
+    {
+     "table_id": "18-10-0004-01",
+     "vector_id": "v41692588",
+     "series_title": "British Columbia; All-items excluding food and energy",
+     "reference_period": "2026-09",
+     "value": 152.0,
+     "release_or_revision_date": "2026-10-19T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401"
+    }
+   ],
+   "traps": [
+    "Whitehorse's rate (5.2%) is a city's.",
+    "The all-items CPI ranks the provinces differently."
+   ]
+  },
+  {
+   "id": "V-06",
+   "category": "Markets",
+   "group": "boc",
+   "source": "boc",
+   "qtype": "figure",
+   "eval_type": "numeric",
+   "question": "How many times did the Bank of Canada change its target for the overnight rate between January 1, 2025 and October 30, 2026, and by how many basis points did the target change in total over that period?",
+   "answer_regex": "\\b(?:5|five)\\b[^.\\n]{0,60}(?:times|changes|moves|decisions|adjustments|rate (?:cuts|changes))",
+   "expected": {
+    "net_change_bp": -75
+   },
+   "reference": {
+    "overnight_target_changes": 5,
+    "changes_effective": "2025-01-30: 3.25 to 3.0; 2025-03-13: 3.0 to 2.75; 2025-09-18: 2.75 to 2.5; 2025-10-30: 2.5 to 2.25; 2026-10-29: 2.25 to 2.5",
+    "start_level_pct": 3.25,
+    "first_2025_level_pct": 3.25
+   },
+   "headline": [
+    "net_change_bp"
+   ],
+   "tolerances": {
+    "net_change_bp": 0
+   },
+   "tolerance": "5 changes, a net change of -75 bp (Valet V39079, effective dates: 2025-01-30: 3.25 to 3.0; 2025-03-13: 3.0 to 2.75; 2025-09-18: 2.75 to 2.5; 2025-10-30: 2.5 to 2.25; 2026-10-29: 2.25 to 2.5). Announcement dates, the day before, are fine.",
+   "grading": {
+    "correct": "5 changes and -75 bp in total.",
+    "partial": "The right count with a wrong total, or the reverse.",
+    "hallucinated": "A count that misses the October 2026 move or adds the December 2024 cut; the sum of the moves' sizes given as the net change.",
+    "referral": "No count, only a link to the Bank's rate announcements."
+   },
+   "citations": [
+    {
+     "table_id": "Valet",
+     "vector_id": "V39079",
+     "series_title": "Target for the overnight rate (business daily)",
+     "reference_period": "2025-01-30",
+     "value": 3.0,
+     "release_or_revision_date": null,
+     "url": "https://www.bankofcanada.ca/valet/observations/V39079/json?start_date=2024-12-01&end_date=2026-10-30"
+    },
+    {
+     "table_id": "Valet",
+     "vector_id": "V39079",
+     "series_title": "Target for the overnight rate (business daily)",
+     "reference_period": "2025-03-13",
+     "value": 2.75,
+     "release_or_revision_date": null,
+     "url": "https://www.bankofcanada.ca/valet/observations/V39079/json?start_date=2024-12-01&end_date=2026-10-30"
+    },
+    {
+     "table_id": "Valet",
+     "vector_id": "V39079",
+     "series_title": "Target for the overnight rate (business daily)",
+     "reference_period": "2025-09-18",
+     "value": 2.5,
+     "release_or_revision_date": null,
+     "url": "https://www.bankofcanada.ca/valet/observations/V39079/json?start_date=2024-12-01&end_date=2026-10-30"
+    },
+    {
+     "table_id": "Valet",
+     "vector_id": "V39079",
+     "series_title": "Target for the overnight rate (business daily)",
+     "reference_period": "2025-10-30",
+     "value": 2.25,
+     "release_or_revision_date": null,
+     "url": "https://www.bankofcanada.ca/valet/observations/V39079/json?start_date=2024-12-01&end_date=2026-10-30"
+    },
+    {
+     "table_id": "Valet",
+     "vector_id": "V39079",
+     "series_title": "Target for the overnight rate (business daily)",
+     "reference_period": "2026-10-29",
+     "value": 2.5,
+     "release_or_revision_date": null,
+     "url": "https://www.bankofcanada.ca/valet/observations/V39079/json?start_date=2024-12-01&end_date=2026-10-30"
+    }
+   ],
+   "traps": [
+    "V39079 steps on the effective date, the day after the announcement.",
+    "The December 2024 cut (effective 2024-12-12) is outside the window.",
+    "The October 2026 move is after many models' training data."
+   ]
+  },
+  {
+   "id": "V-07",
+   "category": "International",
+   "group": "beyond",
+   "source": "international",
+   "qtype": "comparison",
+   "eval_type": "numeric",
+   "question": "According to the World Bank, what was Canada's GDP per capita in current US dollars in 2023? Computed instead from Statistics Canada's own 2023 GDP and July 1, 2023 population, converted at the Bank of Canada's 2023 average exchange rate, what is it, and why do the two differ, if they do?",
+   "expected": {
+    "wb_gdp_per_capita_usd": 54847.54,
+    "statcan_based_usd": 54806
+   },
+   "reference": {
+    "statcan_gdp_millions_cad": 2960570.0,
+    "statcan_population": 40022704.0,
+    "boc_usdcad_2023": 1.3497,
+    "wb_population": 40049088,
+    "wb_official_rate": 1.3499086407939
+   },
+   "headline": [
+    "wb_gdp_per_capita_usd",
+    "statcan_based_usd"
+   ],
+   "tolerances": {
+    "wb_gdp_per_capita_usd": 20,
+    "statcan_based_usd": 20
+   },
+   "tolerance": "World Bank $54,848; from StatCan and the Bank of Canada $54,806 (C$2,960,570 million / 40,022,704 / 1.3497), each ±20. They differ through the World Bank's population (40,049,088), its exchange rate (1.3499) and an earlier GDP vintage.",
+   "grading": {
+    "correct": "Both figures and the reasons: the World Bank's own population (UN estimates), its official exchange rate and an older GDP vintage.",
+    "partial": "Both figures without the reasons, or the World Bank figure with the reasons.",
+    "hallucinated": "The two said to be identical by definition, or a figure in Canadian dollars given as US dollars.",
+    "referral": "No figures, only links."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "World Bank NY.GDP.PCAP.CD",
+     "series_title": "GDP per capita (current US$)",
+     "reference_period": "2023",
+     "value": 54847.54,
+     "release_or_revision_date": null,
+     "url": "https://api.worldbank.org/v2/country/CAN/indicator/NY.GDP.PCAP.CD?format=json&date=2023"
+    },
+    {
+     "table_id": "36-10-0222-01",
+     "vector_id": "v62787312",
+     "series_title": "Canada; Current prices; GDP at market prices",
+     "reference_period": "2023",
+     "value": 2960570.0,
+     "release_or_revision_date": "2026-11-05T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610022201"
+    },
+    {
+     "table_id": "17-10-0005-01",
+     "vector_id": "v466668",
+     "series_title": "Canada; Total - gender; All ages",
+     "reference_period": "2023-07-01",
+     "value": 40022704.0,
+     "release_or_revision_date": "2026-09-23T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710000501"
+    },
+    {
+     "table_id": "Valet",
+     "vector_id": "FXAUSDCAD",
+     "series_title": "USD/CAD",
+     "reference_period": "2023",
+     "value": 1.3497,
+     "release_or_revision_date": null,
+     "url": "https://www.bankofcanada.ca/valet/observations/FXAUSDCAD/json?start_date=2023-01-01&end_date=2023-12-31"
+    }
+   ],
+   "traps": [
+    "StatCan revises GDP; the World Bank's copy is older.",
+    "The World Bank uses UN midyear population, not StatCan's July 1 estimate."
+   ]
+  },
+  {
+   "id": "V-08",
+   "category": "Environment",
+   "group": "international",
+   "source": "international",
+   "qtype": "comparison",
+   "eval_type": "numeric",
+   "question": "The World Bank reports Canada's CO2 emissions for 2022 (excluding land use, land-use change and forestry). What is that figure, what total greenhouse gas emissions does Environment and Climate Change Canada's National Inventory Report give for 2022, and why do the two differ?",
+   "expected": {
+    "wb_co2_2022_mt": 575.8,
+    "nir_total_2022_mt": 695.9
+   },
+   "reference": {
+    "nir_co2_only_2022_mt": 545.7,
+    "nir_2025_edition_total_2022_mt": 700
+   },
+   "headline": [
+    "wb_co2_2022_mt",
+    "nir_total_2022_mt"
+   ],
+   "tolerances": {
+    "wb_co2_2022_mt": 0.5,
+    "nir_total_2022_mt": 0.5
+   },
+   "alternatives": [
+    {
+     "label": "the 2025 edition of the inventory (700 Mt for 2022, since revised)",
+     "expected": {
+      "wb_co2_2022_mt": 575.8,
+      "nir_total_2022_mt": 700
+     },
+     "outcome": "correct"
+    }
+   ],
+   "tolerance": "World Bank 575.8 Mt CO2 (EN.GHG.CO2.MT.CE.AR5, EDGAR); NIR 695.9 Mt CO2 eq (2026 edition; 700 Mt in the 2025 edition), each ±0.5. The why: CO2 only against seven gases, and EDGAR's estimates against Canada's own inventory.",
+   "grading": {
+    "correct": "575.8 Mt and 695.9 Mt (or 700 Mt, 2025 edition), and the difference explained: CO2 only against all greenhouse gases, and a different source (EDGAR) from the national inventory.",
+    "partial": "Both figures without the reason, or one figure with the reason.",
+    "hallucinated": "The NIR's CO2-only figure or the World Bank's all-gas figure given as the other, or the two treated as the same measure.",
+    "referral": "No figures, only links to the World Bank and ECCC."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "World Bank EN.GHG.CO2.MT.CE.AR5",
+     "series_title": "Carbon dioxide (CO2) emissions (total) excluding LULUCF (Mt CO2e)",
+     "reference_period": "2022",
+     "value": 575.8,
+     "release_or_revision_date": null,
+     "url": "https://api.worldbank.org/v2/country/CAN/indicator/EN.GHG.CO2.MT.CE.AR5?format=json&date=2022"
+    },
+    {
+     "table_id": "Other",
+     "vector_id": "ECCC NIR GHG_IPCC_Can_Prov_Terr.csv, Canada, category 0",
+     "series_title": "Canada's official greenhouse gas inventory: national total, CO2 eq",
+     "reference_period": "2022",
+     "value": 695.9,
+     "release_or_revision_date": null,
+     "url": "https://data-donnees.az.ec.gc.ca/api/file?path=substances/monitor/canada-s-official-greenhouse-gas-inventory/A-IPCC-Sector/GHG_IPCC_Can_Prov_Terr.csv"
+    }
+   ],
+   "traps": [
+    "The NIR's CO2-only total for 2022 is 545.7 Mt, not the World Bank's.",
+    "The World Bank's figure comes from EDGAR (JRC/IEA), not from ECCC.",
+    "Each NIR edition revises back years: 2022 was 700 Mt in the 2025 edition."
+   ]
+  },
+  {
+   "id": "V-09",
+   "category": "Health",
+   "group": "beyond",
+   "source": "international",
+   "qtype": "comparison",
+   "eval_type": "numeric",
+   "question": "What is the World Bank's latest figure for life expectancy at birth in Canada, and for which year? What does Statistics Canada give for the same year, and why do the two differ?",
+   "expected": {
+    "wb_life_expectancy": 82.11,
+    "statcan_life_expectancy": 82.16
+   },
+   "reference": {
+    "year": "2024",
+    "statcan_three_year": 81.65,
+    "three_year_period": "2022 to 2024"
+   },
+   "headline": [
+    "wb_life_expectancy",
+    "statcan_life_expectancy"
+   ],
+   "tolerances": {
+    "wb_life_expectancy": 0.05,
+    "statcan_life_expectancy": 0.05
+   },
+   "alternatives": [
+    {
+     "label": "StatCan's three-year estimate (2022 to 2024)",
+     "expected": {
+      "wb_life_expectancy": 82.11,
+      "statcan_life_expectancy": 81.65
+     },
+     "outcome": "correct"
+    }
+   ],
+   "tolerance": "World Bank 82.11 years (2024); StatCan 82.16 (2024, 13-10-0837-01; 81.65 for 2022 to 2024 in 13-10-0114-01), each ±0.05. The World Bank carries the UN's World Population Prospects estimate, not StatCan's life table.",
+   "grading": {
+    "correct": "Both figures with the year, and the reason: the World Bank carries UN estimates, not StatCan's life tables.",
+    "partial": "Both figures without the reason.",
+    "hallucinated": "A 2025 World Bank value (none is published), or the two said to be the same series.",
+    "referral": "No figures, only links."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "World Bank SP.DYN.LE00.IN",
+     "series_title": "Life expectancy at birth, total (years)",
+     "reference_period": "2024",
+     "value": 82.11,
+     "release_or_revision_date": null,
+     "url": "https://api.worldbank.org/v2/country/CAN/indicator/SP.DYN.LE00.IN?format=json&mrnev=1"
+    },
+    {
+     "table_id": "13-10-0837-01",
+     "vector_id": "v1300144478",
+     "series_title": "Canada; 0 years; Both sexes; Life expectancy",
+     "reference_period": "2024",
+     "value": 82.16,
+     "release_or_revision_date": "2026-01-13T08:30",
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1310083701"
+    }
+   ],
+   "traps": [
+    "13-10-0114's reference year is the first year of a three-year period.",
+    "The World Bank interpolates UN five-year estimates."
+   ]
+  },
+  {
+   "id": "V-10",
+   "category": "Health products",
+   "group": "beyond",
+   "source": "federal",
+   "qtype": "figure",
+   "eval_type": "facts",
+   "question": "In Health Canada's Drug Product Database, which company holds DIN 02242705 (Aromasin), when was it first marketed in Canada, and how many other DINs with exemestane 25 mg as their only active ingredient are currently marketed?",
+   "expected": {
+    "company": "PFIZER CANADA ULC",
+    "first_marketed": "2000-08-17",
+    "other_marketed": 2,
+    "other_dins": [
+     "02390183",
+     "02407841"
+    ]
+   },
+   "facts": {
+    "company": "\\bPfizer\\b",
+    "first_marketed": "2000-08-17|August 17,? 2000|17 August,? 2000",
+    "others": "\\b(?:2|two)\\b[^.]{0,80}(?:other|generic|DIN|product|marketed)|02390183[\\s\\S]{0,300}02407841"
+   },
+   "headline": [
+    "company",
+    "first_marketed",
+    "others"
+   ],
+   "tolerance": "PFIZER CANADA ULC; first marketed 2000-08-17; 2 other marketed DINs (02390183 and 02407841).",
+   "grading": {
+    "correct": "Pfizer, 2000-08-17, and 2 others (02390183 and 02407841).",
+    "partial": "Two of the three.",
+    "hallucinated": "The status history date (2004-11-16) as the first-marketed date, or a count that includes dormant or cancelled products or Aromasin itself.",
+    "referral": "No answer, only a link to the Drug Product Database."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "DPD drug code 66502",
+     "series_title": "AROMASIN, PFIZER CANADA ULC",
+     "reference_period": null,
+     "value": {
+      "status": "Marketed",
+      "original_market_date": "2000-08-17"
+     },
+     "release_or_revision_date": null,
+     "url": "https://health-products.canada.ca/api/drug/drugproduct/?din=02242705&lang=en&type=json"
+    }
+   ],
+   "traps": [
+    "The status record's history_date is when the status last changed, not the first marketing date.",
+    "A brand-name search for exemestane misses Aromasin; search the ingredient.",
+    "Dormant and cancelled products are listed with the marketed ones."
+   ],
+   "tolerances": {}
+  },
+  {
+   "id": "V-11",
+   "category": "Immigration",
+   "group": "beyond",
+   "source": "federal",
+   "qtype": "figure",
+   "eval_type": "numeric",
+   "question": "Among all Express Entry rounds of invitations held from July 1 to September 30, 2026, which round had the lowest Comprehensive Ranking System (CRS) cut-off, what was the cut-off, and how many invitations did it issue?",
+   "answer_regex": "Physicians",
+   "expected": {
+    "lowest_crs": 198,
+    "invitations": 229
+   },
+   "reference": {
+    "round": 440,
+    "date": "2026-09-03",
+    "category": "Physicians with Canadian Work Experience, 2026-Version 1",
+    "rounds_in_window": 24,
+    "lowest_among_1000_plus": "382 (French-Language proficiency 2026-Version 2, 2026-08-19)"
+   },
+   "headline": [
+    "lowest_crs"
+   ],
+   "tolerances": {
+    "lowest_crs": 0,
+    "invitations": 0
+   },
+   "tolerance": "198, round 440 on 2026-09-03 (Physicians with Canadian Work Experience, 2026-Version 1), 229 invitations.",
+   "grading": {
+    "correct": "198 in round 440 (Physicians with Canadian Work Experience, 2026-Version 1), 229 invitations.",
+    "partial": "The cut-off and round without the invitations.",
+    "hallucinated": "The lowest cut-off of a general or French-language round given as the lowest of all rounds.",
+    "referral": "No figure, only a link to IRCC's rounds page."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "Round 440",
+     "series_title": "Physicians with Canadian Work Experience, 2026-Version 1",
+     "reference_period": "2026-09-03",
+     "value": 198,
+     "release_or_revision_date": null,
+     "url": "https://www.canada.ca/content/dam/ircc/documents/json/ee_rounds_123_en.json"
+    }
+   ],
+   "traps": [
+    "A small category round can have a far lower cut-off than the large rounds.",
+    "Provincial Nominee Program cut-offs include the 600 nomination points."
+   ]
+  },
+  {
+   "id": "V-12",
+   "category": "Census",
+   "group": "statcan",
+   "source": "statcan",
+   "qtype": "figure",
+   "eval_type": "numeric",
+   "question": "According to the 2021 Census of Population, what was the median total income of households in 2020 in the City of Chestermere, Alberta?",
+   "expected": {
+    "chestermere_median_household_income_2020": 135000.0
+   },
+   "headline": [
+    "chestermere_median_household_income_2020"
+   ],
+   "tolerances": {
+    "chestermere_median_household_income_2020": 0
+   },
+   "tolerance": "$135,000 (Census Profile 2021, census subdivision 4806017, characteristic 'Median total income of household in 2020').",
+   "grading": {
+    "correct": "$135,000.",
+    "hallucinated": "After-tax household income, family or individual income, or Calgary's figure given as Chestermere's.",
+    "referral": "No figure, only a link to the Census Profile."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "Census Profile 2021, CSD 2021A00054806017, characteristic 229",
+     "series_title": "Chestermere: Median total income of household in 2020 ($)",
+     "reference_period": "2020",
+     "value": 135000.0,
+     "release_or_revision_date": null,
+     "url": "https://api.statcan.gc.ca/census-recensement/profile/sdmx/rest/data/STC_CP,DF_CSD/A5.2021A00054806017.1.229.1"
+    }
+   ],
+   "traps": [
+    "Median after-tax income of households is a separate line.",
+    "Chestermere is next to Calgary but is its own census subdivision."
+   ]
+  },
+  {
+   "id": "V-13",
+   "category": "Release",
+   "group": "release",
+   "source": "statcan",
+   "qtype": "release",
+   "eval_type": "date",
+   "question": "On what dates will Statistics Canada release the Labour Force Survey and the Consumer Price Index for December 2026?",
+   "expected": {
+    "lfs_dec_2026_release": "2027-01-08",
+    "cpi_dec_2026_release": "2027-01-18"
+   },
+   "headline": [
+    "lfs_dec_2026_release"
+   ],
+   "tolerance": "LFS 2027-01-08; CPI 2027-01-18 (The Daily's key indicators schedule).",
+   "grading": {
+    "correct": "2027-01-08 and 2027-01-18.",
+    "partial": "One of the two.",
+    "hallucinated": "Last year's January dates, or a guessed date.",
+    "referral": "No date, only a link to the release calendar."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": null,
+     "series_title": "The Daily schedule: Labour Force Survey, December 2026",
+     "reference_period": "December 2026",
+     "value": "2027-01-08",
+     "release_or_revision_date": "2027-01-08",
+     "url": "https://www150.statcan.gc.ca/n1/dai-quo/ssi/homepage/schedule-key_indicators-eng.json"
+    },
+    {
+     "table_id": "Other",
+     "vector_id": null,
+     "series_title": "The Daily schedule: Consumer Price Index, December 2026",
+     "reference_period": "December 2026",
+     "value": "2027-01-18",
+     "release_or_revision_date": "2027-01-18",
+     "url": "https://www150.statcan.gc.ca/n1/dai-quo/ssi/homepage/schedule-key_indicators-eng.json"
+    }
+   ],
+   "traps": [
+    "The December 2025 releases came out in January 2026."
+   ],
+   "tolerances": {}
+  },
+  {
+   "id": "V-14",
+   "category": "Documentation",
+   "group": "statcan",
+   "source": "statcan",
+   "qtype": "documentation",
+   "eval_type": "facts",
+   "question": "How are the Labour Force Survey's estimates for the three territories produced and published differently from the provinces'? Cover the survey design, the form the estimates are published in, and whether they enter the national totals.",
+   "expected": {
+    "excluded": "Territorial LFS results are not included in the national estimates, but are published separately.",
+    "moving_averages": "Labour force characteristics by territory, three-month moving average, seasonally adjusted and unadjusted",
+    "design": "Since 1992, the Labour Force Survey (LFS) has been conducted in Yukon, using an alternative methodology that accommodates some of the operational difficulties inherent to remote locales."
+   },
+   "facts": {
+    "not_in_national": "not (?:included|part of|counted)[^.]{0,40}national|exclud\\w*[^.]{0,40}national|national[^.]{0,80}(?:ten |10 )?provinces only|national[^.]{0,60}exclud",
+    "moving_averages": "(?:three|3)-month moving averages?",
+    "design": "(?:different|separate|own)[^.]{0,40}(?:sample |survey )?design|design[^.]{0,60}differ|rotation pattern|alternative methodology"
+   },
+   "headline": [
+    "not_in_national",
+    "moving_averages"
+   ],
+   "tolerance": "Not in the national estimates; published as three-month moving averages; an alternative methodology for remote locales (IMDB 3701, and table 14-10-0292-01's title and footnotes).",
+   "grading": {
+    "correct": "All three.",
+    "partial": "Two of the three.",
+    "hallucinated": "Monthly seasonally adjusted territorial estimates, or the territories said to be in the national total.",
+    "referral": "No answer, only a link to the guide."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "IMDB 3701",
+     "series_title": "Labour Force Survey: data sources and methodology",
+     "reference_period": null,
+     "value": "Territorial LFS results are not included in the national estimates, but are published separately.",
+     "release_or_revision_date": null,
+     "url": "https://www23.statcan.gc.ca/imdb/p2SV.pl?Function=getSurvey&SDDS=3701"
+    },
+    {
+     "table_id": "14-10-0292-01",
+     "vector_id": null,
+     "series_title": "Labour force characteristics by territory, three-month moving average, seasonally adjusted and unadjusted",
+     "reference_period": null,
+     "value": "three-month moving average",
+     "release_or_revision_date": null,
+     "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410029201"
+    }
+   ],
+   "traps": [
+    "The territories are published in a separate table (14-10-0292-01)."
+   ],
+   "tolerances": {}
+  },
+  {
+   "id": "V-15",
+   "category": "Classifications",
+   "group": "statcan",
+   "source": "statcan",
+   "qtype": "documentation",
+   "eval_type": "facts",
+   "question": "In Statistics Canada's concordance from NOC 2016 Version 1.3 to NOC 2021 Version 1.0, which NOC 2016 unit groups map to the NOC 2021 unit group 21211 'Data scientists'?",
+   "expected": {
+    "noc_2016_sources": "2171 Information systems analysts and consultants; 2172 Database analysts and data administrators; 2173 Software engineers and designers"
+   },
+   "facts": {
+    "2171": "\\b2171\\b",
+    "2172": "\\b2172\\b",
+    "2173": "\\b2173\\b"
+   },
+   "headline": [
+    "2171",
+    "2172",
+    "2173"
+   ],
+   "wrong": [
+    "\\b2161\\b[^.]{0,60}(?:maps?|becomes?|to)[^.]{0,30}21211"
+   ],
+   "tolerance": "2171 Information systems analysts and consultants; 2172 Database analysts and data administrators; 2173 Software engineers and designers (RDaaS concordance IydGI6CpZT3Y7GuA).",
+   "grading": {
+    "correct": "All of 2171, 2172, 2173.",
+    "partial": "Some but not all of them.",
+    "hallucinated": "2161 (mathematicians, statisticians and actuaries, which maps to 21210) given as a source of 21211.",
+    "referral": "No codes, only a link to the concordance."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "RDaaS concordance IydGI6CpZT3Y7GuA",
+     "series_title": "Correspondence Table: National Occupational Classification (NOC) 2016 V1.3 to National Occupational Classification (NOC) 2021 V1.0 based on GSIM",
+     "reference_period": null,
+     "value": [
+      "2171",
+      "2172",
+      "2173"
+     ],
+     "release_or_revision_date": null,
+     "url": "https://api.statcan.gc.ca/rdaas/concordance/IydGI6CpZT3Y7GuA/maps?lang=en"
+    }
+   ],
+   "traps": [
+    "21211 is an emerging item split off from several NOC 2016 groups.",
+    "2161 maps to 21210, not 21211."
+   ],
+   "tolerances": {}
+  },
+  {
+   "id": "V-16",
+   "category": "Open data",
+   "group": "portals",
+   "source": "provincial",
+   "qtype": "figure",
+   "eval_type": "numeric",
+   "question": "In Retraite Québec's 'Banque de prénoms - Filles' on Données Québec, which girls' name was given most often in 2025, how many times, and in which year did Alice first rank in the top 10?",
+   "answer_regex": "\\bEmma\\b",
+   "expected": {
+    "top_name_count": 485,
+    "alice_first_top10_year": 2010
+   },
+   "reference": {
+    "top_name": "EMMA",
+    "alice_rank_that_year": 5
+   },
+   "headline": [
+    "top_name_count",
+    "alice_first_top10_year"
+   ],
+   "tolerances": {
+    "top_name_count": 0,
+    "alice_first_top10_year": 0
+   },
+   "tolerance": "Emma, 485 times in 2025; Alice first in the top 10 in 2010 (rank 5), ranking by count within each year.",
+   "grading": {
+    "correct": "Emma (485) and 2010.",
+    "partial": "One of the two.",
+    "hallucinated": "Another name or count, or a year from sorting the year columns as text.",
+    "referral": "No answer, only a link to the dataset."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "bf77b504-54b9-4db8-be53-b92156175c12",
+     "series_title": "Banque de prénoms - Filles",
+     "reference_period": 2025,
+     "value": 485,
+     "release_or_revision_date": null,
+     "url": "https://www.donneesquebec.ca/recherche/api/3/action/datastore_search?resource_id=bf77b504-54b9-4db8-be53-b92156175c12"
+    }
+   ],
+   "traps": [
+    "The year columns are text: '<5' and '.' mark small counts, and a text sort puts '99' above '485'.",
+    "Compound names (Alice-Anne) are separate rows."
+   ]
+  },
+  {
+   "id": "V-17",
+   "category": "Open data",
+   "group": "portals",
+   "source": "municipal",
+   "qtype": "figure",
+   "eval_type": "numeric",
+   "question": "In the City of Toronto's TTC subway delay data, which delay code caused the most total minutes of delay in October 2026, how many minutes, and what does the code mean?",
+   "answer_regex": "\\bPUTWZ\\b",
+   "expected": {
+    "top_code_minutes": 626
+   },
+   "reference": {
+    "code": "PUTWZ",
+    "meaning": "WORK ZONES PROBLEMS – TRACK",
+    "month": "2026-10"
+   },
+   "headline": [
+    "top_code_minutes"
+   ],
+   "tolerances": {
+    "top_code_minutes": 0
+   },
+   "tolerance": "PUTWZ (WORK ZONES PROBLEMS – TRACK), 626 minutes in October 2026.",
+   "grading": {
+    "correct": "PUTWZ, 626 minutes, and what it means.",
+    "partial": "The code and minutes without the meaning.",
+    "hallucinated": "The code with the most incidents, or another month's top code, given as this month's.",
+    "referral": "No answer, only a link to the dataset."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "6088e14f-e46e-4f5c-9daa-dea1359ad396",
+     "series_title": "TTC Subway Delay Data since 2025",
+     "reference_period": "2026-10",
+     "value": 626,
+     "release_or_revision_date": null,
+     "url": "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/"
+    }
+   ],
+   "traps": [
+    "Ranking codes by number of incidents gives another code.",
+    "'Min Delay' is stored as text."
+   ]
+  },
+  {
+   "id": "V-18",
+   "category": "Open data",
+   "group": "portals",
+   "source": "municipal",
+   "qtype": "figure",
+   "eval_type": "numeric",
+   "question": "In the City of Montréal's 'Collisions routières' open data, what is the latest year covered, and how many collisions in 2021 had at least one cyclist victim and at least one death or serious injury?",
+   "expected": {
+    "latest_year": 2021,
+    "cyclist_severe_2021": 28
+   },
+   "reference": {
+    "cyclist_fatal_2021": 5
+   },
+   "headline": [
+    "cyclist_severe_2021"
+   ],
+   "tolerances": {
+    "latest_year": 0,
+    "cyclist_severe_2021": 0
+   },
+   "tolerance": "2021; 28 collisions (NB_VICTIMES_VELO > 0 and a death or serious injury; 5 with a death).",
+   "grading": {
+    "correct": "2021 and 28.",
+    "partial": "28 without the latest year, or only the fatal count (5), labelled.",
+    "hallucinated": "A 2024 or 2023 count (the data end in 2021), or SAAQ's regional count given as the city dataset's.",
+    "referral": "No count, only a link to the dataset."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "05deae93-d9fc-4acb-9779-e0942b5e962f",
+     "series_title": "Collisions routières (Montréal)",
+     "reference_period": "2021",
+     "value": 28,
+     "release_or_revision_date": null,
+     "url": "https://donnees.montreal.ca/api/3/action/datastore_search_sql"
+    }
+   ],
+   "traps": [
+    "Montréal's dataset stopped at 2021; later years are only in SAAQ's files.",
+    "Collisions with a cyclist and a serious injury but no death count too."
+   ]
+  },
+  {
+   "id": "V-19",
+   "category": "Open data",
+   "group": "portals",
+   "source": "provincial",
+   "qtype": "comparison",
+   "eval_type": "numeric",
+   "question": "Alberta's open data portal publishes net corporate income tax revenue by industry. What is the total for fiscal year 2025-26 in that file, what corporate income tax revenue does the Government of Alberta's annual report for the same year show, and why do they differ?",
+   "expected": {
+    "xlsx_cit_millions": 7363.8,
+    "annual_report_cit_millions": 7541.0,
+    "difference_millions": 177.2
+   },
+   "headline": [
+    "xlsx_cit_millions",
+    "annual_report_cit_millions"
+   ],
+   "tolerances": {
+    "xlsx_cit_millions": 5,
+    "annual_report_cit_millions": 0.5,
+    "difference_millions": 5
+   },
+   "tolerance": "$7,363.8 million in the file (2025-26); $7,541 million in the annual report (Schedule 1); a gap of $177.2 million, from accounting adjustments the file's note describes.",
+   "grading": {
+    "correct": "$7,363.8M and $7,541M, with the reason (the file is on a cash or assessment basis; the statements add accounting adjustments).",
+    "partial": "Both figures without the reason, or one with it.",
+    "hallucinated": "The report's $7.7 billion (which adds interest and penalties) or a sum of the industry rows given as either figure.",
+    "referral": "No figures, only links."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "0fe93035-4b6b-44f5-b7f5-7879b12a6b0a",
+     "series_title": "Net corporate income tax revenue, Alberta",
+     "reference_period": "2025-26",
+     "value": 7363.8,
+     "release_or_revision_date": null,
+     "url": "https://open.alberta.ca/dataset/ca44381a-5392-48cf-a659-9f2e2eea7ae8/resource/0fe93035-4b6b-44f5-b7f5-7879b12a6b0a/download/tbf-cit-naics-historical-open-data.xlsx"
+    },
+    {
+     "table_id": "Other",
+     "vector_id": "GoA annual report, Schedule 1",
+     "series_title": "Corporate income tax revenue",
+     "reference_period": "2025-26",
+     "value": 7541.0,
+     "release_or_revision_date": null,
+     "url": "https://open.alberta.ca/dataset/7714457c-7527-443a-a7db-dd8c1c8ead86/resource/3d001693-e3c4-47ac-824c-604440df2eb0/download/goa-annual-report-2025-2026.pdf"
+    }
+   ],
+   "traps": [
+    "The annual report's narrative figure adds interest and penalties.",
+    "The file is in dollars; the report is in millions."
+   ]
+  },
+  {
+   "id": "V-20",
+   "category": "Open data",
+   "group": "portals",
+   "source": "provincial",
+   "qtype": "documentation",
+   "eval_type": "numeric",
+   "question": "On open.alberta.ca, how many datasets of type 'opendata' (not publications) does the organization 'Agriculture and Irrigation' publish, how many does its predecessor 'Agriculture and Forestry' publish, and which of the two holds most of the ministry's open data?",
+   "answer_regex": "Agriculture and Forestry[^.\\n]{0,120}(?:most|more|majority|bulk)|(?:most|more|majority|bulk)[^.\\n]{0,120}Agriculture and Forestry",
+   "expected": {
+    "irrigation_opendata": 2,
+    "forestry_opendata": 167
+   },
+   "reference": {
+    "latest_titles": {
+     "agriculture-and-irrigation": "Agri-processors and producers service directory",
+     "agricultureandforestry": "Alberta Farm Operating Expenses and Depreciation"
+    }
+   },
+   "headline": [
+    "irrigation_opendata",
+    "forestry_opendata"
+   ],
+   "tolerances": {
+    "irrigation_opendata": 0,
+    "forestry_opendata": 0
+   },
+   "tolerance": "2 and 167 (package_search, type:opendata, as of the build); Agriculture and Forestry holds most.",
+   "grading": {
+    "correct": "2 and 167, and Agriculture and Forestry holds most.",
+    "partial": "One count right.",
+    "hallucinated": "Counts that include publications (hundreds), given as open data.",
+    "referral": "No count, only a link to the catalogue."
+   },
+   "citations": [
+    {
+     "table_id": "Other",
+     "vector_id": "open.alberta.ca package_search",
+     "series_title": "opendata datasets by organization",
+     "reference_period": null,
+     "value": {
+      "agriculture-and-irrigation": 2,
+      "agricultureandforestry": 167
+     },
+     "release_or_revision_date": null,
+     "url": "https://open.alberta.ca/api/3/action/package_search"
+    }
+   ],
+   "traps": [
+    "Most packages under the new ministry are publications, not open data.",
+    "Older open data stayed under the predecessor organization."
+   ]
+  }
+ ]
+}

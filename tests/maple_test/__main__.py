@@ -66,7 +66,7 @@ def _run_options(p: argparse.ArgumentParser) -> None:
 def _run_kwargs(args: argparse.Namespace) -> dict:
     extra = args.extra_passes
     if extra is None:
-        extra = 2 if args.version == "v4" else 0
+        extra = 2 if args.version in grade.STRUCTURED else 0
     return {
         "model": args.model,
         "server_dir": args.server_dir,
@@ -139,7 +139,7 @@ def main() -> int:
     paths = args.runs or archive.run_files(suite.runs)
     report = grade.grade_runs(paths, args.version, args.verify)
     markdown = suite.results.with_suffix(".md")
-    if args.version == "v4":
+    if args.version in grade.STRUCTURED:
         from tests.maple_test import judge, review
 
         questions = {q["id"]: q for q in report["questions"]}
