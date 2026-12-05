@@ -204,10 +204,13 @@ _HOSTILE = {
 @pytest.mark.parametrize("shape", sorted(_HOSTILE))
 def test_a_huge_tool_name_or_report_is_scrubbed_in_well_under_a_second(shape: str):
     text = _HOSTILE[shape]
-    started = time.perf_counter()
+    # CPU time of this process, not wall time: under pytest -n auto the worker
+    # waits for a core, and wall time passed 1 s (2026-12-04) where the scrub
+    # itself takes at most 0.19 s. A backtracking regex would still take minutes.
+    started = time.process_time()
     client.draft_issue(text, "s", "came back")
     client.draft_issue("t", "s", text, evidence=text, expected=text, tried=text)
-    assert time.perf_counter() - started < 1.0, shape
+    assert time.process_time() - started < 1.0, shape
 
 
 def test_a_tool_name_is_clipped_before_anything_is_built_from_it():

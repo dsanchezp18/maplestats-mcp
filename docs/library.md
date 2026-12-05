@@ -202,8 +202,10 @@ async def main() -> None:
     async with Client(mcp) as session:
         result = await session.call_tool(
             "call_tool",
-            {"name": "boc_get_observations",
-             "arguments": {"series_names": ["FXUSDCAD"], "recent": 2}},
+            {
+                "name": "boc_get_observations",
+                "arguments": {"series_names": ["FXUSDCAD"], "recent": 2},
+            },
         )
         print(result.structured_content["observations"])
 
