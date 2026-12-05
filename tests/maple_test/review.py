@@ -101,7 +101,10 @@ def summary(report: dict[str, Any]) -> list[dict[str, Any]]:
             "sources": {},
             "usd_per_answer": round(sum(costs) / len(costs), 4) if costs else None,
             "usd_total": round(sum(costs), 2) if costs else None,
-            "seconds_per_answer": round(sum(r["run"]["duration_s"] for r in rows) / len(rows), 1),
+            # Answers with no duration (a browser-timed chat app) are left out of the mean.
+            "seconds_per_answer": round(sum(timed) / len(timed), 1)
+            if (timed := [d for r in rows if (d := r["run"]["duration_s"]) is not None])
+            else None,
             "errors": sum(r["run"]["is_error"] for r in rows),
             "json_block": sum(r["grade"].get("basis") == "json" for r in rows),
             "flagged": sum(r.get("flagged", False) for r in rows),

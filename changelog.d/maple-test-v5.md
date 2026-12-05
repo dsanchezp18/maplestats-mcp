@@ -16,3 +16,5 @@
 - Maple Test grader: a figure question answered with at least half its figures in the JSON
   block and the rest declined there (`abstain: true`) is partial, not hallucinated (V-08,
   V-18). A declined comparison stays as it was. The v5 report's heading now names v5.
+- Maple Test grader: an answer with no recorded duration (a browser-timed chat app) is left
+  out of the seconds-per-answer mean instead of stopping the grading.

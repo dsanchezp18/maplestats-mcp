@@ -868,7 +868,11 @@ def summarise(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 ),
                 "release_mentions": _share(sum(c["release_mentioned"] for c in cites), len(cites)),
                 "tool_calls": round(mean(len(i["run"]["tool_calls"]) for i in items), 1),
-                "seconds": round(mean(i["run"]["duration_s"] for i in items), 1),
+                # A browser-timed chat-app answer can lack a duration (v5's claude_app X-12,
+                # timed while the browser extension was disconnected); it is left out.
+                "seconds": round(mean(timed), 1)
+                if (timed := [d for i in items if (d := i["run"]["duration_s"]) is not None])
+                else None,
                 "cost_usd": round(sum(costs) / len(costs), 4) if costs else None,
                 "tokens_in": round(mean(tokens_in)) if tokens_in else None,
                 "tokens_out": round(mean(tokens_out)) if tokens_out else None,
