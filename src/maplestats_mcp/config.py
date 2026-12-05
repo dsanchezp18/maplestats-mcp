@@ -470,6 +470,23 @@ def get_arcgis_linked_file_max_bytes() -> int:
     return min(64, max(1, value)) * 1024 * 1024
 
 
+def get_arcgis_file_cache_dir() -> Path:
+    """Where large ArcGIS Hub CSV tables are kept as Parquet (MAPLE_ARCGIS_FILE_CACHE_DIR).
+
+    Ottawa's 311 files (about 60 MB of CSV) are parsed once and stored here so
+    that each page is a DuckDB query, not a fresh parse. A hosted deployment
+    should point this at a persistent volume.
+    """
+    raw = os.environ.get("MAPLE_ARCGIS_FILE_CACHE_DIR", "").strip()
+    return Path(raw) if raw else Path(tempfile.gettempdir()) / "maplestats-mcp" / "arcgis_files"
+
+
+def get_arcgis_file_cache_max_bytes() -> int:
+    """Cap on that cache (MAPLE_ARCGIS_FILE_CACHE_MAX_MB, default 500); least recently used first."""
+    value = _env_float("MAPLE_ARCGIS_FILE_CACHE_MAX_MB", 500.0)
+    return int(max(50.0, value) * 1024**2)
+
+
 def get_delta_index_dir() -> Path | None:
     """Where Delta File scan indexes (resume points) are saved; None keeps them in memory.
 
