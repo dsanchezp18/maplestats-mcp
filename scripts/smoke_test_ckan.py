@@ -7,7 +7,8 @@ import sys
 from collections.abc import Awaitable
 from typing import Any
 
-from maplestats_mcp.modules.ckan import client, constants, documents
+from maplestats_mcp.modules.ckan import aggregate, client, constants, documents
+from maplestats_mcp.modules.ckan.schemas import Condition
 from maplestats_mcp.shared.errors import CloudflareChallenge, NotFound
 
 # One DataStore-active resource per portal, confirmed live when each
@@ -25,6 +26,52 @@ DATASTORE_RESOURCES = {
     # Niagara Weather Information Systems, January to April 2021 (2,500 rows).
     "niagara": "913c64d3-7de0-425a-9c96-92acaa55deba",
 }
+
+
+async def _toronto_aggregate() -> bool:
+    # TTC subway delays since 2025 (about 50,000 rows; no datastore_search_sql): minutes
+    # of delay by code in March 2025, totalled by the scan. Checked 2026-12-05.
+    result = await _check(
+        "datastore_aggregate (scan)",
+        aggregate.datastore_aggregate(
+            "toronto",
+            "6088e14f-e46e-4f5c-9daa-dea1359ad396",
+            group_by=["Code"],
+            metrics=["sum:Min Delay", "count"],
+            where=[Condition(column="Date", op="starts_with", value="2025-03")],
+            limit=5,
+        ),
+    )
+    ok = result.method == "scan" and (result.rows_matched or 0) > 1000 and result.groups
+    print(("OK" if ok else "FAIL") + f": toronto TTC delays March 2025 -> {result.groups[:2]}")
+    return bool(ok)
+
+
+async def _montreal_aggregate() -> bool:
+    # Montréal road collisions (218,272 rows): fatal or serious collisions with a
+    # cyclist victim, by year. GRAVITE holds 'Mortel' and 'Grave'. Checked 2026-12-05.
+    result = await _check(
+        "datastore_aggregate (montreal collisions)",
+        aggregate.datastore_aggregate(
+            "montreal",
+            "05deae93-d9fc-4acb-9779-e0942b5e962f",
+            group_by=["AN"],
+            metrics=["count", "sum:NB_VICTIMES_VELO"],
+            where=[
+                Condition(column="GRAVITE", op="in", value=["Mortel", "Grave"]),
+                Condition(column="NB_VICTIMES_VELO", op=">", value=0),
+            ],
+            order="groups",
+        ),
+    )
+    ok = result.method == "sql" and len(result.groups) >= 5
+    print(
+        ("OK" if ok else "FAIL") + f": montreal cyclist collisions by year -> {result.groups[:2]}"
+    )
+    return ok
+
+
+AGGREGATE_CHECKS = {"toronto": _toronto_aggregate, "montreal": _montreal_aggregate}
 
 
 async def _check(label: str, awaitable: Awaitable[Any]) -> Any:
@@ -74,6 +121,17 @@ async def check_portal(portal: str) -> int:
         if not rows.records:
             print(f"FAIL: {portal} datastore_search returned no rows")
             return 1
+        if info.has_datastore_sql:
+            # ckan_datastore_aggregate through the portal's datastore_search_sql.
+            counted = await _check(
+                "datastore_aggregate (sql)",
+                aggregate.datastore_aggregate(portal, DATASTORE_RESOURCES[portal]),
+            )
+            if counted.method != "sql" or not counted.groups[0]["count"]:
+                print(f"FAIL: {portal} datastore_aggregate did not count by SQL")
+                return 1
+    if portal in AGGREGATE_CHECKS and not await AGGREGATE_CHECKS[portal]():
+        return 1
 
     try:
         await client.get_dataset(portal, "__maple_missing_dataset__")

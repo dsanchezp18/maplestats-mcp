@@ -506,3 +506,19 @@ async def test_english_citation_is_unchanged(httpx_mock):
     )
     hours = constants.FILE_CACHE_TTL_SECONDS // 3600
     assert result.provenance.freshness == f"File modified 2026-08-01; cached up to {hours} hours."
+
+
+async def test_an_eccc_data_catalogue_folder_points_to_the_eccc_tools(httpx_mock):
+    # The federal GHG inventory record (779c7bcf-..., checked 2026-12-05) lists only an
+    # HTML link to the folder in ECCC's Data Catalogue.
+    folder = (
+        "https://data-donnees.ec.gc.ca/data/substances/monitor/"
+        "canada-s-official-greenhouse-gas-inventory/"
+    )
+    _mock_api(httpx_mock, _resource(folder, fmt="HTML"))
+    for call in (files.read_resource, files.describe_resource):
+        with pytest.raises(InvalidInput, match="eccc_datamart_browse") as caught:
+            await call("federal", RES)
+        assert "'/substances/monitor/canada-s-official-greenhouse-gas-inventory'" in str(
+            caught.value
+        )

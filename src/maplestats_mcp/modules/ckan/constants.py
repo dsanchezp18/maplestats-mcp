@@ -41,6 +41,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from maplestats_mcp import config
+
 OrganizationSource = Literal["all_fields", "facet"]
 GroupSource = Literal["all_fields", "facet", "none"]
 
@@ -65,6 +67,12 @@ class Portal:
     groups: GroupSource = "all_fields"
     has_tags: bool = True
     has_datastore: bool = True
+    # datastore_search_sql answers anonymous SELECTs (checked 2026-12-05: BC, Québec,
+    # NWT, Montréal and Niagara do; federal and Regina do not know the action;
+    # Ontario's and Toronto's front ends answer it with an HTML error page). Montréal's
+    # front end drops a GET whose `sql` holds double quotes, so it is always POSTed.
+    # Without it ckan_datastore_aggregate pages through datastore_search instead.
+    has_datastore_sql: bool = False
     # Portal-specific package/resource fields surfaced under `extras`,
     # each read through `<field>_translated` when the portal has one.
     extra_fields: tuple[str, ...] = ()
@@ -195,6 +203,7 @@ PORTALS: dict[str, Portal] = {
     ),
     "bc": Portal(
         base_url="https://catalogue.data.gov.bc.ca/api/3/action/",
+        has_datastore_sql=True,
         name_en="BC Data Catalogue (catalogue.data.gov.bc.ca)",
         name_fr="Catalogue de données de la Colombie-Britannique",
         dataset_url="https://catalogue.data.gov.bc.ca/dataset/{id}",
@@ -254,6 +263,7 @@ PORTALS: dict[str, Portal] = {
     ),
     "qc": Portal(
         base_url="https://www.donneesquebec.ca/recherche/api/3/action/",
+        has_datastore_sql=True,
         name_en="Données Québec (donneesquebec.ca)",
         name_fr="Données Québec (donneesquebec.ca)",
         dataset_url="https://www.donneesquebec.ca/recherche/dataset/{id}",
@@ -281,6 +291,7 @@ PORTALS: dict[str, Portal] = {
     ),
     "nt": Portal(
         base_url="https://opendata.gov.nt.ca/api/3/action/",
+        has_datastore_sql=True,
         name_en="Northwest Territories Open Data (opendata.gov.nt.ca)",
         name_fr="Données ouvertes des Territoires du Nord-Ouest (opendata.gov.nt.ca)",
         dataset_url="https://opendata.gov.nt.ca/dataset/{id}",
@@ -308,6 +319,7 @@ PORTALS: dict[str, Portal] = {
     ),
     "montreal": Portal(
         base_url="https://donnees.montreal.ca/api/3/action/",
+        has_datastore_sql=True,
         name_en="City of Montreal Open Data (donnees.montreal.ca)",
         name_fr="Données ouvertes de la Ville de Montréal (donnees.montreal.ca)",
         dataset_url="https://donnees.montreal.ca/{lang}/dataset/{id}",
@@ -366,6 +378,7 @@ PORTALS: dict[str, Portal] = {
     ),
     "niagara": Portal(
         base_url="https://niagaraopendata.ca/api/3/action/",
+        has_datastore_sql=True,
         name_en="Niagara Open Data (niagaraopendata.ca)",
         name_fr="Données ouvertes de Niagara (niagaraopendata.ca)",
         dataset_url="https://niagaraopendata.ca/dataset/{id}",
@@ -480,3 +493,29 @@ RESOLVE_BUCKET_CAPACITY = 2.0
 # datastore_search's own cap is far higher (32,000 rows on federal).
 DATASTORE_ROWS_DEFAULT = 20
 DATASTORE_ROWS_MAX = 1000
+
+# ckan_datastore_aggregate. Where a portal has no datastore_search_sql the rows are
+# paged through datastore_search, DATASTORE_ROWS_MAX per request (the same per-request
+# cap as above), with only the needed columns and the exact-match conditions applied
+# by the portal. A table still over AGGREGATE_SCAN_MAX_ROWS after those is refused
+# (the same row cap as proactive_disclosure's scans), and a scan stops after
+# aggregate_scan_seconds(): a partial total would read as a whole one.
+AGGREGATE_SCAN_MAX_ROWS = 100_000
+AGGREGATE_SCAN_MAX_SECONDS = 60.0
+AGGREGATE_GROUPS_DEFAULT = 50
+AGGREGATE_GROUPS_MAX = 1000
+AGGREGATE_CONDITIONS_MAX = 20
+
+# ckan_search_pdf reads PDFs under the file reader's FILE_MAX_BYTES and within the
+# parsing pool's time budget (shared/executor.py), at most PDF_MAX_PAGES pages a call
+# (the 2025-26 Alberta annual report has about 170; `pages` picks a range in a longer
+# file), and returns at most PDF_HITS_MAX passages.
+PDF_MAX_PAGES = 600
+PDF_HITS_DEFAULT = 10
+PDF_HITS_MAX = 50
+PDF_CONTEXT_MAX = 10
+
+
+def aggregate_scan_seconds() -> float:
+    """Seconds one scan may run: AGGREGATE_SCAN_MAX_SECONDS, kept 30 s under the tool timeout."""
+    return min(AGGREGATE_SCAN_MAX_SECONDS, max(5.0, config.get_tool_timeout_seconds() - 30.0))

@@ -350,8 +350,35 @@ def _choose_sheet(
     return file_tables.choose_sheet(sizes, sheet, fmt, "ckan_read_resource")
 
 
+# ECCC's Data Catalogue: federal records for its datasets (the GHG inventory, NPRI,
+# GHGRP) list only a link to a folder page there, which no CKAN reader can open;
+# eccc_datamart_* lists and reads the files in it (checked 2026-12-05).
+_ECCC_DATAMART_HOSTS = ("data-donnees.ec.gc.ca", "data-donnees.az.ec.gc.ca")
+
+
+def _refuse_eccc_folder(url: str, lang: str) -> None:
+    parsed = urlparse(url)
+    if (parsed.hostname or "").lower() not in _ECCC_DATAMART_HOSTS:
+        return
+    path = unquote(parsed.path)
+    path = path.removeprefix("/data")
+    path = "/" + path.strip("/")
+    raise_localized(
+        InvalidInput,
+        f"this resource is a folder of ECCC's Data Catalogue ({url}), not a file: list its "
+        f"files with eccc_datamart_browse(path={path!r}), then read a CSV or Excel file "
+        "with eccc_datamart_read_file (sheet, columns and row filters).",
+        f"cette ressource est un dossier du catalogue de données d'ECCC ({url}), pas un "
+        f"fichier : listez ses fichiers avec eccc_datamart_browse(path={path!r}), puis "
+        "lisez un fichier CSV ou Excel avec eccc_datamart_read_file (feuille, colonnes et "
+        "filtres de lignes).",
+        lang,
+    )
+
+
 def _prepare(resolved: _Resolved, declared_check: bool = True) -> str:
     url = _file_url(resolved.portal, resolved.resource, resolved.lang)
+    _refuse_eccc_folder(url, resolved.lang)
     file_download.check_url(url, host_matcher(resolved.portal), "ckan_read_resource")
     if declared_check:
         landing = client._dataset_url(resolved.portal, resolved.package, resolved.lang)

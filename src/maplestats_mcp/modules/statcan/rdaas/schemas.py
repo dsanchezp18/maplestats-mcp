@@ -131,6 +131,9 @@ class CodeMapEntry(BaseModel):
 class CodeMapList(BaseModel):
     concordance_id: str
     maps: list[CodeMapEntry]
+    # Map rows matching `code`/`query` before limit/offset paging.
+    total_count: int | None = None
+    offset: int = 0
     provenance: Provenance
 
 

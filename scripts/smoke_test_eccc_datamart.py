@@ -52,6 +52,16 @@ async def main() -> int:
     names = {e.name for e in root.entries}
     check({"air", "substances", "water", "climate"} <= names, f"browse / -> {sorted(names)}")
 
+    # open.canada.ca links the GHG inventory folder on the catalogue's old host.
+    inventory = await client.browse(
+        "https://data-donnees.ec.gc.ca/data/substances/monitor/"
+        "canada-s-official-greenhouse-gas-inventory/A-IPCC-Sector/"
+    )
+    check(
+        any(e.path.endswith("/EN_GHG_IPCC_Canada.xlsx") for e in inventory.entries),
+        f"browse GHG inventory through data-donnees.ec.gc.ca -> {inventory.files} files",
+    )
+
     ghg_folder = await client.browse(constants.GHGRP_FOLDER)
     check(
         ghg_folder.catalogue_id is not None and ghg_folder.files >= 5,

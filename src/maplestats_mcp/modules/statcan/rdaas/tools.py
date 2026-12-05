@@ -244,15 +244,29 @@ async def rdaas_get_concordance(concordance_id: str, lang: Lang = "en") -> Conco
 
 
 @tool
-async def rdaas_get_concordance_maps(concordance_id: str, lang: Lang = "en") -> CodeMapList:
-    """Get the full code-to-code mapping table for one concordance.
+async def rdaas_get_concordance_maps(
+    concordance_id: str,
+    code: str = "",
+    query: str = "",
+    limit: int = 100,
+    offset: int = 0,
+    lang: Lang = "en",
+) -> CodeMapList:
+    """Get the code-to-code mapping rows of one concordance, filtered by code or text.
 
     Use for: converting a code from one classification version to its
-    equivalent(s) in another version.
+    equivalent(s) in another version (NOC 2016 to NOC 2021, NAICS 2017 to
+    2022). `code` keeps rows whose source or target code equals it or starts
+    with it (a whole group: "41" keeps every 41xx row); `query` keeps rows with
+    that text in either description. Large concordances have tens of thousands
+    of rows, so pass one of them; the rows are paged with `limit` (default 100,
+    max 1000) and `offset`, and total_count says how many matched.
     Keywords: statcan, code map, concordance, rdaas, mapping, convert,
-    naics, Statistics Canada.
+    naics, noc, crosswalk, Statistics Canada.
     Mots-clés : Statistique Canada, correspondance de codes, concordance,
-    conversion, SCIAN, table de conversion, codes, passage d'une version à
+    conversion, SCIAN, CNP, table de conversion, codes, passage d'une version à
     l'autre.
     """
-    return await client.get_concordance_maps(concordance_id, lang=lang)
+    return await client.get_concordance_maps(
+        concordance_id, lang=lang, code=code, query=query, limit=limit, offset=offset
+    )

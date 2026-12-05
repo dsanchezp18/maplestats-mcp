@@ -14,15 +14,19 @@ from typing import Literal
 
 from fastmcp.tools import tool
 
-from maplestats_mcp.modules.ckan import client, documents, files
+from maplestats_mcp.modules.ckan import aggregate, client, documents, files, pdf_search
 from maplestats_mcp.modules.ckan.constants import (
+    AGGREGATE_GROUPS_DEFAULT,
     DATASTORE_ROWS_DEFAULT,
     FILE_ROWS_DEFAULT,
+    PDF_HITS_DEFAULT,
     SEARCH_ROWS_DEFAULT,
 )
 from maplestats_mcp.modules.ckan.schemas import (
     CollectionDetail,
+    Condition,
     DatasetDocuments,
+    DatastoreAggregateResult,
     DatastoreSearchResult,
     FileRows,
     FileStructure,
@@ -33,6 +37,7 @@ from maplestats_mcp.modules.ckan.schemas import (
     OrganizationList,
     PackageDetail,
     PackageSearchResult,
+    PdfSearchResult,
     PortalKey,
     PortalList,
     ResourceDetail,
@@ -319,6 +324,50 @@ async def ckan_datastore_search(
 
 
 @tool
+async def ckan_datastore_aggregate(
+    portal: PortalKey,
+    resource_id: str,
+    group_by: list[str] | None = None,
+    metrics: list[str] | None = None,
+    where: list[Condition] | None = None,
+    order: Literal["desc", "asc", "groups"] = "desc",
+    limit: int = AGGREGATE_GROUPS_DEFAULT,
+    lang: Lang = "en",
+) -> DatastoreAggregateResult:
+    """Total, count or rank the rows of a CKAN DataStore table on the server (group by).
+
+    Use for: "which code caused the most delay minutes in March", "collisions
+    by year with cyclist victims", sums and counts over thousands of rows of a
+    city or provincial table (Toronto TTC delays, Montréal collisions, BC,
+    Québec, NWT, Niagara, federal DataStore resources) without paging raw rows.
+    `group_by` lists up to 5 columns; `metrics` are 'count' or
+    '<function>:<column>' with sum, avg, min, max or count (default ['count']);
+    numbers stored as text are summed too. `where` is a list of conditions
+    {"column", "op", "value"}: '=' '!=' '>' '>=' '<' '<=' 'in' 'not_in'
+    'contains' 'starts_with' ('2025-03' keeps a month of dates) 'is_null'
+    'not_null'. Groups come sorted by the first metric (`order` 'desc', 'asc'
+    or 'groups'), `limit` up to 1000. Portals with datastore_search_sql compute
+    it there (the SELECT is returned); others are paged here, up to 100,000
+    rows after '=' and 'in' conditions, which the portal applies.
+    Keywords: CKAN, DataStore, aggregate, group by, sum, total, count, ranking,
+    average, filter rows, open data table, Toronto, Montréal.
+    Mots-clés : CKAN, DataStore, agrégation, regrouper, somme, total, compter,
+    classement, moyenne, filtrer les lignes, tableau de données ouvertes,
+    Montréal, Québec.
+    """
+    return await aggregate.datastore_aggregate(
+        portal,
+        resource_id,
+        group_by=group_by,
+        metrics=metrics,
+        where=where,
+        order=order,
+        limit=limit,
+        lang=lang,
+    )
+
+
+@tool
 async def ckan_describe_resource(
     portal: PortalKey, resource_id: str, sheet: str | None = None, lang: Lang = "en"
 ) -> FileStructure:
@@ -410,5 +459,45 @@ async def ckan_read_resource(
         columns=columns,
         limit=limit,
         offset=offset,
+        lang=lang,
+    )
+
+
+@tool
+async def ckan_search_pdf(
+    portal: PortalKey,
+    resource_id: str,
+    phrase: str,
+    pages: str | None = None,
+    context_lines: int = 2,
+    limit: int = PDF_HITS_DEFAULT,
+    lang: Lang = "en",
+) -> PdfSearchResult:
+    """Find a phrase in a PDF report on a CKAN portal and return the lines around it.
+
+    Use for: a figure or statement inside a PDF-only publication: the
+    Government of Alberta annual report and ministry annual reports on Open
+    Alberta, budget and fiscal documents, statistical bulletins and program
+    reports on the federal, Ontario, BC, Québec, Montréal, NWT, Yukon, Regina
+    portals (not Toronto). `resource_id` comes from ckan_get_dataset. Matching
+    ignores case, accents and line breaks; each hit returns the page number,
+    the matching line with `context_lines` lines before and after (default 2,
+    up to 10), and a link opened at that page. A table row comes out as one
+    line, so searching a row label returns its figures. `pages` limits the
+    search ('1-20,45'); up to 600 pages a call, files up to 40 MB, `limit` up
+    to 50 passages. Scanned pages have no text and are listed.
+    Keywords: CKAN, PDF, search document, find phrase, annual report, budget,
+    report text, table in PDF, Open Alberta, publication.
+    Mots-clés : CKAN, PDF, chercher dans un document, trouver une expression,
+    rapport annuel, budget, texte du rapport, tableau dans un PDF, Alberta,
+    publication.
+    """
+    return await pdf_search.search_pdf(
+        portal,
+        resource_id,
+        phrase,
+        pages=pages,
+        context_lines=context_lines,
+        limit=limit,
         lang=lang,
     )

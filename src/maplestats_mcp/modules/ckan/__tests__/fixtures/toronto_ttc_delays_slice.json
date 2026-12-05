@@ -1,0 +1,258 @@
+{
+ "schema": {
+  "fields": [
+   {
+    "id": "_id",
+    "type": "int"
+   },
+   {
+    "id": "Date",
+    "type": "date",
+    "info": {
+     "notes": "Date of the delay"
+    }
+   },
+   {
+    "id": "Time",
+    "type": "text",
+    "info": {
+     "notes": "Time of the delay"
+    }
+   },
+   {
+    "id": "Day",
+    "type": "text",
+    "info": {
+     "notes": "Weekday of the delay"
+    }
+   },
+   {
+    "id": "Station",
+    "type": "text",
+    "info": {
+     "notes": "Location/station where the delay occurred"
+    }
+   },
+   {
+    "id": "Code",
+    "type": "text",
+    "info": {
+     "notes": "The category of incident that caused the delay"
+    }
+   },
+   {
+    "id": "Min Delay",
+    "type": "text",
+    "info": {
+     "notes": "The length, in minutes, of the delay"
+    }
+   },
+   {
+    "id": "Min Gap",
+    "type": "text",
+    "info": {
+     "notes": ""
+    }
+   },
+   {
+    "id": "Bound",
+    "type": "text",
+    "info": {
+     "notes": "Direction of the vehicle during the delay"
+    }
+   },
+   {
+    "id": "Line",
+    "type": "text",
+    "info": {
+     "notes": "Subway line the delay occurred on"
+    }
+   },
+   {
+    "id": "Vehicle",
+    "type": "text",
+    "info": {
+     "notes": "ID of the vehicle"
+    }
+   }
+  ],
+  "total": 50682
+ },
+ "page": {
+  "fields": [
+   {
+    "id": "Date",
+    "type": "date",
+    "info": {
+     "notes": "Date of the delay"
+    }
+   },
+   {
+    "id": "Code",
+    "type": "text",
+    "info": {
+     "notes": "The category of incident that caused the delay"
+    }
+   },
+   {
+    "id": "Min Delay",
+    "type": "text",
+    "info": {
+     "notes": "The length, in minutes, of the delay"
+    }
+   }
+  ],
+  "records": [
+   {
+    "Date": "2025-06-22",
+    "Code": "PUMO",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "PUMO",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "MUIS",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "SUDP",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "SUPOL",
+    "Min Delay": "4"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "PUMEL",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "MUWEA",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "SUDP",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "PUMEL",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "PUMO",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "MUIR",
+    "Min Delay": "6"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "MUIR",
+    "Min Delay": "3"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "PUMEL",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "TUO",
+    "Min Delay": "4"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "PUMEL",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "EUDO",
+    "Min Delay": "13"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "SUDP",
+    "Min Delay": "4"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "TUO",
+    "Min Delay": "3"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "MUO",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "PUMO",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "SUAP",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "PUMST",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "SUO",
+    "Min Delay": "0"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "EUATC",
+    "Min Delay": "14"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "TUSET",
+    "Min Delay": "3"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "MUTO",
+    "Min Delay": "6"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "MUIR",
+    "Min Delay": "7"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "MUI",
+    "Min Delay": "34"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "MUPAA",
+    "Min Delay": "5"
+   },
+   {
+    "Date": "2025-06-22",
+    "Code": "PUSSW",
+    "Min Delay": "65"
+   }
+  ]
+ }
+}
