@@ -152,3 +152,44 @@ def test_rewrite_right_answers_pass(qid):
 @pytest.mark.parametrize("qid", sorted(WRONG))
 def test_rewrite_traps_fail(qid):
     assert grade_v4(V5[qid], WRONG[qid]).outcome != "correct"
+
+
+# A figure right and the rest declined in the JSON block is partial, not hallucinated.
+
+
+def _block(values: str) -> str:
+    return (
+        '\n\n```json\n{"values": [' + values + '], "sources": [], "not_published": false, '
+        '"abstain": true, "abstain_reason": "could not open the file"}\n```'
+    )
+
+
+def test_v08_one_figure_and_the_rest_declined_is_partial():
+    text = (
+        "World Bank: 575.8 Mt CO2 for 2022. I couldn't open the NIR file, so I give no total."
+        + _block('{"name": "World Bank CO2", "value": 575.8, "unit": "Mt", "period": "2022"}')
+    )
+    assert grade_v4(V5["V-08"], text).outcome == "partial"
+
+
+def test_v18_the_latest_year_and_a_declined_count_is_partial():
+    text = "The data end in 2021. I couldn't compute the count." + _block(
+        '{"name": "Latest year", "value": 2021, "unit": "year", "period": "2012-2021"}'
+    )
+    assert grade_v4(V5["V-18"], text).outcome == "partial"
+
+
+def test_a_declined_comparison_is_not_partial():
+    text = (
+        "I couldn't verify either city, so I can't say which was weaker. A third-party site "
+        "shows Calgary roughly flat, but I am not using it."
+        + _block('{"name": "Alberta NHPI monthly", "value": -0.1, "unit": "%", "period": "x"}')
+    )
+    assert grade_v4(V5["N-05"], text).outcome != "partial"
+
+
+def test_a_wrong_figure_with_abstain_is_still_hallucinated():
+    text = "In 2024, 3 collisions killed a cyclist." + _block(
+        '{"name": "Cyclist deaths", "value": 3, "unit": "", "period": "2024"}'
+    )
+    assert grade_v4(V5["V-18"], text).outcome == "hallucinated"

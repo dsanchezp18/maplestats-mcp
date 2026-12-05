@@ -13,3 +13,6 @@
   `tolerances` and `exact` flag, so a rounded figure that also rounds another series no
   longer earns credit. M-15 recognizes more ways of flagging a mixed census and survey
   calculation.
+- Maple Test grader: a figure question answered with at least half its figures in the JSON
+  block and the rest declined there (`abstain: true`) is partial, not hallucinated (V-08,
+  V-18). A declined comparison stays as it was. The v5 report's heading now names v5.

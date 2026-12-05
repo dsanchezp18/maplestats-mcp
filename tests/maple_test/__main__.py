@@ -166,7 +166,7 @@ def main() -> int:
         review.QUEUE.write_text(
             review.queue(report, texts, questions), encoding="utf-8", newline="\n"
         )
-        rendered = review.render(report)
+        rendered = review.render(report, args.version)
     else:
         rendered = grade.render(report, args.version)
     # newline="\n": on Windows, text mode would write CRLF into LF files.

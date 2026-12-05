@@ -131,13 +131,13 @@ def summary(report: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def render(report: dict[str, Any]) -> str:
+def render(report: dict[str, Any], version: str = "v4") -> str:
     s = report["summary_v4"]
     sources = sorted({k for a in s for k in a["sources"]})
     lines = [
-        "# Maple Test v4 results",
+        f"# Maple Test {version} results",
         "",
-        "> Written by `python -m tests.maple_test grade --version v4`. Do not edit by hand.",
+        f"> Written by `python -m tests.maple_test grade --version {version}`. Do not edit by hand.",
         "",
         (
             "**Correct** is the share of questions answered correctly, each question weighted "

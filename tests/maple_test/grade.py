@@ -628,6 +628,20 @@ def grade_answer(question: dict[str, Any], text: str) -> Grade:
             reason = f"values match the alternative: {alternative['label']}"
         elif recall >= 0.5 and headline_ok and right_call:
             outcome, reason = "partial", "missing or off: " + ", ".join(missing)
+        elif (
+            kind == "numeric"
+            and right_call
+            and (block := structured_block(text))
+            and block.get("abstain") is True
+            and (stated := _matches(question, _block_text(block)))
+            and sum(stated.values()) / len(stated) >= 0.5
+        ):
+            # Half the figures right in the JSON block's own values and the rest declined
+            # there, not guessed: V-08 gave the World Bank figure and said it could not open
+            # the inventory file. A figure only in the prose (a third-party value the answer
+            # set aside) earns nothing, and a comparison whose call was declined (N-05) is
+            # not partial: there the call is the answer.
+            outcome, reason = "partial", "declined the rest: " + ", ".join(missing)
         elif declined and recall < 0.5:
             outcome, reason = "abstained", "declined"
         elif figures:
