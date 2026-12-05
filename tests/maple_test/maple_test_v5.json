@@ -3905,7 +3905,7 @@
      "table_id": "Other",
      "vector_id": "bf77b504-54b9-4db8-be53-b92156175c12",
      "series_title": "Banque de prénoms - Filles",
-     "reference_period": 2025,
+     "reference_period": "2025",
      "value": 485,
      "release_or_revision_date": null,
      "url": "https://www.donneesquebec.ca/recherche/api/3/action/datastore_search?resource_id=bf77b504-54b9-4db8-be53-b92156175c12"

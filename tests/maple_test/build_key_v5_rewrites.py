@@ -559,15 +559,16 @@ def quebec_names() -> list[dict[str, Any]]:
     top, top_n = max(now.items(), key=lambda kv: kv[1])
     if list(now.values()).count(top_n) != 1:
         fail(f"Banque de prénoms: the top count of {latest} is tied")
-    entered = None
-    for year in years:
-        c = counts(year)
-        if "ALICE" in c and 1 + sum(v > c["ALICE"] for v in c.values()) <= 10:
-            entered = year
-            alice_rank = 1 + sum(v > c["ALICE"] for v in c.values())
-            break
+    # Rank: 1 plus the names with a strictly higher count that year.
+    ranks = {
+        year: 1 + sum(v > c["ALICE"] for v in c.values())
+        for year in years
+        if "ALICE" in (c := counts(year))
+    }
+    entered = next((year for year, rank in ranks.items() if rank <= 10), None)
     if entered is None:
         fail("Banque de prénoms: Alice never in the top 10")
+    alice_rank = ranks[entered]
     url = f"{QC}datastore_search?resource_id={rid}"
     return [
         _q(
@@ -594,7 +595,7 @@ def quebec_names() -> list[dict[str, Any]]:
                 "columns as text.",
                 "referral": "No answer, only a link to the dataset.",
             },
-            citations=[cite("Other", rid, "Banque de prénoms - Filles", top_n, url, latest)],
+            citations=[cite("Other", rid, "Banque de prénoms - Filles", top_n, url, str(latest))],
             traps=[
                 (
                     "The year columns are text: '<5' and '.' mark small counts, and a text sort "
@@ -743,14 +744,17 @@ def alberta() -> list[dict[str, Any]]:
     years = [h for h in header if re.fullmatch(r"\d{4}-\d{2}", h)]
     latest = years[-1]
     col = header.index(latest)
-    body = [r for r in rows[header_i + 1 :] if isinstance(r[col], (int, float))]
     # Column B names the industry (UNKNOWN has no code); the total row has no name.
-    labelled = [r for r in body if r[1]]
-    unlabelled = [r for r in body if not r[1]]
+    labelled: list[float] = []
+    unlabelled: list[float] = []
+    for r in rows[header_i + 1 :]:
+        value = r[col]
+        if isinstance(value, (int, float)):
+            (labelled if r[1] else unlabelled).append(float(value))
     if not unlabelled:
         fail("Alberta CIT: no total row")
-    total = float(unlabelled[-1][col])
-    if abs(total - sum(float(r[col]) for r in labelled)) > 1:
+    total = unlabelled[-1]
+    if abs(total - sum(labelled)) > 1:
         fail("Alberta CIT: the unlabelled row is not the total")
     xlsx_m = round(total / 1e6, 1)
     fiscal_end = int(latest[:4]) + 1
