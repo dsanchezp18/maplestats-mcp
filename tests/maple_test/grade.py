@@ -118,6 +118,9 @@ NUMBER = re.compile(
     r"(?:\s*(million|thousand|billion))?",
     re.IGNORECASE,
 )
+# A French decimal comma ("6,2 %", "1 234,5") is followed by one or two digits; a
+# thousands comma is followed by three. Without this, "6,2" read as the numbers 6 and 2.
+DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d{1,2}(?!\d))")
 SCALE = {"thousand": 1e3, "million": 1e6, "billion": 1e9}
 YEAR = re.compile(r"^(19|20)\d{2}$")
 
@@ -196,7 +199,7 @@ def tolerance(key: str, value: float, question: dict[str, Any] | None = None) ->
 
 def numbers_in(text: str) -> list[float]:
     """Every number in the text, IDs removed; '41.8 million' also counts as 41,800,000."""
-    text = VECTOR.sub(" ", TABLE.sub(" ", text))
+    text = DECIMAL_COMMA.sub(".", VECTOR.sub(" ", TABLE.sub(" ", text)))
     found: list[float] = []
     for match in NUMBER.finditer(text):
         raw = match.group(0)

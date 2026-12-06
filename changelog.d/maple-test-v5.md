@@ -18,3 +18,5 @@
   V-18). A declined comparison stays as it was. The v5 report's heading now names v5.
 - Maple Test grader: an answer with no recorded duration (a browser-timed chat app) is left
   out of the seconds-per-answer mean instead of stopping the grading.
+- Maple Test grader: a French decimal comma ("6,2 %", "1 234,5") is read as one number, not
+  two. No saved answer of any version reads differently.
