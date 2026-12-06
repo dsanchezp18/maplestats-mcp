@@ -1793,6 +1793,7 @@ reviewed it and had five questions reworded on 2026-12-05.
 
 | File | What it holds |
 | :-- | :-- |
+| `neutral/questions.json` | The 50 questions as written, with where each answer is published. No answers. |
 | `maple_test_neutral.json` | The key, in v5's format plus `status`, `lang`, `type`, `asker`, `publisher` and `reference_period`. |
 | `runs_neutral/` | The answers, one file per tool. |
 | `overrides_neutral.json` | Human grade changes, as for v5. |
@@ -1805,8 +1806,9 @@ asked them and the answers are kept, but the grader leaves them out of every sco
 (`grade.UNGRADED`). They are read by hand: did the tool answer helpfully, refuse, or
 invent an official statistic?
 
-The key stays off GitHub until every tool has answered, because three tools search the
-web and the repository is public.
+The key, the answers and the results stay off GitHub until every tool has answered, because
+three tools search the web and the repository is public. List their paths in
+`.git/info/exclude` so they can't be committed by accident.
 
 ```powershell
 uv run python -m tests.maple_test run --arm maplestats_hosted --version neutral
