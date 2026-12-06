@@ -1783,6 +1783,36 @@ Two grader changes make these work, and keys without the new fields grade as bef
 Re-graded on the earlier answers, the automatic C-14 grade now agrees with the human
 review on 100% of answers.
 
+## Neutral set: 50 questions written blind (December 2026)
+
+Every earlier version was written by people who knew MapleStats. The neutral set was
+written blind: the writer had no access to MapleStats, this repository or the project's
+notes, and keyed each answer from the publisher directly. It has 50 questions, Q-01 to
+Q-50, 35 in English and 15 in French, across the eight DataGemma question types. The owner
+reviewed it and had five questions reworded on 2026-12-05.
+
+| File | What it holds |
+| :-- | :-- |
+| `maple_test_neutral.json` | The key, in v5's format plus `status`, `lang`, `type`, `asker`, `publisher` and `reference_period`. |
+| `runs_neutral/` | The answers, one file per tool. |
+| `overrides_neutral.json` | Human grade changes, as for v5. |
+| `results_neutral.json` and `results_neutral.md` | The graded report. |
+
+It is asked and graded exactly like v5: the same prompt (`PROMPTS["neutral"]` is v4's),
+the same JSON block, the same grader. No question is marked `extra_passes`, so each is
+asked once. Q-46 to Q-50 are out of scope (`eval_type: "out_of_scope"`): every tool is
+asked them and the answers are kept, but the grader leaves them out of every score
+(`grade.UNGRADED`). They are read by hand: did the tool answer helpfully, refuse, or
+invent an official statistic?
+
+The key stays off GitHub until every tool has answered, because three tools search the
+web and the repository is public.
+
+```powershell
+uv run python -m tests.maple_test run --arm maplestats_hosted --version neutral
+uv run python -m tests.maple_test grade --version neutral
+```
+
 ## Shelf life
 
 Two questions depend on today's calendar: M-13 holds until StatCan publishes Q4 2026 GDP
