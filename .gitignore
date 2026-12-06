@@ -30,6 +30,7 @@ tests/maple_test/runs/
 tests/maple_test/runs_v2/
 tests/maple_test/runs_v3/
 tests/maple_test/runs_v4/
+tests/maple_test/runs_v5/
 tests/maple_test/relay_logs/
 tests/maple_test/v4/judge_cache.jsonl
 tests/maple_test/v4/review_queue.md
@@ -37,3 +38,4 @@ tests/maple_test/results.json
 tests/maple_test/results_v2.json
 tests/maple_test/results_v3.json
 tests/maple_test/results_v4.json
+tests/maple_test/results_v5.json

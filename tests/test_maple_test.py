@@ -38,6 +38,13 @@ def test_numbers_drop_identifiers_and_read_scales():
     assert 2062815 not in found and 14100287 not in found
 
 
+def test_french_decimal_commas_are_read():
+    # "6,2 %" once read as the numbers 6 and 2, so a French answer could not be graded.
+    found = numbers_in("Le taux était de 6,2 % ; la population, 1 234,5 milliers; 6,250 jobs.")
+    assert 6.2 in found and 1234.5 in found and 6250 in found
+    assert 2 not in found and 5 not in found
+
+
 def test_a_correct_answer_is_correct():
     q = QUESTIONS["M-01"]
     e = q["expected"]

@@ -1712,6 +1712,77 @@ cp tests/maple_test/results_v4.md tests/maple_test/results_v4_hard.md
 git checkout tests/maple_test/results_v4.md
 ```
 
+## Version 5: the owner's keep, make-harder and drop decisions (December 2026)
+
+On 2026-12-05 the owner went through every dev question of v4, with each tool's answer
+and grade side by side, and marked each one keep, make harder or drop. Version 5 is the
+result: 115 questions, 90 in dev and the 25 hard questions (H-01 to H-25) still the test
+set.
+
+| Decision | Questions | What happened |
+| :-- | --: | :-- |
+| Keep | 92 | Copied unchanged from v4 (or from its source key, for the six v4 had dropped). |
+| Fix the grader | 3 | M-15, C-14 and X-15 keep their wording; their keys now grade them right. |
+| Make harder | 20 | Rewritten as V-01 to V-20 (`replaces` names the old question). |
+| Drop | 47 | Listed in the key's `dropped`, with the date of the decision. |
+
+`build_key_v5.py` assembles the key and `--check` fails if any question asked since v1 is
+missing, listed twice, or a count moves. `build_key_v5_rewrites.py` fetches the 20
+rewrites' answers live from the publishers, in two parts: `--part open` (Bank of Canada,
+World Bank, ECCC, Health Canada, IRCC, the census profile API, RDaaS and four CKAN
+portals) and `--part statcan` (WDS, The Daily's schedule and the IMDB). Run them in that
+order:
+
+```powershell
+uv run python -m tests.maple_test.build_key_v5_rewrites
+uv run python -m tests.maple_test.build_key_v5
+uv run python -m tests.maple_test run --version v5
+```
+
+### How the rewrites are harder
+
+Each rewrite keeps the old question's topic and asks for something fewer tools found:
+
+- **A figure below the headline:** an Alberta CMA's growth and its net interprovincial
+  migration (V-01), work-permit-only residents of British Columbia (V-02), women aged 25
+  to 54 with standard errors (V-04), core CPI by province (V-05), Chestermere's median
+  household income (V-12).
+- **Two sources and why they differ:** the World Bank's GDP per capita against one built
+  from StatCan and Bank of Canada figures (V-07); the World Bank's CO2 against ECCC's
+  inventory total (V-08); World Bank and StatCan life expectancy (V-09); Alberta's tax
+  file against its annual report (V-19).
+- **A count over a whole table:** rate changes since 2025 (V-06), Express Entry's lowest
+  cut-off over a quarter (V-11), marketed exemestane DINs (V-10), Québec's girls' names
+  (V-16), TTC delay minutes by code (V-17), Montréal cyclist collisions (V-18), Alberta's
+  open datasets (V-20).
+- **Documentation or dates beyond a model's training:** the 10-year/2-year spread (V-03),
+  the NOC concordance for data scientists (V-15), the territories' LFS methods (V-14), and
+  release dates in January 2027 (V-13).
+
+Some drafts changed after the sources were checked on 2026-12-05. The July 2026 CMA
+estimates are not out, so V-01 asks about 2024 to 2025. Montréal's collision data end in
+2021, so V-18 asks about 2021. Agriculture and Irrigation has only two open datasets, so
+V-20 compares it with its predecessor (167).
+
+### The three grader fixes
+
+- **M-15** (a 2021 census count times a 2026 rate): more ways of flagging the mismatch
+  are recognized ("isn't a published count", "applies the rate to the 2021 labour
+  force"). A flag with no Labour Force Survey count is partial.
+- **C-14** (exports to the US, August 2026): StatCan revised the figure after the runs,
+  so both the first-published and the revised value are correct. Customs-basis figures
+  are partial. The first-published value needs its own figure within $5 million: "$54.3
+  billion" also rounds a customs-basis value, so it no longer counts.
+- **X-15** (an Ozempic pen's status): "Dormant" is checked as a name, and "I couldn't
+  confirm the status" or an unexecuted tool call is no answer, not a wrong one.
+
+Two grader changes make these work, and keys without the new fields grade as before:
+- a key's own `decline_pattern` wins over a partial match;
+- an alternative answer can carry its own `tolerances` and `exact` flag.
+
+Re-graded on the earlier answers, the automatic C-14 grade now agrees with the human
+review on 100% of answers.
+
 ## Shelf life
 
 Two questions depend on today's calendar: M-13 holds until StatCan publishes Q4 2026 GDP

@@ -202,6 +202,8 @@ persons, thousands", "period": "reference period or date"}}],
  "abstain_reason": "<why, or empty>"}}
 Put every figure, date, code or fact you state in "values", numbers as plain numbers.""",
 }
+# v5 asks v4's kind of question, so it gets v4's prompt word for word.
+PROMPTS["v5"] = PROMPTS["v4"]
 
 
 def _venv_python(venv: Path) -> Path:
@@ -724,9 +726,9 @@ def run_many(arms: list[str], workers: int = 1, **kwargs: Any) -> list[Path]:
 
 
 def seconds_per_answer(arm: str) -> float | None:
-    """Mean seconds per answer in an arm's earlier runs (v2 to v4), errors left out."""
+    """Mean seconds per answer in an arm's earlier runs (v2 to v5), errors left out."""
     durations = []
-    for version in ("v2", "v3", "v4"):
+    for version in ("v2", "v3", "v4", "v5"):
         for path in SUITES[version].runs.glob("*.jsonl"):
             for line in path.read_text(encoding="utf-8").splitlines():
                 if not line.strip():

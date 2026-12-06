@@ -101,7 +101,10 @@ def summary(report: dict[str, Any]) -> list[dict[str, Any]]:
             "sources": {},
             "usd_per_answer": round(sum(costs) / len(costs), 4) if costs else None,
             "usd_total": round(sum(costs), 2) if costs else None,
-            "seconds_per_answer": round(sum(r["run"]["duration_s"] for r in rows) / len(rows), 1),
+            # Answers with no duration (a browser-timed chat app) are left out of the mean.
+            "seconds_per_answer": round(sum(timed) / len(timed), 1)
+            if (timed := [d for r in rows if (d := r["run"]["duration_s"]) is not None])
+            else None,
             "errors": sum(r["run"]["is_error"] for r in rows),
             "json_block": sum(r["grade"].get("basis") == "json" for r in rows),
             "flagged": sum(r.get("flagged", False) for r in rows),
@@ -131,13 +134,13 @@ def summary(report: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def render(report: dict[str, Any]) -> str:
+def render(report: dict[str, Any], version: str = "v4") -> str:
     s = report["summary_v4"]
     sources = sorted({k for a in s for k in a["sources"]})
     lines = [
-        "# Maple Test v4 results",
+        f"# Maple Test {version} results",
         "",
-        "> Written by `python -m tests.maple_test grade --version v4`. Do not edit by hand.",
+        f"> Written by `python -m tests.maple_test grade --version {version}`. Do not edit by hand.",
         "",
         (
             "**Correct** is the share of questions answered correctly, each question weighted "
