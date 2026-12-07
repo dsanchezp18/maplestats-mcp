@@ -7,8 +7,8 @@
   correctly (each question weighted once, however many passes it had), for the dev and
   test sets apart and by source, with USD and seconds per answer and the share of answers
   flagged for a person;
-- `v4/review_queue.md`: the flagged answers, grouped by question, shuffled, with the arm
-  hidden behind a reference. A person settles each in `overrides_v4.json` under
+- `<version>/review_queue.md` (v4, v5): the flagged answers, grouped by question, shuffled, with the arm
+  hidden behind a reference. A person settles each in `overrides_<version>.json` under
   `"ref:<reference>"` (or `"<arm>/<id>#<pass>"`), with `outcome` and `reason` as before;
   a settled answer leaves the queue.
 
@@ -27,6 +27,13 @@ from tests.maple_test import inputs, judge
 
 HERE = Path(__file__).resolve().parent
 QUEUE = HERE / "v4" / "review_queue.md"
+
+
+def queue_path(version: str) -> Path:
+    """Each version keeps its own queue, so grading v5 does not overwrite v4's."""
+    return HERE / version / "review_queue.md"
+
+
 SPLITS = ("dev", "test")
 
 
@@ -163,9 +170,10 @@ def render(report: dict[str, Any], version: str = "v4") -> str:
             for x in SPLITS
         )
         usd = "–" if a["usd_per_answer"] is None else f"{a['usd_per_answer']:.3f}"
+        seconds = "–" if a["seconds_per_answer"] is None else a["seconds_per_answer"]
         lines.append(
             f"| {a['arm']} | {a['correct_pct']:.1f}% | {dev} | {test} | "
-            f"{a['answers']} | {usd} | {a['seconds_per_answer']} | "
+            f"{a['answers']} | {usd} | {seconds} | "
             f"{_pct(a['flagged'], a['answers'])} | {_pct(a['json_block'], a['answers'])} | "
             f"{a['errors']} |"
         )
@@ -215,21 +223,26 @@ def render(report: dict[str, Any], version: str = "v4") -> str:
             f"{r['run']['repeat']} | {r['grade']['outcome']}{mark} | {r['grade'].get('basis')} | "
             f"{verdict} | {'open' if r['needs_review'] else 'settled' if r.get('flagged') else ''} |"
         )
-    lines += ["", "`*` settled by a person (overrides_v4.json)."]
+    lines += ["", f"`*` settled by a person (overrides_{version}.json)."]
     lines += inputs.report_notes(report)
     return "\n".join(lines) + "\n"
 
 
-def queue(report: dict[str, Any], texts: dict[str, str], questions: dict[str, Any]) -> str:
+def queue(
+    report: dict[str, Any],
+    texts: dict[str, str],
+    questions: dict[str, Any],
+    version: str = "v4",
+) -> str:
     """The flagged answers, by question, shuffled, arm hidden."""
     flagged = [r for r in report["answers"] if r["needs_review"]]
     lines = [
-        "# Maple Test v4 review queue",
+        f"# Maple Test {version} review queue",
         "",
         (
             f"{len(flagged)} of {len(report['answers'])} answers "
             f"({_pct(len(flagged), len(report['answers']))}) need a person: the judge disagreed "
-            "with the grader, was unsure, or failed. Settle each in `overrides_v4.json` as "
+            "with the grader, was unsure, or failed. Settle each in `overrides_{version}.json` as "
             '`"ref:<ref>": {"outcome": ..., "reason": "Review: ..."}`. Arms are hidden.'
         ),
     ]

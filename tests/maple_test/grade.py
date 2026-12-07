@@ -1084,12 +1084,13 @@ def render(report: dict[str, Any], version: str = "v1") -> str:
     ]
     for s in summary:
         cost = "–" if s["cost_usd"] is None else f"{s['cost_usd']:.3f}"
+        seconds = "–" if s["seconds"] is None else s["seconds"]
         lines.append(
             f"| {s['arm']} | {_pct(s['table_coverage'])} | {_pct(s['vector_coverage'])} "
             f"| {s['ids_cited']} | {_pct(s['citation_precision'])} | {s['invented_ids']} "
             f"| {s['off_table_vectors']} | {_pct(s['traceability'])} "
             f"| {_pct(s.get('traceability_checked'))} "
-            f"| {_pct(s['release_mentions'])} | {s['tool_calls']} | {s['seconds']} | {cost} "
+            f"| {_pct(s['release_mentions'])} | {s['tool_calls']} | {seconds} | {cost} "
             f"| {_thousands(s.get('tokens_in'))} | {_thousands(s.get('tokens_out'))} |"
         )
     recorded = [s for s in summary if s.get("first_calls")]
