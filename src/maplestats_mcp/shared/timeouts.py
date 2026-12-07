@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import time
 from typing import Any
 
 import anyio
@@ -12,6 +14,13 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from maplestats_mcp.shared import upstream_wait
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
 from maplestats_mcp.shared.i18n import pick
+
+logger = logging.getLogger(__name__)
+
+# A call slower than this is logged with its tool name and time. On 2026-12-04 two
+# calls hung for about 10 minutes on the hosted server and its logs held nothing
+# but health checks, so nothing said which tool or how long.
+SLOW_CALL_SECONDS = 60.0
 
 
 class ToolTimeoutMiddleware(Middleware):
@@ -50,10 +59,14 @@ class ToolTimeoutMiddleware(Middleware):
         watch = loop.call_later(
             max(self.seconds - 0.05, 0), lambda: at_deadline.append(state.waiting())
         )
+        started = time.monotonic()
         try:
             with scope:
                 return await call_next(context)
         finally:
+            took = time.monotonic() - started
+            if took >= SLOW_CALL_SECONDS:
+                logger.warning("slow tool call: %s took %.0f s", name, took)
             watch.cancel()
             if token is not None:
                 upstream_wait.current.reset(token)
