@@ -34,6 +34,7 @@ tests/maple_test/runs_v5/
 tests/maple_test/relay_logs/
 tests/maple_test/v4/judge_cache.jsonl
 tests/maple_test/v4/review_queue.md
+tests/maple_test/v5/review_queue.md
 tests/maple_test/results.json
 tests/maple_test/results_v2.json
 tests/maple_test/results_v3.json

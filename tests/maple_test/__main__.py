@@ -162,9 +162,12 @@ def main() -> int:
             for row in report["answers"]:
                 row["ref"], row["needs_review"] = review.ref(row), False
         report["summary_v4"] = review.summary(report)
-        review.QUEUE.parent.mkdir(exist_ok=True)
-        review.QUEUE.write_text(
-            review.queue(report, texts, questions), encoding="utf-8", newline="\n"
+        queue_file = review.queue_path(args.version)
+        queue_file.parent.mkdir(exist_ok=True)
+        queue_file.write_text(
+            review.queue(report, texts, questions, args.version),
+            encoding="utf-8",
+            newline="\n",
         )
         rendered = review.render(report, args.version)
     else:
