@@ -39,7 +39,7 @@ import os
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Self
 
 from _smoke_common import SKIPPED_EXIT
@@ -102,6 +102,15 @@ def _not_required_is_zero(card: dict[str, Any]) -> bool:
 
 
 _TODAY = datetime.now(UTC).date()
+
+
+def _alberta_midnight_gap() -> bool:
+    """True from 06:00 to 09:59 UTC: Alberta's midnight (06:00 or 07:00 UTC, by the
+    zone's offset) has passed, but a source that posts "yesterday" after midnight has
+    not yet. The deploy-time live check fell here on 2026-12-04 and 2026-12-06 (a
+    merge in the Alberta evening), and the sources were not at fault."""
+    return 6 <= datetime.now(UTC).hour < 10
+
 
 # Modules whose upstream is down; remove an entry once the source responds.
 DOWN_MODULES: dict[str, str] = {}
@@ -250,12 +259,27 @@ STEPS: list[Step] = [
     ),
     # Alberta Energy Regulator
     # The default (yesterday) is the latest posted list, so it carries no stale note
-    # (brief results leave out a null field).
+    # (brief results leave out a null field). Just after Alberta's midnight the new
+    # day's file is not posted yet and the weekday file still holds last week's list;
+    # that one-week lag is the tool's own note being right, so only then it passes.
     Step(
         "aer",
         "aer_get_well_licences_daily",
         {},
-        lambda data: bool(data["raw_text"]) and data.get("note") is None,
+        lambda data: (
+            bool(data["raw_text"])
+            and (
+                data.get("note") is None
+                or (
+                    _alberta_midnight_gap()
+                    and (
+                        date.fromisoformat(data["expected_date"])
+                        - date.fromisoformat(data["report_date"])
+                    ).days
+                    == 7
+                )
+            )
+        ),
     ),
     # Sizes come back only when the HEAD asks for identity encoding.
     Step(
@@ -623,14 +647,19 @@ STEPS: list[Step] = [
         lambda data: bool(data["records"]) and all(r["geometry"] for r in data["records"]),
     ),
     # EPCOR water quality (the rest is in smoke_test_epcor.py): as_of is the
-    # newest reported day (it was null).
+    # newest day with a value (it was null). The page lists today's row before
+    # anything is published, so the last row is blank after Alberta's midnight
+    # (2026-12-04 and 2026-12-06): compare with the last row that holds a value.
     Step(
         "epcor",
         "epcor_get_daily_water_quality",
         {"plant": "els"},
         lambda data: (
             data["provenance"]["as_of"] is not None
-            and data["provenance"]["as_of"][:10] == data["readings"][-1]["date"]
+            and data["provenance"]["as_of"][:10]
+            == [r for r in data["readings"] if any(r.get(f) is not None for f in data["units"])][
+                -1
+            ]["date"]
         ),
     ),
     # ETS real time (the rest is in smoke_test_ets.py): the feeds zero-pad
