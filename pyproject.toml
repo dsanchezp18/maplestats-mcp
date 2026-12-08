@@ -121,6 +121,9 @@ dev = [
     "pyright",
     "types-pyyaml>=6.0.12.20260906",
     "pytest-xdist>=3.8.0",
+    # Installed in the development environment before this entry; kept here so
+    # `uv sync` no longer removes it.
+    "authlib>=1.6.0",
     # The tests that run the Python scripts reproduce_code writes and compare them
     # with the tools' own output (tests/test_reproduce*.py) need it; they skipped
     # in every job before it was here. MAPLE_REQUIRE_POLARS=1 fails a skip (conftest.py).
