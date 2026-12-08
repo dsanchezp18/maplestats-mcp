@@ -8,6 +8,2140 @@ each; `scripts/build_changelog.py` writes them in here at release time.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-08
+
+New publishers and tools: `petrinex`, `who`, `cra_tax_stats`, `irb`, `gac_aid_*`,
+`research_awards_*`, `calgary_`, `transit_rt`, `tc_cadors`, `nrcan_fuel_prices_*`,
+House of Commons recorded votes, and SQL over a whole StatCan table with
+`wds_query_table`. Two modules are removed, `fred_` and `nrcan_nbac_`, and CanadaBuys
+is left out of the `ckan_` tools; see Removed for what replaces each. The rest of the
+release is review fixes across the source modules and the Maple Test benchmark.
+
+### Added
+
+- Open Alberta: three named tools for Treasury Board and Finance products that were
+  reachable only through `ab_opendata_search_datasets` and `ab_opendata_read_resource`
+  (#266). `ab_opendata_get_activity_index` returns the monthly Alberta Activity
+  Index (January 1981 = 100, 1981 to the latest month). `ab_opendata_get_population_projection`
+  returns the population projections to 2051 for Alberta (low, medium and high
+  scenarios) or one area of 14 sub-provincial geographies (census divisions, CMAs,
+  economic regions, local geographic areas, health and school areas; medium
+  scenario), by gender and optionally by single year of age.
+  `ab_opendata_get_population_projection_summary` returns the projections summary:
+  population, growth, ratios and the components of growth (births, deaths,
+  migration). They find the newest edition and the current file themselves and read
+  it with the existing Open Alberta reader; all three datasets are under the Open
+  Government Licence - Alberta, cited in each result. The budget fiscal plan tables
+  are not covered: their workbook answered HTTP 500 on 2026-11-19.
+- `aer_st3_get_monthly_statistics`: AER's ST3 Alberta Energy Resource Industries
+  Monthly Statistics as tidy monthly rows (period, line, section, value, unit) for
+  oil, gas, NGL, ethane, propane, butane, sulphur and oil prices, from 2017 to the
+  current year. It reads every workbook the ST3 page links, across the files' layout
+  changes (moved month and label columns, the revised 2026 gas report, the 2017-2019
+  ZIP archives and the 2023 oil-price .xls). Each year carries AER's run date and the
+  months published, and `revision_note` says how monthly releases revise earlier
+  months and that the 2026 gas report changed method. Butane 2021 is linked as a PDF
+  only, so it is not covered. AER's copyright terms (non-commercial reproduction with
+  attribution) are in provenance.
+- `arcgis_hub_query_file` reads stored CSV and Excel tables, including tables in ZIP
+  bundles. It lists file paths and worksheet names and returns structured rows with
+  column selection, filters, and pagination.
+- `arcgis_hub_query_file` reads public ArcGIS Hub Document Links on approved data hosts. Use `limit=0` to inspect columns and count matching rows. File provenance includes the catalogue page, final download URL and retrieval time.
+- `/stats` counts requests the HTTP layer refused, by reason only (`rate_limited`,
+  `client_busy`, `server_busy`), in memory.
+- The `calgary_` module (City of Calgary, data.calgary.ca, issue #266): named tools
+  for datasets that were reachable only through `socrata_` search before.
+  `calgary_list_building_permits` lists building permits (every application since
+  1999, refreshed daily) by community, permit class, work class, status, address or
+  date; `calgary_summarize_building_permits` counts them, with the housing units they
+  add and their estimated cost, by community, class, status, year or month, computed
+  by Socrata over every match; `calgary_get_community_populations` gives population,
+  occupied dwellings and persons per unit by community from the civic census,
+  1968-2019 (the City held no civic census after 2019), or summed for the city.
+  Open Government Licence - City of Calgary 2.1, commercial use allowed. The Calgary
+  Police Service community crime and disorder statistics are not covered: the City
+  took both datasets off public access (they redirect to a login page, checked live
+  on 2026-11-19).
+- The chat demo has "Get the code" and "Download Excel" buttons under each answer that fetched
+  data. "Get the code" shows the R, Python, Stata, Julia and Excel Power Query scripts that
+  `reproduce_code` writes for a data call behind the answer, with copy and download buttons;
+  "Download Excel" saves the rows as an .xlsx from `reproduce_workbook` (base64 delivery). With
+  several calls behind an answer, a list picks which one. The chat service asks the MCP server
+  through `call_tool` (new `POST /api/code` and `POST /api/workbook`); no model is called, and
+  the exports have their own hourly limit per address (`CHAT_EXPORT_PER_HOUR`, 30).
+- The chat demo has a French interface: a switch in the header (the first visit follows the
+  browser's language) puts every string of the page in French, and the service then answers
+  limits and errors in French and tells the model to pass `lang="fr"` to `plan_query` and every
+  tool.
+- `cihi_workforce_*`: the CIHI health workforce files left out in the first release are now
+  read (issue #252). Quick Stats: the hidden data sheets behind its dashboards (supply,
+  inflow and outflow, direct care, profiles by profession, graduate migration, hospital
+  staffing, vacancies) are tables named after their sheet. The physician workbook's hidden
+  `Supply` sheet, the data behind the Table B drop-down, is a table too (`hidden_sheet` in
+  `cihi_workforce_list_tables`). The COVID-19, virtual care, Commonwealth Fund survey
+  (tables `Q1`, `Q87.2`, ...) and 2016-2020 health care provider workbooks are read: a banner
+  row over the header is skipped, zero-width characters in cells are dropped, and "Table 1A"
+  titles are recognized. The two `.zip` archives of older releases are listed by their
+  workbooks (`archive` names the archive), each read by HTTP range requests without
+  downloading the archive. The 40.3 MB NPDB historical utilization 1996-2014 workbook is read
+  by parts within the unchanged 30 MiB cap: its Table 2, Table 3 and notes are read, and its
+  Table 1 (418,139 rows, 29.5 MB compressed) is listed in `skipped` as too large.
+- `cra_tax_stats` module: CRA individual income tax statistics from open.canada.ca
+  (Open Government Licence - Canada), harmonized across tax-year editions.
+  `cra_tax_stats_get_t1_table` reads the T1 Final Basic Tables (Individual Income Tax
+  Return Statistics) for tax years 2018 to 2024: Table 1 by province, 2 by income class,
+  3 by source of income, 4 by age and gender, 5 by province of residence, with province
+  files for Tables 2 and 4. `cra_tax_stats_get_t1_series` follows one line item across
+  every edition. `cra_tax_stats_get_fsa_table` and `cra_tax_stats_get_fsa_series` read
+  the statistics by forward sortation area (Tables 1a to 1e and 2) for tax years 2017 to
+  2021. `cra_tax_stats_list_tables` lists the editions and the files found in each. File
+  names, headers and units change between editions (Table 1 in millions of dollars to
+  2021, FSA amounts in dollars to 2020); every amount comes back in thousands of dollars
+  with the unit the file published. T1 tax years 2015 to 2017 are left out because their
+  file links answer 404.
+- `elections_financial_returns_search_contributions`: Elections Canada's public register
+  of political contributions as each recipient filed it (contributions to a registered
+  party, candidate, riding association, leadership or nomination contestant), read from the
+  portal's own search in English or French. Filters by recipient type, party (named in
+  either language, so "Parti conservateur" and "Conservative" both work), candidate or
+  contestant name, words of the recipient's name, contributor name, contributor province,
+  type of contributor, monetary or non-monetary, amount range, date range and return
+  status; newest first, paged, with the portal's own count. Names match whole words, and a
+  last name is compared with the last name only (the portal matches by first letters, so
+  a first name that is another person's last name came back too).
+  A search needs a name or both dates. A contributor name also needs a candidate's name, a
+  party or both dates, because only those reach the portal (words of the recipient's name
+  are applied to the rows afterwards and narrow nothing). Unless a candidate's name or a
+  party is given, the dates may span at most 366 days; a contributor name does not lift
+  that. A search over 10,000 contributions is refused with the count, since the portal's
+  export always carries every row. Amounts are read in each language's own format (English
+  `4394.78`, French `4394,78`) and the amount range is sent in the format each form
+  accepts, so the same search gives the same totals in both languages. The fiscal year or
+  event date is a date, or the year alone when that is all the register gives, and rows
+  with neither are counted in the result's limits.
+  Rows are contributions as filed: a contributor name can belong to several people and one
+  person can appear under several spellings, so the rows for a name are not one person's
+  donations. Contributor names, cities and provinces are returned; the postal code the
+  register shows is dropped when the rows are read and is never returned or cached.
+- `elections_financial_returns_summarize_contributions`: dollars and number of
+  contributions of one such search by recipient, party, year, contributor province,
+  contributor type or financial report, from the rows read only, with how many rows the
+  totals cover. A party's quarterly and annual returns list the same contribution, so a
+  total is left empty (null) wherever the rows come from more than one kind of return, for
+  a group and for all the rows together, rather than shown as a sum that counts it twice;
+  `group_by="financial_report"` gives each return's own total.
+- `feedback_draft_issue`: when a tool misbehaves, drafts the bug report for the
+  maintainers in the repository's bug form, with the server version filled in
+  (a hosted user could not look it up) and keys, tokens, email addresses and
+  home-folder paths removed, saying what was removed. `issue_url` opens GitHub's
+  form with the fields already filled in (the title only when the text is too
+  long for a link), and `search_url` lists open issues on the same tool. Nothing
+  is sent or stored: the user approves the exact text and files it, as
+  docs://report-issue sets out.
+- `gac_aid_search_projects`, `gac_aid_get_project` and `gac_aid_summarize`: Global Affairs
+  Canada's international assistance projects, from the six IATI 2.03 activity files behind
+  its Project Browser (about 8,900 projects under implementation, in finalisation or
+  closed; Open Government Licence - Canada). Search by words of the title or description
+  in either language, recipient country or region, DAC sector, status, executing partner
+  and years; read one project with its budgets and its transactions by fiscal or calendar
+  year; total commitments and disbursements by country, sector, year, partner or status.
+  Commitments and disbursements are always separate figures in Canadian dollars, and an
+  amount attributed to a country, region or sector is the project amount times the
+  percentage GAC reports for it, so totals by country or by sector do not double count.
+  Under a country, region or sector filter both tools report the same totals:
+  `commitment` and `disbursement` count each matching project in full, and
+  `attributed_commitment` and `attributed_disbursement` count only the share under the
+  filter, which is what the rows of `gac_aid_summarize` add up to.
+- A country is read by its whole name, a common alternative (Vietnam, Syria, Laos, Turkey,
+  Russia, Ivory Coast, DRC, the West Bank and Gaza, Burma, USA, UK) or the first words of
+  its name, in English or French. Words found only inside another name are refused with
+  the candidates, and the error points to `region` when the name is one: `country="Africa"`
+  is not South Africa. A country or region that no project lists (France, or a code the
+  IATI list keeps but GAC never uses) matches nothing and the result says so; with
+  `status` set, the note says only that no project of that status lists it. `country`
+  and `region` together keep projects that list either, and the `filters` echo says so.
+  A five-digit sector such as 15130 includes GAC's own seven-digit codes under it
+  (1513010 to 1513030), the echo lists every sector code a name resolved to, and a
+  sector code in neither DAC list is refused with the codes that start like it.
+- With `year_from` or `year_to`, `gac_aid_summarize` counts a project, in its rows and in
+  `matching_projects`, only if it has a commitment or a disbursement dated in those years.
+  The count of projects left out for lacking a start or end date covers only projects
+  that pass every other filter. `gac_aid_search_projects` pages hold at most 50 projects,
+  so a page of French rows stays well inside the response budget. The six files, about
+  30 MB gzipped in all, are downloaded one at a time, across calls as well, and only a
+  compact index of each is cached after it is parsed as a stream in the parsing pool;
+  `gac_aid_get_project` stops reading at the file that holds the project.
+- Website: the home page links to the Pulse page, from the setup links and
+  from a card under the demos that shows the latest inflation, unemployment
+  and policy rate.
+- `MAPLE_INTERNAL_TOKEN` now also opens a maintainer lane: a call whose
+  `X-Maple-Internal` header carries it skips the rate limit and the per-client cap
+  and takes one of its own slots (`MAPLE_ADMIN_CONCURRENT_REQUESTS`, default 4), so a
+  full public pool cannot lock the maintainer out. A wrong or missing header is an
+  ordinary call; with `MAPLE_AUTH_TOKEN` set, the Bearer token is still required.
+- New `irb` module: Immigration and Refugee Board of Canada, Refugee Protection Division.
+  `irb_get_rpd_outcomes` returns refugee claims by country of alleged persecution and
+  calendar year from 2013 (referred, accepted, rejected, abandoned, withdrawn and other,
+  total finalized, pending), by country name in English or French or ISO code, with an
+  acceptance rate labelled with its formula and totals that say which quarters they
+  cover; the current year is named as a partial year. The default source is the IRB's own
+  yearly web tables, the only place with those outcomes. They fall under the IRB's
+  non-commercial terms (commercial redistribution needs the Government of Canada's
+  permission), which every result, the module description and the tool descriptions
+  state. `table="decisions"` reads the IRB's open-data files on open.canada.ca
+  (positive, negative, other) as of a snapshot quarter, under the Open Government
+  Licence - Canada and a coverage of their own (every decision rendered since 2013),
+  which those results state. `irb_list_quarters` lists the years, the
+  current year's coverage and the snapshot files with their dates.
+- A "--" in the IRB's tables is a number the IRB withheld: every value under 20 and,
+  so that a hidden value cannot be worked out from a total, sometimes the next-lowest
+  value, which can be 20 or more. It stays null with "--" in `markers`, never 0 or
+  any other number, and a total that would need it is left null.
+- Decisions line up with claims as follows: positive and negative are the yearly tables'
+  accepted and rejected (to within a few cases from 2020, widely apart for 2013 to
+  2019, because the files count every decision rendered since 2013 and the tables only
+  claims referred on or after 2012-12-15), and only other differs from abandoned
+  plus withdrawn and other.
+- Rows the IRB does not tie to a state (Stateless, Unknown, Blank, England, Northern
+  Ireland, UK protected person, Nevis, Yugoslavia) match by their English or their
+  French label, on either language's page or file.
+- Dataset lookups and file downloads from open.canada.ca are paced with the buckets
+  `ckan_read_resource` uses for that host, which has a 20-second crawl delay.
+- `ab_economic_list_tables`: each table has an `internal` flag, true for the
+  dashboard's own working tables (its index and lookup tables, `_stage` copies that
+  stopped updating, `Defence_*` project lists), and these come after the published
+  tables. `_SQL` tables are not marked: some are the live copy of a StatCan table.
+  Issue #265.
+- `statcan_census_profile_search_geography`: `level` is now optional. Without it, a
+  province, territory or "Canada" by name is searched at the provinces level, an FSA
+  (T5J) at the FSA level and any other name as a municipality (census subdivision),
+  and the result's `provenance.coverage` says which level was used. An empty query
+  without a level is refused with the levels to choose from. Issue #273.
+- After each deploy to Azure, `docker.yml` runs the live module steps of
+  `scripts/smoke_test_modules.py --url` against the new revision (`check-azure-live`),
+  so a source that answers Azure differently shows up the same day.
+- Maple Test runs record `routed_calls` (each `call_tool` call's tool and the error code
+  of its result), and `grade` reports the share of first calls to a tool refused as
+  `invalid_input`, by arm, so argument-name regressions show (issue #273).
+- Maple Test neutral suite (`--version neutral`): 50 questions written blind and keyed from
+  the publishers, 35 in English and 15 in French, asked with v5's prompt and graded like v5.
+  Its five out-of-scope questions (`eval_type: "out_of_scope"`) are asked and kept but left
+  out of every score, for a reading by hand.
+- The Maple Test's `run` and `run-many` take `--pause SECONDS`, a wait after each answer, so
+  a long local run (with `--workers 1`) does not trip a publisher's abuse protection, such
+  as StatCan's www150 block after heavy use.
+- New Maple Test runs record their answer key, effective prompt, settings and
+  available environment identifiers in a manifest beside the answers. Resuming
+  refuses inconsistent inputs, and grading uses the saved key even after the
+  working key changes. Legacy runs remain gradeable with an explicit limitation;
+  reports identify the current adjudication and citation-cache inputs by hash.
+- The Maple Test's `run` and `run-many` take `--resume`, which carries on in the newest run file
+  of the same arm and model and asks only the answers it lacks. `run` also no longer records the
+  CLI's usage-limit reply as an answer: it waits until the reset time the reply names, then asks
+  again. On 2026-11-22, 55 answers had to be set aside by hand after the limit was reached.
+- Maple Test v4 results for every server (2026-11-22), now the headline in the README, the
+  benchmarks page and the FAQ. On the 25 fresh questions, written and keyed before any server
+  saw them, MapleStats answered 84.0% correctly with no hallucinated answer. The nine other
+  Canadian data servers answered 36.0% to 64.0%, and the model alone 16.0%. On the 14
+  Statistics Canada and Bank of Canada questions, MapleStats answered 13 and six other servers
+  11. Every answer, grade, cost and override is in `tests/maple_test/` (README, "Results,
+  2026-11-22: every server").
+- Maple Test v4 has a hard held-out test set: 25 questions (H-01 to H-25) written and keyed
+  on 2026-12-01 from the publishers' own APIs (`build_key_v4_hard.py`, with `--check`),
+  before any server or chat app answered them. They ask for what the publishers hold but no
+  release prints (regional and city cells, data vintages, quality flags, metadata, nearby
+  refusals), so a web-search agent can no longer match an agent with data access. The fresh
+  set (N-01 to N-25) moved to dev, and the five replacements it owed are in the new set.
+- Maple Test v5 (`maple_test_v5.json`, `build_key_v5.py`): the owner's review of v4's dev
+  questions on 2026-12-05. 92 questions are kept, 3 have their grading fixed, 20 are
+  rewritten to be harder (V-01 to V-20) and 47 are dropped, for 115 questions. The 25 hard
+  questions stay the test set. `build_key_v5_rewrites.py` fetches the rewrites' answers live
+  from the publishers, in an open part and a StatCan part, each with `--check`.
+- `nrcan_fuel_prices_list_locations` and `nrcan_fuel_prices_get_prices`: Natural Resources
+  Canada's average retail fuel prices by city (issue #249). Regular, mid-grade and premium
+  gasoline, diesel, auto propane and furnace oil, for 71 cities and Canada, in cents per
+  litre with the taxes, marketing margin and refining margin in each price. Daily prices
+  cover the last 43 business days; weekly (weeks ending Tuesday) and monthly averages go
+  back to 2016. When NRCan serves a product at another frequency than asked (auto propane
+  asked monthly comes back weekly), the result says so. NRCan's terms allow non-commercial
+  reproduction only, and NRCan says the prices rely on third-party data; both are in
+  `provenance`.
+- House of Commons recorded votes in the `ourcommons_` module, from the House's own XML
+  feeds in English and French (the votes feed answered HTTP 403 from the development
+  machine on 2026-10-10 and answers again; checked live 2026-11-29).
+  `ourcommons_list_votes` lists a session's recorded votes (divisions), newest first,
+  with yeas, nays, paired, result, type of business and the bill number, filtered by
+  date range, result, whole words of the subject and bill, with the session's tally by
+  result and type and the 13 sessions the House has (38-1, 2004, to 45-1).
+  `ourcommons_get_vote` gives one vote's ballot for every member with the party, riding
+  and province they held on the day of the vote, a table of each party's yeas, nays and
+  paired, and filters by party, province, position and name; the totals equal the
+  ballots (checked on every vote of 43-1 and on 11 more from 38-1 to 45-1).
+  `ourcommons_get_member_votes` gives one member's votes in a session, filtered the same
+  way, with the counts.
+- Party filters take a caucus's whole name or a short one, in either language
+  (`Bloc`, `Liberals`, `libéraux`, `NDP`, `NPD`, `néo-démocrates`, `Green`, `Verts`,
+  `Independents`), and never reach a name inside another: "Conservative" does not find
+  "Independent Conservative" and "Green" never a surname, and runs of spaces in a name
+  count as one. A name that is no caucus (a misspelt or unlisted one) is refused with
+  `InvalidInput` listing the caucuses the vote has, instead of an empty list that reads
+  as "nobody of that party voted"; a party the House does know that has no ballot on the
+  vote (no seat then, absent) is an empty list with a note naming the caucuses that did
+  vote. Province filters take names and two-letter codes.
+- `ourcommons_get_member_votes` names the member's caucus, riding and province
+  `current_party`, `current_constituency` and `current_province`: the House's feed for a
+  member prints the most recent ones on every row (the current ones, or the last held for
+  a former member), so a member who changed caucus or riding shows the new one on earlier
+  votes too (checked live 2026-11-29: Pierre Poilievre's 886 votes in 44-1 all say Battle
+  River-Crowfoot, Alberta, where his ballot on 44-1 vote 1 says Carleton, Ontario; Justin
+  Trudeau's 784 say Liberal, Papineau, the seat he held until 2025-04-27).
+  `provenance.coverage` says so and points to `ourcommons_get_vote`, whose ballots carry
+  the party and riding on the day of the vote.
+- A session given in full (`'45-1'`) no longer needs the House's HTML session menu: when
+  that page cannot be read (down, moved, or its markup changed) the session's own feed is
+  read directly and `provenance.limits` says `sessions_available` is empty (a menu that
+  failed is not asked again for 2 minutes, so a page that hangs does not slow every call);
+  a session the menu does not list yet (the menu is cached for hours) is read the same
+  way. An unknown
+  session, vote or member is `NotFound` even though the House answers each with an empty
+  200; without a session, a menu that cannot be read is an upstream error (a moved page
+  included, not `NotFound`). A page that is not XML is an upstream error and is not
+  cached. House of Commons terms (the Speaker's permission, no commercial use) in
+  `provenance.licence`. Not covered: bills and their status (LEGISinfo), the sitting number
+  and the motion text (on the House's web page for each vote, not in its feed).
+- New `petrinex` module: Petrinex's public oil and gas data for Alberta and Saskatchewan,
+  from its documented public-data API (`www.petrinex.gov.ab.ca/publicdata/API/Files`, no
+  login; checked live 2026-11-29). `petrinex_list_files` gives the months published (the
+  current production year and the four before it: 2022-01 to 2026-10 on that date) and
+  the registers, with the rows and sizes of each;
+  `petrinex_get_volumes` returns monthly conventional volumetrics by reporting facility,
+  activity, product and well (gas in e3m3, liquids in m3, sulphur in tonnes), filtered
+  by facility ID or name, facility type, operator ID or name, product (`oil`, `gas` or a
+  code), activity, well UWI or legal location, with totals by product and each row's
+  submission date; `petrinex_summarize_production` sums production by product,
+  operator, facility, facility type or activity, largest first (activity `PROD`, the
+  production reported at batteries and gathering systems, by default);
+  `petrinex_search_facilities` and `petrinex_search_wells` search the nightly registers
+  of about 163,000 facilities and 315,000 well-to-facility links by name, ID, type,
+  operator, status, legal location or UWI; with both provinces the limit is shared
+  between them, so Saskatchewan's rows are not crowded out by Alberta's.
+  Every file is one whole download (a zip of a zip of a CSV; the host ignores `Range`
+  and refuses `HEAD`), so files are read one at a time through the module's limiter
+  (one request every two seconds) and a host lock, never in parallel and never by
+  range. A call reads at most three monthly files; one that cannot finish inside its time
+  ceiling is refused whole, never returned as totals over part of the period. The shared
+  40 MB file cap and 200,000-byte response budget are used as they stand: Alberta's
+  66.8 MB well infrastructure file is over the cap and is not read (`petrinex_list_files`
+  says so and gives its URL), and the other registers no tool needs are listed, not read.
+  No month is ever final (a share of rows is amended after the month after production,
+  and the result says how many); masked (`***`) and blank volumes are never summed or
+  turned into zeros; the public files leave out oil sands plants, waste plants and
+  protected facilities, so totals are not provincial production. Totals are listed per
+  activity and product (production, receipts and dispositions are never added to one
+  another), and opening and closing inventories, which are stocks, are listed month by
+  month and never added across months; a ranking across products says it ranks across
+  units. A `facility_id` shorter than the 7-character identifier is refused, and one that
+  matches several facilities (1,814 Alberta identifiers are shared by two IDs, such as a
+  battery and a compressor station) is refused with the IDs listed. A file with a row
+  shorter than its header is refused, and a file found damaged while it is read is dropped
+  from the cache. Each download is cut off at the time left on the call. Reconciled with Statistics Canada tables 25-10-0086-01 (gas) and 25-10-0063-01
+  (crude oil) for three recent months: Saskatchewan gas and oil, Alberta oil and
+  condensate are within 1% of them and Alberta gas within 6% (the public file's
+  exclusions explain the gap).
+  Petrinex's terms (`petrinex.ca/terms`: the material is Government of Alberta
+  property, free for non-commercial use with Crown copyright acknowledged, and consent
+  must be arranged first for commercial use) are in every result's `provenance.licence`
+  (`commercial_use` is `not_allowed`) and caveat, and in the module description.
+  `www.petrinex.gov.ab.ca` and `www.petrinex.ca` publish no `robots.txt` (both answer
+  404). British Columbia and Manitoba have code reports only, no volumes, so any
+  province other than `AB` or `SK` is refused.
+- `phac_infobase_*`: 23 more Health Infobase files, read live on 2026-11-19, in
+  three new topics and one existing one: `perinatal` (seven figures from Trends in
+  perinatal health during the COVID-19 pandemic: live births, antenatal and
+  postpartum admissions, length of stay, c-sections, inductions, hypertension and
+  diabetes, infant outcomes), `injury` (cold-related deaths, hospitalizations and
+  emergency visits per 1,000,000), `antimicrobial_resistance` (nine CARSS figures:
+  MRSA and VRE bloodstream infections, CPE, C. difficile, E. coli and K. pneumoniae
+  urine isolates, gonorrhoea, drug-resistant TB, S. pneumoniae) and `health_status`
+  (four AWCBC files on PTSD lost time claims). The catalogue now lists 78 files,
+  all under the Open Government Licence - Canada.
+- `socrata_*`: the U.S. Bureau of Transportation Statistics
+  (`portal="bts"`, data.bts.gov, 153 datasets, public domain), a United States
+  source kept for cross-border comparison: Border Crossing Entry Data
+  (`keg4-3bc2`) counts entries into the United States at the land border by
+  port, month and measure since 1996. TransBorder Freight Data (`kijm-95mr`) is
+  a page, not a table, and cannot be queried. `socrata_list_portals` now
+  returns a `note` for a portal that has one, and every `socrata_*` result for
+  `bts` (search, dataset, rows, categories, tags) carries a caveat in
+  `provenance.caveats` saying it is a United States source whose border counts
+  are entries into the United States only, never crossings into Canada.
+- `arcgis_hub_*`: Prince Edward County, Ontario
+  (`portal="prince_edward_county"`, open-data-pec.hub.arcgis.com, 5 feature
+  layers: voting wards, urban boundary, zoning, parcels), under the Open
+  Government Licence - The Corporation of the County of Prince Edward 1.0. It
+  is not Prince Edward Island (`portal="pe"`).
+- `ab_opendata_get_budget_table`: the Alberta budget's fiscal plan tables (Treasury
+  Board and Finance), Budget 2017 to Budget 2026 (#266). With no arguments it lists the
+  budget's workbooks (economic outlook, revenue, expense, capital plan, tax plan,
+  other); a `part` lists its sheets; a `table` (sheet name or title words) is read as
+  labelled rows with figures by column ("2026-27 Estimate", "2025-26 Forecast"). The
+  Key Energy and Economic Assumptions, the outlook's chart data and the private
+  forecasters' benchmarks are in the economic outlook workbook (the outlook itself is a
+  PDF). Hidden rows, columns and sheets are left out, as the published page shows them:
+  the workbooks keep hidden "#REF!" columns and stale working columns. Open Government
+  Licence - Alberta.
+- `mb_stats_` (Manitoba Bureau of Statistics, #266): `mb_stats_list_indicators` (the
+  Bureau's headline indicators with latest value and change), `mb_stats_list_files`
+  (its catalogue of about 150 Excel data tables, PDF bulletins and reports, and links
+  to Statistics Canada tables) and `mb_stats_read_file` (one sheet of an Excel table as
+  published, with a guessed header row). OpenMB Information and Data Use Licence.
+- `on_finance_` (Ontario Ministry of Finance, #266): `on_finance_get_population_projection`
+  (projections to 2051 for Ontario in three scenarios, its 6 regions, 49 census
+  divisions, 34 public health units and 9 MCCSS regions, by gender and broad, five-year
+  or single-year age groups; the fall interim update or the annual release) and
+  `on_finance_get_projection_components` (births, deaths, immigration, emigration,
+  non-permanent residents, interprovincial migration). Read from the ministry's
+  workbooks on data.ontario.ca; Open Government Licence - Ontario.
+- `on_finance_get_page_tables`: the tables of two Ontario Ministry of Finance web pages,
+  the Ontario Economic Accounts (quarterly real and nominal GDP growth, GDP by
+  expenditure, income and industry, implicit price indexes, external factors, release
+  calendar) and the Ontario Fact Sheet (population, labour market, economy and trade),
+  English or French page. Cells come as published, beside the same cells read as
+  numbers. Crown copyright: reproduction for non-commercial purposes, with credit and
+  unchanged; each result is marked `commercial_use: not_allowed`.
+- `sk_stats_` (Saskatchewan Bureau of Statistics, #266): `sk_stats_list_files` (the
+  Excel tables and PDF reports of the Bureau's eight products in the Publications
+  Centre: Provincial Economic Accounts, Economic Review, Monthly Statistical Review,
+  labour force, CPI, demography, census, fact sheets) and `sk_stats_read_file` (one
+  sheet of an Excel table as published, .xlsx or .xls, with a guessed header row).
+  Crown copyright: reproduction for non-commercial purposes; each result is marked
+  `commercial_use: not_allowed`.
+- `wds_query_series` checks what a query does with the numbers. Measured on the
+  data the query reads (a diagnostic built from its own WHERE and GROUP BY), it
+  refuses, with the reason and the groups affected, a query that sums or
+  averages values in different units or scales, mixes seasonally adjusted with
+  unadjusted or trend-cycle values, sums a total with its own parts (Canada with
+  the provinces, read from the table's member hierarchy), or compares a text
+  column with a value no row holds ("did you mean 'Alberta'?"). A new `warnings`
+  list says what is easy to misread: nulls skipped by the aggregate, E or F
+  values, an unweighted average of several places' rates, a sum of rates, values
+  in thousands. `obs` gains two columns, `adjustment` ('seasonally adjusted',
+  'unadjusted', 'trend-cycle') and `quality` ('E', 'F', 'x').
+- `wds_query_table`: one read-only SQL query over a whole StatCan table, or a slice
+  of it (`members`, `start_period`, `end_period`), for questions across more
+  series than `wds_query_series` holds. The server reads the table's full-table
+  CSV as it downloads (tables up to 200 MB zipped; nothing written to disk),
+  keeps the rows asked for (at most 300,000) and runs the query with DuckDB over
+  `obs`: the `wds_query_series` columns plus one per dimension. It runs the same
+  checks as `wds_query_series` (a misspelled member is refused before the
+  download). Where StatCan answers the file with its captcha, the slice is
+  rebuilt from WDS by coordinate, with the same rows (checked live on
+  2026-11-20). The LFS table (1.2 GB of CSV) took about 16 s at a 158 MB peak.
+  Off where `MAPLE_QUERY_SERIES` is off, like `wds_query_series`.
+- `/stats` → `rate_limit` shows whether the per-client rate limit tells callers apart
+  behind a proxy: the shape of `X-Forwarded-For` on MCP requests (how many entries,
+  and whether the last is a private address) and the most callers the limit held at
+  once. Never an address. On Azure the live check still met 18 refusals at 75 requests
+  a minute with `MAPLE_TRUST_PROXY_HEADERS` on (2026-11-22), a sign that the last
+  entry is an internal hop all callers share.
+- `reproduce_code`: `language="sas"` writes a SAS program (Base SAS 9.4M5 or later) that fetches the same data with `PROC HTTP`, reads it as text, applies the tool's filters and sort, and runs the standard cleaning (snake_case names of at most 32 characters, trimmed text, numbers stored as text converted, codes and leading-zero columns kept as text). The prepared table is `work.maple_data`. SAS reads delimited text, ZIP archives and Excel workbooks; for JSON, SDMX, HTML and feed sources, and for sources whose steps run in Python, the result carries no SAS script and a note says why. `language="all"` now includes SAS where it applies, and `summary=True` leaves it out, as it does for Stata and Julia. Verified against Base SAS 9.4 (TS1M8) on Windows and SAS/ACCESS Interface to PC Files (`dbms=xlsx`).
+- Research-council awards (`research_awards_*`, 3 tools): the yearly open-data files of
+  NSERC (fiscal years from 1991), SSHRC (from 1998) and CIHR (from 2000), under the Open
+  Government Licence - Canada. `research_awards_search` finds who was paid and for what by
+  words of the project title or keywords, recipient, institution, province, program,
+  research area and amount, with co-applicants, partner organizations and project
+  summaries on request; `research_awards_summarize` totals the amounts paid and counts
+  distinct awards by council, institution, province, program, research area or fiscal
+  year; `research_awards_list_files` lists the files, their years, sizes and dates. Every
+  amount is the payment made in one fiscal year (April to March, nominal dollars), an
+  instalment of a multi-year award and never its total, and an award paid in several
+  years is counted once (SSHRC's files before 2020 carry only a key that can change from
+  year to year, and the result says so). NSERC's yearly files (up to 57 MB) are read in 2 MB range
+  requests, one request at a time per council server (parallel ranges made the servers
+  refuse connections) and paced by a rate limit, into a local folder capped at 512 MB
+  (`MAPLE_RESEARCH_AWARDS_CACHE_DIR`; each file at most 320 MB, least recently used
+  files removed first); the download resumes from the last byte written after a dropped
+  connection, bytes of two versions of a file are never joined (a changed file starts
+  again from the first byte), and a read that cannot finish raises an error naming the
+  file instead of returning part of it. Several server processes may share the folder:
+  operating-system file locks keep to one request in flight per council server and one
+  writer per file. The largest NSERC years take about 170 s, past one call's 75 s budget
+  (about three calls from a cold folder, two such years about five): the call says how
+  far it got and how many more it needs, the bytes stay on disk, and repeating the call
+  continues from there. A call reads at most six council-year files, six companion files
+  with `include_team`, and the rows of about 160 MB of parsed files as the cache counts
+  them (two of the largest NSERC years), reckoned from the sizes the files declare.
+- `ecb_get_series` and `ecb_get_indicator`: each row now carries `status`, the
+  ECB's observation status code as it sends it (`A` is a normal value; other
+  codes mark estimated, forecast or provisional values), so a provisional or
+  estimated figure no longer looks final. The field is empty when the ECB sends
+  none; no existing field changed.
+- `eurostat_query_dataset` and `oecd_query_dataset`: one read-only SQL query over a
+  slice of a Eurostat or OECD dataset (codes per dimension and the periods; up to 20,000
+  series and 150,000 observations), the same shape as `wds_query_table`. The slice loads
+  as `obs` (series, period, value, unit, scale, frequency, geography, adjustment, status,
+  quality, and each dimension's code and label) and runs in the same DuckDB sandbox. The
+  query is refused before it runs when it mixes units, scales or seasonal adjustments,
+  sums a total with its own parts, or compares a column with a value no row holds. The
+  parts come from the OECD's codelists (areas, ISIC, COICOP, sectors, transactions) and,
+  where a source publishes none (all of Eurostat), from the codes themselves: totals,
+  age bands, NACE/ISIC sections and ranges, NUTS regions, and the EU, euro-area, OECD and
+  G7 aggregates. Behind the same `MAPLE_QUERY_SERIES` switch as the StatCan SQL tools.
+  Nothing is cached. Checked live on 2026-11-20 against nama_10_gdp, une_rt_m,
+  demo_r_pjangroup, DSD_LFS@DF_IALFS_INDIC and DSD_PRICES@DF_PRICES_ALL.
+- Website: the home page's "See it in action" section shows the ChatGPT walkthrough video
+  (https://youtu.be/ptH6GUGAp2Y, 3:18, narrated, with captions) next to the chat demo, in
+  English and French. The page shows a local still; nothing loads from YouTube until a
+  visitor presses play, and then the player comes from youtube-nocookie.com. The privacy
+  page says so.
+- `socrata_search_datasets`: each match gives `data_updated_at`, when its rows last changed
+  (`updated_at` is the metadata date, which a portal migration can set for every dataset at
+  once). When every match's rows are more than five years old, a caveat names the newest
+  year and suggests a provincial or national source: on Edmonton's portal "rent" finds only
+  2009-2016 tables (issue #265).
+- Software citation metadata in `CITATION.cff`, included in source distributions,
+  and instructions for citing the software version and its underlying datasets.
+- `statcan_concepts_search` and `statcan_concepts_get_definition`: Statistics
+  Canada's official definitions of its 424 standard variables, classifications
+  and statistical units (tenure, core housing need, census family), with the
+  derivation, the categories and their definitions, the approval status, the
+  version history and a citation line, in English and French. They read
+  www.statcan.gc.ca and the Integrated Metadata Base on www23, which still
+  answer scripts while the catalogue and guides on www150 (`statcan_reference_*`)
+  are behind StatCan's captcha.
+- `docs_find_data_documentation`: for any tool, module or tool prefix, the
+  tools that return that source's own definitions, methods, data dictionary and
+  dataset record, the arguments fixed for the source, its `docs://` pages and
+  what every result already carries (source, address, dates, licence, caveats,
+  a script to re-run it). Routes are recorded for 30 modules; a source with
+  none says so. A City of Toronto tool is sent to the City's dataset record
+  and to StatCan's census definitions.
+- `statcan_check_access` also checks the two hosts those definitions come
+  from (16 services, up from 14).
+- `/stats`: `last_7_days`, the past week's calls, failures by code, top failing tools
+  and clients, counting callers only: the maintainer's internal, Maple Test and
+  uptime-check calls are left out of the counts (`by_client` still lists them). The
+  all-time totals mixed in failures from before error codes and calls from before
+  client labels: on 2026-11-23 a third of failures were "uncoded" and two thirds of
+  calls "untracked". `daily` gives the five top failing tools' calls and failures
+  per day, to see whether a fix landed. The per-tool daily counts are saved to
+  `MAPLE_USAGE_STATS_FILE` (`by_day_tool`, 35 days); older files load unchanged.
+- `/stats`: `unknown_tool_closest`, calls to a tool name that does not exist, counted
+  under the registered tool closest to it (or `no_close_match`). The name a caller
+  sent is never kept.
+- `/stats` gives `top_failing_tools`: the 20 tools with the most failed calls, most
+  first, each with its calls, failures, error rate and failures by code (`not_found`,
+  `invalid_input`, `upstream_unavailable`, `upstream_error`, `unknown_tool`, ...), so
+  the questions MapleStats cannot answer show at a glance. It is computed from the
+  counts `/stats` already keeps (`by_tool` and `by_error`), so `MAPLE_USAGE_STATS_FILE`
+  keeps its format and older files load as before; failures counted before error codes
+  were kept show as `uncoded`.
+- `tc_cadors` module: Transport Canada's CADORS (Civil Aviation Daily Occurrence
+  Reporting System) open files, about 409,000 aviation incidents and accidents since
+  the 1990s. `tc_cadors_search_occurrences` filters by date, province, Transport
+  Canada region, aerodrome (identifier or name), operator, aircraft make, model and
+  registration, event type and category, newest first by date and UTC time (an
+  occurrence with no date comes last either way); `tc_cadors_get_occurrence` returns
+  one CADORS number with its aircraft, events and categories (an unknown number is
+  answered after the occurrence file alone); `tc_cadors_count_occurrences` counts
+  distinct CADORS numbers by year, month, province, region, aerodrome, event type or
+  category. Two of the five files are 99 and 92 MB and none is in date order, so each
+  is downloaded whole to the server's disk once per daily build (one file at a time,
+  within the shared rate limit, resuming a dropped connection from the last byte under
+  the file's ETag), converted to Parquet (about 20 MB for all five) and queried from
+  there: nothing is held in the shared download cache, a warm query takes a fraction
+  of a second, and a download that runs out of a call's time is resumed by the next
+  call, the last complete build answering meanwhile with a note. No result is built from
+  part of a file, and the files of one result are of one daily build (or, when the host
+  left one file behind for hours, both dates are stated), each file's Last-Modified and
+  URL listed in the result. Results carry
+  Transport Canada's caveat that reports are preliminary and subject to change, the
+  dates the file spans and the month from which recent counts are still filling in.
+  The files hold no narrative, so there is no search of report text. A hosted
+  deployment sets `MAPLE_TC_CADORS_CACHE_DIR` to a persistent volume, or each restart
+  downloads the files again.
+- New `transit_rt` module: real-time GTFS feeds of five more transit agencies in one tool
+  family keyed by `system` (`calgary`, `grt`, `durham`, `halifax`, `kingston`).
+  `transit_rt_list_systems` lists them with their feeds, time zone and licence;
+  `transit_rt_get_vehicle_positions` gives live positions, by route;
+  `transit_rt_get_stop_predictions` gives predicted times at a stop in the agency's own time
+  zone, with delays where published and cancelled trips and skipped stops flagged;
+  `transit_rt_get_service_alerts` gives detours and stop closures as plain text. Each result
+  carries the agency's own licence. York Region Transit is not included: its real-time data are
+  given after a form.
+- `transit_rt_get_stop_predictions` drops stops already served (unless `include_past` is true)
+  by the time of the call on the server's clock, not by the feed's own timestamp, so a feed
+  that is minutes old does not list trips that have left as upcoming. A skipped stop, or a stop
+  of a cancelled trip, has no time to compare: it goes once its trip's last timed stop has
+  passed or, for a trip with no times, three hours after its scheduled start. When any stops are
+  dropped, the result's `limits` give the count and the time used.
+- A feed that cannot be read is refused as unavailable, never served as an empty answer: an
+  empty body, a feed frozen since an earlier date (Grand River's old URLs), and a body that is
+  not Protocol Buffers (a web page served with HTTP 200, a cut-off download, text that is not
+  valid UTF-8) all raise `UpstreamUnavailable`.
+- Grand River's bus and ION light rail come from two feeds. If one does not answer, the result
+  holds what the other gives and its `limits` name the feed that is missing and why; the call
+  fails only when both fail, and its error names both. A Calgary vehicle result, which also reads
+  the trip updates feed for each vehicle's route, is as old, and as cached, as the older of the
+  two feeds.
+- A feed URL is followed through redirects only to the hosts listed for its agency, over https,
+  checked on every hop (Calgary's downloads end on a signed storage URL). A redirect to any
+  other host, or to another port, is refused with an `UpstreamError` that names the host.
+- Every request to an agency's host, each redirect hop included, waits for its turn at one a
+  second with no burst, as data.calgary.ca's robots.txt asks (a Calgary feed is three requests).
+- An error from a feed that two calls were reading at once is given in each caller's own
+  language.
+- A feed that answers HTTP 200 with an empty or partial body is read again after 2 s and
+  after 5 s before it counts as down: Grand River's feeds come back empty now and then,
+  and Calgary's trip updates are served half-written for several seconds at a time.
+- `ckan_datastore_aggregate`: group-by totals over a CKAN DataStore table on the
+  server: `group_by` up to 5 columns, metrics `count` and `sum`/`avg`/`min`/`max`/`count`
+  of a column (numbers stored as text included), and `where` conditions (`=`, `!=`,
+  `>`, `>=`, `<`, `<=`, `in`, `not_in`, `contains`, `starts_with`, `is_null`,
+  `not_null`). BC, Québec, NWT, Montréal and Niagara compute it with
+  `datastore_search_sql` (the SELECT is returned); federal, Ontario, Toronto and Regina
+  rows are paged through `datastore_search` at the existing 1,000 rows a request, with
+  the `=` and `in` conditions applied by the portal, up to 100,000 rows and 60 seconds,
+  past which nothing is returned rather than a partial total.
+- `ckan_search_pdf`: finds a phrase in a PDF resource of any CKAN portal with file
+  reading (Open Alberta's annual reports among them) and returns each passage's page,
+  the matching lines with context and a link opened at that page. Matching ignores case,
+  accents and line breaks; files up to the reader's 40 MB, at most 600 pages a call.
+- Website: a Pulse page (`pulse.html`, French `fr/pulse.html`), a running read
+  on the Canadian economy. Thirteen headline indicators (real and monthly GDP,
+  employment, unemployment, CPI and its trim and median measures, wages, the
+  policy rate, bond yields and the 2-10 spread, the dollar, housing starts,
+  commodity prices), four questions on inflation, jobs, growth and the bond
+  market, seven charts, and StatCan's next releases. Every figure is recorded
+  through the server's own tools (`scripts/capture_cases.py pulse`), and the
+  Website workflow re-records it before each build and twice each weekday.
+- New `who` module: the World Health Organization's Global Health Observatory OData API
+  (`ghoapi.azureedge.net`, no key; checked live 2026-11-29: 3,093 indicators, current and
+  documented, no deprecation notice and no documented successor, since data.who.int
+  publishes per-indicator CSV files and documents no API). `who_search_indicators` finds an
+  indicator code by words (archived `_ARCHIVED` twins left out; words found in no name are
+  ignored and reported); `who_get_indicator` returns one indicator's yearly values for
+  Canada by default or any country, WHO region, World Bank income group or the world, by
+  years or `most_recent`, with `sex` and `breakdown` filters, WHO's estimate bounds
+  (`low` and `high`, never separate observations), the published text beside the number
+  (`>98` keeps its sign), the span of years, data source and WHO's comment. WHO marks a
+  projection only in a row's comment: such a row, or one dated after the current year, has
+  `projection` true; `most_recent` counts observed years only unless `include_projections`
+  is set, `latest_year` is the latest observed year and `projected_years` names the rest.
+  `who_compare_countries` ranks Canada and a list or group of countries (G7, OECD, or the
+  default peers: G7 plus Australia, the Netherlands, New Zealand, Norway, Sweden and
+  Switzerland) in one reference year, naming the year of each value and the countries
+  without one (or with only text, or only a projection), and lists the breakdowns to pick
+  when an indicator has several. With no `year`, the reference year is the latest one in
+  which Canada and 80% of the reporting countries have an observed value (when no year
+  reaches 80%, the year with the most values, and the note says so; a note also says when it
+  is more than five years old), and only observations are ranked: a projected peer value is
+  listed beside the ranking, flagged. With a `year`, every value for it is ranked, each
+  projection flagged `projection` and named in a note, and the peers are read for that year
+  alone. Rank 1 is the highest value, or the lowest with `order="asc"`, and the result states
+  the order. A row with no sex split beside rows split by sex is set aside for the
+  both-sexes rows, with a note; a peer with only an unsplit total has that total stand in for
+  both sexes, named in a note, and a breakdown value is found in whichever of WHO's three
+  Dim slots it sits. Names that mean two places ("Korea", "America") are refused with the
+  candidates listed. `who_list_dimensions` looks up the dimension types and
+  values (age groups, wealth quintiles, causes) behind those filters; a query on a
+  dimension's values matches labels and codes and ignores accents and case here, since WHO's
+  own filter does not ("Türkiye" is not found by "turkiye"). Series are read in pages of 1,000 rows (the API
+  refuses `$top` above 1000 and does not page otherwise); a request over 10,000 rows is
+  refused, never cut. WHO publishes no French: labels and comments are English, and
+  `lang="fr"` gives French notes, errors and terms. About a third of the indicators have no
+  row for Canada, and `NotFound` names the indicator and place.
+  The module ships under WHO's own data terms, not a Creative Commons licence: licensed for
+  public health purposes only, not for commercial use, sale or transfer, minimal alteration,
+  no WHO endorsement or emblem, attribution "WHO, title of dataset, year, date of access"
+  with the countries that supplied the data, and WHO may modify or withdraw access at any
+  time. They are in every result's `provenance.licence` (`commercial_use` is `not_allowed`),
+  in a `Terms:` line of each tool's description, and a `citation` comes with the values.
+
+### Changed
+
+- Open Ottawa search defaults to datasets. Pass `include_all=true` to search
+  the full catalogue, including Excel workbooks, maps, apps and pages.
+- `arcgis_hub_query_file` parses a CSV table of 8 MiB or more once, in a low-priority child process, and keeps it as Parquet (`MAPLE_ARCGIS_FILE_CACHE_DIR`, capped by `MAPLE_ARCGIS_FILE_CACHE_MAX_MB`, default 500). Later pages, filters and counts are DuckDB queries on that copy and need no new download while the download is fresh. A page of Ottawa's 311 files now takes about half a second instead of 6 to 14 seconds. Results are unchanged.
+- Brief results (the default `detail`) are smaller again: twelve live calls across
+  StatCan vectors, SQL, table metadata, Eurostat and the Bank of Canada went from
+  122,348 to 72,157 characters, with every value and citation still there. What
+  every item of a list shares is stated once in `<list>_common` (a series' table,
+  unit and period range, and its citation with a `v{vector_id}` slot when only
+  the vector differs); `wds_query_series` rows come as one CSV block; the 23
+  fitness-for-use notes come in a short form (`detail='full'` has them whole);
+  one language of a bilingual pair is kept; and a CSV block leaves out empty
+  columns, states a one-value column once (`same`), gives a label column that
+  only spells out a code as a map (`labels`), and writes 1703.0 as 1703.
+  Midnight times on `*_date` fields are dropped. Code that reads brief results
+  should expand them with `shared.brief.expand_tables`, which undoes all of it.
+- `cihi_workforce_list_tables`: `skipped[].reason` now says why a sheet is left out
+  ("interactive: ...", "hidden: ...", "too large: ...") instead of a single word. Hidden sheets
+  holding several working tables (the NPDB payments "Percent Change" sheet) and totals checks
+  stay out.
+- The discovery benchmark's committed record (`tests/discovery_benchmark/baseline.json`)
+  is re-recorded on the merged code (502 tools): search MRR 0.783, R@1 0.68, R@5 0.92,
+  French R@5 0.96; plan R@5 0.88. These figures are in-sample: the tool descriptions
+  were reworded by measuring ranks on the same 129 questions, with no held-out set, so
+  they likely overstate what new questions would show.
+- `reproduce_code` writes scripts for `wds_get_full_table_download` again (it refused
+  them since 2026-11-18). StatCan's full-table zips still answer scripts from most
+  networks (cloud hosts and the hosted server, 2026-11-20), so the R, Python and Stata
+  scripts download the zip and, only where StatCan answers it with its captcha, rebuild
+  the same rows through WDS; Julia and Power Query read the zip alone. Checked live: the
+  same final table by either route, in English and French.
+- `wds_get_full_table_download`'s WDS rebuild script writes the edition asked for
+  (`lang="fr"`: French names and headers, `;` between fields; it wrote the English
+  edition before), and its `members` may name dimensions and members in French. Its
+  notes no longer say that no script relies on `download_url`.
+- Hosted server: 180 requests a minute per client (was 120) and 12 request slots
+  (was 8); a request now waits up to 10 s for a slot before HTTP 503 (was 5 s).
+  On 2026-12-04 slow tool calls held all 8 slots and the endpoint refused almost
+  every request for over 20 minutes.
+- `boc_get_observations` and `boc_get_group_observations` say how to read each FX* exchange rate
+  against the Canadian dollar. FX{ccy}CAD is Canadian dollars per unit, so a lower value means a
+  stronger dollar; FXCAD{ccy} is the reverse. For up to three series they also say which way
+  the dollar moved between the first and last rows. In the Maple Test an answer read FXJPYCAD's
+  fall as the dollar weakening.
+- `wds_search_cubes`, `wds_get_all_cubes_list` and `wds_get_cube_metadata` say in their caveats
+  that `release_time` is a table's latest release or revision, not when a reference period was
+  first published, and that `statcan_daily_search_archive` gives a release's date.
+- New fitness notes: job vacancies (report the seasonally adjusted 14-10-0432, not the unadjusted
+  14-10-0371), and Labour Force Survey counts (14-10-0287 publishes them in thousands; do not apply
+  an LFS rate to a 2021 Census count). The income note now names 11-10-0239's median member.
+  A fitness rule can be marked `in_plans=False` to reach results but not plans; the LFS one is.
+- Maple Test v4: N-13 moves from the test set to dev under the rotation rule, because it prompted
+  the exchange-rate note. The test set has 20 questions until the replacements are written.
+- Maple Test: first results on the hard held-out set (H-01 to H-25), run December 3 and 4
+  with MapleStats hosted, Claude with web search, the model alone, CanData-MCP, mcp-canada,
+  free ChatGPT and the Gemini app. MapleStats answered 88.0%, the other arms 4.0% to 60.0%.
+  Report in `tests/maple_test/results_v4_hard.md`; benchmarks page and README updated.
+- `scripts/smoke_test_modules.py --url <endpoint>` runs the same live steps against a
+  hosted server, one session per call and spaced under its rate limit, so a deploy can
+  be checked on its own network. The `reproduce_code` step for `sdmx_get_data` now
+  expects no script and StatCan's refusal note; Excel Power Query is checked on a Bank
+  of Canada series instead.
+- `oecd_query_dataset` may use at most 15 of the server's 50 OECD data downloads an
+  hour, so a burst of SQL queries cannot leave `oecd_get_data`,
+  `oecd_compare_countries` and the planner without downloads for the rest of the hour.
+  Past its share it says when to try again and points to `oecd_get_data`.
+- `wds_query_table` keeps the slice it read in memory for 15 minutes, so a follow-up
+  query on the same table, members and periods (another SQL) skips the download: about
+  16 s for the Labour Force Survey table. The key is the table, its release time, the
+  members and the periods, never the SQL, so a new release reads the table again; at
+  most 300,000 rows are kept across slices, the oldest going first, and nothing is
+  written to disk. A result read from memory says so in `provenance` (`cached` and
+  `coverage`). Slices now hold each repeated member name, title and period once: a
+  kept LFS slice of 150,552 rows held 46 MB, and its follow-up query took 6.6 s
+  against 86 s for the first (2026-11-21, a slow day at StatCan).
+- `reproduce_code` refuses the `petrinex_`, `tc_cadors_`, `gac_aid_` and
+  `research_awards_` tools before running them: they answer from whole bulk files,
+  and running them again to record their requests would download every file anew.
+  The refusal points to the file links in the result's provenance.
+- An unrecognized value for `MAPLE_REQUIRE_AUTH`, `MAPLE_QUERY_SERIES` or
+  `MAPLE_PUMF_TABULATE` now stops the server at startup, naming the variable and the
+  accepted values, instead of being read as off or on. The accepted values are `1`, `true`,
+  `yes`, `on`, `0`, `false`, `no` and `off`, in any case; an unset or empty variable keeps
+  the setting's default. `MAPLE_RATE_LIMIT_REQUESTS` stops the server the same way when it
+  is negative or not a whole number (`0` still means no limit); a non-numeric value used to
+  fall back to 120 with a warning.
+- The tool-surface check (`scripts/check_tool_surface.py`, run by
+  `tests/test_tool_surface.py`) now counts an output field that is no longer required as a
+  breaking change, unless it gains a default (`cached: bool` to `cached: bool = False`),
+  which is reported as "other". It also compares the fields of the models in a union
+  (`A | B`), paired by their `$ref`, so a field removed from one of them is breaking, not
+  "other".
+- `polars` is in the `dev` dependency group, so the tests that run the Python scripts
+  `reproduce_code` writes and compare them with the tools' output run instead of skipping;
+  CI sets `MAPLE_REQUIRE_POLARS=1`, which fails a skip for want of it. The live-coverage test
+  also scans the tools defined under an `if` (the five a setting switches on) and checks its
+  list against `tool_catalogue.json`.
+- StatCan breaker keys: the breaker key for `www12.statcan.gc.ca` is now
+  `www12.statcan.gc.ca/census`, as `/stats` and `docs://status` show it, because every
+  StatCan path group is keyed `host/group`. A whole-host outage now pauses each path group
+  of that host separately, each after its own failures, and not the host as one.
+- `search_tools` prefers tools for the place a query names. A tool for one city or
+  province ranks lower (its score halved) when the query names other places, and a
+  foreign publisher's tool (`fed_`, `ecb_`, `eurostat_`, `ons_`, `abs_`, `cdc_`) ranks
+  lower unless the query names that publisher or its country, in English or French.
+  A query about Canada as a whole scales one province's tools by 0.7, and a query
+  that names no place by 0.9. Before, "Interest rates in Canada" and "USD to CAD
+  exchange rate" put the US Federal Reserve above the Bank of Canada, and "Manitoba
+  school divisions" put an Alberta tool first. The website's tool search ranks the
+  same way. On the discovery benchmark, search MRR went from 0.661 on 0.7.0 to
+  0.685 with this release's new sources, recall at 5 from 0.837 to 0.868; one
+  query moved from rank 9 to 10.
+- The tool catalogue shipped in the package (`tool_catalogue.json`) is 1.7 MB, down from
+  3.6 MB: a schema definition that several tools share word for word, such as
+  `Provenance`, is stored once and put back when the server loads the file. Every
+  tool's name, description, parameters and output schema are unchanged, and
+  `tools/list` returns the same bytes as before.
+- The Maple Test's recorded answers and graded results are no longer files of the
+  repository: the run files of v1 to v4, the LLM judge's cache, the v4 review queue,
+  the relay logs (16.7 MB) and the four `results*.json` files (14.1 MB). They are two
+  archives attached to the GitHub release `maple-test-archive-2026-11-28`, and
+  `uv run python scripts/fetch_maple_test_archive.py` downloads them, checks each
+  SHA-256 and unpacks them to the same paths. The answer keys, the re-grades and the
+  reports (`results*.md`) stay in the repository, and no published figure changes. The
+  results files are archived as they were produced, without their indentation: today's
+  grader and keys do not rebuild any of them byte for byte, so they are the record of
+  the published tables.
+- Repository housekeeping with no effect on any tool: 123 test fixtures that only
+  cleared caches the shared test setup already clears, and 21 constants, type names and
+  helpers that nothing used, are removed.
+- The server logs a warning with the tool name and the time for any tool call that takes 60 s or more, so a slow call can be traced from the Container Apps logs.
+- The live check `docker.yml` runs against the hosted server after every deploy now
+  makes one call per tool (`scripts/smoke_test_modules.py --quick`, 110 calls), not
+  the full chain of 230 steps. The full chain ran about 35 times a week and made two
+  thirds of the hosted server's calls, all of them also sent on to the publishers. A
+  pass takes about 12 minutes instead of 20. The weekly live run (`smoke.yml`) still
+  runs every step.
+- The error for a StatCan catalogue or publication page behind the captcha now
+  names `statcan_concepts_*` and `statcan_surveys_get_survey_metadata` as the
+  routes that still give a definition or a method.
+- `search_tools` finds StatCan's analysis catalogue and release calendar again: on the
+  discovery benchmark the StatCan category's R@5 is back to 1.00 (0.92 before PR #330's
+  description rules, 0.96 after them) and overall MRR goes from 0.783 to 0.796, with no
+  other question moved. Under the description rules, `statcan_reference_search_analysis`
+  carries the everyday words for its own content ("Statistics Canada", "analysing",
+  "studies", "research"), `statcan_daily_get_release_calendar` the French ones ("prochaine
+  publication", "prochain communiqué", "sera publié"), and `wds_get_data_from_vectors`
+  "CPI inflation" (EN/FR), which puts it first for "latest CPI inflation Canada" in both
+  search profiles (it was third, tied, in the statistics-only one).
+- `yukon_stats_` and the Yukon portal of `ckan_` (`portal="yt"`): open.yukon.ca answers
+  every request with a Cloudflare challenge since at least 2026-12-03. The error now
+  says that the Government of Yukon put the portal behind the check, and names the
+  StatCan tables with a Yukon member that still answer through `wds_` (17-10-0009-01
+  population, 18-10-0004-01 CPI with Whitehorse, 14-10-0292-01 labour force by
+  territory, 36-10-0402-01 GDP by industry).
+- `search_tools` finds the right source more often: on the offline discovery
+  benchmark (129 questions) the right tool is first for 64% of questions (54%
+  before) and in the top five for 90% (84%), MRR 0.665 to 0.753, with the English
+  and French discovery tests (456 more questions) all passing. Tool descriptions
+  were reworded under four rules, each applied to every tool it covers: foreign
+  sources (Fed, ECB, BIS, OECD, ILO, World Bank, IMF, ONS, ABS) stop naming
+  Canadian agencies; the CKAN, Socrata and ArcGIS Hub portal lists stop repeating
+  every place name their search tools carry; pointers to other tables name them by
+  number; and the Bank of Canada and headline-indicator tools carry the everyday
+  words for their own series (USD/CAD, dollar canadien, jobs, earnings, poverty
+  rate). `tests/test_tool_descriptions.py` keeps the first two.
+- The hosted server's per-caller rate limit is 120 requests a minute, set in the
+  deploy workflow; the Azure app had 60 set by hand.
+- `rdaas_get_concordance_maps` takes `code` (a source or target code, or the start of
+  one), `query` (text in either description), `limit` (default 100, up to 1000) and
+  `offset`, and returns `total_count` and `offset`. Without them it now returns the
+  first 100 rows instead of the whole table: NOC 2016 V1.3 to NOC 2021 V1.0 alone was
+  about 97,000 characters.
+
+### Removed
+
+- CanadaBuys is left out of the `ckan_` tools, as it already was of the server: files on
+  canadabuys.canada.ca, achatscanada.canada.ca and their subdomains are never read (the
+  federal portal's `*.canada.ca` rule had let `ckan_read_resource` download them, against
+  the host's robots.txt), and the federal portal's six CanadaBuys datasets are left out of
+  `ckan_search_datasets` and refused by `ckan_get_dataset`, `ckan_get_resource`,
+  `ckan_get_dataset_documents`, `ckan_describe_resource` and `ckan_read_resource`. Federal
+  contracts over $10,000 remain in `disclosure_search_contracts`.
+- The `fred_` module (FRED, St. Louis Fed), added in 0.7.0: `fred_search_series`,
+  `fred_get_series` and `fred_get_release_dates`, with the `FRED_API_KEY` setting
+  and FRED's licence notice. It was written from FRED's documentation and never run
+  against the live API, and it was offered only where the operator set
+  `FRED_API_KEY`, so no hosted server listed it. Nothing replaces it; for US series
+  use `fed_` (Federal Reserve Board) or `oecd_`.
+- The `nrcan_nbac_` module (NRCan National Burned Area Composite), added in 0.1.0:
+  `nrcan_nbac_query_fires`. NRCan took the `public:nbac` layer off the CWFIS
+  GeoServer, so every call failed with "Feature type public:nbac unknown"; the
+  composite is now published only as downloadable rasters and a summary workbook.
+  For area burned by province and year use `nfd_query_table` (National Forestry
+  Database table 3.2.1); for this season's fire perimeters use
+  `cwfis_get_fire_perimeters`. `MAPLE_GIS=0` now hides 13 tools, not 14.
+- Retire the Render backup of the chat demo. The Azure-hosted chat remains available at `https://chat.maplestats.danielstats.io`.
+
+### Fixed
+
+- Maple Test answer keys: the weekly drift check no longer fails when a cited value gets a
+  new release date but keeps its value, and X-20 (an Express Entry round not yet held) no
+  longer records the latest round, which moved every week or two. A revised value, or round
+  460 being held, still fails the check. v2 and v4 rebuilt; no graded answer changed.
+- `arcgis_hub_search_datasets` on `portal="coquitlam"` failed with NotFound: data.coquitlam.ca
+  no longer serves the "dataset" search collection, only "all". Searches there now use "all".
+  The site now lists document links to downloads and no feature service, so its rows cannot
+  be queried; its portal note says so and points to the download links.
+- `arcgis_hub_query_file` accepts stored downloads and uncompressed ZIP members
+  up to 64 MiB, covering Ottawa's 2022 service request archive.
+  CSV parsing keeps pipes in bilingual column names and reads the decoded table
+  incrementally.
+- Linked table reads reject incomplete downloads, invalid files and scans that cannot finish within the row cap, so a partial file cannot produce a full-file count.
+- Two ArcGIS Hub file reads can run per server process at once. Linked downloads and ZIP members default to a 32 MiB cap. For a staging run of Ottawa's two larger 311 files, set `MAPLE_ARCGIS_LINKED_FILE_MAX_MIB=64` and run `scripts/smoke_test_arcgis_hub.py --ottawa-311`.
+- The live check against the Azure server keeps under the per-caller rate limit the app
+  had when it was measured, 60 requests a minute, not the default 120 (2026-11-22: the
+  61st request in a minute got a 429; the value had been set by hand, and the deploy
+  workflow now sets 120). One call every 2 s peaked at 60 to 66 requests a minute and
+  met about 20 refusals a run, which its retries absorbed; one every 3.2 s stays at 56
+  at most.
+- The hosted server on Azure rate-limited every caller together: its per-client limit
+  (120 requests a minute) keyed on the address the app's connections come from, which
+  is Container Apps' ingress, not the caller. The Azure deploy now trusts the one
+  `X-Forwarded-For` entry the ingress appends (`MAPLE_TRUST_PROXY_HEADERS=1`, one hop),
+  so each caller has its own limit. On 2026-11-20 the deploy's live check met refusals
+  on six steps (`ab_wildfire_get_fires`, `nrcan_energy_use_list_tables`,
+  `feedback_draft_issue`, `docs_list_resources`, `rdaas_get_term_exclusion`,
+  `rdaas_get_classification_indexes`); each passed when called again.
+- The live check against a hosted server tells a refusal from a failure: it records
+  each error response's HTTP status, waits as a 429's Retry-After asks (longer after a
+  503 or an ingress error), tries three times, and names the statuses when a call still
+  fails. Before, the retry came 2 s later and the status was lost.
+- A live step that fails no longer leaves its tool's earlier result for the steps after
+  it: in an earlier run the French CIHI search met a refusal and the next step checked
+  the English search's result, one cause counted twice.
+- The `sdmx_get_data` live step accepts the refusal in WDS's words: behind StatCan's
+  captcha the tool answers from WDS, which refuses an unpublished series differently
+  from SDMX.
+- StatCan tools: when the vector, SDMX or CIMT endpoints on `www150.statcan.gc.ca` timed
+  out, the circuit breaker paused the whole host, so The Daily, the indicators, table
+  metadata and the file downloads failed too although StatCan was answering them. The
+  breaker now keeps one state per path group on that host (WDS, SDMX, CIMT, The Daily,
+  files, pages), so a slow group pauses only itself. `/stats` and `docs://status` list
+  these as `www150.statcan.gc.ca/<group>`.
+- The shared response cache now sizes large results correctly, so its byte budget
+  (`MAPLE_CACHE_MAX_MB`) and the last-good copies' budget bind on them. It counts
+  the fields of slotted objects (`@dataclass(slots=True)`), which used to count as
+  their bare container (a year of research awards measured 88 bytes), and it sizes
+  a list, tuple or set of more than 2,000 elements from a sample of 200 times its
+  length, where it used to extrapolate from the first 50,000 objects it visited and
+  under-count such a year about six times (5.7 MB for 32.5 MB).
+- `cihi_workforce_*`: a workbook over the 30 MiB cap whose shared parts alone pass the cap
+  now fails with the "too large" error a direct download over the cap gives, not an upstream
+  error. A by-parts read counts the central directory it fetched (all of it, when the
+  directory starts before the end of the file read first) against the cap, not a fixed
+  256 KB. An archived workbook's `url` percent-encodes its path inside the archive, so a
+  space or a "#" in it keeps the address whole.
+- `cimt_`: since 2026-11-17 StatCan's Cloudflare check has blocked scripts from the CIMT
+  code lists (`/n1/pub/71-607-x/`), while the trade service itself still answers. As a
+  result `cimt_get_trade`, `cimt_get_top_partners` and `cimt_get_province_breakdown`
+  failed outright. They now return the trade values with codes in place of the names
+  that could not load, and the reply says which names are missing. Provinces are
+  always named, from the SGC names. A partner given as `US` or as a numeric code
+  still resolves. A partner given by name, and both search tools, now say what to
+  use instead (`cbsa_tariff_search` for HS codes).
+- `statcan_check_access` now also checks the CIMT code lists, so it reports this
+  block.
+- `cimt_`: while `/n1/pub/` is known to be challenged (within `path_health`'s 15
+  minutes), a code list that is not already cached is not requested again. On
+  2026-11-24, after repeated challenged requests from one address, StatCan challenged
+  that address on all of www150, the Web Data Service included.
+- `crea_get_hpi_links`: CREA named the November 2026 MLS® HPI file
+  `MLS_HPI-Nov-2026.zip`, with hyphens where every earlier month had underscores, so
+  the zip was reported as not found. Both separators are now tried.
+- `search_tools` ranked the Federal Reserve and ECB indicator tools above the
+  Bank of Canada's on Bank of Canada questions, because their descriptions said
+  "compare with Canada" and "beside the Bank of Canada's policy rate". They now
+  describe their own series; each result still names the Canadian series to
+  set beside it. The offline discovery benchmark's search MRR, which had slid
+  from 0.69 (2026-10-27) to 0.661 against a 0.66 floor, is back above the floor
+  with one more tool in the index.
+- Finance Canada: The Fiscal Monitor's tables read the September 2026 issue's headings
+  ("Tax revenues", "Income taxes") as section labels instead of empty data rows. The issue
+  now writes a heading as a label followed by blank cells, not one spanning cell.
+- The WDS rebuild of a full table (`wds_get_full_table_download`'s script and
+  `wds_query_table`'s fallback sizing) wrote the wrong REF_DATE for occasional tables
+  (2,585 tables: a year, not a year and month), occasional daily ones (17-10-0009: the
+  whole date) and periods with two ends (a fiscal year `1991/1992`, a span `1994/1998`),
+  asked too few periods of biweekly and occasional daily tables, and failed on a
+  year-only `start_period`. Checked byte for byte against StatCan's own files on
+  2026-11-20 (17-10-0009, 13-10-0064, 35-10-0044, 37-10-0104, 13-10-0849 whole;
+  18-10-0004 and 14-10-0287 slices; English and French), except StatCan's own
+  `"units "` with a trailing space in 13-10-0064's English file.
+- R scripts for a StatCan full table computed no scaled value (their comment said
+  cansim added one, but R reads StatCan's CSV itself since 2026-11-18); they now add
+  `value_normalized` (`valeur_normalisee` in French), like the other languages.
+- `statcan_indicators_get_indicators` results now carry the fitness caveats of each
+  indicator's source table. The caveat rules matched a table only when it was named in the
+  call's arguments or in a result's `product_id`; the indicators feed names it as
+  `source_table` (`"14100287"`), so an LFS headline such as Alberta's unemployment rate came
+  back without the sampling-variability note. Found in the ChatGPT review recording on
+  2026-11-30.
+- The live check runs `senate_get_vote`'s wrong-session check again. Since
+  2026-11-21 each step cleared its tool's earlier result before the call, including a
+  step that must be refused and so stores nothing; the refusal of
+  `senate_list_votes` for session 41-2 left the next step with no input, and it was
+  skipped on every run. A step that must be refused now keeps the earlier result.
+- A step that reads the result of a step blocked by Cloudflare on the GitHub runner
+  is now skipped as that runner's block, like the blocked step itself, not counted as
+  an outage. The Yukon Stats and PUMF file-list blocks used to end every live check
+  as "skipped, not a pass" with a warning, hiding the runs where a source was
+  really down.
+- Maple Test runner: servers started by `run` no longer inherit the runner's own Python
+  variables (`__PYVENV_LAUNCHER__`, `UV_*`), which made `uvx mcp-canada` fail with
+  "SRE module mismatch".
+- Maple Test answer keys: rebuilt v1 (M-10 average weekly earnings revised to 3.4%), v2
+  (C-05 job vacancies, A-02 and X-20, the latest Express Entry round is now #456) and v4
+  from them after StatCan's 2026-11-26 release, so the weekly answer-key check stops
+  reporting drift. v3 had none. Runs graded against the older values are affected for
+  those questions.
+- `tests.maple_test.build_key_v4_test --check` failed with `KeyError: '2025-09'` once StatCan
+  published October 2026 IPPI, because it read the latest 13 periods. Each read is now pinned to
+  the periods the key was built on, so new releases no longer break it and revisions still show
+  as drift.
+- Maple Test v4 grading: 14 answers that gave Statistics Canada's revised September 2026 IPPI
+  and August 2026 EI figures, published after the answer key was built, are graded correct.
+- Maple Test grader: a comparison's call is checked on the JSON path too (it read only
+  `answer_pattern`, not `answer_regex`); a refusal key can require its own reason
+  (`absent_only`) and name the nearby figure given as the answer (`wrong`); a flag key can
+  make the figure without its flag partial (`figure_alone`).
+- Maple Test grader: a key's own `decline_pattern` now counts as no answer even when a
+  neighbouring figure matches (C-14, X-15). An alternative answer can set its own
+  `tolerances` and `exact` flag, so a rounded figure that also rounds another series no
+  longer earns credit. M-15 recognizes more ways of flagging a mixed census and survey
+  calculation.
+- Maple Test grader: a figure question answered with at least half its figures in the JSON
+  block and the rest declined there (`abstain: true`) is partial, not hallucinated (V-08,
+  V-18). A declined comparison stays as it was. The v5 report's heading now names v5.
+- Maple Test grader: an answer with no recorded duration (a browser-timed chat app) is left
+  out of the seconds-per-answer mean instead of stopping the grading.
+- Maple Test grader: a French decimal comma ("6,2 %", "1 234,5") is read as one number, not
+  two. No saved answer of any version reads differently.
+- `nl_opendata_search_datasets`: a page that is not the
+  Newfoundland and Labrador portal's own (a maintenance or block page, served once to
+  the hosted server on 2026-11-19) now reads as the source being unavailable, to retry
+  shortly, instead of an upstream error. The portal's own page without its dataset
+  list still reads as an upstream error, since that means its layout changed.
+- `opendatasoft_vancouver_search_datasets` and
+  `opendatasoft_vancouver_query_records`: a `query` with an apostrophe
+  (`l'Île`, `children's`) was refused by the portal with an ODSQL syntax error,
+  because the text went out in a single-quoted literal with the apostrophe
+  doubled, which ODSQL does not accept. The text now goes in a double-quoted
+  literal: an apostrophe is sent as it is, a double quote and a backslash are
+  escaped with a backslash, and a line break becomes a space (the portal
+  rejects all of them otherwise, and a trailing backslash could swallow the
+  closing quote). Checked live on opendata.vancouver.ca.
+- `phac_infobase_query`, `phac_infobase_describe_dataset`: a school or fiscal year written
+  with a two-digit suffix was read as a month, so in `csads_trends` "2011-12" was dated
+  December 2011 while "2012-13" was dated January 2012, and the order of the rows and the
+  `start`/`end` filter disagreed from one year to the next. A date cell is now read as a
+  period with a first and last day. "2012-13" and "2014-15" are the two calendar years they
+  name, starting on 1 January of the first; "2011-12" is those two years in a date column
+  named like a school or fiscal year (School Year, Fiscal Year, Année scolaire, Exercice)
+  and stays December 2011 in any other column. "2017-2019", "2017 to 2019", "2017 à 2019",
+  "2017–2019" (en or em dash) and "2023/24" are multi-year periods, starting on 1 January
+  of the first year. `start` and `end` keep a row when its period starts inside the range
+  (so `start="2018", end="2018"` does not return a "2017-2019" row), rows are ordered by the
+  first day of their period (rows without a date first, ties in file order), and a bound
+  typed `YYYY-MM` is still always a month. Digits are 0-9 only, so a cell written with
+  full-width digits has no date, and a day-first date (30-08-2025) needs a year from 1800
+  to 2100.
+- `phac_infobase_query`, `phac_infobase_describe_dataset`: a dataset with two date columns
+  (`health_of_people_in_canada`: `SingleYear_TimeFrame`, then `MultiYear_TimeFrame`) dated each
+  row from the first column only, so a row holding just a multi-year value ("2017-2019") was
+  dropped when `start` or `end` was given and sorted as the oldest otherwise. A row now takes
+  the date of the first date column, in catalogue order, whose cell is not blank and reads as a
+  date, so it is found when the first year of its period is in range. `date_start` and
+  `date_end` follow the same row dates and are first days; their descriptions now say so.
+- `reproduce_code`: the Python, R, Julia and Stata scripts for those two tools read dates by
+  the same rules and keep the same rows as the tool, including school years, multi-year
+  periods, the second date column and `start`/`end` bounds. The R and Julia scripts no longer
+  read a day-first date with year 0000 as a date, and none of the four stops on a cell written
+  with full-width digits.
+- `statcan_pumf_tabulate` reads a separate fixed-width bootstrap weight file once per table, speeding up EICS and CSWC tabulations.
+- `wds_query_table` reads a full-table file in one download when StatCan's file
+  servers stop honouring range requests. After StatCan's outage of 2026-11-21 they
+  answered five ranged requests in six with the whole file, and the tool failed with
+  "reports no size, so it cannot be read by range". It now walks the zip in order and
+  inflates only the data CSV, with the same size and time limits; a dropped download is
+  reported as unavailable, to retry. Checked live: the CPI and LFS slices came back
+  identical by either route (LFS: 17 s by range, 47 s in one pass).
+- `scripts/smoke_test_statcan_wds.py` skips only the changed-series steps when StatCan
+  answers them with HTTP 409 (overnight, and on days with no release); it used to stop
+  there and leave every later step unchecked.
+- `wds_get_full_table_download` raised a raw ValueError for a year-only
+  `start_period` ("2025"), a form its description gives.
+- `reproduce_code`'s R scripts run in a C locale (Docker images, some Linux servers):
+  text with accents ("Québec", the French tables' `GÉO` column) is written with `\u`
+  escapes, and an accented column is named as `.data[["GÉO"]]`. Before, R read the
+  literal in the session's encoding, and a French table's filter failed with "object
+  'G\303\211O' not found". Checked with R 4.3: the French CPI script gives the same table
+  in a C and a UTF-8 locale.
+- Tests that build PDF bookmarks call pypdf's `add_outline_item` with keyword
+  arguments, which pypdf 7.2 requires.
+- `calc_rank` and `calc_count_changes`: the unit no longer keeps StatCan's scale words
+  while the values are in full units. Ranking Labour Force Survey employment answered
+  `unit` "Persons in thousands" beside 4,600,000, which read as 4.6 billion; it now
+  says "Persons", as `calc_ratio` already did. `calc_count_changes` gives `change_unit`
+  the same way, and says in its formula, a note and the `threshold` description that
+  the threshold is in that full unit (10 on a series published in thousands is 10
+  persons). The scale words are dropped in the forms StatCan writes them ("Persons, in
+  thousands", "Dollars, en milliers", "Jobs (thousands)", "Thousands of dollars",
+  "Dollars x 1,000,000") and only when they name the multiplier that was applied: a unit
+  whose words and multiplier disagree ("Dollars in millions" at 1,000) is left as
+  published, and rates per 1,000 and index units are untouched.
+- `calc_count_changes`: `threshold` now counts a move of exactly that size, as the tool's
+  description and the returned formula always said ("at least"). Asking for moves of
+  0.25 points or more on the policy rate (V39079) in 2024 counted the two 0.50-point
+  cuts and left out the three 0.25-point ones; it now counts all five. A change of zero
+  is still never counted, so the default `threshold` of 0 still means every change.
+- `calc_ratio`, `calc_rank`, `calc_cagr` and `calc_count_changes`: a StatCan value marked
+  "use with caution", "too unreliable to be published" or suppressed for
+  confidentiality is no longer used with nothing in the result to say so. The value now
+  carries StatCan's own words in a new optional `status` field (on `values_used`, and on
+  each event of `calc_count_changes`), and a note, in English or French, names the places
+  and periods concerned. A value is still ranked or divided as before, and a value
+  StatCan does not publish stays unranked. Other statuses (not available, not
+  applicable) are not flagged: such a value is a null, listed last in a ranking under the
+  existing "not published, suppressed, or not yet released" note.
+- `calc_rank`: when a table has no series for some members of the dimension (for example
+  a province missing from a table), the note now names them, in English or French. They
+  used to be left out of the ranking without a word.
+- `feedback_draft_issue`: the draft no longer leaves secrets in the body and in the
+  prefilled public GitHub link that it used to miss.
+  - Quoted keys and values: JSON (`"token": "..."`), a Python dict, YAML and JSON inside
+    a string, values with spaces or an escaped quote in them, and the `arguments`
+    themselves (found by the name of the key, nested or not, even a short value or a
+    number; whatever sits under a secret's name goes whole). All are removed and reported
+    in `removed`.
+  - Names are judged by their words, so `secret_key`, `aws_secret_access_key`,
+    `private_key`, `Authorization`, `Cookie`, `session_id` and `X-Amz-Signature` are
+    secrets while `max_tokens`, `password_hint`, `keyword` and `primary key` are not.
+  - New shapes: `Authorization: Basic ...` and other schemes, cookie headers, private
+    key blocks, `?key=` and `?sig=` in a link, `scheme://user:password@host` and
+    `curl -u user:password`.
+  - Text is scrubbed whole and clipped afterwards, so a secret cut by the length limit is
+    removed whole, and a tool name is clipped to 200 characters before the title, the
+    link and the duplicate search are built from it. The tool name is scrubbed in every
+    link too: the fallback link of a long report and the duplicate search used the raw
+    name.
+  - Scrubbing takes time in proportion to the text: a 100,000-character tool name or
+    report used to block for minutes.
+  - Ordinary text is no longer mangled or reported as a removal ("the password: field is
+    missing", "token: 2024-01", `token = "geography"`, `"token": null`): after a loose
+    `name: value`, a plain lowercase word, a date, null, true or false is left alone.
+    A value under a quoted key, in a link or in `NAME=value` is always removed.
+- `tc_recalls_search`: the search lists a recall once per affected model and model year, so
+  one recall appeared many times (Honda up to model year 2005: 50 entries held 5 recalls,
+  one of them 20 times) while the note and `total_matched` called the entries recalls.
+  The note now says "entries" (one per model and model year) and gives the number of
+  distinct recalls on the page; new optional fields hold that number (`distinct_recalls`)
+  and the number of distinct recalls over every matching entry (`distinct_recalls_total`,
+  a lower bound when not every entry was read, as the note says). Recall numbers are
+  compared without spaces or case, and a missing number is no recall. `total_matched` is
+  described as a count of entries. The entries themselves are unchanged.
+- `ised_spectrum_query_licences`: a full page no longer says the layer's own transfer
+  limit was reached when the page is simply full. It now says more rows remain and gives
+  the `offset` of the next page; only a page shorter than `limit` names the layer's
+  transfer limit, as `arcgis_hub_query_feature_layer` already did.
+- Python, R and Julia clients: `get_data` (`ms_get_data` in R) returned a one-row
+  or malformed table for any result of six or more rows. The server's default,
+  brief answer writes such a list as CSV text, and the clients read only lists
+  of objects. Every data call through `call_tool` now sends `detail="full"`, so
+  the rows arrive as objects and the whole provenance (query time and caveats)
+  is kept. The raw call takes `detail` for the compact form
+  (`call_tool(..., detail="brief")`, `ms_call_tool(..., detail = "brief")`).
+  The frame has one column for every field the tool returns, including fields a
+  brief result leaves out, such as `non_numeric` and a StatCan observation's
+  status codes; a column that is null on every row is still a column, and a
+  result with no observations comes back as series metadata rows, not an empty
+  frame. The test recordings gain 12-row Bank of Canada and WDS results, each
+  with its brief twin, so a client that stops asking for full detail now fails
+  its tests.
+- The same clients on a server older than 0.6.0 (2026-11-18), which rejects
+  `detail` on `call_tool`: every data call failed. They now repeat the call once
+  without `detail` (the older server answers in full), by the same test
+  `search_tools` already used. The refusal must say the argument is unknown, so
+  a tool's own error that only mentions "detail" is raised as it is, and
+  `search_tools` shares that stricter test.
+- The same clients left a note that the server states once for several series
+  (`shared_notes`, with "shared_notes[i]" in each series) unresolved: a row's
+  `context_notes` read "shared_notes[1]; shared_notes[0]" and `left_out` listed
+  `shared_notes`. `get_data` now writes the text back wherever the reference
+  stands and no longer reports `shared_notes` as left out; the raw result is as
+  the server sent it.
+- The same clients' raw call (`call_tool`, `ms_call_tool`) dropped a `detail`
+  given for the server's own tools, so `call_tool("search_tools", query=...,
+  detail="full")` sent none. It now goes inside that tool's arguments, where
+  the tool reads it. `plan_query` takes none, and the server's error says so.
+- Julia client: `left_out` listed the rows themselves (`"series"` and
+  `"observations"` as `"[list]"`), unlike the Python and R clients, because
+  JSON3's lazy views never compare identical. The list the rows came from is now
+  told apart by its path.
+- R client: the `stringr` requirement is now `stringr (>= 1.5.0)`, the version
+  that has the `str_split_1()` the package uses.
+- `cmhc_get_table_data`: a maintenance or expired-session page that HMIP
+  answered with HTTP 200 was read as the table (columns such as `<body>`, the
+  page's HTML as values) and kept for 6 hours, and a page with bytes the CSV's
+  Windows-1252 encoding does not define raised an unexplained decoding error.
+  Anything that is not the CSV export is now an upstream error and is not
+  kept.
+- `cmhc_get_table_options` and `cmhc_get_table_data`: one HTTP 200 page with no
+  breakdown links made a category and geography fail for 24 hours ("No
+  breakdown options found"), including every `cmhc_get_table_data` call that
+  names its fields by label. It is now an upstream error and is not kept.
+- `cmhc_dt_list_tables`: a maintenance or changed page for the rental-market or
+  household-characteristics category was kept for 24 hours as "no tables" with
+  no error. It is now an upstream error and is not kept (the survey landing
+  category, which lists no tables of its own, still answers an empty list).
+  `cmhc_dt_get_table` and `cmhc_dt_get_download_url`: a download-link answer
+  that is not a link string was kept for 24 hours and reported as "no
+  published file"; it is now an upstream error and is not kept.
+- `bis_get_series` and `bis_compare_countries`: an HTML page or an empty body
+  sent with HTTP 200 raised "unexpected SDMX-CSV columns" for 6 hours, or was
+  reported as "no values" (an outage read as no data). Both are now upstream
+  errors and are not kept; a well-formed answer with a header and no rows is
+  still "no values".
+- `ecb_search_series` and `ecb_get_series`: an HTML page sent with HTTP 200 was
+  read as rows with an empty series key, so a search listed empty-key series
+  for 24 hours and a data call said "no values" for 2 hours. It is now an
+  upstream error and is not kept.
+- `ecb_describe_dataset`: `code_query` only searched the first 300 codes of a
+  dimension, so a valid code further down a longer list found nothing. It now
+  searches the codes and lists at most 300 matches; `truncated` says whether a
+  match may have been left out. A dimension of more than 20,000 codes is
+  searched only in its first 20,000, and the result's limits say so.
+- `bis_get_series`, `bis_compare_countries`, `ecb_get_series` and
+  `ecb_search_series`: a valid answer that began with a blank line was reported
+  as "no values" (BIS) or refused as not CSV data (ECB). Leading blank lines are
+  now ignored.
+- `worldbank_get_canada_series`: a value of "NaN" or "inf" (or a value that is
+  not a number) became a real observation, could be Canada's latest value, and
+  distorted the rank. These are now treated as no value.
+- `dfo_iwls_get_water_levels`: with only `end` given, the window is now the 24 hours up to
+  it; a past `end` used to be refused ("end must be after start") because `start` fell back
+  to now. With neither bound, the observed series "wlo" now covers the last 24 hours (up to
+  the last 10-minute mark, so repeated calls share one cached answer), not now to +24 hours,
+  a window with no points and no note; every other series ("wlp", "wlp-hilo", forecasts)
+  keeps now to +24 hours.
+- `dfo_iwls_search_stations`: the name match ignores accents ("pointe-au-pere" finds
+  "Pointe-au-Père"), and a code without its leading zeros ("7120") finds the station
+  ("07120"), as `dfo_iwls_get_station` already did.
+- `cra_digital_economy_registry_search`: a business number typed with spaces or dashes
+  ("751950577 RT9999", "751950577-RT-9999") now matches the registry's compact form instead
+  of reporting no match, and names match without regard to accents ("societe" finds
+  "Société"). The registry page is also checked before it is cached: an error or
+  maintenance page answered with HTTP 200 is an upstream error and is no longer replayed
+  for six hours.
+- `nrcan_energy_use_list_products`, `nrcan_energy_use_list_tables` and
+  `nrcan_energy_use_get_table`: a maintenance or error page answered with HTTP 200 is no
+  longer cached for 24 hours (tables) or 7 days (menus). A page without the site's own
+  markers is now reported as the site being unavailable, not as a missing table or a survey
+  with no tables, and the next call asks the site again. A normal page of the site with no
+  table or no table links is still "not found", as before.
+  `nrcan_energy_use_list_products` leaves the comprehensive menus out with its usual note
+  while the site is down.
+- `cra_tax_stats_get_t1_table`, `cra_tax_stats_get_t1_series`, `cra_tax_stats_get_fsa_table`
+  and `cra_tax_stats_get_fsa_series`: a web page answered in place of a CSV file is an
+  upstream error, in French too with `lang="fr"`, and is no longer kept in the file cache for
+  24 hours. The series tools no longer take it for a missing year (it showed as "no matching
+  row in" that year).
+- `bc_stats_read_file`: a web page, or any body that is not an Excel archive, answered in
+  place of the workbook is an upstream error, not "not found", and is no longer cached for
+  six hours under the file's address. A bad page that another reader of the same file
+  (`ckan_read_resource`) stored is refused as well.
+- `dfo_landings_get_landings`: `include_totals=False` now also leaves out the region sums
+  (the Atlantic total and Canada for sea fisheries, the Canada columns for freshwater), so
+  adding up the rows returned no longer counts the provinces three times. `is_total` is
+  true for those rows, and the result says how many total rows were left out. To read the
+  Canada rows themselves, leave `include_totals` on.
+- `cra_charities_*`: the search for the yearly "List of charities" packages asks for the
+  newest first and reads up to five pages of results, so the newest list is found even when
+  it would be ranked past the first 100; and two lists of the same year no longer raise a
+  `TypeError` when the fallback note is built.
+- `nrcan_geo_search_names`: when the service returns as many places as `limit` asked for
+  (it sends no total), the result now says more may exist and how to narrow the search or
+  raise `limit` (only to narrow it when `limit` is already the largest allowed).
+- `eccc_datamart_search`: a sub-folder listing that timed out or could not be reached
+  failed the whole search; it is now listed in `skipped_folders`, as a listing the
+  catalogue refuses already was. An index built while a folder could not be read is used
+  for five minutes and then built again, so a folder that recovers comes back into search
+  soon instead of staying out for a day (a folder the catalogue says does not exist stays
+  out for the day, as before). The search still fails when the catalogue's root listing,
+  or every sub-folder listing, cannot be read, with one error about the catalogue's
+  folders rather than the wording of the first folder that failed.
+- `eccc_datamart_browse` and `eccc_datamart_describe_file`: a timeout while reading the
+  parent folder, which only supplies the folder's display title, failed the call. The
+  title is now left empty and the listing or file description is returned.
+- `bc_env_get_snow_readings`: a `start` before the current season read only the archive,
+  so a period running past 1 October (for example 15 September to 20 November) stopped at
+  the season rollover with no note. The archive and the current-season file are now both
+  read and merged, a row present in both is listed once with the current file's value, and
+  a note says so; `file` and the provenance URL name both files when the period reaches
+  the current season, and only the archive when `end` is before it. The count of cells
+  that held text only includes readings in the result. When the current-season file holds
+  only its header (right after 1 October), every requested start date is read from the
+  archive instead of returning no readings, and a note says the current season has no rows
+  yet. A station that only one of the two files lists no longer fails the call, unless the
+  period lies in a file that lacks it, which is `NotFound` as before.
+- `drivebc_search_events` and `drivebc_summarize_events`: a road number with a letter
+  suffix was matched as text, so `road="Highway 7B"` also returned Highway 97B and `1A`
+  also returned Highway 11A. A number with its suffix is now matched as a whole word of
+  the road name, so `97C` still finds "Highway 97C (Okanagan Connector)" and `1` does not
+  match 16 or 1A. Road names such as `Coquihalla` are still searched as text.
+- `eccc_search_collections`: a query typed without accents (`meteo`, `qualite de l'air`)
+  missed the accented French titles and keywords ("météo", "qualité"). Accents and case
+  are now ignored on both sides of the comparison.
+- `eccc_query_items`: a collection whose features carry a numeric `id` failed with a raw
+  validation error. The id is now returned as text.
+- `eccc_coverages_describe` and `eccc_coverages_get_data`: an empty answer (HTTP 204 or no
+  body) to a collection's description or variable schema was kept as empty metadata for
+  24 hours, leaving the collection with no variables and making `eccc_coverages_get_data`
+  report "no data at point". It is now an upstream error and is not kept, so the next call
+  reads the metadata again.
+- `eccc_coverages_search`: a collection whose metadata cannot be read is skipped and named
+  in the result's coverage note, so one failing collection no longer fails every search;
+  the search fails only when none of the collections can be read.
+- `elections_results_get_table`: the `province` filter looked for the text inside the
+  bilingual province name, so "AB" returned Newfoundland and Labrador, "ON" returned
+  Ontario and Yukon, "NT" returned Ontario, and "NL" and "YT" returned an empty
+  success. It now takes a province code (AB, ON, NL), an SGC code (48, 35) or the
+  English or French name, as `elections_results_get_historical` already did.
+- `elections_results_get_table`: on the `candidates` and `district_results` tables
+  the `party` filter searched the candidate's name together with the party, so
+  "Green" also returned candidates surnamed Green, Greene or Greenwood. It now reads
+  the party part of the cell. A party with a single candidate in the whole table
+  cannot be told apart from that candidate's name, so for it the filter still
+  searches the whole cell.
+- `elections_provincial_get_results`, `elections_provincial_get_voting_areas`: the
+  `party` filter found one party code inside another, so "SP" also returned the
+  Saskatchewan Progress Party ("SPP"), "PC" also returned Manitoba's "CPC-M", and
+  Manitoba's "lib" (the Liberals' code) also returned the Libertarian Party, whose
+  name contains it. Text that is the code of any party in the election now names only
+  the parties with that code (Quebec's dotted codes still match one abbreviation at a
+  time: "CAQ" for "C.A.Q.-E.F.L."); any other text is still a piece of a party's name.
+  A plain code with a hyphen is no longer split, so "M" and "CPC" no longer find
+  "CPC-M" (use "CPC-M" or "communist").
+- `elections_provincial_get_results`: in the Saskatchewan 2011 workbook two candidates
+  with one party code in the same constituency (two independents, say) were merged
+  into one row carrying both candidates' votes and one of the names. Each candidate
+  now keeps their own votes.
+- `gc_infobase_query`, `gc_infobase_list_files`: `organization` and `query` now ignore
+  accents, so "Sante Canada" finds "Santé Canada" instead of answering with no
+  matching rows.
+- `recalls_search`: an English plural was cut to a stem its singular does not share
+  ("batteries" to "batterie", "candies" to "candie", "boxes" to "boxe"), so the plural
+  missed notices that say "battery", "candy" or "box". The singular and the plural
+  now find each other for -ies and -y words and for -es plurals of -ss, -x, -sh, -zz,
+  -tch, -nch, -rch, -o and "lens" words ("boxes", "glasses", "watches", "tomatoes",
+  "lenses"). Singulars in -se and -che ("nurses", "houses", "aches") are not cut
+  further, so they do not find "nursing", "household" or "spinach".
+- `elections_financial_returns_search_candidates`: an entry of the portal's candidate
+  list that is not written "Last, First / Party / Electoral District" was left out
+  with no word of it, though `total_found` still counted it. The result's
+  `provenance.coverage` now gives how many were left out and the first three, with
+  their client ids and their text (each cut to about 100 characters), and `elections_financial_returns_get_financial_return_part` no
+  longer answers "did not run in election" for such a client id.
+- `imf_get_data`: when an answer had more observations than the row cap, the cut also
+  shortened the copy kept for repeat calls, so the same question asked again within the cache
+  time came back with the shorter history and without the "only the last N of each series are
+  returned" note. The cut is now made on a copy, so every call says what was cut. An
+  observation the IMF sends as `NaN` or infinite is no longer read as the latest value of its
+  series; it is left out like any observation without a number.
+- `pbo_get_publication`: a table whose variables share a label (the same fiscal year under two
+  scenarios) no longer loses a column. The later one is named "2025-26 (2)" and so on, in
+  `columns` and in each row, so its values no longer overwrite the first one's. An HTML table's
+  `cells` now repeat a header across the columns of a colspan and down the rows of a rowspan,
+  so each header sits over its data, and a cell held by a rowspan keeps its column when a later
+  row ends before it. A span is capped (a colspan at 1000 columns, a rowspan at the rows the
+  table has left), so a broken table cannot grow into millions of cells.
+- `pbo_search_information_requests`: with `lang="fr"`, the count by department used only the
+  French acronym, so departments without one were counted as "unknown" while the requests
+  listed the English acronym. The count now uses the same acronym as the requests.
+- `abs_get_data`, `abs_get_indicator`, `oecd_get_data`, `oecd_compare_countries`: an HTTP 200
+  answer that is not SDMX-CSV (an outage page, an empty body) is now an upstream error and is
+  not cached; it used to be kept and replayed for 6 hours (ABS) or 12 hours (OECD), which for
+  the OECD also hid the next try from its hourly download budget. An answer with a header and
+  no rows is still "no values".
+- `abs_get_indicator`, `oecd_compare_countries`: each observation now carries its `status`
+  (for example an estimate), as the rows of `abs_get_data` and `oecd_get_data` do; the
+  indicator and comparison dropped it, so an estimated value looked like any other. The new
+  `status` field is optional and null when the source gives none.
+- `ised_ip_horizons_list_files`, `ised_ip_horizons_get_dictionary`, `ised_ip_horizons_get_patent`
+  and `ised_ip_horizons_search_patents`: `lang="fr"` now returns the French provenance
+  (freshness, limits, coverage and the `/data/fr/` dataset page) and French errors. The tools
+  dropped `lang` before calling the client, so a French call got English text although the
+  client had the French wording.
+- `ircc_monthly_query`: with `period="year"` or `"quarter"` the result now says when a
+  period is the sum of only part of its months (for example the latest year, or a first year
+  that starts in October), naming the period and the months covered, so the latest period no
+  longer looks like a sharp drop next to full ones. The sums are unchanged. Month cells written
+  as full English or French names, and quarters written as "Q1 2024" or "T1", are now read.
+  Rows whose month, quarter or year still cannot be read are counted in the note instead of
+  being pooled into one `period: null` row without a word. When `limit` cuts through the
+  earliest period of a chronological result, the note says how many of its rows are shown.
+- `ircc_processing_get_time`: a time written "About 1,234 days" is now 1,234 days and not 234,
+  and decimals ("1.5 years", "1,5 an") are read. A compound time such as "1 year 6 months" is
+  summed (18 months) instead of read as "6 months", so the longest-first sort by country is
+  right. A range such as "3 to 6 months" still gives its upper bound, and "10 business days"
+  and "10 working days" are read like "10 jours ouvrables".
+- `cer_query_file`: `start` and `end` compare at the precision of each row's date, so a file
+  whose only date column is a year keeps its 2024 rows for `start="2024-06"`, and a month row
+  is kept when its month overlaps a day bound. Quarters ("2024-Q1", "Q1 2024") and
+  month/day/year dates that can be read in only one order ("01/31/2024") are now read. Rows
+  whose date still cannot be read are no longer dropped or sorted as the oldest without a
+  word: `provenance.limits` says how many there are.
+- `ircc_list_express_entry_rounds`, `ircc_get_express_entry_round` and
+  `ircc_get_latest_express_entry_round`: a feed that answers `{"rounds": []}` (an outage stub)
+  is now an upstream error and is not cached for six hours; it used to be returned as zero
+  rounds. `ised_cipo_search_trademarks`: a 200 answer without `docs` is no longer cached for
+  an hour, so the next call asks CIPO again.
+- `jobbank_*` tools: a wages release whose resource `name` does not match "<year> Wages" but
+  whose English `name_translated` does is now found, instead of being skipped in favour of the
+  older pinned release.
+- `ircc_backlog_get_percentages`: the `since`, `until` and `program` argument errors are now
+  in French when `lang="fr"`.
+- `isq_get_table`: a zero-padded code such as the "Code" column of table 4948 ("01") now comes
+  back as text, not as the number 1. A label or code column holding any zero-padded value
+  stays text in every row, so "09" and "10" no longer arrive as a string and a number; a
+  value column always parses numbers.
+  `isq_get_table` also refuses an empty answer or a web page from ISQ's data engine with an
+  upstream error, instead of returning a table of zero rows or one row per line of the page,
+  and none of these answers is kept for six hours.
+- `isq_search_tables`: a plural query word now finds a singular table name and the reverse
+  ("revenus disponibles" finds "revenu disponible ...", "niveau de vie" finds "niveaux de
+  vie ..."), including the French words ending in "-us", "-is" and "-eau" that the shared
+  search does not fold. The plural matching is limited on purpose: a final "x" counts as a
+  plural only after "eu", "au" or "ou", so "inde" still does not find "index" (nor "pri"
+  "prix"); a query word is still matched as a whole word of the table's name.
+- `statcan_geo_query_layer` and `statcan_geo_query_spatial_layer`: a query that filled its page
+  now reports `exceeded_transfer_limit` as true and says to page with `result_offset`. The
+  server sends that flag under a top-level `properties` object in GeoJSON answers, where it was
+  not read, so every result looked like the last page. With `lang="fr"`, the error for an
+  unknown service or layer is now in French; it came back in English.
+- `nl_stats_read_file`, `on_finance_get_population_projection` and
+  `on_finance_get_projection_components`: a workbook whose sheet declares its size as just A1
+  is read in full, not as a single row, and one with an inflated declared size no longer runs
+  into the parse time limit.
+- `nwt_stats_list_files` and `nwt_stats_search_files`: a maintenance or error page served with
+  HTTP 200 in place of a topic page is now an upstream error, no longer an empty topic
+  ("0 files") kept for six hours; `nwt_stats_search_files` names such a topic in its note of
+  pages that did not answer.
+- `mb_stats_read_file`, `mb_stats_list_files`, `mb_stats_list_indicators`, `sk_stats_read_file`
+  and `nwt_stats_read_file`: a web page served in place of a file or a CSV is no longer kept in
+  the cache before it is rejected, so the tools work again as soon as the source recovers
+  instead of failing until the cache expires. For the Manitoba tools that error is now an
+  upstream error, no longer "not found", which wrongly suggested the file did not exist.
+- `statcan_lode_*`: a StatCan page that was not the LODE page (HTTP 406 or 409, which the
+  shared client hands back instead of raising, or a maintenance or empty page sent with a
+  200) was kept for a day. Every `statcan_lode_list_files` and `statcan_lode_query` call then
+  said "No ZIP downloads found ... StatCan may have moved them", and
+  `statcan_lode_list_databases` listed every database with no releases. Such a page is now an
+  upstream error and is not kept, so the next call reads the page again.
+- `statcan_lode_preview_member` and `statcan_lode_describe`: records whose number of fields
+  differs from the header were passed over without a word, so a `match` lookup could say "No
+  row matched" while records had never been compared. The result's notes now say how many
+  records were skipped.
+- `statcan_lode_query` and `statcan_lode_describe`: the unpacked copy of a ZIP was kept under
+  its URL and member name alone, so a release published under the same link was never read
+  once the first had been cached. The copy is now named for the archive's size and the
+  member's as well, which the call reads anyway, so a rebuilt file is downloaded again.
+- `statcan_reference_*` on PDF editions: a compound cut at the end of a line, "self-" over
+  "employed" or "non-" over "farm", lost its hyphen ("selfemployed", "nonfarm"), so a search
+  for "self-employed" missed the paragraph. The hyphen is kept when the document hyphenates
+  the same pair elsewhere, or after "self-" and "non-" before a word the document also uses on
+  its own; a word the typesetter split ("statis-" over "tics") is joined as before.
+- Website, home page: the French demo had no French spacing (its text is JSON in a script, which
+  the typography pass skips). It now spaces `?`, `:`, `%`, `$` and « » as the rest of the French
+  site does, names the Parliamentary Budget Officer's outlook month in French (it read "June
+  2026"), and marks the English Express Entry draw name as English. The budget question names
+  its fiscal year, taken from the day the call was recorded, instead of a year typed into the
+  build, which would have stopped it once the capture aged.
+- Website, home page: the provinces-and-cities ring listed "Transit schedules" twelve times,
+  "BC Transit real-time", "Data Kingston", "Nanaimo GIS" and five conservation authorities as
+  if they were cities, and dropped Niagara Falls into Niagara. It now lists real place names,
+  once each, comparing whole names.
+- Website, French pages: chart axes cut month names to four letters ("avri.", "octo.",
+  "nove.", "mars.") or three ("jui" for juin and juillet). They now use the standard
+  abbreviations (janv., févr., mars, avr., mai, juin, juill., août, sept., oct., nov., déc.).
+- Website, Toronto page: the trimmed-response comments read "+3 autre" in French where the
+  English says "3 more"; they now agree in number ("autres").
+- `oeb_describe_dataset`, `oeb_query_dataset`, `oeb_rates`: a workbook whose sheet declares
+  its size as just A1 (a writer bug seen on other agencies' files) was read as empty, so
+  `record_count` was 0 and a query returned nothing or said the file had no company column.
+  The sheet is now read whole, as the other Excel readers do.
+- `oeb_query_dataset`, `oeb_describe_dataset`: in an XML report with nested groups, a record
+  inside a group came back without that group's own fields (a licence's number and name were
+  dropped from each of its sites), so it could not be matched to a distributor or a year.
+  Each record now carries the fields its enclosing groups wrote before it (not the document
+  root's own report parameters); a field with the same name as one of the record's own takes
+  the group's name as a prefix, and does so on every row of that kind of record. Flat files
+  are unchanged.
+- `oeb_query_dataset`: a distributor that matched no row, together with `year`, was refused
+  with "This file has no year column", which was false. It now returns no rows.
+- `oeb_list_datasets`, `oeb_describe_dataset`, `oeb_query_dataset`: a dataset page that
+  answered with HTTP 200 and no files (a maintenance page) was kept for six hours and read
+  as "links no XML or Excel file". It is now an upstream error, read again on the next call;
+  the catalogue still lists the dataset, as unreadable, instead of failing whole.
+- `cgc_weekly_describe`, `cgc_weekly_query`: in August the previous crop year's file was kept
+  for seven days, so its last grain week, posted the Thursday after the year ended, was missed
+  for a week. The previous year now keeps the short lifetime through August.
+- `cgc_weekly_describe`, `cgc_weekly_query`, `cgc_exports_describe`, `cgc_exports_query`: a
+  maintenance or error page answered with HTTP 200 was read as a missing file, so a query with
+  no crop year silently fell back to the previous year and returned its data as the latest.
+  Only the site's own "Error 404" page now means a missing file; any other web page is an
+  "unavailable" error and does not trigger the fallback. A 429 or 5xx left after the retries is
+  also an "unavailable" error, not a plain upstream error.
+- `ab_economic_list_tables`, `ab_economic_get_table_fields`, `ab_economic_list_indicators`,
+  `ab_economic_get_data`: a 200 answer that was not the expected JSON (an error object, an
+  empty list) was kept for up to 24 hours and then failed with an untyped error. It is now an
+  upstream error and nothing is kept.
+- `ab_economic_get_indicator_series`: an indicator page that answered with HTTP 200 and no API
+  links (an interim page) was kept for 24 hours and answered "not found". It is now an
+  upstream error and is read again on the next call; a name that is not on the dashboard's
+  indicator list still answers "not found". A 429 or 5xx left after the retries is an
+  "unavailable" error for this tool and the other Alberta Economic Dashboard tools.
+- `aer_st3_get_monthly_statistics`: over the observation cap, the cut ran through the middle of
+  the oldest year, leaving some lines complete and others missing, while the note said
+  "latest" and `years` and `lines` still listed what was dropped. The result now keeps whole
+  months, newest first, so every line is there for each month returned; the note names the
+  months, and `years` and `lines` list only what the returned observations come from. The cap
+  is unchanged.
+- `aer_get_well_licence_archive_link`: in January, asking for last December's monthly ZIP said
+  "AER has no file at this address" instead of "Not published yet". A missing ZIP for the month
+  just ended or in progress, or for last year's full-year file asked for in January, is now
+  kept for one hour, not a day, so a file posted that morning is found.
+- `aer_get_well_licences_daily`: a web page answered with HTTP 200 in place of the daily report
+  (an error or maintenance page) was kept for six hours and returned as the report, with no
+  date. It is now an "unavailable" error and is read again on the next call.
+- `plan_query` and `check_answer`: a place written after a French elided article
+  ("l'Alberta", "d'Edmonton", "qu'Edmonton", with a straight or a curly apostrophe), in
+  its official hyphenated name ("Terre-Neuve-et-Labrador", "Colombie-Britannique", also
+  typed with spaces, a non-breaking hyphen or an en dash) or as a dotted abbreviation
+  ("C.-B.", "T.-N.-L.", "Î.-P.-É.", "N.-B.", "N.-É.", "T.N.-O.") was not recognised, so
+  "Quel est le taux de chômage de l'Alberta?" got no place and lost the province's tools.
+  Each now plans for its place. "N.-E." (nord-est) is not Nova Scotia, and "Delta variant"
+  and "Kingston upon Hull" are not Canadian cities.
+- `check_answer`: a city asked with its province written as a dotted French code or in
+  parentheses ("Victoria, C.-B.", "Halifax, N.-É.", "Victoria (BC)") is a question about
+  the city, as "Victoria, BC" already was, so a province-wide figure no longer passes for it.
+- `plan_query`: "North American" (as in the North American Industry Classification System,
+  also written "North-American" or "nord américain") is no longer taken for a foreign place,
+  so that question is no longer declared out of scope in English while it planned normally
+  in French. "American" alone still is.
+- `plan_query`: job vacancies, job openings and job losses ("postes vacants", "offres
+  d'emploi", "pertes d'emploi") plan as labour questions; "vacancy" only meant rental
+  vacancy for them before, and "job openings in Ontario" planned no topic at all. A vacancy
+  question now starts with the Job Vacancy and Wage Survey tables, not the Labour Force
+  Survey. A bare "home" ("work from home", "home care workers", nursing homes) no longer
+  plans as housing, while home prices, home sales, new homes and homeowners still do; home
+  care, long-term care, nursing homes and retirement homes ("soins à domicile", "soins de
+  longue durée", "CHSLD") plan as health.
+- `plan_query`: the words of a phrase match whether the question joins them with a space or a
+  hyphen ("work-from-home", "job-vacancy rate", "long term care").
+- `plan_query`: a French question now gets the topics its English twin gets. A topic term
+  matched a plural on its last word only, so French terms whose first word or adjective
+  changes in the plural ("tremblements de terre", "conseils tribaux", "conseillers
+  municipaux", "étudiants internationaux") never matched; every word may be plural now,
+  including "-al" to "-aux" and "-eau" to "-eaux". French terms were added for retail
+  sales, weekly earnings, international students and government spending.
+- `plan_query`: the Nunavut and lobbying-registry steps told the model to pass `q=` to
+  `ckan_search_datasets`, which takes `query`; the steps now say `query=`, in English and
+  French.
+- `pmra_get_residue_limits`, `pmra_search_products`: a `commodity`, `active_ingredient` or
+  `query` word was matched anywhere inside longer words, so `commodity="oats"` also returned
+  goats, "apples" returned pineapples and `active_ingredient="2,4-D"` returned every
+  2,4-DB product. Words now match whole words (letters and digits count as word
+  characters, so a hyphen or a parenthesis ends one) with accents and case ignored, and the
+  singular and plural of one word still meet: "oat" and "oats", "cherry" and "cherries",
+  "leaf" and "leaves", "knife" and "knives", and the French "pomme" and "pommes", "chou" and
+  "choux", "poireau" and "poireaux", "animal" and "animaux". A fragment such as "glyphos"
+  no longer matches.
+- `tc_recalls_search`: `year_from` alone was read as that one model year (2019 became
+  2019-2019), so "2019 and later" silently returned 2019 only. A lone `year_from` now runs
+  to the newest model year (next calendar year's) and a lone `year_to` starts at 1900, and
+  `note` and `provenance.limits` state the range searched.
+- `phac_infobase_query`: the description promised a place-name `geography` match for
+  wastewater sites, but the wastewater files key `geography` to the province, so
+  `geography="Toronto"` was an error. The description now says to reach a site or city
+  through `filters` on `Location`, with the site's full name as the file writes it.
+- `phac_infobase_describe_dataset`, `phac_infobase_query`: an HTML page returned in place of
+  a data file with HTTP 200 (an outage or a bot-check page) was reported as "no such file"
+  (not found); it is now an upstream error that says the site may be down. A file that moved
+  or was removed (the 302 to the 404 page) is still not found.
+- `cdc_get_component_prices`: an HTML page with HTTP 200 in place of the current year's
+  `pricing_history_<year>.csv` was reported as "No <year> file yet", so a range ending this
+  year came back without this year's rows. Only a real HTTP 404 or 410 now means the file is
+  not posted yet; the page is an upstream error.
+- `cdc_get_butter_support_prices`, `cdc_get_national_quota`, `cdc_get_milk_classes`: a page was
+  cached for 12 hours before it was checked, so a 200 notice or error page was replayed as an
+  upstream error for the whole window, and a bad French quota index quietly made French
+  answers link the English pages until it expired. A page without its table (or, for the
+  quota index, its year links) is now refused before it is cached, so the next call asks the
+  CDC again.
+- `isc_get_first_nation_profile`, `isc_get_registered_population`: a First Nation Profiles
+  page was cached for 6 hours before its official name was looked for, so a maintenance page
+  returned with HTTP 200 was replayed as a layout error for every call in the window. It is
+  now checked before it is cached.
+- `isc_list_short_term_advisories`: a revoked date in a format the reader does not know (such
+  as "Oct. 1, 2026") showed a lifted advisory as still in effect (`active` true). A cell with
+  digits that cannot be read as a date is now a revoked advisory, shown with `active` false
+  and `date_revoked` empty, and `notes` counts those rows. A cell with no digits ("None",
+  "Aucune", "N/A", "-") is still in effect.
+- `fcac_search_credit_cards`, `fcac_search_bank_accounts`: `institution` and `query` matched
+  fragments of words, so `institution="TD"` also returned every institution with "Ltd" in its
+  name. A word now has to be a whole word of the name or institution, singular or plural
+  ("reward" finds "Rewards", "remise" finds "Remises"), accents and case ignored and every
+  word of a multi-word query required; a word of four or more letters may also start a
+  longer one, so "scotia" finds "Scotiabank" while "TD" still does not match "Ltd".
+- `telecom_*`: an HTML maintenance page or an empty answer from the CRTC file host is no
+  longer kept as the workbook. It was cached for 12 hours, so every `telecom_` tool
+  failed for that long with "is not an Excel workbook"; now it reads as the source being
+  unavailable, to retry shortly, and the next call fetches the file again. Any other web
+  page at the file's address is an upstream error saying the file may have moved, not a
+  prompt to retry, and a bad copy stored by another reader is replaced in the same call.
+- `bc_transit_*`: an empty answer, or a feed with no header timestamp, now reads as the
+  source being unavailable. It used to come back, and be cached, as "no vehicles", "no
+  predictions" or "no alerts" with no feed time.
+- `nl_opendata_get_dataset`: a maintenance or block page no longer makes an existing
+  dataset "not found" for an hour. Only the portal's own page without a dataset block
+  reads as not found; any other page reads as the source being unavailable and is not
+  cached. `nl_opendata_search_datasets`: a listing page whose dataset cards the reader no
+  longer recognises is an upstream error instead of an empty result cached for the
+  listing's lifetime; a search that matches nothing still returns no rows.
+- `opendatasoft_vancouver_query_records`: with both `query` and `where`, only `where`
+  was applied while the result still echoed `query`, so rows that did not match the
+  full-text query were returned as matching it. Both are now applied together
+  (`where` and the full-text match).
+- `arcgis_hub_query_feature_layer`: a page of exactly `limit` rows no longer says the
+  layer's own transfer limit was reached. It now says more rows remain and gives the
+  `offset` of the next page; the transfer-limit note appears only when the layer cut the
+  page short, and gives the `offset` to continue from, in English and French.
+- `nfd_query_table`: the description said the latest rows are dropped past `limit`; it
+  keeps the most recent years and drops the oldest, as it always did.
+- `borealis_*`: one HTML maintenance page, or one error answer without a `data` key,
+  is no longer kept for 6 hours. The search, file-list and ODESI metadata calls now
+  refuse it before caching, so the next call asks Borealis again.
+- `bcgw_query_layer`: two queries whose `cql_filter`, `property_names` or `sort_by`
+  differed only in where a colon fell (ECQL time literals contain colons) shared one
+  cache entry, and the second got the first one's rows.
+- `represent_search_representatives`: a federal party abbreviation (`CPC`, `PCC`, `LPC`, `PLC`) is
+  now searched in the House of Commons only. It used to match "Conservative" or "Liberal" as a
+  substring in every legislature, so `CPC` also returned members of the Progressive Conservative
+  Party of Ontario and the United Conservative Party, and `LPC` every provincial Liberal party, all
+  labelled as federal matches. Combining one of these with `level` provincial or municipal, or
+  with a set other than `house-of-commons`, now fails with an error that names the scope given. The
+  French words `conservateur` and `parti conservateur` read the House of Commons only when no
+  `level` or `representative_set` is given (with a note saying so); with a provincial or municipal
+  scope they stay a substring search of that scope, so "Parti conservateur du Québec" is still
+  found. A plain word such as `Conservative` is still a substring search across every legislature.
+  The tool description now says which abbreviations are federal-only.
+- `competition_bureau_search_mergers`: the party filter now matches whole words, with accents and
+  case ignored on both sides, not substrings. `TD` used to match every review with a "Ltd."
+  company (most of both reports) and inflated `total_matched` and `outcome_counts`; it now finds
+  only reviews with a party named TD. Punctuation such as "Ltd." and "&" is read as a word break,
+  and "Societe" finds "Société". A prefix such as "Brookf" no longer matches, and the tool
+  description says so. A `party` made only of punctuation is refused instead of matching every
+  review.
+- `ourcommons_list_expenditure_reports`, `ourcommons_get_member_expenditures` and
+  `ourcommons_get_member_expenditure_details`: a maintenance or error page served with HTTP 200
+  in place of the report list, a quarter page, a summary file or a detail file is no longer kept
+  for six hours. The page or file is checked before it is stored, so the tools recover as soon as
+  the site does, and a file that is not the expected CSV raises an upstream error where a non-numeric
+  amount used to raise a bare `ValueError`. A member's detail lines are now found when the quarter
+  page and the summary spell the name or constituency a little differently (HTML entities,
+  composed or decomposed accents, typographic apostrophes and dashes); before, such a member came
+  back with empty travel, hospitality and contract lists beside non-zero totals. When no page row
+  matches a member whose totals are not zero, the result's `provenance.coverage` now says the
+  lines could not be read.
+- `ourcommons_list_members`, `ourcommons_get_member_roles`, `ourcommons_get_party_standings` and
+  `ourcommons_get_ministry`: a response with HTTP 200 that is not XML (an outage or maintenance
+  page) is now an upstream error. It used to raise "not found", which said the member or list did
+  not exist.
+- `gazette_get_notice`: the last notice on a section page no longer picks up the footer and
+  navigation text ("Contact us", "Departments and agencies"), or the Canada.ca page-details block
+  inside the main content ("Report a problem on this page", "Date modified: ..."); the text ends
+  at the end of the notice. A list item or table cell that wraps a paragraph or a sub-list is no
+  longer printed twice, and its parts are no longer run together: each paragraph, sub-item or cell
+  paragraph is its own line ("Item one", "(a) sub one", "Cell para 1", "Cell para 2"), whether
+  the link points at one notice or at the whole page. A line break inside a paragraph reads as a
+  space, and a comma after a bold name stays attached to it.
+- `gazette_get_issue`: an issue page with no notice links (a maintenance page served with HTTP 200)
+  is now an upstream error that is not cached. It used to come back as an issue with no notices
+  and stay for 24 hours. Reading an issue's index page with `gazette_get_notice` first no longer
+  leaves an unchecked copy for `gazette_get_issue` to fail on.
+- `disclosure_search_contracts`, `disclosure_search_grants`, `disclosure_search_travel`,
+  `disclosure_search_hospitality` and `disclosure_summarize`: a value range, a sort by value or a
+  summary no longer adds every later page to the cached copy of the first page. The cached entry
+  had grown to every matching row (up to 100,000) while the cache counted one page, so the cache
+  memory limit did not bound it.
+- Full-table reads of a StatCan file when the host refuses ranged requests: the inflate
+  ceiling is now enforced a bounded step at a time, so one highly compressible chunk can no
+  longer inflate far past it in memory before it is checked. A member of the archive that
+  is not the data file is now dropped as it downloads, not held whole first.
+- Chat demo: "Download CSV" now starts the file with a UTF-8 byte order mark, so Excel
+  reads French accents, and a cell that begins with `=`, `+`, `-`, `@`, a tab or a carriage
+  return gets a leading apostrophe so a spreadsheet does not run it as a formula (a plain
+  number such as `-12.5` is left alone). A cell holding a carriage return is quoted.
+- Website search: the query tokenizer in `site.js` now drops only the combining marks the
+  server's tokenizer drops (those with a canonical combining class). A variation selector,
+  a keycap, a combining grapheme joiner or an Indic vowel sign ends a word in both, where
+  the browser used to join the pieces into one.
+- Three settings that guard the server failed open. `MAPLE_REQUIRE_AUTH=required` started
+  an open server (only `1`, `true`, `yes` and `on` turned it on), `MAPLE_QUERY_SERIES=disabled`
+  and `MAPLE_PUMF_TABULATE=disabled` left their tools on (only `0`, `false`, `no` and `off`
+  turned them off), and a negative `MAPLE_RATE_LIMIT_REQUESTS` became 0, which means no
+  limit. An empty `MAPLE_QUERY_SERIES` also turned `wds_query_series` on over HTTP, where
+  unset means off.
+- `MAPLE_TRANSPORT=stdio` left in the environment of `uvicorn maplestats_mcp.asgi:app` no
+  longer makes the HTTP app read as a stdio server (local exports for remote callers when
+  `MAPLE_EXPORT_DIR` is set, `wds_query_series` on, no startup preload). A process serving
+  HTTP is HTTP whatever the variable says.
+- `call_tool` gives the "switched off on this server" guidance for `maplestats.wds_query_series`
+  and `WDS_QUERY_SERIES` too, where it answered "Unknown tool".
+- The Azure deploys (`docker.yml`) could roll an older commit out after a newer one: two
+  pushes in a row each start their own run, and nothing ordered them, so the older
+  commit's image could replace the newer one's and stay as `:latest`. Now every run pushes
+  its commit's own `:<sha>` tag, `:latest` moves only to the tip of `main`, and a rollout
+  is skipped only when the app already runs a later commit (a descendant of the one being
+  deployed). If the running image cannot be read or names an unknown commit, the rollout
+  goes ahead as before. One gap remains: GitHub keeps a single pending run per concurrency
+  group, so a newer commit's pending rollout can still be cancelled by an older commit's run
+  that queues after it; the next green push deploys.
+- The chat app on Azure now trusts `X-Forwarded-For` for its per-address limits
+  (`CHAT_TRUST_PROXY_HEADERS=1` in the deploy), which defaulted on only for Render, so
+  every visitor shared the ingress address's limit.
+- A `v*` tag (or a release run by hand) now fails unless CI's run on `main` for that commit
+  succeeded; the release reran only the Python 3.12 checks, so a commit whose other CI jobs
+  failed could still publish. The release waits up to 45 minutes for CI's run to finish and
+  says whether there was no run, it did not finish, or it ended in a failure.
+- Brief results: `statcan_delta_read_table` rows lost their flags. Its rows carry the
+  status, symbol, security-level and scale-factor codes and no text saying what they
+  mean, and the brief form dropped the codes with the rest, so a "use with caution"
+  or suppressed value, or one in thousands or millions, read like a plain number. A
+  brief result now keeps each of those codes on every row that has no decoded text for
+  it, and still drops it where the text is there or where the code is 0 (or the text
+  "0", which MDALL and IP Horizons send) on every row.
+- Brief results in French (or in English): a title or any other `_en` / `_fr` pair
+  with nothing on the requested side is no longer dropped. A table StatCan has not
+  titled in French now shows its English title with `lang='fr'`, and the reverse,
+  instead of arriving with no title.
+- `eurostat_query_dataset` and `oecd_query_dataset`: the `adjustment` column read
+  Eurostat's `CA` (calendar adjusted, not seasonally adjusted) as "unadjusted". It now
+  reads "calendar adjusted", so a sum or average that mixes calendar-adjusted and
+  unadjusted values is refused as `mixed_adjustment` instead of going through. A code
+  the server does not list is read from its label the same way: "Calendar adjusted
+  data, not seasonally adjusted data", "Working day adjusted, not seasonally adjusted"
+  and the French "Données corrigées des effets de calendrier" are calendar adjusted,
+  not unadjusted.
+- Scanned-PDF reading (OCR, as used by `statcan_reference_get_section_text`): a
+  replaced document at the same URL no longer returns the old file's recognised text
+  for up to a day, because the page cache now includes a hash of the file's bytes. The
+  call's time budget also stops the page being read, not only the start of the next
+  one; a call that runs out of time in the middle of a page now returns the pages read
+  and says it stopped at the time limit, instead of letting that page run up to 15 s
+  past the budget. A call that joins another call's read of the same page is no longer
+  stopped by that call's time budget: it reads the page again with its own. No cap was
+  raised.
+- `statcan_reference_get_section_text`: when the time ran out inside the first scanned
+  page, the note said "OCR did not start" and the result counted as cached. It now says
+  OCR started, names the page and the time allowed, and the result is not marked cached.
+- `abs_get_data`, `abs_get_indicator`, `ilo_get_data` and `ilo_compare_countries`: an
+  observation the source sends without a number, with a status such as "Missing value",
+  was dropped without a word. The notes and the provenance limits (the comparison's
+  notes) now say how many observations had no numeric value, by status, and how many
+  series had none at all, in English and French. The rows, and the "no values" error
+  when nothing has a number, are unchanged.
+- `ab_opendata_get_budget_table`: a line item whose figures were whole numbers between 1900
+  and 2100 rising from left to right (1950, 1980, 2020, 2075 in millions of dollars) was
+  read as a row of years: the line vanished and every later row got column names such as
+  "2025-26 Budget 1950". A row of years is now a header when it has no line-item label or
+  has a line of header text (Actual, Budget, Forecast) under it, whatever the gaps between
+  its years (2017, 2019, 2025, 2026), or when its label reads as a header ("Calendar Year
+  Assumptions", "Exercice"). Any other labelled row is a header only when its years run one
+  after another, it comes before the first data row and no header row above already holds
+  years, so a first line item of consecutive figures stays data.
+- `ilo_get_data` and `ilo_compare_countries`: with `last_n` (which `ilo_compare_countries`
+  sets itself when no start is given) and an `end_period` in the past, on the route that
+  reads ILO's second server, the years were counted back from the current year, so
+  `last_n=10, end_period="2015"` returned three years. They are now counted back from
+  `end_period`.
+- `cihi_get_indicator_data`: the "latest" rows were the end of the file, which is ordered by
+  place, so they were the last place's rows. The newest `limit` rows are now chosen by the
+  time frame column ("Time frame", or "Période" in the French file), still within the row
+  cap and the 200 KB budget, and returned in file order. A table with no such column keeps
+  the end of the file, and `provenance.coverage` says "newest" or "last" accordingly.
+- `hc_vigilance_search_reactions`: a search for "éruption" never found "Éruption", because
+  the fast test run on each block of the file folded the case of ASCII letters only and
+  dropped the line before the exact test could accept it. Accented letters now match in
+  either case.
+- `electricity_ontario_get_hourly_demand` and `electricity_ontario_get_supply_by_fuel`: in the
+  first days of a year, the latest hours (no `year`, no `start_date`, no `end_date`) failed
+  with a missing file or came back short, because only the current year's file was read.
+  When that file is absent or holds fewer hours than `limit`, the year before is read as
+  well and the last hours of both are returned; the result's `year` is the newest file read,
+  and the peak, average, totals, shares and `rows_matched` cover only the hours returned,
+  not the whole earlier file. `provenance.limits` says which hours. A `year`, `start_date`
+  or `end_date` still reads that year's file alone.
+- `bcer_search_wells`, `bcer_get_production`, `bcer_get_drilling_records`,
+  `bcer_search_facilities` and `bcer_get_reference_table`: lines the scan skipped because
+  they did not have as many fields as the header were counted but never reported. When there
+  were any, the result's `notes` now say how many, in English and French.
+- `cfia_disease_detections`: with `counts_by="province"`, a row naming several provinces
+  ("Alberta and Saskatchewan") is counted in each of them, so the province counts add up to
+  more than the rows. `row_count` and `herd_count` already count each row once; the result's
+  `notes` now say so when it happens.
+- `cwfis_get_weather_stations`: `province` accepts a province or territory name in English
+  or French ("Alberta", "Colombie-Britannique", "Terre-Neuve-et-Labrador"), in any case and
+  with or without accents; a name used to be sent as written, matched nothing, and the empty
+  answer blamed the fire season. The layer's own values are codes, so the filter and the
+  `province` shown for each station are unchanged.
+- `oecd_get_data` and `oecd_compare_countries`: after an HTTP 429 with `Retry-After: 600`, the message could say "about
+  11 minutes" instead of "about 10", because the wait was read back as 600.0000000000005
+  seconds when the clock had not advanced (a coarse clock on Windows). The wait is now
+  rounded to a millisecond before it is rounded up to whole minutes, so 600 s reads 10
+  minutes and 601 s reads 11.
+- `nrcan_fuel_prices_list_locations` and `nrcan_fuel_prices_get_prices`: the module and tool
+  descriptions now say, in English and French, that NRCan's terms apply (non-commercial
+  reproduction only, commercial redistribution needs its written permission, its prices rely
+  on third-party data) and point to `provenance.licence`, where the terms were already given.
+- `nrcan_fuel_prices_get_prices`: with `latest_n` and no `year`, only the current year's page
+  was read, so `latest_n=1` failed with "no prices" in January (for weekly prices, until the
+  first Tuesday) and, for monthly prices, `latest_n=12` in March returned two periods with no
+  word about it. When the current year has fewer periods than `latest_n` (and the prices are
+  not daily), last year's page is read as well, its short cache time being that of the
+  current year because December's figures are posted in early January. A period listed on
+  both pages is kept once, and the latest `latest_n` periods are returned. `provenance.coverage`
+  names both pages, and the result's `year` is now the year of the page the latest rows come
+  from (last year when this year's page had none). When fewer periods exist than were asked
+  for, the result's `note` says how many there are and, if last year was read, to pass `year`
+  for earlier ones. Reading goes back one year at most.
+- `ckan_datastore_search`: it took a bare resource id and never applied the CanadaBuys
+  exclusion that `ckan_get_dataset`, `ckan_get_resource`, `ckan_read_resource` and
+  `ckan_describe_resource` apply, so CanadaBuys rows could still be read through it. It now
+  looks the resource up first (the same cached `resource_show` that `ckan_get_resource` uses)
+  and refuses a resource whose dataset or URL is excluded, with the same message. A reply
+  that is not a resource record is refused with an upstream error instead of reading rows,
+  and a DataStore alias that the portal's resource lookup does not know is refused as not
+  found, where it used to read rows.
+- `disclosure_summarize`: for contracts grouped by `fiscal_year` or `quarter`, an agreement
+  that had been amended counted wholly in the period of its latest row (a contract first
+  published in 2019-2020 and amended in 2023-2024 sat in 2023-2024), the `fiscal_year` filter
+  read only the rows published in that fiscal year, and `date_from` and `date_to` keep rows by
+  their contract date before the latest row is chosen. The summary's `method` now states
+  these rules, in English and French, when they apply; the figures are unchanged.
+- `disclosure_search_contracts`, `disclosure_search_grants`, `disclosure_search_travel`,
+  `disclosure_search_hospitality` and `disclosure_summarize`: an amount written with a
+  decimal comma ("38900,25", "1 200,50", or with the currency sign after the number,
+  "38900,25 $") was read 100 times too large because every comma was dropped, and one decimal
+  digit ("0,5") was read 10 times too large. With no period in the value, one or two digits
+  after the last comma are now decimals, since a thousands group has three; "1,200",
+  "1,200,000" and "1,200.50" read as before.
+- `transit_get_stop_departures` and `transit_get_route_summary`: trips defined in
+  `frequencies.txt` are not listed (their stop times are templates, and headways are not
+  expanded), and nothing said so, so a stop or route served only by them read as having no
+  service. `provenance.limits` now says how many such trips were left out, in English and
+  French; a trip whose service ran the day before counts only if its window runs past
+  24:00. `transit_get_stop_departures` also gave an English error for a bad `start_time`
+  on a French call; it is now in French.
+- `elections_financial_returns_*`: one cookie jar served every call, and the portal keeps the
+  selected candidate in that session, so two calls at the same time could take turns in the
+  middle of each other's select, redirect and download and return one candidate's report for
+  another. The search, the report download (retry included) and the election list now take
+  turns on the portal session, so one slow download makes the others wait. A downloaded
+  report whose `Client_id` rows name a different candidate than the one asked for is refused
+  with an upstream error instead of being returned and cached.
+- `ab_wildfire_*` (`forest_area`, `fire_number`, `name_contains`), `eps_*`
+  (`intersection_contains`) and `cbsa_tariff_search`: `%` and `_` in the text were SQL `LIKE`
+  wildcards, so `%` matched every row and `ma_le` matched "maple". They now match themselves:
+  the ArcGIS searches add `ESCAPE '$'` only when the text holds a wildcard, and the tariff
+  search escapes them for DuckDB.
+- `socrata_query_dataset_rows`: a 200 answer that was not a list of rows (an error document
+  or a gateway page) came back as "0 rows"; it now raises an upstream error. A page after the
+  first (`offset` above 0) with no `order` is now ordered by the row id (`:id`), and
+  `provenance.limits` says so; the first page is sent as before and has no fixed order, so
+  pass `order` on every page for stable paging. Grouped, aggregate and `distinct` queries get
+  no default order.
+- `rdaas_get_classification_categories_detailed` and `rdaas_get_classification_exclusions`:
+  a 200 answer whose body was a web page (an RDaaS outage or maintenance page) was read
+  as "no categories" and kept for 24 hours. It is now an upstream error and is never
+  kept, so the next call reads the real list. A blank body, which RDaaS really sends
+  for the current NAICS, and an empty JSON list are still read as an empty result.
+- `wds_get_series_as_of`: a member name shared by several members of the real-time table
+  (the same label under two parents, or two dimensions with one name) was matched to the
+  first one found, which gave a plausible series for the wrong member. The parent member
+  and then the classification code now tell them apart; when they cannot, the call
+  fails and lists the candidates, with their names and parents in the language asked.
+- `wds_get_data_from_vectors`: when a series of the
+  Consumer Price Index came from the Bank of Canada's Valet API and its StatCan table
+  was not known, the citation read "Table 00-00-0000-01", a table that does not exist.
+  It now cites the Valet series that was read and the StatCan vector it carries.
+- `wds_query_table`: when StatCan's captcha blocked the full-table file and the slice was
+  rebuilt from WDS by coordinate, a long history could be refused as "too much to return
+  inline" even though the slice was well under the 1,200-series limit (150 monthly series
+  since 1990 ask 65,100 observations in one call). The rebuild now sizes each call by
+  the periods it asks for, so none passes the limit. A call whose combinations are all
+  unpublished no longer fails the whole query: the combinations of a table's members are
+  not all series, and the other calls' rows are kept. A slice of more than the 300,000
+  rows the cap allows (a daily history of many series, read one series per call) is
+  refused as the file route refuses it: on the rows the calls actually return, once they
+  pass the cap, not on an estimate of them made before any call, because many member
+  combinations are not series and a series can start long after the table's first
+  period. A sparse slice whose rows are well under the cap is read, whatever its
+  combinations times periods come to. A rebuild that passes the time budget the file
+  route has stops with the same "took longer than this tool's N s" error. The limits
+  themselves are unchanged.
+- `statcan_census_profile_get_data`: a geography and characteristic pair that was asked
+  for but that the answer did not carry was left out without a word, so "not published for
+  this place" read like "never asked". `provenance.coverage` now says how many pairs came
+  back with no value and names them, in English and French. When the answer also carried
+  values under codes other than the ones asked, the note counts them too and says they
+  may be some of the missing pairs.
+- `check_answer`: a percent change over one period was measured against the way the period
+  was written, not the series' own period, so a correct six-month change of a semi-annual
+  series was called wrong, and one cited for a day was skipped. It now uses the series'
+  frequency, for monthly, bi-monthly, quarterly, semi-annual and annual series, and the
+  note for any other frequency names those. The "not re-read" notes in French named their sources in English ("Statistics
+  Canada WDS"); they now say the SDW of Statistique Canada and the Valet API of the Banque
+  du Canada.
+- The website's connect, FAQ, privacy and terms pages (English and French), the README, the
+  `maplestats` skill, the client and connector-submission docs, and the R, Python and Julia
+  clients' notes on HTTP 429 said the hosted server allows 60 requests a minute per client.
+  The Azure endpoint's limit is 120, as the deploy workflow sets it.
+- `scripts/verify.ps1` runs each live smoke script through `scripts/_run_smoke.py`, as
+  `smoke.yml` does, and reports a source that was down (exit code 75) as skipped instead of
+  failed. `AGENTS.md` now sends a contributor who changed a `client.py` to that module's own
+  smoke steps; `scripts/smoke_test.py` covers StatCan only.
+- `scripts/build_changelog.py` keeps the blank line between the paragraphs of one fragment
+  entry, which it used to drop.
+- Server-side transforms (`wds_get_data_from_vectors`, `wds_get_data_from_cube_coord`,
+  `wds_get_data_by_reference_period_range`, `sdmx_get_data`, `sdmx_get_vector_data`,
+  `boc_get_observations`): `pct_change`, `yoy_pct_change` and `annualized_pct_change`
+  from a negative level are now null instead of a number with the wrong sign (-100 to
+  -50 was returned as -50.0, a fall, and -50 to 50 as -200.0). A note says so, pointing
+  to `diff` or `yoy_diff`, which are unchanged, and appears only when a returned value
+  was left null that way; the note on a level of 0 now follows the same rule. The
+  `reproduce_code` scripts apply the same rule.
+- Aggregating to a coarser `frequency=` with a count of latest periods: the output
+  period the monthly, quarterly or semi-annual data end inside (the current year, from
+  monthly data through October) is now left out, with a note naming it, so the count
+  is of complete periods: `frequency='annual'` with one period returns the last complete
+  year instead of a null current year. When that period was the only one, the result
+  has no computed point and no published observation beside it. This applies to
+  `wds_get_data_from_vectors` and `wds_get_data_from_cube_coord` (`latest_n`), and to
+  `sdmx_get_data` and `sdmx_get_vector_data` (`last_n_observations`, or the latest
+  observations they ask for when no period is given). A period left incomplete by a gap
+  is still returned null, as are daily and weekly data, and a period range
+  (`wds_get_data_by_reference_period_range`, SDMX's `start_period`/`end_period`,
+  `boc_get_observations`) returns the running period null as before. The
+  `reproduce_code` scripts count the periods the same way.
+- When StatCan answered a refresh with its Cloudflare check and MapleStats served its
+  last good copy, calls that were waiting on the same request got that copy labelled as
+  fresh, without the "last good copy" caveat in provenance. They now get the caveat too.
+- `check_answer`: a figure cited for a year, half-year or quarter of a finer series
+  whose periods are not all published was compared with the average and total of the
+  published ones, and passed. It is now reported as a `period` problem saying how many
+  of the periods are published: a year-to-date figure when the series' latest period
+  falls in the cited one and is recent, otherwise the periods it covers. A figure equal
+  to one published period is also named as that period's value, and a figure that
+  matches none of the published values also gets the value problem. On StatCan series,
+  periods marked ".." (not available) do not count as published, while suppressed or
+  flagged ones (x, F, E) do and keep their flag problems. On Bank of Canada series the
+  frequency comes from the series' metadata in the observations Valet returns (the
+  spacing of the dates when it has none), so a quarterly series is counted in quarters
+  and a single published month of a monthly series is checked too; daily and weekly
+  rates are not checked for completeness.
+- `wds_query_table`: tables whose CSV writes a fiscal year or a span with two ends
+  (`2019/2020`, `2019-04/2020-03`) loaded every row with a NULL `ref_period`, so date
+  filters returned nothing and `ORDER BY ref_period` picked an arbitrary row. Such a
+  period is now dated by its first side, `2019/2020` as 1 January 2019, and the result's
+  `warnings` say so (`span_periods`): the vector and coordinate tools date a fiscal year
+  by its first day (2019-04-01). On the route that rebuilds the slice from WDS by
+  coordinate, annual and longer tables are now dated by the bare year, so a table whose
+  WDS periods do not start on 1 January is dated 1 January; the file and WDS routes
+  agree where the file writes bare years or `YYYY/YYYY` spans. `start_period` and
+  `end_period` now compare as dates, and an impossible one (`2020-13`) is refused as not
+  a valid date. Rows whose REF_DATE still cannot be read are kept whatever the period
+  window, and `warnings` reports them (`undated_rows`).
+- `ab_opendata_` budget sheets: a line item whose label starts with a header word ("Fiscal
+  balance", "Civil service") and whose figures are whole numbers from 1900 to 2100 was read as
+  a row of years and dropped from the table. A label with header wording now makes a row a
+  header only when its years follow one another, as they do in a real year row.
+- `cihi_get_indicator_data`: the time frame's month is read only beside a year ("March 2024",
+  "Mar 31, 2024", "janv. 2024"). A word such as "may" or "mar" in a note no longer counts as a
+  month when the newest rows are chosen.
+- `wds_query_table`: when the table is read by WDS coordinate, the limits now say that a slice
+  too large for the row cap is refused only after its rows are read or when the time budget
+  runs out.
+- `cer_query_file`: a file with a Year column and a Month (or Mois) column and no Date column
+  now filters and orders on year and month together. `start="2024-06"`, `end="2024-08"`
+  returns June to August; it returned all twelve months of 2024 because each row was a
+  whole-year span, and "the most recent rows" were the last lines of the file. The month can
+  be a number or an English or French name. When rows have only a year and `start` or `end`
+  is finer than a year, `provenance.limits` now says how many whole-year rows are returned.
+- `ircc_monthly_query`: the note on partial periods now says "has rows for 7 of 12 months"
+  instead of asserting that the other months are missing (IRCC may omit a month with no
+  counts), and lists the newest partial periods first, so the latest period is always named
+  when more than five are partial. Rows with a month or quarter cell that cannot be read
+  ("Total") are counted in the note when they are summed into a year or quarter. A
+  cell such as "Q1 Total" is no longer read as the first quarter: a quarter cell must be a
+  quarter, with a year before or after it at most. The note on rows with no readable period
+  says they are summed into rows whose period is null (one per dimension combination), not
+  one row.
+- `ircc_processing_get_time`: "Between 1 year and 6 months" and "Entre 1 an et 6 mois" are
+  ranges (6 months, the upper bound), not 18 months. A step or phase number before a figure
+  with a space in it ("Step 2 100 days", "Étape 2 100 jours") is no longer joined to it: the
+  time is 100 days, not 2,100. `amount` and `unit` are now described in the response
+  schema: a range gives its upper bound and a compound time ("1 year 6 months", "1 month and
+  15 days") the sum in the finest unit written.
+- `ircc_list_express_entry_rounds`, `ircc_get_express_entry_round` and
+  `ircc_get_latest_express_entry_round`: a feed of the wrong shape (`{"rounds": null}`, or a
+  round that is not an object) is now the typed upstream error, not an internal error.
+- `statcan_reference_*` on PDF editions: a line ending in "sous-", "quasi-", "semi-", "non-" or
+  "self-" no longer keeps its hyphen on a word the typesetter split there ("sous-" over
+  "cription" is "souscription", "quasi-" over "ment" is "quasiment", "soustrait", "seminar",
+  "selfish" and "nonsense" likewise). The document's own spelling decides first: a pair it
+  hyphenates elsewhere keeps its hyphen, and a word it writes whole elsewhere is joined. With
+  neither, the hyphen stays only after "self-" or "non-" before a word of four letters or more
+  that the document also uses on its own ("employed", "farm"); every other split is joined.
+- `statcan_lode_list_files` and `statcan_lode_query`: a real product page that links no ZIP on
+  StatCan's data host and writes its date another way was refused as "not a LODE page" (an
+  upstream error). A page that carries StatCan's own "Date modified" footer is now read as a
+  page, so the answer is again "No ZIP downloads found ... StatCan may have moved them", and
+  `statcan_lode_list_databases` lists such a database with no release without calling its page
+  refused. An empty page, another site's page and a maintenance page without the footer are
+  still refused and not kept.
+- `statcan_lode_preview_member` and `statcan_lode_describe`: a line holding only spaces or tabs,
+  or only empty fields, was counted among the records skipped for a wrong number of fields. Only
+  records with a value are counted.
+- `ab_opendata_get_budget_table`: a labelled second table of years with no Actual or
+  Forecast line under it ("Calendar Year Assumptions" over 2024, 2025, 2026, after a
+  fiscal-year table) was read as a data row, so the rows under it kept the fiscal-year
+  column names; and a first line item whose figures rise by one ("Roads" 2020, 2021, 2022)
+  right under the header was read as a second header and dropped. A labelled row of years
+  is now a header when its label says so (year, fiscal, calendar, assumption, period, and
+  their French words) or has a header line under it, and a line item otherwise when the
+  header rows above it already name the columns by year.
+- `cwfis_get_weather_stations`: `province` accepts the common abbreviations (PEI, NWT, Nfld,
+  "Nfld & Labrador", Yukon Territory, and the French IPE, TNO and TNL). Anything that is
+  neither a province or territory nor a US state code ("Labrador", a typo) is now refused
+  with an error that lists the valid codes, in English and French, instead of being sent as
+  a code that matches nothing and returning an empty answer that blamed the fire season.
+- `cihi_get_indicator_data`: the newest rows were ranked by year only, so the four quarters
+  of one year ("2024 Q1" to "2024 Q4", "T1 2024") tied, and so did the months of a year. The
+  quarter, or the month (English and French names), now orders rows within a year. When
+  `limit` cuts inside one time frame, the rows kept are that frame's first rows in file
+  order, not its last. The year formats "2024–2025", "2024-2025" and "2024–25" rank as
+  before.
+- `electricity_ontario_get_hourly_demand` and `electricity_ontario_get_supply_by_fuel`: the
+  descriptions said the year before is read "in early January". It is read whenever the
+  latest `limit` hours (no `year`, `start_date` or `end_date`) exceed the hours the current
+  year holds so far, so `limit=2000` in February also reads last year's file (about 8 MB
+  for supply by fuel). The behaviour is unchanged and `provenance.limits` already says so;
+  the descriptions now match it.
+- Python, R and Julia clients: the repeat without `detail` for a server older than 0.6.0
+  (and, for `search_tools`, older than 2026-11-09) fired on any error that contained
+  "detail" and "unknown" or "unexpected", including a current server's invalid-arguments
+  error that lists a parameter called "details". It now fires only on the older server's own
+  wording, "detail is not a parameter of this tool" or, in French, "detail n'est pas un
+  paramètre de cet outil", still once per call.
+- `wds_get_series_as_of`: when a member name repeats and the real-time table words the
+  parent differently ("Goods" against "Goods-producing industries"), no candidate was left
+  under the parent and the call failed even when exactly one candidate had the member's
+  classification code. When the parent leaves no candidate, the code now picks among all
+  of them; the call still fails, and lists the candidates, unless exactly one matches. A
+  refusal or "no revision history" message in French also failed with a KeyError when WDS
+  sent no French name for a member or a dimension; it now shows the English name.
+- `statcan_reference_get_section_text`: when the time ran out before a scanned page's work
+  began (the wait for the OCR engine used it), the note said the time "ran out while it
+  was reading page N". It now says it ran out before OCR could start reading that page,
+  in English and French; a stop inside the page keeps the earlier wording.
+- Scanned-PDF reading (OCR): the hash of the file that keys the page cache was computed on
+  the server's event loop, so a scan of several MB held every other call for the length of
+  the hash. It is now computed in the worker pool; the cache key is unchanged.
+- `wds_query_series`, `wds_query_table`, `eurostat_query_dataset` and
+  `oecd_query_dataset`: the `mixed_adjustment` refusal still listed only "seasonally
+  adjusted, unadjusted or trend-cycle" although a calendar adjusted value mixed with an
+  unadjusted one also triggers it. The message now names calendar adjusted, in English and
+  French.
+- Chat demo, "Download CSV": a number written for reading, with thousands commas or a
+  percent sign (`-1,234.5`, `-5%`), was treated as a formula and got a leading apostrophe,
+  so a spreadsheet read it as text. It stays a number; anything else that starts with `=`,
+  `+`, `-`, `@`, a tab or a carriage return (`-Infinity`, `-1+2`, `-1,23`) is still
+  neutralized.
+- Weekly live check: a script cut short by a paused path group (a refusal that carries no
+  request) is now counted under its host (`www150.statcan.gc.ca`), not under the breaker's
+  `host/group` key, so the "skipped hosts" alarm sees a whole-host outage as one host again,
+  and compares it with the previous run's file as before.
+- StatCan Delta files: `/delta/{date}.zip`, the address `statcan_delta_get_file_link` gives
+  and asks for, now belongs to the files group of the breaker and of the challenged-path
+  list, like `/n1/delta/`; it fell into the host's leftover key.
+- `nrcan_energy_use_get_table` and `nrcan_energy_use_list_tables`: a page in the site's own
+  layout with no table or table links (which is also what a maintenance notice in that
+  layout looks like) is no longer kept for 24 hours (tables) or 7 days (menus). It still
+  answers "not found", but the next call reads the page again.
+- `cra_charities_search`, `cra_charities_get_charity` and `cra_charities_get_directors`: when
+  a later page of the search for the yearly lists fails, the call now answers from the pages
+  already read (newest first) and says in `provenance.limits` that the search was cut short,
+  instead of failing; that cut-short search is not kept for a day. The portal's newest-first
+  sort was checked live on 2026-11-28.
+- `elections_results_get_table`: when `party` filters a candidate or elected-candidate
+  column, `provenance.limits` now says what the filter cannot tell apart. The cell holds the
+  name and the party as one text, so a party with a single candidate in the table (or whose
+  candidates all share a last name) is also matched on that name.
+- `recalls_search`: "buses", "gases", "heroes" and "viruses" now also find "bus", "gas",
+  "hero" and "virus", and "series" and "species" are no longer cut to "sery" and "specy",
+  which found "nursery" and "misery".
+- `ircc_monthly_query`: a quarter written right after the year ("2024Q1", "2025T2") is read as
+  a quarter and no longer falls into the row with no period.
+- `statcan_lode_list_databases`: a product page that is neither a LODE page with a ZIP link
+  nor one with a release date (a maintenance page, for one of the databases missing from the
+  landing page) no longer fails the whole listing. That database is listed without releases,
+  `provenance.limits` names it, and the page is still not kept.
+- `bc_stats_read_file`: a stored copy of the file that is not a workbook (a web page that
+  `ckan_read_resource` stored under the same shared key) is dropped as it is refused, so the
+  next call downloads the file again instead of failing for up to six hours.
+- `sdmx_get_data` no longer says StatCan "does not publish this combination" when
+  StatCan itself is not answering. A key matching no series comes back as an empty
+  document, and the error names what is missing from the table's structure; when
+  that structure does not load either (a timeout, a refusal, a locked table), the
+  call now fails as upstream unavailable and asks to try again in a few minutes. On
+  2026-11-24, near midnight Eastern, StatCan answered `18100004` key `2.2` (Canada,
+  all-items CPI, which exists) with an empty document while `getCubeMetadata` timed
+  out, and the server told the caller the series was not published.
+- The live check against Azure counts a `check_answer` result whose figure was not
+  re-read because WDS did not answer as a skip, as it already did for an
+  upstream-unavailable error, not as a failure.
+- `wds_query_series` and `wds_query_table` no longer refuse an aggregate with its own
+  `FILTER (WHERE ...)`: the check measured the whole group, so `sum(value) FILTER
+  (WHERE geo = 'DE')` beside a total read as a total summed with its parts.
+- `/stats`: the live module check that `docker.yml` runs against the hosted server
+  after every deploy (`scripts/smoke_test_modules.py --url`) now connects as
+  `smoke-check`, a client label left out of `last_7_days` like `uptime-check`. It
+  connected under the default MCP client name before, so its roughly 245 calls a run,
+  a third of them deliberate failures (its `expect_error` steps), counted as
+  `mcp-sdk` callers and filled `top_failing_tools` with tools that only failed on
+  purpose. Counts already recorded stay as they were.
+- `elections_results_get_historical_candidates` and
+  `elections_results_get_historical`: a province code such as `province="AB"`
+  matched inside "Newfoundland and Labrador" and returned Newfoundland rows.
+  Postal codes, SGC codes ("48") and French names now name their province.
+- `statcan_daily_get_article`: a release date ("2026-11-04") or a release title
+  is now looked up in The Daily's archive; a title reads the newest matching
+  release, and a date with several articles lists their ids. Both were refused
+  as invalid input before (27 of 69 calls in `/stats`).
+- `statcan_census_profile_get_data`: a Canada or province code ("01", "48",
+  "AB") is taken as its 2021 DGUID instead of being refused for an unknown
+  geography level.
+- `eccc_datamart_*` accept links on `data-donnees.ec.gc.ca`, the host open.canada.ca's
+  records use for ECCC's Data Catalogue (it redirects to `data-donnees.az.ec.gc.ca`).
+  `ckan_read_resource` and `ckan_describe_resource` on such a record (the federal GHG
+  inventory's) now name the folder path to pass to `eccc_datamart_browse` instead of
+  refusing an HTML resource.
+- `scripts/smoke_test_statcan_wds.py` also skips the changed-cube step when StatCan
+  answers HTTP 409 on a day with no release; on a weekend the run stopped there.
+
+### Security
+
+- Rate limit: the per-client limit now reads the `X-Forwarded-For` entry (and the
+  `MAPLE_CLIENT_IP_HEADER` header) as an address, not as text. `203.0.113.5`,
+  `203.0.113.5:51234`, `[::ffff:203.0.113.5]:443` and a padded copy are one caller, and an
+  IPv6 address with brackets, a port or a zone counts with its /64 like any other. Behind a
+  gateway that appends the source port, each connection used to start a new bucket. An
+  entry that is not an address (a hostname, `unknown`, a port past 65535) now keys on the
+  connection's own address instead of on the text. The hop that is trusted
+  (`MAPLE_TRUSTED_PROXY_HOPS`) has not changed.
+- `MAPLE_ALLOWED_ORIGINS`: a subdomain or port wildcard (`https://*.example.org`,
+  `http://localhost:*`) is now matched against the parsed Origin, with the scheme and port
+  compared exactly and the `*.` standing for whole host labels. An Origin written with user
+  information, a path, a query or a fragment, a trailing colon, a port past 65535 or a
+  character a host name cannot hold no longer matches (the string match accepted
+  `https://evil.org?.example.org`). Exact entries and `*` are unchanged.
+
 ## [0.7.0] - 2026-11-19
 
 Three new publishers: the IMF (4 tools), FRED (3 tools, only when the operator
