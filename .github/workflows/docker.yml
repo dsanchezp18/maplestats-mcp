@@ -319,6 +319,12 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    # One live check at a time: two runs for one commit (a re-run CI) checked the same
+    # server together on 2026-12-04 21:12 and 21:14, doubling its load. Not cancelled:
+    # each check says something about the revision it followed.
+    concurrency:
+      group: check-azure-live
+      cancel-in-progress: false
     env:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       URL: https://mcp.maplestats.danielstats.io/mcp
