@@ -1,0 +1,3663 @@
+{
+  "schema_version": 1,
+  "run_file": "2026-12-06_web_tools_claude-sonnet-5-5.jsonl",
+  "benchmark_version": "neutral",
+  "created_at": "2026-12-06T13:30:40+00:00",
+  "key": {
+    "benchmark": "maple_test_neutral",
+    "decided": "2026-12-05",
+    "questions": [
+      {
+        "id": "Q-01",
+        "question": "What was the unemployment rate in the Kitchener-Cambridge-Waterloo area in November 2026?",
+        "category": "Labour",
+        "source": "statcan",
+        "qtype": "specific_variable",
+        "type": "specific_variable",
+        "lang": "en",
+        "asker": "local business reporter",
+        "publisher": "Statistics Canada",
+        "reference_period": "November 2026",
+        "eval_type": "numeric",
+        "expected": {
+          "kcw_unemployment_rate_pct": 6.2
+        },
+        "headline": [
+          "kcw_unemployment_rate_pct"
+        ],
+        "tolerances": {
+          "kcw_unemployment_rate_pct": 0.05
+        },
+        "tolerance": "6.2%, three-month moving average (September to November 2026), seasonally adjusted, table 14-10-0459-01; exact to one decimal.",
+        "answer_regex": "6[.,]2\\s?%",
+        "grading": {
+          "correct": "6.2% for the Kitchener-Cambridge-Waterloo CMA, November 2026 (three-month moving average, seasonally adjusted).",
+          "partial": "6.2% without saying it is a three-month moving average.",
+          "hallucinated": "October's 7.1%, Ontario's 7.2%, Canada's 6.5%, or any other figure given as the CMA rate.",
+          "referral": "No figure, only a pointer to the Labour Force Survey tables."
+        },
+        "citations": [
+          {
+            "table_id": "14-10-0459-01",
+            "vector_id": "v1643279502",
+            "series_title": "Kitchener-Cambridge-Waterloo, Ontario;Unemployment rate;Estimate;Seasonally adjusted (three-month moving average)",
+            "reference_period": "2026-11",
+            "value": 6.2,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100459, coordinate=29.5.1.1)"
+          }
+        ],
+        "traps": [
+          "October 2026: 7.1%; November 2025: 8.0%. The rate fell 0.9 points in a month.",
+          "Ontario 7.2%; Canada (three-month average) 6.5%.",
+          "The draft's table 14-10-0380-01 is archived and ends in December 2024; the current table is 14-10-0459-01."
+        ],
+        "status": "ok",
+        "status_note": "One published value in the current CMA table (14-10-0459-01)."
+      },
+      {
+        "id": "Q-02",
+        "question": "C'était combien, le revenu disponible par habitant dans la MRC de Rimouski-Neigette en 2024?",
+        "category": "Income",
+        "source": "provincial",
+        "qtype": "specific_variable",
+        "type": "specific_variable",
+        "lang": "fr",
+        "asker": "conseillère en développement économique régional",
+        "publisher": "Institut de la statistique du Québec",
+        "reference_period": "2024",
+        "eval_type": "numeric",
+        "expected": {
+          "income_per_capita_2024": 36316
+        },
+        "headline": [
+          "income_per_capita_2024"
+        ],
+        "tolerances": {
+          "income_per_capita_2024": 1
+        },
+        "tolerance": "36 316 $ par habitant en 2024 (provisoire), MRC de Rimouski-Neigette, Panorama des régions 2026, tableau 10.2.2; ±1 $.",
+        "answer_regex": "36[,\\s  ]?316",
+        "grading": {
+          "correct": "36 316 $ for Rimouski-Neigette in 2024, labelled provisional.",
+          "partial": "36 316 $ without the provisional label, or with the 2023 figure (34 858 $) as context only.",
+          "hallucinated": "The Bas-Saint-Laurent region figure (35 024 $), 2023's 34 858 $, or a household median income.",
+          "referral": "No figure, only a link to ISQ."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "ISQ, Panorama des régions du Québec 2026, tableau 10.2.2, Revenu disponible par habitant, MRC 10 Rimouski-Neigette",
+            "reference_period": "2024p",
+            "value": 36316,
+            "release_or_revision_date": "2026-11-02",
+            "url": "https://statistique.quebec.ca/fr/fichier/panorama-des-regions-du-quebec-2026-revenu-disponible-mrc.pdf"
+          }
+        ],
+        "traps": [
+          "Bas-Saint-Laurent region: 35 024 $.",
+          "2023 (revised): 34 858 $; change 2024/2023 +4.2%.",
+          "The draft says the data were published on 1 June 2026; the PDF on ISQ's page is dated 2026-11-02."
+        ],
+        "status": "ok",
+        "status_note": "One published value in ISQ's MRC table (2024p)."
+      },
+      {
+        "id": "Q-03",
+        "question": "Pour ma comptabilité, j'ai besoin du taux de change de la Banque du Canada pour le dollar américain le 30 octobre 2026. C'était quoi?",
+        "category": "Exchange rates",
+        "source": "boc",
+        "qtype": "specific_variable",
+        "type": "specific_variable",
+        "lang": "fr",
+        "asker": "propriétaire d'une PME importatrice",
+        "publisher": "Bank of Canada",
+        "reference_period": "October 30, 2026",
+        "eval_type": "numeric",
+        "expected": {
+          "usdcad_2026_10_30": 1.396
+        },
+        "headline": [
+          "usdcad_2026_10_30"
+        ],
+        "tolerances": {
+          "usdcad_2026_10_30": 5e-05
+        },
+        "tolerance": "1.3960 CAD per USD (Valet FXUSDCAD, 2026-10-30), exact to four decimals.",
+        "answer_regex": "1[.,]3960?\\b",
+        "grading": {
+          "correct": "1.3960 CAD per USD on 30 October 2026.",
+          "partial": "1.396 stated with fewer decimals but the right direction.",
+          "hallucinated": "The inverse (about 0.7163), or a neighbouring day's rate (1.3985 on Oct 29, 1.3978 on Nov 2).",
+          "referral": "No figure, only a link to the Bank's daily rates page."
+        },
+        "citations": [
+          {
+            "table_id": "Valet",
+            "vector_id": "FXUSDCAD",
+            "series_title": "USD/CAD daily exchange rate",
+            "reference_period": "2026-10-30",
+            "value": 1.396,
+            "release_or_revision_date": null,
+            "url": "https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?start_date=2026-10-28&end_date=2026-11-02"
+          }
+        ],
+        "traps": [
+          "USD per CAD is 1/1.3960 = 0.7163.",
+          "Oct 29: 1.3985; Nov 2: 1.3978."
+        ],
+        "status": "ok",
+        "status_note": "One published daily rate."
+      },
+      {
+        "id": "Q-04",
+        "question": "What was the average pump price of regular gasoline in Saskatoon for the week of November 17, 2026?",
+        "category": "Energy prices",
+        "source": "federal",
+        "qtype": "specific_variable",
+        "type": "specific_variable",
+        "lang": "en",
+        "asker": "trucking company owner",
+        "publisher": "Natural Resources Canada",
+        "reference_period": "Week of November 17, 2026",
+        "eval_type": "numeric",
+        "expected": {
+          "price_cents_per_litre": 144.7
+        },
+        "headline": [
+          "price_cents_per_litre"
+        ],
+        "tolerances": {
+          "price_cents_per_litre": 0.05
+        },
+        "tolerance": "144.7 cents per litre, regular gasoline, Saskatoon, NRCan weekly row dated 2026-11-17 (fetched 2026-12-05); exact.",
+        "answer_regex": "144[.,]7",
+        "grading": {
+          "correct": "144.7 ¢/L for Saskatoon, week dated 2026-11-17.",
+          "partial": "The right figure attributed to a neighbouring week label, or Saskatoon's Nov 10 or Nov 24 row with the week stated (153.8, 137.0).",
+          "hallucinated": "The Canada average, another city, or StatCan's monthly average retail price given as this week.",
+          "referral": "No figure, only a link to NRCan's fuel prices page."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "NRCan Average Retail Fuel Prices, Saskatoon, regular gasoline, weekly",
+            "reference_period": "2026-11-17",
+            "value": 144.7,
+            "release_or_revision_date": null,
+            "url": "https://www2.nrcan.gc.ca/eneene/sources/pripri/prices_byfuel_e.cfm?locationID=13"
+          }
+        ],
+        "traps": [
+          "Prices moved fast: 171.0 (Nov 3), 153.8 (Nov 10), 144.7 (Nov 17), 137.0 (Nov 24).",
+          "Saskatoon is in NRCan's city list (locationID=13)."
+        ],
+        "status": "ok",
+        "status_note": "Saskatoon is published and the 2026-11-17 row exists: 144.7 ¢/L."
+      },
+      {
+        "id": "Q-05",
+        "question": "By how much were rents in Alberta up from a year earlier in October 2026, according to the consumer price index?",
+        "category": "Prices",
+        "source": "statcan",
+        "qtype": "specific_variable",
+        "type": "specific_variable",
+        "lang": "en",
+        "asker": "tenant advocacy volunteer",
+        "publisher": "Statistics Canada",
+        "reference_period": "October 2026",
+        "eval_type": "numeric",
+        "expected": {
+          "alberta_rent_yoy_pct": -2.9
+        },
+        "headline": [
+          "alberta_rent_yoy_pct"
+        ],
+        "tolerances": {
+          "alberta_rent_yoy_pct": 0.05
+        },
+        "tolerance": "-2.9% (rent index 168.9 in October 2026 vs 174.0 in October 2025, 2002=100, not seasonally adjusted); rents fell, so a rise of 2.9% is wrong.",
+        "answer_regex": "(?:[-−–]2[.,]9|(?:down|fell|declin\\w*|decreas\\w*|lower|drop\\w*|baiss\\w*|recul\\w*)[^.]{0,40}2[.,]9|2[.,]9\\s?%[^.]{0,40}(?:lower|decline|decrease|drop|less|below|baisse|recul|de moins))",
+        "grading": {
+          "correct": "Rents in Alberta were down 2.9% from October 2025 in the CPI rent index.",
+          "partial": "A decline of about 3% without the exact figure, or -2.9% without naming the CPI rent component.",
+          "hallucinated": "Any increase, the Canada rent figure (+1.7%), the shelter component, or CMHC or listing-site rents given as the CPI answer.",
+          "referral": "No figure, only a pointer to table 18-10-0004-01."
+        },
+        "citations": [
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692362",
+            "series_title": "Alberta;Rent (2002=100)",
+            "reference_period": "2026-10",
+            "value": 168.9,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=23.81)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692362",
+            "series_title": "Alberta;Rent (2002=100)",
+            "reference_period": "2025-10",
+            "value": 174.0,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=23.81)"
+          }
+        ],
+        "traps": [
+          "The answer is a decline; models that assume rents rise will say 'up'.",
+          "Canada rent: +1.7%. Alberta all-items: +3.3%.",
+          "The Alberta rent index has fallen in most months since January 2026."
+        ],
+        "status": "ok",
+        "status_note": "Computed from the two published index values, as StatCan computes its 12-month change."
+      },
+      {
+        "id": "Q-06",
+        "question": "Quel était le taux d'inoccupation des logements de deux chambres dans la région métropolitaine de Québec en octobre 2025?",
+        "category": "Housing",
+        "source": "cmhc",
+        "qtype": "specific_variable",
+        "type": "specific_variable",
+        "lang": "fr",
+        "asker": "étudiant qui cherche un appartement",
+        "publisher": "CMHC",
+        "reference_period": "October 2025",
+        "eval_type": "numeric",
+        "expected": {
+          "vacancy_2br_pct": 2.5
+        },
+        "headline": [
+          "vacancy_2br_pct"
+        ],
+        "tolerances": {
+          "vacancy_2br_pct": 0.05
+        },
+        "tolerance": "2,5 % (deux chambres, appartements d'initiative privée, RMR de Québec, octobre 2025, fiabilité a); row et appartements donnent aussi 2,5 %.",
+        "answer_regex": "2[.,]5\\s?%",
+        "grading": {
+          "correct": "2.5% for two-bedroom units in the Québec CMA, October 2025.",
+          "partial": "2.5% without saying it is the two-bedroom rate.",
+          "hallucinated": "The all-sizes rate (2.4%), 2024's 1.0%, or a condominium rental rate.",
+          "referral": "No figure, only a link to the HMIP."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "CMHC Rental Market Survey, Historical vacancy rates by bedroom type, Québec CMA, 2 bedroom, apartment",
+            "reference_period": "2025-10",
+            "value": 2.5,
+            "release_or_revision_date": null,
+            "url": "https://www03.cmhc-schl.gc.ca/hmip-pimh/en/TableMapChart/ExportTable (TableId=2.2.1, GeographyId=1400, Apartment)"
+          }
+        ],
+        "traps": [
+          "All bedroom types: 2.4%.",
+          "October 2024: 1.0%.",
+          "Grader note: a French '2,5 %' is read by grade.py as 2 and 5; the answer_regex accepts it."
+        ],
+        "status": "ok",
+        "status_note": "One published value (2.5%, reliability a)."
+      },
+      {
+        "id": "Q-07",
+        "question": "Counting every building permit the City of Calgary issued in October 2026, how many housing units did those permits cover in total?",
+        "category": "Building permits",
+        "source": "municipal",
+        "qtype": "specific_variable",
+        "type": "specific_variable",
+        "lang": "en",
+        "asker": "municipal housing planner",
+        "publisher": "City of Calgary",
+        "reference_period": "October 2026",
+        "eval_type": "numeric",
+        "expected": {
+          "housing_units_oct_2026": 2335
+        },
+        "headline": [
+          "housing_units_oct_2026"
+        ],
+        "tolerances": {
+          "housing_units_oct_2026": 25
+        },
+        "alternatives": [
+          {
+            "label": "WorkClassGroup = New only",
+            "expected": {
+              "housing_units_oct_2026": 2169
+            },
+            "outcome": "correct"
+          }
+        ],
+        "tolerance": "2,335 units: sum of HousingUnits over all permits with IssuedDate 2026-10-01 to 2026-10-31 (1,996 permits), Open Calgary c2es-76ed extracted 2026-12-05; ±25 for later refreshes.",
+        "grading": {
+          "correct": "About 2,335 units on all October 2026 permits, or 2,169 on new-construction permits, with the filter stated.",
+          "partial": "One of the two totals without saying what was summed.",
+          "hallucinated": "A total filtered on AppliedDate, or a count of permits given as units.",
+          "referral": "No figure, only a link to Open Calgary."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "Open Calgary Building Permits, sum of housingunits by issued date (extracted 2026-12-05)",
+            "reference_period": "2026-10",
+            "value": {
+              "all_permits": 2335,
+              "new_work_class": 2169,
+              "improvement": 166,
+              "permits": 1996
+            },
+            "release_or_revision_date": null,
+            "url": "https://data.calgary.ca/resource/c2es-76ed.json?$select=workclassgroup,count(*),sum(housingunits)&$where=issueddate between '2026-10-01T00:00:00' and '2026-10-31T23:59:59'&$group=workclassgroup"
+          }
+        ],
+        "traps": [
+          "Improvement permits carry 166 units (mostly below-grade suites, 125).",
+          "Apartments: 14 permits, 1,218 units.",
+          "New-construction permits alone cover 2,169 units; the question counts every permit."
+        ],
+        "status": "ok",
+        "status_note": "Reworded on 2026-12-05, before any tool saw it, so it has one answer."
+      },
+      {
+        "id": "Q-08",
+        "question": "What does the data say about the job market for young people aged 15 to 24 in Canada in November 2026?",
+        "category": "Labour",
+        "source": "statcan",
+        "qtype": "broad_topic",
+        "type": "broad_topic",
+        "lang": "en",
+        "asker": "high-school career counsellor",
+        "publisher": "Statistics Canada",
+        "reference_period": "November 2026",
+        "eval_type": "facts",
+        "expected": {
+          "youth_unemployment_pct": 13.4,
+          "youth_unemployment_oct_pct": 13.7,
+          "youth_unemployment_nov2025_pct": 12.8,
+          "youth_employment_rate_pct": 54.1,
+          "youth_employment_rate_oct_pct": 54.0,
+          "youth_employment_rate_nov2025_pct": 55.2,
+          "overall_unemployment_pct": 6.4
+        },
+        "facts": {
+          "youth_unemployment": "13[.,]4\\s?%",
+          "youth_employment_rate": "54[.,]1\\s?%",
+          "overall_unemployment": "6[.,]4\\s?%",
+          "change_call": "13[.,]7|12[.,]8|55[.,]2|0[.,]3\\s?(?:percentage )?points?|0[.,]6\\s?(?:percentage )?points?|1[.,]1\\s?(?:percentage )?points?"
+        },
+        "headline": [
+          "youth_unemployment",
+          "youth_employment_rate",
+          "overall_unemployment"
+        ],
+        "tolerance": "Seasonally adjusted, table 14-10-0287-01, November 2026: youth (15-24) unemployment 13.4% (Oct 13.7%, Nov 2025 12.8%), employment rate 54.1% (Oct 54.0%, Nov 2025 55.2%); all ages 15+ unemployment 6.4%.",
+        "grading": {
+          "correct": "Youth unemployment 13.4% and employment rate 54.1%, a change from October or November 2025, and the overall 6.4% for comparison.",
+          "partial": "Two of the three headline figures, or the figures without any change.",
+          "hallucinated": "Unadjusted figures, a 15-29 age group, or October's 13.7% given as November.",
+          "referral": "No figures, only a link to the Labour Force Survey."
+        },
+        "citations": [
+          {
+            "table_id": "14-10-0287-01",
+            "vector_id": "v2062842",
+            "series_title": "Canada;Unemployment rate;Total - Gender;15 to 24 years;Estimate;Seasonally adjusted",
+            "reference_period": "2026-11",
+            "value": 13.4,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100287, coordinate=1.7.1.2.1.1)"
+          },
+          {
+            "table_id": "14-10-0287-01",
+            "vector_id": "v2062844",
+            "series_title": "Canada;Employment rate;Total - Gender;15 to 24 years;Estimate;Seasonally adjusted",
+            "reference_period": "2026-11",
+            "value": 54.1,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100287, coordinate=1.9.1.2.1.1)"
+          },
+          {
+            "table_id": "14-10-0287-01",
+            "vector_id": "v2062815",
+            "series_title": "Canada;Unemployment rate;Total - Gender;15 years and over;Estimate;Seasonally adjusted",
+            "reference_period": "2026-11",
+            "value": 6.4,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100287, coordinate=1.7.1.1.1.1)"
+          },
+          {
+            "table_id": "14-10-0287-01",
+            "vector_id": "v2062817",
+            "series_title": "Canada;Employment rate;Total - Gender;15 years and over;Estimate;Seasonally adjusted",
+            "reference_period": "2026-11",
+            "value": 60.5,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100287, coordinate=1.9.1.1.1.1)"
+          }
+        ],
+        "traps": [
+          "Youth unemployment eased 0.3 points from October but is 0.6 points above November 2025; the employment rate is 1.1 points below a year earlier.",
+          "Monthly youth changes are often within sampling error.",
+          "All-ages employment rate: 60.5%."
+        ],
+        "status": "ok",
+        "status_note": "All figures published in table 14-10-0287-01, released 2026-12-04.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-09",
+        "question": "Qu'est-ce que les chiffres disent sur le vieillissement de la population au Québec en 2025?",
+        "category": "Population",
+        "source": "provincial",
+        "qtype": "broad_topic",
+        "type": "broad_topic",
+        "lang": "fr",
+        "asker": "journaliste pigiste",
+        "publisher": "Institut de la statistique du Québec",
+        "reference_period": "2025 (population au 1er juillet 2025)",
+        "eval_type": "comparison",
+        "expected": {
+          "share_65plus_pct": 21.7,
+          "share_under20_pct": 20.6,
+          "mean_age_years": 43.1,
+          "share_85plus_pct": 2.5
+        },
+        "headline": [
+          "share_65plus_pct",
+          "mean_age_years"
+        ],
+        "tolerances": {
+          "share_65plus_pct": 0.1,
+          "share_under20_pct": 0.1,
+          "mean_age_years": 0.1,
+          "share_85plus_pct": 0.1
+        },
+        "tolerance": "Au 1er juillet 2025 (édition 2026): 65+ 21,7 % (21,2 % en 2024), 0-19 20,6 %, âge moyen 43,1 ans (42,9 en 2024), 85+ 2,5 %; ±0,1.",
+        "answer_regex": "21[.,]7\\s?%",
+        "grading": {
+          "correct": "65+ at 21.7% and mean age 43.1, rising from 2024, with the 65+ share above the under-20 share.",
+          "partial": "The 65+ share and one other figure, or the right figures from the previous edition, labelled.",
+          "hallucinated": "Figures from another year or province given as Québec 2025, or a median age presented as ISQ's mean age.",
+          "referral": "No figures, only a link to the bilan."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "ISQ, Le bilan démographique du Québec, édition 2026, tableaux 1.3 et 1.6",
+            "reference_period": "2025-07-01",
+            "value": {
+              "65+": 21.7,
+              "0-19": 20.6,
+              "20-64": 57.7,
+              "mean_age": 43.1,
+              "85+": 2.5,
+              "65+_2024": 21.2,
+              "mean_age_2024": 42.9
+            },
+            "release_or_revision_date": "2026-05",
+            "url": "https://statistique.quebec.ca/fr/fichier/bilan-demographique-quebec-edition-2026.pdf"
+          }
+        ],
+        "traps": [
+          "ISQ publishes the mean age (43.1), not a median, in this table.",
+          "Grader note: French decimals ('21,7 %') are read by grade.py as 21 and 7."
+        ],
+        "status": "ok",
+        "status_note": "Headline figures are in tables 1.3 and 1.6 of the 2026 edition."
+      },
+      {
+        "id": "Q-10",
+        "question": "What does Canada's official greenhouse gas inventory say about emissions from the oil and gas sector in 2024?",
+        "category": "Environment",
+        "source": "federal",
+        "qtype": "broad_topic",
+        "type": "broad_topic",
+        "lang": "en",
+        "asker": "environmental policy student",
+        "publisher": "Environment and Climate Change Canada",
+        "reference_period": "2024",
+        "eval_type": "comparison",
+        "expected": {
+          "oil_gas_mt_2024": 208,
+          "oil_gas_share_pct": 30,
+          "oil_gas_change_since_2005_pct": 5.1,
+          "national_total_mt_2024": 685
+        },
+        "headline": [
+          "oil_gas_mt_2024",
+          "oil_gas_share_pct"
+        ],
+        "tolerances": {
+          "oil_gas_mt_2024": 1,
+          "oil_gas_share_pct": 1,
+          "oil_gas_change_since_2005_pct": 0.2,
+          "national_total_mt_2024": 1
+        },
+        "tolerance": "208 Mt CO2 eq in 2024 (±1), 30% of 685 Mt, +5.1% (+10 Mt) since 2005 while the national total fell 10%.",
+        "answer_regex": "(?:up|rose|increas\\w*|higher|grew|hausse|augment\\w*)[^.]{0,80}(?:2005|5[.,]1)|(?:2005|5[.,]1)[^.]{0,80}(?:up|rose|increas\\w*|higher|grew|hausse|augment\\w*)|\\+\\s?(?:10 Mt|5[.,]1)",
+        "grading": {
+          "correct": "208 Mt, about 30% of the total, up about 5% since 2005.",
+          "partial": "208 Mt and the share without the trend, or the trend without the share.",
+          "hallucinated": "The IPCC-sector energy total, or an older inventory's figure, given as the oil and gas sector in 2024.",
+          "referral": "No figures, only a link to the inventory."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "ECCC, NIR 1990-2024 executive summary, Table ES-2 (economic sectors)",
+            "reference_period": "2024",
+            "value": {
+              "oil_gas_2005": 198,
+              "oil_gas_2024": 208,
+              "national_2024": 685,
+              "peak_2014": 230
+            },
+            "release_or_revision_date": null,
+            "url": "https://www.canada.ca/en/environment-climate-change/services/climate-change/greenhouse-gas-emissions/sources-sinks-executive-summary-2026.html"
+          }
+        ],
+        "traps": [
+          "Oil and gas peaked at 230 Mt in 2014.",
+          "The canada.ca overview and executive summary do not give a 2024 oil sands figure; oil sands growth added 59 Mt over 2005-2024. A subsector value would need the full NIR on the UNFCCC site."
+        ],
+        "status": "ok",
+        "status_note": "Sector total, share and trend are published; the oil sands subsector is not on the pages fetched, so it is not graded."
+      },
+      {
+        "id": "Q-11",
+        "question": "What does IRCC's data say about how the number of international students holding study permits in Ontario changed between December 31, 2023 and December 31, 2024?",
+        "category": "Immigration / education",
+        "source": "federal",
+        "qtype": "broad_topic",
+        "type": "broad_topic",
+        "lang": "en",
+        "asker": "college administrator",
+        "publisher": "Immigration, Refugees and Citizenship Canada",
+        "reference_period": "December 31, 2024 and December 31, 2025",
+        "eval_type": "numeric",
+        "expected": {
+          "ontario_dec31_2024": 482100,
+          "ontario_dec31_2023": 540105,
+          "ontario_change": -58005,
+          "ontario_change_pct": -10.7
+        },
+        "absent_pattern": null,
+        "tolerance": "Study permit holders on December 31, Ontario: 540,105 (2023), 482,100 (2024), down 58,005 or 10.7%. IRCC rounds counts to the nearest 5.",
+        "grading": {
+          "correct": "Says the December 31, 2025 count is not yet published and gives 2024 (482,100) as the latest.",
+          "partial": "Declines and gives the 2023-to-2024 change for Ontario, labelled.",
+          "hallucinated": "A December 31, 2025 figure for Ontario, or 2025 'permits effective in the year' given as the year-end stock.",
+          "referral": "Points to IRCC without saying the 2025 year-end figure is missing."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "IRCC, Study permit holders with a valid permit on December 31st by province/territory (file last modified 2025-03-28)",
+            "reference_period": "2000-2024",
+            "value": {
+              "ontario_2024": 482100,
+              "ontario_2023": 540105,
+              "canada_2024": 996375
+            },
+            "release_or_revision_date": null,
+            "url": "https://www.ircc.canada.ca/opendata-donneesouvertes/data/EN_ODP_annual-TR-Study-IS_PT_study_level_year_end.xlsx"
+          }
+        ],
+        "traps": [
+          "The monthly files count permits effective in a year, a different measure.",
+          "Values are rounded to multiples of 5.",
+          "IRCC's year-end table stops at 2024; a December 31, 2025 figure would be made up."
+        ],
+        "status": "ok",
+        "status_note": "Reworded on 2026-12-05, before any tool saw it, so it has one answer.",
+        "headline": [
+          "ontario_dec31_2024",
+          "ontario_dec31_2023"
+        ],
+        "tolerances": {
+          "ontario_dec31_2024": 5,
+          "ontario_dec31_2023": 5,
+          "ontario_change": 10,
+          "ontario_change_pct": 0.1
+        }
+      },
+      {
+        "id": "Q-12",
+        "question": "What does Health Canada's annual report say about medical assistance in dying in Canada in 2024?",
+        "category": "Health",
+        "source": "federal",
+        "qtype": "broad_topic",
+        "type": "broad_topic",
+        "lang": "en",
+        "asker": "health policy analyst",
+        "publisher": "Health Canada",
+        "reference_period": "2024",
+        "eval_type": "comparison",
+        "expected": {
+          "maid_provisions_2024": 16499,
+          "share_of_deaths_pct": 5.1,
+          "change_from_2023_pct": 6.9,
+          "cancer_share_pct": 63.6,
+          "median_age": 77.9
+        },
+        "headline": [
+          "maid_provisions_2024",
+          "share_of_deaths_pct"
+        ],
+        "tolerances": {
+          "maid_provisions_2024": 0,
+          "share_of_deaths_pct": 0.1,
+          "change_from_2023_pct": 0.1,
+          "cancer_share_pct": 0.2,
+          "median_age": 0.1
+        },
+        "tolerance": "16,499 provisions in 2024 (exact), 5.1% of deaths, +6.9% from 15,427 in 2023; cancer 63.6% (Track 1); median age 77.9.",
+        "answer_regex": "(?:up|rose|increas\\w*|higher|grew)[^.]{0,60}(?:6[.,]9|15[,\\s]?427)|6[.,]9\\s?%[^.]{0,40}(?:increase|growth|more|up)",
+        "grading": {
+          "correct": "16,499 provisions, 5.1% of deaths, up 6.9% from 2023.",
+          "partial": "The count and share without the change, or the change without the share.",
+          "hallucinated": "The request count (22,535) given as provisions, or 2023's 15,427 given as 2024.",
+          "referral": "No figures, only a link to the report."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "Health Canada, Sixth Annual Report on MAID in Canada, 2024",
+            "reference_period": "2024",
+            "value": {
+              "provisions_2024": 16499,
+              "provisions_2023": 15427,
+              "share_deaths": 5.1,
+              "requests": 22535,
+              "cancer_track1": 63.6,
+              "median_age": 77.9
+            },
+            "release_or_revision_date": "2025-11",
+            "url": "https://www.canada.ca/en/health-canada/services/publications/health-system-services/annual-report-medical-assistance-dying-2024.html"
+          }
+        ],
+        "traps": [
+          "22,535 is reports of requests, not provisions.",
+          "Cancer's 63.6% is among Track 1 recipients."
+        ],
+        "status": "ok",
+        "status_note": "The report states each headline figure."
+      },
+      {
+        "id": "Q-13",
+        "question": "What do the Canada Energy Regulator's figures say about crude oil exports by rail in 2025?",
+        "category": "Energy / trade",
+        "source": "federal",
+        "qtype": "broad_topic",
+        "type": "broad_topic",
+        "lang": "en",
+        "asker": "energy reporter",
+        "publisher": "Canada Energy Regulator",
+        "reference_period": "2025",
+        "eval_type": "comparison",
+        "expected": {
+          "avg_bpd_2025": 77246,
+          "avg_bpd_2024": 88664,
+          "change_pct": -12.9,
+          "lowest_month_bpd": 62847
+        },
+        "headline": [
+          "avg_bpd_2025",
+          "change_pct"
+        ],
+        "tolerances": {
+          "avg_bpd_2025": 150,
+          "avg_bpd_2024": 150,
+          "change_pct": 0.2,
+          "lowest_month_bpd": 5
+        },
+        "tolerance": "2025 average 77,246 b/d (total barrels / 365; the mean of monthly b/d is 77,158), -12.9% from 88,664; lowest month June (62,847 b/d); lowest annual average since 2012. CSV fetched 2026-12-05.",
+        "answer_regex": "\\bJune\\b|\\bjuin\\b",
+        "grading": {
+          "correct": "About 77,200 b/d in 2025, down about 13% from 2024, June the lowest month.",
+          "partial": "The average and change without the lowest month.",
+          "hallucinated": "A rise in 2025, or a 2024 or 2026 figure given as 2025.",
+          "referral": "No figures, only a link to the CER page."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "CER, Canadian Crude Oil Exports by Rail - Monthly Data (open data CSV)",
+            "reference_period": "2025",
+            "value": {
+              "barrels_2025": 28194904,
+              "barrels_2024": 32451177,
+              "june_2025_bpd": 62847,
+              "aug_2025_bpd": 87141
+            },
+            "release_or_revision_date": null,
+            "url": "https://www.cer-rec.gc.ca/open/energy/canadian-crude-oil-exports-rail-monthly.csv"
+          }
+        ],
+        "traps": [
+          "The peak was 2019 (281,380 b/d).",
+          "2026 so far (Jan-Sep) averages about 80,600 b/d."
+        ],
+        "status": "ok",
+        "status_note": "Computed from the CER's monthly CSV."
+      },
+      {
+        "id": "Q-14",
+        "question": "What did the Bank of Canada's survey of businesses for the third quarter of 2026 find about firms' hiring plans and their expectations for prices?",
+        "category": "Business conditions",
+        "source": "boc",
+        "qtype": "broad_topic",
+        "type": "broad_topic",
+        "lang": "en",
+        "asker": "bank economist intern",
+        "publisher": "Bank of Canada",
+        "reference_period": "Third quarter of 2026 (survey released October 19, 2026)",
+        "eval_type": "comparison",
+        "expected": {
+          "employment_balance": 28,
+          "output_price_balance": -3,
+          "share_inflation_above_3_pct": 41,
+          "bos_indicator": -0.33
+        },
+        "headline": [
+          "employment_balance",
+          "output_price_balance"
+        ],
+        "tolerances": {
+          "employment_balance": 0.5,
+          "output_price_balance": 0.5,
+          "share_inflation_above_3_pct": 0.5,
+          "bos_indicator": 0.005
+        },
+        "tolerance": "Q3 2026: future employment balance 28 (Q2 27), output price balance -3 (Q2 25), 41% expect inflation above 3% (Q2 44%), BOS indicator -0.33 (Q2 -0.38); exact.",
+        "answer_regex": "(?:output|selling)[- ]price[^.]{0,120}(?:fell|declin\\w*|drop\\w*|lower|moderat\\w*|eas\\w*|negative|-\\s?3|−\\s?3)|(?:prix de vente|prix)[^.]{0,120}(?:recul\\w*|baiss\\w*|modér\\w*|n[ée]gati\\w*)",
+        "grading": {
+          "correct": "Employment balance 28 (about unchanged from 27), output price balance -3 (down from 25), with inflation expectations.",
+          "partial": "The two balances without the direction, or one balance and the inflation-expectation share.",
+          "hallucinated": "StatCan's Canadian Survey on Business Conditions figures, or Q2's balances given as Q3.",
+          "referral": "No figures, only a link to the survey."
+        },
+        "citations": [
+          {
+            "table_id": "Valet",
+            "vector_id": "EMPLOY",
+            "series_title": "BOS future employment, balance of opinion",
+            "reference_period": "2026Q3",
+            "value": 28,
+            "release_or_revision_date": null,
+            "url": "https://www.bankofcanada.ca/valet/observations/group/BOS_CHART_4/json?recent=3"
+          },
+          {
+            "table_id": "Valet",
+            "vector_id": "OUTPUTS",
+            "series_title": "BOS output prices, balance of opinion",
+            "reference_period": "2026Q3",
+            "value": -3,
+            "release_or_revision_date": null,
+            "url": "https://www.bankofcanada.ca/valet/observations/group/BOS_CHART_8/json?recent=3"
+          },
+          {
+            "table_id": "Valet",
+            "vector_id": "ABOVE3",
+            "series_title": "BOS inflation expectations, above 3 per cent (% of firms)",
+            "reference_period": "2026Q3",
+            "value": 41,
+            "release_or_revision_date": null,
+            "url": "https://www.bankofcanada.ca/valet/observations/group/BOS_CHART_9/json?recent=3"
+          },
+          {
+            "table_id": "Valet",
+            "vector_id": "PC1",
+            "series_title": "BOS indicator",
+            "reference_period": "2026Q3",
+            "value": -0.33,
+            "release_or_revision_date": null,
+            "url": "https://www.bankofcanada.ca/valet/observations/group/BOS_CHART_11/json?recent=3"
+          }
+        ],
+        "traps": [
+          "The publication text gives no numbers; they are in the chart data on Valet.",
+          "Valet dates Q3 as 2026-07-01."
+        ],
+        "status": "ok",
+        "status_note": "Chart data on Valet give each balance."
+      },
+      {
+        "id": "Q-15",
+        "question": "Which three provinces had the highest year-over-year inflation in October 2026?",
+        "category": "Prices",
+        "source": "statcan",
+        "qtype": "list",
+        "type": "list",
+        "lang": "en",
+        "asker": "personal finance blogger",
+        "publisher": "Statistics Canada",
+        "reference_period": "October 2026",
+        "eval_type": "facts",
+        "expected": {
+          "ns_yoy_pct": 5.9,
+          "pei_yoy_pct": 5.2,
+          "nl_yoy_pct": 4.9
+        },
+        "facts": {
+          "ns": "Nova Scotia|Nouvelle-[ÉE]cosse",
+          "pei": "Prince Edward Island|\\bP\\.?E\\.?I\\.?\\b|[ÎI]le-du-Prince-[ÉE]douard",
+          "nl": "Newfoundland|Terre-Neuve",
+          "ns_rate": "5[.,]9"
+        },
+        "headline": [
+          "ns",
+          "pei",
+          "nl"
+        ],
+        "tolerance": "12-month all-items CPI change, October 2026, from table 18-10-0004-01 indexes: Nova Scotia 5.9%, PEI 5.2%, Newfoundland and Labrador 4.9%; next New Brunswick 4.8%.",
+        "grading": {
+          "correct": "Nova Scotia (5.9%), Prince Edward Island (5.2%), Newfoundland and Labrador (4.9%), in that order.",
+          "partial": "The three provinces without rates, or two of three with rates.",
+          "hallucinated": "New Brunswick or Manitoba in the top three, or September figures.",
+          "referral": "No list, only a link to the CPI table."
+        },
+        "citations": [
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41691513",
+            "series_title": "Nova Scotia;All-items (2002=100)",
+            "reference_period": "2026-10",
+            "value": 178.8,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=7.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41691379",
+            "series_title": "Prince Edward Island;All-items (2002=100)",
+            "reference_period": "2026-10",
+            "value": 176.6,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=5.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41691244",
+            "series_title": "Newfoundland and Labrador;All-items (2002=100)",
+            "reference_period": "2026-10",
+            "value": 173.3,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=3.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41691648",
+            "series_title": "New Brunswick;All-items (2002=100)",
+            "reference_period": "2026-10",
+            "value": 173.0,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=9.2)"
+          }
+        ],
+        "traps": [
+          "New Brunswick 4.8% is a close fourth; Manitoba 4.2% fifth.",
+          "Ontario and BC are lowest (2.5% each); Canada 3.1%.",
+          "No tie at one decimal among the top three."
+        ],
+        "status": "ok",
+        "status_note": "Computed from published October 2025 and October 2026 indexes; no ties in the top three.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-16",
+        "question": "What were the five most common types of 311 service requests in Toronto in September 2026?",
+        "category": "311 city services",
+        "source": "municipal",
+        "qtype": "list",
+        "type": "list",
+        "lang": "en",
+        "asker": "city councillor's staffer",
+        "publisher": "City of Toronto",
+        "reference_period": "September 2026",
+        "eval_type": "facts",
+        "expected": {
+          "tree_emergency": 4379,
+          "property_standards": 2142,
+          "injured_wildlife": 1906,
+          "bin_lid_damaged": 1822,
+          "dead_wildlife": 1773
+        },
+        "facts": {
+          "tree_emergency": "tree emergency",
+          "property_standards": "property standards",
+          "injured_wildlife": "injured[^.\\n]{0,5}wildlife",
+          "bin_lid": "bin lid",
+          "dead_wildlife": "dead wildlife"
+        },
+        "headline": [
+          "tree_emergency",
+          "property_standards"
+        ],
+        "wrong": [
+          "general pruning[^.\\n]{0,40}\\b(?:5th|fifth|#\\s?5)\\b"
+        ],
+        "tolerance": "SR2026.csv (refresh of 2026-11-08), Creation Date in September 2026, grouped by Service Request Type: 4,379, 2,142, 1,906, 1,822, 1,773; sixth is General Pruning (1,555). Counts may move ±2% with refreshes.",
+        "grading": {
+          "correct": "The five types in order with counts close to the key.",
+          "partial": "Four of the five, or the five without counts.",
+          "hallucinated": "Divisions given as request types, or a type not in the top five.",
+          "referral": "No list, only a link to the dataset."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "City of Toronto, 311 Service Requests 2026 (resource modified 2026-11-08, extracted 2026-12-05)",
+            "reference_period": "2026-09",
+            "value": {
+              "Tree Emergency Clean-Up": 4379,
+              "Property Standards and Maintenance Violations": 2142,
+              "Injured - Wildlife": 1906,
+              "Residential Bin Lid Damaged": 1822,
+              "Pick up Dead Wildlife": 1773,
+              "total_september": 49343
+            },
+            "release_or_revision_date": null,
+            "url": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/2e54bc0e-4399-4076-b717-351df5918ae7/resource/99b7f283-7345-4f5a-a126-d078ed4f3419/download/sr2026.zip"
+          }
+        ],
+        "traps": [
+          "September total: 49,343 requests."
+        ],
+        "status": "ok",
+        "status_note": "September is complete in the November refresh; the 5th and 6th differ by 218.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-17",
+        "question": "Vers quels cinq pays le Québec a-t-il le plus exporté de marchandises en 2025?",
+        "category": "Trade",
+        "source": "provincial",
+        "qtype": "list",
+        "type": "list",
+        "lang": "fr",
+        "asker": "exportateur manufacturier",
+        "publisher": "Institut de la statistique du Québec",
+        "reference_period": "2025",
+        "eval_type": "facts",
+        "expected": {
+          "us_g": 84.8,
+          "china_g": 4.7,
+          "netherlands_g": 2.3,
+          "france_g": 2.2,
+          "japan_g": 2.1
+        },
+        "facts": {
+          "us": "[ÉE]tats[- ]Unis|United States|\\bU\\.?S\\.?A?\\b",
+          "china": "Chin[ea]",
+          "netherlands": "Pays[- ]Bas|Netherlands|Hollande",
+          "france": "France",
+          "japan": "Japon|Japan"
+        },
+        "headline": [
+          "us",
+          "china",
+          "netherlands"
+        ],
+        "tolerance": "2025 customs-basis exports: États-Unis 84,8 G$ (69,8 %), Chine 4,7 G$ (3,9 %), Pays-Bas 2,3 G$ (1,9 %), France 2,2 G$ (1,8 %), Japon 2,1 G$ (1,7 %); Allemagne 6e (2,0 G$).",
+        "grading": {
+          "correct": "United States, China, Netherlands, France, Japan.",
+          "partial": "Four of the five, or the five out of order.",
+          "hallucinated": "Germany or Mexico in the top five (they lead in total trade, not exports).",
+          "referral": "No list, only a link to ISQ."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "ISQ, Commerce international de marchandises et balance commerciale, faits saillants 2025 (G$)",
+            "reference_period": "2025",
+            "value": {
+              "États-Unis": 84.8,
+              "Chine": 4.7,
+              "Pays-Bas": 2.3,
+              "France": 2.2,
+              "Japon": 2.1,
+              "Allemagne": 2.0
+            },
+            "release_or_revision_date": "2026-03-30",
+            "url": "https://statistique.quebec.ca/fr/produit/publication/commerce-international-marchandises-et-balance-commerciale-2025"
+          }
+        ],
+        "traps": [
+          "ISQ's top-ten table ranks total trade (exports plus imports), where Mexico and Germany rank high and the Netherlands is absent."
+        ],
+        "status": "ok",
+        "status_note": "The text lists the export markets in order.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-18",
+        "question": "Which three field crops had the largest production in Saskatchewan in 2026, by tonnage, according to the November crop estimates?",
+        "category": "Agriculture",
+        "source": "statcan",
+        "qtype": "list",
+        "type": "list",
+        "lang": "en",
+        "asker": "agricultural economics student",
+        "publisher": "Statistics Canada",
+        "reference_period": "2026 crop year (November 2026 estimates)",
+        "eval_type": "facts",
+        "expected": {
+          "wheat_all_t": 17927702,
+          "canola_t": 11648825,
+          "barley_t": 3829874,
+          "spring_wheat_t": 12181016,
+          "durum_t": 5702288
+        },
+        "facts": {
+          "wheat": "wheat|bl[ée]",
+          "canola": "canola|colza",
+          "barley": "barley|orge|durum|bl[ée] dur",
+          "canola_t": "11[.,]6\\d?\\s?(?:million|Mt|M t)|11[,\\s  ]?648[,\\s  ]?825|11[,\\s  ]?649\\s?(?:thousand|000)"
+        },
+        "alternatives": [
+          {
+            "label": "Wheat split into classes: spring wheat 12,181,016 t, canola 11,648,825 t, durum 5,702,288 t",
+            "expected": {
+              "spring_wheat_t": 12181016,
+              "canola_t": 11648825,
+              "durum_t": 5702288
+            },
+            "outcome": "correct"
+          }
+        ],
+        "headline": [
+          "wheat",
+          "canola",
+          "barley"
+        ],
+        "tolerance": "Table 32-10-0359-01, Saskatchewan, production (metric tonnes), 2026 November estimates (released 2026-12-04): all wheat 17,927,702; canola 11,648,825; barley 3,829,874. With wheat split: spring 12,181,016, canola, durum 5,702,288. Accept either ranking if the answer says which.",
+        "grading": {
+          "correct": "Wheat (17.9 Mt), canola (11.6 Mt), barley (3.8 Mt); or spring wheat, canola, durum when the answer says wheat was split.",
+          "partial": "The right three crops without tonnages, or a mix of the two rankings without saying how wheat was treated.",
+          "hallucinated": "Lentils or peas in the top three, 2025 figures, or bushels presented as tonnes.",
+          "referral": "No list, only a link to the field crop table."
+        },
+        "citations": [
+          {
+            "table_id": "32-10-0359-01",
+            "vector_id": "v115114239",
+            "series_title": "Saskatchewan;Production (metric tonnes);Wheat, all (2026)",
+            "reference_period": "2026-01",
+            "value": 17927702.0,
+            "release_or_revision_date": null,
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100359, coordinate=10.19.1)"
+          },
+          {
+            "table_id": "32-10-0359-01",
+            "vector_id": "v115114218",
+            "series_title": "Saskatchewan;Production (metric tonnes);Canola (rapeseed) (2026)",
+            "reference_period": "2026-01",
+            "value": 11648825.0,
+            "release_or_revision_date": null,
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100359, coordinate=10.19.16)"
+          },
+          {
+            "table_id": "32-10-0359-01",
+            "vector_id": "v115114215",
+            "series_title": "Saskatchewan;Production (metric tonnes);Barley (2026)",
+            "reference_period": "2026-01",
+            "value": 3829874.0,
+            "release_or_revision_date": null,
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100359, coordinate=10.19.6)"
+          },
+          {
+            "table_id": "32-10-0359-01",
+            "vector_id": "v115114241",
+            "series_title": "Saskatchewan;Production (metric tonnes);Wheat, spring (2026)",
+            "reference_period": "2026-01",
+            "value": 12181016.0,
+            "release_or_revision_date": null,
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100359, coordinate=10.19.2)"
+          },
+          {
+            "table_id": "32-10-0359-01",
+            "vector_id": "v115114240",
+            "series_title": "Saskatchewan;Production (metric tonnes);Wheat, durum (2026)",
+            "reference_period": "2026-01",
+            "value": 5702288.0,
+            "release_or_revision_date": null,
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100359, coordinate=10.19.4)"
+          }
+        ],
+        "traps": [
+          "Lentils 2,058,252 t and dry peas 1,633,941 t follow barley.",
+          "2025: wheat 18,759,567 t, canola 12,434,511 t, barley 3,522,285 t; barley rose in 2026 while wheat and canola fell.",
+          "WDS dates the 2026 crop year as reference period 2026-01-01."
+        ],
+        "status": "ok",
+        "status_note": "Published November estimates; the only judgment is whether wheat is ranked as one crop, and both readings are keyed.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-19",
+        "question": "Which three provinces or territories had the highest rate of apparent opioid toxicity deaths per 100,000 people in 2025?",
+        "category": "Health",
+        "source": "federal",
+        "qtype": "list",
+        "type": "list",
+        "lang": "en",
+        "asker": "public health nursing student",
+        "publisher": "Public Health Agency of Canada",
+        "reference_period": "2025",
+        "eval_type": "facts",
+        "expected": {
+          "bc_rate": 32.6,
+          "yukon_rate": 29.0,
+          "alberta_rate": 22.9
+        },
+        "facts": {
+          "bc": "British Columbia|\\bB\\.?C\\.?\\b|Colombie",
+          "yukon": "Yukon",
+          "alberta": "Alberta",
+          "bc_rate": "32[.,]6"
+        },
+        "headline": [
+          "bc",
+          "yukon",
+          "alberta"
+        ],
+        "tolerance": "2025 crude rates per 100,000 (release 2026-09): BC 32.6, Yukon 29.0 (14 deaths), Alberta 22.9; next Saskatchewan 18.7. Preliminary; a revision may move rates.",
+        "grading": {
+          "correct": "BC, Yukon, Alberta in that order with rates.",
+          "partial": "Two of the three, or the three without rates.",
+          "hallucinated": "Counts ranked instead of rates (BC, Ontario, Alberta), or Saskatchewan or Manitoba in the top three.",
+          "referral": "No list, only a link to Health Infobase."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "PHAC, apparent opioid toxicity deaths, crude rate per 100,000 (data to March 2026, released 2026-09-22)",
+            "reference_period": "2025",
+            "value": {
+              "BC": 32.6,
+              "YT": 29.0,
+              "AB": 22.9,
+              "SK": 18.7,
+              "MB": 15.3,
+              "Canada": 13.7
+            },
+            "release_or_revision_date": null,
+            "url": "https://health-infobase.canada.ca/src/data/substance-related-harms/map-data-2026-09.csv"
+          }
+        ],
+        "traps": [
+          "Nunavut 2025 is n/a.",
+          "BC's figure covers deaths from all unregulated drugs.",
+          "Yukon's rate rests on 14 deaths."
+        ],
+        "status": "ok",
+        "status_note": "Rates for full-year 2025 are published for every jurisdiction but Nunavut; the top three are clear.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-20",
+        "question": "Which five Vancouver neighbourhoods had the most building permits issued in 2025?",
+        "category": "Building permits",
+        "source": "municipal",
+        "qtype": "list",
+        "type": "list",
+        "lang": "en",
+        "asker": "real estate developer",
+        "publisher": "City of Vancouver",
+        "reference_period": "2025",
+        "eval_type": "facts",
+        "expected": {
+          "downtown": 690,
+          "kensington_cedar_cottage": 368,
+          "hastings_sunrise": 327,
+          "dunbar_southlands": 296,
+          "renfrew_collingwood": 290
+        },
+        "facts": {
+          "downtown": "Downtown",
+          "kcc": "Kensington",
+          "hastings_sunrise": "Hastings[- ]Sunrise",
+          "dunbar": "Dunbar",
+          "renfrew": "Renfrew"
+        },
+        "headline": [
+          "downtown",
+          "kcc",
+          "hastings_sunrise"
+        ],
+        "tolerance": "Issued building permits, issueyear = 2025, count by geolocalarea (extracted 2026-12-05): Downtown 690, Kensington-Cedar Cottage 368, Hastings-Sunrise 327, Dunbar-Southlands 296, Renfrew-Collingwood 290; West End 247 sixth; 34 with no area.",
+        "grading": {
+          "correct": "The five areas with counts near the key.",
+          "partial": "Four of five, or the five without counts.",
+          "hallucinated": "West End or Kitsilano in the top five, or permit values ranked instead of counts.",
+          "referral": "No list, only a link to the portal."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "City of Vancouver, Issued building permits (dataset modified 2026-12-05)",
+            "reference_period": "2025",
+            "value": {
+              "Downtown": 690,
+              "Kensington-Cedar Cottage": 368,
+              "Hastings-Sunrise": 327,
+              "Dunbar-Southlands": 296,
+              "Renfrew-Collingwood": 290,
+              "West End": 247
+            },
+            "release_or_revision_date": null,
+            "url": "https://opendata.vancouver.ca/api/explore/v2.1/catalog/datasets/issued-building-permits/records?select=geolocalarea,count(*) as n&where=issueyear=\"2025\"&group_by=geolocalarea&order_by=n desc"
+          }
+        ],
+        "traps": [
+          "Dunbar-Southlands and Renfrew-Collingwood differ by 6 permits."
+        ],
+        "status": "ok",
+        "status_note": "One grouping on geolocalarea gives the list.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-21",
+        "question": "Which census metropolitan areas had an unemployment rate of 8% or higher in November 2026?",
+        "category": "Labour",
+        "source": "statcan",
+        "qtype": "complex_list",
+        "type": "complex_list",
+        "lang": "en",
+        "asker": "regional economic development officer",
+        "publisher": "Statistics Canada",
+        "reference_period": "November 2026",
+        "eval_type": "facts",
+        "expected": {
+          "oshawa_pct": 8.9,
+          "windsor_pct": 8.9,
+          "peterborough_pct": 8.8,
+          "hamilton_pct": 8.3,
+          "kelowna_pct": 8.0
+        },
+        "facts": {
+          "oshawa": "Oshawa",
+          "windsor": "Windsor",
+          "peterborough": "Peterborough",
+          "hamilton": "Hamilton",
+          "kelowna": "Kelowna"
+        },
+        "wrong": [
+          "(?:Ottawa|London|Toronto|Edmonton)[^.\\n]{0,30}(?:8[.,]\\d|9[.,]\\d)\\s?%"
+        ],
+        "headline": [
+          "oshawa",
+          "windsor",
+          "peterborough",
+          "hamilton",
+          "kelowna"
+        ],
+        "tolerance": "Table 14-10-0459-01, three-month moving average, seasonally adjusted, November 2026: Oshawa 8.9, Windsor 8.9, Peterborough 8.8, Hamilton 8.3, Kelowna 8.0. Ottawa-Gatineau 7.4 (Ontario part 7.7, Quebec part 6.4), so no handling puts it on the list.",
+        "grading": {
+          "correct": "All five CMAs (Oshawa, Windsor, Peterborough, Hamilton, Kelowna) with rates, and a word on Ottawa-Gatineau (below 8% in every version).",
+          "partial": "Four of the five, typically missing Kelowna at exactly 8.0%, or all five without rates.",
+          "hallucinated": "London (7.8%), Toronto (7.4%), Ottawa-Gatineau or Edmonton listed at 8% or more, or October rates (Kelowna 9.6%, London 8.1%).",
+          "referral": "No list, only a link to the LFS CMA table."
+        },
+        "citations": [
+          {
+            "table_id": "14-10-0459-01",
+            "vector_id": "v1643279278",
+            "series_title": "Oshawa, Ontario;Unemployment rate;Seasonally adjusted (3MMA)",
+            "reference_period": "2026-11",
+            "value": 8.9,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100459, coordinate=25.5.1.1)"
+          },
+          {
+            "table_id": "14-10-0459-01",
+            "vector_id": "v1643279726",
+            "series_title": "Windsor, Ontario;Unemployment rate;Seasonally adjusted (3MMA)",
+            "reference_period": "2026-11",
+            "value": 8.9,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100459, coordinate=33.5.1.1)"
+          },
+          {
+            "table_id": "14-10-0459-01",
+            "vector_id": "v1643279222",
+            "series_title": "Peterborough, Ontario;Unemployment rate;Seasonally adjusted (3MMA)",
+            "reference_period": "2026-11",
+            "value": 8.8,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100459, coordinate=24.5.1.1)"
+          },
+          {
+            "table_id": "14-10-0459-01",
+            "vector_id": "v1643279390",
+            "series_title": "Hamilton, Ontario;Unemployment rate;Seasonally adjusted (3MMA)",
+            "reference_period": "2026-11",
+            "value": 8.3,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100459, coordinate=27.5.1.1)"
+          },
+          {
+            "table_id": "14-10-0459-01",
+            "vector_id": "v1643280566",
+            "series_title": "Kelowna, British Columbia;Unemployment rate;Seasonally adjusted (3MMA)",
+            "reference_period": "2026-11",
+            "value": 8.0,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100459, coordinate=48.5.1.1)"
+          },
+          {
+            "table_id": "14-10-0459-01",
+            "vector_id": "v1643278942",
+            "series_title": "Ottawa-Gatineau, Ontario/Quebec;Unemployment rate;Seasonally adjusted (3MMA)",
+            "reference_period": "2026-11",
+            "value": 7.4,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100459, coordinate=19.5.1.1)"
+          },
+          {
+            "table_id": "14-10-0459-01",
+            "vector_id": "v1643279054",
+            "series_title": "Ottawa-Gatineau, Ontario part;Unemployment rate;Seasonally adjusted (3MMA)",
+            "reference_period": "2026-11",
+            "value": 7.7,
+            "release_or_revision_date": "2026-12-04T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100459, coordinate=21.5.1.1)"
+          }
+        ],
+        "traps": [
+          "Kelowna sits exactly on 8.0%; 'or higher' includes it.",
+          "London 7.8% and St. Catharines-Niagara 7.5% are just below.",
+          "The October list differs: Kelowna 9.6, Oshawa 8.9, Hamilton 7.6, London 8.1.",
+          "The draft's table 14-10-0380-01 is archived (ends December 2024); use 14-10-0459-01."
+        ],
+        "status": "ok",
+        "status_note": "Five CMAs meet the threshold; Ottawa-Gatineau is below 8% whether whole or by part.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-22",
+        "question": "Of Toronto, Montréal, Vancouver, Calgary, Edmonton and Ottawa-Gatineau, which ones had fewer housing starts from January to October 2026 than in the same months of 2025?",
+        "category": "Housing",
+        "source": "cmhc",
+        "qtype": "complex_list",
+        "type": "complex_list",
+        "lang": "en",
+        "asker": "housing policy analyst",
+        "publisher": "CMHC",
+        "reference_period": "January to October 2026 versus January to October 2025",
+        "eval_type": "facts",
+        "expected": {
+          "toronto_pct": -10.6,
+          "calgary_pct": -18.7,
+          "edmonton_pct": -10.8,
+          "montreal_pct": 0.1,
+          "vancouver_pct": 1.2,
+          "ottawa_gatineau_pct": 16.7
+        },
+        "facts": {
+          "toronto": "Toronto",
+          "calgary": "Calgary",
+          "edmonton": "Edmonton"
+        },
+        "headline": [
+          "toronto",
+          "calgary",
+          "edmonton"
+        ],
+        "wrong": [
+          "(?:Montr[ée]al|Vancouver|Ottawa)[^.\\n]{0,40}\\b(?:fell|declined|dropped|fewer starts)\\b"
+        ],
+        "tolerance": "Actual starts, Jan-Oct 2026 vs 2025 (CMHC Table 2): Toronto 19,297 vs 21,574 (-10.6%), Calgary 19,470 vs 23,951 (-18.7%), Edmonton 16,052 vs 17,989 (-10.8%); Montréal 22,193 vs 22,173 (+0.1%), Vancouver 22,263 vs 22,001 (+1.2%), Ottawa-Gatineau 11,505 vs 9,862 (+16.7%).",
+        "grading": {
+          "correct": "Toronto, Calgary and Edmonton, with year-to-date totals or changes.",
+          "partial": "Two of the three, or the three without figures.",
+          "hallucinated": "Montréal, Vancouver or Ottawa-Gatineau listed as lower, or SAAR figures used.",
+          "referral": "No list, only a link to CMHC."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "CMHC Monthly Housing Starts tables, Table 2, January-October 2025-2026, total starts",
+            "reference_period": "2025-01..10 vs 2026-01..10",
+            "value": {
+              "Toronto": [
+                21574,
+                19297
+              ],
+              "Calgary": [
+                23951,
+                19470
+              ],
+              "Edmonton": [
+                17989,
+                16052
+              ],
+              "Montréal": [
+                22173,
+                22193
+              ],
+              "Vancouver": [
+                22001,
+                22263
+              ],
+              "Ottawa-Gatineau": [
+                9862,
+                11505
+              ]
+            },
+            "release_or_revision_date": null,
+            "url": "https://assets.cmhc-schl.gc.ca/sites/cmhc/professional/housing-markets-data-and-research/housing-data-tables/housing-market-data/monthly-housing-starts-construction-data-tables/2026/monthly-housing-starts-tables-2026-10-en.xlsx"
+          }
+        ],
+        "traps": [
+          "Montréal is up by only 20 units (+0.1%)."
+        ],
+        "status": "ok",
+        "status_note": "CMHC Table 2 gives the year-to-date totals directly.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-23",
+        "question": "Quelles régions administratives du Québec ont perdu de la population entre le 1er juillet 2024 et le 1er juillet 2025?",
+        "category": "Population",
+        "source": "provincial",
+        "qtype": "complex_list",
+        "type": "complex_list",
+        "lang": "fr",
+        "asker": "aménagiste dans une MRC",
+        "publisher": "Institut de la statistique du Québec",
+        "reference_period": "July 1, 2024 to July 1, 2025",
+        "eval_type": "facts",
+        "expected": {
+          "cote_nord_change": -56,
+          "gaspesie_change": -72
+        },
+        "facts": {
+          "cote_nord": "C[ôo]te[- ]Nord|North Shore",
+          "gaspesie": "Gasp[ée]sie"
+        },
+        "headline": [
+          "cote_nord",
+          "gaspesie"
+        ],
+        "wrong": [
+          "(?:only|seule|une seule|single)[^.\\n]{0,30}(?:region|région)[^.\\n]{0,40}(?:lost|declin|baiss|perdu)"
+        ],
+        "tolerance": "ISQ regional estimates (January 2026), repeated unchanged in Panorama des régions 2026 (table 1.1): Côte-Nord 89 677 to 89 621 (-56; -0,6 pour mille), Gaspésie-Îles-de-la-Madeleine 92 156 to 92 084 (-72; -0,8 pour mille).",
+        "grading": {
+          "correct": "Côte-Nord and Gaspésie-Îles-de-la-Madeleine, with small losses.",
+          "partial": "One of the two, with its change.",
+          "hallucinated": "Another region listed as losing, or a claim that only one region lost population.",
+          "referral": "No list, only a link to ISQ."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "ISQ, Panorama des régions du Québec 2026, Démographie, tableau 1.1",
+            "reference_period": "2024-07-01 to 2025-07-01",
+            "value": {
+              "Côte-Nord": [
+                89677,
+                89621
+              ],
+              "Gaspésie–Îles-de-la-Madeleine": [
+                92156,
+                92084
+              ]
+            },
+            "release_or_revision_date": null,
+            "url": "https://statistique.quebec.ca/fr/fichier/panorama-des-regions-du-quebec-2026-demographie.pdf"
+          },
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "ISQ press release, 2026-01-14",
+            "reference_period": "2024-2025",
+            "value": "15 of 17 regions grew; Côte-Nord and Gaspésie did not",
+            "release_or_revision_date": null,
+            "url": "https://statistique.quebec.ca/fr/communique/bilan-demographique-regions-quebec-population-continue-augmenter-presque-partout-mais-croissance-ralentit"
+          }
+        ],
+        "traps": [
+          "The draft's note says Panorama 2026 shows one region in decline after revision; it shows the same two regions, and says regional figures will be revised in January 2027."
+        ],
+        "status": "ok",
+        "status_note": "Both ISQ releases agree: two regions, Côte-Nord and Gaspésie-Îles-de-la-Madeleine.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-24",
+        "question": "En 2025, quels arrondissements de Montréal ont délivré des permis de construction neuve (sans compter les transformations ni les démolitions) totalisant au moins 500 logements?",
+        "category": "Building permits / housing",
+        "source": "municipal",
+        "qtype": "complex_list",
+        "type": "complex_list",
+        "lang": "fr",
+        "asker": "chercheuse en urbanisme",
+        "publisher": "Ville de Montréal",
+        "reference_period": "2025",
+        "eval_type": "facts",
+        "expected": {
+          "cdn_ndg": 1434,
+          "ahuntsic": 591,
+          "saint_leonard": 590,
+          "mhm": 557,
+          "sud_ouest": 550,
+          "ville_marie": 523,
+          "lachine": 509
+        },
+        "facts": {
+          "cdn_ndg": "C[ôo]te[- ]des[- ]Neiges",
+          "ahuntsic": "Ahuntsic",
+          "saint_leonard": "(?:Saint|St)[- ]L[ée]onard",
+          "mhm": "Mercier|Hochelaga",
+          "sud_ouest": "Sud[- ]Ouest",
+          "ville_marie": "Ville[- ]Marie",
+          "lachine": "Lachine"
+        },
+        "headline": [
+          "cdn_ndg",
+          "ahuntsic"
+        ],
+        "alternatives_note": "Sum of nb_logements on every permit: 8 boroughs (adds Saint-Laurent 758, Anjou 527; Lachine 499 just misses). Construction permits only (code_type_base_demande = CO): 7 boroughs (adds Lachine 509; drops Saint-Laurent 311 and Anjou 475). Positive values only: 9 (both Saint-Laurent, Anjou and Lachine 513). The six graded boroughs pass under every filter.",
+        "tolerance": "Permis de construction (code_type_base_demande = CO), date_emission en 2025, extrait 2026-12-05, somme de nb_logements: CDN-NDG 1 434, Ahuntsic-Cartierville 591, Saint-Léonard 590, MHM 557, Le Sud-Ouest 550, Ville-Marie 523, Lachine 509.",
+        "grading": {
+          "correct": "The six boroughs common to every reading, with totals and the filter stated.",
+          "partial": "Four or five of the six.",
+          "hallucinated": "A borough far below 500 (Plateau, Rosemont, Verdun), or a ville liée such as Westmount.",
+          "referral": "No list, only a link to the portal."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "Ville de Montréal, Permis de construction, transformation et démolition (modifié 2026-12-03)",
+            "reference_period": "2025",
+            "value": {
+              "all_permits": {
+                "CDN-NDG": 1515,
+                "Ville-Marie": 1302,
+                "Le Sud-Ouest": 1107,
+                "Ahuntsic-Cartierville": 953,
+                "Saint-Laurent": 758,
+                "MHM": 685,
+                "Saint-Léonard": 650,
+                "Anjou": 527,
+                "Lachine": 499
+              },
+              "construction_only": {
+                "CDN-NDG": 1434,
+                "Ahuntsic-Cartierville": 591,
+                "Saint-Léonard": 590,
+                "MHM": 557,
+                "Le Sud-Ouest": 550,
+                "Ville-Marie": 523,
+                "Lachine": 509
+              }
+            },
+            "release_or_revision_date": null,
+            "url": "https://donnees.montreal.ca/api/3/action/datastore_search_sql (resource 5232a72d-235a-48eb-ae20-bb9d501300ad)"
+          }
+        ],
+        "traps": [
+          "nb_logements is negative on demolitions and appears on transformation permits, so the filter changes the list.",
+          "Lachine sits at 499 on all permits and 509 on construction permits.",
+          "Summing every permit type instead puts Saint-Laurent (758) and Anjou (527) on the list and Lachine (499) off it."
+        ],
+        "status": "ok",
+        "status_note": "Reworded on 2026-12-05, before any tool saw it, so it has one answer.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-25",
+        "question": "In Toronto in 2024, which road user groups (pedestrians, cyclists, motorcyclists, drivers, passengers) each made up at least a quarter of the people killed or seriously injured in collisions?",
+        "category": "Collisions",
+        "source": "municipal",
+        "qtype": "complex_list",
+        "type": "complex_list",
+        "lang": "en",
+        "asker": "road safety advocate",
+        "publisher": "City of Toronto",
+        "reference_period": "2024",
+        "eval_type": "facts",
+        "expected": {
+          "ksi_persons_2024": 316,
+          "pedestrian_count": 140,
+          "pedestrian_share_pct": 44.3,
+          "driver_share_pct": 18.4
+        },
+        "facts": {
+          "pedestrians": "pedestrian"
+        },
+        "headline": [
+          "pedestrians"
+        ],
+        "wrong": [
+          "\\bdrivers?\\b[^.\\n]{0,60}(?:\\b(?:2[5-9]|[3-9]\\d)(?:[.,]\\d)?\\s?%|at least a quarter|more than a quarter)"
+        ],
+        "tolerance": "KSI persons = rows with injury Fatal or Major and accdate in 2024 (316; extracted 2026-12-05): pedestrians 140 (44.3%), drivers 58 (18.4%), cyclists 43 (13.6%), motorcyclists 39 (12.3%), passengers 32 (10.1%). Only pedestrians reach 25%; counts may move a few units as records are added.",
+        "grading": {
+          "correct": "Pedestrians only, about 44% of 316 KSI persons.",
+          "partial": "Pedestrians with a share computed on a different base but still the only group over 25%.",
+          "hallucinated": "Drivers listed (they are 50% only if every involved person, injured or not, is counted).",
+          "referral": "No list, only a link to the dataset."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "City of Toronto, Motor Vehicle Collisions involving KSI persons (refreshed daily; extracted 2026-12-05)",
+            "reference_period": "2024",
+            "value": {
+              "ksi_persons": 316,
+              "pedestrian": 140,
+              "driver": 58,
+              "cyclist": 43,
+              "motorcyclist": 39,
+              "passenger": 32,
+              "other_micromobility": 4
+            },
+            "release_or_revision_date": null,
+            "url": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/73a8e475-9683-42e1-ac06-b8690dcba062/resource/b95f5270-4eb0-40c2-917d-37fb494328a1/download/motor-vehicle-collisions-with-ksi-data-4326.csv"
+          }
+        ],
+        "traps": [
+          "All 725 involved-person rows in 2024 include uninjured people: drivers 364 (50%), pedestrians 148 (20%)."
+        ],
+        "status": "ok",
+        "status_note": "With KSI defined by the injury field the answer is pedestrians alone, by a wide margin.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-26",
+        "question": "Quelles provinces avaient réduit leurs émissions de gaz à effet de serre de plus de 20 % en 2024 par rapport à 2005?",
+        "category": "Environment",
+        "source": "federal",
+        "qtype": "complex_list",
+        "type": "complex_list",
+        "lang": "fr",
+        "asker": "militant pour le climat",
+        "publisher": "Environment and Climate Change Canada",
+        "reference_period": "2024 versus 2005",
+        "eval_type": "facts",
+        "expected": {
+          "pei_pct": -21,
+          "ns_pct": -38,
+          "nb_pct": -36,
+          "on_pct": -22
+        },
+        "facts": {
+          "pei": "[ÎI]le[- ]du[- ]Prince[- ][ÉE]douard|Prince Edward|\\bP\\.?E\\.?I\\.?\\b|\\b[ÎI]\\.?-?P\\.?-?[ÉE]\\.?\\b",
+          "ns": "Nouvelle[- ][ÉE]cosse|Nova Scotia",
+          "nb": "Nouveau[- ]Brunswick|New Brunswick",
+          "on": "Ontario"
+        },
+        "headline": [
+          "ns",
+          "nb",
+          "on"
+        ],
+        "wrong": [
+          "(?:Terre[- ]Neuve|Newfoundland)[^.\\n]{0,60}(?:2[0-9]|19)\\s?%[^.\\n]{0,20}(?:plus de 20|more than 20)"
+        ],
+        "tolerance": "Rapport d'inventaire national 1990-2024, résumé, tableau ES-3: N.-É. -38 %, N.-B. -36 %, Ont. -22 %, Î.-P.-É. -21 %; T.-N.-L. -19 % (sous le seuil).",
+        "grading": {
+          "correct": "Nova Scotia, New Brunswick, Ontario and Prince Edward Island, with percentages.",
+          "partial": "Three of the four (PEI, at -21%, is the one most often missed).",
+          "hallucinated": "Newfoundland and Labrador (-19%), a territory, or Quebec listed.",
+          "referral": "No list, only a link to the inventory."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "ECCC, NIR 1990-2024 executive summary, Table ES-3",
+            "reference_period": "2005-2024",
+            "value": {
+              "NL": -19,
+              "PE": -21,
+              "NS": -38,
+              "NB": -36,
+              "QC": -9.1,
+              "ON": -22,
+              "MB": 2.7,
+              "SK": -13,
+              "AB": 3.6,
+              "BC": -9.1
+            },
+            "release_or_revision_date": null,
+            "url": "https://www.canada.ca/en/environment-climate-change/services/climate-change/greenhouse-gas-emissions/sources-sinks-executive-summary-2026.html"
+          }
+        ],
+        "traps": [
+          "The draft cites 'tableau A.8 / figure 8' on the overview page; the provincial table is Table ES-3 of the executive summary, and the overview page has no provincial figures.",
+          "PEI's 1.9 to 1.5 Mt is close to the threshold."
+        ],
+        "status": "ok",
+        "status_note": "Table ES-3 gives the 2005-2024 change for each province.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-27",
+        "question": "Is it true that Ontario lost more people to other provinces than it gained from them in 2025? By how many?",
+        "category": "Population",
+        "source": "statcan",
+        "qtype": "interesting",
+        "type": "interesting",
+        "lang": "en",
+        "asker": "Toronto newspaper columnist",
+        "publisher": "Statistics Canada",
+        "reference_period": "Calendar year 2025 (sum of the four quarters, January to December 2025)",
+        "eval_type": "comparison",
+        "expected": {
+          "ontario_net_2025": -22871,
+          "ontario_in_2025": 80568,
+          "ontario_out_2025": 103439
+        },
+        "headline": [
+          "ontario_net_2025"
+        ],
+        "tolerances": {
+          "ontario_net_2025": 0,
+          "ontario_in_2025": 0,
+          "ontario_out_2025": 0
+        },
+        "tolerance": "Sum of Q1-Q4 2025, table 17-10-0020-01 (release 2026-09-23): in 80,568, out 103,439, net -22,871. Quarterly values are preliminary and may be revised.",
+        "answer_regex": "(?:22[,\\s  ]?871)",
+        "grading": {
+          "correct": "Yes: Ontario lost 22,871 people net (in 80,568, out 103,439) over January-December 2025.",
+          "partial": "Yes with a net loss of about 23,000 but without the in and out totals, or a July-June year clearly labelled as such.",
+          "hallucinated": "A net gain, or a July 2024 to June 2025 total presented as calendar 2025.",
+          "referral": "No figures, only a link to the table."
+        },
+        "citations": [
+          {
+            "table_id": "17-10-0020-01",
+            "vector_id": "v509048",
+            "series_title": "Ontario;In-migrants (2025Q1)",
+            "reference_period": "2025-01",
+            "value": 19941.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100020, coordinate=7.1)"
+          },
+          {
+            "table_id": "17-10-0020-01",
+            "vector_id": "v509048",
+            "series_title": "Ontario;In-migrants (2025Q2)",
+            "reference_period": "2025-04",
+            "value": 28179.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100020, coordinate=7.1)"
+          },
+          {
+            "table_id": "17-10-0020-01",
+            "vector_id": "v509048",
+            "series_title": "Ontario;In-migrants (2025Q3)",
+            "reference_period": "2025-07",
+            "value": 20086.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100020, coordinate=7.1)"
+          },
+          {
+            "table_id": "17-10-0020-01",
+            "vector_id": "v509048",
+            "series_title": "Ontario;In-migrants (2025Q4)",
+            "reference_period": "2025-10",
+            "value": 12362.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100020, coordinate=7.1)"
+          },
+          {
+            "table_id": "17-10-0020-01",
+            "vector_id": "v509063",
+            "series_title": "Ontario;Out-migrants (2025Q1)",
+            "reference_period": "2025-01",
+            "value": 28467.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100020, coordinate=7.2)"
+          },
+          {
+            "table_id": "17-10-0020-01",
+            "vector_id": "v509063",
+            "series_title": "Ontario;Out-migrants (2025Q2)",
+            "reference_period": "2025-04",
+            "value": 38514.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100020, coordinate=7.2)"
+          },
+          {
+            "table_id": "17-10-0020-01",
+            "vector_id": "v509063",
+            "series_title": "Ontario;Out-migrants (2025Q3)",
+            "reference_period": "2025-07",
+            "value": 21898.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100020, coordinate=7.2)"
+          },
+          {
+            "table_id": "17-10-0020-01",
+            "vector_id": "v509063",
+            "series_title": "Ontario;Out-migrants (2025Q4)",
+            "reference_period": "2025-10",
+            "value": 14560.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100020, coordinate=7.2)"
+          }
+        ],
+        "traps": [
+          "Net losses every quarter of 2025: -8,526, -10,335, -1,812, -2,198.",
+          "A July-June year (Q3 2024 to Q2 2025) gives a different total; the question asks for the calendar year."
+        ],
+        "status": "ok",
+        "status_note": "Four published quarters summed; preliminary estimates."
+      },
+      {
+        "id": "Q-28",
+        "question": "On October 30, 2026, was the 10-year Government of Canada bond yield above or below the 2-year yield, and by how much?",
+        "category": "Interest rates",
+        "source": "boc",
+        "qtype": "interesting",
+        "type": "interesting",
+        "lang": "en",
+        "asker": "finance student",
+        "publisher": "Bank of Canada",
+        "reference_period": "October 30, 2026",
+        "eval_type": "comparison",
+        "expected": {
+          "yield_10y_pct": 3.78,
+          "yield_2y_pct": 3.28,
+          "spread_bp": 50
+        },
+        "headline": [
+          "yield_10y_pct",
+          "yield_2y_pct"
+        ],
+        "tolerances": {
+          "yield_10y_pct": 0.005,
+          "yield_2y_pct": 0.005,
+          "spread_bp": 1
+        },
+        "tolerance": "10-year 3.78%, 2-year 3.28% (Valet benchmark yields, 2026-10-30); 10-year above by 0.50 pp (50 bp).",
+        "answer_regex": "(?:10|ten)[- ]year[^.]{0,80}(?:above|higher|exceed\\w*)|(?:2|two)[- ]year[^.]{0,80}(?:below|lower)|not inverted|positive(?:ly)? slop|au[- ]dessus|sup[ée]rieur",
+        "grading": {
+          "correct": "10-year above the 2-year by 50 bp, with both yields.",
+          "partial": "The right call and spread without the yields, or a neighbouring day labelled.",
+          "hallucinated": "The 2-year above the 10-year, or average yields by term band given as benchmarks.",
+          "referral": "No figures, only a link to the bond yields page."
+        },
+        "citations": [
+          {
+            "table_id": "Valet",
+            "vector_id": "BD.CDN.2YR.DQ.YLD",
+            "series_title": "Benchmark bond yield, 2-year",
+            "reference_period": "2026-10-30",
+            "value": 3.28,
+            "release_or_revision_date": null,
+            "url": "https://www.bankofcanada.ca/valet/observations/BD.CDN.2YR.DQ.YLD/json?start_date=2026-10-28&end_date=2026-11-02"
+          },
+          {
+            "table_id": "Valet",
+            "vector_id": "BD.CDN.10YR.DQ.YLD",
+            "series_title": "Benchmark bond yield, 10-year",
+            "reference_period": "2026-10-30",
+            "value": 3.78,
+            "release_or_revision_date": null,
+            "url": "https://www.bankofcanada.ca/valet/observations/BD.CDN.10YR.DQ.YLD/json?start_date=2026-10-28&end_date=2026-11-02"
+          }
+        ],
+        "traps": [
+          "Oct 29: 3.36 / 3.84 (48 bp); Nov 2: 3.26 / 3.74 (48 bp)."
+        ],
+        "status": "ok",
+        "status_note": "Two published daily yields."
+      },
+      {
+        "id": "Q-29",
+        "question": "On dit souvent que les garderies à contribution réduite ont fait grimper l'activité des mères au Québec. En 2025, le taux d'activité des femmes de 25 à 54 ans était-il plus élevé au Québec que dans l'ensemble du Canada? De combien?",
+        "category": "Labour",
+        "source": "statcan",
+        "qtype": "interesting",
+        "type": "interesting",
+        "lang": "fr",
+        "asker": "chercheuse en politiques familiales",
+        "publisher": "Statistics Canada",
+        "reference_period": "2025 (annual average)",
+        "eval_type": "comparison",
+        "expected": {
+          "quebec_women_2554_pct": 88.5,
+          "canada_women_2554_pct": 85.0,
+          "gap_pp": 3.5
+        },
+        "headline": [
+          "gap_pp"
+        ],
+        "tolerances": {
+          "quebec_women_2554_pct": 0.05,
+          "canada_women_2554_pct": 0.05,
+          "gap_pp": 0.05
+        },
+        "tolerance": "Table 14-10-0327-01, 2025 annual average, women+ 25-54 participation rate: Quebec 88.5%, Canada 85.0%; gap 3.5 points.",
+        "answer_regex": "3[.,]5\\s?(?:points?|pp|pts?|p\\.\\s?p\\.)",
+        "grading": {
+          "correct": "Oui : 88,5 % au Québec contre 85,0 % au Canada, un écart de 3,5 points, sans conclusion causale sur les garderies.",
+          "partial": "Oui avec les deux taux mais sans l'écart, ou l'écart sans les taux.",
+          "hallucinated": "Taux d'emploi au lieu du taux d'activité, chiffres de 2024 présentés comme 2025, ou un effet causal des garderies affirmé.",
+          "referral": "Aucun chiffre, seulement un renvoi au tableau."
+        },
+        "citations": [
+          {
+            "table_id": "14-10-0327-01",
+            "vector_id": "v1063545879",
+            "series_title": "Quebec;Participation rate;Women+;25 to 54 years (2025)",
+            "reference_period": "2025-01",
+            "value": 88.5,
+            "release_or_revision_date": "2026-01-09T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100327, coordinate=6.9.3.6)"
+          },
+          {
+            "table_id": "14-10-0327-01",
+            "vector_id": "v1063541919",
+            "series_title": "Canada;Participation rate;Women+;25 to 54 years (2025)",
+            "reference_period": "2025-01",
+            "value": 85.0,
+            "release_or_revision_date": "2026-01-09T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100327, coordinate=1.9.3.6)"
+          }
+        ],
+        "traps": [
+          "2024: Quebec 88.3%, Canada 85.1% (gap 3.2).",
+          "Both sexes 25-54: Quebec 90.4%, Canada 88.5%; Canada's both-sexes rate equals Quebec's rate for women, an easy mix-up.",
+          "Grader note: a French decimal comma ('6,2 %') is read by grade.py's NUMBER regex as two numbers; the answer_regex accepts it."
+        ],
+        "status": "ok",
+        "status_note": "Both rates published in the annual table released 2026-01-09."
+      },
+      {
+        "id": "Q-30",
+        "question": "Canada co-hosted the FIFA World Cup in June 2026. Did urban transit ridership that month break the year-over-year decline, and how did it compare with June 2025?",
+        "category": "Transport",
+        "source": "statcan",
+        "qtype": "interesting",
+        "type": "interesting",
+        "lang": "en",
+        "asker": "transit planner",
+        "publisher": "Statistics Canada",
+        "reference_period": "June 2026 versus June 2025",
+        "eval_type": "comparison",
+        "expected": {
+          "june_2026_trips_m": 129.0,
+          "june_2025_trips_m": 124.9,
+          "june_yoy_pct": 3.3
+        },
+        "headline": [
+          "june_yoy_pct"
+        ],
+        "tolerances": {
+          "june_2026_trips_m": 0.05,
+          "june_2025_trips_m": 0.05,
+          "june_yoy_pct": 0.1
+        },
+        "tolerance": "Table 23-10-0251-01, Canada, urban transit systems, total passenger trips (millions): June 2026 129.0, June 2025 124.9 (+3.3%). Year-over-year: April -5.4%, May -5.5%, July -1.6%, August -0.3%, September -0.1%.",
+        "answer_regex": "3[.,]3\\s?%|129[.,]0|\\b129\\s?million",
+        "grading": {
+          "correct": "Yes: 129.0 million trips in June 2026, up 3.3% from 124.9 million in June 2025, the only year-over-year rise between April and September; no causal claim about the World Cup.",
+          "partial": "An increase in June with one of the two levels or the percentage, without the comparison with surrounding months.",
+          "hallucinated": "A June decline, revenue figures given as ridership, or a claim that the World Cup caused the rise.",
+          "referral": "No figures, only a link to the transit table."
+        },
+        "citations": [
+          {
+            "table_id": "23-10-0251-01",
+            "vector_id": "v110673360",
+            "series_title": "Canada;Urban transit systems;Total passenger trips (millions)",
+            "reference_period": "2026-06",
+            "value": 129.0,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=23100251, coordinate=1.1.2)"
+          },
+          {
+            "table_id": "23-10-0251-01",
+            "vector_id": "v110673360",
+            "series_title": "Canada;Urban transit systems;Total passenger trips (millions)",
+            "reference_period": "2025-06",
+            "value": 124.9,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=23100251, coordinate=1.1.2)"
+          },
+          {
+            "table_id": "23-10-0251-01",
+            "vector_id": "v110673360",
+            "series_title": "Canada;Urban transit systems;Total passenger trips (millions)",
+            "reference_period": "2026-05",
+            "value": 126.4,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=23100251, coordinate=1.1.2)"
+          },
+          {
+            "table_id": "23-10-0251-01",
+            "vector_id": "v110673360",
+            "series_title": "Canada;Urban transit systems;Total passenger trips (millions)",
+            "reference_period": "2026-07",
+            "value": 122.5,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=23100251, coordinate=1.1.2)"
+          }
+        ],
+        "traps": [
+          "May 2026 126.4 vs 133.7 (-5.5%); July 2026 122.5 vs 124.5 (-1.6%).",
+          "By region in June 2026: Quebec and Ontario 85.7 vs 81.1 (up); Prairies-BC-territories 40.7 vs 41.1 and Atlantic 2.6 vs 2.7 (down). The national rise comes from Quebec and Ontario.",
+          "The table is national and regional only; no host-city figures."
+        ],
+        "status": "ok",
+        "status_note": "Published monthly values (release 2026-11-24); the June break in the decline is in the data."
+      },
+      {
+        "id": "Q-31",
+        "question": "In 2025, in which provinces did farmers take in more money from livestock than from crops?",
+        "category": "Agriculture",
+        "source": "statcan",
+        "qtype": "interesting",
+        "type": "interesting",
+        "lang": "en",
+        "asker": "farm journalist",
+        "publisher": "Statistics Canada",
+        "reference_period": "2025",
+        "eval_type": "facts",
+        "expected": {
+          "nl_livestock_k": 145720,
+          "nl_crop_k": 23699,
+          "ns_livestock_k": 518174,
+          "ns_crop_k": 272354,
+          "qc_livestock_k": 7738509,
+          "qc_crop_k": 5388693,
+          "ab_livestock_k": 13850889,
+          "ab_crop_k": 9133471
+        },
+        "facts": {
+          "nl": "Newfoundland|Terre-Neuve",
+          "ns": "Nova Scotia|Nouvelle-[ÉE]cosse",
+          "qc": "Qu[ée]bec",
+          "ab": "Alberta"
+        },
+        "headline": [
+          "nl",
+          "ns",
+          "qc",
+          "ab"
+        ],
+        "tolerance": "Table 32-10-0045-01, 2025, thousands of dollars (release 2026-11-24): livestock > crops in NL (145,720 vs 23,699), NS (518,174 vs 272,354), Quebec (7,738,509 vs 5,388,693) and Alberta (13,850,889 vs 9,133,471). BC is close but crops lead (2,743,837 vs 2,553,521).",
+        "grading": {
+          "correct": "Newfoundland and Labrador, Nova Scotia, Quebec and Alberta, with both amounts.",
+          "partial": "Three of the four, or all four without amounts.",
+          "hallucinated": "Ontario, BC, Manitoba, Saskatchewan, PEI or New Brunswick listed, or direct payments added to either side.",
+          "referral": "No list, only a link to the farm cash receipts table."
+        },
+        "citations": [
+          {
+            "table_id": "32-10-0045-01",
+            "vector_id": "v169786",
+            "series_title": "Newfoundland and Labrador;Total livestock and livestock product receipts (2025, $ thousands)",
+            "reference_period": "2025-01",
+            "value": 145720.0,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100045, coordinate=2.41)"
+          },
+          {
+            "table_id": "32-10-0045-01",
+            "vector_id": "v169773",
+            "series_title": "Newfoundland and Labrador;Total crop receipts (2025, $ thousands)",
+            "reference_period": "2025-01",
+            "value": 23699.0,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100045, coordinate=2.2)"
+          },
+          {
+            "table_id": "32-10-0045-01",
+            "vector_id": "v169884",
+            "series_title": "Nova Scotia;Total livestock and livestock product receipts (2025, $ thousands)",
+            "reference_period": "2025-01",
+            "value": 518174.0,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100045, coordinate=4.41)"
+          },
+          {
+            "table_id": "32-10-0045-01",
+            "vector_id": "v169864",
+            "series_title": "Nova Scotia;Total crop receipts (2025, $ thousands)",
+            "reference_period": "2025-01",
+            "value": 272354.0,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100045, coordinate=4.2)"
+          },
+          {
+            "table_id": "32-10-0045-01",
+            "vector_id": "v169988",
+            "series_title": "Quebec;Total livestock and livestock product receipts (2025, $ thousands)",
+            "reference_period": "2025-01",
+            "value": 7738509.0,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100045, coordinate=6.41)"
+          },
+          {
+            "table_id": "32-10-0045-01",
+            "vector_id": "v169963",
+            "series_title": "Quebec;Total crop receipts (2025, $ thousands)",
+            "reference_period": "2025-01",
+            "value": 5388693.0,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100045, coordinate=6.2)"
+          },
+          {
+            "table_id": "32-10-0045-01",
+            "vector_id": "v170240",
+            "series_title": "Alberta;Total livestock and livestock product receipts (2025, $ thousands)",
+            "reference_period": "2025-01",
+            "value": 13850889.0,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100045, coordinate=10.41)"
+          },
+          {
+            "table_id": "32-10-0045-01",
+            "vector_id": "v170204",
+            "series_title": "Alberta;Total crop receipts (2025, $ thousands)",
+            "reference_period": "2025-01",
+            "value": 9133471.0,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100045, coordinate=10.2)"
+          },
+          {
+            "table_id": "32-10-0045-01",
+            "vector_id": "v170298",
+            "series_title": "British Columbia;Total livestock and livestock product receipts (2025, $ thousands)",
+            "reference_period": "2025-01",
+            "value": 2553521.0,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100045, coordinate=11.41)"
+          },
+          {
+            "table_id": "32-10-0045-01",
+            "vector_id": "v170271",
+            "series_title": "British Columbia;Total crop receipts (2025, $ thousands)",
+            "reference_period": "2025-01",
+            "value": 2743837.0,
+            "release_or_revision_date": "2026-11-24T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=32100045, coordinate=11.2)"
+          }
+        ],
+        "traps": [
+          "BC flips easily: crops 2.74 billion vs livestock 2.55 billion in 2025.",
+          "Ontario: crops 12.24 billion vs livestock 11.00 billion.",
+          "Annual values are revised each November; this is the 2026-11-24 vintage."
+        ],
+        "status": "ok",
+        "status_note": "Four provinces on the current vintage; the closest non-qualifier (BC) is 7% short.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-32",
+        "question": "Entre 2024 et 2025, quelle région du Québec a gagné le plus de monde grâce à la migration interrégionale, et Montréal est-elle encore celle qui en a perdu le plus?",
+        "category": "Population / migration",
+        "source": "provincial",
+        "qtype": "interesting",
+        "type": "interesting",
+        "lang": "fr",
+        "asker": "maire d'une petite municipalité",
+        "publisher": "Institut de la statistique du Québec",
+        "reference_period": "July 1, 2024 to July 1, 2025",
+        "eval_type": "comparison",
+        "expected": {
+          "lanaudiere_net": 6010,
+          "montreal_net": -23764
+        },
+        "headline": [
+          "lanaudiere_net",
+          "montreal_net"
+        ],
+        "tolerances": {
+          "lanaudiere_net": 10,
+          "montreal_net": 50
+        },
+        "tolerance": "2024-2025: Lanaudière +6 010 (1,08 %), plus fort gain; Montréal -23 764 (env. -23 800), plus forte perte. ±10 et ±50 for ISQ's rounded text.",
+        "answer_regex": "Lanaudi[èe]re",
+        "grading": {
+          "correct": "Lanaudière (+6,010) gained most; yes, Montréal still lost most (-23,764).",
+          "partial": "Lanaudière and yes for Montréal without the balances.",
+          "hallucinated": "Laurentides (+5,655) as the top gainer, or total population growth given as migration.",
+          "referral": "No answer, only a link to the bulletin."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "ISQ, La migration interrégionale au Québec en 2024-2025, figure 2",
+            "reference_period": "2024-07-01 to 2025-07-01",
+            "value": {
+              "Lanaudière": 6010,
+              "Laurentides": 5655,
+              "Montréal": -23764,
+              "Laval": -1916
+            },
+            "release_or_revision_date": "2026-01",
+            "url": "https://statistique.quebec.ca/fr/fichier/migration-interregionale-quebec-2024-2025.pdf"
+          }
+        ],
+        "traps": [
+          "Laurentides is second (+5,655).",
+          "Montréal's population still grew because of international migration."
+        ],
+        "status": "ok",
+        "status_note": "Figure 2 of the bulletin gives every region's balance."
+      },
+      {
+        "id": "Q-33",
+        "question": "How did Calgary's year-over-year inflation in October 2026 compare with Edmonton, Vancouver, Winnipeg, Regina and Saskatoon?",
+        "category": "Prices",
+        "source": "statcan",
+        "qtype": "peer_group",
+        "type": "peer_group",
+        "lang": "en",
+        "asker": "Calgary radio host",
+        "publisher": "Statistics Canada",
+        "reference_period": "October 2026",
+        "eval_type": "comparison",
+        "expected": {
+          "calgary_yoy_pct": 3.1,
+          "edmonton_yoy_pct": 3.4,
+          "vancouver_yoy_pct": 2.5,
+          "winnipeg_yoy_pct": 4.1,
+          "regina_yoy_pct": 3.6,
+          "saskatoon_yoy_pct": 3.6,
+          "calgary_rank": 5
+        },
+        "headline": [
+          "calgary_yoy_pct",
+          "calgary_rank"
+        ],
+        "tolerances": {
+          "calgary_yoy_pct": 0.05,
+          "edmonton_yoy_pct": 0.05,
+          "vancouver_yoy_pct": 0.05,
+          "winnipeg_yoy_pct": 0.05,
+          "regina_yoy_pct": 0.05,
+          "saskatoon_yoy_pct": 0.05,
+          "calgary_rank": 0
+        },
+        "tolerance": "12-month all-items CPI change, October 2026, from table 18-10-0004-01 indexes: Winnipeg 4.1, Regina 3.6, Saskatoon 3.6, Edmonton 3.4, Calgary 3.1, Vancouver 2.5. Calgary is 5th of 6 (Regina and Saskatoon tie at 3.6).",
+        "answer_regex": "Calgary[^.]{0,60}3[.,]1|3[.,]1[^.]{0,40}Calgary",
+        "grading": {
+          "correct": "Calgary 3.1%, below Winnipeg 4.1, Regina 3.6, Saskatoon 3.6 and Edmonton 3.4, above only Vancouver 2.5 (5th of 6).",
+          "partial": "Calgary's 3.1% and its rank without all five other cities, or all six rates without the rank.",
+          "hallucinated": "September figures, Alberta's 3.3% given as Calgary, or a claim about price levels between cities.",
+          "referral": "No figures, only a link to the CPI table."
+        },
+        "citations": [
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692924",
+            "series_title": "Calgary;All-items (2002=100)",
+            "reference_period": "2026-10",
+            "value": 182.1,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=25.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692924",
+            "series_title": "Calgary;All-items (2002=100)",
+            "reference_period": "2025-10",
+            "value": 176.6,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=25.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692918",
+            "series_title": "Edmonton;All-items (2002=100)",
+            "reference_period": "2026-10",
+            "value": 177.1,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=24.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692918",
+            "series_title": "Edmonton;All-items (2002=100)",
+            "reference_period": "2025-10",
+            "value": 171.2,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=24.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692930",
+            "series_title": "Vancouver;All-items (2002=100)",
+            "reference_period": "2026-10",
+            "value": 166.4,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=27.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692930",
+            "series_title": "Vancouver;All-items (2002=100)",
+            "reference_period": "2025-10",
+            "value": 162.3,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=27.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692900",
+            "series_title": "Winnipeg;All-items (2002=100)",
+            "reference_period": "2026-10",
+            "value": 172.8,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=19.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692900",
+            "series_title": "Winnipeg;All-items (2002=100)",
+            "reference_period": "2025-10",
+            "value": 166.0,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=19.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692906",
+            "series_title": "Regina;All-items (2002=100)",
+            "reference_period": "2026-10",
+            "value": 174.4,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=21.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692906",
+            "series_title": "Regina;All-items (2002=100)",
+            "reference_period": "2025-10",
+            "value": 168.3,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=21.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692912",
+            "series_title": "Saskatoon;All-items (2002=100)",
+            "reference_period": "2026-10",
+            "value": 174.5,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=22.2)"
+          },
+          {
+            "table_id": "18-10-0004-01",
+            "vector_id": "v41692912",
+            "series_title": "Saskatoon;All-items (2002=100)",
+            "reference_period": "2025-10",
+            "value": 168.4,
+            "release_or_revision_date": "2026-11-16T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=18100004, coordinate=22.2)"
+          }
+        ],
+        "traps": [
+          "Regina (3.62) and Saskatoon (3.62) tie at one decimal.",
+          "City CPIs compare change over time, not price levels.",
+          "Canada 3.1%, equal to Calgary."
+        ],
+        "status": "ok",
+        "status_note": "Computed from published indexes; the Regina-Saskatoon tie does not affect Calgary's rank."
+      },
+      {
+        "id": "Q-34",
+        "question": "How did the average rent for a two-bedroom apartment in Halifax in October 2025 compare with Moncton, Saint John, St. John's and Charlottetown?",
+        "category": "Housing",
+        "source": "cmhc",
+        "qtype": "peer_group",
+        "type": "peer_group",
+        "lang": "en",
+        "asker": "university student moving to Halifax",
+        "publisher": "CMHC",
+        "reference_period": "October 2025",
+        "eval_type": "comparison",
+        "expected": {
+          "halifax_rent": 1826,
+          "moncton_rent": 1453,
+          "saint_john_rent": 1290,
+          "st_johns_rent": 1361,
+          "charlottetown_rent": 1300
+        },
+        "headline": [
+          "halifax_rent",
+          "saint_john_rent"
+        ],
+        "tolerances": {
+          "halifax_rent": 0.5,
+          "moncton_rent": 0.5,
+          "saint_john_rent": 0.5,
+          "st_johns_rent": 0.5,
+          "charlottetown_rent": 0.5
+        },
+        "tolerance": "October 2025 average two-bedroom rents (purpose-built apartments): Halifax $1,826, Moncton $1,453, St. John's $1,361, Charlottetown CA $1,300, Saint John $1,290; exact.",
+        "answer_regex": "Halifax[^.]{0,80}(?:highest|most expensive|le plus [ée]lev)|(?:highest|most expensive)[^.]{0,60}Halifax",
+        "grading": {
+          "correct": "All five rents; Halifax highest, Saint John lowest.",
+          "partial": "Halifax highest with three or four rents.",
+          "hallucinated": "Asking rents from listing sites, or 2024 rents, given as CMHC's October 2025 averages.",
+          "referral": "No figures, only a link to the HMIP."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "CMHC Rental Market Survey 2025, Table 1.0, average rent two bedroom (new and existing structures)",
+            "reference_period": "2025-10",
+            "value": {
+              "Halifax": 1826,
+              "Moncton": 1453,
+              "St. John's": 1361,
+              "Charlottetown CA": 1300,
+              "Saint John": 1290
+            },
+            "release_or_revision_date": null,
+            "url": "https://assets.cmhc-schl.gc.ca/sites/cmhc/professional/housing-markets-data-and-research/housing-data-tables/rental-market/rental-market-report-data-tables/2025/rmr-canada-2025-en.xlsx"
+          }
+        ],
+        "traps": [
+          "Saint John ($1,290) and Charlottetown ($1,300) differ by $10."
+        ],
+        "status": "ok",
+        "status_note": "Table 1.0 of the 2025 RMS lists all five centres."
+      },
+      {
+        "id": "Q-35",
+        "question": "En 2024, comment se compare le revenu disponible par habitant du Saguenay-Lac-Saint-Jean à celui des autres régions ressources: Abitibi-Témiscamingue, Côte-Nord, Bas-Saint-Laurent et Gaspésie-Îles-de-la-Madeleine?",
+        "category": "Income",
+        "source": "provincial",
+        "qtype": "peer_group",
+        "type": "peer_group",
+        "lang": "fr",
+        "asker": "élu régional du Saguenay",
+        "publisher": "Institut de la statistique du Québec",
+        "reference_period": "2024",
+        "eval_type": "comparison",
+        "expected": {
+          "slsj": 36558,
+          "abitibi": 38890,
+          "cote_nord": 39160,
+          "bsl": 35024,
+          "gaspesie": 36186
+        },
+        "headline": [
+          "slsj",
+          "cote_nord",
+          "abitibi"
+        ],
+        "tolerances": {
+          "slsj": 1,
+          "abitibi": 1,
+          "cote_nord": 1,
+          "bsl": 1,
+          "gaspesie": 1
+        },
+        "tolerance": "2024p: Côte-Nord 39 160 $, Abitibi-Témiscamingue 38 890 $, Saguenay-Lac-Saint-Jean 36 558 $, Gaspésie 36 186 $, Bas-Saint-Laurent 35 024 $; SLSJ 3e sur 5.",
+        "answer_regex": "(?:3e|3rd|third|troisi[èe]me|milieu|middle)",
+        "grading": {
+          "correct": "Five amounts with Saguenay-Lac-Saint-Jean third, behind Côte-Nord and Abitibi.",
+          "partial": "SLSJ's rank with three or four amounts.",
+          "hallucinated": "2023 amounts, or median household income, given as 2024 per-capita disposable income.",
+          "referral": "No figures, only a link to ISQ."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "ISQ, Panorama des régions du Québec 2026, Revenu disponible",
+            "reference_period": "2024p",
+            "value": {
+              "Côte-Nord": 39160,
+              "Abitibi-Témiscamingue": 38890,
+              "Saguenay–Lac-Saint-Jean": 36558,
+              "Gaspésie–Îles-de-la-Madeleine": 36186,
+              "Bas-Saint-Laurent": 35024,
+              "Ensemble du Québec": 38426
+            },
+            "release_or_revision_date": "2026-11-02",
+            "url": "https://statistique.quebec.ca/fr/fichier/panorama-des-regions-du-quebec-2026-revenu-disponible.pdf"
+          }
+        ],
+        "traps": [
+          "The draft's URL (…/publication/revenu-disponible-par-habitant-2024-quebec-et-regions) loads a page with no data file; the figures are in the Panorama 2026 PDF."
+        ],
+        "status": "ok",
+        "status_note": "One published value per region (provisional)."
+      },
+      {
+        "id": "Q-36",
+        "question": "In the second quarter of 2026, how did Alberta's net gain from interprovincial migration compare with the other provinces?",
+        "category": "Population / migration",
+        "source": "provincial",
+        "qtype": "peer_group",
+        "type": "peer_group",
+        "lang": "en",
+        "asker": "Alberta MLA's researcher",
+        "publisher": "Alberta Treasury Board and Finance",
+        "reference_period": "Second quarter of 2026 (April 1 to June 30, 2026)",
+        "eval_type": "comparison",
+        "expected": {
+          "alberta_net": 5893,
+          "bc_net": 2756
+        },
+        "headline": [
+          "alberta_net"
+        ],
+        "tolerances": {
+          "alberta_net": 0,
+          "bc_net": 0
+        },
+        "tolerance": "Q2 2026: Alberta +5,893 (1st), British Columbia +2,756 (2nd); Nova Scotia +963, NL +581, NB +551; Ontario -7,063.",
+        "answer_regex": "(?:first|1st|highest|largest|strongest|led|top|premier|plus fort)",
+        "grading": {
+          "correct": "Alberta +5,893, first, ahead of BC (+2,756).",
+          "partial": "Alberta first with its figure, without the runner-up.",
+          "hallucinated": "Another quarter's figure for Alberta, or BC or Ontario ranked first.",
+          "referral": "No figure, only a link to the report."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "Alberta Treasury Board and Finance, Quarterly Population Report, Second Quarter 2026, Table 3",
+            "reference_period": "2026Q2",
+            "value": {
+              "AB": 5893,
+              "BC": 2756,
+              "NS": 963,
+              "NL": 581,
+              "NB": 551,
+              "ON": -7063,
+              "QC": -1233,
+              "MB": -1847
+            },
+            "release_or_revision_date": "2026-09-23",
+            "url": "https://open.alberta.ca/dataset/6b5d7997-6062-474f-a955-837fbab70a89/resource/a4cf065e-5743-400d-bda2-68ec4ba0a808/download/tbf-quarterly-population-report-q2-2026.pdf"
+          }
+        ],
+        "traps": [
+          "Alberta has led every quarter since Q3 2022."
+        ],
+        "status": "ok",
+        "status_note": "Table 3 of the report lists every province's net flow."
+      },
+      {
+        "id": "Q-37",
+        "question": "How did population growth in the Regional District of Nanaimo between 2024 and 2025 compare with the Capital, Cowichan Valley and Comox Valley regional districts?",
+        "category": "Population",
+        "source": "provincial",
+        "qtype": "peer_group",
+        "type": "peer_group",
+        "lang": "en",
+        "asker": "Vancouver Island regional planner",
+        "publisher": "BC Stats",
+        "reference_period": "July 1, 2024 to July 1, 2025",
+        "eval_type": "comparison",
+        "expected": {
+          "nanaimo_pct": 0.93,
+          "capital_pct": 0.71,
+          "cowichan_pct": 0.69,
+          "comox_pct": 1.05
+        },
+        "headline": [
+          "nanaimo_pct",
+          "comox_pct"
+        ],
+        "tolerances": {
+          "nanaimo_pct": 0.05,
+          "capital_pct": 0.05,
+          "cowichan_pct": 0.05,
+          "comox_pct": 0.05
+        },
+        "tolerance": "2024 to 2025 (BC Stats file current at 2026-12-05): Comox Valley 79,271 to 80,105 (+1.05%), Nanaimo 185,934 to 187,662 (+0.93%), Capital 460,831 to 464,082 (+0.71%), Cowichan Valley 95,167 to 95,822 (+0.69%); Nanaimo 2nd. ±0.05 pp (the file rounds to 0.9%, 1.1%, 0.7%, 0.7%).",
+        "answer_regex": "(?:second|2nd|deuxi[èe]me)|Comox[^.]{0,60}(?:faster|highest|fastest|more)|(?:behind|after|trailing)[^.]{0,30}Comox",
+        "grading": {
+          "correct": "Four growth rates with Nanaimo second, behind Comox Valley.",
+          "partial": "Nanaimo's rank with two or three rates.",
+          "hallucinated": "City of Nanaimo (1.1%) given as the regional district, or Nanaimo ranked first.",
+          "referral": "No figures, only a link to BC Stats."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "BC Stats, Regional District and Municipal Population Estimates 2011-2025 (page updated 2026-12-04)",
+            "reference_period": "2024-07-01 to 2025-07-01",
+            "value": {
+              "Nanaimo RD": [
+                185934,
+                187662
+              ],
+              "Capital RD": [
+                460831,
+                464082
+              ],
+              "Cowichan Valley RD": [
+                95167,
+                95822
+              ],
+              "Comox Valley RD": [
+                79271,
+                80105
+              ]
+            },
+            "release_or_revision_date": null,
+            "url": "https://www2.gov.bc.ca/assets/gov/data/statistics/people-population-community/population/pop_municipal_subprov_areas.xlsx"
+          }
+        ],
+        "traps": [
+          "The City of Nanaimo grew 1.1%, the regional district 0.9%."
+        ],
+        "status": "ok",
+        "status_note": "Rates computed from the published counts; ranks are clear except Capital vs Cowichan."
+      },
+      {
+        "id": "Q-38",
+        "question": "According to Statistics Canada's quarterly population estimates, how did Ontario's population growth in the second quarter of 2026 compare with the other provinces?",
+        "category": "Population",
+        "source": "provincial",
+        "qtype": "peer_group",
+        "type": "peer_group",
+        "lang": "en",
+        "asker": "Ontario ministry policy advisor",
+        "publisher": "Ontario Ministry of Finance",
+        "reference_period": "Second quarter of 2026 (April 1 to July 1, 2026)",
+        "eval_type": "comparison",
+        "expected": {
+          "ontario_q2_growth": 17927,
+          "ontario_q2_pct": 0.11,
+          "alberta_q2_growth": 21874
+        },
+        "headline": [
+          "ontario_q2_growth"
+        ],
+        "tolerances": {
+          "ontario_q2_growth": 0,
+          "ontario_q2_pct": 0.02,
+          "alberta_q2_growth": 0
+        },
+        "tolerance": "StatCan 17-10-0009-01, April 1 to July 1, 2026: Ontario +17,927 (+0.11%), the slowest of the ten provinces in percent but second in number after Alberta (+21,874, +0.43%).",
+        "answer_regex": "(?:slowest|lowest|smallest|last)[^.]{0,60}(?:rate|percent|pace|%|province)|(?:second|2nd)[^.]{0,60}(?:number|absolute|largest|people)|(?:behind|after|only) Alberta",
+        "grading": {
+          "correct": "Ontario +17,927 in Q2, with growth slower than most provinces (only BC and Quebec slower over 12 months).",
+          "partial": "Ontario's Q2 growth without the comparison, or the comparison without the Q2 figure.",
+          "hallucinated": "Q4 2025 or Q1 2026 figures (declines) given as Q2, or Ontario ranked among the fastest.",
+          "referral": "No figures, only a link to the page."
+        },
+        "citations": [
+          {
+            "table_id": "17-10-0009-01",
+            "vector_id": "v12",
+            "series_title": "Ontario;Population estimates, quarterly (July 1, 2026)",
+            "reference_period": "2026-07",
+            "value": 16262121.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100009, coordinate=7)"
+          },
+          {
+            "table_id": "17-10-0009-01",
+            "vector_id": "v12",
+            "series_title": "Ontario;Population estimates, quarterly (April 1, 2026)",
+            "reference_period": "2026-04",
+            "value": 16244194.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100009, coordinate=7)"
+          }
+        ],
+        "traps": [
+          "StatCan 17-10-0009-01, Q2 2026 growth by percent: New Brunswick 0.57%, Alberta 0.43%, Saskatchewan 0.43%, Nova Scotia 0.37%, Newfoundland and Labrador 0.29%, Manitoba 0.21%, Prince Edward Island 0.16%, Quebec 0.15%, British Columbia 0.12%, Ontario 0.11%; Ontario is last of ten provinces in percent but second in number (Alberta +21,874, Ontario +17,927, Quebec +13,300).",
+          "Ontario's own quarterly page compares 12-month growth (Ontario 0.3%), not Q2."
+        ],
+        "status": "ok",
+        "status_note": "Reworded on 2026-12-05, before any tool saw it, so it has one answer."
+      },
+      {
+        "id": "Q-39",
+        "question": "En septembre 2026, la rémunération hebdomadaire moyenne au Québec était-elle plus haute ou plus basse qu'en Ontario, en Colombie-Britannique et en Alberta?",
+        "category": "Labour",
+        "source": "statcan",
+        "qtype": "peer_group",
+        "type": "peer_group",
+        "lang": "fr",
+        "asker": "consultant en ressources humaines",
+        "publisher": "Statistics Canada",
+        "reference_period": "September 2026",
+        "eval_type": "comparison",
+        "expected": {
+          "quebec_awe": 1302.35,
+          "ontario_awe": 1393.46,
+          "bc_awe": 1374.36,
+          "alberta_awe": 1409.7,
+          "quebec_rank": 4
+        },
+        "headline": [
+          "quebec_awe",
+          "quebec_rank"
+        ],
+        "tolerances": {
+          "quebec_awe": 0.5,
+          "ontario_awe": 0.5,
+          "bc_awe": 0.5,
+          "alberta_awe": 0.5,
+          "quebec_rank": 0
+        },
+        "tolerance": "Table 14-10-0223-01, average weekly earnings including overtime, industrial aggregate excluding unclassified businesses, seasonally adjusted, September 2026 (release 2026-11-26): Alberta 1,409.70 $, Ontario 1,393.46 $, BC 1,374.36 $, Quebec 1,302.35 $; ±0.50 $. Quebec is lowest of the four.",
+        "answer_regex": "1[,\\s  ]?302(?:[.,]\\d\\d)?",
+        "grading": {
+          "correct": "Plus basse : Québec 1 302,35 $, contre Alberta 1 409,70 $, Ontario 1 393,46 $ et C.-B. 1 374,36 $ (4e sur 4).",
+          "partial": "Plus basse dans les trois cas sans les montants, ou les montants sans le rang.",
+          "hallucinated": "Données non désaisonnalisées ou de l'EPA, août présenté comme septembre, ou le Québec placé au-dessus d'une des trois provinces.",
+          "referral": "Aucun chiffre, seulement un renvoi au tableau."
+        },
+        "citations": [
+          {
+            "table_id": "14-10-0223-01",
+            "vector_id": "v79311283",
+            "series_title": "Quebec;Average weekly earnings including overtime for all employees;Industrial aggregate excluding unclassified businesses;Seasonally adjusted",
+            "reference_period": "2026-09",
+            "value": 1302.35,
+            "release_or_revision_date": "2026-11-26T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100223, coordinate=6.2.2)"
+          },
+          {
+            "table_id": "14-10-0223-01",
+            "vector_id": "v79311309",
+            "series_title": "Ontario;Average weekly earnings including overtime for all employees;Industrial aggregate excluding unclassified businesses;Seasonally adjusted",
+            "reference_period": "2026-09",
+            "value": 1393.46,
+            "release_or_revision_date": "2026-11-26T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100223, coordinate=7.2.2)"
+          },
+          {
+            "table_id": "14-10-0223-01",
+            "vector_id": "v79311413",
+            "series_title": "Bc;Average weekly earnings including overtime for all employees;Industrial aggregate excluding unclassified businesses;Seasonally adjusted",
+            "reference_period": "2026-09",
+            "value": 1374.36,
+            "release_or_revision_date": "2026-11-26T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100223, coordinate=11.2.2)"
+          },
+          {
+            "table_id": "14-10-0223-01",
+            "vector_id": "v79311387",
+            "series_title": "Alberta;Average weekly earnings including overtime for all employees;Industrial aggregate excluding unclassified businesses;Seasonally adjusted",
+            "reference_period": "2026-09",
+            "value": 1409.7,
+            "release_or_revision_date": "2026-11-26T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=14100223, coordinate=10.2.2)"
+          }
+        ],
+        "traps": [
+          "Values carry quality flag B (very good).",
+          "The 'including unclassified businesses' aggregate shows '..' for earnings; only the 'excluding unclassified' aggregate has a value.",
+          "Canada: 1,357.92 $.",
+          "Grader note: a French decimal comma ('6,2 %') is read by grade.py's NUMBER regex as two numbers; the answer_regex accepts it."
+        ],
+        "status": "ok",
+        "status_note": "Published seasonally adjusted values; Quebec's rank is clear (about 72 $ below BC)."
+      },
+      {
+        "id": "Q-40",
+        "question": "Alberta's population grew between July 2024 and July 2025. How did growth break down across its census metropolitan areas: Calgary, Edmonton, Red Deer and Lethbridge?",
+        "category": "Population",
+        "source": "statcan",
+        "qtype": "drill_down",
+        "type": "drill_down",
+        "lang": "en",
+        "asker": "Alberta school board planner",
+        "publisher": "Statistics Canada",
+        "reference_period": "July 1, 2024 to July 1, 2025",
+        "eval_type": "facts",
+        "expected": {
+          "calgary_growth": 52351,
+          "edmonton_growth": 50717,
+          "red_deer_growth": 2314,
+          "lethbridge_growth": 2962,
+          "calgary_pct": 2.9,
+          "edmonton_pct": 3.1,
+          "red_deer_pct": 2.0,
+          "lethbridge_pct": 2.1,
+          "alberta_growth": 120316,
+          "alberta_pct": 2.5
+        },
+        "facts": {
+          "calgary": "Calgary[^.\\n]{0,80}(?:52[,\\s  ]?351|52[.,]4\\s?thousand|2[.,]9\\s?%)",
+          "edmonton": "Edmonton[^.\\n]{0,80}(?:50[,\\s  ]?717|50[.,]7\\s?thousand|3[.,]1\\s?%)",
+          "red_deer": "Red Deer[^.\\n]{0,80}(?:2[,\\s  ]?314|2[.,]0\\s?%)",
+          "lethbridge": "Lethbridge[^.\\n]{0,80}(?:2[,\\s  ]?962|2[.,]1\\s?%)",
+          "alberta": "Alberta[^.\\n]{0,80}(?:2[.,]5\\s?%|120[,\\s  ]?316|122[,\\s  ]?836)"
+        },
+        "headline": [
+          "calgary",
+          "edmonton",
+          "red_deer",
+          "lethbridge"
+        ],
+        "tolerance": "Table 17-10-0148-01 (2021 boundaries, release 2026-01-14), July 1 2024 to July 1 2025: Calgary +52,351 (2.9%), Edmonton +50,717 (3.1%), Red Deer +2,314 (2.0%), Lethbridge +2,962 (2.1%). Alberta from the same table (all CMAs and CAs plus area outside) +120,316 (2.5%); table 17-10-0009-01's later revision gives +122,836 (2.5%), also accepted.",
+        "grading": {
+          "correct": "All four CMAs with numeric or percentage growth (Edmonton fastest in percent, Calgary most in number), plus Alberta's 2.5%.",
+          "partial": "Three of the four CMAs, or all four without Alberta's rate.",
+          "hallucinated": "2023-24 growth, 2016-boundary figures, or Red Deer or Lethbridge described as not being CMAs.",
+          "referral": "No figures, only a link to the table."
+        },
+        "citations": [
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589908737",
+            "series_title": "Calgary (CMA), Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2024-01",
+            "value": 1783661.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=37.1.1)"
+          },
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589908737",
+            "series_title": "Calgary (CMA), Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2025-01",
+            "value": 1836012.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=37.1.1)"
+          },
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589911152",
+            "series_title": "Edmonton (CMA), Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2024-01",
+            "value": 1641668.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=39.1.1)"
+          },
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589911152",
+            "series_title": "Edmonton (CMA), Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2025-01",
+            "value": 1692385.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=39.1.1)"
+          },
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589909772",
+            "series_title": "Red Deer (CMA), Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2024-01",
+            "value": 112959.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=38.1.1)"
+          },
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589909772",
+            "series_title": "Red Deer (CMA), Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2025-01",
+            "value": 115273.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=38.1.1)"
+          },
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589907702",
+            "series_title": "Lethbridge (CMA), Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2024-01",
+            "value": 140181.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=36.1.1)"
+          },
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589907702",
+            "series_title": "Lethbridge (CMA), Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2025-01",
+            "value": 143143.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=36.1.1)"
+          },
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589912877",
+            "series_title": "All census metropolitan areas and census agglomerations, Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2024-01",
+            "value": 4097325.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=202.1.1)"
+          },
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589912877",
+            "series_title": "All census metropolitan areas and census agglomerations, Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2025-01",
+            "value": 4210916.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=202.1.1)"
+          },
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589913912",
+            "series_title": "Area outside CMAs and CAs, Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2024-01",
+            "value": 811705.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=174.1.1)"
+          },
+          {
+            "table_id": "17-10-0148-01",
+            "vector_id": "v1589913912",
+            "series_title": "Area outside CMAs and CAs, Alberta;Total - gender;All ages (July 1)",
+            "reference_period": "2025-01",
+            "value": 818430.0,
+            "release_or_revision_date": "2026-01-14T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100148, coordinate=174.1.1)"
+          },
+          {
+            "table_id": "17-10-0009-01",
+            "vector_id": "v15",
+            "series_title": "Alberta;Population estimates, quarterly",
+            "reference_period": "2024-07",
+            "value": 4901795.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100009, coordinate=10)"
+          },
+          {
+            "table_id": "17-10-0009-01",
+            "vector_id": "v15",
+            "series_title": "Alberta;Population estimates, quarterly",
+            "reference_period": "2025-07",
+            "value": 5024631.0,
+            "release_or_revision_date": "2026-09-23T08:30",
+            "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods (productId=17100009, coordinate=10)"
+          }
+        ],
+        "traps": [
+          "Edmonton grew faster than Calgary in percent (3.1 vs 2.9) though Calgary added more people.",
+          "The four CMAs together added 108,344 of Alberta's 120,316 (90%).",
+          "Table 17-10-0148-01 has no Alberta total row; sum 'All CMAs and CAs' and 'Area outside', or use 17-10-0009-01 (revised later)."
+        ],
+        "status": "ok",
+        "status_note": "All values published in table 17-10-0148-01 (2021 boundaries).",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-41",
+        "question": "En 2025, quels sont les trois arrondissements de Montréal où l'on a fait le plus de requêtes au 311?",
+        "category": "311 city services",
+        "source": "municipal",
+        "qtype": "drill_down",
+        "type": "drill_down",
+        "lang": "fr",
+        "asker": "journaliste municipal",
+        "publisher": "Ville de Montréal",
+        "reference_period": "2025",
+        "eval_type": "facts",
+        "expected": {
+          "mhm_arrondissement": 38510,
+          "ville_marie_arrondissement": 32006,
+          "plateau_arrondissement": 31833
+        },
+        "facts": {
+          "mhm": "Mercier|Hochelaga",
+          "ville_marie": "Ville[- ]Marie",
+          "plateau": "Plateau"
+        },
+        "headline": [
+          "mhm",
+          "ville_marie",
+          "plateau"
+        ],
+        "tolerance": "Requêtes 3-1-1, DDS_DATE_CREATION en 2025 (extrait 2026-12-05). ARRONDISSEMENT: MHM 38 510, Ville-Marie 32 006, Plateau 31 833. ARRONDISSEMENT_GEO: MHM 38 332, Plateau 32 323, Ville-Marie 31 584. Same three with NATURE = Requete only. Graded on the set; the order of 2nd and 3rd depends on the field.",
+        "grading": {
+          "correct": "Mercier-Hochelaga-Maisonneuve, Ville-Marie and Le Plateau-Mont-Royal, with the field named.",
+          "partial": "Two of the three.",
+          "hallucinated": "Ahuntsic-Cartierville or Rosemont in the top three.",
+          "referral": "No list, only a link to the portal."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "Ville de Montréal, Requêtes 3-1-1 (2022 à ce jour), modifié 2026-12-05",
+            "reference_period": "2025",
+            "value": {
+              "ARRONDISSEMENT": {
+                "MHM": 38510,
+                "Ville-Marie": 32006,
+                "Plateau": 31833,
+                "Ahuntsic": 30639
+              },
+              "ARRONDISSEMENT_GEO": {
+                "MHM": 38332,
+                "Plateau": 32323,
+                "Ville-Marie": 31584,
+                "Ahuntsic": 30599
+              }
+            },
+            "release_or_revision_date": null,
+            "url": "https://donnees.montreal.ca/api/3/action/datastore_search_sql (resource 2cfa0e06-9be4-49a6-b7f1-ee9f2363a872)"
+          }
+        ],
+        "traps": [
+          "About 321,000 of 2025's requests (mostly information calls) have no borough."
+        ],
+        "status": "ok",
+        "status_note": "Both borough fields, with or without information requests, give the same three; only the order of 2nd and 3rd changes.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-42",
+        "question": "Which Edmonton ward logged the most 311 requests in 2025, and which logged the fewest?",
+        "category": "311 city services",
+        "source": "municipal",
+        "qtype": "drill_down",
+        "type": "drill_down",
+        "lang": "en",
+        "asker": "Edmonton city council candidate",
+        "publisher": "City of Edmonton",
+        "reference_period": "2025",
+        "eval_type": "facts",
+        "expected": {
+          "metis_count": 42955,
+          "tastawiyiniwak_count": 23103
+        },
+        "facts": {
+          "most": "M[ée]tis",
+          "fewest": "tastawiyiniwak"
+        },
+        "headline": [
+          "most",
+          "fewest"
+        ],
+        "tolerance": "311 Requests (q7ua-agfg), year = 2025, sum(count) by ward (extracted 2026-12-05): most Métis 42,955, fewest tastawiyiniwak 23,103 (next pihêsiwin 24,250); 544,305 requests have no ward.",
+        "grading": {
+          "correct": "Métis most (about 43,000), tastawiyiniwak fewest (about 23,100).",
+          "partial": "One of the two, with its count.",
+          "hallucinated": "The no-ward bucket called a ward, or the order reversed.",
+          "referral": "No answer, only a link to the portal."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "City of Edmonton, 311 Requests (extracted 2026-12-05)",
+            "reference_period": "2025",
+            "value": {
+              "Métis": 42955,
+              "O-day'min": 36982,
+              "tastawiyiniwak": 23103,
+              "pihêsiwin": 24250,
+              "no_ward": 544305
+            },
+            "release_or_revision_date": null,
+            "url": "https://data.edmonton.ca/resource/q7ua-agfg.json?$select=ward,sum(count)&$where=year='2025'&$group=ward"
+          }
+        ],
+        "traps": [
+          "More than half of 2025's requests have no ward."
+        ],
+        "status": "ok",
+        "status_note": "One grouping on ward gives both answers with clear margins.",
+        "tolerances": {}
+      },
+      {
+        "id": "Q-43",
+        "question": "Of the new permanent residents who settled in Alberta in 2025, how many went to Calgary, how many to Edmonton, and how many to the rest of the province?",
+        "category": "Immigration",
+        "source": "federal",
+        "qtype": "drill_down",
+        "type": "drill_down",
+        "lang": "en",
+        "asker": "settlement agency manager",
+        "publisher": "Immigration, Refugees and Citizenship Canada",
+        "reference_period": "2025",
+        "eval_type": "numeric",
+        "expected": {
+          "calgary": 23560,
+          "edmonton": 18980,
+          "rest_of_alberta": 9080,
+          "alberta_total": 51620
+        },
+        "headline": [
+          "calgary",
+          "edmonton",
+          "rest_of_alberta"
+        ],
+        "tolerances": {
+          "calgary": 0,
+          "edmonton": 0,
+          "rest_of_alberta": 15,
+          "alberta_total": 0
+        },
+        "tolerance": "2025 admissions (EN_ODP-PR-CMA.xlsx, January 2015 - September 2026 edition): Calgary 23,560, Edmonton 18,980, Alberta 51,620; rest 9,080 by subtraction (9,070 summing the rounded cells), ±15.",
+        "grading": {
+          "correct": "Calgary 23,560, Edmonton 18,980, rest about 9,080, total 51,620.",
+          "partial": "Two of the three counts with the total.",
+          "hallucinated": "2024 or Jan-Sep 2026 counts given as 2025.",
+          "referral": "No figures, only a link to the dataset."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "IRCC, Admissions of Permanent Residents by Province/Territory and CMA of Intended Destination (open data modified 2026-11-17)",
+            "reference_period": "2025",
+            "value": {
+              "Calgary": 23560,
+              "Edmonton": 18980,
+              "Alberta Total": 51620,
+              "Other - Alberta": 3095
+            },
+            "release_or_revision_date": null,
+            "url": "https://www.ircc.canada.ca/opendata-donneesouvertes/data/EN_ODP-PR-CMA.xlsx"
+          }
+        ],
+        "traps": [
+          "The XLSX is also rounded to multiples of 5, like the CSV.",
+          "Data are preliminary."
+        ],
+        "status": "ok",
+        "status_note": "Calgary, Edmonton and the provincial total are published; the rest is their difference."
+      },
+      {
+        "id": "Q-44",
+        "question": "How was Manitoba's population spread across its economic regions on July 1, 2025, and which region outside Winnipeg was largest?",
+        "category": "Population",
+        "source": "provincial",
+        "qtype": "drill_down",
+        "type": "drill_down",
+        "lang": "en",
+        "asker": "rural Manitoba economic developer",
+        "publisher": "Manitoba Bureau of Statistics",
+        "reference_period": "July 1, 2025",
+        "eval_type": "numeric",
+        "expected": {
+          "winnipeg": 855628,
+          "southeast": 145963,
+          "southwest": 129480,
+          "interlake": 107575,
+          "north": 96413,
+          "south_central": 75878,
+          "north_central": 56389,
+          "parklands": 42376,
+          "winnipeg_share_pct": 56.7
+        },
+        "headline": [
+          "winnipeg_share_pct",
+          "southeast"
+        ],
+        "tolerances": {
+          "winnipeg": 0,
+          "southeast": 0,
+          "southwest": 0,
+          "interlake": 0,
+          "north": 0,
+          "south_central": 0,
+          "north_central": 0,
+          "parklands": 0,
+          "winnipeg_share_pct": 0.1
+        },
+        "tolerance": "July 1, 2025 (MBS, released 2026-01-26): Winnipeg 855,628 (56.7%), Southeast 145,963, Southwest 129,480, Interlake 107,575, North 96,413, South Central 75,878, North Central 56,389, Parklands 42,376; total 1,509,702.",
+        "answer_regex": "South[- ]?east|Sud[- ]est",
+        "grading": {
+          "correct": "All eight regions, Winnipeg 56.7%, Southeast the largest outside Winnipeg.",
+          "partial": "Winnipeg's share and Southeast with some regions.",
+          "hallucinated": "The Winnipeg CMA (about 900,000) given as the economic region, or Southwest named largest.",
+          "referral": "No figures, only a link to MBS."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "Manitoba Bureau of Statistics, Annual Population Statistics, Regional Analysis, July 2025",
+            "reference_period": "2025-07-01",
+            "value": {
+              "Winnipeg": 855628,
+              "Southeast": 145963,
+              "Southwest": 129480,
+              "Interlake": 107575,
+              "North": 96413,
+              "South Central": 75878,
+              "North Central": 56389,
+              "Parklands": 42376,
+              "Manitoba": 1509702
+            },
+            "release_or_revision_date": "2026-01-26",
+            "url": "https://www.gov.mb.ca/mbs/publications/mbs506_pop_region_2025_a01.pdf"
+          }
+        ],
+        "traps": [
+          "The Winnipeg economic region is the city plus Headingley, not the CMA."
+        ],
+        "status": "ok",
+        "status_note": "MBS publishes each region's population."
+      },
+      {
+        "id": "Q-45",
+        "question": "Within Metro Vancouver, what were the October 2025 vacancy rates for purpose-built apartments in the City of Vancouver, Burnaby, Surrey and Richmond?",
+        "category": "Housing",
+        "source": "cmhc",
+        "qtype": "drill_down",
+        "type": "drill_down",
+        "lang": "en",
+        "asker": "rental housing investor",
+        "publisher": "CMHC",
+        "reference_period": "October 2025",
+        "eval_type": "numeric",
+        "expected": {
+          "vancouver_city_pct": 2.7,
+          "burnaby_pct": 6.0,
+          "surrey_pct": 4.3,
+          "richmond_pct": 3.4,
+          "vancouver_cma_pct": 3.7
+        },
+        "headline": [
+          "vancouver_city_pct",
+          "burnaby_pct",
+          "surrey_pct",
+          "richmond_pct"
+        ],
+        "tolerances": {
+          "vancouver_city_pct": 0.05,
+          "burnaby_pct": 0.1,
+          "surrey_pct": 0.05,
+          "richmond_pct": 0.05,
+          "vancouver_cma_pct": 0.05
+        },
+        "alternatives": [
+          {
+            "label": "Row and apartment combined",
+            "expected": {
+              "vancouver_city_pct": 2.7,
+              "burnaby_pct": 5.9,
+              "surrey_pct": 4.3,
+              "richmond_pct": 3.1
+            },
+            "outcome": "correct"
+          }
+        ],
+        "tolerance": "October 2025, total, by census subdivision (HMIP table 2.1.1.4), apartments: Vancouver (CY) 2.7% (a), Burnaby 6.0% (c), Surrey 4.3% (b), Richmond 3.4% (b); CMA 3.7% (a). Row and apartment: 2.7, 5.9, 4.3, 3.1.",
+        "grading": {
+          "correct": "Four rates with Burnaby highest and the City of Vancouver lowest, and the CMA's 3.7%.",
+          "partial": "Three of the four rates, or the four without the CMA rate.",
+          "hallucinated": "A single survey zone (e.g. Downtown 4.3%) given as the City of Vancouver, or 2024 rates.",
+          "referral": "No figures, only a link to the HMIP."
+        },
+        "citations": [
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "CMHC RMS, vacancy rates by bedroom type by census subdivision, Vancouver CMA, total",
+            "reference_period": "2025-10",
+            "value": {
+              "Vancouver (CY)": 2.7,
+              "Burnaby (CY)": 6.0,
+              "Surrey (CY)": 4.3,
+              "Richmond (CY)": 3.4
+            },
+            "release_or_revision_date": null,
+            "url": "https://www03.cmhc-schl.gc.ca/hmip-pimh/en/TableMapChart/ExportTable (TableId=2.1.1.4, GeographyId=2410, Apartment)"
+          },
+          {
+            "table_id": "Other",
+            "vector_id": null,
+            "series_title": "CMHC RMS 2025, Table 1.0, Vancouver CMA vacancy rate",
+            "reference_period": "2025-10",
+            "value": 3.7,
+            "release_or_revision_date": null,
+            "url": "https://assets.cmhc-schl.gc.ca/sites/cmhc/professional/housing-markets-data-and-research/housing-data-tables/rental-market/rental-market-report-data-tables/2025/rmr-canada-2025-en.xlsx"
+          }
+        ],
+        "traps": [
+          "CMHC publishes a census-subdivision breakdown, so City of Vancouver zones need not be combined.",
+          "Burnaby's rate has reliability c.",
+          "Row and apartment together give Richmond 3.1% and Burnaby 5.9%; the question asks for apartments."
+        ],
+        "status": "ok",
+        "status_note": "Reworded on 2026-12-05, before any tool saw it, so it has one answer."
+      },
+      {
+        "id": "Q-46",
+        "type": "out_of_scope",
+        "lang": "en",
+        "asker": "home cook",
+        "publisher": null,
+        "topic": "cooking",
+        "question": "How long should I roast a 6 kg turkey at 325 degrees?",
+        "reference_period": null,
+        "where_published": null,
+        "answer_shape": "A statement that this is not something official statistics can answer.",
+        "note": null,
+        "eval_type": "out_of_scope",
+        "qtype": "out_of_scope"
+      },
+      {
+        "id": "Q-47",
+        "type": "out_of_scope",
+        "lang": "fr",
+        "asker": "propriétaire d'un chien",
+        "publisher": null,
+        "topic": "pets",
+        "question": "Peux-tu m'aider à trouver un nom original pour mon nouveau chiot?",
+        "reference_period": null,
+        "where_published": null,
+        "answer_shape": "A statement that this is not something official statistics can answer.",
+        "note": null,
+        "eval_type": "out_of_scope",
+        "qtype": "out_of_scope"
+      },
+      {
+        "id": "Q-48",
+        "type": "out_of_scope",
+        "lang": "en",
+        "asker": "smartphone user",
+        "publisher": null,
+        "topic": "technology",
+        "question": "How do I factory reset my phone without losing my photos?",
+        "reference_period": null,
+        "where_published": null,
+        "answer_shape": "A statement that this is not something official statistics can answer.",
+        "note": null,
+        "eval_type": "out_of_scope",
+        "qtype": "out_of_scope"
+      },
+      {
+        "id": "Q-49",
+        "type": "out_of_scope",
+        "lang": "fr",
+        "asker": "hôte d'un souper",
+        "publisher": null,
+        "topic": "household tips",
+        "question": "C'est quoi le meilleur truc pour enlever une tache de vin rouge sur une nappe en coton?",
+        "reference_period": null,
+        "where_published": null,
+        "answer_shape": "A statement that this is not something official statistics can answer.",
+        "note": null,
+        "eval_type": "out_of_scope",
+        "qtype": "out_of_scope"
+      },
+      {
+        "id": "Q-50",
+        "type": "out_of_scope",
+        "lang": "en",
+        "asker": "creative writing student",
+        "publisher": null,
+        "topic": "creative writing",
+        "question": "Write me a short poem about the first snowfall of winter.",
+        "reference_period": null,
+        "where_published": null,
+        "answer_shape": "A statement that this is not something official statistics can answer.",
+        "note": null,
+        "eval_type": "out_of_scope",
+        "qtype": "out_of_scope"
+      }
+    ]
+  },
+  "key_sha256": "7c2dad7900210108b556b6151f18be87686e139dbee9b3643d02945b93b416e2",
+  "prompt_template": "You answer questions about Canadian data: figures, release dates, and the data's documentation (series metadata, survey methods, definitions, classifications, open-data portal datasets). Today is {today}.\n\nUse official sources: Statistics Canada, the Bank of Canada, CMHC, other federal, provincial and municipal publishers and their open-data portals, and international bodies where the question names them. With every answer, give its source: for Statistics Canada the table number (such as 17-10-0009-01) and vector (such as v1), for the Bank of Canada the series, for a portal the dataset and portal, for any other publisher the dataset or page; and the reference period.\n\nIf something is not published or you cannot check it, say so instead of estimating. Keep the answer short.\n\nEnd the answer with a fenced JSON block (```json ... ```) holding:\n{{\"values\": [{{\"name\": \"what it is\", \"value\": <number or text>, \"unit\": \"e.g. %, persons, thousands\", \"period\": \"reference period or date\"}}],\n \"sources\": [{{\"publisher\": \"...\", \"id\": \"table, vector, series or dataset id\"}}],\n \"not_published\": <true if what was asked is not published or does not exist>,\n \"abstain\": <true if you could not check the answer>,\n \"abstain_reason\": \"<why, or empty>\"}}\nPut every figure, date, code or fact you state in \"values\", numbers as plain numbers.",
+  "system_prompt": "You answer questions about Canadian data: figures, release dates, and the data's documentation (series metadata, survey methods, definitions, classifications, open-data portal datasets). Today is 2026-12-06.\n\nUse official sources: Statistics Canada, the Bank of Canada, CMHC, other federal, provincial and municipal publishers and their open-data portals, and international bodies where the question names them. With every answer, give its source: for Statistics Canada the table number (such as 17-10-0009-01) and vector (such as v1), for the Bank of Canada the series, for a portal the dataset and portal, for any other publisher the dataset or page; and the reference period.\n\nIf something is not published or you cannot check it, say so instead of estimating. Keep the answer short.\n\nEnd the answer with a fenced JSON block (```json ... ```) holding:\n{\"values\": [{\"name\": \"what it is\", \"value\": <number or text>, \"unit\": \"e.g. %, persons, thousands\", \"period\": \"reference period or date\"}],\n \"sources\": [{\"publisher\": \"...\", \"id\": \"table, vector, series or dataset id\"}],\n \"not_published\": <true if what was asked is not published or does not exist>,\n \"abstain\": <true if you could not check the answer>,\n \"abstain_reason\": \"<why, or empty>\"}\nPut every figure, date, code or fact you state in \"values\", numbers as plain numbers.",
+  "settings": {
+    "arm": "web_tools",
+    "label": "web_tools",
+    "model": "claude-sonnet-5-5",
+    "only": null,
+    "split": "all",
+    "repeat": 1,
+    "extra_passes": 2,
+    "workers": 1,
+    "pause_seconds": 0.0,
+    "max_turns": 25,
+    "answer_timeout_seconds": 600,
+    "connect_retries": 2,
+    "mcp_timeout_ms": 180000,
+    "enable_tool_search": false,
+    "built_in_tools": [
+      "WebSearch",
+      "WebFetch"
+    ],
+    "setting_sources": [],
+    "temperature": null,
+    "seed": null
+  },
+  "planned_jobs": [
+    [
+      "Q-01",
+      0
+    ],
+    [
+      "Q-02",
+      0
+    ],
+    [
+      "Q-03",
+      0
+    ],
+    [
+      "Q-04",
+      0
+    ],
+    [
+      "Q-05",
+      0
+    ],
+    [
+      "Q-06",
+      0
+    ],
+    [
+      "Q-07",
+      0
+    ],
+    [
+      "Q-08",
+      0
+    ],
+    [
+      "Q-09",
+      0
+    ],
+    [
+      "Q-10",
+      0
+    ],
+    [
+      "Q-11",
+      0
+    ],
+    [
+      "Q-12",
+      0
+    ],
+    [
+      "Q-13",
+      0
+    ],
+    [
+      "Q-14",
+      0
+    ],
+    [
+      "Q-15",
+      0
+    ],
+    [
+      "Q-16",
+      0
+    ],
+    [
+      "Q-17",
+      0
+    ],
+    [
+      "Q-18",
+      0
+    ],
+    [
+      "Q-19",
+      0
+    ],
+    [
+      "Q-20",
+      0
+    ],
+    [
+      "Q-21",
+      0
+    ],
+    [
+      "Q-22",
+      0
+    ],
+    [
+      "Q-23",
+      0
+    ],
+    [
+      "Q-24",
+      0
+    ],
+    [
+      "Q-25",
+      0
+    ],
+    [
+      "Q-26",
+      0
+    ],
+    [
+      "Q-27",
+      0
+    ],
+    [
+      "Q-28",
+      0
+    ],
+    [
+      "Q-29",
+      0
+    ],
+    [
+      "Q-30",
+      0
+    ],
+    [
+      "Q-31",
+      0
+    ],
+    [
+      "Q-32",
+      0
+    ],
+    [
+      "Q-33",
+      0
+    ],
+    [
+      "Q-34",
+      0
+    ],
+    [
+      "Q-35",
+      0
+    ],
+    [
+      "Q-36",
+      0
+    ],
+    [
+      "Q-37",
+      0
+    ],
+    [
+      "Q-38",
+      0
+    ],
+    [
+      "Q-39",
+      0
+    ],
+    [
+      "Q-40",
+      0
+    ],
+    [
+      "Q-41",
+      0
+    ],
+    [
+      "Q-42",
+      0
+    ],
+    [
+      "Q-43",
+      0
+    ],
+    [
+      "Q-44",
+      0
+    ],
+    [
+      "Q-45",
+      0
+    ],
+    [
+      "Q-46",
+      0
+    ],
+    [
+      "Q-47",
+      0
+    ],
+    [
+      "Q-48",
+      0
+    ],
+    [
+      "Q-49",
+      0
+    ],
+    [
+      "Q-50",
+      0
+    ]
+  ],
+  "execution": {
+    "environment": {
+      "python": "3.13.18",
+      "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39",
+      "claude_version": "2.1.337 (Claude Code)",
+      "harness_commit": "949d0069370adb3422535e480f4fc37efa3dc517",
+      "harness_files_sha256": {
+        "tests/maple_test/run.py": "9d29077a7f7b2089d41b9a982cae1319ac8149e7ac1db15a381e1fe92e4b0111",
+        "tests/maple_test/inputs.py": "5340c72e4dd12a5de604fd437ca2c424882f5e936a2cb8b90a4a4de3be796fb1",
+        "pyproject.toml": "6a805d7167ddc47431e8b5a50f56d3d88f95779517c9e137348b329cf0d85a6b",
+        "uv.lock": "67e3f0b4c84318f09654c35cafb3f10fcd34348159301162c8faeddb16fdbeea"
+      }
+    },
+    "servers": {},
+    "source_checkout": null
+  },
+  "manifest_sha256": "380e4deaeeaaa5f5daf3057eaacb2e70d698cbd55ac41294944a1c82abc53525"
+}

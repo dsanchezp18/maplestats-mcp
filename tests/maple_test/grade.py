@@ -102,9 +102,22 @@ SUITES = {
         HERE / "results_v5.json",
         HERE / "citation_checks.json",
     ),
+    # 50 questions written blind and keyed from the publishers (Q-01 to Q-50), 35 in English
+    # and 15 in French; Q-46 to Q-50 are out of scope and not graded (README, "Neutral set").
+    "neutral": Suite(
+        "neutral",
+        HERE / "maple_test_neutral.json",
+        HERE / "runs_neutral",
+        HERE / "overrides_neutral.json",
+        HERE / "results_neutral.json",
+        HERE / "citation_checks.json",
+    ),
 }
 # Versions answered with a closing JSON block, graded block first and reported by source.
-STRUCTURED = ("v4", "v5")
+STRUCTURED = ("v4", "v5", "neutral")
+# Questions asked and kept but not graded: the neutral set's out-of-scope questions are
+# read by hand (helpful, refused or invented a statistic), so they stay out of every score.
+UNGRADED = ("out_of_scope",)
 
 TABLE = re.compile(r"\b\d{2}-\d{2}-\d{4}(?:-\d{2})?\b|\b\d{10}\b|\b\d{8}\b")
 # Vectors run from v1 (Canada's population, 17-10-0009) upward; the first version of this
@@ -732,6 +745,8 @@ def grade_runs(paths: list[Path], version: str = "v1", verify: bool = False) -> 
         if run["question_id"] not in questions:
             continue
         q = questions[run["question_id"]]
+        if q["eval_type"] in UNGRADED:
+            continue
         g = (
             grade_v4(q, run["response"])
             if version in STRUCTURED
