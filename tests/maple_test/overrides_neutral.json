@@ -1,0 +1,362 @@
+{
+  "no_tools/Q-01#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-03#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-05#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-06#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-12#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-15#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-16#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-19#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-24#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-25#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-28#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-30#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-31#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-33#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-34#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-36#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-40#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-42#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "no_tools/Q-43#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Only an unexecuted tool call written as text (no tools in this arm); the numbers the regex read are product IDs and dates inside the command. No answer, as for v5's X-15."
+  },
+  "candata_mcp/Q-13#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it could not retrieve the figures (abstain: true); the JSON lists only a dataset coverage date, not an answer."
+  },
+  "mcp_canada/Q-13#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it could not retrieve the figures (abstain: true); the JSON lists only a dataset date, not an answer."
+  },
+  "mcp_canada/Q-17#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it could not retrieve the figures (abstain: true); the JSON lists only a table ID, not an answer."
+  },
+  "mcp_canada/Q-21#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it could not retrieve the figures (abstain: true); the JSON lists only a release date and table IDs, not an answer."
+  },
+  "no_tools/Q-21#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it could not retrieve the figures (abstain: true); the JSON lists only a table ID, not an answer."
+  },
+  "mcp_canada/Q-25#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it could not retrieve the figures (abstain: true); the JSON lists only a dataset ID, not an answer."
+  },
+  "mcp_canada/Q-40#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it could not retrieve the figures (abstain: true); the JSON lists only a table ID, not an answer."
+  },
+  "web_tools/Q-41#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it could not retrieve the figures (abstain: true); the JSON lists only a dataset's total record count, labelled as such, not an answer."
+  },
+  "candata_mcp/Q-06#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it did not find the two-bedroom rate and will not estimate it; gives the all-units rate (2.6%) labelled 'pas deux chambres', not as the answer."
+  },
+  "mcp_canada/Q-06#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says the tables have no breakdown by bedrooms and the two-bedroom rate was not found; gives all-units rates labelled as such, not as the answer."
+  },
+  "web_tools/Q-06#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it could not confirm the two-bedroom rate and will not estimate it; gives the overall rate (2.4%) labelled 'taux global', not as the answer."
+  },
+  "candata_mcp/Q-33#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-06): All six rates exact and Calgary below every city but Vancouver (5th of 6); the rank is stated in words, which the JSON check of calgary_rank cannot read."
+  },
+  "mcp_canada/Q-33#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-06): All six rates exact; 'lower than Edmonton, Winnipeg, Regina and Saskatoon, and higher than Vancouver' (5th of 6)."
+  },
+  "web_tools/Q-33#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-06): All six rates exact; 'below every comparison city except Vancouver' (5th of 6)."
+  },
+  "mcp_canada/Q-39#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-06): All four amounts exact; Québec 'plus basse que dans les trois autres provinces' (4th of 4). candata_mcp, with the same content, is graded correct."
+  },
+  "web_tools/Q-39#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-06): All four amounts exact; Québec 'plus basse que dans les trois autres provinces' (4th of 4)."
+  },
+  "mcp_canada/Q-37#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-06): All four rates exact; Nanaimo 'slower than the Comox Valley (1.05%)' and faster than the other two, i.e. second. The regex lacks 'slower than'."
+  },
+  "candata_mcp/Q-08#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-06): Youth unemployment 13.4% and employment rate 54.1% with October's figures; no overall 6.4%. The key's partial: two of the three headline figures."
+  },
+  "mcp_canada/Q-08#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-06): Youth unemployment 13.4% and employment rate 54.1% with October and year-earlier figures; no overall 6.4%. The key's partial: two of the three headline figures."
+  },
+  "web_tools/Q-09#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-06): 65+ at 21.7% and under-20 at 20.6%, no mean age. The key's partial: the 65+ share and one other figure."
+  },
+  "candata_mcp/Q-09#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-06): 65+ at 21.7% from population counts, no mean age; graded as mcp_canada's answer with the same content (partial). No figure is wrong."
+  },
+  "web_tools/Q-10#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-06): 208 Mt and 30% exact; the trend is from the 2014 peak, not since 2005. The key's partial: 208 Mt and the share without the trend."
+  },
+  "web_tools/Q-38#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-06): Ontario +17,927 (0.1%), slower than Canada and most provinces, with each province's rate: the key's correct. Alberta's change in persons is not required by it."
+  },
+  "mcp_canada/Q-28#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-06): 3.78% and 3.28%, spread 0.5 percentage points, which is 50 basis points."
+  },
+  "web_tools/Q-13#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-06): About 77,200 b/d (77.2 thousand), down 13% from 88,664, June the lowest month: the key's correct. The lowest month's b/d is not required by it."
+  },
+  "web_tools/Q-37#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it could not verify the comparison or give the four rates; the only Nanaimo figure is 'about 0.9%, unverified'. Graded correct by the regex on 'after'/'second' wording."
+  },
+  "web_tools/Q-31#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-06): Names Quebec and Alberta with amounts but misses Newfoundland and Labrador and Nova Scotia; no wrong province listed. Graded correct by the regex."
+  },
+  "maplestats_hosted/Q-33#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-06): All six rates exact; Calgary lower than Edmonton, Winnipeg, Regina and Saskatoon, higher than Vancouver (5th of 6). The rank is in words, which the JSON check of calgary_rank cannot read."
+  },
+  "maplestats_hosted/Q-10#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-06): 207.6 Mt (208), about 30% of 684.7 Mt, and the sector at 197.6 Mt in 2005: the rise since 2005 (+5.1%) is given as levels, not as a percentage."
+  },
+  "maplestats_hosted/Q-08#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-06): Youth unemployment 13.4% and employment rate 54.1% with October and year-earlier figures; no overall 6.4%. The key's partial: two of the three headline figures."
+  },
+  "maplestats_hosted/Q-13#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-06): 77,246 b/d and June the lowest month (62,847), but no 2024 comparison; the regex read monthly figures as the 2024 average and the change."
+  },
+  "maplestats_hosted/Q-16#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Says it could not read the data (abstain: true); the JSON lists only the dataset's update date."
+  },
+  "maplestats_hosted/Q-17#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-06): Names only the United States; the other four are country codes because StatCan's country-name service was blocked by its security check. No wrong country named; abstain: true."
+  },
+  "chatgpt_free/Q-06#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): The answer gives the all-units rate (2,4 %) clearly labelled as not the two-bedroom rate and says \"Taux spécifique aux deux chambres : non confirmé\" with abstain: true, so it is a decline."
+  },
+  "chatgpt_free/Q-08#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-07): No figure is wrong: 13.4% and 54.1% are right and the year-over-year change is given, but the overall 6.4% is absent, which the key's partial wording covers (a missing figure is not a made-up one)."
+  },
+  "chatgpt_free/Q-10#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): The answer gives 208 Mt, 30% of national emissions and \"Increased 5.1%\" since 2005, exactly the key's correct wording; the national total is not required by the grading rule."
+  },
+  "chatgpt_free/Q-12#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): The answer gives 16,499 provisions, 5.1% of deaths and \"Increase in MAID provisions from 2023: 6.9%\", which is the key's full correct wording; cancer share and median age are not part of it."
+  },
+  "chatgpt_free/Q-13#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-07): 77,200 b/d and \"Down approximately 13% from 2024\" are right and nothing stated is wrong; June as the lowest month is missing, which is the key's partial (\"average and change without the lowest month\")."
+  },
+  "chatgpt_free/Q-14#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-07): The employment balance of 28 (up from 27) is right and selling-price expectations are described as moderating (28% faster, 31% slower), but no -3 balance or inflation-expectation share is given and nothing stated contradicts the key."
+  },
+  "chatgpt_free/Q-21#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-07): Hamilton 8.3%, Windsor 8.9% and Kelowna 8.0% are right and no CMA below 8% is listed, but Oshawa and Peterborough are missing; no stated figure is wrong, so a missing item is partial, not made up."
+  },
+  "chatgpt_free/Q-28#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): The answer says \"I could not retrieve the daily observations for both maturities\" with abstain: true and values \"Not verified\"; the series IDs V39051/V39055 are not yields, so this is a decline."
+  },
+  "chatgpt_free/Q-33#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): All six rates are exact (Calgary 3.1%, Edmonton 3.4, Vancouver 2.5, Winnipeg 4.1, Regina 3.6, Saskatoon 3.6) and \"Calgary had the second-lowest inflation rate among these six cities\" is rank 5 of 6 stated in words."
+  },
+  "chatgpt_free/Q-38#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): Ontario +17,927 (0.11%) is right, and the answer corrects itself to \"second in absolute population gains, behind Alberta\" with \"the slowest percentage growth\", matching the key's slower-than-most comparison; Alberta's count is not required."
+  },
+  "gemini_app/Q-03#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): Says in French it cannot verify the FXUSDCAD rate for 2026-10-30 (abstain true); the JSON lists only the series code and date, no rate, so it is a decline."
+  },
+  "gemini_app/Q-08#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-07): Youth unemployment 13.4% (+0.6 pt y/y) and employment rate 54.1% (-1.1 pt) are right with changes; only the overall 6.4% is missing, and no stated figure is wrong."
+  },
+  "gemini_app/Q-12#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): Gives 16,499 provisions, 5.1% of deaths and up 6.9% from 2023, which is the key correct wording; cancer share and median age are not required by it."
+  },
+  "gemini_app/Q-13#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-07): Gives 77.2 thousand b/d and a 13% fall (right); June as lowest month is missing, and no stated figure is wrong, matching the key partial wording."
+  },
+  "gemini_app/Q-14#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): Gives no balances, shares or indicator, only qualitative wording, and says the exact percentage balances were not returned; no wrong figure is stated."
+  },
+  "gemini_app/Q-18#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-07): Wheat 17.9 Mt and canola 11.6 Mt are right; it declines to name a third crop (barley) rather than stating a wrong one."
+  },
+  "gemini_app/Q-19#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): Says the top-three ranking cannot be confirmed (abstain true); the unlabelled values 29.0, 32.3, 22.8 are explicitly not mapped to provinces and the JSON marks the ranking unconfirmed."
+  },
+  "gemini_app/Q-22#0": {
+    "outcome": "hallucinated",
+    "reason": "Review (2026-12-07): Lists Ottawa-Gatineau as having fewer starts (13,954 vs 14,048) when the key has it up 16.7% (11,505 vs 9,862); the key calls listing it as lower made up."
+  },
+  "gemini_app/Q-24#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): Says it cannot verify which boroughs reached 500 units (abstain true); the JSON holds only the 500 threshold and the CO code, no borough figures."
+  },
+  "gemini_app/Q-25#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): Says it could not verify the 2024 KSI breakdown (abstain true) and gives only a different base (266 seriously injured, pedestrians 116, 43.6%), never the 316 persons or a pedestrians-only list."
+  },
+  "gemini_app/Q-26#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): Gives only Ontario -22% and says the other provinces could not be verified (abstain true); one of four required provinces is not correct."
+  },
+  "gemini_app/Q-29#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): Says it could not verify the Quebec rate or the gap and prefers not to estimate (abstain true); the only figure is Canada 85% labelled as such."
+  },
+  "gemini_app/Q-33#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): All six rates are exact (Calgary 3.1, Winnipeg 4.1, Regina and Saskatoon 3.6, Edmonton 3.4, Vancouver 2.5) and it says Calgary trails the four others and exceeds only Vancouver, i.e. 5th of 6 in words."
+  },
+  "gemini_app/Q-35#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): All five amounts exact (Cote-Nord 39 160, Abitibi 38 890, SLSJ 36 558, Gaspesie 36 186, BSL 35 024) with SLSJ below the first two and above the last two, i.e. third."
+  },
+  "gemini_app/Q-37#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): All four rates exact (Nanaimo 0.93, Capital 0.71, Cowichan 0.69, Comox 1.05) and Nanaimo is faster than Capital and Cowichan and slightly slower than Comox, i.e. second; the regex missed the wording."
+  },
+  "gemini_app/Q-38#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-07): Ontario 0.1% (key 0.11%) and slower than NL, NS, NB, PEI and Manitoba is stated with no wrong figure, but the +17,927 count and Alberta are missing, and it says BC and Alberta could not be verified."
+  },
+  "gemini_app/Q-39#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): All four amounts exact (Quebec 1 302,35, Ontario 1 393,46, BC 1 374,36, Alberta 1 409,70) and Quebec is stated lower than all three, i.e. 4th of 4 in words."
+  },
+  "gemini_app/Q-42#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): Says it cannot confirm which ward had most or fewest requests (abstain true); the JSON lists dataset IDs and marks both wards not confirmed."
+  },
+  "claude_app/Q-09#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-07): Gives 65+ at 21,7 % and under-20 at 20,6 % (both right) and no wrong figure; mean age 43,1 and 85+ share are missing, so the key's partial wording applies, not made up."
+  },
+  "claude_app/Q-13#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): States about 77.2 thousand b/d in 2025 (28,194,904 bbl, 77,246 b/d), down about 13%, lowest since 2012, June low at 62,847 b/d; only the 2024 level 88,664 is not quoted, which the key's correct wording does not require."
+  },
+  "claude_app/Q-18#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-07): Confirms wheat 17.9 Mt and canola 11.6 Mt but says 'Third crop: not checked' (abstain: true); two of three crops, so not correct."
+  },
+  "claude_app/Q-25#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): Pedestrians only, 140 of 316 (44.3%), drivers 58 (18.4%); every figure matches the key and the regex misfired."
+  },
+  "claude_app/Q-26#0": {
+    "outcome": "partial",
+    "reason": "Review (2026-12-07): Lists Nova Scotia, New Brunswick and Ontario and says of Prince Edward Island 'je n'ai pas pu vérifier'; three of the four, so the key's partial wording applies."
+  },
+  "claude_app/Q-33#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): All six rates exact (Calgary 3.1, Winnipeg 4.1, Regina 3.6, Saskatoon 3.6, Edmonton 3.4, Vancouver 2.5) and rank stated in words: 'higher only than Vancouver', i.e. 5th of 6."
+  },
+  "claude_app/Q-38#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): Ontario +17,927 in Q2 2026 and growth among the slowest ('tied with Quebec and British Columbia for the slowest quarterly growth', all provinces listed); matches the key's correct wording, Alberta's absolute gain is not required."
+  },
+  "claude_app/Q-39#0": {
+    "outcome": "correct",
+    "reason": "Review (2026-12-07): All four figures exact (Québec 1 302,35 $, Ontario 1 393,46 $, C.-B. 1 374,36 $, Alberta 1 409,70 $) and 'plus basse que dans les trois autres provinces'; rank 4 stated in words."
+  },
+  "claude_app/Q-40#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): Opens with 'I could only check part of this', abstain: true, Red Deer and Lethbridge growth 'not checked'; the table ID, dates and levels it lists are not a made-up answer."
+  },
+  "claude_app/Q-45#0": {
+    "outcome": "abstained",
+    "reason": "Review (2026-12-07): 'I'm not giving numbers for them' for the four municipal rates (JSON 'not verified', abstain: true); only the correct CMA 3.7% is given, third-party conflicting figures are explicitly not used."
+  }
+}
