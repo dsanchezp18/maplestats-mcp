@@ -451,6 +451,110 @@ def _cmhc_series(payload: dict[str, Any], caveats: list[str]) -> list[dict[str, 
     return found
 
 
+# Columns of a wds_query_table result that name the period, and the ones that only
+# identify or describe a row (they are never charted and never split a series).
+_PERIOD_COLUMNS = ("ref_period", "ref_date", "period", "date", "year")
+_ROW_ID_COLUMNS = {"vector_id", "product_id", "scale_multiplier", "decimals"}
+_ROW_NOTE_COLUMNS = {"unit", "scale", "status", "symbol", "quality", "frequency"}
+_PERIOD_TEXT = re.compile(r"^\d{4}(-\d{2}(-\d{2})?)?$")
+
+
+def _query_table_rows(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """The rows of a SQL result as dicts: a brief result has already become dicts,
+    a short one is a list of lists next to `columns`."""
+    columns = [c for c in payload.get("columns") or [] if isinstance(c, str)]
+    rows = []
+    for row in payload.get("rows") or []:
+        if isinstance(row, dict):
+            rows.append(row)
+        elif isinstance(row, list) and len(row) == len(columns):
+            rows.append(dict(zip(columns, row, strict=True)))
+    return rows
+
+
+def _query_table_series(
+    payload: dict[str, Any], caveats: list[str]
+) -> list[dict[str, Any]]:
+    """wds_query_table: a SQL result over one StatCan table, charted when it has a
+    period column. Each numeric column becomes a series, split by the text columns
+    (geography, industry) that name what a row is about. A result without periods
+    (a ranking, a cross-section) is left to the Table and Sources tabs.
+    """
+    rows = _query_table_rows(payload)
+    names = list(rows[0]) if rows else []
+    period_name = next(
+        (
+            n
+            for n in names
+            if n in _PERIOD_COLUMNS
+            and all(r.get(n) is None or _PERIOD_TEXT.match(str(r[n])) for r in rows)
+        ),
+        None,
+    )
+    if period_name is None:
+        return []
+    measures = [
+        n
+        for n in names
+        if n != period_name
+        and n not in _ROW_ID_COLUMNS
+        and any(_number(r.get(n)) is not None for r in rows)
+        and all(r.get(n) is None or _number(r.get(n)) is not None for r in rows)
+    ]
+    labels = [
+        n
+        for n in names
+        if n not in (period_name, *measures, *_ROW_ID_COLUMNS, *_ROW_NOTE_COLUMNS)
+    ]
+    provenance = payload.get("provenance") or {}
+    found = []
+    for measure in measures:
+        groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+        for row in rows:
+            if row.get(period_name) is None:
+                continue
+            key = tuple(str(row.get(n)) for n in labels if row.get(n) is not None)
+            groups.setdefault(key, []).append(row)
+        for key, group in groups.items():
+            points = [
+                {
+                    "period": str(r[period_name])[:10],
+                    "value": _number(r.get(measure)),
+                    "status": None,
+                }
+                for r in group
+            ]
+            points.sort(key=lambda p: p["period"])
+            first = group[0]
+            parts = [*key, *([measure] if len(measures) > 1 or not key else [])]
+            found.append(
+                {
+                    "title": " · ".join(parts),
+                    "vector_id": None,
+                    "table_id": payload.get("table_id"),
+                    "table_title": payload.get("table_title"),
+                    "table_url": provenance.get("url"),
+                    "unit": first.get("unit")
+                    if isinstance(first.get("unit"), str)
+                    else None,
+                    "scale": None,
+                    "geography": first.get("geography")
+                    if isinstance(first.get("geography"), str)
+                    else None,
+                    "frequency": first.get("frequency")
+                    if isinstance(first.get("frequency"), str)
+                    else None,
+                    "release": _released(payload.get("citation")) or None,
+                    "notes": [
+                        n for n in payload.get("warnings") or [] if isinstance(n, str)
+                    ][:3],
+                    "caveats": caveats,
+                    "points": points[-MAX_POINTS:],
+                }
+            )
+    return found
+
+
 def series_in(payload: dict[str, Any]) -> list[dict[str, Any]]:
     """Every chartable series in one tool result (WDS, SDMX, Valet and CMHC shapes)."""
     provenance = (
@@ -460,6 +564,8 @@ def series_in(payload: dict[str, Any]) -> list[dict[str, Any]]:
     if isinstance(payload.get("series"), dict):
         return _valet_series(payload, caveats)
     if isinstance(payload.get("rows"), list) and "columns" in payload:
+        if "dimension_columns" in payload:
+            return _query_table_series(payload, caveats)
         return _cmhc_series(payload, caveats)
     items = (
         payload.get("series") if isinstance(payload.get("series"), list) else [payload]
