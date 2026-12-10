@@ -290,6 +290,10 @@ def _context_for(
     if flags is None:
         flags = [(o.ref_period, o.status_code, o.security_level_code) for o in series.observations]
     notes.extend(auto_notes.flag_notes(flags, frequency_code, lang))
+    if cube is not None and (
+        alternative := auto_notes.unavailable_aggregate_note(cube, series.coordinate, flags, lang)
+    ):
+        notes.append(alternative)
     if (
         cube is not None
         and auto_notes.trailing_unavailable(flags)
