@@ -1815,6 +1815,25 @@ uv run python -m tests.maple_test run --arm maplestats_hosted --version neutral
 uv run python -m tests.maple_test grade --version neutral
 ```
 
+### Q-39: development regression (SEPH)
+
+Q-39 is in-sample for MapleStats after the missing-aggregate guidance change.
+Keep its original key and December 6 run intact for historical reporting; do
+not count a post-fix Q-39 score as held-out evidence. A future neutral
+benchmark should replace it with a fresh, independently keyed peer comparison.
+
+To evaluate the model's recovery against a local patched server, use the
+existing runner:
+
+```powershell
+uv run python -m tests.maple_test run --arm maplestats --version neutral --only Q-39 --repeat 3
+```
+
+Check that the model returns all four September observations, the correct rank
+and the excluding-unclassified coverage; if a series is unavailable, it must
+not infer that the table is unpublished. The deterministic WDS tests cover
+the metadata hint independently of model behaviour.
+
 ## Shelf life
 
 Two questions depend on today's calendar: M-13 holds until StatCan publishes Q4 2026 GDP

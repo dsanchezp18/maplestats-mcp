@@ -151,6 +151,44 @@ async def main() -> int:
         coord.vector_id == CPI_VECTOR and len(coord.observations) == 3, "latest 3 by coordinate"
     )
 
+    # Q-39: the two aggregates are distinct. Compare coordinate and vector
+    # paths at the same reference dates; do not pin revisable SEPH dollar values.
+    pairs = {"6.2.2": 79311283, "7.2.2": 79311309, "10.2.2": 79311387, "11.2.2": 79311413}
+    earnings = await tools.wds_get_data_from_cube_coord(
+        14100223, coordinates=list(pairs), latest_n=2, lang="fr"
+    )
+    by_vector = await tools.wds_get_data_from_vectors(list(pairs.values()), latest_n=2, lang="en")
+    via_vector = {
+        s.vector_id: [(o.ref_period, o.value) for o in s.observations] for s in by_vector.series
+    }
+    via_coord = {
+        s.vector_id: [(o.ref_period, o.value) for o in s.observations]
+        for s in earnings.series or []
+    }
+    ok &= check(
+        not earnings.failed
+        and not by_vector.failed
+        and set(via_coord) == set(pairs.values())
+        and via_coord == via_vector
+        and all(rows and rows[-1][1] is not None for rows in via_coord.values()),
+        "SEPH headline: four published series agree by vector and coordinate",
+        via_coord,
+    )
+    for child in pairs:
+        parent = child.rsplit(".", 1)[0] + ".1"
+        inclusive = await tools.wds_get_data_from_cube_coord(
+            14100223, coordinate=parent, latest_n=1, lang="fr"
+        )
+        # The inclusive series might eventually be populated; only require
+        # the hint when its latest observation has the actual unavailable flag.
+        if inclusive.observations and inclusive.observations[-1].status_code == 1:
+            ok &= check(
+                inclusive.observations[-1].value is None
+                and inclusive.context is not None
+                and any(child + "." in note for note in inclusive.context.notes),
+                f"SEPH missing inclusive series suggests {child} without substitution",
+            )
+
     # wds_get_bulk_vector_data_by_range: a bare date is accepted, a bad one is not.
     bulk = await client.get_bulk_vector_data_by_range([CPI_VECTOR], "2024-01-01", "2024-02-01")
     ok &= check(bool(bulk.series and bulk.series[0].observations), "bulk by release date range")

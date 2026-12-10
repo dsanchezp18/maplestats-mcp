@@ -214,8 +214,8 @@ def test_trailing_not_available_periods_are_named():
         (
             "Not available (..) for 2024, 2025: StatCan has not published a value for these "
             "latest periods in this series (status 'not available for a specific reference "
-            "period'). Do not estimate one; say it is not published, and look for another "
-            "series or table that has it."
+            "period'). This does not establish table-wide non-publication; check other "
+            "relevant members for the requested period. Do not estimate missing values."
         )
     ]
     # Rows before a series starts are ".." too: no note for those.

@@ -231,15 +231,54 @@ def flag_notes(flags: Iterable[Flag], frequency_code: int | None, lang: str) -> 
                 lang,
                 f"Not available (..) for {periods}: StatCan has not published a value for "
                 "these latest periods in this series (status 'not available for a specific "
-                "reference period'). Do not estimate one; say it is not published, and look "
-                "for another series or table that has it.",
+                "reference period'). This does not establish table-wide non-publication; check "
+                "other relevant members for the requested period. Do not estimate missing values.",
                 f"Indisponible (..) pour {periods} : Statistique Canada n'a pas publié de "
                 "valeur pour ces dernières périodes dans cette série (statut « indisponible "
-                "pour une période de référence précise »). N'en estimez pas ; dites qu'elle "
-                "n'est pas publiée et cherchez une autre série ou un autre tableau qui l'a.",
+                "pour une période de référence précise »). Cela ne prouve pas que le tableau "
+                "entier est indisponible ; vérifiez les autres membres pertinents pour la période "
+                "demandée. N'estimez pas les valeurs manquantes.",
             )
         )
     return notes
+
+
+def unavailable_aggregate_note(
+    cube: dict[str, Any], coordinate: str, flags: Iterable[Flag], lang: str
+) -> str | None:
+    """Suggest a metadata-confirmed alternative, never substitute its values.
+
+    SEPH Q-39: the inclusive industry aggregate returned "..", while its
+    excluding-unclassified child had the headline. Use member IDs from
+    metadata, not a fixed table, geography or coordinate position.
+    """
+    if not trailing_unavailable(flags):
+        return None
+    for dim, member in series_members(cube, coordinate):
+        if member.get("memberNameEn") != "Industrial aggregate including unclassified businesses":
+            continue
+        for other in list_or_empty(dim, "member"):
+            if (
+                other.get("memberNameEn")
+                != "Industrial aggregate excluding unclassified businesses"
+                or str(other.get("parentMemberId")) != str(member["memberId"])
+                or str(other.get("terminated", 0)) == "1"
+            ):
+                continue
+            ids = coordinate.split(".")
+            ids[int(dim["dimensionPositionId"]) - 1] = str(other["memberId"])
+            candidate = ".".join(ids)
+            return pick(
+                lang,
+                f"This result concerns only this series: check coordinate {candidate} "
+                "(industrial aggregate excluding unclassified businesses) for the same "
+                "period before concluding; use it only if that coverage answers the question.",
+                f"Ce résultat concerne uniquement cette série : vérifiez la coordonnée {candidate} "
+                "(ensemble des industries excluant les entreprises non classifiées) pour "
+                "la même période avant de conclure ; utilisez-la seulement si cette couverture "
+                "répond à la question.",
+            )
+    return None
 
 
 def price_basis(members: Sequence[tuple[dict, dict]]) -> tuple[str, str] | None:
