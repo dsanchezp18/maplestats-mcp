@@ -484,3 +484,67 @@ def test_brief_valet_rows_nest_their_values_again():
     }
     (series,) = results.collect([("boc_get_observations", brief)])["data"]
     assert len(series["points"]) == 7 and series["points"][0]["value"] == 1.31
+
+
+# wds_query_table for table 17-10-0009-01, trimmed: a short result is a list of
+# lists next to `columns`, a longer (brief) one a CSV block.
+QUERY_TABLE = {
+    "sql": "SELECT geography, ref_period, value FROM obs",
+    "columns": ["geography", "ref_period", "value"],
+    "column_types": ["VARCHAR", "DATE", "DOUBLE"],
+    "rows": [
+        ["Alberta", "2025-07-01", 5000000.0],
+        ["Alberta", "2026-07-01", 5101050.0],
+        ["British Columbia", "2025-07-01", 5600000.0],
+        ["British Columbia", "2026-07-01", 5710598.0],
+    ],
+    "row_count": 4,
+    "truncated": False,
+    "product_id": 17100009,
+    "table_id": "17-10-0009-01",
+    "table_title": "Population estimates, quarterly",
+    "citation": "Statistics Canada, Table 17-10-0009-01. Released 2026-09-23.",
+    "dimension_columns": {"Geography": "geography"},
+    "warnings": ["Values are preliminary."],
+    "provenance": {
+        "source": "statcan",
+        "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710000901",
+    },
+}
+
+
+def test_query_table_periods_become_one_series_per_place():
+    out = results.collect([("wds_query_table", QUERY_TABLE)])
+    alberta, bc = out["data"]
+    assert alberta["title"] == "Alberta"
+    assert alberta["table_id"] == "17-10-0009-01"
+    assert alberta["release"] == "2026-09-23"
+    assert [(p["period"], p["value"]) for p in bc["points"]] == [
+        ("2025-07-01", 5600000.0),
+        ("2026-07-01", 5710598.0),
+    ]
+    assert out["sources"][0]["source"] == "statcan"
+
+
+def test_query_table_brief_csv_block_is_charted_too():
+    brief = {
+        **QUERY_TABLE,
+        "rows": {
+            "format": "csv",
+            "rows": 4,
+            "csv": "geography,ref_period,value\n"
+            "Alberta,2025-07-01,5000000\nAlberta,2026-07-01,5101050\n"
+            "British Columbia,2025-07-01,5600000\nBritish Columbia,2026-07-01,5710598\n",
+        },
+    }
+    titles = [s["title"] for s in results.collect([("wds_query_table", brief)])["data"]]
+    assert titles == ["Alberta", "British Columbia"]
+
+
+def test_query_table_without_periods_is_left_to_the_other_tabs():
+    ranking = {
+        **QUERY_TABLE,
+        "columns": ["geography", "value"],
+        "rows": [["Alberta", 5101050.0], ["British Columbia", 5710598.0]],
+    }
+    assert results.collect([("wds_query_table", ranking)])["data"] == []

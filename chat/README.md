@@ -20,7 +20,9 @@ Under each answer, a panel with three tabs, modelled on Eurostat Assistant's cha
 The panel is built by `results.py` from the tool results, not from the model's text, so
 it shows what the data server returned even when the answer misquotes it. It reads
 StatCan WDS and SDMX series (with the `context` the server attaches) and Bank of Canada
-Valet series; any other tool with provenance appears under Sources. When the model asks
+Valet series, plus `wds_query_table` results that have a period column (one series per
+numeric column, split by the text columns such as geography; a ranking with no periods stays
+in the Table and Sources tabs); any other tool with provenance appears under Sources. When the model asks
 for a computed series (`transform="yoy_pct_change"` and the like), the panel draws the
 computed values in their own unit (percent, percentage points, an index) with the
 server's formula in the notes, and adds the published levels as a second series while
