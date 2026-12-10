@@ -57,6 +57,7 @@ async def recorded_votes() -> int:
         # can exceed the ballots by one; yeas and nays must still match exactly.
         ok = (
             counted[:2] == (detail.yeas, detail.nays)
+            and detail.paired is not None
             and 0 <= detail.paired - counted[2] <= 1
             and detail.ballots_published == sum(counted)
             and sum(p.total for p in detail.by_party) == detail.ballots_published
