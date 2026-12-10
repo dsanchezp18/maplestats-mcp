@@ -1,10 +1,10 @@
 {
-  "checked_at": "2026-12-01T16:07+00:00",
+  "checked_at": "2026-12-10T04:35+00:00",
   "status": {
     "wds_metadata": "answers",
     "wds_vectors": "answers",
     "full_table_csv": "answers",
-    "sdmx": "blocked",
+    "sdmx": "answers",
     "cimt": "answers",
     "cimt_codes": "blocked",
     "daily_rss": "answers",

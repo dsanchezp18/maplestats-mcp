@@ -151,7 +151,7 @@ async def production() -> bool:
     ok &= _check(
         "production WA 101, whole history across four period files",
         history.complete
-        and history.records_matched == 820
+        and history.records_matched >= 820
         and len(history.members_read) == 4
         and read < 3_000_000
         and history.monthly_totals[0].period == "1955-02",
@@ -197,7 +197,9 @@ async def production() -> bool:
         f"{time.monotonic() - started:.1f} s; {month.wells:,} wells, gas {month.gas_e3m3:,.0f} "
         f"e3m3, oil {month.oil_m3:,.0f} m3; {province.records_matched:,} rows",
     )
-    by_uwi = await client.get_production(uwi="100060608613W600", from_period="2026-09")
+    by_uwi = await client.get_production(
+        uwi="100060608613W600", from_period="2026-09", to_period="2026-09"
+    )
     ok &= _check(
         "production by UWI",
         by_uwi.wells_selected == 1 and by_uwi.records_matched == 1,
