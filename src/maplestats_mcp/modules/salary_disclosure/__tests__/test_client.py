@@ -168,7 +168,7 @@ def test_fiscal_year_comes_from_the_resource_name_then_the_file_name():
 
 async def test_list_shows_every_year_with_row_counts_once_read(httpx_mock):
     _serve(httpx_mock)
-    listed = await salary_list_disclosures()
+    listed = await salary_list_disclosures(jurisdiction="bc")
     bc = listed.jurisdictions[0]
     assert [y.fiscal_year for y in bc.years] == list(YEARS)
     assert bc.first_fiscal_year == 2007 and bc.latest_fiscal_year == 2026
@@ -288,7 +288,8 @@ async def test_search_provenance_carries_the_caveats(httpx_mock):
         ({"min_amount": 200_000, "max_amount": 100_000}, InvalidInput, "is after"),
         ({"limit": 0}, InvalidInput, "limit"),
         ({"offset": -1}, InvalidInput, "offset"),
-        ({"jurisdiction": "on"}, InvalidInput, "available: bc"),
+        ({"jurisdiction": "qc"}, InvalidInput, "available: bc, ab, on"),
+        ({"employer": "health"}, InvalidInput, "no employer"),
         ({"inferred_category": "Astronaut"}, InvalidInput, "inferred_category"),
     ],
 )

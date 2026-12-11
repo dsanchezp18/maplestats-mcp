@@ -1,0 +1,65 @@
+{
+ "took": 79,
+ "timed_out": false,
+ "_shards": {
+  "total": 2,
+  "successful": 2,
+  "skipped": 0,
+  "failed": 0
+ },
+ "hits": {
+  "total": {
+   "value": 782803,
+   "relation": "eq"
+  },
+  "max_score": null,
+  "hits": []
+ },
+ "aggregations": {
+  "all": {
+   "count": 782803,
+   "min": 100000.0,
+   "max": 2010895.75,
+   "avg": 133393.2927314168,
+   "sum": 104420669730.03125
+  },
+  "y": {
+   "doc_count_error_upper_bound": 0,
+   "sum_other_doc_count": 0,
+   "buckets": [
+    {
+     "key": "es_pssd_2025_compendium_en",
+     "doc_count": 404922,
+     "s": {
+      "count": 404922,
+      "min": 100000.0,
+      "max": 1907408.75,
+      "avg": 134229.30872238203,
+      "sum": 54352400146.484375
+     },
+     "p": {
+      "values": {
+       "50.0": 122692.70527950037
+      }
+     }
+    },
+    {
+     "key": "es_pssd_2024_compendium_en",
+     "doc_count": 377881,
+     "s": {
+      "count": 377881,
+      "min": 100000.0,
+      "max": 2010895.75,
+      "avg": 132497.45179976468,
+      "sum": 50068269583.546875
+     },
+     "p": {
+      "values": {
+       "50.0": 125370.57779864369
+      }
+     }
+    }
+   ]
+  }
+ }
+}

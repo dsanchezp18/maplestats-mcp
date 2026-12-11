@@ -1084,13 +1084,13 @@ SOURCES: dict[str, Source] = {
         domain="money",
     ),
     "salary_disclosure": Source(
-        "Public-sector salary disclosures: BC employees paid $75,000 or more",
-        "Divulgation des salaires du secteur public : employés de la C.-B. payés 75 000 $ ou plus",
+        "Public-sector salary disclosures: BC, Alberta and Ontario's sunshine list",
+        "Divulgation des salaires du secteur public : C.-B., Alberta et liste ontarienne",
         "provincial",
         "Public-sector salaries",
         "Salaires du secteur public",
         domain="money",
-        places=("BC",),
+        places=("BC", "AB", "ON"),
         row="provincial_agency",
     ),
     "who": Source(
@@ -5001,6 +5001,59 @@ PAYROLL_REST = {"en": "All else", "fr": "Tout le reste"}
 PAYROLL_FIRST_TITLED = 2009
 # The histogram's last bar holds everything from here up.
 PAYROLL_BAND_CAP = 250_000
+# The other provinces' section, the first one shown without JavaScript.
+PAYROLL_OTHERS = ("on", "ab")
+# Ontario's sectors under their French names (the French list's own "Secteur").
+PAYROLL_SECTORS_FR = {
+    "School Boards": "Conseils scolaires",
+    "Municipalities & Services": "Municipalités et services",
+    "Hospitals & Boards of Public Health": "Hôpitaux et conseils de santé",
+    "Government of Ontario - Ministries": "Gouvernement de l'Ontario – Ministères",
+    "Universities": "Universités",
+    "Crown Agencies": "Organismes de la Couronne",
+    "Other Public Sector Employers": "Autres employeurs du secteur public",
+    "Colleges": "Collèges",
+    "Ontario Power Generation": "Ontario Power Generation",
+    "Government of Ontario - Legislative Assembly and Offices": (
+        "Gouvernement de l'Ontario – Assemblée législative et bureaux"
+    ),
+    "Government of Ontario - Judiciary": "Gouvernement de l'Ontario – Magistrature",
+    "Seconded employees": "Employés détachés",
+}
+PAYROLL_PROVINCE: dict[str, dict[Lang, dict[str, str]]] = {
+    "on": {
+        "en": {
+            "name": "Ontario",
+            "who": "Ontario public sector",
+            "groups": "sector",
+            "source": "Government of Ontario, Treasury Board Secretariat, Public Sector Salary Disclosure",
+            "licence": "King's Printer for Ontario; reproduced for non-commercial use",
+        },
+        "fr": {
+            "name": "Ontario",
+            "who": "Secteur public de l'Ontario",
+            "groups": "secteur",
+            "source": "Gouvernement de l'Ontario, Secrétariat du Conseil du Trésor, divulgation des traitements dans le secteur public",
+            "licence": "Imprimeur du Roi pour l'Ontario; reproduit à des fins non commerciales",
+        },
+    },
+    "ab": {
+        "en": {
+            "name": "Alberta",
+            "who": "Government of Alberta employees",
+            "groups": "ministry",
+            "source": "Government of Alberta, Public Disclosure of Salary and Severance",
+            "licence": "Open Government Licence – Alberta",
+        },
+        "fr": {
+            "name": "Alberta",
+            "who": "Employés du gouvernement de l'Alberta",
+            "groups": "ministère",
+            "source": "Gouvernement de l'Alberta, divulgation publique des salaires et indemnités de départ",
+            "licence": "Licence du gouvernement ouvert de l'Alberta (Open Government Licence – Alberta)",
+        },
+    },
+}
 
 
 def _fiscal_cpi(series: dict[str, Any], year: int) -> float:
@@ -5046,12 +5099,17 @@ def payroll_data(lang: Lang) -> dict[str, Any]:
     cpi = next(c for c in calls if c["name"] == "wds_get_data_from_vectors")["response"]
     cpi_series = cpi["series"][0]
     adjusted = {
-        c["arguments"]["fiscal_year"]: (c["arguments"]["min_amount"], c["response"]["rows"])
+        c["arguments"]["fiscal_year"]: (
+            c["arguments"]["min_amount"],
+            [row[c["response"]["columns"].index("count")] for row in c["response"]["rows"]],
+        )
         for c in calls
         if c["name"] == "salary_summarize" and "min_amount" in c["arguments"]
     }
     searches = {
-        c["arguments"]["fiscal_year"]: c["response"] for c in calls if c["name"] == "salary_search"
+        c["arguments"]["fiscal_year"]: c["response"]
+        for c in calls
+        if c["name"] == "salary_search" and c["arguments"]["jurisdiction"] == "bc"
     }
     french = next(c["response"] for c in calls if c["arguments"].get("lang") == "fr")
     labels_fr = {row[1]: row[2] for row in french["rows"]}
@@ -5075,7 +5133,7 @@ def payroll_data(lang: Lang) -> dict[str, Any]:
             "max": g["max"],
             "top": top["position_title"],
             "bar": bar,
-            "n_adj": rows[0][4] if rows else 0,
+            "n_adj": rows[0] if rows else 0,
             # Multiply by this for dollars of the latest fiscal year.
             "f": latest_cpi / _fiscal_cpi(cpi_series, y),
         }
@@ -5107,6 +5165,57 @@ def payroll_data(lang: Lang) -> dict[str, Any]:
         "labels": {k: label(k) for k in keys},
         "ledger": searches[latest],
         "cpi": cpi_series,
+        "dataset_url": summary["dataset_url"],
+        "rows_total": summary["total_count"],
+        "others": {key: _payroll_province(calls, key, lang) for key in PAYROLL_OTHERS},
+    }
+
+
+def _payroll_province(calls: list[dict[str, Any]], key: str, lang: Lang) -> dict[str, Any]:
+    """One other province's figures by calendar year, from its recorded calls."""
+    mine = [c for c in calls if c["arguments"].get("jurisdiction") == key]
+    summary = next(
+        c["response"]
+        for c in mine
+        if c["name"] == "salary_summarize" and "group_by" not in c["arguments"]
+    )
+    by_sector = next(
+        c["response"] for c in mine if c["arguments"].get("group_by") == "fiscal_year_and_sector"
+    )
+    tops = {
+        c["arguments"]["fiscal_year"]: (c["response"]["rows"] or [{}])[0]
+        for c in mine
+        if c["name"] == "salary_search"
+    }
+    years = sorted(summary["fiscal_years"])
+    per_year = {
+        g["fiscal_year"]: {
+            "n": g["count"],
+            "total": g["total"],
+            "median": g["median"],
+            "mean": g["mean"],
+            "max": g["max"],
+            "top": tops.get(g["fiscal_year"], {}).get("position_title") or "",
+            "where": tops.get(g["fiscal_year"], {}).get("employer") or "",
+        }
+        for g in summary["groups"]
+    }
+    cols = by_sector["columns"]
+    i_sector, i_n, i_med = cols.index("sector"), cols.index("count"), cols.index("median")
+    sectors: dict[int, list[list[Any]]] = {y: [] for y in years}
+    for row in by_sector["rows"]:
+        name = row[i_sector]
+        if lang == "fr" and key == "on":
+            name = PAYROLL_SECTORS_FR.get(name, name)
+        sectors[row[0]].append([name, row[i_n], row[i_med]])
+    for y in years:
+        sectors[y].sort(key=lambda r: -r[1])
+    return {
+        "years": years,
+        "latest": years[-1],
+        "per_year": per_year,
+        "sectors": sectors,
+        "threshold": summary["threshold"],
         "dataset_url": summary["dataset_url"],
         "rows_total": summary["total_count"],
     }
@@ -5153,6 +5262,15 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "all_cats": "All categories",
         "untitled": "(no title published)",
         "not_deployed": "its search is not switched on yet",
+        "prov_n": "People listed",
+        "prov_sector": "{who}: people listed by {groups}, {year}",
+        "prov_trend": "{who}: people listed, {first} to {year}",
+        "prov_head_group": "Sector or ministry",
+        "prov_head_year": "Year",
+        "col_category": "Category",
+        "col_employer": "Employer",
+        "col_year": "Fiscal year",
+        "col_cal_year": "Year",
     },
     "fr": {
         "employees": "Employés inscrits",
@@ -5189,6 +5307,15 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "all_cats": "Toutes les catégories",
         "untitled": "(aucun titre publié)",
         "not_deployed": "sa recherche n'est pas encore activée",
+        "prov_n": "Personnes inscrites",
+        "prov_sector": "{who} : personnes inscrites par {groups}, {year}",
+        "prov_trend": "{who} : personnes inscrites, de {first} à {year}",
+        "prov_head_group": "Secteur ou ministère",
+        "prov_head_year": "Année",
+        "col_category": "Catégorie",
+        "col_employer": "Employeur",
+        "col_year": "Exercice",
+        "col_cal_year": "Année",
     },
 }
 
@@ -5396,9 +5523,11 @@ def payroll_context(lang: Lang) -> dict[str, str]:
         for r in data["ledger"]["rows"]
     )
 
+    others = _payroll_others(data["others"], lang)
     payload = {
         "lang": lang,
         "mcp": PAYROLL_MCP_URL,
+        "prov": others.pop("payload"),
         "latest": latest,
         "years": years,
         "firstTitled": PAYROLL_FIRST_TITLED,
@@ -5484,6 +5613,120 @@ def payroll_context(lang: Lang) -> dict[str, str]:
         "pay_cpi_source": cpi_source,
         "pay_data": esc_json(payload),
         "how_payroll": how_block(case, "payroll", lang),
+        "pay_on_n": count(data["others"]["on"]["per_year"][data["others"]["on"]["latest"]]["n"]),
+        "pay_on_latest": str(data["others"]["on"]["latest"]),
+        "pay_ab_latest": str(data["others"]["ab"]["latest"]),
+        "pay_ab_bar": money(data["others"]["ab"]["threshold"]),
+        **others,
+    }
+
+
+def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, Any]:
+    """The other-provinces section: the first province's latest year drawn here,
+    and every province's figures for assets/payroll.js to redraw from."""
+    t = PAYROLL_JS_TEXT[lang]
+    key = PAYROLL_OTHERS[0]
+    prov = others[key]
+    words = PAYROLL_PROVINCE[key][lang]
+    latest, per = prov["latest"], prov["per_year"]
+    now, before = per[latest], per.get(latest - 1)
+
+    def money(v: float) -> str:
+        return dollars(round(v), lang, cents=False)
+
+    def count(v: float) -> str:
+        return number(v, lang)
+
+    vs = f" {t['vs']} {latest - 1}"
+
+    def change(k: str) -> str:
+        return _signed_pct(now[k], before[k], lang) + vs if before else ""
+
+    top = f'<span lang="en">{esc(now["top"])}</span>' if now["top"] else ""
+    where = f' · <span lang="en">{esc(now["where"])}</span>' if now["where"] else ""
+    tiles = [
+        _payroll_tile("n", t["prov_n"], count(now["n"]), change("n")),
+        _payroll_tile("total", t["total"], _mdollars(now["total"], lang), change("total")),
+        _payroll_tile("median", t["median"], money(now["median"]), change("median")),
+        _payroll_tile("max", t["max"], money(now["max"]), top + where, wide=True),
+    ]
+    tiles_html = (
+        '<ul class="pulse-tiles pay-tiles" data-prov-tiles>'
+        + "".join(tiles).replace("data-tile=", "data-prov-tile=")
+        + "</ul>"
+    )
+    rows = prov["sectors"][latest]
+    sector_label = t["prov_sector"].format(who=words["who"], groups=words["groups"], year=latest)
+    chart_sector = chart_table(
+        charts.hbar_chart(
+            [(name, n) for name, n, _ in rows[:14]],
+            label=sector_label,
+            value_format=count,
+            log=False,
+        ),
+        "pay-prov-sector",
+        lang,
+        sector_label,
+        (t["prov_head_group"], t["prov_n"], t["median"]),
+        [[esc(name), count(n), money(m)] for name, n, m in rows],
+    )
+    years = prov["years"]
+    trend_label = t["prov_trend"].format(who=words["who"], first=years[0], year=latest)
+    chart_trend = chart_table(
+        charts.line_chart(
+            [(f"{y}-12-31", float(per[y]["n"])) for y in years],
+            label=trend_label,
+            value_format=count,
+            x_tick_format=lambda iso: iso[:4],
+            date_format=lambda iso: iso[:4],
+        ),
+        "pay-prov-trend",
+        lang,
+        trend_label,
+        (t["prov_head_year"], t["prov_n"], t["median"], t["max"]),
+        [
+            [str(y), count(per[y]["n"]), money(per[y]["median"]), money(per[y]["max"])]
+            for y in reversed(years)
+        ],
+    )
+    year_options = "".join(
+        f'<option value="{y}"{" selected" if y == latest else ""}>{y}</option>'
+        for y in reversed(years)
+    )
+    sources = {
+        k: (
+            f'<span class="case-source">{"Source:" if lang == "en" else f"Source{NBSP}:"} '
+            f'<a href="{esc(others[k]["dataset_url"])}">{esc(PAYROLL_PROVINCE[k][lang]["source"])}</a>, '
+            + ("via" if lang == "en" else "par")
+            + " <code>salary_summarize</code></span>"
+        )
+        for k in PAYROLL_OTHERS
+    }
+    payload = {
+        k: {
+            "name": PAYROLL_PROVINCE[k][lang]["name"],
+            "who": PAYROLL_PROVINCE[k][lang]["who"],
+            "groups": PAYROLL_PROVINCE[k][lang]["groups"],
+            "source": sources[k],
+            "latest": others[k]["latest"],
+            "years": others[k]["years"],
+            "y": {str(y): v for y, v in others[k]["per_year"].items()},
+            "sectors": {str(y): v for y, v in others[k]["sectors"].items()},
+        }
+        for k in PAYROLL_OTHERS
+    }
+    return {
+        "payload": payload,
+        "pay_prov_tiles": tiles_html,
+        "pay_prov_year_options": year_options,
+        "pay_prov_chart_sector": chart_sector,
+        "pay_prov_chart_trend": chart_trend,
+        "pay_prov_source": sources[key],
+        "pay_prov_options": "".join(
+            f'<label><input type="radio" name="pay-prov" value="{k}"{" checked" if k == key else ""}>'
+            f"<span>{PAYROLL_PROVINCE[k][lang]['name']}</span></label>"
+            for k in PAYROLL_OTHERS
+        ),
     }
 
 
@@ -6139,7 +6382,7 @@ def llms_txt(modules: list[ModuleDoc], counts: dict[str, int]) -> str:
         f"- [Statistics Canada]({page_url('statcan.html', 'en')}): tables, census and microdata",
         f"- [City of Toronto]({page_url('toronto.html', 'en')}): open.toronto.ca datasets, what their columns mean, and the portal's rules",
         f"- [Pulse]({page_url('pulse.html', 'en')}): a running read on the Canadian economy, every figure fetched through MapleStats",
-        f"- [Payroll Explorer]({page_url('payroll.html', 'en')}): British Columbia public service pay since FYE2007, a dashboard drawn from the salary_ tools, without names",
+        f"- [Payroll Explorer]({page_url('payroll.html', 'en')}): British Columbia public service pay since FYE2007, with Alberta's and Ontario's salary disclosure lists, a dashboard drawn from the salary_ tools, without names",
         f"- [Demos]({page_url('cases.html', 'en')}): recorded calls behind real questions",
         f"- [FAQ and licences]({page_url('faq.html', 'en')}): whether queries are saved, and what applies to the data",
         f"- [About]({page_url('about.html', 'en')}): what MapleStats is, who builds it, alternatives",
