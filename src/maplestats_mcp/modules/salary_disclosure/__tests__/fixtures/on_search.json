@@ -1,0 +1,76 @@
+{
+ "took": 9,
+ "timed_out": false,
+ "_shards": {
+  "total": 2,
+  "successful": 2,
+  "skipped": 0,
+  "failed": 0
+ },
+ "hits": {
+  "total": {
+   "value": 569,
+   "relation": "eq"
+  },
+  "max_score": null,
+  "hits": [
+   {
+    "_index": "es_pssd_2025_compendium_en",
+    "_id": "CzkpG50BMa46zDTdYFZ-",
+    "_score": null,
+    "_source": {
+     "Sector": "Government of Ontario – Ministries",
+     "Last Name": "Meredith",
+     "First Name": "Greg",
+     "Salary": "537390.85",
+     "Benefits": "33653.84",
+     "Employer": "Labour, Immigration, Training and Skills Development",
+     "Job Title": "Deputy Minister",
+     "Year": "2025",
+     "_docID": "53361"
+    },
+    "sort": [
+     537390.9
+    ]
+   },
+   {
+    "_index": "es_pssd_2024_compendium_en",
+    "_id": "SLNsD5wBMa46zDTdj8lM",
+    "_score": null,
+    "_source": {
+     "Sector": "Government of Ontario – Ministries",
+     "Last Name": "Orencsak",
+     "First Name": "Gergely",
+     "Salary": "535203.36",
+     "Benefits": "6573.24",
+     "Employer": "Finance",
+     "Job Title": "Deputy Minister",
+     "Year": "2024",
+     "_docID": "52541"
+    },
+    "sort": [
+     535203.4
+    ]
+   },
+   {
+    "_index": "es_pssd_2025_compendium_en",
+    "_id": "QzgpG50BMa46zDTdTNMJ",
+    "_score": null,
+    "_source": {
+     "Sector": "Crown Agencies",
+     "Last Name": "Kwan",
+     "First Name": "Ronald",
+     "Salary": "529723.97",
+     "Benefits": "100.44",
+     "Employer": "Ontario Financing Authority",
+     "Job Title": "Assistant Deputy Minister, Corporate Electricity Finance",
+     "Year": "2025",
+     "_docID": "19881"
+    },
+    "sort": [
+     529724.0
+    ]
+   }
+  ]
+ }
+}

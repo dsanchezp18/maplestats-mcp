@@ -1,4 +1,4 @@
-"""MCP tools for provincial public-sector salary disclosures (BC first)."""
+"""MCP tools for provincial public-sector salary disclosures (BC, Alberta, Ontario)."""
 
 from __future__ import annotations
 
@@ -25,21 +25,22 @@ async def salary_list_disclosures(
     jurisdiction: JurisdictionKey | None = None,
     lang: Lang = "en",
 ) -> SalaryDisclosureList:
-    """List the public-sector salary disclosure files: jurisdictions, fiscal years, licence.
+    """List the public-sector salary disclosures: provinces, years, thresholds, licence.
 
-    Use for: which provincial pay disclosures exist and which fiscal years
-    each covers, before searching or summarizing: the dataset page and
-    licence to cite, the listing threshold ($75,000 for BC, nominal and never
-    indexed), each year's file link, size and last update, whether the year
-    has position titles, the row count once the file has been read, and the
-    role categories MapleStats infers from titles. A fiscal year FYE N runs
-    April 1, N-1 to March 31, N. jurisdiction: 'bc' (omit for all).
-    Keywords: salary disclosure, public sector salaries, public service pay,
-    $75,000 list, fiscal years, public accounts, salary files, government
-    employees, sunshine list, licence.
-    Mots-clés : divulgation des salaires, salaires du secteur public,
-    rémunération de la fonction publique, liste des 75 000 $, exercices
-    financiers, comptes publics, fichiers de salaires, fonctionnaires,
+    Use for: which provincial pay disclosures exist and which years each
+    covers, before searching or summarizing: the page and licence to cite,
+    the listing threshold (BC $75,000 and Ontario $100,000, never indexed;
+    Alberta's set each year), each year's file link and last update, the row
+    count, whether rows carry names (Alberta's file has none), Ontario's
+    sectors, and the role categories MapleStats infers from titles. BC years
+    are fiscal (FYE N: April N-1 to March N); Alberta and Ontario years are
+    calendar years. jurisdiction: 'bc', 'ab' or 'on' (omit for all).
+    Keywords: salary disclosure, sunshine list, public sector salaries,
+    public service pay, $100,000 list, $75,000 list, public accounts,
+    salary files, government employees, licence.
+    Mots-clés : divulgation des salaires, liste des traitements, salaires du
+    secteur public, rémunération de la fonction publique, liste des
+    100 000 $, comptes publics, fichiers de salaires, fonctionnaires,
     traitements, licence.
     """
     return await client.list_disclosures(jurisdiction, lang=lang)
@@ -60,30 +61,32 @@ async def salary_search(
     limit: int = constants.SEARCH_LIMIT_DEFAULT,
     offset: int = 0,
     include_names: bool = True,
+    employer: str | None = None,
     lang: Lang = "en",
 ) -> SalarySearchResult:
-    """Search BC public service salaries over $75,000 by name, position title, year and pay.
+    """Search public-sector salary disclosures: BC, Alberta and Ontario's sunshine list.
 
-    Use for: who in the BC public service is paid $75,000 or more and how
-    much: a person by name (words in any order, as published 'Last, First'),
-    a job by words of its position title ('Crown Counsel', 'Deputy
-    Minister', 'nurse'), an inferred_category (MapleStats' grouping from
-    title keywords, not published by BC), a pay range (min_amount,
-    max_amount, CAD) and fiscal years (fiscal_year, or fiscal_year_from and
-    fiscal_year_to, as the year end: 2025 is April 2024 to March 2025;
-    default every year from 2007). Each row: fiscal year, name, title,
-    inferred category, gross salary. Sort by amount (default, highest
-    first), name or year; limit up to 100, page with offset;
-    include_names=false leaves names out (null). No ministry field;
-    FYE2007-2008 have no titles. Counts and medians by year:
-    salary_summarize.
-    Keywords: public service salaries, government employee pay, salary
-    disclosure, highest paid, earnings over $75,000, public servants,
-    position title, deputy minister salary, BC government wages.
-    Mots-clés : salaires de la fonction publique, rémunération des
-    fonctionnaires, divulgation des salaires, mieux payés, plus de 75 000 $,
-    titre de poste, salaire de sous-ministre, employés de l'État, paie du
-    gouvernement de la C.-B.
+    Use for: who is paid how much in a provincial public sector: BC's public
+    service over $75,000 ('bc', FYE2007 on), Alberta's government employees
+    over its yearly threshold ('ab', 2019 on, no names), Ontario's sunshine
+    list over $100,000 ('on', 2021 on: hospitals, school boards,
+    universities, municipalities, ministries). Filter by name (words in any
+    order; not 'ab'), position_title words ('Deputy Minister', 'nurse'),
+    employer words (Ontario employer, Alberta ministry), inferred_category
+    (MapleStats' grouping from titles; not 'on'), pay range and years
+    (fiscal_year, or fiscal_year_from and fiscal_year_to: BC's fiscal year
+    end, else the calendar year). Each row: year, name, title, employer,
+    sector, amount, benefits (Alberta: severance too). Sort by amount
+    (default), name (not 'on') or year; limit up to 100, page with offset
+    (Ontario to 10,000 rows); include_names=false leaves names out. Counts
+    and medians: salary_summarize.
+    Keywords: sunshine list, public sector salaries, government employee pay,
+    highest paid, salary disclosure, earnings over $100,000, deputy minister
+    salary, executive pay, public servants.
+    Mots-clés : liste des traitements, salaires du secteur public,
+    rémunération des fonctionnaires, mieux payés, divulgation des salaires,
+    plus de 100 000 $, salaire de sous-ministre, rémunération des cadres,
+    employés de l'État.
     """
     return await client.search(
         jurisdiction,
@@ -99,6 +102,7 @@ async def salary_search(
         limit=limit,
         offset=offset,
         include_names=include_names,
+        employer=employer,
         lang=lang,
     )
 
@@ -115,30 +119,32 @@ async def salary_summarize(
     min_amount: float | None = None,
     max_amount: float | None = None,
     band_width: int = constants.BAND_WIDTH_DEFAULT,
+    employer: str | None = None,
     lang: Lang = "en",
 ) -> SalarySummary:
-    """Summarize BC public service salaries over $75,000 by year, role or salary band.
+    """Summarize public-sector salary disclosures by year, sector, role or salary band.
 
-    Use for: how many BC public servants are paid $75,000 or more and what
-    they earn: per group the count, total, median, mean, minimum and maximum
-    gross salary, by fiscal_year (default: every year from FYE2007, one row
-    per year), by inferred_category (MapleStats' grouping of position titles
-    by keywords, not published by BC), fiscal_year_and_category, or the pay
-    distribution: salary_band (or fiscal_year_and_salary_band), bands of
-    band_width dollars (default 10000) from band_from up to band_to.
-    Filter by title words, category, pay range and fiscal years (year end:
-    2025 is April 2024 to March 2025). The $75,000 bar is nominal and never indexed, so part of
-    the growth in headcount is wage inflation: deflate with CPI from wds_
-    (table 18-10-0005-01) before comparing years. No ministry field;
-    FYE2007-2008 have no titles. Rows behind a figure: salary_search.
-    Keywords: public sector salary trends, number of employees over
-    $75,000, median salary, average pay, salary distribution, histogram,
-    salary bands, salary by occupation, public service compensation, BC
-    government wages.
-    Mots-clés : évolution des salaires du secteur public, nombre d'employés
-    au-dessus de 75 000 $, salaire médian, salaire moyen, répartition des
-    salaires, histogramme, tranches de salaire, salaires par profession,
-    rémunération de la fonction publique, fonctionnaires de la C.-B.
+    Use for: how many people in a provincial public sector are on the pay
+    list and what they earn: per group the count, total, median, mean,
+    minimum and maximum, for BC ('bc'), Alberta ('ab') or Ontario's sunshine
+    list ('on'). group_by fiscal_year (default), sector (Ontario's sector,
+    Alberta's ministry) or fiscal_year_and_sector, inferred_category or
+    fiscal_year_and_category (MapleStats' grouping of titles; not 'on'), or
+    the pay distribution: salary_band or fiscal_year_and_salary_band, bands
+    of band_width dollars (default 10000). Filter by title words, employer
+    words, category, pay range and years (BC's fiscal year end, else the
+    calendar year). Ontario's figures are computed by its search service,
+    with estimated medians. BC's and Ontario's bars are nominal and never
+    indexed, so part of the growth in headcount is wage inflation: deflate
+    with CPI from wds_ (table 18-10-0005-01). Rows behind a figure:
+    salary_search.
+    Keywords: sunshine list trends, number of employees over $100,000,
+    median salary, average pay, salary distribution, salary bands, public
+    sector compensation by sector, school board and municipal pay.
+    Mots-clés : évolution de la liste des traitements, nombre d'employés
+    au-dessus de 100 000 $, salaire médian, salaire moyen, répartition des
+    salaires, tranches de salaire, rémunération du secteur public par
+    secteur, paie des conseils scolaires.
     """
     return await client.summarize(
         jurisdiction,
@@ -151,5 +157,6 @@ async def salary_summarize(
         min_amount=min_amount,
         max_amount=max_amount,
         band_width=band_width,
+        employer=employer,
         lang=lang,
     )

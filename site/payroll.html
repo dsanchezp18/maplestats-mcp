@@ -2,12 +2,12 @@
 <html lang="{{lang}}" data-root="{{root}}">
 <head>
 {{> head}}
-<title>{en}Payroll Explorer: B.C. public service pay{fr}Explorateur de la paie : la paie de la fonction publique de la C.-B.{/} · MapleStats MCP</title>
+<title>{en}Payroll Explorer: public sector pay in B.C., Alberta and Ontario{fr}Explorateur de la paie : la paie du secteur public en C.-B., en Alberta et en Ontario{/} · MapleStats MCP</title>
 <link rel="stylesheet" href="{{root}}assets/charts.css">
 <link rel="stylesheet" href="{{root}}assets/payroll.css">
 <script src="{{root}}assets/charts.js" defer></script>
 <script src="{{root}}assets/payroll.js" defer></script>
-<meta name="description" content="{en}B.C. public service pay over $75,000 since {{pay_first}}: headcount, salary bands, roles and an inflation-adjusted bar, via MapleStats MCP. No names.{fr}La paie de plus de 75 000 $ dans la fonction publique de la C.-B. depuis {{pay_first}} : effectifs, tranches, postes et seuil indexé. Sans noms.{/}">
+<meta name="description" content="{en}B.C. public service pay over $75,000 since {{pay_first}}, plus Alberta's and Ontario's lists: headcount, salary bands, roles and sectors. No names.{fr}Paie de plus de 75 000 $ de la fonction publique de la C.-B. depuis {{pay_first}}, et listes albertaine et ontarienne : effectifs, tranches, secteurs. Sans noms.{/}">
 </head>
 <body>
 {{> header}}
@@ -17,7 +17,7 @@
 <header class="post-head">
   <p class="label">{en}Payroll Explorer · Recorded {{pay_captured}}{fr}Explorateur de la paie · Enregistré le {{pay_captured}}{/}</p>
   <h1>{en}B.C. public service pay{fr}La paie de la fonction publique de la C.-B.{/}</h1>
-  <p class="post-dek">{en}Every year British Columbia lists each core public service employee it paid $75,000 or more. This dashboard reads all {{pay_years}} lists, {{pay_first}} to {{pay_latest}}, {{pay_rows}} rows in all, through {{pay_calls}} calls to MapleStats MCP, the same calls your AI agent can make. It shows job titles and amounts, never names.{fr}Chaque année, la Colombie-Britannique publie la liste des employés de sa fonction publique principale qu'elle a payés 75 000 $ ou plus. Ce tableau de bord lit les {{pay_years}} listes, de {{pay_first}} à {{pay_latest}}, soit {{pay_rows}} lignes, par {{pay_calls}} appels à MapleStats MCP, les mêmes que votre agent d'IA peut faire. Il montre les titres de poste et les montants, jamais les noms.{/}</p>
+  <p class="post-dek">{en}Every year British Columbia lists each core public service employee it paid $75,000 or more. This dashboard reads all {{pay_years}} lists, {{pay_first}} to {{pay_latest}}, {{pay_rows}} rows in all, through {{pay_calls}} calls to MapleStats MCP, the same calls your AI agent can make. It shows job titles and amounts, never names. Alberta's and Ontario's lists follow, by ministry and sector.{fr}Chaque année, la Colombie-Britannique publie la liste des employés de sa fonction publique principale qu'elle a payés 75 000 $ ou plus. Ce tableau de bord lit les {{pay_years}} listes, de {{pay_first}} à {{pay_latest}}, soit {{pay_rows}} lignes, par {{pay_calls}} appels à MapleStats MCP, les mêmes que votre agent d'IA peut faire. Il montre les titres de poste et les montants, jamais les noms. Les listes de l'Alberta et de l'Ontario suivent, par ministère et par secteur.{/}</p>
 </header>
 
 <nav class="post-toc" data-toc aria-label="{en}On this page{fr}Sur cette page{/}">
@@ -29,6 +29,7 @@
       <li><a href="#roles">{en}Roles{fr}Postes{/}</a></li>
       <li><a href="#trends">{en}Over time{fr}Dans le temps{/}</a></li>
       <li><a href="#mix">{en}Role mix{fr}Répartition des postes{/}</a></li>
+      <li><a href="#provinces">{en}Alberta and Ontario{fr}Alberta et Ontario{/}</a></li>
       <li><a href="#employees">{en}Employees{fr}Employés{/}</a></li>
       <li><a href="#all-years">{en}Every year{fr}Tous les exercices{/}</a></li>
       <li><a href="#about">{en}About the data{fr}À propos des données{/}</a></li>
@@ -104,15 +105,50 @@
   </figure>
 </section>
 
+<section class="post-sec" id="provinces">
+  <h2>{en}Alberta and Ontario{fr}Alberta et Ontario{/}</h2>
+  <p>{en}Two other provinces publish their lists as data MapleStats reads. Ontario's sunshine list names everyone paid $100,000 or more by a public sector employer, from hospitals and school boards to ministries: {{pay_on_n}} people in {{pay_on_latest}}. Alberta lists its own government employees above a bar it raises each year ({{pay_ab_bar}} for {{pay_ab_latest}}), by ministry. Both count calendar years, and neither bar is the same as British Columbia's, so compare trends, not levels.{fr}Deux autres provinces publient leurs listes sous forme de données que MapleStats lit. La liste de l'Ontario comprend toute personne payée 100 000 $ ou plus par un employeur du secteur public, des hôpitaux et conseils scolaires aux ministères : {{pay_on_n}} personnes en {{pay_on_latest}}. L'Alberta liste les employés de son gouvernement au-dessus d'un seuil relevé chaque année ({{pay_ab_bar}} pour {{pay_ab_latest}}), par ministère. Les deux comptent par année civile, et aucun seuil n'est celui de la Colombie-Britannique : comparez les tendances, pas les niveaux.{/}</p>
+  <div class="post-wide pay-controls" data-prov-controls>
+    <fieldset class="pay-toggle">
+      <legend>{en}Province{fr}Province{/}</legend>
+      {{pay_prov_options}}
+    </fieldset>
+    <label class="pay-field"><span>{en}Year{fr}Année{/}</span>
+      <select data-prov-year>{{pay_prov_year_options}}</select>
+    </label>
+  </div>
+  <div class="post-wide">{{pay_prov_tiles}}</div>
+  <figure class="chart-wrap post-wide" data-prov="sector">
+    <p class="pulse-chart-title" data-pay-title>{en}People listed by sector or ministry{fr}Personnes inscrites par secteur ou ministère{/}</p>
+    <div data-pay-slot>{{pay_prov_chart_sector}}</div>
+    <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
+  </figure>
+  <figure class="chart-wrap post-wide" data-prov="trend">
+    <p class="pulse-chart-title" data-pay-title>{en}People listed by year{fr}Personnes inscrites par année{/}</p>
+    <div data-pay-slot>{{pay_prov_chart_trend}}</div>
+    <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
+  </figure>
+</section>
+
 <section class="post-sec" id="employees">
   <h2>{en}Employees{fr}Employés{/}</h2>
-  <p>{en}Search the lists by title, category and amount. Each search asks MapleStats live with <code>salary_search</code> and <code>include_names</code> set to false, so names never reach this page.{fr}Cherchez dans les listes par titre, catégorie et montant. Chaque recherche interroge MapleStats en direct avec <code>salary_search</code> et <code>include_names</code> à false : les noms n'arrivent jamais sur cette page.{/}</p>
+  <p>{en}Search the lists by province, title, category or employer, and amount. Each search asks MapleStats live with <code>salary_search</code> and <code>include_names</code> set to false, so names never reach this page.{fr}Cherchez dans les listes par province, titre, catégorie ou employeur, et montant. Chaque recherche interroge MapleStats en direct avec <code>salary_search</code> et <code>include_names</code> à false : les noms n'arrivent jamais sur cette page.{/}</p>
   <form class="post-wide pay-controls pay-filters" data-pay-ledger-form>
-    <label class="pay-field"><span>{en}Fiscal year{fr}Exercice{/}</span>
+    <label class="pay-field"><span>{en}Province{fr}Province{/}</span>
+      <select name="province" data-pay-province>
+        <option value="bc" selected>{en}British Columbia{fr}Colombie-Britannique{/}</option>
+        <option value="on">Ontario</option>
+        <option value="ab">Alberta</option>
+      </select>
+    </label>
+    <label class="pay-field"><span data-pay-year-name>{en}Fiscal year{fr}Exercice{/}</span>
       <select name="year"><option value="">{en}All years{fr}Tous les exercices{/}</option>{{pay_year_options}}</select>
     </label>
-    <label class="pay-field"><span>{en}Category{fr}Catégorie{/}</span>
+    <label class="pay-field" data-pay-only="bc"><span>{en}Category{fr}Catégorie{/}</span>
       <select name="category"><option value="">{en}All categories{fr}Toutes les catégories{/}</option>{{pay_cat_options}}</select>
+    </label>
+    <label class="pay-field" data-pay-only="on ab" hidden><span>{en}Employer contains{fr}L'employeur contient{/}</span>
+      <input type="search" name="employer" placeholder="{en}e.g. hospital, Toronto{fr}p. ex. hospital, Toronto{/}" autocomplete="off">
     </label>
     <label class="pay-field pay-field-grow"><span>{en}Title contains{fr}Le titre contient{/}</span>
       <input type="search" name="title" placeholder="{en}e.g. nurse, deputy minister{fr}p. ex. nurse, deputy minister{/}" autocomplete="off">
@@ -133,8 +169,8 @@
   <p class="post-wide pay-status" data-pay-status role="status" aria-live="polite">{en}The {{pay_latest}} list's 25 highest salaries, as recorded {{pay_captured}}.{fr}Les 25 salaires les plus élevés de la liste de {{pay_latest}}, enregistrés le {{pay_captured}}.{/}</p>
   <div class="table-wrap post-wide">
     <table class="chart-table pay-ledger">
-      <caption>{en}British Columbia public service employees paid $75,000 or more: job title, role category, fiscal year and amount{fr}Employés de la fonction publique de la Colombie-Britannique payés 75 000 $ ou plus : titre de poste, catégorie, exercice et montant{/}</caption>
-      <thead><tr><th scope="col">{en}Job title{fr}Titre de poste{/}</th><th scope="col">{en}Category{fr}Catégorie{/}</th><th scope="col" class="num">{en}Fiscal year{fr}Exercice{/}</th><th scope="col" class="num">{en}Amount{fr}Montant{/}</th></tr></thead>
+      <caption data-pay-caption>{en}British Columbia public service employees paid $75,000 or more: job title, role category, fiscal year and amount{fr}Employés de la fonction publique de la Colombie-Britannique payés 75 000 $ ou plus : titre de poste, catégorie, exercice et montant{/}</caption>
+      <thead><tr><th scope="col">{en}Job title{fr}Titre de poste{/}</th><th scope="col" data-pay-col-group>{en}Category{fr}Catégorie{/}</th><th scope="col" class="num" data-pay-col-year>{en}Fiscal year{fr}Exercice{/}</th><th scope="col" class="num">{en}Amount{fr}Montant{/}</th></tr></thead>
       <tbody data-pay-ledger>{{pay_ledger_rows}}</tbody>
     </table>
   </div>
@@ -158,6 +194,8 @@
     <li>{en}An amount is what one person was paid in the year, including overtime and payouts, not a salary scale. Someone who left or joined partway through the year shows a part-year amount, or is missing if it fell under $75,000.{fr}Un montant est ce qu'une personne a reçu dans l'exercice, heures supplémentaires et paiements compris, et non une échelle salariale. Une personne arrivée ou partie en cours d'exercice a un montant partiel, ou n'apparaît pas s'il est sous 75 000 $.{/}</li>
     <li>{en}The files carry no ministry and no person identifier, so one person cannot be followed from year to year here.{fr}Les fichiers n'ont ni ministère ni identifiant de personne : on ne peut pas suivre une personne d'un exercice à l'autre.{/}</li>
     <li>{en}Role categories are MapleStats' reading of the job title, not a government classification; about one titled row in twelve matches no rule.{fr}Les catégories de postes sont la lecture que fait MapleStats du titre, et non une classification gouvernementale; environ une ligne titrée sur douze ne correspond à aucune règle.{/}</li>
+    <li>{en}Ontario's list covers every employer under the Public Sector Salary Disclosure Act, and its salary paid includes overtime and severance; MapleStats reads 2021 onward through the search service behind ontario.ca's own table. Alberta's open file covers the Government of Alberta's own employees, 2019 onward, with base salary as the amount and no names; its agencies, Alberta Health Services and universities disclose separately.{fr}La liste de l'Ontario couvre tous les employeurs visés par la Loi sur la divulgation des traitements dans le secteur public, et son traitement versé comprend les heures supplémentaires et les indemnités de départ; MapleStats lit les années 2021 et suivantes par le service de recherche du tableau d'ontario.ca. Le fichier ouvert de l'Alberta couvre les employés du gouvernement de l'Alberta, depuis 2019, avec le salaire de base comme montant et sans noms; ses organismes, Alberta Health Services et les universités divulguent à part.{/}</li>
+    <li>{en}Ontario: © King's Printer for Ontario, reproduced for non-commercial use without change; the data.ontario.ca licence names the Act, not the Open Government Licence – Ontario. Alberta: contains information licensed under the Open Government Licence – Alberta.{fr}Ontario : © Imprimeur du Roi pour l'Ontario, reproduit à des fins non commerciales sans modification; la licence de data.ontario.ca nomme la Loi, et non la licence du gouvernement ouvert de l'Ontario. Alberta : contient des renseignements visés par la licence du gouvernement ouvert de l'Alberta (Open Government Licence – Alberta).{/}</li>
     <li>{en}Contains information licensed under the Open Government Licence – British Columbia. Prices: Statistics Canada Open Licence.{fr}Contient des renseignements visés par la licence du gouvernement ouvert de la Colombie-Britannique (Open Government Licence – British Columbia). Prix : licence ouverte de Statistique Canada.{/}</li>
   </ul>
 </section>

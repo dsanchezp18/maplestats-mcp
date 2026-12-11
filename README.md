@@ -335,7 +335,11 @@ and probe nothing: the paths are noted from real calls and from
 `statcan_check_access`, and forgotten after 15 minutes or when the path answers.
 Nothing is marked while no path has been seen blocked.
 
-Not covered: CAPP's Statistics Handbook and Payments Canada were
+Not covered: provincial public-sector salary lists published only as PDF
+(Manitoba, Saskatchewan, Nova Scotia, New Brunswick, Newfoundland and
+Labrador) are not read; the `salary_` tools cover British Columbia, Alberta
+and Ontario (Ontario from 2021: its earlier lists are CSV files over the
+module's file size cap). CAPP's Statistics Handbook and Payments Canada were
 not built, because their terms or download hosts do not permit automated
 access. CanadaBuys, OpenParliament.ca and the Toronto Transit Commission's
 own schedule download were removed for the same reason (the TTC schedule is

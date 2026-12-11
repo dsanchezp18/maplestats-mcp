@@ -189,6 +189,33 @@ BCER_TERMS = (
     "none): 'Source: BC Energy Regulator.'"
 )
 
+# Ontario's Public Sector Salary Disclosure lists. data.ontario.ca gives "Public Sector
+# Salary Disclosure Act" as the licence of every yearly dataset (1996-2020), not the Open
+# Government Licence - Ontario, and the 2021-onward lists on ontario.ca fall under its
+# Terms of Use: King's Printer copyright, reproduction by the copyright-information page.
+# The maintainer approved building on these terms on 2026-12-11.
+ON_PSSD_TERMS = (
+    "Published under Ontario's Public Sector Salary Disclosure Act, 1996 "
+    "(https://www.ontario.ca/laws/statute/96p01a); data.ontario.ca names the Act as the "
+    "licence, not the Open Government Licence - Ontario. Crown copyright, King's Printer for "
+    "Ontario (https://www.ontario.ca/page/copyright-information): the materials may be "
+    "reproduced for non-commercial purposes if credit is given, Crown copyright is "
+    "acknowledged and no changes are made to the original content; commercial reproduction "
+    "requires a licence from the King's Printer. Source: Ontario Treasury Board Secretariat, "
+    "Public Sector Salary Disclosure."
+)
+
+ON_PSSD_TERMS_FR = (
+    "Publié en vertu de la Loi de 1996 sur la divulgation des traitements dans le secteur "
+    "public de l'Ontario (https://www.ontario.ca/fr/lois/loi/96p01a) ; data.ontario.ca donne "
+    "la Loi comme licence, et non la Licence du gouvernement ouvert – Ontario. Droit d'auteur "
+    "de la Couronne, Imprimeur du Roi pour l'Ontario (https://www.ontario.ca/fr/page/droits-dauteur) "
+    ": le contenu peut être reproduit à des fins non commerciales en mentionnant la source et "
+    "le droit d'auteur de la Couronne, sans modification du contenu original ; la "
+    "reproduction commerciale exige une licence de l'Imprimeur du Roi. Source : Secrétariat "
+    "du Conseil du Trésor de l'Ontario, divulgation des traitements dans le secteur public."
+)
+
 PER_RECORD_LICENCE = (
     "Licences differ by dataset on this platform: each dataset's own licence is in its "
     "licence fields. Check it before reusing."
@@ -955,6 +982,7 @@ _PROVINCIAL_FR: dict[str, str] = {
 LICENCES_FR.update(
     {SOURCE_LICENCES[source]: text for source, text in _PROVINCIAL_FR.items()}
     | {OGL_ALBERTA: OGL_ALBERTA_FR, OGL_BC: OGL_BC_FR, OGL_YUKON: OGL_YUKON_FR, OGL_NL: OGL_NL_FR}
+    | {ON_PSSD_TERMS: ON_PSSD_TERMS_FR}
 )
 
 
@@ -1006,6 +1034,8 @@ COMMERCIAL_USE: dict[str, CommercialUse] = {
     SENATE_TERMS: "not_allowed",
     ELECTIONS_CANADA_TERMS: "not_allowed",
     PBO_TERMS: "not_allowed",
+    # King's Printer copyright: non-commercial reproduction only, unchanged.
+    ON_PSSD_TERMS: "not_allowed",
     ISQ_LICENCE: "not_allowed",
     # The IESO grants a "limited ... licence to use and reproduce" with its
     # notice and says nothing on commercial use; anything not expressly

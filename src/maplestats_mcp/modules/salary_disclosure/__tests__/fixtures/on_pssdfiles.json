@@ -1,0 +1,179 @@
+{
+ "2021": {
+  "Addendum": {
+   "fr": {
+    "csv": "/divulgation-des-traitements_artifacts/2021/Addendum/270827EA-8710-4039-B2E5-6EFD41E1F680/tbs-pssd-addendum-2021-fr-utf-8-2023-01-05.csv",
+    "json": "/divulgation-des-traitements_artifacts/2021/Addendum/8AC9B0EE-D740-4735-A1E9-AC6ABDECDB21/tbs-pssd-addendum-2021-fr-utf-8-2023-01-05.json",
+    "ods": "/divulgation-des-traitements_artifacts/2021/Addendum/BA0B156C-B3BD-4ADD-AF77-2D109A15A75E/tbs-pssd-addendum-2021-fr-utf-8-2023-01-05.ods"
+   },
+   "en": {
+    "json": "/public-sector-salary-disclosure_artifacts/2021/Addendum/4678392C-4C7D-4B73-A4BB-063371297B42/tbs-pssd-addendum-2021-en-utf-8-2023-01-05.json",
+    "csv": "/public-sector-salary-disclosure_artifacts/2021/Addendum/950F5F0C-4382-4194-948C-9F0749164BC8/tbs-pssd-addendum-2021-en-utf-8-2023-01-05.csv",
+    "ods": "/public-sector-salary-disclosure_artifacts/2021/Addendum/FD98827D-0A21-4264-8F2C-A39555723E8D/tbs-pssd-addendum-2021-en-utf-8-2023-01-05.ods"
+   }
+  },
+  "Compendium": {
+   "fr": {
+    "json": "/divulgation-des-traitements_artifacts/2021/Compendium/5355580F-F8D5-4DBC-B985-D5686A495442/tbs-pssd-compendium-salary-disclosed-2021-fr-utf-8-2023-01-05.json",
+    "ods": "/divulgation-des-traitements_artifacts/2021/Compendium/FCBB48D4-A373-4D13-853C-E25104F3A7D0/tbs-pssd-compendium-salary-disclosed-2021-fr-utf-8-2023-01-05.ods"
+   },
+   "en": {
+    "json": "/public-sector-salary-disclosure_artifacts/2021/Compendium/0009613E-CD8B-4F9A-A22D-FE7826683423/tbs-pssd-compendium-salary-disclosed-2021-en-utf-8-2023-01-05.json",
+    "ods": "/public-sector-salary-disclosure_artifacts/2021/Compendium/0EEE2F36-5354-4A45-A577-E6A104B2A8B8/tbs-pssd-compendium-salary-disclosed-2021-en-utf-8-2023-01-05.ods",
+    "csv": "/public-sector-salary-disclosure_artifacts/2021/Compendium/F19229BD-E364-4090-B7DC-474B1A984027/tbs-pssd-compendium-salary-disclosed-2021-en-utf-8-2023-01-05.csv"
+   }
+  },
+  "NoSalary": {
+   "fr": {
+    "csv": "/divulgation-des-traitements_artifacts/2021/NoSalaries/2FAC9264-B9DE-41C1-BF1A-39CD253905D2/tbs-pssd-compendium-nosalaries-disclosed-2021-fr-utf-8-2023-01-05.csv",
+    "ods": "/divulgation-des-traitements_artifacts/2021/NoSalaries/5A8F9C63-A688-44D2-9CB5-62C0DB101615/tbs-pssd-compendium-nosalaries-disclosed-2021-fr-utf-8-2023-01-05.ods",
+    "json": "/divulgation-des-traitements_artifacts/2021/NoSalaries/C246C37D-5E76-4388-9BC6-76E5AD547A4A/tbs-pssd-compendium-nosalaries-disclosed-2021-fr-utf-8-2023-01-05.json"
+   },
+   "en": {
+    "csv": "/public-sector-salary-disclosure_artifacts/2021/NoSalaries/358027F9-3F8F-4E45-8A9F-73C2AF27B960/tbs-pssd-compendium-nosalaries-disclosed-2021-en-utf-8-2023-01-05.csv",
+    "ods": "/public-sector-salary-disclosure_artifacts/2021/NoSalaries/BD411D41-F321-406C-9A90-AD28D5DEC839/tbs-pssd-compendium-nosalaries-disclosed-2021-en-utf-8-2023-01-05.ods",
+    "json": "/public-sector-salary-disclosure_artifacts/2021/NoSalaries/740490C3-0688-405A-86EC-759DED3C6C49/tbs-pssd-compendium-nosalaries-disclosed-2021-en-utf-8-2023-01-05.json"
+   }
+  }
+ },
+ "2022": {
+  "Addendum": {
+   "fr": {
+    "csv": "/divulgation-des-traitements_artifacts/2022/Addendum/1A3D8568-5DE4-4736-A006-5403182F5CAE/tbs-pssd-addendum-2022-fr-utf-8-2024-01-18.csv",
+    "ods": "/divulgation-des-traitements_artifacts/2022/Addendum/28482BCF-766B-4215-B5F9-D11D02560264/tbs-pssd-addendum-2022-fr-utf-8-2024-01-18.ods",
+    "json": "/divulgation-des-traitements_artifacts/2022/Addendum/7ADF4E70-2E31-40F3-A19A-C4A7D6E2B730/tbs-pssd-addendum-2022-fr-utf-8-2024-01-18.json"
+   },
+   "en": {
+    "ods": "/public-sector-salary-disclosure_artifacts/2022/Addendum/3138E1E3-B8F1-4491-B1BF-7BE35374DF40/tbs-pssd-addendum-2022-en-utf-8-2024-01-18.ods",
+    "csv": "/public-sector-salary-disclosure_artifacts/2022/Addendum/C4D0A9A6-D0C7-49AD-84CB-F7BAEE64EB78/tbs-pssd-addendum-2022-en-utf-8-2024-01-18.csv",
+    "json": "/public-sector-salary-disclosure_artifacts/2022/Addendum/F855CE9C-F41F-4B5B-979E-3B2C26889F7A/tbs-pssd-addendum-2022-en-utf-8-2024-01-18.json"
+   }
+  },
+  "NoSalary": {
+   "fr": {
+    "json": "/divulgation-des-traitements_artifacts/2022/NoSalaries/1A87EBF0-53A9-4AD3-B295-8E26D800149C/tbs-pssd-compendium-nosalaries-disclosed-2022-fr-utf-8-2024-01-19.json",
+    "ods": "/divulgation-des-traitements_artifacts/2022/NoSalaries/1B4B7787-6A50-4D99-8505-E03434A65311/tbs-pssd-compendium-nosalaries-disclosed-2022-fr-utf-8-2024-01-19.ods",
+    "csv": "/divulgation-des-traitements_artifacts/2022/NoSalaries/4B486DBA-80FF-4DFB-89B2-8F127D38B348/tbs-pssd-compendium-nosalaries-disclosed-2022-fr-utf-8-2024-01-19.csv"
+   },
+   "en": {
+    "json": "/public-sector-salary-disclosure_artifacts/2022/NoSalaries/C64616C7-F471-4C64-94E3-C11EC4621DB1/tbs-pssd-compendium-nosalaries-disclosed-2022-en-utf-8-2024-01-19.json",
+    "ods": "/public-sector-salary-disclosure_artifacts/2022/NoSalaries/70A767F0-FDD3-49B0-B4F7-CE59A9ED95F8/tbs-pssd-compendium-nosalaries-disclosed-2022-en-utf-8-2024-01-19.ods",
+    "csv": "/public-sector-salary-disclosure_artifacts/2022/NoSalaries/D017EE36-F4A0-4209-9B9B-8C11E4DBD209/tbs-pssd-compendium-nosalaries-disclosed-2022-en-utf-8-2024-01-19.csv"
+   }
+  },
+  "Compendium": {
+   "fr": {
+    "csv": "/divulgation-des-traitements_artifacts/2022/Compendium/284BB4B9-BC31-4F5D-B26A-78E6A616527C/tbs-pssd-compendium-salary-disclosed-2022-fr-utf-8-2024-01-19.csv",
+    "ods": "/divulgation-des-traitements_artifacts/2022/Compendium/8FE8524A-7FB5-4BBD-BE2B-7390C2A7DC91/tbs-pssd-compendium-salary-disclosed-2022-fr-utf-8-2024-01-19.ods",
+    "json": "/divulgation-des-traitements_artifacts/2022/Compendium/9294277F-0820-4151-B835-FDE38E2E1D6E/tbs-pssd-compendium-salary-disclosed-2022-fr-utf-8-2024-01-19.json"
+   },
+   "en": {
+    "ods": "/public-sector-salary-disclosure_artifacts/2022/Compendium/44A65B1B-DF26-47E3-A2F3-F0C139BF8C89/tbs-pssd-compendium-salary-disclosed-2022-en-utf-8-2024-01-19.ods",
+    "json": "/public-sector-salary-disclosure_artifacts/2022/Compendium/63C2A0C4-41E6-4A06-A69E-BF94859B34EB/tbs-pssd-compendium-salary-disclosed-2022-en-utf-8-2024-01-19.json",
+    "csv": "/public-sector-salary-disclosure_artifacts/2022/Compendium/68E37CD2-3CC5-4710-8814-72B88C4DC07C/tbs-pssd-compendium-salary-disclosed-2022-en-utf-8-2024-01-19.csv"
+   }
+  }
+ },
+ "2023": {
+  "Addendum": {
+   "fr": {
+    "csv": "/divulgation-des-traitements_artifacts/2023/Addendum/3C54D0C1-3ECB-4C0D-B791-49EA60ED63D5/tbs-pssd-addendum-2023-fr-utf-8-2025-01-13.csv",
+    "ods": "/divulgation-des-traitements_artifacts/2023/Addendum/4C1DF2E1-B273-423A-8533-341E844435CD/tbs-pssd-addendum-2023-fr-utf-8-2025-01-13.ods",
+    "json": "/divulgation-des-traitements_artifacts/2023/Addendum/7A465765-4655-41F9-B5DF-508789A3227A/tbs-pssd-addendum-2023-fr-utf-8-2025-01-13.json"
+   },
+   "en": {
+    "csv": "/public-sector-salary-disclosure_artifacts/2023/Addendum/1A16EEAC-9163-43D6-B3CF-D4C020A92644/tbs-pssd-addendum-2023-en-utf-8-2025-01-13.csv",
+    "ods": "/public-sector-salary-disclosure_artifacts/2023/Addendum/36A843FB-F307-46FE-8889-D51848EAC2D0/tbs-pssd-addendum-2023-en-utf-8-2025-01-13.ods",
+    "json": "/public-sector-salary-disclosure_artifacts/2023/Addendum/7D17BBC4-7145-4F64-9C22-6E48C785B7C9/tbs-pssd-addendum-2023-en-utf-8-2025-01-13.json"
+   }
+  },
+  "Compendium": {
+   "fr": {
+    "ods": "/divulgation-des-traitements_artifacts/2023/Compendium/2000111E-E870-443C-8189-78E5452FA787/tbs-pssd-compendium-salary-disclosed-2023-fr-utf-8-2025-03-27.ods",
+    "json": "/divulgation-des-traitements_artifacts/2023/Compendium/1DEEB232-4771-4F23-A19A-7D6A43BF9DCF/tbs-pssd-compendium-salary-disclosed-2023-fr-utf-8-2025-03-27.json",
+    "csv": "/divulgation-des-traitements_artifacts/2023/Compendium/B424CC4F-43AE-448C-BDFA-06DA084BABFD/tbs-pssd-compendium-salary-disclosed-2023-fr-utf-8-2025-03-27.csv"
+   },
+   "en": {
+    "ods": "/public-sector-salary-disclosure_artifacts/2023/Compendium/0E31F0C3-A900-43B8-B22E-F33C3A1F3D24/tbs-pssd-compendium-salary-disclosed-2023-en-utf-8-2025-03-26.ods",
+    "csv": "/public-sector-salary-disclosure_artifacts/2023/Compendium/DE37018F-5589-4FF6-8CEE-D420A6661264/tbs-pssd-compendium-salary-disclosed-2023-en-utf-8-2025-03-26.csv",
+    "json": "/public-sector-salary-disclosure_artifacts/2023/Compendium/A0FD614E-8817-4A98-9BB5-9D3E67DF72FE/tbs-pssd-compendium-salary-disclosed-2023-en-utf-8-2025-03-26.json"
+   }
+  },
+  "NoSalary": {
+   "fr": {
+    "ods": "/divulgation-des-traitements_artifacts/2023/NoSalaries/A971BA5B-C761-4517-8D72-F83FA03BE48A/tbs-pssd-compendium-nosalaries-disclosed-2023-fr-utf-8-2025-01-13.ods",
+    "csv": "/divulgation-des-traitements_artifacts/2023/NoSalaries/80B5506F-1D92-45B4-A5F3-75F49E1C264A/tbs-pssd-compendium-nosalaries-disclosed-2023-fr-utf-8-2025-01-13.csv",
+    "json": "/divulgation-des-traitements_artifacts/2023/NoSalaries/8F87C39D-B32F-446C-BB31-773E6AE14CB0/tbs-pssd-compendium-nosalaries-disclosed-2023-fr-utf-8-2025-01-13.json"
+   },
+   "en": {
+    "ods": "/public-sector-salary-disclosure_artifacts/2023/NoSalaries/A7548CB6-469B-4949-8D11-B1D2C8291784/tbs-pssd-compendium-nosalaries-disclosed-2023-en-utf-8-2025-01-13.ods",
+    "csv": "/public-sector-salary-disclosure_artifacts/2023/NoSalaries/A124725D-ADE7-4F51-A869-510A792949F7/tbs-pssd-compendium-nosalaries-disclosed-2023-en-utf-8-2025-01-13.csv",
+    "json": "/public-sector-salary-disclosure_artifacts/2023/NoSalaries/F5345E4E-FE31-4A93-93EA-5BA8C5EE1BC1/tbs-pssd-compendium-nosalaries-disclosed-2023-en-utf-8-2025-01-13.json"
+   }
+  }
+ },
+ "2024": {
+  "Addendum": {
+   "fr": {
+    "csv": "/divulgation-des-traitements_artifacts/2024/Addendum/12670c58-7976-4a0c-9d3c-67075d080467/tbs-pssd-addendum-2024-fr-utf-8-2026-01-27.csv",
+    "json": "/divulgation-des-traitements_artifacts/2024/Addendum/48271f38-134c-4872-89f9-0e514049851c/tbs-pssd-addendum-2024-fr-utf-8-2026-01-27.json",
+    "ods": "/divulgation-des-traitements_artifacts/2024/Addendum/6849762a-24c2-4cb0-a446-ff0e07333a08/tbs-pssd-addendum-2024-fr-utf-8-2026-01-27.ods"
+   },
+   "en": {
+    "csv": "/public-sector-salary-disclosure_artifacts/2024/Addendum/281e37a4-2e49-4ec1-a375-4a5221e1d21a/tbs-pssd-addendum-2024-en-utf-8-2026-01-27.csv",
+    "json": "/public-sector-salary-disclosure_artifacts/2024/Addendum/6ef275c2-f500-4333-8713-43fc53df6944/tbs-pssd-addendum-2024-en-utf-8-2026-01-27.json",
+    "ods": "/public-sector-salary-disclosure_artifacts/2024/Addendum/7c1246ad-1966-44b7-87ad-92293c1d311b/tbs-pssd-addendum-2024-en-utf-8-2026-01-27.ods"
+   }
+  },
+  "Compendium": {
+   "fr": {
+    "csv": "/divulgation-des-traitements_artifacts/2024/Compendium/8dafe927-1a5e-4798-8d64-310d12a1f588/tbs-pssd-compendium-salary-disclosed-2024-fr-utf-8-2026-01-29.csv",
+    "ods": "/divulgation-des-traitements_artifacts/2024/Compendium/78c26acf-73a5-4ea5-91b3-70689e95f26c/tbs-pssd-compendium-salary-disclosed-2024-fr-utf-8-2026-01-29.ods",
+    "json": "/divulgation-des-traitements_artifacts/2024/Compendium/aacb1679-9bcc-4af4-a84e-b0ce836eb30d/tbs-pssd-compendium-salary-disclosed-2024-fr-utf-8-2026-01-29.json"
+   },
+   "en": {
+    "json": "/public-sector-salary-disclosure_artifacts/2024/Compendium/fd5fe94c-0346-4edd-81fe-f04979a39a40/tbs-pssd-compendium-salary-disclosed-2024-en-utf-8-2026-01-29.json",
+    "csv": "/public-sector-salary-disclosure_artifacts/2024/Compendium/2e714c8c-5f80-4368-94af-eccb435075e7/tbs-pssd-compendium-salary-disclosed-2024-en-utf-8-2026-01-29.csv",
+    "ods": "/public-sector-salary-disclosure_artifacts/2024/Compendium/530e817a-ea9b-485f-b80c-3ec2574a3947/tbs-pssd-compendium-salary-disclosed-2024-en-utf-8-2026-01-29.ods"
+   }
+  },
+  "NoSalary": {
+   "fr": {
+    "ods": "/divulgation-des-traitements_artifacts/2024/Compendium/35be09e5-5602-46cf-a7c0-46b096780358/tbs-pssd-compendium-nosalaries-disclosed-2024-fr-utf-8-2026-01-30.ods",
+    "csv": "/divulgation-des-traitements_artifacts/2024/Compendium/6390a50f-42fc-4993-8885-24054c576e20/tbs-pssd-compendium-nosalaries-disclosed-2024-fr-utf-8-2026-01-30.csv",
+    "json": "/divulgation-des-traitements_artifacts/2024/Compendium/7c0fe93a-5316-42bb-a25b-f44c38a6dc38/tbs-pssd-compendium-nosalaries-disclosed-2024-fr-utf-8-2026-01-30.json"
+   },
+   "en": {
+    "csv": "/public-sector-salary-disclosure_artifacts/2024/Compendium/e87c804a-0f11-4b22-b2c0-ca9bfc7f9646/tbs-pssd-compendium-nosalaries-disclosed-2024-en-utf-8-2026-01-30.csv",
+    "ods": "/public-sector-salary-disclosure_artifacts/2024/Compendium/4f59926d-9c28-455e-a248-8b61c4309122/tbs-pssd-compendium-nosalaries-disclosed-2024-en-utf-8-2026-01-30.ods",
+    "json": "/public-sector-salary-disclosure_artifacts/2024/Compendium/ec3c5f6b-e9cb-45c0-b5af-b04b72a37d62/tbs-pssd-compendium-nosalaries-disclosed-2024-en-utf-8-2026-01-30.json"
+   }
+  }
+ },
+ "2025": {
+  "Compendium": {
+   "fr": {
+    "json": "/divulgation-des-traitements_artifacts/2025/Compendium/519bcf40-d212-4711-96b3-ff2a8f846c77/tbs-pssd-compendium-salary-disclosed-2025-fr-utf-8-2026-03-23.json",
+    "csv": "/divulgation-des-traitements_artifacts/2025/Compendium/b7aed9fa-ee85-473d-8d87-52552939074f/tbs-pssd-compendium-salary-disclosed-2025-fr-utf-8-2026-03-23.csv",
+    "ods": "/divulgation-des-traitements_artifacts/2025/Compendium/d7bf4b1c-1397-4f17-9e2e-85017d0b2fa9/tbs-pssd-compendium-salary-disclosed-2025-fr-utf-8-2026-03-23.ods"
+   },
+   "en": {
+    "csv": "/public-sector-salary-disclosure_artifacts/2025/Compendium/b0f64c65-7552-4e43-9e31-86340dd68916/tbs-pssd-compendium-salary-disclosed-2025-en-utf-8-2026-03-23.csv",
+    "json": "/public-sector-salary-disclosure_artifacts/2025/Compendium/cc5cad58-7adc-46cb-ba78-77558842ce4d/tbs-pssd-compendium-salary-disclosed-2025-en-utf-8-2026-03-23.json",
+    "ods": "/public-sector-salary-disclosure_artifacts/2025/Compendium/ced3a80b-0aab-48ea-9874-5f9bee3fcb39/tbs-pssd-compendium-salary-disclosed-2025-en-utf-8-2026-03-23.ods"
+   }
+  },
+  "NoSalary": {
+   "fr": {
+    "ods": "/divulgation-des-traitements_artifacts/2025/Compendium/a2bcf933-faa6-4f16-8bff-8f77c0b5d40a/tbs-pssd-compendium-nosalaries-disclosed-2025-fr-utf-8-2026-03-23.ods",
+    "csv": "/divulgation-des-traitements_artifacts/2025/Compendium/a94a4bc5-e57a-4a9f-9013-3e9296762db8/tbs-pssd-compendium-nosalaries-disclosed-2025-fr-utf-8-2026-03-23.csv",
+    "json": "/divulgation-des-traitements_artifacts/2025/Compendium/fee3b23f-2eec-4f23-9195-fee427511fbc/tbs-pssd-compendium-nosalaries-disclosed-2025-fr-utf-8-2026-03-23.json"
+   },
+   "en": {
+    "ods": "/public-sector-salary-disclosure_artifacts/2025/Compendium/0159955b-7d79-47b9-a170-e7ce68fccd30/tbs-pssd-compendium-nosalaries-disclosed-2025-en-utf-8-2026-03-23.ods",
+    "json": "/public-sector-salary-disclosure_artifacts/2025/Compendium/26d4252d-cce7-4c8b-b1c6-d06ce8ffc2b5/tbs-pssd-compendium-nosalaries-disclosed-2025-en-utf-8-2026-03-23.json",
+    "csv": "/public-sector-salary-disclosure_artifacts/2025/Compendium/407c0d90-d4a2-4371-82d2-dc9a479b4632/tbs-pssd-compendium-nosalaries-disclosed-2025-en-utf-8-2026-03-23.csv"
+   }
+  }
+ }
+}
