@@ -4,15 +4,11 @@
     <a class="brand" href="{{root}}index.html">{{> mark}}<span>MapleStats</span><span class="brand-tag">MCP</span></a>
     <nav class="nav" aria-label="{en}Main{fr}Principal{/}">
       <a href="{{root}}index.html#how">{en}How it works{fr}Fonctionnement{/}</a>
-      <a href="https://chat.maplestats.danielstats.io">{en}Chat demo{fr}Démo{/}</a>
-      <a href="{{root}}cases.html"{{cur_cases}}>{en}Demos{fr}Démos{/}</a>
-      <a href="{{root}}pulse.html"{{cur_pulse}}>{en}Economy{fr}Économie{/}</a>
-      <a href="{{root}}payroll.html"{{cur_payroll}}>{en}Payroll{fr}Paie{/}</a>
-      <a href="{{root}}sources.html"{{cur_sources}}>Sources</a>
-      <a href="{{root}}statcan.html"{{cur_statcan}}>StatCan</a>
-      <a href="{{root}}toronto.html"{{cur_toronto}}>Toronto</a>
-      <a href="{{root}}tools.html"{{cur_tools}}>{en}Tools{fr}Outils{/}</a>
       <a href="{{root}}connect.html"{{cur_connect}}>{en}Connect{fr}Installation{/}</a>
+      <a href="{{root}}tools.html"{{cur_tools}}>{en}Tools{fr}Outils{/}</a>
+      <a href="{{root}}sources.html"{{cur_sources}}>Sources</a>
+      <button type="button" class="nav-group{{cur_apps}}" aria-expanded="false" aria-controls="nav-apps" data-nav-group>{en}Apps{fr}Applications{/}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+      <button type="button" class="nav-group{{cur_guides}}" aria-expanded="false" aria-controls="nav-guides" data-nav-group>Guides<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
       <a href="{{root}}about.html"{{cur_about}}>{en}About{fr}À propos{/}</a>
       <a href="{{root}}contributing.html"{{cur_contributing}}>{en}Contribute{fr}Contribuer{/}</a>
     </nav>
@@ -23,7 +19,7 @@
          scrollIntoView, which would also scroll the page. Inline, so it
          runs before first paint. */
       (function (nav) {
-        var cur = nav.querySelector("[aria-current]");
+        var cur = nav.querySelector("[aria-current], .is-current");
         var moved = false;
         function edges() {
           var max = nav.scrollWidth - nav.clientWidth;
@@ -55,4 +51,50 @@
       <a href="{{repo}}">GitHub</a>
     </div>
   </div>
+  <div class="nav-panels">
+    <div class="wrap nav-panel" id="nav-apps" data-nav-panel>
+      <span class="nav-panel-label">{en}Apps{fr}Applications{/}</span>
+      <a href="{{root}}pulse.html"{{cur_pulse}}>Pulse<span>{en}Canada's economy at a glance{fr}L'économie canadienne en un coup d'œil{/}</span></a>
+      <a href="{{root}}payroll.html"{{cur_payroll}}>{en}Payroll Explorer{fr}Explorateur de la paie{/}<span>{en}B.C. public service pay{fr}La paie de la fonction publique de la C.-B.{/}</span></a>
+      <a href="https://chat.maplestats.danielstats.io">{en}Chat demo{fr}Démo de conversation{/}<span>{en}Ask MapleStats in plain words{fr}Interrogez MapleStats en langage courant{/}</span></a>
+      <a href="{{root}}cases.html"{{cur_cases}}>{en}Demos{fr}Démos{/}<span>{en}Recorded questions and answers{fr}Questions et réponses enregistrées{/}</span></a>
+    </div>
+    <div class="wrap nav-panel" id="nav-guides" data-nav-panel>
+      <span class="nav-panel-label">Guides</span>
+      <a href="{{root}}statcan.html"{{cur_statcan}}>StatCan<span>{en}How MapleStats works with Statistics Canada{fr}Comment MapleStats travaille avec Statistique Canada{/}</span></a>
+      <a href="{{root}}toronto.html"{{cur_toronto}}>Toronto<span>{en}How MapleStats works with Toronto's open data{fr}Comment MapleStats travaille avec les données ouvertes de Toronto{/}</span></a>
+    </div>
+  </div>
+  <script>
+    /* The Apps and Guides menus: each button opens its row of links under
+       the header; one at a time, Escape or a click elsewhere closes it.
+       Without the script both rows stay open (site.css). */
+    (function (top) {
+      var buttons = top.querySelectorAll("[data-nav-group]");
+      function close(except) {
+        buttons.forEach(function (b) {
+          if (b === except) return;
+          b.setAttribute("aria-expanded", "false");
+          document.getElementById(b.getAttribute("aria-controls")).classList.remove("open");
+        });
+      }
+      buttons.forEach(function (b) {
+        var panel = document.getElementById(b.getAttribute("aria-controls"));
+        b.addEventListener("click", function () {
+          var open = b.getAttribute("aria-expanded") !== "true";
+          close(b);
+          b.setAttribute("aria-expanded", String(open));
+          panel.classList.toggle("open", open);
+        });
+      });
+      document.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape") return;
+        var open = top.querySelector('[data-nav-group][aria-expanded="true"]');
+        if (open) { close(); open.focus(); }
+      });
+      document.addEventListener("click", function (e) {
+        if (!top.contains(e.target)) close();
+      });
+    })(document.currentScript.closest(".top"));
+  </script>
 </header>

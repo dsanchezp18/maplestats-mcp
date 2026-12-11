@@ -5971,6 +5971,12 @@ def _write_site(
                 "cur_toronto": ' aria-current="page"' if page.name == "toronto.html" else "",
                 "cur_pulse": ' aria-current="page"' if page.name == "pulse.html" else "",
                 "cur_payroll": ' aria-current="page"' if page.name == "payroll.html" else "",
+                "cur_apps": " is-current"
+                if page.name in ("pulse.html", "payroll.html", "cases.html")
+                else "",
+                "cur_guides": " is-current"
+                if page.name in ("statcan.html", "toronto.html")
+                else "",
                 "cur_contributing": (
                     ' aria-current="page"' if page.name == "contributing.html" else ""
                 ),
@@ -6102,7 +6108,7 @@ def llms_txt(modules: list[ModuleDoc], counts: dict[str, int]) -> str:
         f"- [Statistics Canada]({page_url('statcan.html', 'en')}): tables, census and microdata",
         f"- [City of Toronto]({page_url('toronto.html', 'en')}): open.toronto.ca datasets, what their columns mean, and the portal's rules",
         f"- [Pulse]({page_url('pulse.html', 'en')}): a running read on the Canadian economy, every figure fetched through MapleStats",
-        f"- [Payroll]({page_url('payroll.html', 'en')}): British Columbia public service pay since FYE2007, a dashboard drawn from the salary_ tools, without names",
+        f"- [Payroll Explorer]({page_url('payroll.html', 'en')}): British Columbia public service pay since FYE2007, a dashboard drawn from the salary_ tools, without names",
         f"- [Demos]({page_url('cases.html', 'en')}): recorded calls behind real questions",
         f"- [FAQ and licences]({page_url('faq.html', 'en')}): whether queries are saved, and what applies to the data",
         f"- [About]({page_url('about.html', 'en')}): what MapleStats is, who builds it, alternatives",

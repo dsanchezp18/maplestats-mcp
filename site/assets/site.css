@@ -349,6 +349,94 @@ mark {
   padding-block: 4px;
 }
 
+/* Apps and Guides: buttons in the nav that open a row of links under the
+   header (the header script). Without the script both rows stay open and
+   the buttons, which would do nothing, are hidden. */
+.nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nav-group svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.nav-group:hover,
+.nav-group[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.nav-group[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.nav-group.is-current {
+  color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+  padding-block: 4px;
+}
+
+html:not(.js) .nav-group {
+  display: none;
+}
+
+.nav-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 40px;
+  padding-block: 14px 16px;
+  border-top: 1px solid var(--rule);
+}
+
+.js .nav-panel:not(.open) {
+  display: none;
+}
+
+.nav-panel-label {
+  flex-basis: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.nav-panel a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nav-panel a span {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.nav-panel a:hover {
+  color: var(--accent);
+}
+
+.nav-panel a[aria-current="page"] {
+  padding-left: 10px;
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--accent);
+}
+
 .top-end {
   display: flex;
   align-items: center;
@@ -422,7 +510,9 @@ mark {
   /* Every link gets the current page's padding, so the row is the same
      height on every page and each link a taller tap target. */
   .nav a,
-  .nav a[aria-current="page"] {
+  .nav a[aria-current="page"],
+  .nav-group,
+  .nav-group.is-current {
     padding-block: 6px;
   }
 
@@ -4499,6 +4589,7 @@ h2.sub {
 
   .skip,
   .nav,
+  .nav-panels,
   .top-end,
   .theme,
   [data-copy-target],

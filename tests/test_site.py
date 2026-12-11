@@ -247,7 +247,7 @@ def test_toronto_page_is_cut_from_its_recording(built_site: Path):
         assert f'<p class="fig">{site.number(total, lang)}</p>' in text
         for ward in wards:
             assert html.escape(ward["label"]) in text or ward["label"] in text
-        assert 'aria-current="page">Toronto</a>' in text
+        assert 'aria-current="page">Toronto<span>' in text
         assert "{{" not in text
         assert "tools.html#t-ckan_get_dataset_documents" in text
         boxes = re.findall(r"<pre tabindex=\"0\"><code>(.*?)</code></pre>", text, re.DOTALL)
@@ -1071,3 +1071,23 @@ def test_inline_svgs_are_hidden_or_named(built_site: Path):
             assert 'role="img"' in tag and "aria-label=" in tag, f"{page}: {tag[:120]}"
             if "data-chart" in tag:
                 assert "<title>" in match.group(1), f"{page}: chart without a title"
+
+
+def test_header_groups_apps_and_guides(built_site: Path):
+    """The nav keeps eight entries; Pulse, Payroll Explorer and the guides sit in menus."""
+    for page, group in (
+        ("pulse.html", "nav-apps"),
+        ("payroll.html", "nav-apps"),
+        ("statcan.html", "nav-guides"),
+    ):
+        for root in (built_site, built_site / "fr"):
+            text = (root / page).read_text(encoding="utf-8")
+            nav = re.search(r'<nav class="nav".*?</nav>', text, re.DOTALL).group(0)  # type: ignore[union-attr]
+            assert len(re.findall(r"<a |<button ", nav)) == 8, (root, page)
+            current = re.search(rf'class="nav-group is-current"[^>]*aria-controls="{group}"', nav)
+            assert current, (root, page)
+            panel = re.search(rf'id="{group}".*?</div>', text, re.DOTALL).group(0)  # type: ignore[union-attr]
+            assert f'href="{page}" aria-current="page"' in panel, (root, page)
+    home = (built_site / "index.html").read_text(encoding="utf-8")
+    assert ">Pulse<span>" in home and ">Payroll Explorer<span>" in home
+    assert "is-current" not in re.search(r'<nav class="nav".*?</nav>', home, re.DOTALL).group(0)  # type: ignore[union-attr]
