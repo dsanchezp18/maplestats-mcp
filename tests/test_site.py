@@ -716,7 +716,9 @@ def test_every_page_has_canonical_and_social_metadata(built_site: Path):
         assert f'<meta property="og:locale" content="{locale}">' in text, where
         assert f'<meta property="og:locale:alternate" content="{alternate}">' in text, where
         assert '<meta name="twitter:card" content="summary_large_image">' in text, where
-        assert f'<meta property="og:image" content="{site.SITE_URL}assets/og.png">' in text
+        card, _ = site.og_image(page.name, lang)
+        assert f'<meta property="og:image" content="{card}">' in text, where
+        assert (site.SITE / "assets" / card.removeprefix(f"{site.SITE_URL}assets/")).is_file()
         title = re.search(r"<title>(.*?)</title>", text)
         description = re.search(r'<meta name="description" content="([^"]*)">', text)
         og_title = re.search(r'<meta property="og:title" content="([^"]*)">', text)
@@ -728,12 +730,24 @@ def test_every_page_has_canonical_and_social_metadata(built_site: Path):
         # Search results cut a longer description off.
         assert len(html.unescape(description.group(1))) <= 160, where
         assert "\x00" not in text, where
-    image = site.SITE / "assets" / "og.png"
-    header = image.read_bytes()[:24]
-    assert header[:8] == b"\x89PNG\r\n\x1a\n"
-    assert int.from_bytes(header[16:20], "big") == 1200
-    assert int.from_bytes(header[20:24], "big") == 630
-    assert image.stat().st_size < 150_000
+    cards = {"og.png"} | {n for by_lang in site.OG_IMAGES.values() for n, _ in by_lang.values()}
+    for name in cards:
+        image = site.SITE / "assets" / name
+        header = image.read_bytes()[:24]
+        assert header[:8] == b"\x89PNG\r\n\x1a\n", name
+        assert int.from_bytes(header[16:20], "big") == 1200, name
+        assert int.from_bytes(header[20:24], "big") == 630, name
+        assert image.stat().st_size < 150_000, name
+
+
+def test_the_pulse_page_has_its_own_social_card(built_site: Path):
+    """X shows a large card as the image alone, so a page shared by itself needs its own."""
+    for lang, page in (("en", built_site / "pulse.html"), ("fr", built_site / "fr" / "pulse.html")):
+        name = "og-pulse.png" if lang == "en" else "og-pulse-fr.png"
+        text = page.read_text(encoding="utf-8")
+        assert f'<meta property="og:image" content="{site.SITE_URL}assets/{name}">' in text
+    home = (built_site / "index.html").read_text(encoding="utf-8")
+    assert f'<meta property="og:image" content="{site.SITE_URL}assets/og.png">' in home
 
 
 def test_pages_tell_the_chat_demo_where_a_visitor_came_from(built_site: Path):

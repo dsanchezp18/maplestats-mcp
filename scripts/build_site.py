@@ -5581,6 +5581,35 @@ def tabs_without_scripts(html_text: str) -> str:
 # Link previews (Open Graph, X/Twitter) repeat each page's own <title> and
 # description; head.html holds these marks where they go.
 OG_TITLE, OG_DESCRIPTION = "\x00og-title", "\x00og-description"
+
+# The social card (og:image) of each page: assets/og.png unless a page has its
+# own, drawn by scripts/make_og_cards.py. X shows a large card as the image
+# alone, without the page title, so a page shared on its own (the Pulse page)
+# needs a card that says what it is.
+OG_IMAGES: dict[str, dict[Lang, tuple[str, str]]] = {
+    "pulse.html": {
+        "en": (
+            "og-pulse.png",
+            "Canada’s economy at a glance: growth, jobs, inflation, rates and housing",
+        ),
+        "fr": (
+            "og-pulse-fr.png",
+            "L’économie canadienne en un coup d’œil : croissance, emploi, inflation, taux et logement",
+        ),
+    },
+}
+OG_DEFAULT: dict[Lang, tuple[str, str]] = {
+    "en": ("og.png", "MapleStats MCP: one MCP server for Canadian open data"),
+    "fr": ("og.png", "MapleStats MCP : un seul serveur MCP pour les données ouvertes canadiennes"),
+}
+
+
+def og_image(page: str, lang: Lang) -> tuple[str, str]:
+    """The absolute URL and the alt text of a page's social card."""
+    name, alt = OG_IMAGES.get(page, OG_DEFAULT)[lang]
+    return f"{SITE_URL}assets/{name}", esc(alt)
+
+
 _TITLE = re.compile(r"<title>(.*?)</title>", re.DOTALL)
 _META_DESCRIPTION = re.compile(r'<meta name="description" content="([^"]*)">')
 
@@ -5955,6 +5984,8 @@ def _write_site(
                 "url_fr": page_url(page.name, "fr"),
                 "og_title": OG_TITLE,
                 "og_description": OG_DESCRIPTION,
+                "og_image": og_image(page.name, lang)[0],
+                "og_image_alt": og_image(page.name, lang)[1],
                 "structured_data": structured_data(page.name, lang),
                 "search_query": esc(SEARCH_EXAMPLE[lang]),
                 "agent_prompt": esc(AGENT_PROMPT[lang]),
