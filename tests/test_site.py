@@ -856,20 +856,33 @@ def test_every_chart_is_followed_by_its_data(built_site: Path):
     assert re.search(r'<td class="num">\d+,\d\u202f%</td>', french)
 
 
+# The one script a page may load from another host: GoatCounter's visit
+# counter, disclosed on the privacy page.
+SCRIPT_HOSTS = frozenset({"gc.zgo.at"})
+
+
 def test_pages_make_no_third_party_requests(built_site: Path):
     """Fonts, scripts and styles come from the site itself, not a CDN.
 
-    The one exception is the badges: live images from the services that
-    list or score the server, lazily loaded, and only from BADGE_HOSTS.
+    Two exceptions: the badges, live images from the services that list or
+    score the server, lazily loaded, and only from BADGE_HOSTS; and the
+    GoatCounter visit counter's script, from SCRIPT_HOSTS, which the privacy
+    page names.
     """
     fonts_css = (built_site / "assets" / "fonts.css").read_text(encoding="utf-8")
     for url in re.findall(r"url\(([^)]+)\)", fonts_css):
         assert (built_site / "assets" / url).is_file(), url
     for page in [*built_site.glob("*.html"), *(built_site / "fr").glob("*.html")]:
         text = page.read_text(encoding="utf-8")
-        loaded = re.findall(r'<(?:link|script)\b[^>]*(?:href|src)="(https?://[^"]+)"', text)
+        # Absolute and protocol-relative ("//host/...") addresses both leave the site.
+        tags = re.findall(r'<(link|script)\b[^>]*(?:href|src)="((?:https?:)?//[^"]+)"', text)
         # Canonical, hreflang and og: URLs name this site; they load nothing.
-        foreign = [u for u in loaded if not u.startswith(site.SITE_URL)]
+        foreign = [
+            url
+            for tag, url in tags
+            if not url.startswith(site.SITE_URL)
+            and not (tag == "script" and urlsplit(url).netloc in SCRIPT_HOSTS)
+        ]
         assert not foreign, (page.name, foreign)
         for img in re.findall(r'<img\b[^>]*src="https?://[^"]+"[^>]*>', text):
             src = html.unescape(re.search(r'src="([^"]+)"', img).group(1))  # type: ignore[union-attr]

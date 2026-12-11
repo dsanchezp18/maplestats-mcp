@@ -106,3 +106,14 @@ serves, unmodified.
 
 The chat demo (`chat/static/fonts/`) serves copies of the same files,
 with the same licence texts beside them.
+
+## Chat demo scripts
+
+The chat demo serves two libraries from `chat/static/vendor/`, copied
+unmodified from cdnjs. Each file keeps its licence header:
+
+- **marked** 12.0.2, Copyright (c) 2011-2024 Christopher Jeffrey, MIT License
+  (https://github.com/markedjs/marked): `chat/static/vendor/marked.min.js`
+- **DOMPurify** 3.4.17, (c) Cure53 and other contributors, Apache License 2.0
+  and Mozilla Public License 2.0 (https://github.com/cure53/DOMPurify):
+  `chat/static/vendor/purify.min.js`

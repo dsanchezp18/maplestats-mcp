@@ -18,8 +18,8 @@
     font-display: swap; src: url(fonts/ibm-plex-mono-normal-500-latin.woff2) format("woff2"); }
   :root {
     --bg: #ffffff; --fg: #111111; --muted: #5e5e5e; --line: #d9d9d6;
-    --card: #ffffff; --accent: #c8221a; --user: #f3f3f1; --soft: #f3f3f1; --on-accent: #ffffff;
-    --c1: #c8221a; --c2: #257de0; --c3: #f2a600; --c4: #00b894;
+    --card: #ffffff; --accent: #d8261c; --user: #f4f4f2; --soft: #f4f4f2; --on-accent: #ffffff;
+    --c1: #d8261c; --c2: #3b6fb6; --c3: #f2a600; --c4: #00b894;
     --c5: #6a4ce2; --c6: #ee7fac; --c7: #008a17; --c8: #9a978f;
     --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
     --sans: "Source Sans 3", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -29,14 +29,14 @@
     :root:not([data-theme="light"]) {
       --bg: #0f0f0f; --fg: #f2f2f2; --muted: #9d9d9d; --line: #2b2b2b;
       --card: #161616; --accent: #ff5a4d; --user: #181818; --soft: #181818; --on-accent: #0f0f0f;
-      --c1: #ff5a4d; --c2: #338ced; --c3: #d28e05; --c4: #00a888;
+      --c1: #f0503f; --c2: #5e8fdc; --c3: #d28e05; --c4: #00a888;
       --c5: #9887ef; --c6: #e24d8b; --c7: #0aac23; --c8: #77746d;
     }
   }
   :root[data-theme="dark"] {
     --bg: #0f0f0f; --fg: #f2f2f2; --muted: #9d9d9d; --line: #2b2b2b;
     --card: #161616; --accent: #ff5a4d; --user: #181818; --soft: #181818; --on-accent: #0f0f0f;
-    --c1: #ff5a4d; --c2: #338ced; --c3: #d28e05; --c4: #00a888;
+    --c1: #f0503f; --c2: #5e8fdc; --c3: #d28e05; --c4: #00a888;
     --c5: #9887ef; --c6: #e24d8b; --c7: #0aac23; --c8: #77746d;
   }
   * { box-sizing: border-box; }
@@ -232,14 +232,15 @@
     show the data the server returned, not the model's text. Questions go to Anthropic;
     this chat is saved in your browser only.</span><span class="note-short" data-i18n="noteShort">AI answers can be wrong: check each source. Not a government service.</span></div>
 </form>
-<!-- Subresource Integrity: the browser refuses a file whose SHA-384 differs from
-     these, so a tampered CDN copy cannot run in a page that renders model output.
-     To bump a version, download the new file and recompute the hash with
-     openssl dgst -sha384 -binary FILE | openssl base64 -A -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"
+<!-- marked 12.0.2 and DOMPurify 3.4.17, served from vendor/ (copied unmodified
+     from cdnjs). Subresource Integrity: the browser refuses a file whose SHA-384
+     differs from these, so a changed copy cannot run in a page that renders model
+     output. To bump a version, replace the file in vendor/ and recompute the hash
+     with openssl dgst -sha384 -binary FILE | openssl base64 -A -->
+<script src="vendor/marked.min.js"
   integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi"
   crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.4.17/purify.min.js"
+<script src="vendor/purify.min.js"
   integrity="sha384-P0JNneQf81HOl9VwNXK76cQ9VMD6Nfsnepxb0cCOg8+UzEdzgPHAPV4wVQrvYQSx"
   crossorigin="anonymous"></script>
 <script>

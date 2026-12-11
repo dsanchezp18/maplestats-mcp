@@ -97,9 +97,9 @@ SITE_URL = "https://maplestats.danielstats.io/"
 # Badges, the same ones as README.md's: (group, link, image, alt EN, alt FR).
 # "user" badges sit under the install prompt on the home and Connect pages,
 # "dev" badges on the Contribute page. They are live images from the
-# services that score or list the server, so they are the pages' only
-# requests to other hosts (BADGE_HOSTS; tests/test_site.py allows exactly
-# those), loaded lazily.
+# services that score or list the server, loaded lazily. With the
+# GoatCounter script they are the pages' only requests to other hosts
+# (tests/test_site.py allows exactly BADGE_HOSTS and its SCRIPT_HOSTS).
 _SHIELDS = "https://img.shields.io"
 _REGISTRY_VERSION = (
     f"{_SHIELDS}/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0%2F"
