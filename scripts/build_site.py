@@ -97,9 +97,9 @@ SITE_URL = "https://maplestats.danielstats.io/"
 # Badges, the same ones as README.md's: (group, link, image, alt EN, alt FR).
 # "user" badges sit under the install prompt on the home and Connect pages,
 # "dev" badges on the Contribute page. They are live images from the
-# services that score or list the server, so they are the pages' only
-# requests to other hosts (BADGE_HOSTS; tests/test_site.py allows exactly
-# those), loaded lazily.
+# services that score or list the server, loaded lazily. With the
+# GoatCounter script they are the pages' only requests to other hosts
+# (tests/test_site.py allows exactly BADGE_HOSTS and its SCRIPT_HOSTS).
 _SHIELDS = "https://img.shields.io"
 _REGISTRY_VERSION = (
     f"{_SHIELDS}/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0%2F"
@@ -5321,7 +5321,7 @@ def payroll_context(lang: Lang) -> dict[str, str]:
         mix_rows.append([_fye(y, lang), *(percent(v / whole * 100, lang) for v in totals)])
     mix_label = t["mix_label"].format(year=_fye(latest, lang))
     mix_table = (
-        f'<div class="table-wrap pay-mix-table"><table class="data"><caption>{esc(mix_label)}</caption>'
+        f'<div class="table-wrap pay-mix-table"><table class="chart-table"><caption>{esc(mix_label)}</caption>'
         f'<thead><tr><th scope="col">{t["mix_head"]}</th>'
         + "".join(f'<th scope="col">{esc(n)}</th>' for n in group_names)
         + "</tr></thead><tbody>"
@@ -5364,7 +5364,7 @@ def payroll_context(lang: Lang) -> dict[str, str]:
         else f"Employés de la fonction publique de la Colombie-Britannique payés 75 000 $ ou plus, par exercice, de 2006-2007 à {latest - 1}-{latest}"
     )
     year_table = (
-        f'<div class="table-wrap"><table class="data"><caption>{esc(year_caption)}</caption><thead><tr>'
+        f'<div class="table-wrap"><table class="chart-table"><caption>{esc(year_caption)}</caption><thead><tr>'
         + "".join(f'<th scope="col">{h}</th>' for h in year_head)
         + "</tr></thead><tbody>"
         + "".join(

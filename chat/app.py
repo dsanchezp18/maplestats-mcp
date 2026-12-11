@@ -1418,8 +1418,8 @@ GOATCOUNTER = "https://dsanchezp18.goatcounter.com"
 def page_policy(page: str) -> str:
     """The Content-Security-Policy for the page.
 
-    Scripts: this origin, the two pinned CDN files (which also carry SRI hashes)
-    and the page's own inline script by hash, so an injected <script> or event
+    Scripts: this origin (which serves the two pinned libraries, with SRI
+    hashes too), GoatCounter's counter and the page's own inline script by hash, so an injected <script> or event
     handler in model output cannot run even if the sanitiser missed it. Styles
     need 'unsafe-inline' for the page's <style> block. frame-ancestors 'none':
     the page asks a ?q= question on arrival when the website links to it, and
@@ -1429,7 +1429,6 @@ def page_policy(page: str) -> str:
     scripts = " ".join(
         [
             "'self'",
-            "https://cdnjs.cloudflare.com",
             GOATCOUNTER_SCRIPT,
             *inline_script_hashes(page),
         ]
@@ -1497,6 +1496,7 @@ app = Starlette(
         Route("/api/status", api_status),
         # The website's two fonts (SIL Open Font License, files beside them).
         Mount("/fonts", StaticFiles(directory=STATIC_DIR / "fonts"), name="fonts"),
+        Mount("/vendor", StaticFiles(directory=STATIC_DIR / "vendor"), name="vendor"),
         *([Route("/stats", stats)] if USAGE_STATS else []),
     ],
     middleware=[

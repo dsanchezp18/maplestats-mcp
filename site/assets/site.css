@@ -5,31 +5,24 @@
 :root {
   color-scheme: light;
   --ground: #ffffff;
-  --ground-2: #f3f3f1;
+  --ground-2: #f4f4f2;
   --surface: #ffffff;
   --ink: #111111;
   --ink-2: #3d3d3d;
   --ink-3: #5e5e5e;
   --rule: #d9d9d6;
   --rule-2: #111111;
-  --accent: #c8221a;
+  --accent: #d8261c;
   --accent-hover: #93150f;
   --accent-soft: #fbe4e1;
   --on-accent: #ffffff;
-  --amber: #c8221a;
+  --signal: #d8261c;
   --mark: #ffddd8;
   --mark-ink: #5c0d08;
   --panel: #111111;
-  --panel-2: #1c1c1c;
   --panel-ink: #f2f2f2;
   --panel-mute: #a6a6a6;
-  --panel-rule: #2e2e2e;
   --panel-link: #ff8f85;
-  --s-key: #ffffff;
-  --s-str: #ff9d94;
-  --s-num: #ffc7a8;
-  --s-lit: #ff9d94;
-  --s-com: #8c8c8c;
   --code-key: #111111;
   --code-str: #b01e16;
   --code-num: #b01e16;
@@ -42,8 +35,6 @@
   --c3-ink: #ffffff;
   --c4: #9c160f;
   --c4-ink: #ffffff;
-  --prov: rgba(255, 143, 133, 0.1);
-  --shadow: none;
 
   --font-display: "Source Serif 4", "Source Serif Pro", Georgia, "Times New Roman", serif;
   --font-text: "Source Sans 3", "Source Sans Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -69,12 +60,10 @@
     --accent-hover: #ff8f85;
     --accent-soft: #3a1310;
     --on-accent: #0f0f0f;
-    --amber: #ff6b5e;
+    --signal: #ff6b5e;
     --mark: #5c1a14;
     --mark-ink: #ffe0db;
     --panel: #000000;
-    --panel-2: #121212;
-    --panel-rule: #2b2b2b;
     --code-key: #f2f2f2;
     --code-str: #ff8f85;
     --code-num: #ff8f85;
@@ -87,7 +76,6 @@
     --c3-ink: #ffffff;
     --c4: #ff8a7e;
     --c4-ink: #1a0503;
-    --shadow: none;
   }
 }
 
@@ -105,12 +93,10 @@
   --accent-hover: #ff8f85;
   --accent-soft: #3a1310;
   --on-accent: #0f0f0f;
-  --amber: #ff6b5e;
+  --signal: #ff6b5e;
   --mark: #5c1a14;
   --mark-ink: #ffe0db;
   --panel: #000000;
-  --panel-2: #121212;
-  --panel-rule: #2b2b2b;
   --code-key: #f2f2f2;
   --code-str: #ff8f85;
   --code-num: #ff8f85;
@@ -123,7 +109,6 @@
   --c3-ink: #ffffff;
   --c4: #ff8a7e;
   --c4-ink: #1a0503;
-  --shadow: none;
 }
 
 /* ---------- Base ---------- */
@@ -2695,7 +2680,7 @@ mark {
 .t-rank {
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  color: var(--amber);
+  color: var(--signal);
   margin-right: 8px;
 }
 
@@ -2837,7 +2822,7 @@ mark {
 .req {
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--amber);
+  color: var(--signal);
 }
 
 .t-kw {
@@ -2977,7 +2962,7 @@ dl.t-kw code {
 .notice {
   padding: 12px 16px;
   border: 1px solid var(--rule-2);
-  border-left: 3px solid var(--amber);
+  border-left: 3px solid var(--signal);
   border-radius: var(--radius);
   background: var(--surface);
   font-size: 0.9375rem;
@@ -4471,26 +4456,24 @@ h2.sub {
   :root:not([data-theme="light"]) {
     color-scheme: light;
     --ground: #ffffff;
-    --ground-2: #f3f3f1;
+    --ground-2: #f4f4f2;
     --surface: #ffffff;
     --ink: #111111;
     --ink-2: #3d3d3d;
     --ink-3: #5e5e5e;
     --rule: #d9d9d6;
     --rule-2: #111111;
-    --accent: #c8221a;
+    --accent: #d8261c;
     --accent-hover: #93150f;
     --accent-soft: #fbe4e1;
     --on-accent: #ffffff;
-    --amber: #c8221a;
+    --signal: #d8261c;
     --mark: #ffddd8;
     --mark-ink: #5c0d08;
     --panel: #ffffff;
-    --panel-2: #ffffff;
     --panel-ink: #111111;
     --panel-mute: #3d3d3d;
-    --panel-rule: #d9d9d6;
-    --panel-link: #c8221a;
+    --panel-link: #d8261c;
     --code-key: #111111;
     --code-str: #b01e16;
     --code-num: #b01e16;

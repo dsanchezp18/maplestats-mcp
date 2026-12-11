@@ -11,7 +11,7 @@
 /* Series colours, checked with the dataviz palette validator for
    colour-blind separation and contrast on each theme's surface. */
 :root {
-  --chart-1: #c8221a;
+  --chart-1: #d8261c;
   --chart-2: #3b6fb6;
 }
 
@@ -369,7 +369,7 @@
   :root,
   :root[data-theme],
   :root:not([data-theme="light"]) {
-    --chart-1: #c8221a;
+    --chart-1: #d8261c;
     --chart-2: #3b6fb6;
   }
 

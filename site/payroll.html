@@ -132,9 +132,9 @@
   </form>
   <p class="post-wide pay-status" data-pay-status role="status" aria-live="polite">{en}The {{pay_latest}} list's 25 highest salaries, as recorded {{pay_captured}}.{fr}Les 25 salaires les plus élevés de la liste de {{pay_latest}}, enregistrés le {{pay_captured}}.{/}</p>
   <div class="table-wrap post-wide">
-    <table class="data pay-ledger">
+    <table class="chart-table pay-ledger">
       <caption>{en}British Columbia public service employees paid $75,000 or more: job title, role category, fiscal year and amount{fr}Employés de la fonction publique de la Colombie-Britannique payés 75 000 $ ou plus : titre de poste, catégorie, exercice et montant{/}</caption>
-      <thead><tr><th scope="col">{en}Job title{fr}Titre de poste{/}</th><th scope="col">{en}Category{fr}Catégorie{/}</th><th scope="col">{en}Fiscal year{fr}Exercice{/}</th><th scope="col">{en}Amount{fr}Montant{/}</th></tr></thead>
+      <thead><tr><th scope="col">{en}Job title{fr}Titre de poste{/}</th><th scope="col">{en}Category{fr}Catégorie{/}</th><th scope="col" class="num">{en}Fiscal year{fr}Exercice{/}</th><th scope="col" class="num">{en}Amount{fr}Montant{/}</th></tr></thead>
       <tbody data-pay-ledger>{{pay_ledger_rows}}</tbody>
     </table>
   </div>

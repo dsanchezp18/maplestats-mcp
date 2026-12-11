@@ -127,7 +127,7 @@
     return (
       '<details class="chart-data" id="' + id + '"><summary>' + esc(T.show_data) +
       '</summary><div class="table-wrap" role="region" tabindex="0" aria-label="' + esc(caption) +
-      '"><table class="data"><caption>' + esc(caption) + "</caption><thead><tr>" +
+      '"><table class="chart-table"><caption>' + esc(caption) + "</caption><thead><tr>" +
       head.map(function (h) {
         return '<th scope="col">' + esc(h) + "</th>";
       }).join("") + "</tr></thead><tbody>" +

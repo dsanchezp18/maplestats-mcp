@@ -3,10 +3,11 @@
  * seven largest, then grey for all else), checked with the dataviz palette
  * validator against each theme's surface: colour-blind separation passes in
  * both; on white some are pale, so every chart has values in its tooltips
- * and a data table. */
+ * and a data table. The first two match the site's chart colours
+ * (--chart-1, --chart-2 in charts.css). */
 :root {
-  --pc-1: #c8221a;
-  --pc-2: #257de0;
+  --pc-1: #d8261c;
+  --pc-2: #3b6fb6;
   --pc-3: #f2a600;
   --pc-4: #00b894;
   --pc-5: #6a4ce2;
@@ -16,8 +17,8 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --pc-1: #ff5a4d;
-    --pc-2: #338ced;
+    --pc-1: #f0503f;
+    --pc-2: #5e8fdc;
     --pc-3: #d28e05;
     --pc-4: #00a888;
     --pc-5: #9887ef;
@@ -27,8 +28,8 @@
   }
 }
 :root[data-theme="dark"] {
-  --pc-1: #ff5a4d;
-  --pc-2: #338ced;
+  --pc-1: #f0503f;
+  --pc-2: #5e8fdc;
   --pc-3: #d28e05;
   --pc-4: #00a888;
   --pc-5: #9887ef;
