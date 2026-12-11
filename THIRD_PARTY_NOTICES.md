@@ -103,3 +103,6 @@ files and is published with the site:
 
 The files are the Latin subset that Google Fonts
 serves, unmodified.
+
+The chat demo (`chat/static/fonts/`) serves copies of the same files,
+with the same licence texts beside them.
