@@ -1083,6 +1083,16 @@ SOURCES: dict[str, Source] = {
         "Subventions de recherche",
         domain="money",
     ),
+    "salary_disclosure": Source(
+        "Public-sector salary disclosures: BC employees paid $75,000 or more",
+        "Divulgation des salaires du secteur public : employés de la C.-B. payés 75 000 $ ou plus",
+        "provincial",
+        "Public-sector salaries",
+        "Salaires du secteur public",
+        domain="money",
+        places=("BC",),
+        row="provincial_agency",
+    ),
     "who": Source(
         "World Health Organization Global Health Observatory (Canada and peers)",
         "Observatoire mondial de la santé de l'OMS (Canada et pays comparables)",

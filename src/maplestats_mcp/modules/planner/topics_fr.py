@@ -17,6 +17,21 @@ from maplestats_mcp.shared.i18n import french_text
 FR: dict[str, str] = {
     # New sources, 2026-11-29
     "Research grants and awards": "Subventions et bourses de recherche",
+    # Provincial salary disclosures, 2026-12-11
+    "Public-sector salary disclosures": "Divulgation des salaires du secteur public",
+    "BC public servants paid $75,000 or more: count, median and total pay by fiscal year or inferred role": (
+        "fonctionnaires de la C.-B. payés 75 000 $ ou plus : nombre, salaire médian et total "
+        "par exercice ou par catégorie déduite"
+    ),
+    "BC public servants paid $75,000 or more by name, position title or pay": (
+        "fonctionnaires de la C.-B. payés 75 000 $ ou plus par nom, titre de poste ou salaire"
+    ),
+    "The $75,000 listing threshold is nominal and never indexed, so part of the growth in the number listed is pay growth: deflate with CPI (wds_, table 18-10-0005-01) before comparing years. Role categories are inferred by MapleStats from titles.": (
+        "Le seuil de 75 000 $ est en dollars courants et jamais indexé : une partie de la "
+        "hausse du nombre de personnes listées tient à la croissance des salaires. Déflatez "
+        "avec l'IPC (wds_, tableau 18-10-0005-01) avant de comparer les années. Les catégories "
+        "d'emploi sont déduites des titres par MapleStats."
+    ),
     "International assistance": "Aide internationale",
     "World Health Organization indicators": "Indicateurs de l'Organisation mondiale de la santé",
     "Refugee claims and their outcomes": "Demandes d'asile et leur issue",
