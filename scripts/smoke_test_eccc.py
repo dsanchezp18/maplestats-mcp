@@ -70,10 +70,14 @@ async def main() -> int:
             limit=5,
         ),
     )
+    # Stations drop out of the realtime feed (05BL023 returned no rows on 2026-12-10), so the
+    # station comes from the feed's own first row.
+    any_row = await client.query_items("hydrometric-realtime", limit=1)
+    station = any_row.items[0].properties["STATION_NUMBER"]
     hydro_items = await client.query_items(
-        "hydrometric-realtime", filters={"STATION_NUMBER": "05BL023"}, limit=5
+        "hydrometric-realtime", filters={"STATION_NUMBER": station}, limit=5
     )
-    print(f"  hydrometric: {hydro_items.number_matched} rows matched for station 05BL023")
+    print(f"  hydrometric: {hydro_items.number_matched} rows matched for station {station}")
     ok &= hydro_items.number_matched > 0
 
     ok &= await _check(

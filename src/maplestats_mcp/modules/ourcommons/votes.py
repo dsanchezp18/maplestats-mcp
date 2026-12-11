@@ -141,6 +141,11 @@ def _position(node: Node, lang: str, context: str, context_fr: str) -> str:
     """yea, nay or paired from the feed's own flags, so French labels need no table."""
     flags = (("yea", "IsVoteYea"), ("nay", "IsVoteNay"), ("paired", "IsVotePaired"))
     chosen = [name for name, tag in flags if _text(node, tag).lower() == "true"]
+    if len(chosen) == 2 and "paired" in chosen:
+        # Live 2026-12-08 (45-1 vote 250): one ballot carried IsVoteNay and IsVotePaired both
+        # true, and the ballots still reconciled only with the recorded Yea or Nay. A paired
+        # member casts no ballot, so the recorded vote decides and the stray flag is dropped.
+        chosen = [name for name in chosen if name != "paired"]
     if len(chosen) != 1:
         raise _feed_error(
             lang,

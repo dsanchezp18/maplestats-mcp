@@ -53,12 +53,16 @@ async def recorded_votes() -> int:
     for lang in ("en", "fr"):
         detail = await votes.get_vote(listing.session, latest.vote_number, lang=lang)
         counted = (detail.matching.yeas, detail.matching.nays, detail.matching.paired)
+        # The House counted one 45-1 vote 250 ballot as both Nay and Paired, so its paired total
+        # can exceed the ballots by one; yeas and nays must still match exactly.
         ok = (
-            counted == (detail.yeas, detail.nays, detail.paired)
+            counted[:2] == (detail.yeas, detail.nays)
+            and detail.paired is not None
+            and 0 <= detail.paired - counted[2] <= 1
             and detail.ballots_published == sum(counted)
             and sum(p.total for p in detail.by_party) == detail.ballots_published
             and len(detail.ballots) == detail.ballots_published
-            and detail.provenance.limits is None
+            and (detail.provenance.limits is None or detail.paired != counted[2])
         )
         print(f"{'OK' if ok else 'FAIL'}: vote {latest.vote_number} ({lang}) -> {counted}")
         failures += not ok

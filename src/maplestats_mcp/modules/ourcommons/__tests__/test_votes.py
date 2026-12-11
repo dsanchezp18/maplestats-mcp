@@ -905,11 +905,25 @@ async def test_a_ballot_with_two_positions_is_an_upstream_error(httpx_mock):
     _menu(httpx_mock)
     _list(httpx_mock)
     body = _bytes("vote_45_1_209_en.xml").replace(
-        b"<IsVotePaired>false</IsVotePaired>", b"<IsVotePaired>true</IsVotePaired>", 1
+        b"<IsVoteYea>false</IsVoteYea>", b"<IsVoteYea>true</IsVoteYea>", 1
     )
     httpx_mock.add_response(url=_ballots_url("45-1", 209), content=body)
     with pytest.raises(UpstreamError, match="not exactly one of yea, nay or paired"):
         await votes.get_vote("45-1", 209)
+
+
+async def test_a_stray_paired_flag_on_a_recorded_vote_is_dropped(httpx_mock):
+    # Live 2026-12-08, 45-1 vote 250: a Nay ballot also had IsVotePaired true.
+    _menu(httpx_mock)
+    _list(httpx_mock)
+    body = _bytes("vote_45_1_209_en.xml")
+    flagged = body.replace(
+        b"<IsVotePaired>false</IsVotePaired>", b"<IsVotePaired>true</IsVotePaired>", 1
+    )
+    assert flagged != body
+    httpx_mock.add_response(url=_ballots_url("45-1", 209), content=flagged)
+    detail = await votes.get_vote("45-1", 209)
+    assert detail.ballots[0].position == "nay"
 
 
 async def test_an_unknown_vote_number_is_not_found_from_the_sessions_own_list(httpx_mock):
