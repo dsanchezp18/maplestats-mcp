@@ -4567,19 +4567,71 @@ def _pulse_source(lang: Lang, statcan: list[dict[str, Any]], boc: list[str]) -> 
     return f'<span class="case-source">{label} {"; ".join(parts)}</span>'
 
 
-def _tile(label: str, value: str, period: str, note: str = "") -> str:
-    extra = f'<span class="pulse-tile-note">{note}</span>' if note else ""
+def _thin(points: list[tuple[str, float]], most: int = 60) -> list[float]:
+    """At most `most` values, evenly spaced and always ending on the latest."""
+    step = max(1, -(-len(points) // most))
+    return [v for _, v in points[::-1][::step]][::-1]
+
+
+def _spark(values: list[float], bars: bool = False) -> str:
+    """A small trend line (or bars) for an indicator tile, drawn in a 120 by 32 box.
+
+    Decoration only: the tile's figures and the full chart below carry the data.
+    """
+    w, h, pad = 120.0, 32.0, 2.0
+    lo, hi = min(values), max(values)
+    if bars:
+        lo, hi = min(lo, 0.0), max(hi, 0.0)
+    span = (hi - lo) or 1.0
+
+    def y(v: float) -> float:
+        return pad + (hi - v) / span * (h - 2 * pad)
+
+    parts = []
+    if lo < 0 < hi:
+        parts.append(
+            f'<line class="pulse-spark-zero" x1="0" x2="{w:g}" y1="{y(0):.1f}" y2="{y(0):.1f}"/>'
+        )
+    if bars:
+        slot = w / len(values)
+        for i, v in enumerate(values):
+            top, bottom = sorted((y(v), y(0)))
+            cls = "pulse-spark-bar" + (" is-neg" if v < 0 else "")
+            parts.append(
+                f'<rect class="{cls}" x="{i * slot + slot * 0.15:.1f}" y="{top:.1f}" '
+                f'width="{slot * 0.7:.1f}" height="{max(bottom - top, 0.8):.1f}"/>'
+            )
+    else:
+        step = w / max(len(values) - 1, 1)
+        line = " ".join(f"{i * step:.1f},{y(v):.1f}" for i, v in enumerate(values))
+        parts.append(f'<polyline class="pulse-spark-line" points="{line}"/>')
+        parts.append(
+            f'<circle class="pulse-spark-dot" cx="{w:g}" cy="{y(values[-1]):.1f}" r="2.4"/>'
+        )
     return (
-        f'<li class="pulse-tile"><span class="pulse-tile-label">{label}</span>'
-        f'<span class="pulse-tile-value">{value}</span>'
+        f'<svg class="pulse-spark" viewBox="0 0 {w:g} {h:g}" preserveAspectRatio="none" '
+        f'aria-hidden="true" focusable="false">{"".join(parts)}</svg>'
+    )
+
+
+def _tile(
+    label: str, value: str, period: str, note: str = "", spark: str = "", href: str = ""
+) -> str:
+    extra = f'<span class="pulse-tile-note">{note}</span>' if note else ""
+    name = f'<a href="{href}">{label}</a>' if href else label
+    return (
+        f'<li class="pulse-tile"><span class="pulse-tile-label">{name}</span>'
+        f'<span class="pulse-tile-value">{value}</span>{spark}'
         f'<span class="pulse-tile-period">{period}</span>{extra}</li>'
     )
 
 
-def _figure(title: str, chart: str, source: str) -> str:
+def _figure(title: str, chart: str, source: str, ident: str = "", note: str = "") -> str:
+    attr = f' id="{ident}"' if ident else ""
+    lede = f'<p class="pulse-panel-note">{note}</p>' if note else ""
     return (
-        f'<figure class="chart-wrap post-wide"><p class="pulse-chart-title">{esc(title)}</p>'
-        f"{chart}<figcaption>{source}</figcaption></figure>"
+        f'<figure class="chart-wrap pulse-panel"{attr}><p class="pulse-chart-title">{esc(title)}</p>'
+        f"{lede}{chart}<figcaption>{source}</figcaption></figure>"
     )
 
 
@@ -4636,6 +4688,9 @@ def pulse_context(lang: Lang) -> dict[str, str]:
     policy_day, policy_last = policy[-1]
     policy_moves = [(b[0], b[1] - a[1]) for a, b in pairwise(policy) if a[1] != b[1]]
     bcpi_yoy = _yoy(boc["M.BCPI"]["points"])
+    twos = dict(boc["BD.CDN.2YR.DQ.YLD"]["points"])
+    spread = [(d, (v - twos[d]) * 100) for d, v in boc["BD.CDN.10YR.DQ.YLD"]["points"] if d in twos]
+    cad_points = [(d, 100 / v) for d, v in boc["FXUSDCAD"]["points"]]
 
     def pct(v: float) -> str:
         return percent(v, lang)
@@ -4653,49 +4708,77 @@ def pulse_context(lang: Lang) -> dict[str, str]:
             "Real GDP" if en else "PIB réel",
             _spct(gdp_last, lang),
             f"{_quarter(gdp_iso, lang)}, {'annualized' if en else 'taux annualisé'}",
+            spark=_spark([v for _, v in gdp_growth[-12:]], bars=True),
+            href="#growth",
+        ),
+        _tile(
+            "Domestic demand" if en else "Demande intérieure",
+            _spct(fdd_last, lang),
+            f"{_quarter(gdp_iso, lang)}, {'annualized' if en else 'taux annualisé'}",
+            spark=_spark(
+                [((v / prev) ** 4 - 1) * 100 for _, v, prev in _steps(fdd, 3)][-12:], bars=True
+            ),
+            href="#questions",
         ),
         _tile(
             "Monthly GDP" if en else "PIB mensuel",
             _spct(gdpm_last, lang),
             f"{mname(gdpm_iso)}, m/m" if en else f"{mname(gdpm_iso)}, d'un mois à l'autre",
+            spark=_spark([(v / prev - 1) * 100 for _, v, prev in _steps(gdpm, 1)][-24:], bars=True),
+            href="#growth",
         ),
         _tile(
             "Employment" if en else "Emploi",
             jobs(emp_last),
             mname(emp_last_iso),
             ("3-month avg " if en else "moyenne sur 3 mois ") + jobs(emp_3m),
+            spark=_spark([v for _, v in emp_changes[-24:]], bars=True),
+            href="#jobs",
         ),
         _tile(
             "Unemployment" if en else "Chômage",
             pct(unemp_last),
             mname(unemp_iso),
             (f"{pct(unemp_year_ago)} a year ago" if en else f"{pct(unemp_year_ago)} il y a un an"),
+            spark=_spark([v for _, v in unemp[-36:]]),
+            href="#unemployment",
         ),
         _tile(
             "CPI inflation" if en else "Inflation (IPC)",
             pct(cpi_last),
             mname(cpi_iso) + (", y/y" if en else ", sur 12 mois"),
+            spark=_spark([v for _, v in cpi_yoy[-36:]]),
+            href="#prices",
         ),
         _tile(
             "Core: trim / median" if en else "Fondamentale : tronquée / médiane",
             f"{pct(trim)} / {pct(median)}",
             mname(s["cpi_trim"]["points"][-1][0]) + (", y/y" if en else ", sur 12 mois"),
+            spark=_spark([v for _, v in s["cpi_trim"]["points"][-36:]]),
+            href="#prices",
         ),
         _tile(
             "Hourly wages" if en else "Salaire horaire",
             _spct(wage_yoy[-1][1], lang),
             mname(wage_yoy[-1][0]) + (", y/y" if en else ", sur 12 mois"),
+            spark=_spark([v for _, v in wage_yoy[-36:]]),
         ),
         _tile(
             "Policy rate" if en else "Taux directeur",
             percent(policy_last, lang, 2),
             long_date(policy_day, lang),
+            spark=_spark(
+                _thin([p for p in policy if p[0] >= _months_back(policy_day[:7] + "-01", 36)])
+            ),
+            href="#rates",
         ),
         _tile(
             "10-year yield" if en else "Rendement à 10 ans",
             percent(ten, lang, 2),
             long_date(ten_day, lang),
             _sbp((ten - ten_base) * 100, lang) + (" this year" if en else " cette année"),
+            spark=_spark(_thin(boc["BD.CDN.10YR.DQ.YLD"]["points"])),
+            href="#yields",
         ),
         _tile(
             "2y–10y spread" if en else "Écart 2-10 ans",
@@ -4703,12 +4786,16 @@ def pulse_context(lang: Lang) -> dict[str, str]:
             long_date(ten_day, lang),
             _sbp(((ten - two) - (ten_base - two_base)) * 100, lang)
             + (" this year" if en else " cette année"),
+            spark=_spark(_thin(spread)),
+            href="#yields",
         ),
         _tile(
             "Canadian dollar" if en else "Dollar canadien",
             f"{number(cad, lang, 2)}{'¢ US' if en else NNBSP + '¢ US'}",
             long_date(fx_day, lang),
             _spct((cad / cad_base - 1) * 100, lang) + (" this year" if en else " cette année"),
+            spark=_spark(_thin(cad_points)),
+            href="#dollar",
         ),
         _tile(
             "Housing starts" if en else "Mises en chantier",
@@ -4716,11 +4803,14 @@ def pulse_context(lang: Lang) -> dict[str, str]:
             mname(starts[-1][0]) + (", annual rate" if en else ", taux annuel"),
             _spct((starts_step[1] / starts_step[2] - 1) * 100, lang)
             + (" m/m" if en else " d'un mois à l'autre"),
+            spark=_spark([v for _, v in starts[-36:]]),
+            href="#housing",
         ),
         _tile(
             "Commodity prices" if en else "Prix des produits de base",
             _spct(bcpi_yoy[-1][1], lang),
             mname(bcpi_yoy[-1][0]) + (", y/y" if en else ", sur 12 mois"),
+            spark=_spark([v for _, v in bcpi_yoy[-36:]]),
         ),
     ]
 
@@ -4854,6 +4944,31 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         [[mname(f"{m}-01"), rate(sum(vs) / len(vs))] for m, vs in _by_month(tens).items()],
     )
 
+    cad_label = (
+        f"Canadian dollar in US cents, Bank of Canada daily rate, since January {int(year) - 1}"
+        if en
+        else f"Dollar canadien en cents américains, taux quotidien de la Banque du Canada, depuis janvier {int(year) - 1}"
+    )
+
+    def cents(v: float) -> str:
+        return f"{number(v, lang, 2)}{'¢' if en else NNBSP + '¢'}"
+
+    chart_cad = chart(
+        "cad",
+        charts.line_chart(
+            cad_points,
+            label=cad_label,
+            value_format=cents,
+            x_tick_format=lambda iso: (
+                f"{month_abbr(iso, lang)} {iso[:4]}" if iso[5:7] in ("01", "07") else None
+            ),
+            date_format=tip_d,
+        ),
+        cad_label,
+        (month_head, "Average, US cents" if en else "Moyenne, cents US"),
+        [[mname(f"{m}-01"), cents(sum(vs) / len(vs))] for m, vs in _by_month(cad_points).items()],
+    )
+
     starts_k = [(d, v * 1000) for d, v in starts]
     starts_label = (
         "Housing starts, all areas, seasonally adjusted at annual rates, monthly"
@@ -4899,6 +5014,9 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         "pulse_series": str(len(PULSE_VECTORS) + sum(1 for _ in boc)),
         "pulse_tiles": f'<ul class="pulse-tiles">{"".join(tiles)}</ul>',
         "pulse_upcoming": f'<ol class="pulse-upcoming">{upcoming}</ol>',
+        "pulse_next": esc(long_date(calendar["entries"][0]["release_date"], lang))
+        + f"<small>{esc(calendar['entries'][0]['title'])}</small>",
+        "pulse_policy_day": esc(long_date(policy_day, lang)),
         # The four questions
         "pq_cpi": esc(pct(cpi_last)),
         "pq_cpi_month": esc(mname(cpi_iso)),
@@ -4920,54 +5038,92 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         "pq_policy_move": esc(_sbp(last_move * 100, lang)),
         "pq_policy_move_day": esc(long_date(last_move_day, lang)),
         # Charts and their sources
+        "pulse_chart_gdp": _figure(
+            "Real GDP growth, annualized" if en else "Croissance du PIB réel, annualisée",
+            chart_gdp,
+            _pulse_source(lang, [s["gdp"], s["gdp_monthly"]], []),
+            "growth",
+            "Quarter over quarter at an annual rate."
+            if en
+            else "D'un trimestre à l'autre, au taux annuel.",
+        ),
+        "pulse_chart_jobs": _figure(
+            "Jobs added or lost each month" if en else "Emplois gagnés ou perdus chaque mois",
+            chart_jobs,
+            _pulse_source(lang, [s["employment"]], []),
+            "jobs",
+            "Labour Force Survey, thousands, seasonally adjusted."
+            if en
+            else "Enquête sur la population active, en milliers, désaisonnalisé.",
+        ),
+        "pulse_chart_unemp": _figure(
+            "Unemployment rate" if en else "Taux de chômage",
+            chart_unemp,
+            _pulse_source(lang, [s["unemployment"]], []),
+            "unemployment",
+            "Seasonally adjusted, since 2019." if en else "Désaisonnalisé, depuis 2019.",
+        ),
         "pulse_chart_cpi": _figure(
             "Consumer prices, 12-month change"
             if en
             else "Prix à la consommation, variation sur 12 mois",
             chart_cpi,
             _pulse_source(lang, [s["cpi"], s["cpi_trim"]], []),
-        ),
-        "pulse_chart_unemp": _figure(
-            "Unemployment rate" if en else "Taux de chômage",
-            chart_unemp,
-            _pulse_source(lang, [s["unemployment"]], []),
-        ),
-        "pulse_chart_jobs": _figure(
-            "Jobs added or lost each month" if en else "Emplois gagnés ou perdus chaque mois",
-            chart_jobs,
-            _pulse_source(lang, [s["employment"]], []),
-        ),
-        "pulse_chart_gdp": _figure(
-            "Real GDP growth, annualized" if en else "Croissance du PIB réel, annualisée",
-            chart_gdp,
-            _pulse_source(lang, [s["gdp"], s["gdp_monthly"]], []),
+            "prices",
+            "Shaded: the Bank of Canada's 1% to 3% control range."
+            if en
+            else f"En ombré{NBSP}: la fourchette de maîtrise de 1{NNBSP}% à 3{NNBSP}% de la Banque du Canada.",
         ),
         "pulse_chart_policy": _figure(
             "Bank of Canada policy rate" if en else "Taux directeur de la Banque du Canada",
             chart_policy,
             _pulse_source(lang, [], ["V39079"]),
+            "rates",
+            "Target for the overnight rate, since 2015."
+            if en
+            else "Taux cible du financement à un jour, depuis 2015.",
         ),
         "pulse_chart_ten": _figure(
             "10-year Government of Canada bond yield"
             if en
             else "Rendement des obligations du Canada à 10 ans",
             chart_ten,
-            _pulse_source(
-                lang,
-                [],
-                ["BD.CDN.10YR.DQ.YLD"],
-            ),
+            _pulse_source(lang, [], ["BD.CDN.10YR.DQ.YLD"]),
+            "yields",
+            "Sets the tone for five-year fixed mortgages."
+            if en
+            else "Donne le ton aux prêts hypothécaires à taux fixe de cinq ans.",
+        ),
+        "pulse_chart_cad": _figure(
+            "Canadian dollar" if en else "Dollar canadien",
+            chart_cad,
+            _pulse_source(lang, [], ["FXUSDCAD"]),
+            "dollar",
+            "US cents per Canadian dollar." if en else "Cents américains par dollar canadien.",
         ),
         "pulse_chart_starts": _figure(
             "Housing starts, annual rate" if en else "Mises en chantier, taux annuel",
             chart_starts,
             _pulse_source(lang, [s["starts"]], []),
+            "housing",
+            "New homes begun, CMHC count, seasonally adjusted at annual rates."
+            if en
+            else "Logements commencés, compte de la SCHL, désaisonnalisés au taux annuel.",
         ),
         "pulse_tiles_source": _pulse_source(
             lang,
             [
                 s[k]
-                for k in ("gdp", "gdp_monthly", "employment", "cpi", "cpi_trim", "wage", "starts")
+                for k in (
+                    "gdp",
+                    "fdd",
+                    "gdp_monthly",
+                    "employment",
+                    "cpi",
+                    "cpi_trim",
+                    "wage",
+                    "starts",
+                )
             ],
             ["V39079", "BD.CDN.2YR.DQ.YLD", "BD.CDN.10YR.DQ.YLD", "FXUSDCAD", "M.BCPI"],
         ),
