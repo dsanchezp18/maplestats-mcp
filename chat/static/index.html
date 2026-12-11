@@ -5,43 +5,66 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MapleStats Chat</title>
 <style>
+  /* The MapleStats website's tokens (site/assets/site.css), so the demo reads as
+     part of the site: white ground, black ink, maple red, square corners. Series
+     colours are the site's validated categorical palette (assets/payroll.css). */
+  @font-face { font-family: "Source Sans 3"; font-style: normal; font-weight: 400 900;
+    font-display: swap; src: url(fonts/source-sans-3-normal-400-900-latin.woff2) format("woff2"); }
+  @font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 400 900;
+    font-display: swap; src: url(fonts/source-serif-4-normal-400-900-latin.woff2) format("woff2"); }
+  @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400;
+    font-display: swap; src: url(fonts/ibm-plex-mono-normal-400-latin.woff2) format("woff2"); }
+  @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500;
+    font-display: swap; src: url(fonts/ibm-plex-mono-normal-500-latin.woff2) format("woff2"); }
   :root {
-    --bg: #fbfaf8; --fg: #1d1b19; --muted: #6b665f; --line: #e3dfd8;
-    --card: #ffffff; --accent: #c8102e; --user: #f3ece6; --soft: #f6f3ef;
-    --c1: #c8102e; --c2: #1f5f8b; --c3: #2e7d4f; --c4: #b8860b;
-    --c5: #6a4c93; --c6: #d2691e; --c7: #2f4f4f; --c8: #8b3a62;
+    --bg: #ffffff; --fg: #111111; --muted: #5e5e5e; --line: #d9d9d6;
+    --card: #ffffff; --accent: #d8261c; --user: #f4f4f2; --soft: #f4f4f2; --on-accent: #ffffff;
+    --c1: #d8261c; --c2: #3b6fb6; --c3: #f2a600; --c4: #00b894;
+    --c5: #6a4ce2; --c6: #ee7fac; --c7: #008a17; --c8: #9a978f;
+    --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+    --sans: "Source Sans 3", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #141312; --fg: #ece8e2; --muted: #9a948b; --line: #2e2b28;
-      --card: #1c1a18; --accent: #ef4a63; --user: #26211d; --soft: #211f1c;
-      --c1: #ef4a63; --c2: #5aa9e6; --c3: #5cc98a; --c4: #e6c35c;
-      --c5: #b39ddb; --c6: #f4a261; --c7: #8fbcbb; --c8: #e48ab5;
+      --bg: #0f0f0f; --fg: #f2f2f2; --muted: #9d9d9d; --line: #2b2b2b;
+      --card: #161616; --accent: #ff5a4d; --user: #181818; --soft: #181818; --on-accent: #0f0f0f;
+      --c1: #f0503f; --c2: #5e8fdc; --c3: #d28e05; --c4: #00a888;
+      --c5: #9887ef; --c6: #e24d8b; --c7: #0aac23; --c8: #77746d;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #141312; --fg: #ece8e2; --muted: #9a948b; --line: #2e2b28;
-    --card: #1c1a18; --accent: #ef4a63; --user: #26211d; --soft: #211f1c;
-    --c1: #ef4a63; --c2: #5aa9e6; --c3: #5cc98a; --c4: #e6c35c;
-    --c5: #b39ddb; --c6: #f4a261; --c7: #8fbcbb; --c8: #e48ab5;
+    --bg: #0f0f0f; --fg: #f2f2f2; --muted: #9d9d9d; --line: #2b2b2b;
+    --card: #161616; --accent: #ff5a4d; --user: #181818; --soft: #181818; --on-accent: #0f0f0f;
+    --c1: #f0503f; --c2: #5e8fdc; --c3: #d28e05; --c4: #00a888;
+    --c5: #9887ef; --c6: #e24d8b; --c7: #0aac23; --c8: #77746d;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--fg);
-    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+    font: 17px/1.6 var(--sans);
   }
   main { max-width: 860px; margin: 0 auto; padding: 20px 16px 130px; }
-  header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-  h1 { font-size: 1.35rem; margin: 0; flex: 1; }
+  header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+    padding-bottom: 12px; border-bottom: 2px solid var(--fg); }
+  h1 { margin: 0; flex: 1; min-width: 0; line-height: 1; }
+  .brand { display: inline-flex; align-items: center; gap: 9px; color: var(--fg);
+    text-decoration: none; font-family: var(--serif); font-size: 1.1875rem; font-weight: 700;
+    letter-spacing: -0.012em; white-space: nowrap; }
+  .brand svg { width: 32px; height: 32px; flex: none; }
+  .mark .tile { fill: var(--accent); } .mark .cell { fill: var(--on-accent); }
+  .brand-tag { font-family: var(--mono); font-size: .75rem;
+    font-weight: 500; letter-spacing: .04em; padding: 2px 6px; background: var(--fg); color: var(--bg); }
   .tool-btn {
     border: 1px solid var(--line); background: var(--card); color: var(--fg);
-    border-radius: 8px; padding: 5px 10px; font: inherit; font-size: .85rem; cursor: pointer;
+    border-radius: 0; padding: 5px 10px; font: inherit; font-size: .85rem; cursor: pointer;
+    white-space: nowrap;
   }
   .tool-btn:hover { border-color: var(--accent); }
   .sub { color: var(--muted); margin: 4px 0 12px; font-size: .95rem; }
   .disclaimer {
     margin: 0 0 18px; padding: 8px 12px; border: 1px solid var(--line);
-    border-left: 3px solid var(--accent); border-radius: 6px; background: var(--soft);
+    border-left: 3px solid var(--accent); border-radius: 0; background: var(--soft);
     font-size: .85rem;
   }
   .disclaimer summary { cursor: pointer; font-weight: 600; }
@@ -50,12 +73,13 @@
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
   .chips button {
     border: 1px solid var(--line); background: var(--card); color: var(--fg);
-    border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: .9rem;
+    border-radius: 0; padding: 6px 12px; cursor: pointer; font: inherit; font-size: .9rem; text-align: left;
   }
   .chips button:hover { border-color: var(--accent); }
-  .msg { margin: 14px 0; padding: 12px 14px; border-radius: 10px;
+  .chips[hidden] { display: none; }
+  .msg { margin: 14px 0; padding: 12px 14px; border-radius: 0;
     border: 1px solid var(--line); background: var(--card); overflow-x: auto; }
-  .msg.user { background: var(--user); }
+  .msg.user { background: var(--user); border-left: 3px solid var(--fg); font-weight: 600; }
   .msg p:first-child { margin-top: 0; } .msg p:last-child { margin-bottom: 0; }
   .msg table { border-collapse: collapse; font-size: .92rem; }
   .msg th, .msg td { border: 1px solid var(--line); padding: 4px 8px; }
@@ -65,7 +89,7 @@
   .status { color: var(--muted); font-size: .9rem; margin: 0; }
   .live { margin: 8px 0 0; white-space: pre-wrap; }
   /* Result panel: chart, table and sources, all built from the tool results. */
-  .result { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .result { margin-top: 14px; border: 1px solid var(--line); border-radius: 0; overflow: hidden; }
   .tabs { display: flex; gap: 2px; background: var(--soft); border-bottom: 1px solid var(--line); }
   .tabs button {
     border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .9rem;
@@ -80,12 +104,12 @@
   svg.chart .grid { stroke: var(--line); stroke-width: 1; }
   .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .82rem; margin: 6px 0 12px; }
   .legend span::before {
-    content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+    content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 0;
     margin-right: 5px; background: var(--swatch); vertical-align: -1px;
   }
   .table-tools { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
   .table-tools input { flex: 1; min-width: 160px; padding: 6px 10px; font: inherit; font-size: .9rem;
-    color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
+    color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 0; }
   .rows { max-height: 360px; overflow: auto; }
   .rows table { border-collapse: collapse; width: 100%; font-size: .88rem; }
   .rows th { position: sticky; top: 0; background: var(--soft); cursor: pointer; text-align: left;
@@ -107,17 +131,17 @@
   .row { max-width: 860px; margin: 0 auto; display: flex; gap: 8px; }
   #box {
     flex: 1; padding: 10px 12px; font: inherit; color: var(--fg);
-    background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    background: var(--card); border: 1px solid var(--muted); border-radius: 0;
   }
   input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .send {
-    padding: 10px 16px; font: inherit; border: 0; border-radius: 8px;
-    background: var(--accent); color: #fff; cursor: pointer;
+    padding: 10px 18px; font: inherit; font-weight: 600; border: 0; border-radius: 0;
+    background: var(--accent); color: var(--on-accent); cursor: pointer;
   }
   .send:disabled { opacity: .5; cursor: wait; }
   .notice {
     margin: 0 0 14px; padding: 8px 12px; border: 1px solid var(--line);
-    border-left: 3px solid var(--c4); border-radius: 6px; background: var(--soft);
+    border-left: 3px solid var(--c3); border-radius: 0; background: var(--soft);
     font-size: .85rem;
   }
   .notice[hidden] { display: none; }
@@ -125,11 +149,25 @@
   /* Code and Excel exports under an answer. */
   .exports { margin-top: 12px; }
   .exports select { font: inherit; font-size: .85rem; color: var(--fg); background: var(--card);
-    border: 1px solid var(--line); border-radius: 8px; padding: 5px 8px; max-width: 100%; }
+    border: 1px solid var(--line); border-radius: 0; padding: 5px 8px; max-width: 100%; }
   .tool-btn:disabled { opacity: .5; cursor: wait; }
   pre.code { margin: 0; max-height: 420px; overflow: auto; padding: 10px; background: var(--soft);
-    border-radius: 6px; font-size: .8rem; line-height: 1.45; white-space: pre; }
+    border-radius: 0; font-family: var(--mono); font-size: .8125rem; line-height: 1.62; white-space: pre; }
   .note { max-width: 860px; margin: 6px auto 0; color: var(--muted); font-size: .8rem; }
+  .note-short { display: none; }
+  /* Phones: one header row, a short note under the box, so the composer keeps
+     the screen for the answers. */
+  @media (max-width: 600px) {
+    main { padding: 14px 12px 110px; }
+    header { gap: 6px; }
+    .brand { font-size: 1.15rem; gap: 7px; } .brand svg { width: 26px; height: 26px; }
+    .brand-tag { display: none; }
+    .tool-btn { padding: 5px 8px; font-size: .8rem; }
+    .sub { font-size: .9rem; }
+    form { padding: 8px 12px; }
+    .note-full { display: none; } .note-short { display: inline; }
+    .note { font-size: .75rem; margin-top: 4px; }
+  }
 </style>
 <!-- Page views, as on the website. The path is fixed so the ?q= question a link
      carries is never sent; GoatCounter stores no cookies or IP addresses. -->
@@ -138,7 +176,8 @@
 <body>
 <main>
   <header>
-    <h1 data-i18n="title">MapleStats Chat</h1>
+    <h1><a class="brand" href="https://maplestats.danielstats.io/" data-i18n-aria="homeLabel"
+      aria-label="MapleStats website"><svg class="mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect class="tile" width="64" height="64"/><g class="cell"><path d="M30.6 8.2h2.8v2.8h-2.8zM30.6 11h2.8v2.8h-2.8zM22.2 13.8h2.8v2.8h-2.8zM27.8 13.8h8.4v2.8h-8.4zM39 13.8h2.8v2.8h-2.8zM22.2 16.6h19.6v2.8h-19.6zM16.6 19.4h2.8v2.8h-2.8zM25 19.4h14v2.8h-14zM44.6 19.4h2.8v2.8h-2.8zM8.2 22.2h2.8v2.8h-2.8zM16.6 22.2h5.6v2.8h-5.6zM25 22.2h14v2.8h-14zM41.8 22.2h5.6v2.8h-5.6zM53 22.2h2.8v2.8h-2.8zM8.2 25h14v2.8h-14zM25 25h14v2.8h-14zM41.8 25h14v2.8h-14zM11 27.8h42v2.8h-42zM8.2 30.6h2.8v2.8h-2.8zM13.8 30.6h36.4v2.8h-36.4zM53 30.6h2.8v2.8h-2.8zM11 33.4h42v2.8h-42zM13.8 36.2h36.4v2.8h-36.4zM19.4 39h25.2v2.8h-25.2zM19.4 41.8h25.2v2.8h-25.2zM19.4 44.6h2.8v2.8h-2.8zM30.6 44.6h2.8v2.8h-2.8zM41.8 44.6h2.8v2.8h-2.8zM30.6 47.4h2.8v2.8h-2.8zM30.6 50.2h2.8v2.8h-2.8zM30.6 53h2.8v2.8h-2.8z"/></g></svg><span>MapleStats</span><span class="brand-tag" data-i18n="tag">Chat</span></a></h1>
     <button type="button" class="tool-btn" id="lang" lang="fr" aria-label="Lire cette page en français">Français</button>
     <button type="button" class="tool-btn" id="theme" data-i18n="theme" data-i18n-aria="themeLabel"
       aria-label="Switch light or dark theme">Theme</button>
@@ -188,19 +227,20 @@
       data-i18n-aria="boxLabel" data-i18n-placeholder="boxPlaceholder">
     <button class="send" id="send" data-i18n="ask">Ask</button>
   </div>
-  <div class="note" data-i18n="note">AI-generated answers can be wrong: check the source each one names.
+  <div class="note"><span class="note-full" data-i18n="note">AI-generated answers can be wrong: check the source each one names.
     Not affiliated with Statistics Canada or any government agency. The chart and table
     show the data the server returned, not the model's text. Questions go to Anthropic;
-    this chat is saved in your browser only.</div>
+    this chat is saved in your browser only.</span><span class="note-short" data-i18n="noteShort">AI answers can be wrong: check each source. Not a government service.</span></div>
 </form>
-<!-- Subresource Integrity: the browser refuses a file whose SHA-384 differs from
-     these, so a tampered CDN copy cannot run in a page that renders model output.
-     To bump a version, download the new file and recompute the hash with
-     openssl dgst -sha384 -binary FILE | openssl base64 -A -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"
+<!-- marked 12.0.2 and DOMPurify 3.4.17, served from vendor/ (copied unmodified
+     from cdnjs). Subresource Integrity: the browser refuses a file whose SHA-384
+     differs from these, so a changed copy cannot run in a page that renders model
+     output. To bump a version, replace the file in vendor/ and recompute the hash
+     with openssl dgst -sha384 -binary FILE | openssl base64 -A -->
+<script src="vendor/marked.min.js"
   integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi"
   crossorigin="anonymous"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.4.17/purify.min.js"
+<script src="vendor/purify.min.js"
   integrity="sha384-P0JNneQf81HOl9VwNXK76cQ9VMD6Nfsnepxb0cCOg8+UzEdzgPHAPV4wVQrvYQSx"
   crossorigin="anonymous"></script>
 <script>
@@ -213,7 +253,8 @@
   const NB = " "; // a no-break space, before French : ; ? !
   const STRINGS = {
     en: {
-      title: "MapleStats Chat",
+      title: "MapleStats Chat", tag: "Chat", homeLabel: "MapleStats website",
+      noteShort: "AI answers can be wrong: check each source. Not a government service.",
       switchTo: "Français", switchLabel: "Lire cette page en français", switchLang: "fr",
       theme: "Theme", themeLabel: "Switch light or dark theme", newChat: "New chat",
       sub: "Ask about Canadian open data. Claude Haiku, a small AI model, looks the answer up live through the MapleStats MCP server. Under each answer: a chart and a table of the data the server returned, its sources, and buttons for the code and an Excel file.",
@@ -265,7 +306,8 @@
       languages: { r: "R", python: "Python", stata: "Stata", julia: "Julia", excel: "Excel Power Query" },
     },
     fr: {
-      title: "Clavardage MapleStats",
+      title: "Clavardage MapleStats", tag: "Démo", homeLabel: "Site Web de MapleStats",
+      noteShort: "Les réponses de l'IA peuvent être fausses" + NB + ": vérifiez chaque source. Pas un service gouvernemental.",
       switchTo: "English", switchLabel: "Read this page in English", switchLang: "en",
       theme: "Thème", themeLabel: "Passer au thème clair ou sombre", newChat: "Nouvelle conversation",
       sub: "Posez une question sur les données ouvertes canadiennes. Claude Haiku, un petit modèle d'IA, cherche la réponse en direct au moyen du serveur MCP MapleStats. Sous chaque réponse" + NB + ": un graphique et un tableau des données renvoyées par le serveur, leurs sources, et des boutons pour le code et un fichier Excel.",
@@ -382,6 +424,16 @@
 
   function save() {
     try { localStorage.setItem(STORE, JSON.stringify(turns)); } catch (e) { /* full or blocked */ }
+    intro(turns.length > 0);
+  }
+  // Before the first question: the notes open and the example questions. Once a
+  // conversation is under way, the notes fold to their one-line summary (still one
+  // click away) and the examples step aside; New chat brings both back.
+  function intro(chatting) {
+    const notes = document.querySelector(".disclaimer");
+    if (notes) notes.open = !chatting;
+    const chips = document.getElementById("chips");
+    if (chips) chips.hidden = chatting;
   }
   function load() {
     try { const t = JSON.parse(localStorage.getItem(STORE) || "[]"); return Array.isArray(t) ? t : []; }
@@ -552,7 +604,7 @@
       const list = el("ul", { class: "caveats" });
       for (const o of others) {
         const url = safeUrl(o.url);
-        list.append(el("li", {}, (o.source || t("source")) + t("via") + o.tool + ": ",
+        list.append(el("li", {}, (o.source || t("source")) + t("via") + o.tool + (url ? ": " : ""),
           url ? el("a", { href: url, target: "_blank", rel: "noopener", text: url }) : ""));
       }
       wrap.append(el("div", { class: "src" }, el("h4", { text: t("callsBehind") }), list));
@@ -768,7 +820,7 @@
   async function ask() {
     const text = box.value.trim();
     if (!text || send.disabled) return;
-    box.value = ""; send.disabled = true;
+    box.value = ""; send.disabled = true; intro(true);
     bubble("user").append(el("p", { text }));
     const pending = bubble("bot");
     const status = el("p", { class: "status", text: t("starting") });

@@ -413,8 +413,9 @@ the site, when a source is not built or removed, or when a new source
 carries its own reuse conditions.
 
 French pages must read as French. The build spaces French punctuation
-itself (`french_typography()`: no-break spaces before `: ; ? ! %` and
-inside « »), so write templates with plain spaces. Text the server has
+itself (`french_typography()`: a narrow no-break space, U+202F, before
+`; ? ! %`, and a no-break space, U+00A0, before `:` and inside « »), so
+write templates with plain spaces. Text the server has
 only in English (tool docstrings) goes on a French page inside a
 `lang="en"` element; the planner's plan and `reproduce_code`'s notes are
 asked for with `lang="fr"` and shown in French;

@@ -18,3 +18,4 @@
 # the readers' byte offsets and record splitting are tested on them as served.
 src/maplestats_mcp/modules/research_awards/__tests__/fixtures/*.csv -text
 src/maplestats_mcp/modules/irb/__tests__/fixtures/*.csv -text
+src/maplestats_mcp/modules/salary_disclosure/__tests__/fixtures/*.csv -text

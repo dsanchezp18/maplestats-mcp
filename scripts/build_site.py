@@ -97,9 +97,9 @@ SITE_URL = "https://maplestats.danielstats.io/"
 # Badges, the same ones as README.md's: (group, link, image, alt EN, alt FR).
 # "user" badges sit under the install prompt on the home and Connect pages,
 # "dev" badges on the Contribute page. They are live images from the
-# services that score or list the server, so they are the pages' only
-# requests to other hosts (BADGE_HOSTS; tests/test_site.py allows exactly
-# those), loaded lazily.
+# services that score or list the server, loaded lazily. With the
+# GoatCounter script they are the pages' only requests to other hosts
+# (tests/test_site.py allows exactly BADGE_HOSTS and its SCRIPT_HOSTS).
 _SHIELDS = "https://img.shields.io"
 _REGISTRY_VERSION = (
     f"{_SHIELDS}/badge/dynamic/json?url=https%3A%2F%2Fregistry.modelcontextprotocol.io%2Fv0%2F"
@@ -1082,6 +1082,16 @@ SOURCES: dict[str, Source] = {
         "Research awards",
         "Subventions de recherche",
         domain="money",
+    ),
+    "salary_disclosure": Source(
+        "Public-sector salary disclosures: BC employees paid $75,000 or more",
+        "Divulgation des salaires du secteur public : employés de la C.-B. payés 75 000 $ ou plus",
+        "provincial",
+        "Public-sector salaries",
+        "Salaires du secteur public",
+        domain="money",
+        places=("BC",),
+        row="provincial_agency",
     ),
     "who": Source(
         "World Health Organization Global Health Observatory (Canada and peers)",
@@ -4965,6 +4975,523 @@ def pulse_context(lang: Lang) -> dict[str, str]:
     }
 
 
+# --------------------------------------------------------------------------
+# The Payroll page (site/payroll.html): British Columbia's core public service
+# pay, cut from site/_data/cases/payroll.json (scripts/capture_cases.py
+# payroll). The page is a dashboard: assets/payroll.js redraws it for any year
+# from the data below, and its employee table asks the MapleStats server
+# itself (salary_search, never with names). Without JavaScript the latest year
+# shows as drawn here.
+# --------------------------------------------------------------------------
+
+PAYROLL_MCP_URL = "https://mcp.maplestats.danielstats.io/mcp"
+# Categories with their own colour, in the order the palette assigns them: the
+# seven largest of FYE2009 on (when titles start), by rows. The rest, with the
+# untitled rows, are "All else". Fixed here so a recapture never repaints them.
+PAYROLL_TOP = (
+    "Manager/Supervisor",
+    "Executive/Director",
+    "Legal & Tribunals",
+    "Policy/Advisory",
+    "Corrections & Custody",
+    "Forester/Natural Resources",
+    "Social/Child Protection Worker",
+)
+PAYROLL_REST = {"en": "All else", "fr": "Tout le reste"}
+PAYROLL_FIRST_TITLED = 2009
+# The histogram's last bar holds everything from here up.
+PAYROLL_BAND_CAP = 250_000
+
+
+def _fiscal_cpi(series: dict[str, Any], year: int) -> float:
+    """British Columbia CPI averaged over FYE `year`: April year-1 to March year."""
+    monthly = {d[:7]: v for d, v in series["observations"] if v is not None}
+    months = [f"{year - 1}-{m:02d}" for m in range(4, 13)] + [f"{year}-{m:02d}" for m in (1, 2, 3)]
+    return sum(monthly[m] for m in months) / 12
+
+
+def _fye(year: int, lang: Lang) -> str:
+    """'FYE 2026' / '2025-2026': the fiscal year ending March 31."""
+    return f"FYE{NBSP}{year}" if lang == "en" else f"{year - 1}-{year}"
+
+
+def _kdollars(value: float, lang: Lang) -> str:
+    """$85k / 85 k$: a band's start on an axis."""
+    k = number(value / 1000, lang)
+    return f"${k}k" if lang == "en" else f"{k}{NNBSP}k$"
+
+
+def _mdollars(value: float, lang: Lang) -> str:
+    """$2.37 billion / 2,37 G$ (millions under a billion)."""
+    if value >= 1e9:
+        v = number(value / 1e9, lang, 2)
+        return f"${v} billion" if lang == "en" else f"{v}{NBSP}G$"
+    v = number(value / 1e6, lang, 1)
+    return f"${v} million" if lang == "en" else f"{v}{NBSP}M$"
+
+
+def payroll_data(lang: Lang) -> dict[str, Any]:
+    """Everything the page shows, by fiscal year, from the recorded calls."""
+    case = load_case("payroll")
+    calls = case["calls"]
+    summary = calls[0]["response"]
+    by_cat = next(
+        c["response"] for c in calls if c["arguments"].get("group_by") == "fiscal_year_and_category"
+    )
+    by_band = next(
+        c["response"]
+        for c in calls
+        if c["arguments"].get("group_by") == "fiscal_year_and_salary_band"
+    )
+    cpi = next(c for c in calls if c["name"] == "wds_get_data_from_vectors")["response"]
+    cpi_series = cpi["series"][0]
+    adjusted = {
+        c["arguments"]["fiscal_year"]: (c["arguments"]["min_amount"], c["response"]["rows"])
+        for c in calls
+        if c["name"] == "salary_summarize" and "min_amount" in c["arguments"]
+    }
+    searches = {
+        c["arguments"]["fiscal_year"]: c["response"] for c in calls if c["name"] == "salary_search"
+    }
+    french = next(c["response"] for c in calls if c["arguments"].get("lang") == "fr")
+    labels_fr = {row[1]: row[2] for row in french["rows"]}
+
+    def label(key: str) -> str:
+        return labels_fr.get(key, key) if lang == "fr" else key
+
+    years = sorted(summary["fiscal_years"])
+    latest = years[-1]
+    latest_cpi = _fiscal_cpi(cpi_series, latest)
+    per_year: dict[int, dict[str, Any]] = {}
+    for g in summary["groups"]:
+        y = g["fiscal_year"]
+        bar, rows = adjusted[y]
+        top = searches[y]["rows"][0]
+        per_year[y] = {
+            "n": g["count"],
+            "total": g["total"],
+            "median": g["median"],
+            "mean": g["mean"],
+            "max": g["max"],
+            "top": top["position_title"],
+            "bar": bar,
+            "n_adj": rows[0][4] if rows else 0,
+            # Multiply by this for dollars of the latest fiscal year.
+            "f": latest_cpi / _fiscal_cpi(cpi_series, y),
+        }
+    cols = by_band["columns"]
+    i_from, i_n = cols.index("band_from"), cols.index("count")
+    bands: dict[int, list[list[float]]] = {y: [] for y in years}
+    for row in by_band["rows"]:
+        bands[row[0]].append([row[i_from], row[i_n]])
+    cols = by_cat["columns"]
+    i_cat, i_n, i_total, i_med = (
+        cols.index("inferred_category"),
+        cols.index("count"),
+        cols.index("total"),
+        cols.index("median"),
+    )
+    cats: dict[int, list[list[Any]]] = {y: [] for y in years}
+    for row in by_cat["rows"]:
+        cats[row[0]].append([row[i_cat], row[i_n], row[i_total], row[i_med]])
+    for y in years:
+        cats[y].sort(key=lambda r: -r[1])
+    keys = sorted({r[0] for rows in cats.values() for r in rows})
+    return {
+        "case": case,
+        "years": years,
+        "latest": latest,
+        "per_year": per_year,
+        "bands": bands,
+        "cats": cats,
+        "labels": {k: label(k) for k in keys},
+        "ledger": searches[latest],
+        "cpi": cpi_series,
+        "dataset_url": summary["dataset_url"],
+        "rows_total": summary["total_count"],
+    }
+
+
+def _payroll_group(key: str) -> int:
+    """A category's colour: 1-7 for PAYROLL_TOP, 8 for the rest."""
+    return PAYROLL_TOP.index(key) + 1 if key in PAYROLL_TOP else 8
+
+
+PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
+    "en": {
+        "employees": "Employees listed",
+        "total": "Total pay",
+        "median": "Median salary",
+        "mean": "Mean salary",
+        "max": "Highest salary",
+        "n_adj": "Above the inflation-adjusted bar",
+        "vs": "vs",
+        "no_title": "Title not published before FYE 2009",
+        "hist_label": "Employees by salary band, {year}",
+        "hist_head_band": "Salary band",
+        "hist_head_n": "Employees",
+        "cat_label": "Employees by role category, {year}",
+        "cat_head": "Category",
+        "cat_head_n": "Employees",
+        "cat_head_median": "Median salary",
+        "trend_label": "{metric}, FYE 2007 to {year}",
+        "trend_head": "Fiscal year",
+        "fixed_bar": "Listed ($75,000 bar)",
+        "adj_bar": "Above the bar raised with prices",
+        "mix_label": "Share of employees listed by role category, FYE 2009 to {year}",
+        "mix_head": "Fiscal year",
+        "show_data": "Show the data",
+        "and_up": "and up",
+        "real_note": "in FYE {latest} dollars",
+        "nominal_note": "in dollars of each year",
+        "ledger_live": "Live from MapleStats: {n} matching employees.",
+        "ledger_wait": "Asking MapleStats…",
+        "ledger_down": "MapleStats did not answer ({why}). The table shows the recorded top 25 of {year}.",
+        "ledger_none": "No employee matches these filters.",
+        "page": "Page {page} of {pages}",
+        "all_years": "All years",
+        "all_cats": "All categories",
+        "untitled": "(no title published)",
+        "not_deployed": "its search is not switched on yet",
+    },
+    "fr": {
+        "employees": "Employés inscrits",
+        "total": "Rémunération totale",
+        "median": "Salaire médian",
+        "mean": "Salaire moyen",
+        "max": "Salaire le plus élevé",
+        "n_adj": "Au-dessus du seuil indexé",
+        "vs": "c.",
+        "no_title": "Titre non publié avant 2008-2009",
+        "hist_label": "Employés par tranche de salaire, {year}",
+        "hist_head_band": "Tranche de salaire",
+        "hist_head_n": "Employés",
+        "cat_label": "Employés par catégorie de poste, {year}",
+        "cat_head": "Catégorie",
+        "cat_head_n": "Employés",
+        "cat_head_median": "Salaire médian",
+        "trend_label": "{metric}, de 2006-2007 à {year}",
+        "trend_head": "Exercice",
+        "fixed_bar": "Inscrits (seuil de 75 000 $)",
+        "adj_bar": "Au-dessus du seuil indexé sur les prix",
+        "mix_label": "Part des employés inscrits par catégorie de poste, de 2008-2009 à {year}",
+        "mix_head": "Exercice",
+        "show_data": "Voir les données",
+        "and_up": "et plus",
+        "real_note": "en dollars de {latest}",
+        "nominal_note": "en dollars de chaque année",
+        "ledger_live": "En direct de MapleStats : {n} employés correspondent.",
+        "ledger_wait": "Interrogation de MapleStats…",
+        "ledger_down": "MapleStats n'a pas répondu ({why}). Le tableau montre les 25 salaires les plus élevés enregistrés pour {year}.",
+        "ledger_none": "Aucun employé ne correspond à ces filtres.",
+        "page": "Page {page} sur {pages}",
+        "all_years": "Tous les exercices",
+        "all_cats": "Toutes les catégories",
+        "untitled": "(aucun titre publié)",
+        "not_deployed": "sa recherche n'est pas encore activée",
+    },
+}
+
+
+def _payroll_tile(key: str, label: str, value: str, note: str, wide: bool = False) -> str:
+    cls = "pulse-tile pay-tile" + (" pay-tile-wide" if wide else "")
+    return (
+        f'<li class="{cls}" data-tile="{key}"><span class="pulse-tile-label">{label}</span>'
+        f'<span class="pulse-tile-value" data-v>{value}</span>'
+        f'<span class="pulse-tile-period" data-p>{note}</span></li>'
+    )
+
+
+def _signed_pct(now: float, before: float, lang: Lang) -> str:
+    return _spct((now / before - 1) * 100, lang)
+
+
+def payroll_context(lang: Lang) -> dict[str, str]:
+    data = payroll_data(lang)
+    en = lang == "en"
+    years, latest, per = data["years"], data["latest"], data["per_year"]
+    t = PAYROLL_JS_TEXT[lang]
+    now, prev = per[latest], per[latest - 1]
+
+    def money(v: float) -> str:
+        return dollars(round(v), lang, cents=False)
+
+    def count(v: float) -> str:
+        return number(v, lang)
+
+    vs = f" {t['vs']} {_fye(latest - 1, lang)}"
+    top_title = f'<span lang="en">{esc(now["top"])}</span>' if now["top"] else esc(t["no_title"])
+    tiles = [
+        _payroll_tile(
+            "n", t["employees"], count(now["n"]), _signed_pct(now["n"], prev["n"], lang) + vs
+        ),
+        _payroll_tile(
+            "total",
+            t["total"],
+            _mdollars(now["total"], lang),
+            _signed_pct(now["total"], prev["total"], lang) + vs,
+        ),
+        _payroll_tile(
+            "median",
+            t["median"],
+            money(now["median"]),
+            _signed_pct(now["median"], prev["median"], lang) + vs,
+        ),
+        _payroll_tile(
+            "mean",
+            t["mean"],
+            money(now["mean"]),
+            _signed_pct(now["mean"], prev["mean"], lang) + vs,
+        ),
+        _payroll_tile(
+            "n_adj",
+            t["n_adj"],
+            count(now["n_adj"]),
+            (f"bar {money(now['bar'])}" if en else f"seuil de {money(now['bar'])}"),
+        ),
+        _payroll_tile("max", t["max"], money(now["max"]), top_title, wide=True),
+    ]
+
+    # The latest year's salary bands, the last one holding everything above the cap.
+    cap = PAYROLL_BAND_CAP
+    hist: list[tuple[str, float]] = []
+    over = 0.0
+    for start, n in data["bands"][latest]:
+        if start >= cap:
+            over += n
+        else:
+            hist.append((_kdollars(max(start, 75000), lang), n))
+    hist.append((f"{_kdollars(cap, lang)}+", over))
+    hist_label = t["hist_label"].format(year=_fye(latest, lang))
+    hist_series: list[tuple[str, list[float | None]]] = [(t["hist_head_n"], [v for _, v in hist])]
+    chart_hist = chart_table(
+        charts.grouped_bars(
+            [c for c, _ in hist], hist_series, label=hist_label, value_format=count
+        ),
+        "pay-hist",
+        lang,
+        hist_label,
+        (t["hist_head_band"], t["hist_head_n"]),
+        [[c, count(v)] for c, v in hist],
+    )
+
+    cat_rows = data["cats"][latest]
+    cat_label = t["cat_label"].format(year=_fye(latest, lang))
+    chart_cat = chart_table(
+        charts.hbar_chart(
+            [(data["labels"][k], n) for k, n, _, _ in cat_rows[:12]],
+            label=cat_label,
+            value_format=count,
+            log=False,
+        ),
+        "pay-cat",
+        lang,
+        cat_label,
+        (t["cat_head"], t["cat_head_n"], t["cat_head_median"]),
+        [[esc(data["labels"][k]), count(n), money(m)] for k, n, _, m in cat_rows],
+    )
+
+    trend_points = [(f"{y}-03-31", float(per[y]["n"])) for y in years]
+    trend_label = t["trend_label"].format(metric=t["employees"], year=_fye(latest, lang))
+    chart_trend = chart_table(
+        charts.line_chart(
+            trend_points,
+            label=trend_label,
+            value_format=count,
+            x_tick_format=lambda iso: iso[:4] if int(iso[:4]) % 3 == latest % 3 else None,
+            date_format=lambda iso: _fye(int(iso[:4]), lang),
+        ),
+        "pay-trend",
+        lang,
+        trend_label,
+        (t["trend_head"], t["fixed_bar"], t["adj_bar"]),
+        [[_fye(y, lang), count(per[y]["n"]), count(per[y]["n_adj"])] for y in years],
+    )
+
+    # Role mix: shares by year, as a table (assets/payroll.js draws the bars).
+    mix_years = [y for y in years if y >= PAYROLL_FIRST_TITLED]
+    groups = [*PAYROLL_TOP, None]
+    group_names = [data["labels"][k] for k in PAYROLL_TOP] + [PAYROLL_REST[lang]]
+    mix_rows = []
+    for y in mix_years:
+        totals = [0.0] * len(groups)
+        for k, n, _, _ in data["cats"][y]:
+            totals[_payroll_group(k) - 1] += n
+        whole = sum(totals)
+        mix_rows.append([_fye(y, lang), *(percent(v / whole * 100, lang) for v in totals)])
+    mix_label = t["mix_label"].format(year=_fye(latest, lang))
+    mix_table = (
+        f'<div class="table-wrap pay-mix-table"><table class="chart-table"><caption>{esc(mix_label)}</caption>'
+        f'<thead><tr><th scope="col">{t["mix_head"]}</th>'
+        + "".join(f'<th scope="col">{esc(n)}</th>' for n in group_names)
+        + "</tr></thead><tbody>"
+        + "".join(
+            f'<tr><th scope="row">{r[0]}</th>'
+            + "".join(f'<td class="num">{c}</td>' for c in r[1:])
+            + "</tr>"
+            for r in mix_rows
+        )
+        + "</tbody></table></div>"
+    )
+
+    # Every year at a glance.
+    year_head = (
+        (
+            "Fiscal year",
+            "Employees listed",
+            "Total pay",
+            "Median",
+            "Mean",
+            "Highest",
+            "Inflation-adjusted bar",
+            "Above it",
+        )
+        if en
+        else (
+            "Exercice",
+            "Employés inscrits",
+            "Rémunération totale",
+            "Médiane",
+            "Moyenne",
+            "Plus élevé",
+            "Seuil indexé",
+            "Au-dessus",
+        )
+    )
+    year_caption = (
+        f"British Columbia public service employees paid $75,000 or more, by fiscal year, FYE 2007 to FYE {latest}"
+        if en
+        else f"Employés de la fonction publique de la Colombie-Britannique payés 75 000 $ ou plus, par exercice, de 2006-2007 à {latest - 1}-{latest}"
+    )
+    year_table = (
+        f'<div class="table-wrap"><table class="chart-table"><caption>{esc(year_caption)}</caption><thead><tr>'
+        + "".join(f'<th scope="col">{h}</th>' for h in year_head)
+        + "</tr></thead><tbody>"
+        + "".join(
+            f'<tr><th scope="row">{_fye(y, lang)}</th>'
+            f'<td class="num">{count(per[y]["n"])}</td>'
+            f'<td class="num">{_mdollars(per[y]["total"], lang)}</td>'
+            f'<td class="num">{money(per[y]["median"])}</td>'
+            f'<td class="num">{money(per[y]["mean"])}</td>'
+            f'<td class="num">{money(per[y]["max"])}</td>'
+            f'<td class="num">{money(per[y]["bar"])}</td>'
+            f'<td class="num">{count(per[y]["n_adj"])}</td></tr>'
+            for y in reversed(years)
+        )
+        + "</tbody></table></div>"
+    )
+
+    # The employee table: the recorded first page of the latest year; the
+    # script replaces it with live answers.
+    ledger_rows = "".join(
+        "<tr>"
+        + (
+            f'<td lang="en">{esc(r["position_title"])}</td>'
+            if r["position_title"]
+            else f"<td>{esc(t['untitled'])}</td>"
+        )
+        + f"<td>{esc(data['labels'].get(r['inferred_category'], r['inferred_category']))}</td>"
+        + f'<td class="num">{_fye(r["fiscal_year"], lang)}</td>'
+        + f'<td class="num">{money(r["amount"])}</td></tr>'
+        for r in data["ledger"]["rows"]
+    )
+
+    payload = {
+        "lang": lang,
+        "mcp": PAYROLL_MCP_URL,
+        "latest": latest,
+        "years": years,
+        "firstTitled": PAYROLL_FIRST_TITLED,
+        "cap": cap,
+        "y": {
+            str(y): {
+                **{
+                    k: per[y][k]
+                    for k in ("n", "total", "median", "mean", "max", "top", "bar", "n_adj")
+                },
+                "f": round(per[y]["f"], 6),
+            }
+            for y in years
+        },
+        "bands": {str(y): data["bands"][y] for y in years},
+        "cats": {str(y): [[k, n, m] for k, n, _, m in data["cats"][y]] for y in years},
+        "labels": data["labels"],
+        "top": list(PAYROLL_TOP),
+        "rest": PAYROLL_REST[lang],
+        "t": t,
+    }
+    year_options = "".join(
+        f'<option value="{y}"{" selected" if y == latest else ""}>{_fye(y, lang)}</option>'
+        for y in reversed(years)
+    )
+    cat_options = "".join(
+        f'<option value="{esc(k)}">{esc(v)}</option>'
+        for k, v in sorted(data["labels"].items(), key=lambda kv: kv[1])
+    )
+    case = data["case"]
+    source = (
+        f'<span class="case-source">{"Source:" if en else f"Source{NBSP}:"} '
+        + (
+            "Government of British Columbia, "
+            if en
+            else "Gouvernement de la Colombie-Britannique, "
+        )
+        + f'<a href="{esc(data["dataset_url"])}">'
+        + (
+            "CRF detailed schedules of payments, employees paid $75,000 or more"
+            if en
+            else "annexes détaillées des paiements du Fonds du revenu consolidé, employés payés 75 000 $ ou plus"
+        )
+        + "</a>, "
+        + ("via" if en else "par")
+        + " <code>salary_summarize</code>"
+        + "</span>"
+    )
+    cpi_source = (
+        f'<span class="case-source">{"Prices:" if en else f"Prix{NBSP}:"} '
+        + ("Statistics Canada, " if en else "Statistique Canada, ")
+        + _wds_cite(data["cpi"], lang)
+        + (
+            ", British Columbia CPI, all-items"
+            if en
+            else ", IPC de la Colombie-Britannique, ensemble"
+        )
+        + "</span>"
+    )
+    return {
+        "pay_captured": esc(long_date(case["captured"], lang)),
+        "pay_calls": str(len(case["calls"])),
+        "pay_rows": count(data["rows_total"]),
+        "pay_years": str(len(years)),
+        "pay_latest": _fye(latest, lang),
+        "pay_first": _fye(years[0], lang),
+        "pay_latest_n": count(now["n"]),
+        "pay_first_n": count(per[years[0]]["n"]),
+        "pay_latest_adj": count(now["n_adj"]),
+        "pay_latest_bar": money(now["bar"]),
+        "pay_median_real_first": money(per[years[0]]["median"] * per[years[0]]["f"]),
+        "pay_median_latest": money(now["median"]),
+        "pay_tiles": f'<ul class="pulse-tiles pay-tiles" data-pay-tiles>{"".join(tiles)}</ul>',
+        "pay_year_options": year_options,
+        "pay_cat_options": cat_options,
+        "pay_chart_hist": chart_hist,
+        "pay_chart_cat": chart_cat,
+        "pay_chart_trend": chart_trend,
+        "pay_mix_table": mix_table,
+        "pay_year_table": year_table,
+        "pay_ledger_rows": ledger_rows,
+        "pay_source": source,
+        "pay_cpi_source": cpi_source,
+        "pay_data": esc_json(payload),
+        "how_payroll": how_block(case, "payroll", lang),
+    }
+
+
+def esc_json(payload: Any) -> str:
+    """JSON for a <script type="application/json">: '<' escaped so it cannot close the tag."""
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+
+
 def _by_month(points: list[tuple[str, float]]) -> dict[str, list[float]]:
     out: dict[str, list[float]] = {}
     for d, v in points:
@@ -5405,6 +5932,7 @@ def _write_site(
         statcan = statcan_context(modules, lang, root, statcan_searched[lang])
         toronto = toronto_context(modules, lang)
         pulse = pulse_context(lang)
+        payroll = payroll_context(lang)
         for page in pages:
             context = {
                 **shared,
@@ -5414,6 +5942,7 @@ def _write_site(
                 **statcan,
                 **toronto,
                 **pulse,
+                **payroll,
                 "lang": lang,
                 "root": root,
                 "page": page.name,
@@ -5441,6 +5970,13 @@ def _write_site(
                 "cur_statcan": ' aria-current="page"' if page.name == "statcan.html" else "",
                 "cur_toronto": ' aria-current="page"' if page.name == "toronto.html" else "",
                 "cur_pulse": ' aria-current="page"' if page.name == "pulse.html" else "",
+                "cur_payroll": ' aria-current="page"' if page.name == "payroll.html" else "",
+                "cur_apps": " is-current"
+                if page.name in ("pulse.html", "payroll.html", "cases.html")
+                else "",
+                "cur_guides": " is-current"
+                if page.name in ("statcan.html", "toronto.html")
+                else "",
                 "cur_contributing": (
                     ' aria-current="page"' if page.name == "contributing.html" else ""
                 ),
@@ -5454,7 +5990,7 @@ def _write_site(
                 "level_filters": level_filters(modules, lang),
             }
             rendered = render(page.read_text(encoding="utf-8"), lang, context)
-            if page.name in ("statcan.html", "toronto.html", "pulse.html"):
+            if page.name in ("statcan.html", "toronto.html", "pulse.html", "payroll.html"):
                 rendered = link_tools(rendered, set(by_name), root)
             if lang == "fr":
                 rendered = french_links(rendered)
@@ -5572,6 +6108,7 @@ def llms_txt(modules: list[ModuleDoc], counts: dict[str, int]) -> str:
         f"- [Statistics Canada]({page_url('statcan.html', 'en')}): tables, census and microdata",
         f"- [City of Toronto]({page_url('toronto.html', 'en')}): open.toronto.ca datasets, what their columns mean, and the portal's rules",
         f"- [Pulse]({page_url('pulse.html', 'en')}): a running read on the Canadian economy, every figure fetched through MapleStats",
+        f"- [Payroll Explorer]({page_url('payroll.html', 'en')}): British Columbia public service pay since FYE2007, a dashboard drawn from the salary_ tools, without names",
         f"- [Demos]({page_url('cases.html', 'en')}): recorded calls behind real questions",
         f"- [FAQ and licences]({page_url('faq.html', 'en')}): whether queries are saved, and what applies to the data",
         f"- [About]({page_url('about.html', 'en')}): what MapleStats is, who builds it, alternatives",

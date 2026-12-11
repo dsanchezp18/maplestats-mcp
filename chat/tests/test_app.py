@@ -336,9 +336,7 @@ def test_page_policy_allows_only_its_own_inline_script():
         for part in response.headers["content-security-policy"].split(";")
     )
     assert policy["default-src"] == "'self'"
-    assert policy["script-src"] == (
-        f"'self' https://cdnjs.cloudflare.com https://gc.zgo.at 'sha256-{digest}'"
-    )
+    assert policy["script-src"] == (f"'self' https://gc.zgo.at 'sha256-{digest}'")
     assert "'unsafe-inline'" not in policy["script-src"]
     assert policy["img-src"] == "'self' data: https://dsanchezp18.goatcounter.com"
     assert policy["connect-src"] == "'self' https://dsanchezp18.goatcounter.com"
@@ -507,15 +505,29 @@ def test_proxy_header_default_follows_render(environ, expected):
     assert chat_app.trusts_proxy_headers(environ) is expected
 
 
-def test_third_party_scripts_carry_integrity_hashes():
-    # The page renders model output through innerHTML, so the sanitiser it loads
-    # from a CDN must be pinned by hash, not trusted by URL alone.
+def test_scripts_carry_integrity_hashes():
+    # The page renders model output through innerHTML, so the sanitiser and the
+    # Markdown parser are pinned by hash, not trusted by URL alone.
     page = (chat_app.STATIC_DIR / "index.html").read_text(encoding="utf-8")
     tags = re.findall(r"<script\b[^>]*\bsrc=[^>]*>", page)
-    assert len(tags) == 3  # two CDN libraries and GoatCounter's counter
+    assert len(tags) == 3  # two vendored libraries and GoatCounter's counter
     for tag in tags:
         assert re.search(r'integrity="sha384-[A-Za-z0-9+/]{64}"', tag), tag
         assert 'crossorigin="anonymous"' in tag, tag
+    # The vendored copies match the hashes the page pins.
+    vendored = re.findall(r'src="(vendor/[^"]+)"\s+integrity="sha384-([^"]+)"', page)
+    assert len(vendored) == 2
+    for path, pinned in vendored:
+        body = (chat_app.STATIC_DIR / path).read_bytes()
+        assert base64.b64encode(hashlib.sha384(body).digest()).decode() == pinned, path
+
+
+def test_vendored_scripts_are_served():
+    client = TestClient(chat_app.app)
+    for path in ("/vendor/marked.min.js", "/vendor/purify.min.js"):
+        response = client.get(path)
+        assert response.status_code == 200, path
+        assert "javascript" in response.headers["content-type"], path
 
 
 def _fake_anthropic(monkeypatch, responses):

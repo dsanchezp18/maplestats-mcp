@@ -874,7 +874,9 @@ Sources, by tool-name prefix:
   petrinex_ (Alberta and Saskatchewan well and facility volumes; non-commercial),
   ab_wildfire_ (Alberta wildfire status), bc_env_ (BC air quality,
   AQHI, snow, groundwater wells, provincial streamflow), bcgw_ (BC Geographic
-  Warehouse), bc_lobbyists_ (BC Registrar of Lobbyists), drivebc_ (BC
+  Warehouse), bc_lobbyists_ (BC Registrar of Lobbyists), salary_
+  (provincial public-sector salary disclosures: BC employees paid $75,000 or
+  more, by name, title and year), drivebc_ (BC
   highway road events and closures), nl_opendata_,
   opendatasoft_vancouver_, calgary_ (Calgary building permits, civic census
   community populations), eps_ (Edmonton police occurrences), ets_
