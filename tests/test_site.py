@@ -273,6 +273,7 @@ def test_case_captures_are_complete():
         "statcan",
         "toronto",
         "pulse",
+        "payroll",
         site.POLICY_RATE,
     ):
         case = json.loads((site.CASES_DIR / f"{key}.json").read_text(encoding="utf-8"))

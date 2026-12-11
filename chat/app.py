@@ -43,7 +43,8 @@ from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import ClientDisconnect, Request
 from starlette.responses import JSONResponse, Response, StreamingResponse
-from starlette.routing import Route
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
 
 import results
 import usage
@@ -1494,6 +1495,8 @@ app = Starlette(
         Route("/api/code", export_code, methods=["POST"]),
         Route("/api/workbook", export_workbook, methods=["POST"]),
         Route("/api/status", api_status),
+        # The website's two fonts (SIL Open Font License, files beside them).
+        Mount("/fonts", StaticFiles(directory=STATIC_DIR / "fonts"), name="fonts"),
         *([Route("/stats", stats)] if USAGE_STATS else []),
     ],
     middleware=[

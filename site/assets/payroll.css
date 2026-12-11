@@ -1,0 +1,246 @@
+/* The Payroll page (payroll.html): its controls, tiles and the charts
+ * assets/payroll.js draws. Category colours are fixed per category (the
+ * seven largest, then grey for all else), checked with the dataviz palette
+ * validator against each theme's surface: colour-blind separation passes in
+ * both; on white some are pale, so every chart has values in its tooltips
+ * and a data table. */
+:root {
+  --pc-1: #c8221a;
+  --pc-2: #257de0;
+  --pc-3: #f2a600;
+  --pc-4: #00b894;
+  --pc-5: #6a4ce2;
+  --pc-6: #ee7fac;
+  --pc-7: #008a17;
+  --pc-8: #9a978f;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --pc-1: #ff5a4d;
+    --pc-2: #338ced;
+    --pc-3: #d28e05;
+    --pc-4: #00a888;
+    --pc-5: #9887ef;
+    --pc-6: #e24d8b;
+    --pc-7: #0aac23;
+    --pc-8: #77746d;
+  }
+}
+:root[data-theme="dark"] {
+  --pc-1: #ff5a4d;
+  --pc-2: #338ced;
+  --pc-3: #d28e05;
+  --pc-4: #00a888;
+  --pc-5: #9887ef;
+  --pc-6: #e24d8b;
+  --pc-7: #0aac23;
+  --pc-8: #77746d;
+}
+.pc-1 { fill: var(--pc-1); background: var(--pc-1); }
+.pc-2 { fill: var(--pc-2); background: var(--pc-2); }
+.pc-3 { fill: var(--pc-3); background: var(--pc-3); }
+.pc-4 { fill: var(--pc-4); background: var(--pc-4); }
+.pc-5 { fill: var(--pc-5); background: var(--pc-5); }
+.pc-6 { fill: var(--pc-6); background: var(--pc-6); }
+.pc-7 { fill: var(--pc-7); background: var(--pc-7); }
+.pc-8 { fill: var(--pc-8); background: var(--pc-8); }
+
+/* Controls work only with the script; without it the page is the latest year. */
+.pay-controls {
+  display: none;
+}
+.js .pay-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 20px;
+  margin: 0 0 18px;
+}
+.pay-field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.pay-field-grow {
+  flex: 1 1 14rem;
+}
+.pay-field select,
+.pay-field input,
+.pay-button {
+  min-height: 38px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--ground);
+  border: 1px solid var(--ink-3);
+  border-radius: 0;
+}
+.pay-field input[type="number"] {
+  width: 9rem;
+}
+.pay-button {
+  font-weight: 600;
+  cursor: pointer;
+}
+.pay-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pay-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pay-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.js .pay-toggle.pay-controls {
+  gap: 0;
+}
+.pay-toggle legend {
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+.pay-toggle label {
+  position: relative;
+}
+.pay-toggle input {
+  position: absolute;
+  opacity: 0;
+}
+.pay-toggle label > span {
+  display: inline-block;
+  min-height: 38px;
+  padding: 8px 14px;
+  font-size: 0.9375rem;
+  border: 1px solid var(--ink-3);
+  margin-left: -1px;
+  cursor: pointer;
+}
+.pay-toggle label:first-of-type > span {
+  margin-left: 0;
+}
+.pay-toggle input:checked + span {
+  background: var(--ink);
+  color: var(--ground);
+  border-color: var(--ink);
+}
+.pay-toggle input:focus-visible + span,
+.pay-field select:focus-visible,
+.pay-field input:focus-visible,
+.pay-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pay-tiles .pay-tile-wide {
+  grid-column: span 2;
+}
+.pay-tile-wide .pulse-tile-period {
+  color: var(--ink-2);
+}
+
+/* The script's charts: drawn at their final state, legend beside them. */
+.pay-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--ink-2);
+}
+.pay-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pay-legend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+}
+.pay-legend .pay-key-line {
+  height: 2px;
+  background: var(--ink-3);
+}
+.pay-legend .pay-key-line-2 {
+  height: 0;
+  border-top: 2px dashed var(--ink-3);
+  background: none;
+}
+.chart .pay-line {
+  fill: none;
+  stroke: var(--pc-1);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart .pay-line-2 {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+.chart .pay-dot {
+  fill: var(--pc-1);
+  stroke: var(--ground);
+  stroke-width: 2;
+}
+.chart .pay-mark-on {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.chart [data-tip]:hover {
+  opacity: 0.8;
+}
+.pay-tip {
+  position: fixed;
+  z-index: 50;
+  max-width: 18rem;
+  padding: 6px 9px;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--ground);
+  background: var(--ink);
+  pointer-events: none;
+}
+.pay-tip[hidden] {
+  display: none;
+}
+
+.pay-status {
+  margin: 0 0 8px;
+  font-size: 0.875rem;
+  color: var(--ink-3);
+}
+.pay-status.is-down {
+  color: var(--accent);
+}
+.pay-ledger td:first-child {
+  min-width: 14rem;
+}
+.pay-ledger[aria-busy="true"] tbody {
+  opacity: 0.5;
+}
+.pay-pager {
+  align-items: center;
+  font-size: 0.875rem;
+  color: var(--ink-3);
+}
+.pay-mix-table {
+  margin-top: 14px;
+}

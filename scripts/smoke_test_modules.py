@@ -2045,6 +2045,112 @@ STEPS: list[Step] = [
         },
         lambda data: bool(data["workbook_base64"]) and "Source" in data["sheets"],
     ),
+    # Provincial salary disclosures (BC "Other Employees" over $75,000). The
+    # whole-range summary reads every fiscal-year file (20 on 2026-12-11, 201,486
+    # rows); the later steps reuse the parsed years from the cache.
+    Step(
+        "salary_disclosure",
+        "salary_list_disclosures",
+        {"jurisdiction": "bc"},
+        lambda data: (
+            data["jurisdictions"][0]["first_fiscal_year"] == 2007
+            and len(data["jurisdictions"][0]["years"]) >= 20
+            and not data["jurisdictions"][0]["years"][0]["has_position_titles"]
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_summarize",
+        {"jurisdiction": "bc"},
+        lambda data: (
+            data["groups"][0]["fiscal_year"] == 2007
+            and len(data["groups"]) >= 20
+            and all(g["count"] > 4000 and g["min"] >= 75000 for g in data["groups"])
+            and data["total_count"] >= 201_486
+            and any("never been indexed" in c for c in data["provenance"]["caveats"])
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_search",
+        {"jurisdiction": "bc", "position_title": "crown counsel", "fiscal_year": 2026, "limit": 3},
+        lambda data: (
+            len(data["rows"]) == 3
+            and data["rows"][0]["amount"] >= data["rows"][-1]["amount"]
+            and all(r["inferred_category"] == "Legal & Tribunals" for r in data["rows"])
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_search",
+        lambda ctx: {
+            "jurisdiction": "bc",
+            "name": ctx["salary_search"]["rows"][0]["name"],
+            "sort": "fiscal_year_asc",
+        },
+        lambda data: data["total_matches"] >= 1 and ", " in data["rows"][0]["name"],
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_summarize",
+        {"jurisdiction": "bc", "group_by": "inferred_category", "fiscal_year": 2026, "lang": "fr"},
+        lambda data: (
+            sum(g["count"] for g in data["groups"]) == data["total_count"]
+            and any(g["category_label"] == "Non classé" for g in data["groups"])
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_search",
+        {"jurisdiction": "bc", "fiscal_year_from": 2020, "fiscal_year_to": 2010},
+        expect_error="is after",
+    ),
+    # The website's table: rows without names; a name filter then is refused.
+    Step(
+        "salary_disclosure",
+        "salary_search",
+        {"jurisdiction": "bc", "fiscal_year": 2026, "include_names": False, "limit": 5},
+        lambda data: (
+            len(data["rows"]) == 5
+            and all(r.get("name") is None for r in data["rows"])
+            and data["include_names"] is False
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_search",
+        {"jurisdiction": "bc", "name": "smith", "include_names": False},
+        expect_error="include_names",
+    ),
+    # Salary distribution: 10,000-dollar bands starting at 70,000 (75,000 is in 70-80k).
+    Step(
+        "salary_disclosure",
+        "salary_summarize",
+        {"jurisdiction": "bc", "group_by": "salary_band", "fiscal_year": 2026},
+        lambda data: (
+            data["band_width"] == 10000
+            and data["groups"][0]["band_from"] == 70000
+            and data["groups"][0]["band_to"] == 80000
+            and all(g["band_from"] % 10000 == 0 for g in data["groups"])
+            and sum(g["count"] for g in data["groups"]) == data["total_count"]
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_summarize",
+        {"jurisdiction": "bc", "group_by": "fiscal_year_and_salary_band", "band_width": 25000},
+        lambda data: (
+            data["groups"][0]["fiscal_year"] == 2007
+            and data["groups"][0]["band_from"] == 75000
+            and len({g["fiscal_year"] for g in data["groups"]}) >= 20
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_summarize",
+        {"jurisdiction": "bc", "group_by": "salary_band", "band_width": 500},
+        expect_error="band_width",
+    ),
     # Transport Canada vehicle recalls
     Step(
         "tc_recalls",

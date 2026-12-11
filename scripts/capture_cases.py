@@ -288,6 +288,34 @@ CASES: dict[str, list[dict[str, Any]]] = {
             for lang in ("en", "fr")
         ),
     ],
+    # The Payroll page (site/payroll.html): British Columbia's public service
+    # pay, FYE2007 to the latest year, all through the salary_ tools. Names are
+    # never asked for (include_names=False on every search). The calls that
+    # depend on these answers, one pair per fiscal year, are PAYROLL_FOLLOW_UPS.
+    "payroll": [
+        {"name": "salary_summarize", "arguments": {"jurisdiction": "bc"}},
+        {
+            "name": "salary_summarize",
+            "arguments": {"jurisdiction": "bc", "group_by": "fiscal_year_and_category"},
+            "compact": True,
+        },
+        {
+            "name": "salary_summarize",
+            "arguments": {
+                "jurisdiction": "bc",
+                "group_by": "fiscal_year_and_salary_band",
+                "band_width": 10000,
+            },
+            "compact": True,
+        },
+        # British Columbia CPI, all-items, monthly (18-10-0004): averaged over
+        # each April-to-March fiscal year to raise the $75,000 bar with prices.
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {"vector_ids": [41692462], "latest_n": 260},
+            "compact": True,
+        },
+    ],
     # The home page's worked example: the last three days of the policy
     # rate, shown as its request, response and reproduce_code scripts.
     "policy_rate": [
@@ -371,6 +399,13 @@ async def _call(client: Client, name: str, arguments: dict[str, Any]) -> Any:
 
 def _trim(name: str, arguments: dict[str, Any], response: Any) -> Any:
     """Keep what the page uses and the provenance; drop bulky lists it does not."""
+    if name == "salary_search":
+        # The rows (never with names); the summary call before it keeps the caveats.
+        provenance = {
+            k: response["provenance"][k] for k in ("source", "url", "queried_at", "as_of")
+        }
+        kept = ("fiscal_years", "total_matches", "include_names", "rows")
+        return {**{k: response[k] for k in kept}, "provenance": provenance}
     if name in ("wds_search_cubes", "boc_search_series") and "query" not in arguments:
         return {"total_count": response["total_count"], "provenance": response["provenance"]}
     if name == "ircc_monthly_list_tables":
@@ -439,6 +474,21 @@ def _compact(name: str, response: Any) -> Any:
             n: {"label": response["series"][n]["label"], "observations": points[n]} for n in names
         }
         return {"series": series, "provenance": response["provenance"]}
+    if name == "salary_summarize":
+        # Each group as one row; the first, uncompacted call keeps the caveats.
+        keys = ("fiscal_year", "inferred_category", "category_label", "band_from")
+        stats = ("count", "total", "median", "mean", "max")
+        rows = [[g[k] for k in (*keys, *stats)] for g in response["groups"]]
+        kept = ("group_by", "band_width", "fiscal_years", "total_count", "total_amount")
+        provenance = {
+            k: response["provenance"][k] for k in ("source", "url", "queried_at", "as_of")
+        }
+        return {
+            **{k: response[k] for k in kept},
+            "columns": [*keys, *stats],
+            "rows": rows,
+            "provenance": provenance,
+        }
     raise ValueError(f"no compact form for {name}")
 
 
@@ -481,12 +531,78 @@ def _wants_scripts(key: str, n: int, call: dict[str, Any]) -> bool:
     return n == 0 and key not in ("counts", "prompts", "toronto")
 
 
+def _payroll_follow_ups(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The Payroll page's calls that depend on the first answers.
+
+    For each fiscal year: how many people earned at least $75,000 of FYE2007
+    money raised by British Columbia's CPI (that year's April-to-March average
+    over FYE2007's), and the year's top salary with its title but no name. The
+    latest year's search keeps its first page, which the page shows without
+    JavaScript. Last, the latest year's totals by category in French, for the
+    categories' French labels.
+    """
+    years = calls[0]["response"]["fiscal_years"]
+    latest = max(years)
+    cpi = next(c for c in calls if c["name"] == "wds_get_data_from_vectors")
+    monthly = {o[0][:7]: o[1] for o in cpi["response"]["series"][0]["observations"] if o[1]}
+
+    def fiscal_cpi(year: int) -> float:
+        months = [f"{year - 1}-{m:02d}" for m in range(4, 13)] + [
+            f"{year}-{m:02d}" for m in range(1, 4)
+        ]
+        return sum(monthly[m] for m in months) / 12
+
+    base = fiscal_cpi(min(years))
+    follow: list[dict[str, Any]] = []
+    for year in years:
+        bar = round(75000 * fiscal_cpi(year) / base)
+        follow.append(
+            {
+                "name": "salary_summarize",
+                "arguments": {"jurisdiction": "bc", "fiscal_year": year, "min_amount": bar},
+                "compact": True,
+            }
+        )
+    for year in years:
+        follow.append(
+            {
+                "name": "salary_search",
+                "arguments": {
+                    "jurisdiction": "bc",
+                    "fiscal_year": year,
+                    "limit": 25 if year == latest else 1,
+                    "include_names": False,
+                },
+            }
+        )
+    follow.append(
+        {
+            "name": "salary_summarize",
+            "arguments": {
+                "jurisdiction": "bc",
+                "group_by": "inferred_category",
+                "fiscal_year": latest,
+                "lang": "fr",
+            },
+            "compact": True,
+        }
+    )
+    return follow
+
+
+# Cases with calls built from their own first answers.
+FOLLOW_UPS = {"payroll": _payroll_follow_ups}
+
+
 async def capture(key: str) -> Path:
     async with Client(mcp) as client:
         calls = [
             await _record(client, call, with_scripts=_wants_scripts(key, n, call))
             for n, call in enumerate(CASES[key])
         ]
+        if key in FOLLOW_UPS:
+            for call in FOLLOW_UPS[key](calls):
+                calls.append(await _record(client, call, with_scripts=False))
     record = {"captured": datetime.now(UTC).date().isoformat(), "calls": calls}
     OUT.mkdir(parents=True, exist_ok=True)
     path = OUT / f"{key}.json"

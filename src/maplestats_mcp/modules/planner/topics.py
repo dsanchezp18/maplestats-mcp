@@ -4547,9 +4547,53 @@ REFUGEE_CLAIMS = Topic(
     ),
     (PlanStep("irb_get_rpd_outcomes", "IRB refugee claim outcomes by country and quarter"),),
 )
+PUBLIC_SALARIES = Topic(
+    "public_salaries",
+    "Public-sector salary disclosures",
+    (
+        "public service salar*",
+        "public sector salar*",
+        "public servant salar*",
+        "public servants salar*",
+        "public servants pay",
+        "public servants paid",
+        "public employees salar*",
+        "government employees salar*",
+        "salary disclosure*",
+        "sunshine list",
+        "salaires de la fonction publique",
+        "salaires des fonctionnaires",
+        "remuneration des fonctionnaires",
+        "salaires du secteur public",
+        "divulgation des salaires",
+    ),
+    (
+        PlanStep(
+            "salary_summarize",
+            "BC public servants paid $75,000 or more: count, median and total pay by fiscal "
+            "year or inferred role",
+            places=("British Columbia",),
+        ),
+        PlanStep(
+            "salary_search",
+            "BC public servants paid $75,000 or more by name, position title or pay",
+            places=("British Columbia",),
+        ),
+    ),
+    caveats=(
+        (
+            "The $75,000 listing threshold is nominal and never indexed, so part of the growth "
+            "in the number listed is pay growth: deflate with CPI (wds_, table 18-10-0005-01) "
+            "before comparing years. Role categories are inferred by MapleStats from titles."
+        ),
+    ),
+    # "earn over $75,000", "salaires de plus de 75 000 $": the listing threshold itself.
+    patterns=(r"\b(?:salar\w*|earn\w*|paid|pay|remuneration|salaire\w*)(?: \S+){0,4} 75 ?000\b",),
+)
 TOPICS = (
     *TOPICS,
     RESEARCH_FUNDING,
+    PUBLIC_SALARIES,
     FOREIGN_AID,
     AVIATION,
     WHO_HEALTH,
