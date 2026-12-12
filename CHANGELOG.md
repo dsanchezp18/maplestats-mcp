@@ -8,6 +8,125 @@ each; `scripts/build_changelog.py` writes them in here at release time.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-12
+
+Provincial public-sector salary disclosures for British Columbia, Alberta and
+Ontario (`salary_*`), with Payroll and Pulse pages on the website. One breaking
+change: `fed_get_indicator` drops `cad_per_usd_monthly`, which the Federal
+Reserve no longer publishes (use the Bank of Canada's FXMUSDCAD).
+
+### Added
+
+- Website: a Payroll page (`payroll.html`, English and French), a dashboard of
+  British Columbia public service pay from FYE2007 on, drawn from recorded
+  `salary_summarize`, `salary_search` and `wds_get_data_from_vectors` calls
+  (`scripts/capture_cases.py payroll`). Pick a fiscal year and dollars as paid
+  or in latest-year dollars; it shows headcount, pay, salary bands, role
+  categories, the role mix over time and the count above the $75,000 bar raised
+  with British Columbia's CPI. Its employee search asks the server live with
+  `include_names=false`, so names never reach the page.
+- Salary disclosures for Alberta and Ontario: the `salary_` tools take
+  `jurisdiction="ab"` and `"on"` beside `"bc"`.
+  - Alberta (`"ab"`): the Government of Alberta's own employees above its
+    yearly threshold ($133,813 for 2025), calendar years 2019 on, from the one
+    salary and severance CSV on Open Alberta (Open Government Licence -
+    Alberta). Rows carry ministry, position title and class, base salary,
+    benefits and severance, and no names, so a name filter or name sort is
+    refused. `salary_list_disclosures` gives each year's threshold.
+  - Ontario (`"on"`): the Public Sector Salary Disclosure ("sunshine list"),
+    everyone paid $100,000 or more by a public sector employer, 2021 on (about
+    400,000 rows a year). The yearly files are over the module's 20 MB cap, so
+    MapleStats queries the search service behind ontario.ca's own table:
+    searches, counts, totals and salary bands are computed there, and medians
+    are that service's percentile estimate. Name sorts, `inferred_category` and
+    paging past 10,000 rows are refused. Each result is flagged `not_allowed`
+    for commercial use: the lists are © King's Printer for Ontario,
+    non-commercial reproduction only.
+  - New optional `employer` filter on `salary_search` and `salary_summarize`
+    (Ontario employer, Alberta ministry) and `group_by="sector"` or
+    `"fiscal_year_and_sector"` (Ontario sector, Alberta ministry). Rows gain
+    `employer`, `sector`, `position_class`, `benefits` and `severance` where the
+    province publishes them; British Columbia's results are unchanged.
+- Website: Payroll Explorer has an Alberta and Ontario section (people listed,
+  total and median pay, the top salary's title and employer, by sector or
+  ministry and by year), and its employee search can switch province.
+- Provincial public-sector salary disclosures (`salary_*`, new module
+  `salary_disclosure`), starting with British Columbia's "Other Employees"
+  schedule of employees paid $75,000 or more, FYE2007 to FYE2026 (201,486 rows,
+  BC Data Catalogue, Open Government Licence - British Columbia).
+  `salary_list_disclosures` lists the fiscal-year files, `salary_search` finds
+  rows by name, position title, inferred role category, fiscal year and pay
+  range (`include_names=false` returns the rows without names, and refuses a
+  name filter), and `salary_summarize` gives count, total, median, mean,
+  minimum and maximum pay by fiscal year, role category or both, or the salary
+  distribution in bands (`group_by="salary_band"` or
+  `"fiscal_year_and_salary_band"`, `band_width` 1,000 to 100,000, default
+  10,000; bands start at multiples of the width, so $75,000 is in
+  $70,000-$80,000). The role category
+  (`inferred_category`) is MapleStats' grouping of position titles by keyword
+  rules, not a classification BC publishes. Results say that the $75,000
+  threshold is nominal and never indexed, that the files have no ministry
+  field and that FYE2007-2008 have no titles. Other provinces are added as
+  entries of the `jurisdiction` argument.
+
+### Changed
+
+- Chat demo: the page now looks like the MapleStats website (its fonts, served
+  by the chat service, its red and black, square corners, the maple mark linking
+  to the site) and uses the site's colour-blind-checked series palette. Once a
+  conversation starts, the "Before you ask" notes fold and the example questions
+  step aside; New chat brings them back. On phones the header fits one row and
+  the note under the question box is one line. The sources list no longer ends a
+  call that has no URL with a stray colon.
+- Website: one brand red, #d8261c, the logo's red, for links, buttons, charts
+  and the Payroll page (was #c8221a). The light grey panel is one step lighter
+  (#f4f4f2) so red links on it keep 4.5:1 contrast.
+- Website: one chart blue, #3b6fb6 (#5e8fdc in dark mode); the Payroll page
+  and the chat demo now use the site's first two chart colours.
+- Website: the Payroll page's tables use the site's table style
+  (`chart-table`); unused colour tokens are removed from `site.css` and
+  `--amber`, which holds a red, is renamed `--signal`.
+- Website: the test for outside requests now also catches protocol-relative
+  addresses and allows exactly one script host, GoatCounter's gc.zgo.at,
+  which the privacy page names.
+- Chat demo: marked and DOMPurify are served from the demo itself
+  (`chat/static/vendor/`, still pinned by hash) instead of cdnjs; the brand,
+  body text, legend swatches and code blocks use the website's sizes and
+  square corners, and the demo serves IBM Plex Mono for code and the brand
+  tag.
+- AGENTS.md states which no-break space the build puts before each French
+  punctuation mark.
+- Home page: the links under the setup prompt now read "Open Pulse" and "Open
+  Payroll Explorer" ("Ouvrir Pulse", "Ouvrir l'Explorateur de la paie"), so both
+  apps are reachable from the top of the page by name.
+- Website navigation: the header now has eight entries instead of twelve. Pulse,
+  Payroll Explorer, the chat demo and Demos sit under an Apps menu; the StatCan
+  and Toronto guides sit under Guides. Each menu entry carries a one-line
+  description, the menu holding the current page is marked, and Escape or a click
+  outside closes it. Without JavaScript both menus show as plain rows of links.
+  The Economy page is now called Pulse and the Payroll page Payroll Explorer
+  (Explorateur de la paie in French), and the home page links to Payroll Explorer.
+- The Pulse page is now a dashboard rather than an article: a compact header with the data date and the next Statistics Canada release, a sticky row of section links, fourteen indicator tiles with sparklines that link to their charts, the four readings with their explanations folded under "Why it matters", a side column with the Bank of Canada policy rate and the release calendar, and the charts two to a row. It adds a final domestic demand tile and a Canadian dollar chart.
+
+### Removed
+
+- `fed_get_indicator` no longer offers `cad_per_usd_monthly`. The Federal Reserve's H.10 file of
+  2026-12-08 dropped every monthly currency average, and the Fed publishes no separate G.5 data
+  file. For the monthly average of the Canadian dollar, use the Bank of Canada's FXMUSDCAD
+  (`boc_get_observations`); the Fed's business-day rate stays available as `cad_per_usd`.
+
+### Fixed
+
+- Canada Vigilance reaction search reads the extract again. Since 2026-12-03 Health Canada wraps the
+  old ZIP, stored uncompressed, inside an outer ZIP whose header gives no sizes; the reader now walks
+  into the inner ZIP instead of stopping.
+- `nrcan_energy_use` tables: the site's ColdFusion error page (served with HTTP 200, and laid out in
+  a table) is reported as the source being unavailable, and is no longer returned and cached for
+  24 hours as a table titled with the error.
+- WDS unavailable-series notes distinguish missing observations from table-wide
+  non-publication. When metadata identifies the excluding-unclassified industry
+  aggregate, suggest checking its coordinate without substituting its values.
+
 ## [0.8.0] - 2026-12-08
 
 New publishers and tools: `petrinex`, `who`, `cra_tax_stats`, `irb`, `gac_aid_*`,
