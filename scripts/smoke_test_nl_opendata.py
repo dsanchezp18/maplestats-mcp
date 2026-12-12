@@ -12,6 +12,8 @@ import sys
 from collections.abc import Awaitable
 from typing import Any
 
+from _smoke_common import is_upstream_outage
+
 from maplestats_mcp.modules.nl_opendata import client
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
@@ -22,7 +24,9 @@ async def _check(label: str, awaitable: Awaitable[Any]) -> Any:
         print(f"OK: {label} -> {type(result).__name__}")
         return result
     except Exception as exc:
-        print(f"FAIL: {label} -> {type(exc).__name__}: {exc}")
+        # An outage is raised without a FAIL line, so it is skipped, not failed.
+        tag = "OUTAGE" if is_upstream_outage(exc) else "FAIL"
+        print(f"{tag}: {label} -> {type(exc).__name__}: {exc}")
         raise
 
 
