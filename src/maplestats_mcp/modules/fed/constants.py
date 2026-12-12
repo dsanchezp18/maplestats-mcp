@@ -110,13 +110,15 @@ RELEASES: dict[str, Release] = {
             "Taux de change (G.5 / H.10)",
             (
                 "Noon buying rates in New York for 23 currencies, including the Canadian "
-                "dollar, daily (H.10), monthly (G.5) and annual, and the nominal and real "
-                "trade-weighted dollar indexes."
+                "dollar, on business days (H.10), and the nominal trade-weighted dollar "
+                "indexes, daily and monthly. The file has had no monthly or annual currency "
+                "averages (G.5) since 2026-12-08."
             ),
             (
                 "Taux acheteurs de midi à New York pour 23 monnaies, dont le dollar canadien, "
-                "quotidiens (H.10), mensuels (G.5) et annuels, et les indices nominaux et "
-                "réels du dollar pondérés par les échanges."
+                "les jours ouvrables (H.10), et les indices nominaux du dollar pondérés par "
+                "les échanges, quotidiens et mensuels. Le fichier n'a plus de moyennes "
+                "mensuelles ou annuelles des monnaies (G.5) depuis le 2026-12-08."
             ),
             "/releases/h10/",
         ),
@@ -260,7 +262,10 @@ class Indicator:
     pair_fr: str
 
 
-# Each series checked live on 2026-11-07 (release files of that day).
+# Each series checked live on 2026-11-07 (release files of that day). cad_per_usd_monthly
+# (RXI_N.M.CA) was removed on 2026-12-12: the H.10 file of 2026-12-08 dropped every
+# monthly currency average, and the Fed publishes no G.5 data file (its URL answers 404).
+# The Bank of Canada's FXMUSDCAD is the monthly average to use.
 INDICATORS: dict[str, Indicator] = {
     "cad_per_usd": Indicator(
         "H10",
@@ -269,14 +274,6 @@ INDICATORS: dict[str, Indicator] = {
         "Dollars canadiens par dollar américain, taux acheteur de midi à New York, jours ouvrables",
         "Bank of Canada daily rate FXUSDCAD (boc_get_series).",
         "Taux quotidien FXUSDCAD de la Banque du Canada (boc_get_series).",
-    ),
-    "cad_per_usd_monthly": Indicator(
-        "H10",
-        "RXI_N.M.CA",
-        "Canadian dollars per US dollar, monthly average",
-        "Dollars canadiens par dollar américain, moyenne mensuelle",
-        "Bank of Canada monthly average FXMUSDCAD (boc_get_series).",
-        "Moyenne mensuelle FXMUSDCAD de la Banque du Canada (boc_get_series).",
     ),
     "broad_dollar_index": Indicator(
         "H10",

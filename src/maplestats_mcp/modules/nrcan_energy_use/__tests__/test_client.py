@@ -150,6 +150,30 @@ async def test_get_table_error_page_is_unavailable_and_not_cached(httpx_mock):
     assert len(httpx_mock.get_requests()) == 2
 
 
+# The shape of the ColdFusion error page served live on 2026-12-12 with HTTP 200: closing
+# tags first, then the error laid out in a table, so it holds a <table> like a real one.
+_COLDFUSION_ERROR = (
+    '<!-- " ---></TD></TH></TR></TABLE></A></B></H1></P></PRE></SCRIPT></TITLE>'
+    "<html><head><title>Error Occurred While Processing Request</title></head><body>"
+    "<font>The web site you are accessing has experienced an unexpected error.<br>"
+    "Please contact the website administrator.</font><table><tr><td><h1>An error occurred "
+    "when performing a file operation write on file D:/inetpub/wwwroot/x.cfm.</h1></td></tr>"
+    "</table></body></html>"
+)
+
+
+async def test_coldfusion_error_page_is_unavailable_and_not_cached(httpx_mock):
+    key = "type=CP&sector=res&juris=ab&year=2023&rn=1&page=0"
+    url = f"{constants.EN_ROOT}showTable.cfm?{key}"
+    httpx_mock.add_response(url=url, text=_COLDFUSION_ERROR)
+    httpx_mock.add_response(url=url, text=_TABLE)
+    with pytest.raises(UpstreamUnavailable, match="server's error page"):
+        await client.get_table(key)
+    table = await client.get_table(key)
+    assert table.rows[0][0] == "Number of households"
+    assert len(httpx_mock.get_requests()) == 2
+
+
 # oee.nrcan.gc.ca refused or timed out every connection from here on 2026-10-03
 # (five polite GETs: ConnectError, then ConnectTimeout), so no new live shape was
 # captured; the tests below cover the client's error paths with mocked transports.

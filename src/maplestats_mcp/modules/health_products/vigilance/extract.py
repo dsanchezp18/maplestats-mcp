@@ -8,7 +8,13 @@ start. So this module reads the stream from byte 0, walks the ZIP's local
 headers in order (every member is deflated with its sizes in the local
 header: general-purpose flag 0, checked live 2026-10-03), skips the
 members before reactions.txt, inflates that one, and stops reading as soon
-as it ends, about 103 of 355 MB in. A ceiling on the compressed bytes and
+as it ends, about 103 of 355 MB in. Since the extract of 2026-12-03 the file
+wraps that ZIP, stored uncompressed, as the one member of an outer ZIP
+(`extract_extrait.zip/cvponline_extract_20260831.zip`, flags 0x808: its sizes
+follow it in a data descriptor). Stored means the inner ZIP's bytes come next
+as they are, so the walk carries on into its local headers (checked live
+2026-12-12: the inner members keep their sizes, reactions.txt still about
+104 MB in). A ceiling on the compressed bytes and
 a time limit stop the read earlier; the result then says it is partial.
 
 reactions.txt rows, `$`-delimited and double-quoted, UTF-8:
@@ -56,6 +62,7 @@ class ZipWalker:
         self.found = False
         self.done = False
         self.folder: str | None = None
+        self.nested = False  # inside the stored ZIP that the outer ZIP wraps
 
     def feed(self, data: bytes) -> None:
         self.buffer += data
@@ -94,6 +101,18 @@ class ZipWalker:
                 return
             name = bytes(self.buffer[30 : 30 + name_len]).decode("utf-8", errors="replace")
             del self.buffer[: 30 + name_len + extra_len]
+            if flags & 0x08 and method == 0 and name.lower().endswith(".zip"):
+                if self.nested:
+                    raise call_error(
+                        UpstreamError,
+                        f"{name} nests a ZIP more than one level deep in the Canada "
+                        "Vigilance extract.",
+                        f"{name} imbrique un ZIP sur plus d'un niveau dans l'extrait de "
+                        "Canada Vigilance.",
+                    )
+                # A stored ZIP: its own local headers follow at once; walk on into them.
+                self.nested = True
+                continue
             if flags & 0x08:
                 raise call_error(
                     UpstreamError,

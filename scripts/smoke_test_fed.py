@@ -88,7 +88,8 @@ async def through_server() -> bool:
         ("fed_list_releases", {"lang": "fr"}),
         ("fed_describe_release", {"release": "PRATES"}),
         ("fed_search_series", {"query": "Treasury 5-year", "release": "H15"}),
-        ("fed_get_series", {"release": "H10", "series": ["RXI_N.M.JA"], "last_n": 3}),
+        # Business-day yen: H.10 has had no monthly currency series since 2026-12-08.
+        ("fed_get_series", {"release": "H10", "series": ["RXI_N.B.JA"], "last_n": 3}),
         ("fed_get_indicator", {"indicator": "treasury_10y", "last_n": 5}),
     ]
     async with Client(mcp) as session:

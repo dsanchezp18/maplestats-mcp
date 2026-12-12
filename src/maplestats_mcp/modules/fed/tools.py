@@ -30,7 +30,6 @@ ReleaseCode = Literal[
 Frequency = Literal["daily", "weekly", "monthly", "quarterly", "annual"]
 IndicatorName = Literal[
     "cad_per_usd",
-    "cad_per_usd_monthly",
     "broad_dollar_index",
     "fed_funds_rate",
     "fed_funds_rate_monthly",
@@ -167,7 +166,7 @@ async def fed_get_series(
 
     Use for: any Fed series beyond the preset indicators, by the ids
     fed_search_series returns (e.g. H15 `RIFLGFCY05_N.B`, H10
-    `RXI_N.M.JA`, G17 `IP.G3361T3.S`), up to 25 from one release. Dates are
+    `RXI_N.B.JA`, G17 `IP.G3361T3.S`), up to 25 from one release. Dates are
     `2024`, `2024-06` or `2024-06-30`; `last_n` keeps the last N per series.
     Rows give date (period end), value, unit, frequency and series id.
     Keywords: Federal Reserve, time series, series id, US data download,

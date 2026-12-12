@@ -7,6 +7,8 @@ import sys
 from collections.abc import Awaitable
 from typing import Any
 
+from _smoke_common import SKIPPED_EXIT, is_upstream_outage
+
 from maplestats_mcp.modules.ckan import aggregate, client, constants, documents
 from maplestats_mcp.modules.ckan.schemas import Condition
 from maplestats_mcp.shared.errors import CloudflareChallenge, NotFound
@@ -80,7 +82,9 @@ async def _check(label: str, awaitable: Awaitable[Any]) -> Any:
         print(f"OK: {label} -> {type(result).__name__}")
         return result
     except Exception as exc:
-        print(f"FAIL: {label} -> {type(exc).__name__}: {exc}")
+        # An outage is raised without a FAIL line, so it is skipped, not failed.
+        tag = "OUTAGE" if is_upstream_outage(exc) else "FAIL"
+        print(f"{tag}: {label} -> {type(exc).__name__}: {exc}")
         raise
 
 
@@ -146,6 +150,7 @@ async def main() -> int:
     portals = sys.argv[1:] or list(constants.PORTALS)
     failures = 0
     skipped = 0
+    outages = 0
     for portal in portals:
         try:
             failures += await check_portal(portal)
@@ -153,10 +158,18 @@ async def main() -> int:
             # The host blocks automated clients and MapleStats never bypasses it.
             print(f"SKIP: {portal} blocked by a Cloudflare challenge ({exc})")
             skipped += 1
-        except Exception:  # noqa: BLE001
-            failures += 1
-    print(f"\n{len(portals) - failures - skipped}/{len(portals)} portals passed, {skipped} skipped")
-    return 1 if failures else 0
+        except Exception as exc:  # noqa: BLE001
+            # BC's catalogue timed out on connect on 2026-12-12: an outage, not a failure.
+            if is_upstream_outage(exc):
+                print(f"SKIP: {portal} unavailable ({type(exc).__name__}: {exc})")
+                outages += 1
+            else:
+                failures += 1
+    passed = len(portals) - failures - skipped - outages
+    print(f"\n{passed}/{len(portals)} portals passed, {skipped} skipped, {outages} down")
+    if failures:
+        return 1
+    return SKIPPED_EXIT if outages else 0
 
 
 if __name__ == "__main__":

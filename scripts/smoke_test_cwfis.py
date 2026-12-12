@@ -7,6 +7,8 @@ import sys
 from collections.abc import Awaitable
 from typing import Any
 
+from _smoke_common import is_upstream_outage
+
 from maplestats_mcp.modules.cwfis import client
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
@@ -15,7 +17,10 @@ async def _check(label: str, awaitable: Awaitable[Any]) -> Any:
     try:
         result = await awaitable
     except Exception as exc:
-        print(f"FAIL: {label} -> {type(exc).__name__}: {exc}")
+        # An outage (CWFIS's Azure gateway answered 502 on 2026-12-12) is raised without a
+        # FAIL line, so _run_smoke reports the run as skipped, not failed.
+        tag = "OUTAGE" if is_upstream_outage(exc) else "FAIL"
+        print(f"{tag}: {label} -> {type(exc).__name__}: {exc}")
         raise
     print(f"OK: {label} -> {type(result).__name__}")
     return result

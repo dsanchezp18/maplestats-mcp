@@ -6,7 +6,9 @@ import gzip
 import io
 import random
 import re
+import struct
 import zipfile
+import zlib
 
 import pytest
 from pytest_httpx import IteratorStream
@@ -50,6 +52,17 @@ def _extract(reactions: str = REACTIONS, *, members: tuple[str, ...] | None = No
             body = reactions if name == "reactions.txt" else '"1"$"LASIX PARENTERAL INJ"\n'
             archive.writestr(f"{FOLDER}/{name}", body.encode("utf-8"))
     return gzip.compress(buffer.getvalue())
+
+
+def _wrapped(inner_gzipped: bytes) -> bytes:
+    """The layout since 2026-12-03: the old ZIP stored, sizes deferred, in an outer ZIP."""
+    inner = gzip.decompress(inner_gzipped)
+    name = b"extract_extrait.zip/cvponline_extract_20260831.zip"
+    header = b"PK\x03\x04" + struct.pack("<HHHHHIIIHH", 20, 0x808, 0, 0, 0, 0, 0, 0, len(name), 0)
+    crc = zlib.crc32(inner)
+    descriptor = b"PK\x07\x08" + struct.pack("<III", crc, len(inner), len(inner))
+    central = b"PK\x01\x02" + bytes(42) + name
+    return gzip.compress(header + name + inner + descriptor + central)
 
 
 def _serve(httpx_mock, body: bytes) -> None:
@@ -133,6 +146,14 @@ async def test_ceiling_returns_a_partial_result(httpx_mock):
     outcome = await extract.scan_reactions(matcher, max_bytes=1, max_seconds=60)
     assert not outcome.complete and outcome.stop_reason and "ceiling" in outcome.stop_reason
     assert 0 < matcher.rows < 60_000
+
+
+async def test_reaction_search_walks_into_the_wrapped_extract(httpx_mock):
+    _serve(httpx_mock, _wrapped(_extract()))
+    result = await client.search_reactions("myocard")
+    assert result.complete
+    assert result.reports_matched == 1 and result.reaction_rows_matched == 2
+    assert result.extract_folder == FOLDER
 
 
 def test_zip_walker_rejects_streamed_members():

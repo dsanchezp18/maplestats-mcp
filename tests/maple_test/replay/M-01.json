@@ -1,19 +1,19 @@
 {
  "question_id": "M-01",
  "version": "v1",
- "recorded_on": "2026-11-16",
- "server_commit": "bf38911",
+ "recorded_on": "2026-12-12",
+ "server_commit": "6840221",
  "tool": "wds_get_data_from_vectors",
  "arguments": {
   "vector_ids": [
    2062815
   ],
-  "latest_n": 14
+  "latest_n": 24
  },
  "requests": [
   "11c308afcd19b23e",
+  "2bade9541005de36",
   "4f9840b58458804c",
-  "77f93bce0cd75f93",
   "bdef00936ed4b92a"
  ],
  "result": {
@@ -23,7 +23,7 @@
     "coordinate": "1.7.1.1.1.1.0.0.0.0",
     "vector_id": 2062815,
     "context": {
-     "citation": "Statistics Canada. Table 14-10-0287-01, Labour force characteristics, monthly, seasonally adjusted and trend-cycle. Vector v2062815. Released 2026-11-06.",
+     "citation": "Statistics Canada. Table 14-10-0287-01, Labour force characteristics, monthly, seasonally adjusted and trend-cycle. Vector v2062815. Released 2026-12-04.",
      "table_id": "14-10-0287-01",
      "table_title": "Labour force characteristics, monthly, seasonally adjusted and trend-cycle",
      "table_url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410028701",
@@ -64,12 +64,138 @@
        "member_id": 1
       }
      ],
-     "table_release_time": "2026-11-06T08:30",
+     "table_release_time": "2026-12-04T08:30",
      "first_period": "1976-01-01",
-     "last_period": "2026-10-01",
+     "last_period": "2026-11-01",
      "notes": []
     },
     "observations": [
+     {
+      "ref_period": "2024-12-01",
+      "value": 6.7,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-01-26T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2025-01-01",
+      "value": 6.7,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-01-26T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2025-02-01",
+      "value": 6.6,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-01-26T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2025-03-01",
+      "value": 6.8,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-01-26T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2025-04-01",
+      "value": 6.9,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-01-26T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2025-05-01",
+      "value": 7.0,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-01-26T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2025-06-01",
+      "value": 6.9,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-01-26T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2025-07-01",
+      "value": 6.9,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-02-06T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2025-08-01",
+      "value": 7.1,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-03-13T12:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
      {
       "ref_period": "2025-09-01",
       "value": 7.1,
@@ -191,7 +317,7 @@
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
+      "release_time": "2026-12-04T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"
@@ -205,7 +331,7 @@
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
+      "release_time": "2026-12-04T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"
@@ -219,7 +345,7 @@
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
+      "release_time": "2026-12-04T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"
@@ -233,7 +359,7 @@
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
+      "release_time": "2026-12-04T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"
@@ -247,7 +373,7 @@
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
+      "release_time": "2026-12-04T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"
@@ -261,7 +387,21 @@
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
+      "release_time": "2026-12-04T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2026-11-01",
+      "value": 6.4,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-12-04T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"

@@ -8,6 +8,8 @@ import time
 from collections.abc import Awaitable
 from typing import Any
 
+from _smoke_common import SKIPPED_EXIT, is_upstream_outage
+
 from maplestats_mcp.modules.arcgis_hub import client, constants, files
 from maplestats_mcp.shared.arcgis import LayerNotQueryable
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
@@ -22,7 +24,8 @@ async def _check(label: str, awaitable: Awaitable[Any]) -> Any:
         print(f"OK: {label} -> {type(result).__name__}")
         return result
     except Exception as exc:
-        print(f"FAIL: {label} -> {type(exc).__name__}: {exc}")
+        tag = "OUTAGE" if is_upstream_outage(exc) else "FAIL"
+        print(f"{tag}: {label} -> {type(exc).__name__}: {exc}")
         raise
 
 
@@ -325,13 +328,22 @@ async def check_portal(portal: str) -> int:
     return 0
 
 
+# Portals whose last check was stopped by an outage (a timeout, a 5xx, or the circuit
+# breaker opening after five of them), not by a wrong answer. Grande Prairie County's
+# server answered HTTP 500 on every layer on 2026-12-12 and the breaker opened.
+_OUTAGES: set[str] = set()
+
+
 async def _failing(portals: list[str]) -> list[str]:
     failed: list[str] = []
     for portal in portals:
+        _OUTAGES.discard(portal)
         try:
             if await check_portal(portal):
                 failed.append(portal)
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001
+            if is_upstream_outage(exc):
+                _OUTAGES.add(portal)
             failed.append(portal)
     return failed
 
@@ -350,9 +362,13 @@ async def main() -> int:
         print(f"Retrying in {RETRY_PAUSE_SECONDS}s: {', '.join(failed)}")
         await asyncio.sleep(RETRY_PAUSE_SECONDS)
         failed = await _failing(failed)
-    if failed:
-        print(f"ARCGIS-HUB SMOKE TEST FAILED for: {', '.join(failed)}")
+    broken = [p for p in failed if p not in _OUTAGES]
+    if broken:
+        print(f"ARCGIS-HUB SMOKE TEST FAILED for: {', '.join(broken)}")
         return 1
+    if failed:
+        print(f"ARCGIS-HUB SMOKE TEST SKIPPED: outage at {', '.join(failed)}; not a pass")
+        return SKIPPED_EXIT
     print(f"ARCGIS-HUB SMOKE TEST PASSED ({len(portals)} portals)")
     return 0
 

@@ -229,7 +229,9 @@ async def records() -> bool:
     header = await client.get_drilling_records(well_authorization="59263", table="wells")
     ok &= _check(
         "drilling wells table WA 59263",
-        header.rows_matched == 1 and header.rows[0]["Surf Nad83 Lat"] == "56162412",
+        # The surface latitude, not pinned to the digit: BCER resurveyed this well between
+        # 2026-12-08 (56162412) and 2026-12-12 (56162395). Packed DDMMSSSS, 56 degrees N.
+        header.rows_matched == 1 and str(header.rows[0]["Surf Nad83 Lat"] or "").startswith("5616"),
         header.rows[0]["Well Name"] if header.rows else None,
     )
     frac = await client.get_fracture_records(well_authorization="2777")
