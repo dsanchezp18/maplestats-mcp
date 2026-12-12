@@ -1,0 +1,170 @@
+{
+ "help": "https://open.alberta.ca/api/3/action/help_show?name=package_show",
+ "success": true,
+ "result": {
+  "alternatetitle": "",
+  "audience": [
+   "General Public"
+  ],
+  "author": null,
+  "author_email": null,
+  "contact": "For any additional salary and severance related questions you may have pertaining to a specific Ministry, contact the Communications Director for that Ministry.",
+  "contact_email": "service.alberta@gov.ab.ca",
+  "contactother": "",
+  "creator": [
+   "Service Alberta"
+  ],
+  "creator_user_id": "f19096ed-8e02-492e-a0a9-0e8f7d8ef644",
+  "date_created": "2015-05-13",
+  "date_issued": "2014-01-31",
+  "date_modified": "2025-12-31",
+  "extent1": "",
+  "id": "094c9b54-a1ca-4aad-935e-2541e5a23b3f",
+  "identifier": "",
+  "isopen": true,
+  "language": [
+   "en-CA [default]"
+  ],
+  "license_id": "OGLA",
+  "license_title": "Open Government Licence - Alberta",
+  "license_url": "https://open.alberta.ca/licence",
+  "maintainer": null,
+  "maintainer_email": null,
+  "metadata_created": "2015-05-13T19:25:46.254330",
+  "metadata_modified": "2026-01-19T21:53:58.977919",
+  "name": "public-disclosure-of-salary-and-severance",
+  "notes": "Under the Public Service Compensation Disclosure Policy, compensation, including salary, benefit, and severance amounts for government employees with base salaries or severance payments of equal to or greater than the identified annual threshold, are available in the linked dataset.",
+  "num_resources": 3,
+  "num_tags": 4,
+  "organization": {
+   "id": "6a7ee95a-a46e-4a12-993e-f580e9d755b9",
+   "name": "servicealberta",
+   "title": "Service Alberta",
+   "type": "organization",
+   "description": "",
+   "image_url": "",
+   "created": "2015-05-13T08:55:42.416713",
+   "is_organization": true,
+   "approval_status": "approved",
+   "state": "active"
+  },
+  "owner_org": "6a7ee95a-a46e-4a12-993e-f580e9d755b9",
+  "private": false,
+  "sensitivity": "unrestricted",
+  "spatialcoverage1": "",
+  "state": "active",
+  "time_coverage_from": "2019-01-01",
+  "time_coverage_to": "2025-06-30",
+  "title": "Public disclosure of salary and severance",
+  "topic": [
+   "Economy and Finance",
+   "Government"
+  ],
+  "type": "opendata",
+  "updatefrequency": "Semi-annual",
+  "url": null,
+  "usage": "- This policy applies to employees of Ministers and Associate Ministers Offices’ and Government of Alberta departments and includes: deputy ministers; senior officials appointed by an Order in Council and paid directly by the Government of Alberta; employees within the office of a Minister or the office of the Premier; and employees as defined under the Government Organization Act.\r\n\r\n- Most recent contracts for deputy ministers, senior officials and employees within the offices of a minister or the Premier are posted. Where applicable, termination agreements are also posted. The majority of the 2013 records reflect complete earnings and are up-to-date as of January 31, 2014. There may be adjustments as records are finalized.\r\n\r\n- Note that the names of individuals and attached PDF documents are not included in the open data release of the salaries data. The Public Disclosure of Salary and Severance webpage includes this data for viewing.\r\n\r\n- The numeric and other fields are included to support trending, statistical analysis or the creation of applications based on the data. The data has not in any way been aggregated or summarized in this dataset, so it is also possible to locate the name and contract files using the filters available on the Public Disclosure of Salary and Severance webpage. Names have been excluded from this dataset to prevent search engine indexing, and confine the bulk republication and distribution of individuals’ names to help maintain the privacy of public service employees.\r\n\r\n- For more information, see the Related Documents linked to in this record.",
+  "version": null,
+  "resources": [
+   {
+    "cache_last_updated": null,
+    "cache_url": null,
+    "created": "2026-01-19T21:27:15.021673",
+    "datastore_active": false,
+    "description": "",
+    "format": "URI",
+    "hash": "",
+    "id": "7f793e7b-5e4b-474e-8054-9dc57fbc36d3",
+    "last_modified": null,
+    "metadata_modified": "2026-01-19T21:27:15.500237",
+    "mimetype": null,
+    "mimetype_inner": null,
+    "name": "Salary and severance disclosure table",
+    "package_id": "094c9b54-a1ca-4aad-935e-2541e5a23b3f",
+    "position": 0,
+    "resource_type": null,
+    "size": null,
+    "state": "active",
+    "url": "https://www.alberta.ca/salary-and-severance-disclosure-table",
+    "url_type": null
+   },
+   {
+    "cache_last_updated": null,
+    "cache_url": null,
+    "created": "2015-05-13T13:25:46.316834",
+    "datastore_active": false,
+    "description": "",
+    "format": "CSV",
+    "hash": "",
+    "id": "1536b75a-c768-4c45-9733-84ccdac1b654",
+    "last_modified": null,
+    "metadata_modified": "2026-01-19T21:26:56.422375",
+    "mimetype": "text/csv",
+    "mimetype_inner": null,
+    "name": "Public disclosure of salary and severance [csv format]",
+    "package_id": "094c9b54-a1ca-4aad-935e-2541e5a23b3f",
+    "position": 1,
+    "resource_type": null,
+    "size": null,
+    "state": "active",
+    "url": "https://salaries.dataservices.alberta.ca/files/alberta-salary-disclosure.csv",
+    "url_type": ""
+   },
+   {
+    "cache_last_updated": null,
+    "cache_url": null,
+    "created": "2015-07-20T15:17:29.523090",
+    "datastore_active": false,
+    "description": "",
+    "format": "SVC",
+    "hash": "",
+    "id": "eb5bf691-5b6a-4674-a9b8-01c75dc532a5",
+    "last_modified": null,
+    "metadata_modified": "2026-01-19T21:21:08.727215",
+    "mimetype": "application/vnd.dvb.service",
+    "mimetype_inner": null,
+    "name": "Public disclosure of salary and severance [OData format]",
+    "package_id": "094c9b54-a1ca-4aad-935e-2541e5a23b3f",
+    "position": 2,
+    "resource_type": null,
+    "size": null,
+    "state": "active",
+    "url": "https://salaries.dataservices.alberta.ca/SalariesDataService.svc",
+    "url_type": null
+   }
+  ],
+  "tags": [
+   {
+    "display_name": "government employees",
+    "id": "7e8aeb24-db68-44e8-a4a3-930b390997be",
+    "name": "government employees",
+    "state": "active",
+    "vocabulary_id": null
+   },
+   {
+    "display_name": "public servants",
+    "id": "60246ef8-2edf-444d-9900-82f51228efc4",
+    "name": "public servants",
+    "state": "active",
+    "vocabulary_id": null
+   },
+   {
+    "display_name": "salaries",
+    "id": "2376583b-c004-4609-8c72-6b023728871b",
+    "name": "salaries",
+    "state": "active",
+    "vocabulary_id": null
+   },
+   {
+    "display_name": "severance payments",
+    "id": "6e8f2aee-a7f5-4c9a-88f7-f377931c7f78",
+    "name": "severance payments",
+    "state": "active",
+    "vocabulary_id": null
+   }
+  ],
+  "groups": [],
+  "relationships_as_subject": [],
+  "relationships_as_object": []
+ }
+}

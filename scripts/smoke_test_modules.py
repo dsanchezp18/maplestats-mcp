@@ -2045,7 +2045,8 @@ STEPS: list[Step] = [
         },
         lambda data: bool(data["workbook_base64"]) and "Source" in data["sheets"],
     ),
-    # Provincial salary disclosures (BC "Other Employees" over $75,000). The
+    # Provincial salary disclosures: BC "Other Employees" over $75,000, then Alberta and
+    # Ontario below. The
     # whole-range summary reads every fiscal-year file (20 on 2026-12-11, 201,486
     # rows); the later steps reuse the parsed years from the cache.
     Step(
@@ -2150,6 +2151,112 @@ STEPS: list[Step] = [
         "salary_summarize",
         {"jurisdiction": "bc", "group_by": "salary_band", "band_width": 500},
         expect_error="band_width",
+    ),
+    # Alberta: one CSV for every calendar year from 2019, no names, ministry as sector.
+    Step(
+        "salary_disclosure",
+        "salary_list_disclosures",
+        {"jurisdiction": "ab"},
+        lambda data: (
+            data["jurisdictions"][0]["first_fiscal_year"] == 2019
+            and data["jurisdictions"][0]["has_names"] is False
+            and data["jurisdictions"][0]["year_basis"] == "calendar"
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_summarize",
+        {"jurisdiction": "ab", "group_by": "fiscal_year"},
+        lambda data: (
+            data["groups"][0]["fiscal_year"] == 2019
+            and data["total_count"] >= 11_954
+            # 2021-2024 counts match alberta.ca's own "employees disclosed".
+            and {g["fiscal_year"]: g["count"] for g in data["groups"]}.get(2024) == 1782
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_search",
+        {"jurisdiction": "ab", "employer": "justice", "fiscal_year": 2024, "limit": 3},
+        lambda data: (
+            len(data["rows"]) == 3
+            and all(r["name"] is None and "Justice" in r["employer"] for r in data["rows"])
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_summarize",
+        {"jurisdiction": "ab", "group_by": "sector", "fiscal_year": 2024},
+        lambda data: sum(g["count"] for g in data["groups"]) == data["total_count"],
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_search",
+        {"jurisdiction": "ab", "name": "smith"},
+        expect_error="no names",
+    ),
+    # Ontario: the search service behind ontario.ca's table, 2021 on.
+    Step(
+        "salary_disclosure",
+        "salary_list_disclosures",
+        {"jurisdiction": "on"},
+        lambda data: (
+            data["jurisdictions"][0]["first_fiscal_year"] == 2021
+            and all((y["row_count"] or 0) > 200_000 for y in data["jurisdictions"][0]["years"])
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_summarize",
+        {"jurisdiction": "on"},
+        lambda data: (
+            data["groups"][0]["fiscal_year"] == 2021
+            and all(g["min"] >= 100_000 and g["count"] > 200_000 for g in data["groups"])
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_summarize",
+        {"jurisdiction": "on", "group_by": "sector", "fiscal_year": 2025},
+        # The sector phrases cover every row (404,922 in 2025).
+        lambda data: sum(g["count"] for g in data["groups"]) == data["total_count"],
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_search",
+        {"jurisdiction": "on", "position_title": "deputy minister", "limit": 3},
+        lambda data: (
+            len(data["rows"]) == 3
+            and data["rows"][0]["amount"] >= data["rows"][-1]["amount"]
+            and all(r["sector"] and r["employer"] for r in data["rows"])
+        ),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_search",
+        lambda ctx: {
+            "jurisdiction": "on",
+            "name": ctx["salary_search"]["rows"][0]["name"].replace(",", ""),
+            "fiscal_year": ctx["salary_search"]["rows"][0]["fiscal_year"],
+        },
+        lambda data: data["total_matches"] >= 1,
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_summarize",
+        {
+            "jurisdiction": "on",
+            "group_by": "fiscal_year_and_salary_band",
+            "band_width": 100000,
+            "employer": "hospital",
+        },
+        lambda data: all(g["band_from"] % 100000 == 0 for g in data["groups"]),
+    ),
+    Step(
+        "salary_disclosure",
+        "salary_search",
+        {"jurisdiction": "on", "sort": "name"},
+        expect_error="sort by name",
     ),
     # Transport Canada vehicle recalls
     Step(

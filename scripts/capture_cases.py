@@ -289,7 +289,8 @@ CASES: dict[str, list[dict[str, Any]]] = {
         ),
     ],
     # The Payroll page (site/payroll.html): British Columbia's public service
-    # pay, FYE2007 to the latest year, all through the salary_ tools. Names are
+    # pay, FYE2007 to the latest year, with Alberta and Ontario beside it, all
+    # through the salary_ tools. Names are
     # never asked for (include_names=False on every search). The calls that
     # depend on these answers, one pair per fiscal year, are PAYROLL_FOLLOW_UPS.
     "payroll": [
@@ -315,6 +316,20 @@ CASES: dict[str, list[dict[str, Any]]] = {
             "arguments": {"vector_ids": [41692462], "latest_n": 260},
             "compact": True,
         },
+        # Alberta (calendar years, ministries) and Ontario (calendar years from
+        # 2021, sectors) for the page's other-provinces section.
+        *(
+            call
+            for province in ("ab", "on")
+            for call in (
+                {"name": "salary_summarize", "arguments": {"jurisdiction": province}},
+                {
+                    "name": "salary_summarize",
+                    "arguments": {"jurisdiction": province, "group_by": "fiscal_year_and_sector"},
+                    "compact": True,
+                },
+            )
+        ),
     ],
     # The home page's worked example: the last three days of the policy
     # rate, shown as its request, response and reproduce_code scripts.
@@ -476,7 +491,7 @@ def _compact(name: str, response: Any) -> Any:
         return {"series": series, "provenance": response["provenance"]}
     if name == "salary_summarize":
         # Each group as one row; the first, uncompacted call keeps the caveats.
-        keys = ("fiscal_year", "inferred_category", "category_label", "band_from")
+        keys = ("fiscal_year", "inferred_category", "category_label", "band_from", "sector")
         stats = ("count", "total", "median", "mean", "max")
         rows = [[g[k] for k in (*keys, *stats)] for g in response["groups"]]
         kept = ("group_by", "band_width", "fiscal_years", "total_count", "total_amount")
@@ -534,15 +549,21 @@ def _wants_scripts(key: str, n: int, call: dict[str, Any]) -> bool:
 def _payroll_follow_ups(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The Payroll page's calls that depend on the first answers.
 
-    For each fiscal year: how many people earned at least $75,000 of FYE2007
+    For each B.C. fiscal year: how many people earned at least $75,000 of FYE2007
     money raised by British Columbia's CPI (that year's April-to-March average
-    over FYE2007's), and the year's top salary with its title but no name. The
+    over FYE2007's), and the year's top salary with its title but no name; the
+    same top salary for each Alberta and Ontario year. The
     latest year's search keeps its first page, which the page shows without
     JavaScript. Last, the latest year's totals by category in French, for the
     categories' French labels.
     """
     years = calls[0]["response"]["fiscal_years"]
     latest = max(years)
+    others = {
+        c["arguments"]["jurisdiction"]: c["response"]["fiscal_years"]
+        for c in calls
+        if c["name"] == "salary_summarize" and c["arguments"].get("jurisdiction") != "bc"
+    }
     cpi = next(c for c in calls if c["name"] == "wds_get_data_from_vectors")
     monthly = {o[0][:7]: o[1] for o in cpi["response"]["series"][0]["observations"] if o[1]}
 
@@ -575,6 +596,20 @@ def _payroll_follow_ups(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 },
             }
         )
+    # Each other province's top salary by year, its title and employer only.
+    for province, province_years in others.items():
+        for year in province_years:
+            follow.append(
+                {
+                    "name": "salary_search",
+                    "arguments": {
+                        "jurisdiction": province,
+                        "fiscal_year": year,
+                        "limit": 1,
+                        "include_names": False,
+                    },
+                }
+            )
     follow.append(
         {
             "name": "salary_summarize",

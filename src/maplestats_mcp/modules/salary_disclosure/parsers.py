@@ -27,6 +27,14 @@ parser's count, year by year). What the files look like:
 - FYE2015's title line reads "Fiscal Year Ended March 31, " with no year, so
   the year from the catalogue is checked against the title only where the
   title has one.
+
+Alberta ("ab") is one CSV for every year, read live 2026-12-11 (11,954 rows,
+2019-2024): UTF-8 with a BOM, a plain header (Ministry, Year, PositionTitle,
+PositionClass, BaseSalary, CashBenefits, NonCashBenefits, Severance), amounts as
+plain numbers ("239456.61", "0"). There are no names. A person listed for a
+signed severance can have a base salary far under the threshold (the lowest
+2020 base salary is $346.25), so the amount is the base salary as published and
+severance is its own column.
 """
 
 from __future__ import annotations
@@ -36,7 +44,7 @@ import io
 import re
 from array import array
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final
 
 from maplestats_mcp.modules.salary_disclosure import categories
@@ -71,6 +79,12 @@ class YearTable:
     has_titles: bool
     encoding: str
     rows_dropped: int
+    has_names: bool = True
+    # Alberta: the ministry, position class, cash plus non-cash benefits and severance.
+    employers: tuple[str, ...] | None = None
+    classes: tuple[str, ...] | None = None
+    benefits: array | None = None
+    severance: array | None = None
 
     def __len__(self) -> int:
         return len(self.names)
@@ -168,3 +182,88 @@ def parse_bc(body: bytes, fiscal_year: int) -> YearTable:
 
 
 PARSERS: Final[dict[str, Callable[[bytes, int], YearTable]]] = {"bc": parse_bc}
+
+_AB_COLUMNS: Final = (
+    "Ministry",
+    "Year",
+    "PositionTitle",
+    "PositionClass",
+    "BaseSalary",
+    "CashBenefits",
+    "NonCashBenefits",
+    "Severance",
+)
+
+
+@dataclass
+class _AbYear:
+    """One Alberta year's columns while the file is read."""
+
+    titles: list[str] = field(default_factory=list)
+    cats: bytearray = field(default_factory=bytearray)
+    amounts: array = field(default_factory=lambda: array("d"))
+    employers: list[str] = field(default_factory=list)
+    classes: list[str] = field(default_factory=list)
+    benefits: array = field(default_factory=lambda: array("d"))
+    severance: array = field(default_factory=lambda: array("d"))
+
+
+def parse_ab(body: bytes) -> dict[int, YearTable]:
+    """Parse Alberta's one salary and severance CSV into a table per calendar year."""
+    text, encoding = decode(body)
+    reader = csv.DictReader(io.StringIO(text))
+    header = [h.strip() for h in reader.fieldnames or []]
+    missing = [c for c in _AB_COLUMNS if c not in header]
+    if missing:
+        raise LayoutError(f"no column {', '.join(missing)} in the header")
+    reader.fieldnames = header
+    years: dict[int, _AbYear] = {}
+    seen: dict[str, str] = {}
+    category_of: dict[str, int] = {}
+    dropped = 0
+    for row in reader:
+        raw_year = (row.get("Year") or "").strip()
+        amount = parse_amount(row.get("BaseSalary") or "")
+        if not raw_year.isdigit() or amount is None:
+            if any((v or "").strip() for v in row.values() if isinstance(v, str)):
+                dropped += 1
+            continue
+        cols = years.setdefault(int(raw_year), _AbYear())
+        title = (row.get("PositionTitle") or "").strip()
+        title = seen.setdefault(title, title)
+        index = category_of.get(title)
+        if index is None:
+            index = category_of[title] = _CATEGORY_INDEX[categories.classify(title)]
+        ministry = (row.get("Ministry") or "").strip()
+        klass = (row.get("PositionClass") or "").strip()
+        cols.titles.append(title)
+        cols.cats.append(index)
+        cols.amounts.append(amount)
+        cols.employers.append(seen.setdefault(ministry, ministry))
+        cols.classes.append(seen.setdefault(klass, klass))
+        cash = parse_amount(row.get("CashBenefits") or "") or 0.0
+        non_cash = parse_amount(row.get("NonCashBenefits") or "") or 0.0
+        cols.benefits.append(round(cash + non_cash, 2))
+        cols.severance.append(parse_amount(row.get("Severance") or "") or 0.0)
+    if not years:
+        raise LayoutError("no rows with a year and a base salary")
+    first = min(years)
+    return {
+        year: YearTable(
+            fiscal_year=year,
+            names=("",) * len(cols.titles),
+            titles=tuple(cols.titles),
+            categories=bytes(cols.cats),
+            amounts=cols.amounts,
+            has_titles=True,
+            encoding=encoding,
+            # Rows without a year cannot be placed: counted once, on the first year.
+            rows_dropped=dropped if year == first else 0,
+            has_names=False,
+            employers=tuple(cols.employers),
+            classes=tuple(cols.classes),
+            benefits=cols.benefits,
+            severance=cols.severance,
+        )
+        for year, cols in sorted(years.items())
+    }

@@ -3,7 +3,8 @@
  * tiles and charts for any year and in either kind of dollars, from the JSON
  * in #pay-data (the recorded MapleStats calls), and runs the employee search
  * live against the MapleStats server: salary_search, include_names false,
- * so no name ever reaches the page. No dependencies, no modules. */
+ * so no name ever reaches the page. The Alberta and Ontario section redraws
+ * from D.prov the same way. No dependencies, no modules. */
 (function () {
   "use strict";
 
@@ -409,6 +410,139 @@
   });
   draw();
 
+  // ---------------------------------------------------------------- other provinces
+  var prov = { key: Object.keys(D.prov)[0], year: null };
+  function provSlot(key) {
+    return document.querySelector('[data-prov="' + key + '"]');
+  }
+  function provPut(key, title, html) {
+    var fig = provSlot(key);
+    if (!fig) return;
+    var t = fig.querySelector("[data-pay-title]");
+    if (t && title) t.textContent = title;
+    fig.querySelector("[data-pay-slot]").innerHTML = html;
+    var src = fig.querySelector("[data-prov-source]");
+    if (src) src.innerHTML = D.prov[prov.key].source;
+  }
+  function provTiles() {
+    var P = D.prov[prov.key];
+    var y = prov.year;
+    var now = P.y[y];
+    var before = P.y[y - 1];
+    var vs = " " + T.vs + " " + (y - 1);
+    function change(k) {
+      return before ? signed((now[k] / before[k] - 1) * 100) + vs : "";
+    }
+    var set = {
+      n: [count(now.n), change("n")],
+      total: [big(now.total), change("total")],
+      median: [money(now.median), change("median")],
+      max: [money(now.max), [now.top, now.where].filter(Boolean).join(" · ")],
+    };
+    Object.keys(set).forEach(function (k) {
+      var li = document.querySelector('[data-prov-tile="' + k + '"]');
+      if (!li) return;
+      li.querySelector("[data-v]").textContent = set[k][0];
+      var p = li.querySelector("[data-p]");
+      p.textContent = set[k][1];
+      if (k === "max") p.setAttribute("lang", "en");
+    });
+  }
+  function provSectors() {
+    var P = D.prov[prov.key];
+    var y = prov.year;
+    var rows = P.sectors[y] || [];
+    var shown = rows.slice(0, 14);
+    var title = fill(T.prov_sector, { who: P.who, groups: P.groups, year: y });
+    var rowH = 22, top = 6, labelW = 250, left = labelW + 8, right = W - 70;
+    var h = top + shown.length * rowH + 22;
+    var max = Math.max.apply(null, shown.map(function (r) { return r[1]; }).concat([1]));
+    var tk = ticks(max);
+    var hi = tk[tk.length - 1];
+    var x = function (v) { return left + (v / hi) * (right - left); };
+    var bottom = top + shown.length * rowH;
+    var svg = open(h, title);
+    tk.forEach(function (v, i) {
+      svg += '<line class="c-grid' + (i === 0 ? " c-base" : "") + '" x1="' + n(x(v)) + '" y1="' + top +
+        '" x2="' + n(x(v)) + '" y2="' + bottom + '"/>' + text(x(v), bottom + 15, count(v), "c-axis", "middle");
+    });
+    shown.forEach(function (r, i) {
+      var yy = top + i * rowH;
+      var short = r[0].length > 38 ? r[0].slice(0, 37) + "…" : r[0];
+      svg += text(labelW, yy + rowH / 2 + 4, short, "c-label", "end");
+      svg += '<rect class="pc-1" x="' + left + '" y="' + n(yy + 3) + '" width="' +
+        n(Math.max(x(r[1]) - left, 1)) + '" height="' + (rowH - 6) + '" data-tip="' +
+        esc(r[0] + ": " + count(r[1]) + " · " + T.median.toLowerCase() + " " + money(r[2])) + '"></rect>';
+      svg += text(x(r[1]) + 6, yy + rowH / 2 + 4, count(r[1]), "c-value");
+    });
+    svg += "</svg>";
+    var data = rows.map(function (r) { return [r[0], count(r[1]), money(r[2])]; });
+    provPut("sector", title, svg + table("data-pay-prov-sector-" + prov.key + "-" + y, title, [T.prov_head_group, T.prov_n, T.median], data));
+  }
+  function provTrend() {
+    var P = D.prov[prov.key];
+    var years = P.years;
+    var vals = years.map(function (y) { return P.y[y].n; });
+    var title = fill(T.prov_trend, { who: P.who, first: years[0], year: P.latest });
+    var h = 260, top = 12, bottom = 232, left = 64, right = W - 14;
+    var tk = ticks(Math.max.apply(null, vals));
+    var hi = tk[tk.length - 1];
+    var yv = function (v) { return bottom - (v / hi) * (bottom - top); };
+    var xv = function (i) { return left + 10 + (i / Math.max(years.length - 1, 1)) * (right - left - 20); };
+    var svg = open(h, title) + yGrid(tk, left, right, yv, count);
+    years.forEach(function (y, i) {
+      svg += text(xv(i), bottom + 17, String(y), "c-axis", "middle");
+    });
+    svg += '<path class="pay-line" d="' + vals.map(function (v, i) {
+      return (i ? "L" : "M") + n(xv(i)) + " " + n(yv(v));
+    }).join("") + '"/>';
+    years.forEach(function (y, i) {
+      var on = y === prov.year;
+      svg += '<circle class="pay-dot' + (on ? " pay-mark-on" : "") + '" cx="' + n(xv(i)) + '" cy="' + n(yv(vals[i])) +
+        '" r="' + (on ? 5.5 : 3.5) + '" data-tip="' + esc(y + ": " + count(vals[i])) + '" data-prov-year="' + y + '"></circle>';
+    });
+    svg += "</svg>";
+    var rows = years.slice().reverse().map(function (y) {
+      return [String(y), count(P.y[y].n), money(P.y[y].median), money(P.y[y].max)];
+    });
+    provPut("trend", title, svg + table("data-pay-prov-trend-" + prov.key, title, [T.prov_head_year, T.prov_n, T.median, T.max], rows));
+  }
+  var provYear = document.querySelector("[data-prov-year]");
+  function provDraw() {
+    provTiles();
+    provSectors();
+    provTrend();
+  }
+  function provChoose(key) {
+    var P = D.prov[key];
+    prov.key = key;
+    if (!P.y[prov.year]) prov.year = P.latest;
+    provYear.innerHTML = P.years.slice().reverse().map(function (y) {
+      return '<option value="' + y + '"' + (y === prov.year ? " selected" : "") + ">" + y + "</option>";
+    }).join("");
+    provDraw();
+  }
+  if (provYear && D.prov) {
+    prov.year = Number(provYear.value);
+    document.querySelectorAll('input[name="pay-prov"]').forEach(function (r) {
+      r.addEventListener("change", function () {
+        if (r.checked) provChoose(r.value);
+      });
+    });
+    provYear.addEventListener("change", function () {
+      prov.year = Number(provYear.value);
+      provDraw();
+    });
+    document.addEventListener("click", function (e) {
+      var el = e.target.closest && e.target.closest(".pay-chart [data-prov-year]");
+      if (!el) return;
+      prov.year = Number(el.getAttribute("data-prov-year"));
+      provYear.value = String(prov.year);
+      provDraw();
+    });
+    provDraw();
+  }
+
   // ---------------------------------------------------------------- live search
   // A minimal MCP client: initialize once, then tools/call through call_tool.
   var session = null;
@@ -483,11 +617,49 @@
   var pager = document.querySelector("[data-pay-pager]");
   pager.hidden = true;
 
+  // Ontario's search service pages no deeper than 10,000 rows.
+  var WINDOW = { on: 10000 };
+  var provinceSelect = form.querySelector("[data-pay-province]");
+  var yearSelect = form.querySelector('select[name="year"]');
+  var bcYearOptions = yearSelect.innerHTML;
+  var captionNode = document.querySelector("[data-pay-caption]");
+  var bcCaption = captionNode.textContent;
+  function province() {
+    return provinceSelect ? provinceSelect.value : "bc";
+  }
+  function setProvince() {
+    var key = province();
+    form.querySelectorAll("[data-pay-only]").forEach(function (el) {
+      el.hidden = el.getAttribute("data-pay-only").split(" ").indexOf(key) < 0;
+    });
+    if (key === "bc") {
+      yearSelect.innerHTML = bcYearOptions;
+      yearSelect.value = "";
+      captionNode.textContent = bcCaption;
+    } else {
+      var P = D.prov[key];
+      yearSelect.innerHTML = '<option value="">' + esc(T.all_years) + "</option>" +
+        P.years.slice().reverse().map(function (y) { return '<option value="' + y + '">' + y + "</option>"; }).join("");
+      captionNode.textContent = P.who + " · " + T.col_employer + ", " + T.col_cal_year.toLowerCase();
+    }
+    document.querySelector("[data-pay-col-group]").textContent = key === "bc" ? T.col_category : T.col_employer;
+    document.querySelector("[data-pay-col-year]").textContent = key === "bc" ? T.col_year : T.col_cal_year;
+    document.querySelector("[data-pay-year-name]").textContent = key === "bc" ? T.col_year : T.col_cal_year;
+  }
+  if (provinceSelect) {
+    provinceSelect.addEventListener("change", function () {
+      setProvince();
+    });
+  }
+
   function query() {
     var f = new FormData(form);
-    var args = { jurisdiction: "bc", include_names: false, limit: LIMIT, offset: offset, sort: f.get("sort") || "amount_desc", lang: D.lang };
+    var key = province();
+    var args = { jurisdiction: key, include_names: false, limit: LIMIT, offset: offset, sort: f.get("sort") || "amount_desc", lang: D.lang };
     if (f.get("year")) args.fiscal_year = Number(f.get("year"));
-    if (f.get("category")) args.inferred_category = f.get("category");
+    if (key === "bc" && f.get("category")) args.inferred_category = f.get("category");
+    var employer = String(f.get("employer") || "").trim();
+    if (key !== "bc" && employer) args.employer = employer.slice(0, 100);
     var title = String(f.get("title") || "").trim();
     if (title) args.position_title = title.slice(0, 100);
     var min = Number(f.get("min"));
@@ -498,7 +670,9 @@
     var title = r.position_title
       ? '<td lang="en">' + esc(r.position_title) + "</td>"
       : "<td>" + esc(T.untitled) + "</td>";
-    return "<tr>" + title + "<td>" + esc(label(r.inferred_category)) + '</td><td class="num">' + fye(r.fiscal_year) +
+    var bc = province() === "bc";
+    var group = bc ? "<td>" + esc(label(r.inferred_category)) + "</td>" : '<td lang="en">' + esc(r.employer || "") + "</td>";
+    return "<tr>" + title + group + '<td class="num">' + (bc ? fye(r.fiscal_year) : r.fiscal_year) +
       '</td><td class="num">' + money(r.amount) + "</td></tr>";
   }
   async function search() {
@@ -509,15 +683,16 @@
       var res = await callTool("salary_search", query());
       // The server was asked for no names; drop any that came anyway.
       var rows = (res.rows || []).map(function (r) {
-        return { position_title: r.position_title, inferred_category: r.inferred_category, fiscal_year: r.fiscal_year, amount: r.amount };
+        return { position_title: r.position_title, inferred_category: r.inferred_category, employer: r.employer, fiscal_year: r.fiscal_year, amount: r.amount };
       });
       body.innerHTML = rows.length ? rows.map(rowHtml).join("") : '<tr><td colspan="4">' + esc(T.ledger_none) + "</td></tr>";
       var total = res.total_matches || 0;
       status.textContent = fill(T.ledger_live, { n: count(total) });
-      var pages = Math.max(1, Math.ceil(total / LIMIT));
+      var reach = Math.min(total, WINDOW[province()] || total);
+      var pages = Math.max(1, Math.ceil(reach / LIMIT));
       pageLabel.textContent = fill(T.page, { page: count(offset / LIMIT + 1), pages: count(pages) });
       prev.disabled = offset === 0;
-      next.disabled = offset + LIMIT >= total;
+      next.disabled = offset + LIMIT >= reach;
       pager.hidden = false;
     } catch (err) {
       status.classList.add("is-down");
