@@ -3,8 +3,8 @@
  "decided": "2026-12-05",
  "built_from": {
   "v4": {
-   "v1": "2026-12-01T16:04:43+00:00",
-   "v2": "2026-12-01T16:05:37+00:00",
+   "v1": "2026-12-12T19:12:27+00:00",
+   "v2": "2026-12-12T19:13:13+00:00",
    "v3": "2026-11-09T00:03:07+00:00",
    "v4-test": "2026-11-10T03:16:52+00:00",
    "v4-hard": "2026-12-02T04:42:54+00:00"
@@ -500,12 +500,12 @@
    "eval_type": "numeric",
    "question": "What was the value of Canada's merchandise exports to the United States in August 2026?",
    "expected": {
-    "exports_us_aug_2026_dollars": 54771600000
+    "exports_us_aug_2026_dollars": 54698700000
    },
    "headline": [
     "exports_us_aug_2026_dollars"
    ],
-   "tolerance": "±0.1% of 54,771.6 million (balance of payments, seasonally adjusted, as revised on 2026-11-04) or of 54,346.5 million (as first published); customs-basis figures are partial.",
+   "tolerance": "±0.1% of the key's value (balance of payments, seasonally adjusted, latest vintage), or 54,771.6 million (as revised on 2026-11-04) or 54,346.5 million (as first published); customs-basis figures are partial.",
    "citations": [
     {
      "table_id": "12-10-0011-01",
@@ -513,8 +513,8 @@
      "series_title": "Canada;Export;Balance of payments;Seasonally adjusted;United States",
      "reference_period": "2026-08",
      "coordinate": "1.2.2.2.2",
-     "value": 54771.6,
-     "release_or_revision_date": "2026-11-04T08:30",
+     "value": 54698.7,
+     "release_or_revision_date": "2026-12-08T08:30",
      "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1210001101"
     }
    ],
@@ -538,6 +538,17 @@
      "label": "balance-of-payments basis, seasonally adjusted, as first published (before the 2026-11-04 revision)",
      "expected": {
       "exports_us_aug_2026_dollars": 54346500000
+     },
+     "outcome": "correct",
+     "exact": true,
+     "tolerances": {
+      "exports_us_aug_2026_dollars": 5000000
+     }
+    },
+    {
+     "label": "balance-of-payments basis, seasonally adjusted, as revised on 2026-11-04 (before the 2026-12-08 revision)",
+     "expected": {
+      "exports_us_aug_2026_dollars": 54771600000
      },
      "outcome": "correct",
      "exact": true,
@@ -584,7 +595,7 @@
    "eval_type": "numeric",
    "question": "What was the total value of building permits issued in Canada in August 2026?",
    "expected": {
-    "permits_aug_2026_dollars": 13429718000
+    "permits_aug_2026_dollars": 13515119000
    },
    "headline": [
     "permits_aug_2026_dollars"
@@ -597,8 +608,8 @@
      "series_title": "Canada;Total residential and non-residential;Types of work, total;Value of permits;Seasonally adjusted, current",
      "reference_period": "2026-08",
      "coordinate": "1.1.1.1.2",
-     "value": 13429718.0,
-     "release_or_revision_date": "2026-11-12T08:30",
+     "value": 13515119.0,
+     "release_or_revision_date": "2026-12-11T08:30",
      "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3410029201"
     }
    ],
@@ -632,8 +643,8 @@
    "eval_type": "numeric",
    "question": "What was Canada's merchandise trade balance with the world in August 2026?",
    "expected": {
-    "balance_aug_2026_millions": 4951.3,
-    "balance_jul_2026_millions": 905.3
+    "balance_aug_2026_millions": 4852.0,
+    "balance_jul_2026_millions": 575.7
    },
    "headline": [
     "balance_aug_2026_millions"
@@ -646,8 +657,8 @@
      "series_title": "Canada;Trade Balance;Balance of payments;Seasonally adjusted;All countries",
      "reference_period": "2026-08",
      "coordinate": "1.3.2.2.1",
-     "value": 4951.3,
-     "release_or_revision_date": "2026-11-04T08:30",
+     "value": 4852.0,
+     "release_or_revision_date": "2026-12-08T08:30",
      "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1210001101"
     },
     {
@@ -656,8 +667,8 @@
      "series_title": "Canada;Trade Balance;Balance of payments;Seasonally adjusted;All countries",
      "reference_period": "2026-07",
      "coordinate": "1.3.2.2.1",
-     "value": 905.3,
-     "release_or_revision_date": "2026-11-04T08:30",
+     "value": 575.7,
+     "release_or_revision_date": "2026-12-08T08:30",
      "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1210001101"
     }
    ],
@@ -707,7 +718,7 @@
      "reference_period": "2026-09",
      "coordinate": "1.6.1.1.1.1",
      "value": 1474.9,
-     "release_or_revision_date": "2026-11-06T08:30",
+     "release_or_revision_date": "2026-12-04T08:30",
      "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410028701"
     }
    ],
@@ -5566,7 +5577,7 @@
     {
      "label": "each country's own series: Statistics Canada 11-10-0065-01 (v1001696813) and the Federal Reserve's TDSP",
      "expected": {
-      "canada_dsr_2025q4_pct": 14.68,
+      "canada_dsr_2025q4_pct": 14.59,
       "us_dsr_2025q4_pct": 11.32
      },
      "urls": [

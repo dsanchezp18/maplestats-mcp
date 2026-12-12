@@ -79,7 +79,10 @@ class Case:
 # and the ones whose results carry the citation the grader reads. Each call is the one a
 # model makes for the question (the v2 runs show these tools through call_tool).
 CASES = (
-    Case("M-01", "v1", "wds_get_data_from_vectors", {"vector_ids": [2062815], "latest_n": 14}),
+    # 24, not the 14 a model asked for in October: the window must still reach September
+    # 2025 (the key's year-ago month) after later Labour Force Survey releases; with 14 it
+    # fell out in December 2026 and the fixture could not be re-recorded.
+    Case("M-01", "v1", "wds_get_data_from_vectors", {"vector_ids": [2062815], "latest_n": 24}),
     Case(
         "M-07",
         "v1",

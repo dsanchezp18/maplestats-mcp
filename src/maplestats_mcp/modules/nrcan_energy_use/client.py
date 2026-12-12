@@ -121,6 +121,18 @@ _SITE_PAGE = re.compile(
 )
 
 
+# ColdFusion's own error page, which this host answers with HTTP 200 when a page fails
+# on the server. Seen live on 2026-12-12 for a residential table ("An error occurred when
+# performing a file operation write on file D:/inetpub/..."): it opens with a run of
+# closing tags, </TABLE> among them, and lays the error out in a <table>, so it passed
+# `_has_table` and was returned, and cached for 24 h, as a table titled with the error.
+_SERVER_ERROR_PAGE = re.compile(
+    r"<title>\s*Error Occurred While Processing Request\s*</title>"
+    r"|The web site you are accessing has experienced an unexpected error",
+    re.IGNORECASE,
+)
+
+
 class _SiteAnswer(Exception):
     """A page in the site's own template without the content wanted.
 
@@ -202,6 +214,15 @@ async def _html(
         # or as a survey with no tables, until the entry expired. A page that is the
         # site's own, with no table, is read as a table that does not exist (NotFound),
         # but is passed up without being cached, as it may be a maintenance notice.
+        if _SERVER_ERROR_PAGE.search(response.text):
+            raise _error(
+                UpstreamUnavailable,
+                f"nrcan_energy_use: {url} answered with the server's error page (the site "
+                "failed to build the page); try again later.",
+                f"nrcan_energy_use : {url} a répondu par la page d'erreur du serveur (le site "
+                "n'a pas pu produire la page) ; réessayez plus tard.",
+                lang,
+            )
         if expect is not None and not expect(response.text):
             if site_page_is_answer and _SITE_PAGE.search(response.text):
                 raise _SiteAnswer(response.text)

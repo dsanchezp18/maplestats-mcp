@@ -1,8 +1,8 @@
 {
  "question_id": "C-01",
  "version": "v2",
- "recorded_on": "2026-11-16",
- "server_commit": "bf38911",
+ "recorded_on": "2026-12-12",
+ "server_commit": "6840221",
  "tool": "wds_get_data_from_vectors",
  "arguments": {
   "vector_ids": [
@@ -24,7 +24,7 @@
     "coordinate": "6.9.1.1.1.1.0.0.0.0",
     "vector_id": 2063762,
     "context": {
-     "citation": "Statistics Canada. Table 14-10-0287-01, Labour force characteristics, monthly, seasonally adjusted and trend-cycle. Vector v2063762. Released 2026-11-06.",
+     "citation": "Statistics Canada. Table 14-10-0287-01, Labour force characteristics, monthly, seasonally adjusted and trend-cycle. Vector v2063762. Released 2026-12-04.",
      "table_id": "14-10-0287-01",
      "table_title": "Labour force characteristics, monthly, seasonally adjusted and trend-cycle",
      "table_url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410028701",
@@ -65,26 +65,12 @@
        "member_id": 1
       }
      ],
-     "table_release_time": "2026-11-06T08:30",
+     "table_release_time": "2026-12-04T08:30",
      "first_period": "1976-01-01",
-     "last_period": "2026-10-01",
+     "last_period": "2026-11-01",
      "notes": []
     },
     "observations": [
-     {
-      "ref_period": "2026-08-01",
-      "value": 60.6,
-      "decimals": 1,
-      "scalar_factor_code": 0,
-      "scale_multiplier": 1,
-      "symbol_code": 0,
-      "status_code": 0,
-      "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
-      "symbol": "none",
-      "status": "normal",
-      "security_level": "public"
-     },
      {
       "ref_period": "2026-09-01",
       "value": 59.9,
@@ -94,7 +80,7 @@
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
+      "release_time": "2026-12-04T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"
@@ -108,7 +94,21 @@
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
+      "release_time": "2026-12-04T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2026-11-01",
+      "value": 60.2,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-12-04T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"
@@ -121,7 +121,7 @@
     "coordinate": "7.9.1.1.1.1.0.0.0.0",
     "vector_id": 2063951,
     "context": {
-     "citation": "Statistics Canada. Table 14-10-0287-01, Labour force characteristics, monthly, seasonally adjusted and trend-cycle. Vector v2063951. Released 2026-11-06.",
+     "citation": "Statistics Canada. Table 14-10-0287-01, Labour force characteristics, monthly, seasonally adjusted and trend-cycle. Vector v2063951. Released 2026-12-04.",
      "table_id": "14-10-0287-01",
      "table_title": "Labour force characteristics, monthly, seasonally adjusted and trend-cycle",
      "table_url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410028701",
@@ -162,26 +162,12 @@
        "member_id": 1
       }
      ],
-     "table_release_time": "2026-11-06T08:30",
+     "table_release_time": "2026-12-04T08:30",
      "first_period": "1976-01-01",
-     "last_period": "2026-10-01",
+     "last_period": "2026-11-01",
      "notes": []
     },
     "observations": [
-     {
-      "ref_period": "2026-08-01",
-      "value": 60.2,
-      "decimals": 1,
-      "scalar_factor_code": 0,
-      "scale_multiplier": 1,
-      "symbol_code": 0,
-      "status_code": 0,
-      "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
-      "symbol": "none",
-      "status": "normal",
-      "security_level": "public"
-     },
      {
       "ref_period": "2026-09-01",
       "value": 60.1,
@@ -191,7 +177,7 @@
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
+      "release_time": "2026-12-04T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"
@@ -205,7 +191,21 @@
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-06T13:30:00Z",
+      "release_time": "2026-12-04T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2026-11-01",
+      "value": 59.8,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-12-04T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"

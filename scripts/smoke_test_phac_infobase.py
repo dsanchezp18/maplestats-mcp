@@ -151,9 +151,13 @@ async def main() -> int:
     print(f"OK: congenital anomalies fr (cp850) -> {icd[:60]}")
     ok &= "nouveau-né" in icd
 
+    # The AEFI files carried "X" suppression markers until PHAC's refresh of 2026-12-11,
+    # which has none in any of the three by-vaccine, by-age-sex and top-events files. The
+    # marker reading is still checked through the fr harms file (above) and the unit tests;
+    # here, that the description reads and every marker found has a count.
     aefi = await client.describe_dataset("aefi_reports_by_vaccine")
     print("OK: AEFI markers ->", [(m.value, m.count) for m in aefi.markers])
-    ok &= any(m.value == "X" for m in aefi.markers)
+    ok &= all(m.count > 0 for m in aefi.markers)
 
     # Report figures added 2026-11-19 (perinatal trends, cold injuries, PTSD
     # claims, CARSS AMR); values read live that day.

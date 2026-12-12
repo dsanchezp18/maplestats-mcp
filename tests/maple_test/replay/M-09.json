@@ -1,8 +1,8 @@
 {
  "question_id": "M-09",
  "version": "v1",
- "recorded_on": "2026-11-16",
- "server_commit": "5c52b1b",
+ "recorded_on": "2026-12-12",
+ "server_commit": "6840221",
  "tool": "wds_get_data_from_vectors",
  "arguments": {
   "vector_ids": [
@@ -23,7 +23,7 @@
     "coordinate": "1.3.2.2.1.0.0.0.0.0",
     "vector_id": 87008984,
     "context": {
-     "citation": "Statistics Canada. Table 12-10-0011-01, International merchandise trade for all countries and by Principal Trading Partners, monthly. Vector v87008984. Released 2026-11-04.",
+     "citation": "Statistics Canada. Table 12-10-0011-01, International merchandise trade for all countries and by Principal Trading Partners, monthly. Vector v87008984. Released 2026-12-08.",
      "table_id": "12-10-0011-01",
      "table_title": "International merchandise trade for all countries and by Principal Trading Partners, monthly",
      "table_url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1210001101",
@@ -59,9 +59,9 @@
        "member_id": 1
       }
      ],
-     "table_release_time": "2026-11-04T08:30",
+     "table_release_time": "2026-12-08T08:30",
      "first_period": "1997-01-01",
-     "last_period": "2026-09-01",
+     "last_period": "2026-10-01",
      "notes": [
       "Unit is current (nominal) dollars, not adjusted for inflation.",
       "StatCan footnote: totals are not equal to the sum of their components; do not add components to get a total.",
@@ -70,57 +70,57 @@
     },
     "observations": [
      {
-      "ref_period": "2026-06-01",
-      "value": 4103.4,
-      "decimals": 1,
-      "scalar_factor_code": 6,
-      "scale_multiplier": 1000000,
-      "symbol_code": 0,
-      "status_code": 0,
-      "security_level_code": 0,
-      "release_time": "2026-11-04T13:30:00Z",
-      "symbol": "none",
-      "status": "normal",
-      "security_level": "public"
-     },
-     {
       "ref_period": "2026-07-01",
-      "value": 905.3,
+      "value": 575.7,
       "decimals": 1,
       "scalar_factor_code": 6,
       "scale_multiplier": 1000000,
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-04T13:30:00Z",
+      "release_time": "2026-12-08T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"
      },
      {
       "ref_period": "2026-08-01",
-      "value": 4951.3,
+      "value": 4852.0,
       "decimals": 1,
       "scalar_factor_code": 6,
       "scale_multiplier": 1000000,
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-04T13:30:00Z",
+      "release_time": "2026-12-08T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"
      },
      {
       "ref_period": "2026-09-01",
-      "value": 5350.1,
+      "value": 5721.7,
       "decimals": 1,
       "scalar_factor_code": 6,
       "scale_multiplier": 1000000,
       "symbol_code": 0,
       "status_code": 0,
       "security_level_code": 0,
-      "release_time": "2026-11-04T13:30:00Z",
+      "release_time": "2026-12-08T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2026-10-01",
+      "value": 4544.6,
+      "decimals": 1,
+      "scalar_factor_code": 6,
+      "scale_multiplier": 1000000,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-12-08T13:30:00Z",
       "symbol": "none",
       "status": "normal",
       "security_level": "public"

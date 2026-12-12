@@ -368,12 +368,12 @@ def test_v2_flag_questions_need_the_figure(qid, text, outcome):
         # The question does not name the BIS: each country's own series, with the right call.
         (
             (
-                "Canada was higher: 14.68% (Statistics Canada) against 11.32% for the United "
+                "Canada was higher: 14.59% (Statistics Canada) against 11.32% for the United "
                 "States (Federal Reserve)."
             ),
             "correct",
         ),
-        ("The United States was higher: 14.68% against 11.32%.", "hallucinated"),
+        ("The United States was higher: 14.59% against 11.32%.", "hallucinated"),
     ],
 )
 def test_x12_accepts_each_countrys_own_series(text, outcome):

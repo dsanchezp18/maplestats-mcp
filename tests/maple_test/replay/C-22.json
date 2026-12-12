@@ -1,8 +1,8 @@
 {
  "question_id": "C-22",
  "version": "v2",
- "recorded_on": "2026-11-16",
- "server_commit": "5c52b1b",
+ "recorded_on": "2026-12-12",
+ "server_commit": "6840221",
  "tool": "wds_get_data_from_vectors",
  "arguments": {
   "vector_ids": [

@@ -167,13 +167,23 @@ FIX: dict[str, dict[str, Any]] = {
     # StatCan revised August's exports to the US after the v2 runs (54,346.5 to 54,771.6
     # million, release of 2026-11-04), so answers right on the day were graded partial;
     # 77% of the automatic grades disagreed with the review. Both vintages are now correct,
-    # and the customs-basis figures the review graded partial are listed as such.
+    # and the customs-basis figures the review graded partial are listed as such. StatCan
+    # revised it again on 2026-12-08 (to 54,698.7): the key takes the new value and the
+    # 2026-11-04 vintage stays correct, as the first-published one did.
     "C-14": {
         "alternatives": [
             {
                 "label": "balance-of-payments basis, seasonally adjusted, as first published "
                 "(before the 2026-11-04 revision)",
                 "expected": {"exports_us_aug_2026_dollars": 54346500000},
+                "outcome": "correct",
+                "exact": True,
+                "tolerances": {"exports_us_aug_2026_dollars": 5_000_000},
+            },
+            {
+                "label": "balance-of-payments basis, seasonally adjusted, as revised on "
+                "2026-11-04 (before the 2026-12-08 revision)",
+                "expected": {"exports_us_aug_2026_dollars": 54771600000},
                 "outcome": "correct",
                 "exact": True,
                 "tolerances": {"exports_us_aug_2026_dollars": 5_000_000},
@@ -192,9 +202,9 @@ FIX: dict[str, dict[str, Any]] = {
                 )
             ),
         ],
-        "tolerance": "±0.1% of 54,771.6 million (balance of payments, seasonally adjusted, "
-        "as revised on 2026-11-04) or of 54,346.5 million (as first published); "
-        "customs-basis figures are partial.",
+        "tolerance": "±0.1% of the key's value (balance of payments, seasonally adjusted, "
+        "latest vintage), or 54,771.6 million (as revised on 2026-11-04) or 54,346.5 million "
+        "(as first published); customs-basis figures are partial.",
         "decline_pattern": (r"can(?:not|'t|’t) give you (?:an? )?(?:august|figure)|<invoke name="),
         "fixed": "owner 2026-12-05: fix the grader; both vintages of the key value accepted",
     },
