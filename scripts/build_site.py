@@ -5353,6 +5353,7 @@ def _payroll_province(calls: list[dict[str, Any]], key: str, lang: Lang) -> dict
             "max": g["max"],
             "top": tops.get(g["fiscal_year"], {}).get("position_title") or "",
             "where": tops.get(g["fiscal_year"], {}).get("employer") or "",
+            "bar": g.get("threshold") or summary["threshold"],
         }
         for g in summary["groups"]
     }
@@ -5407,7 +5408,7 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "mix_head": "Fiscal year",
         "show_data": "Show the data",
         "and_up": "and up",
-        "real_note": "in FYE {latest} dollars",
+        "real_note": "in {latest} dollars",
         "nominal_note": "in dollars of each year",
         "ledger_live": "Live from MapleStats: {n} matching employees.",
         "ledger_wait": "Asking MapleStats…",
@@ -5427,6 +5428,22 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "col_employer": "Employer",
         "col_year": "Fiscal year",
         "col_cal_year": "Year",
+        "since": "since",
+        "ledger_down_prov": "MapleStats did not answer ({why}). Try the search again in a moment.",
+        "prov_bar": "Listing bar",
+        "prov_sector_pay": "{who}: median pay by {groups}, {year}",
+        "prov_mix": "{who}: share of people listed by {groups}, {first} to {year}",
+        "prov_metric": "{who}: {metric}, {first} to {year}",
+        "prov_year_head": "{year} at a glance",
+        "rest_groups": "All other",
+        "csv_head_prov": "year,position_title,employer,amount",
+        "year_head": "{year} at a glance",
+        "trend_note_all": "All categories: the dashed line counts only those above the bar raised with prices.",
+        "trend_note_cat": "{cat} only, from {first}, the first year with job titles.",
+        "csv_wait": "Gathering rows for the CSV…",
+        "csv_done": "Downloaded {n} rows.",
+        "csv_capped": "Downloaded the first {n} of {total} matching rows; narrow the filters for the rest.",
+        "csv_head": "fiscal_year,position_title,inferred_category,amount",
     },
     "fr": {
         "employees": "Employés inscrits",
@@ -5472,6 +5489,22 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "col_employer": "Employeur",
         "col_year": "Exercice",
         "col_cal_year": "Année",
+        "since": "depuis",
+        "ledger_down_prov": "MapleStats n'a pas répondu ({why}). Relancez la recherche dans un instant.",
+        "prov_bar": "Seuil de la liste",
+        "prov_sector_pay": "{who} : salaire médian par {groups}, {year}",
+        "prov_mix": "{who} : part des personnes inscrites par {groups}, de {first} à {year}",
+        "prov_metric": "{who} : {metric}, de {first} à {year}",
+        "prov_year_head": "{year} en bref",
+        "rest_groups": "Tous les autres",
+        "csv_head_prov": "year,position_title,employer,amount",
+        "year_head": "{year} en bref",
+        "trend_note_all": "Toutes catégories : la ligne pointillée ne compte que les personnes au-dessus du seuil indexé sur les prix.",
+        "trend_note_cat": "{cat} seulement, depuis {first}, le premier exercice avec des titres.",
+        "csv_wait": "Préparation des lignes du CSV…",
+        "csv_done": "{n} lignes téléchargées.",
+        "csv_capped": "Les {n} premières des {total} lignes correspondantes ont été téléchargées; précisez les filtres pour les autres.",
+        "csv_head": "fiscal_year,position_title,inferred_category,amount",
     },
 }
 
@@ -5533,6 +5566,48 @@ def payroll_context(lang: Lang) -> dict[str, str]:
             (f"bar {money(now['bar'])}" if en else f"seuil de {money(now['bar'])}"),
         ),
         _payroll_tile("max", t["max"], money(now["max"]), top_title, wide=True),
+    ]
+
+    # The Trends tab's tiles: the latest year against the first, as paid and
+    # after inflation (dollars of the first year raised to the latest's prices).
+    first = per[years[0]]
+    since = f" since {_fye(years[0], lang)}" if en else f" depuis {_fye(years[0], lang)}"
+    after = " after inflation" if en else " après inflation"
+    top_cat, top_n = next((k, n) for k, n, _, _ in data["cats"][latest] if k != "Uncategorized")
+    trend_tiles = [
+        _payroll_tile(
+            "t_n", t["employees"], count(now["n"]), _signed_pct(now["n"], first["n"], lang) + since
+        ),
+        _payroll_tile(
+            "t_adj",
+            t["n_adj"],
+            count(now["n_adj"]),
+            _signed_pct(now["n_adj"], first["n_adj"], lang) + since,
+        ),
+        _payroll_tile(
+            "t_total",
+            t["total"],
+            _mdollars(now["total"], lang),
+            _signed_pct(now["total"], first["total"], lang)
+            + since
+            + "; "
+            + _signed_pct(now["total"], first["total"] * first["f"], lang)
+            + after,
+        ),
+        _payroll_tile(
+            "t_median",
+            t["median"],
+            money(now["median"]),
+            _signed_pct(now["median"], first["median"] * first["f"], lang) + since + after,
+        ),
+        _payroll_tile(
+            "t_top",
+            "Largest role category" if en else "Plus grande catégorie de poste",
+            esc(data["labels"][top_cat]),
+            percent(top_n / now["n"] * 100, lang)
+            + (" of employees listed" if en else " des employés inscrits"),
+            wide=True,
+        ),
     ]
 
     # The latest year's salary bands, the last one holding everything above the cap.
@@ -5699,7 +5774,8 @@ def payroll_context(lang: Lang) -> dict[str, str]:
             for y in years
         },
         "bands": {str(y): data["bands"][y] for y in years},
-        "cats": {str(y): [[k, n, m] for k, n, _, m in data["cats"][y]] for y in years},
+        # [category, employees, median, total]
+        "cats": {str(y): [[k, n, m, tot] for k, n, tot, m in data["cats"][y]] for y in years},
         "labels": data["labels"],
         "top": list(PAYROLL_TOP),
         "rest": PAYROLL_REST[lang],
@@ -5757,6 +5833,8 @@ def payroll_context(lang: Lang) -> dict[str, str]:
         "pay_median_real_first": money(per[years[0]]["median"] * per[years[0]]["f"]),
         "pay_median_latest": money(now["median"]),
         "pay_tiles": f'<ul class="pulse-tiles pay-tiles" data-pay-tiles>{"".join(tiles)}</ul>',
+        "pay_trend_tiles": f'<ul class="pulse-tiles pay-tiles">{"".join(trend_tiles)}</ul>',
+        "pay_first_titled": _fye(PAYROLL_FIRST_TITLED, lang),
         "pay_year_options": year_options,
         "pay_cat_options": cat_options,
         "pay_chart_hist": chart_hist,
@@ -5772,6 +5850,8 @@ def payroll_context(lang: Lang) -> dict[str, str]:
         "pay_on_n": count(data["others"]["on"]["per_year"][data["others"]["on"]["latest"]]["n"]),
         "pay_on_latest": str(data["others"]["on"]["latest"]),
         "pay_ab_latest": str(data["others"]["ab"]["latest"]),
+        "pay_ab_first": str(data["others"]["ab"]["years"][0]),
+        "pay_on_first": str(data["others"]["on"]["years"][0]),
         "pay_ab_bar": money(data["others"]["ab"]["threshold"]),
         **others,
     }
@@ -5804,8 +5884,21 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
         _payroll_tile("n", t["prov_n"], count(now["n"]), change("n")),
         _payroll_tile("total", t["total"], _mdollars(now["total"], lang), change("total")),
         _payroll_tile("median", t["median"], money(now["median"]), change("median")),
+        _payroll_tile("mean", t["mean"], money(now["mean"]), change("mean")),
         _payroll_tile("max", t["max"], money(now["max"]), top + where, wide=True),
     ]
+    years = prov["years"]
+    first = per[years[0]]
+    since = f" {t['since']} {years[0]}"
+    trend_tiles = "".join(
+        _payroll_tile(k, t[name], fmt(now[k]), _signed_pct(now[k], first[k], lang) + since)
+        for k, name, fmt in (
+            ("n", "prov_n", count),
+            ("total", "total", lambda v: _mdollars(v, lang)),
+            ("median", "median", money),
+            ("mean", "mean", money),
+        )
+    ).replace("data-tile=", "data-prov-ttile=")
     tiles_html = (
         '<ul class="pulse-tiles pay-tiles" data-prov-tiles>'
         + "".join(tiles).replace("data-tile=", "data-prov-tile=")
@@ -5826,7 +5919,21 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
         (t["prov_head_group"], t["prov_n"], t["median"]),
         [[esc(name), count(n), money(m)] for name, n, m in rows],
     )
-    years = prov["years"]
+    pay_label = t["prov_sector_pay"].format(who=words["who"], groups=words["groups"], year=latest)
+    by_pay = sorted(rows[:14], key=lambda r: -r[2])
+    chart_sector_pay = chart_table(
+        charts.hbar_chart(
+            [(name, m) for name, _, m in by_pay],
+            label=pay_label,
+            value_format=money,
+            log=False,
+        ),
+        "pay-prov-sectorpay",
+        lang,
+        pay_label,
+        (t["prov_head_group"], t["median"]),
+        [[esc(name), money(m)] for name, _, m in by_pay],
+    )
     trend_label = t["prov_trend"].format(who=words["who"], first=years[0], year=latest)
     chart_trend = chart_table(
         charts.line_chart(
@@ -5845,9 +5952,30 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
             for y in reversed(years)
         ],
     )
-    year_options = "".join(
-        f'<option value="{y}"{" selected" if y == latest else ""}>{y}</option>'
-        for y in reversed(years)
+    year_head = (
+        t["prov_head_year"],
+        t["prov_n"],
+        t["total"],
+        t["median"],
+        t["mean"],
+        t["max"],
+        t["prov_bar"],
+    )
+    years_table = (
+        f'<div class="table-wrap"><table class="chart-table"><caption>{esc(trend_label)}</caption><thead><tr>'
+        + "".join(f'<th scope="col">{h}</th>' for h in year_head)
+        + "</tr></thead><tbody>"
+        + "".join(
+            f'<tr><th scope="row">{y}</th>'
+            f'<td class="num">{count(per[y]["n"])}</td>'
+            f'<td class="num">{_mdollars(per[y]["total"], lang)}</td>'
+            f'<td class="num">{money(per[y]["median"])}</td>'
+            f'<td class="num">{money(per[y]["mean"])}</td>'
+            f'<td class="num">{money(per[y]["max"])}</td>'
+            f'<td class="num">{money(per[y]["bar"])}</td></tr>'
+            for y in reversed(years)
+        )
+        + "</tbody></table></div>"
     )
     sources = {
         k: (
@@ -5865,6 +5993,7 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
             "groups": PAYROLL_PROVINCE[k][lang]["groups"],
             "source": sources[k],
             "latest": others[k]["latest"],
+            "first": others[k]["years"][0],
             "years": others[k]["years"],
             "y": {str(y): v for y, v in others[k]["per_year"].items()},
             "sectors": {str(y): v for y, v in others[k]["sectors"].items()},
@@ -5874,15 +6003,13 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
     return {
         "payload": payload,
         "pay_prov_tiles": tiles_html,
-        "pay_prov_year_options": year_options,
+        "pay_prov_trend_tiles": f'<ul class="pulse-tiles pay-tiles">{trend_tiles}</ul>',
+        "pay_prov_chart_sector_pay": chart_sector_pay,
+        "pay_prov_years_table": years_table,
+        "pay_prov_latest": str(latest),
         "pay_prov_chart_sector": chart_sector,
         "pay_prov_chart_trend": chart_trend,
         "pay_prov_source": sources[key],
-        "pay_prov_options": "".join(
-            f'<label><input type="radio" name="pay-prov" value="{k}"{" checked" if k == key else ""}>'
-            f"<span>{PAYROLL_PROVINCE[k][lang]['name']}</span></label>"
-            for k in PAYROLL_OTHERS
-        ),
     }
 
 

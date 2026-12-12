@@ -245,3 +245,154 @@
 .pay-mix-table {
   margin-top: 14px;
 }
+
+/* ---------- The dashboard layout (main.hub.pay; the hub-* rules are in
+   site.css, shared with Pulse) ---------- */
+
+/* The tabs and the controls that apply to both, in one bar that stays in
+   reach under the site header. */
+.pay-bar {
+  position: sticky;
+  top: var(--top-h);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: calc(-1 * clamp(12px, 1.5vw, 22px));
+  padding: 10px 0 12px;
+  background: var(--ground);
+  border-bottom: 1px solid var(--rule);
+}
+.js .pay-bar-controls {
+  margin: 0;
+}
+.pay-tabs {
+  display: flex;
+  gap: 4px;
+}
+.pay-tabs [role="tab"] {
+  min-height: 38px;
+  padding: 7px 18px;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.pay-tabs [role="tab"]:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pay-tabs [role="tab"][aria-selected="true"] {
+  color: var(--ground);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.pay-tabs [role="tab"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pay-panel-set {
+  display: grid;
+  gap: clamp(20px, 2.4vw, 32px);
+  min-width: 0;
+}
+.pay-panel-set[hidden] {
+  display: none;
+}
+.pay-panel-set > .tab-name {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+/* Tiles: six on the Ledger (the highest salary two wide), five on Trends. */
+@media (min-width: 1200px) {
+  .hub.pay .pulse-tiles {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+.pay-callout {
+  max-width: 62rem;
+  padding: 12px 16px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+}
+
+/* A chart panel with its controls on the title line. */
+.pay-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px 20px;
+}
+.js .pay-trend-controls {
+  margin: 0;
+}
+.pay-trend-controls .pay-field select {
+  max-width: 17rem;
+}
+
+/* The employee table: filters, actions, status, table, pager. */
+.pay-ledger-panel {
+  gap: 10px;
+}
+.js .pay-filters {
+  margin: 4px 0 0;
+}
+.pay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pay-button-main {
+  color: var(--ground);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.pay-button-main:hover:not(:disabled) {
+  color: var(--ground);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.js .pay-pager {
+  margin: 0;
+}
+
+.pay-about {
+  display: grid;
+  gap: 8px;
+  max-width: 52rem;
+  margin: 0;
+  padding-left: 1.2em;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+@media (max-width: 700px) {
+  .pay-bar {
+    position: static;
+  }
+  .pay-field input[type="number"] {
+    width: 7.5rem;
+  }
+}
+
+/* The province switch leads the bar; a block for another province hides. */
+.pay-prov-switch label > span {
+  font-weight: 600;
+}
+[data-prov-only][hidden],
+.pay-field[hidden] {
+  display: none !important;
+}

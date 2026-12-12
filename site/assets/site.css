@@ -5761,3 +5761,10 @@ details.how > summary,
     padding: 12px;
   }
 }
+
+.hub-dek {
+  max-width: 40rem;
+  margin-top: 8px;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
