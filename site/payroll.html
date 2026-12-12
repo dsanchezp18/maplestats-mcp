@@ -11,197 +11,253 @@
 </head>
 <body>
 {{> header}}
-<main id="main" class="post">
-<div class="wrap post-shell">
+<main id="main" class="hub pay">
+<div class="wrap hub-shell">
 
-<header class="post-head">
-  <p class="label">{en}Payroll Explorer · Recorded {{pay_captured}}{fr}Explorateur de la paie · Enregistré le {{pay_captured}}{/}</p>
-  <h1>{en}B.C. public service pay{fr}La paie de la fonction publique de la C.-B.{/}</h1>
-  <p class="post-dek">{en}Every year British Columbia lists each core public service employee it paid $75,000 or more. This dashboard reads all {{pay_years}} lists, {{pay_first}} to {{pay_latest}}, {{pay_rows}} rows in all, through {{pay_calls}} calls to MapleStats MCP, the same calls your AI agent can make. It shows job titles and amounts, never names. Alberta's and Ontario's lists follow, by ministry and sector.{fr}Chaque année, la Colombie-Britannique publie la liste des employés de sa fonction publique principale qu'elle a payés 75 000 $ ou plus. Ce tableau de bord lit les {{pay_years}} listes, de {{pay_first}} à {{pay_latest}}, soit {{pay_rows}} lignes, par {{pay_calls}} appels à MapleStats MCP, les mêmes que votre agent d'IA peut faire. Il montre les titres de poste et les montants, jamais les noms. Les listes de l'Alberta et de l'Ontario suivent, par ministère et par secteur.{/}</p>
+<header class="hub-head">
+  <div class="hub-title">
+    <p class="label">{en}Payroll Explorer{fr}Explorateur de la paie{/}</p>
+    <h1>{en}Public sector pay{fr}La paie du secteur public{/}</h1>
+    <p class="hub-dek">{en}The salary disclosure lists of British Columbia, Alberta and Ontario, read through MapleStats. Job titles, employers and amounts, never names.{fr}Les listes de divulgation des salaires de la Colombie-Britannique, de l'Alberta et de l'Ontario, lues par MapleStats. Titres de poste, employeurs et montants, jamais les noms.{/}</p>
+  </div>
+  <dl class="hub-meta">
+    <div><dt>{en}Data as of{fr}Données au{/}</dt><dd>{{pay_captured}}</dd></div>
+    <div><dt>{en}Years{fr}Années{/}</dt><dd>{en}B.C.{fr}C.-B.{/} {{pay_first}} – {{pay_latest}}<small>Alberta {{pay_ab_first}} – {{pay_ab_latest}} · Ontario {{pay_on_first}} – {{pay_on_latest}}</small></dd></div>
+    <div><dt>{en}Sources{fr}Sources{/}</dt><dd>{en}Provincial salary disclosures{fr}Divulgations provinciales des salaires{/}<small>{en}{{pay_calls}} MapleStats calls{fr}{{pay_calls}} appels à MapleStats{/}</small></dd></div>
+  </dl>
 </header>
-
-<nav class="post-toc" data-toc aria-label="{en}On this page{fr}Sur cette page{/}">
-  <details open>
-    <summary>{en}On this page{fr}Sur cette page{/}</summary>
-    <ol>
-      <li><a href="#year">{en}The year at a glance{fr}L'exercice en bref{/}</a></li>
-      <li><a href="#bands">{en}Salary bands{fr}Tranches de salaire{/}</a></li>
-      <li><a href="#roles">{en}Roles{fr}Postes{/}</a></li>
-      <li><a href="#trends">{en}Over time{fr}Dans le temps{/}</a></li>
-      <li><a href="#mix">{en}Role mix{fr}Répartition des postes{/}</a></li>
-      <li><a href="#provinces">{en}Alberta and Ontario{fr}Alberta et Ontario{/}</a></li>
-      <li><a href="#employees">{en}Employees{fr}Employés{/}</a></li>
-      <li><a href="#all-years">{en}Every year{fr}Tous les exercices{/}</a></li>
-      <li><a href="#about">{en}About the data{fr}À propos des données{/}</a></li>
-      <li><a href="#how">{en}Ask your agent{fr}Demandez à votre agent{/}</a></li>
-    </ol>
-  </details>
-</nav>
-
-<article class="post-body">
 
 <script type="application/json" id="pay-data">{{pay_data}}</script>
 
-<section class="post-sec" id="year">
-  <h2>{en}The year at a glance{fr}L'exercice en bref{/}</h2>
-  <div class="post-wide pay-controls" data-pay-controls>
-    <label class="pay-field"><span>{en}Fiscal year{fr}Exercice{/}</span>
+<div class="pay-bar">
+  <fieldset class="pay-toggle pay-controls pay-prov-switch">
+    <legend>{en}Province{fr}Province{/}</legend>
+    <label><input type="radio" name="pay-prov" value="bc" checked><span>{en}British Columbia{fr}Colombie-Britannique{/}</span></label>
+    <label><input type="radio" name="pay-prov" value="ab"><span>Alberta</span></label>
+    <label><input type="radio" name="pay-prov" value="on"><span>Ontario</span></label>
+  </fieldset>
+  <div role="tablist" class="pay-tabs" aria-label="{en}Views{fr}Vues{/}">
+    <button type="button" role="tab" id="pay-tab-ledger" aria-controls="ledger" aria-selected="true" data-key="ledger">{en}Ledger{fr}Registre{/}</button>
+    <button type="button" role="tab" id="pay-tab-trends" aria-controls="trends" aria-selected="false" tabindex="-1" data-key="trends">{en}Trends{fr}Tendances{/}</button>
+  </div>
+  <div class="pay-controls pay-bar-controls">
+    <label class="pay-field"><span data-pay-year-name>{en}Fiscal year{fr}Exercice{/}</span>
       <select data-pay-year>{{pay_year_options}}</select>
     </label>
     <fieldset class="pay-toggle">
       <legend>{en}Dollars{fr}Dollars{/}</legend>
       <label><input type="radio" name="pay-dollars" value="nominal" checked><span>{en}As paid{fr}Courants{/}</span></label>
-      <label><input type="radio" name="pay-dollars" value="real"><span>{en}{{pay_latest}} dollars{fr}Dollars de {{pay_latest}}{/}</span></label>
+      <label><input type="radio" name="pay-dollars" value="real"><span data-pay-real-name>{en}{{pay_latest}} dollars{fr}Dollars de {{pay_latest}}{/}</span></label>
     </fieldset>
   </div>
-  <div class="post-wide">{{pay_tiles}}</div>
-  <p class="post-wide pulse-fine">{{pay_source}}. {{pay_cpi_source}}. {en}The inflation-adjusted bar is $75,000 in {{pay_first}} money raised with British Columbia's consumer prices, averaged over each April-to-March fiscal year.{fr}Le seuil indexé correspond à 75 000 $ de {{pay_first}}, majoré selon les prix à la consommation de la Colombie-Britannique, en moyenne sur chaque exercice d'avril à mars.{/}</p>
-</section>
+</div>
 
-<section class="post-sec" id="bands">
-  <h2>{en}Salary bands{fr}Tranches de salaire{/}</h2>
-  <p>{en}How many people the province paid in each $10,000 band. The list starts at $75,000, so the first bar holds only $75,000 to $80,000.{fr}Le nombre de personnes payées dans chaque tranche de 10 000 $. La liste commence à 75 000 $ : la première barre ne compte que de 75 000 $ à 80 000 $.{/}</p>
-  <figure class="chart-wrap post-wide" data-pay="hist">
-    <p class="pulse-chart-title" data-pay-title>{en}Employees by salary band{fr}Employés par tranche de salaire{/}</p>
-    <div data-pay-slot>{{pay_chart_hist}}</div>
-    <figcaption>{{pay_source}}</figcaption>
-  </figure>
-</section>
+<div role="tabpanel" id="ledger" aria-labelledby="pay-tab-ledger" class="pay-panel-set">
 
-<section class="post-sec" id="roles">
-  <h2>{en}Roles{fr}Postes{/}</h2>
-  <p>{en}The province publishes a job title, not an occupation or a ministry. MapleStats sorts each title into one of 27 role categories from its keywords; titles that match no rule, and every row of the first two years, before titles were published, are uncategorized. The seven largest categories keep the same colour on every chart.{fr}La province publie un titre de poste, pas une profession ni un ministère. MapleStats classe chaque titre dans l'une de 27 catégories de postes d'après ses mots clés; les titres qui ne correspondent à aucune règle, et toutes les lignes des deux premiers exercices, sans titres publiés, sont non classés. Les sept plus grandes catégories gardent la même couleur dans chaque graphique.{/}</p>
-  <figure class="chart-wrap post-wide" data-pay="cat">
-    <p class="pulse-chart-title" data-pay-title>{en}Employees by role category{fr}Employés par catégorie de poste{/}</p>
-    <div data-pay-slot>{{pay_chart_cat}}</div>
-    <figcaption>{{pay_source}}</figcaption>
-  </figure>
-</section>
+  <section class="hub-sec" aria-labelledby="year-h" data-prov-only="bc">
+    <h2 id="year-h" class="hub-h" data-pay-year-head>{en}The year at a glance{fr}L'exercice en bref{/}</h2>
+    {{pay_tiles}}
+    <p class="pulse-fine">{{pay_source}}. {{pay_cpi_source}}. {en}The inflation-adjusted bar is $75,000 in {{pay_first}} money raised with British Columbia's consumer prices, averaged over each April-to-March fiscal year.{fr}Le seuil indexé correspond à 75 000 $ de {{pay_first}}, majoré selon les prix à la consommation de la Colombie-Britannique, en moyenne sur chaque exercice d'avril à mars.{/}</p>
+  </section>
 
-<section class="post-sec" id="trends">
-  <h2>{en}Over time{fr}Dans le temps{/}</h2>
-  <p>{en}The $75,000 bar has never moved, so every year more people cross it on pay rises alone. The second line counts only those above the bar raised with prices: in {{pay_latest}} that bar was {{pay_latest_bar}}, and {{pay_latest_adj}} of the {{pay_latest_n}} people listed cleared it.{fr}Le seuil de 75 000 $ n'a jamais bougé : chaque année, des personnes le franchissent par les seules hausses de salaire. La deuxième ligne ne compte que celles au-dessus du seuil indexé sur les prix : en {{pay_latest}}, ce seuil était de {{pay_latest_bar}}, et {{pay_latest_adj}} des {{pay_latest_n}} personnes inscrites le dépassaient.{/}</p>
-  <fieldset class="pay-toggle post-wide pay-controls" data-pay-metric>
-    <legend>{en}Show{fr}Afficher{/}</legend>
-    <label><input type="radio" name="pay-metric" value="n" checked><span>{en}Employees{fr}Employés{/}</span></label>
-    <label><input type="radio" name="pay-metric" value="median"><span>{en}Median{fr}Médiane{/}</span></label>
-    <label><input type="radio" name="pay-metric" value="mean"><span>{en}Mean{fr}Moyenne{/}</span></label>
-    <label><input type="radio" name="pay-metric" value="total"><span>{en}Total pay{fr}Rémunération totale{/}</span></label>
-  </fieldset>
-  <figure class="chart-wrap post-wide" data-pay="trend">
-    <p class="pulse-chart-title" data-pay-title>{en}Employees listed{fr}Employés inscrits{/}</p>
-    <div data-pay-slot>{{pay_chart_trend}}</div>
+  <div class="pulse-grid" data-prov-only="bc">
+    <figure class="chart-wrap pulse-panel" id="bands" data-pay="hist">
+      <p class="pulse-chart-title" data-pay-title>{en}Employees by salary band{fr}Employés par tranche de salaire{/}</p>
+      <p class="pulse-panel-note">{en}$10,000 bands. The list starts at $75,000, so the first bar holds only $75,000 to $80,000.{fr}Tranches de 10 000 $. La liste commence à 75 000 $ : la première barre ne compte que de 75 000 $ à 80 000 $.{/}</p>
+      <div data-pay-slot>{{pay_chart_hist}}</div>
+      <figcaption>{{pay_source}}</figcaption>
+    </figure>
+    <figure class="chart-wrap pulse-panel" id="roles" data-pay="cat">
+      <p class="pulse-chart-title" data-pay-title>{en}Employees by role category{fr}Employés par catégorie de poste{/}</p>
+      <p class="pulse-panel-note">{en}Inferred by MapleStats from the job title; B.C. publishes no occupation or ministry.{fr}Déduite par MapleStats du titre de poste; la C.-B. ne publie ni profession ni ministère.{/}</p>
+      <div data-pay-slot>{{pay_chart_cat}}</div>
+      <figcaption>{{pay_source}}</figcaption>
+    </figure>
+  </div>
+
+  <section class="hub-sec" aria-labelledby="prov-year-h" data-prov-only="ab on">
+    <h2 id="prov-year-h" class="hub-h" data-prov-year-head>{en}{{pay_prov_latest}} at a glance{fr}{{pay_prov_latest}} en bref{/}</h2>
+    <p class="pay-callout">{en}Ontario's sunshine list names everyone paid $100,000 or more by a public sector employer, from hospitals and school boards to ministries: {{pay_on_n}} people in {{pay_on_latest}}. Alberta lists its own government employees above a bar it raises each year ({{pay_ab_bar}} for {{pay_ab_latest}}), by ministry. Both count calendar years, and neither bar is British Columbia's, so compare trends, not levels.{fr}La liste de l'Ontario comprend toute personne payée 100 000 $ ou plus par un employeur du secteur public, des hôpitaux et conseils scolaires aux ministères : {{pay_on_n}} personnes en {{pay_on_latest}}. L'Alberta liste les employés de son gouvernement au-dessus d'un seuil relevé chaque année ({{pay_ab_bar}} pour {{pay_ab_latest}}), par ministère. Les deux comptent par année civile, et aucun seuil n'est celui de la Colombie-Britannique : comparez les tendances, pas les niveaux.{/}</p>
+    {{pay_prov_tiles}}
+    <p class="pulse-fine" data-prov-source>{{pay_prov_source}}</p>
+  </section>
+
+  <div class="pulse-grid" data-prov-only="ab on">
+    <figure class="chart-wrap pulse-panel" data-prov="hist">
+      <p class="pulse-chart-title" data-pay-title>{en}People listed by salary band{fr}Personnes inscrites par tranche de salaire{/}</p>
+      <p class="pulse-panel-note">{en}$10,000 bands, as paid; the last bar holds everyone from $250,000 up. Alberta's amount is base salary, so some people listed fall below its bar; they share the first bar.{fr}Tranches de 10 000 $, en dollars courants; la dernière barre regroupe tous ceux à partir de 250 000 $. Le montant de l'Alberta est le salaire de base : certaines personnes inscrites sont sous son seuil et partagent la première barre.{/}</p>
+      <div data-pay-slot>{{pay_prov_chart_hist}}</div>
+      <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
+    </figure>
+    <figure class="chart-wrap pulse-panel" data-prov="sector">
+      <div class="pay-panel-head">
+        <p class="pulse-chart-title" data-pay-title>{en}People listed by sector or ministry{fr}Personnes inscrites par secteur ou ministère{/}</p>
+        <fieldset class="pay-toggle pay-controls">
+          <legend>{en}Show{fr}Afficher{/}</legend>
+          <label><input type="radio" name="prov-bars" value="n" checked><span>{en}People{fr}Personnes{/}</span></label>
+          <label><input type="radio" name="prov-bars" value="median"><span>{en}Median{fr}Médiane{/}</span></label>
+        </fieldset>
+      </div>
+      <div data-pay-slot>{{pay_prov_chart_sector}}</div>
+      <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
+    </figure>
+  </div>
+
+  <section class="hub-sec pulse-panel pay-ledger-panel" id="employees" aria-labelledby="employees-h">
+    <h2 id="employees-h" class="pulse-chart-title">{en}Employees{fr}Employés{/}</h2>
+    <p class="pulse-panel-note">{en}Each search asks MapleStats live with <code>salary_search</code> and <code>include_names</code> set to false, so names never reach this page.{fr}Chaque recherche interroge MapleStats en direct avec <code>salary_search</code> et <code>include_names</code> à false : les noms n'arrivent jamais sur cette page.{/}</p>
+    <form class="pay-controls pay-filters" data-pay-ledger-form>
+      <label class="pay-field"><span data-pay-form-year-name>{en}Fiscal year{fr}Exercice{/}</span>
+        <select name="year"><option value="">{en}All years{fr}Tous les exercices{/}</option>{{pay_year_options}}</select>
+      </label>
+      <label class="pay-field" data-pay-only="bc"><span>{en}Category{fr}Catégorie{/}</span>
+        <select name="category"><option value="">{en}All categories{fr}Toutes les catégories{/}</option>{{pay_cat_options}}</select>
+      </label>
+      <label class="pay-field" data-pay-only="ab on" hidden><span>{en}Employer contains{fr}L'employeur contient{/}</span>
+        <input type="search" name="employer" placeholder="{en}e.g. hospital, Toronto{fr}p. ex. hospital, Toronto{/}" autocomplete="off">
+      </label>
+      <label class="pay-field pay-field-grow"><span>{en}Title contains{fr}Le titre contient{/}</span>
+        <input type="search" name="title" placeholder="{en}e.g. nurse, deputy minister{fr}p. ex. nurse, deputy minister{/}" autocomplete="off">
+      </label>
+      <label class="pay-field"><span>{en}At least ($){fr}Au moins ($){/}</span>
+        <input type="number" name="min" min="75000" step="5000" inputmode="numeric">
+      </label>
+      <label class="pay-field"><span>{en}At most ($){fr}Au plus ($){/}</span>
+        <input type="number" name="max" min="75000" step="5000" inputmode="numeric">
+      </label>
+      <label class="pay-field"><span>{en}Sort{fr}Tri{/}</span>
+        <select name="sort">
+          <option value="amount_desc">{en}Highest first{fr}Du plus élevé{/}</option>
+          <option value="amount_asc">{en}Lowest first{fr}Du plus bas{/}</option>
+          <option value="fiscal_year_desc">{en}Newest year first{fr}Exercice le plus récent{/}</option>
+          <option value="fiscal_year_asc">{en}Oldest year first{fr}Exercice le plus ancien{/}</option>
+        </select>
+      </label>
+      <div class="pay-actions">
+        <button type="submit" class="pay-button pay-button-main">{en}Search{fr}Chercher{/}</button>
+        <button type="button" class="pay-button" data-pay-reset>{en}Reset{fr}Réinitialiser{/}</button>
+        <button type="button" class="pay-button" data-pay-csv>{en}Download CSV{fr}Télécharger le CSV{/}</button>
+      </div>
+    </form>
+    <p class="pay-status" data-pay-status role="status" aria-live="polite">{en}The {{pay_latest}} list's 25 highest salaries, as recorded {{pay_captured}}.{fr}Les 25 salaires les plus élevés de la liste de {{pay_latest}}, enregistrés le {{pay_captured}}.{/}</p>
+    <div class="table-wrap">
+      <table class="chart-table pay-ledger">
+        <caption data-pay-caption>{en}British Columbia public service employees paid $75,000 or more: job title, role category, fiscal year and amount{fr}Employés de la fonction publique de la Colombie-Britannique payés 75 000 $ ou plus : titre de poste, catégorie, exercice et montant{/}</caption>
+        <thead><tr><th scope="col">{en}Job title{fr}Titre de poste{/}</th><th scope="col" data-pay-col-group>{en}Category{fr}Catégorie{/}</th><th scope="col" class="num" data-pay-col-year>{en}Fiscal year{fr}Exercice{/}</th><th scope="col" class="num">{en}Amount{fr}Montant{/}</th></tr></thead>
+        <tbody data-pay-ledger>{{pay_ledger_rows}}</tbody>
+      </table>
+    </div>
+    <div class="pay-pager pay-controls" data-pay-pager>
+      <button type="button" class="pay-button" data-pay-prev>{en}Previous{fr}Précédent{/}</button>
+      <span data-pay-page></span>
+      <button type="button" class="pay-button" data-pay-next>{en}Next{fr}Suivant{/}</button>
+    </div>
+  </section>
+
+</div>
+
+<div role="tabpanel" id="trends" aria-labelledby="pay-tab-trends" class="pay-panel-set">
+
+  <section class="hub-sec" aria-labelledby="trends-h" data-prov-only="bc">
+    <h2 id="trends-h" class="hub-h">{en}{{pay_first}} to {{pay_latest}}{fr}De {{pay_first}} à {{pay_latest}}{/}</h2>
+    <p class="pay-callout">{en}The $75,000 bar has never moved, so every year more people cross it on pay rises alone. Raised with prices, the bar was {{pay_latest_bar}} in {{pay_latest}}, and {{pay_latest_adj}} of the {{pay_latest_n}} people listed cleared it.{fr}Le seuil de 75 000 $ n'a jamais bougé : chaque année, des personnes le franchissent par les seules hausses de salaire. Indexé sur les prix, le seuil était de {{pay_latest_bar}} en {{pay_latest}}, et {{pay_latest_adj}} des {{pay_latest_n}} personnes inscrites le dépassaient.{/}</p>
+    {{pay_trend_tiles}}
+  </section>
+
+  <div class="pulse-grid" data-prov-only="bc">
+    <figure class="chart-wrap pulse-panel" id="over-time" data-pay="trend">
+      <div class="pay-panel-head">
+        <p class="pulse-chart-title" data-pay-title>{en}Employees listed{fr}Employés inscrits{/}</p>
+        <div class="pay-controls pay-trend-controls">
+          <label class="pay-field"><span>{en}Category{fr}Catégorie{/}</span>
+            <select data-pay-trend-cat><option value="">{en}All categories{fr}Toutes les catégories{/}</option>{{pay_cat_options}}</select>
+          </label>
+          <fieldset class="pay-toggle" data-pay-metric>
+            <legend>{en}Show{fr}Afficher{/}</legend>
+            <label><input type="radio" name="pay-metric" value="n" checked><span>{en}Employees{fr}Employés{/}</span></label>
+            <label><input type="radio" name="pay-metric" value="total"><span>{en}Total pay{fr}Rémunération totale{/}</span></label>
+            <label><input type="radio" name="pay-metric" value="median"><span>{en}Median{fr}Médiane{/}</span></label>
+            <label><input type="radio" name="pay-metric" value="mean"><span>{en}Mean{fr}Moyenne{/}</span></label>
+          </fieldset>
+        </div>
+      </div>
+      <p class="pulse-panel-note" data-pay-trend-note>{en}All categories: the dashed line counts only those above the bar raised with prices.{fr}Toutes catégories : la ligne pointillée ne compte que les personnes au-dessus du seuil indexé sur les prix.{/}</p>
+      <div data-pay-slot>{{pay_chart_trend}}</div>
+      <figcaption>{{pay_source}}. {{pay_cpi_source}}</figcaption>
+    </figure>
+    <figure class="chart-wrap pulse-panel" id="mix" data-pay="mix">
+      <p class="pulse-chart-title">{en}Role mix{fr}Répartition des postes{/}</p>
+      <p class="pulse-panel-note">{en}Share of each year's list by role category, from {{pay_first_titled}}, the first year with job titles. The seven largest keep one colour everywhere.{fr}Part de la liste de chaque exercice par catégorie de poste, depuis {{pay_first_titled}}, le premier exercice avec des titres. Les sept plus grandes gardent une couleur partout.{/}</p>
+      <div data-pay-slot>{{pay_mix_table}}</div>
+      <figcaption>{{pay_source}}</figcaption>
+    </figure>
+  </div>
+
+  <figure class="chart-wrap pulse-panel" id="all-years" data-prov-only="bc">
+    <p class="pulse-chart-title">{en}Every year{fr}Tous les exercices{/}</p>
+    <p class="pulse-panel-note">{en}In dollars as paid. A fiscal year ends March 31: {{pay_latest}} ran from April 1 of the year before.{fr}En dollars courants. L'exercice se termine le 31 mars : {{pay_latest}} a commencé le 1er avril de l'année précédente.{/}</p>
+    {{pay_year_table}}
     <figcaption>{{pay_source}}. {{pay_cpi_source}}</figcaption>
   </figure>
-</section>
 
-<section class="post-sec" id="mix">
-  <h2>{en}Role mix{fr}Répartition des postes{/}</h2>
-  <p>{en}Each year's list split by role category, from the first year with job titles.{fr}La liste de chaque exercice répartie par catégorie de poste, depuis le premier exercice avec des titres.{/}</p>
-  <figure class="chart-wrap post-wide" data-pay="mix">
-    <p class="pulse-chart-title">{en}Share of employees listed, by role category{fr}Part des employés inscrits, par catégorie de poste{/}</p>
-    <div data-pay-slot>{{pay_mix_table}}</div>
-    <figcaption>{{pay_source}}</figcaption>
-  </figure>
-</section>
+  <section class="hub-sec" aria-labelledby="prov-trends-h" data-prov-only="ab on">
+    <h2 id="prov-trends-h" class="hub-h" data-prov-span>{en}{{pay_on_first}} to {{pay_on_latest}}{fr}De {{pay_on_first}} à {{pay_on_latest}}{/}</h2>
+    {{pay_prov_trend_tiles}}
+  </section>
 
-<section class="post-sec" id="provinces">
-  <h2>{en}Alberta and Ontario{fr}Alberta et Ontario{/}</h2>
-  <p>{en}Two other provinces publish their lists as data MapleStats reads. Ontario's sunshine list names everyone paid $100,000 or more by a public sector employer, from hospitals and school boards to ministries: {{pay_on_n}} people in {{pay_on_latest}}. Alberta lists its own government employees above a bar it raises each year ({{pay_ab_bar}} for {{pay_ab_latest}}), by ministry. Both count calendar years, and neither bar is the same as British Columbia's, so compare trends, not levels.{fr}Deux autres provinces publient leurs listes sous forme de données que MapleStats lit. La liste de l'Ontario comprend toute personne payée 100 000 $ ou plus par un employeur du secteur public, des hôpitaux et conseils scolaires aux ministères : {{pay_on_n}} personnes en {{pay_on_latest}}. L'Alberta liste les employés de son gouvernement au-dessus d'un seuil relevé chaque année ({{pay_ab_bar}} pour {{pay_ab_latest}}), par ministère. Les deux comptent par année civile, et aucun seuil n'est celui de la Colombie-Britannique : comparez les tendances, pas les niveaux.{/}</p>
-  <div class="post-wide pay-controls" data-prov-controls>
-    <fieldset class="pay-toggle">
-      <legend>{en}Province{fr}Province{/}</legend>
-      {{pay_prov_options}}
-    </fieldset>
-    <label class="pay-field"><span>{en}Year{fr}Année{/}</span>
-      <select data-prov-year>{{pay_prov_year_options}}</select>
-    </label>
+  <div class="pulse-grid" data-prov-only="ab on">
+    <figure class="chart-wrap pulse-panel" data-prov="trend">
+      <div class="pay-panel-head">
+        <p class="pulse-chart-title" data-pay-title>{en}People listed by year{fr}Personnes inscrites par année{/}</p>
+        <div class="pay-controls pay-trend-controls">
+          <label class="pay-field"><span data-prov-group-name>{en}Sector or ministry{fr}Secteur ou ministère{/}</span>
+            <select data-prov-trend-group><option value="">{en}All{fr}Tous{/}</option></select>
+          </label>
+          <fieldset class="pay-toggle">
+            <legend>{en}Show{fr}Afficher{/}</legend>
+            <label><input type="radio" name="prov-metric" value="n" checked><span>{en}People{fr}Personnes{/}</span></label>
+            <label><input type="radio" name="prov-metric" value="total"><span>{en}Total pay{fr}Rémunération totale{/}</span></label>
+            <label><input type="radio" name="prov-metric" value="median"><span>{en}Median{fr}Médiane{/}</span></label>
+            <label><input type="radio" name="prov-metric" value="mean"><span>{en}Mean{fr}Moyenne{/}</span></label>
+          </fieldset>
+        </div>
+      </div>
+      <p class="pulse-panel-note" data-prov-trend-note></p>
+      <div data-pay-slot>{{pay_prov_chart_trend}}</div>
+      <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
+    </figure>
+    <figure class="chart-wrap pulse-panel" data-prov="mix">
+      <p class="pulse-chart-title" data-pay-title>{en}Sector or ministry mix{fr}Répartition par secteur ou ministère{/}</p>
+      <p class="pulse-panel-note">{en}Share of each year's list. The seven largest of the latest year have their own colour.{fr}Part de la liste de chaque année. Les sept plus grands de la dernière année ont leur propre couleur.{/}</p>
+      <div data-pay-slot></div>
+      <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
+    </figure>
   </div>
-  <div class="post-wide">{{pay_prov_tiles}}</div>
-  <figure class="chart-wrap post-wide" data-prov="sector">
-    <p class="pulse-chart-title" data-pay-title>{en}People listed by sector or ministry{fr}Personnes inscrites par secteur ou ministère{/}</p>
-    <div data-pay-slot>{{pay_prov_chart_sector}}</div>
+
+  <figure class="chart-wrap pulse-panel" data-prov-only="ab on">
+    <p class="pulse-chart-title">{en}Every year{fr}Toutes les années{/}</p>
+    <p class="pulse-panel-note" data-prov-years-note>{en}In dollars as paid, by calendar year.{fr}En dollars courants, par année civile.{/}</p>
+    <div data-prov-years>{{pay_prov_years_table}}</div>
     <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
   </figure>
-  <figure class="chart-wrap post-wide" data-prov="trend">
-    <p class="pulse-chart-title" data-pay-title>{en}People listed by year{fr}Personnes inscrites par année{/}</p>
-    <div data-pay-slot>{{pay_prov_chart_trend}}</div>
-    <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
-  </figure>
-</section>
 
-<section class="post-sec" id="employees">
-  <h2>{en}Employees{fr}Employés{/}</h2>
-  <p>{en}Search the lists by province, title, category or employer, and amount. Each search asks MapleStats live with <code>salary_search</code> and <code>include_names</code> set to false, so names never reach this page.{fr}Cherchez dans les listes par province, titre, catégorie ou employeur, et montant. Chaque recherche interroge MapleStats en direct avec <code>salary_search</code> et <code>include_names</code> à false : les noms n'arrivent jamais sur cette page.{/}</p>
-  <form class="post-wide pay-controls pay-filters" data-pay-ledger-form>
-    <label class="pay-field"><span>{en}Province{fr}Province{/}</span>
-      <select name="province" data-pay-province>
-        <option value="bc" selected>{en}British Columbia{fr}Colombie-Britannique{/}</option>
-        <option value="on">Ontario</option>
-        <option value="ab">Alberta</option>
-      </select>
-    </label>
-    <label class="pay-field"><span data-pay-year-name>{en}Fiscal year{fr}Exercice{/}</span>
-      <select name="year"><option value="">{en}All years{fr}Tous les exercices{/}</option>{{pay_year_options}}</select>
-    </label>
-    <label class="pay-field" data-pay-only="bc"><span>{en}Category{fr}Catégorie{/}</span>
-      <select name="category"><option value="">{en}All categories{fr}Toutes les catégories{/}</option>{{pay_cat_options}}</select>
-    </label>
-    <label class="pay-field" data-pay-only="on ab" hidden><span>{en}Employer contains{fr}L'employeur contient{/}</span>
-      <input type="search" name="employer" placeholder="{en}e.g. hospital, Toronto{fr}p. ex. hospital, Toronto{/}" autocomplete="off">
-    </label>
-    <label class="pay-field pay-field-grow"><span>{en}Title contains{fr}Le titre contient{/}</span>
-      <input type="search" name="title" placeholder="{en}e.g. nurse, deputy minister{fr}p. ex. nurse, deputy minister{/}" autocomplete="off">
-    </label>
-    <label class="pay-field"><span>{en}At least ($){fr}Au moins ($){/}</span>
-      <input type="number" name="min" min="75000" step="5000" inputmode="numeric">
-    </label>
-    <label class="pay-field"><span>{en}Sort{fr}Tri{/}</span>
-      <select name="sort">
-        <option value="amount_desc">{en}Highest first{fr}Du plus élevé{/}</option>
-        <option value="amount_asc">{en}Lowest first{fr}Du plus bas{/}</option>
-        <option value="fiscal_year_desc">{en}Newest year first{fr}Exercice le plus récent{/}</option>
-        <option value="fiscal_year_asc">{en}Oldest year first{fr}Exercice le plus ancien{/}</option>
-      </select>
-    </label>
-    <button type="submit" class="pay-button">{en}Search{fr}Chercher{/}</button>
-  </form>
-  <p class="post-wide pay-status" data-pay-status role="status" aria-live="polite">{en}The {{pay_latest}} list's 25 highest salaries, as recorded {{pay_captured}}.{fr}Les 25 salaires les plus élevés de la liste de {{pay_latest}}, enregistrés le {{pay_captured}}.{/}</p>
-  <div class="table-wrap post-wide">
-    <table class="chart-table pay-ledger">
-      <caption data-pay-caption>{en}British Columbia public service employees paid $75,000 or more: job title, role category, fiscal year and amount{fr}Employés de la fonction publique de la Colombie-Britannique payés 75 000 $ ou plus : titre de poste, catégorie, exercice et montant{/}</caption>
-      <thead><tr><th scope="col">{en}Job title{fr}Titre de poste{/}</th><th scope="col" data-pay-col-group>{en}Category{fr}Catégorie{/}</th><th scope="col" class="num" data-pay-col-year>{en}Fiscal year{fr}Exercice{/}</th><th scope="col" class="num">{en}Amount{fr}Montant{/}</th></tr></thead>
-      <tbody data-pay-ledger>{{pay_ledger_rows}}</tbody>
-    </table>
-  </div>
-  <div class="post-wide pay-pager pay-controls" data-pay-pager>
-    <button type="button" class="pay-button" data-pay-prev>{en}Previous{fr}Précédent{/}</button>
-    <span data-pay-page></span>
-    <button type="button" class="pay-button" data-pay-next>{en}Next{fr}Suivant{/}</button>
-  </div>
-</section>
+</div>
 
-<section class="post-sec" id="all-years">
-  <h2>{en}Every year{fr}Tous les exercices{/}</h2>
-  <p>{en}The figures behind the charts, in dollars as paid. A fiscal year ends March 31: {{pay_latest}} ran from April 1 of the year before.{fr}Les chiffres derrière les graphiques, en dollars courants. L'exercice se termine le 31 mars : {{pay_latest}} a commencé le 1er avril de l'année précédente.{/}</p>
-  <div class="post-wide">{{pay_year_table}}</div>
-</section>
-
-<section class="post-sec" id="about">
-  <h2>{en}About the data{fr}À propos des données{/}</h2>
-  <ul>
+<section class="hub-sec hub-foot" id="about" aria-labelledby="about-h">
+  <h2 id="about-h" class="hub-h">{en}About the data{fr}À propos des données{/}</h2>
+  <ul class="pay-about">
     <li>{en}The lists cover employees paid from British Columbia's Consolidated Revenue Fund: the core ministries. Crown corporations, health authorities, school districts and universities publish their own.{fr}Les listes couvrent les employés payés par le Fonds du revenu consolidé de la Colombie-Britannique, soit les ministères. Les sociétés d'État, les autorités sanitaires, les districts scolaires et les universités publient les leurs.{/}</li>
     <li>{en}An amount is what one person was paid in the year, including overtime and payouts, not a salary scale. Someone who left or joined partway through the year shows a part-year amount, or is missing if it fell under $75,000.{fr}Un montant est ce qu'une personne a reçu dans l'exercice, heures supplémentaires et paiements compris, et non une échelle salariale. Une personne arrivée ou partie en cours d'exercice a un montant partiel, ou n'apparaît pas s'il est sous 75 000 $.{/}</li>
     <li>{en}The files carry no ministry and no person identifier, so one person cannot be followed from year to year here.{fr}Les fichiers n'ont ni ministère ni identifiant de personne : on ne peut pas suivre une personne d'un exercice à l'autre.{/}</li>
-    <li>{en}Role categories are MapleStats' reading of the job title, not a government classification; about one titled row in twelve matches no rule.{fr}Les catégories de postes sont la lecture que fait MapleStats du titre, et non une classification gouvernementale; environ une ligne titrée sur douze ne correspond à aucune règle.{/}</li>
+    <li>{en}MapleStats sorts each title into one of 27 role categories from its keywords. They are its reading of the job title, not a government classification: about one titled row in twelve matches no rule, and every row of the first two years, before titles were published, is uncategorized.{fr}MapleStats classe chaque titre dans l'une de 27 catégories de postes d'après ses mots clés. C'est sa lecture du titre, et non une classification gouvernementale : environ une ligne titrée sur douze ne correspond à aucune règle, et toutes les lignes des deux premiers exercices, sans titres publiés, sont non classées.{/}</li>
     <li>{en}Ontario's list covers every employer under the Public Sector Salary Disclosure Act, and its salary paid includes overtime and severance; MapleStats reads 2021 onward through the search service behind ontario.ca's own table. Alberta's open file covers the Government of Alberta's own employees, 2019 onward, with base salary as the amount and no names; its agencies, Alberta Health Services and universities disclose separately.{fr}La liste de l'Ontario couvre tous les employeurs visés par la Loi sur la divulgation des traitements dans le secteur public, et son traitement versé comprend les heures supplémentaires et les indemnités de départ; MapleStats lit les années 2021 et suivantes par le service de recherche du tableau d'ontario.ca. Le fichier ouvert de l'Alberta couvre les employés du gouvernement de l'Alberta, depuis 2019, avec le salaire de base comme montant et sans noms; ses organismes, Alberta Health Services et les universités divulguent à part.{/}</li>
     <li>{en}Ontario: © King's Printer for Ontario, reproduced for non-commercial use without change; the data.ontario.ca licence names the Act, not the Open Government Licence – Ontario. Alberta: contains information licensed under the Open Government Licence – Alberta.{fr}Ontario : © Imprimeur du Roi pour l'Ontario, reproduit à des fins non commerciales sans modification; la licence de data.ontario.ca nomme la Loi, et non la licence du gouvernement ouvert de l'Ontario. Alberta : contient des renseignements visés par la licence du gouvernement ouvert de l'Alberta (Open Government Licence – Alberta).{/}</li>
     <li>{en}Contains information licensed under the Open Government Licence – British Columbia. Prices: Statistics Canada Open Licence.{fr}Contient des renseignements visés par la licence du gouvernement ouvert de la Colombie-Britannique (Open Government Licence – British Columbia). Prix : licence ouverte de Statistique Canada.{/}</li>
   </ul>
 </section>
 
-<section class="post-sec" id="how">
-  <h2>{en}Ask your agent the same questions{fr}Posez les mêmes questions à votre agent{/}</h2>
+<section class="hub-sec hub-foot" id="how" aria-labelledby="how-h">
+  <h2 id="how-h" class="hub-h">{en}Ask your agent the same questions{fr}Posez les mêmes questions à votre agent{/}</h2>
   <p>{en}This page is not a separate data pipeline. A script calls MapleStats MCP's own tools, <code>salary_summarize</code> and <code>salary_search</code> for the lists and <code>wds_get_data_from_vectors</code> for prices, and the page is drawn from what they return. Connect MapleStats to Claude, ChatGPT or any MCP client and ask "How many B.C. public servants earned over $150,000 last year?": your agent gets the same figures, with the file to cite.{fr}Cette page n'a pas sa propre chaîne de données. Un script appelle les outils de MapleStats MCP, <code>salary_summarize</code> et <code>salary_search</code> pour les listes et <code>wds_get_data_from_vectors</code> pour les prix, et la page est tirée de ce qu'ils renvoient. Connectez MapleStats à Claude, à ChatGPT ou à tout client MCP et demandez « Combien de fonctionnaires de la C.-B. ont gagné plus de 150 000 $ l'an dernier? » : votre agent obtient les mêmes chiffres, avec le fichier à citer.{/}</p>
   {{how_payroll}}
   <ul class="post-next">
@@ -211,7 +267,6 @@
   </ul>
 </section>
 
-</article>
 </div>
 </main>
 {{> footer}}

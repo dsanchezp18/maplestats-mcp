@@ -317,7 +317,8 @@ CASES: dict[str, list[dict[str, Any]]] = {
             "compact": True,
         },
         # Alberta (calendar years, ministries) and Ontario (calendar years from
-        # 2021, sectors) for the page's other-provinces section.
+        # 2021, sectors): the same dashboard as British Columbia's, by year,
+        # by ministry or sector, and by $10,000 salary band.
         *(
             call
             for province in ("ab", "on")
@@ -328,8 +329,24 @@ CASES: dict[str, list[dict[str, Any]]] = {
                     "arguments": {"jurisdiction": province, "group_by": "fiscal_year_and_sector"},
                     "compact": True,
                 },
+                {
+                    "name": "salary_summarize",
+                    "arguments": {
+                        "jurisdiction": province,
+                        "group_by": "fiscal_year_and_salary_band",
+                        "band_width": 10000,
+                    },
+                    "compact": True,
+                },
             )
         ),
+        # Alberta and Ontario CPI, all-items, annual average (18-10-0005), for
+        # their calendar years in dollars of the latest year.
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {"vector_ids": [41694625, 41694217], "latest_n": 12},
+            "compact": True,
+        },
     ],
     # The home page's worked example: the last three days of the policy
     # rate, shown as its request, response and reproduce_code scripts.
@@ -562,9 +579,15 @@ def _payroll_follow_ups(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
     others = {
         c["arguments"]["jurisdiction"]: c["response"]["fiscal_years"]
         for c in calls
-        if c["name"] == "salary_summarize" and c["arguments"].get("jurisdiction") != "bc"
+        if c["name"] == "salary_summarize"
+        and c["arguments"].get("jurisdiction") != "bc"
+        and "group_by" not in c["arguments"]
     }
-    cpi = next(c for c in calls if c["name"] == "wds_get_data_from_vectors")
+    cpi = next(
+        c
+        for c in calls
+        if c["name"] == "wds_get_data_from_vectors" and 41692462 in c["arguments"]["vector_ids"]
+    )
     monthly = {o[0][:7]: o[1] for o in cpi["response"]["series"][0]["observations"] if o[1]}
 
     def fiscal_cpi(year: int) -> float:
@@ -596,7 +619,8 @@ def _payroll_follow_ups(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 },
             }
         )
-    # Each other province's top salary by year, its title and employer only.
+    # Each other province's top salary by year, its title and employer only;
+    # the latest year keeps its first page, shown when the live search fails.
     for province, province_years in others.items():
         for year in province_years:
             follow.append(
@@ -605,11 +629,38 @@ def _payroll_follow_ups(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "arguments": {
                         "jurisdiction": province,
                         "fiscal_year": year,
-                        "limit": 1,
+                        "limit": 25 if year == max(province_years) else 1,
                         "include_names": False,
                     },
                 }
             )
+    # Ontario's $100,000 bar has not moved since 1996: how many people earned
+    # at least $100,000 of 2021 raised by Ontario's CPI (annual average).
+    annual = next(
+        c
+        for c in calls
+        if c["name"] == "wds_get_data_from_vectors" and 41694217 in c["arguments"]["vector_ids"]
+    )
+    ontario = next(
+        {o[0][:4]: o[1] for o in series["observations"]}
+        for series in annual["response"]["series"]
+        if series["vector_id"] == 41694217
+    )
+    on_years = others["on"]
+    for year in on_years:
+        if str(year) not in ontario:
+            continue
+        follow.append(
+            {
+                "name": "salary_summarize",
+                "arguments": {
+                    "jurisdiction": "on",
+                    "fiscal_year": year,
+                    "min_amount": round(100000 * ontario[str(year)] / ontario[str(min(on_years))]),
+                },
+                "compact": True,
+            }
+        )
     follow.append(
         {
             "name": "salary_summarize",
