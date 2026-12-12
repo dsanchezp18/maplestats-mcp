@@ -91,8 +91,14 @@ async def main() -> int:
     ok &= ranged.row_count == 6 and ranged.series_total == 2
     by_id = await client.get_data("ccei", "GHG_IPCC_TABLE", "A.CA.0.CO2EQ", last_n_observations=2)
     ok &= by_id.row_count == 2 and by_id.flow == "CCEI,GHG_IPCC_TABLE,2.0"
-    projections = await client.search_flows("ccei", "projections")
-    proj = next(h for h in projections.flows if h.id.startswith("GHG_IPCC_PROJ"))
+    # Found through the dataflow list, not the search service: StatCan's search index
+    # (sdmx-sfs, tenant statcan-ccei-public) dropped GHG_IPCC_PROJ_TABLE by 2026-12-12,
+    # while the space still lists and serves it. The search is checked elsewhere above.
+    projections = await client.list_flows("ccei", query="projections")
+    proj = next((h for h in projections.flows if h.id.startswith("GHG_IPCC_PROJ")), None)
+    if proj is None:
+        print("FAIL: no GHG_IPCC_PROJ flow in the ccei space's dataflow list")
+        return 1
     proj_structure = await client.get_structure("ccei", proj.flow)
     print(f"OK: projections flow {proj.flow} key {'.'.join(proj_structure.key_order)}")
     ok &= len(proj_structure.dimensions) >= 4
