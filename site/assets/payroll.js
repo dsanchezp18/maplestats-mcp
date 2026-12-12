@@ -17,7 +17,9 @@
   var LOCALE = FR ? "fr-CA" : "en-CA";
   var W = 640;
   // year: B.C.'s fiscal year; pyear: the other province's calendar year.
-  var state = { prov: "bc", tab: "ledger", year: D.latest, pyear: null, real: false, metric: "n", cat: "" };
+  // cat: B.C.'s role category; group and pbars: the other province's sector
+  // picked for the trend, and what its sector bars show.
+  var state = { prov: "bc", tab: "ledger", year: D.latest, pyear: null, real: false, metric: "n", cat: "", group: "", pbars: "n" };
 
   // The view lives in the address (?prov=on&tab=trends&year=2023&...), so a
   // link reopens it. Unknown or out-of-range values fall back to the defaults.
@@ -31,6 +33,8 @@
   if (url.get("dollars") === "real") state.real = true;
   if (["n", "total", "median", "mean"].indexOf(url.get("metric")) >= 0) state.metric = url.get("metric");
   if (D.labels[url.get("cat")]) state.cat = url.get("cat");
+  if (url.get("group")) state.group = url.get("group");
+  if (url.get("bars") === "median") state.pbars = "median";
 
   // ---------------------------------------------------------------- format
   var nf = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 });
@@ -396,8 +400,8 @@
 
   // ---------------------------------------------------------------- Alberta and Ontario
   // The same dashboard from D.prov: calendar years, sectors (Ontario) or
-  // ministries (Alberta) in place of role categories, no salary bands and
-  // no inflation adjustment.
+  // ministries (Alberta) in place of role categories, each province's own
+  // CPI for dollars of its latest year.
   function P() {
     return D.prov[state.prov];
   }
@@ -408,45 +412,69 @@
     if (t && title) t.textContent = title;
     fig.querySelector("[data-pay-slot]").innerHTML = html;
   }
+  function pDollars(v, y) {
+    return state.real ? v * P().y[y].f : v;
+  }
+  function pNote() {
+    return state.real ? fill(T.prov_real_note, { latest: P().latest }) : T.nominal_note;
+  }
   function provTiles() {
     var p = P();
     var y = state.pyear;
     var now = p.y[y];
     var before = p.y[y - 1];
-    var first = p.y[p.first];
     var vs = " " + T.vs + " " + (y - 1);
-    var since = " " + T.since + " " + p.first;
-    function change(k) {
-      return before ? signed((now[k] / before[k] - 1) * 100) + vs : "";
+    function change(k, dollars) {
+      if (!before) return "";
+      var a = dollars ? pDollars(now[k], y) : now[k];
+      var b = dollars ? pDollars(before[k], y - 1) : before[k];
+      return signed((a / b - 1) * 100) + vs;
     }
+    var indexed = "n_adj" in now;
     var set = {
       n: [count(now.n), change("n")],
-      total: [big(now.total), change("total")],
-      median: [money(now.median), change("median")],
-      mean: [money(now.mean), change("mean")],
-      max: [money(now.max), [now.top, now.where].filter(Boolean).join(" · ")],
+      total: [big(pDollars(now.total, y)), change("total", true)],
+      median: [money(pDollars(now.median, y)), change("median", true)],
+      mean: [money(pDollars(now.mean, y)), change("mean", true)],
+      adj: indexed
+        ? [count(now.n_adj), T.bar_word + " " + money(pDollars(now.adj_bar, y))]
+        : [money(pDollars(now.bar, y)), T.prov_bar_note],
+      max: [money(pDollars(now.max, y)), [now.top, now.where].filter(Boolean).join(" · ")],
     };
     Object.keys(set).forEach(function (k) {
       var li = document.querySelector('[data-prov-tile="' + k + '"]');
       if (!li) return;
       li.querySelector("[data-v]").textContent = set[k][0];
-      var p2 = li.querySelector("[data-p]");
-      p2.textContent = set[k][1];
-      if (k === "max") p2.setAttribute("lang", "en");
+      var note = li.querySelector("[data-p]");
+      note.textContent = set[k][1];
+      if (k === "max") note.setAttribute("lang", "en");
+      if (k === "adj") li.querySelector(".pulse-tile-label").textContent = indexed ? T.n_adj : T.prov_bar;
     });
-    // Trends: the latest year against the first.
+    // Trends: the latest year against the first, as paid and after inflation.
     var last = p.y[p.latest];
+    var first = p.y[p.first];
+    var since = " " + T.since + " " + p.first;
+    var after = " " + T.after_inflation;
+    function grew(k) {
+      return signed((last[k] / first[k] - 1) * 100);
+    }
+    function real(k) {
+      return signed((last[k] / (first[k] * first.f) - 1) * 100);
+    }
+    var big1 = (p.sectors[p.latest] || [])[0] || ["", 0];
     var trendSet = {
-      n: count(last.n),
-      total: big(last.total),
-      median: money(last.median),
-      mean: money(last.mean),
+      t_n: [count(last.n), grew("n") + since],
+      t_total: [big(last.total), grew("total") + since + "; " + real("total") + after],
+      t_median: [money(last.median), real("median") + since + after],
+      t_mean: [money(last.mean), real("mean") + since + after],
+      t_top: [big1[0], pct((big1[1] / last.n) * 100) + " " + T.of_listed],
     };
     Object.keys(trendSet).forEach(function (k) {
       var li = document.querySelector('[data-prov-ttile="' + k + '"]');
       if (!li) return;
-      li.querySelector("[data-v]").textContent = trendSet[k];
-      li.querySelector("[data-p]").textContent = signed((last[k] / first[k] - 1) * 100) + since;
+      li.querySelector("[data-v]").textContent = trendSet[k][0];
+      li.querySelector("[data-p]").textContent = trendSet[k][1];
+      if (k === "t_top") li.querySelector(".pulse-tile-label").textContent = fill(T.prov_largest, { groups: p.groups });
     });
     var head = document.querySelector("[data-prov-year-head]");
     if (head) head.textContent = fill(T.prov_year_head, { year: y });
@@ -456,22 +484,71 @@
       el.innerHTML = p.source;
     });
   }
-  // A horizontal bar per sector or ministry; `pay` ranks and draws by median.
-  function provBars(key, pay) {
+  // Salary bands from the listing bar up; the last bar holds everyone from D.cap up.
+  function provHist() {
     var p = P();
     var y = state.pyear;
-    var rows = (p.sectors[y] || []).slice(0, 14);
-    if (pay) rows = rows.slice().sort(function (a, b) { return b[2] - a[2]; });
-    var v = function (r) { return pay ? r[2] : r[1]; };
+    var floor = p.y[y].bar;
+    // Alberta's amount is base salary, so some people fall below its bar:
+    // they share one first bar, then $10,000 bands from the bar up.
+    var bars = [];
+    var under = 0;
+    var over = 0;
+    (p.bands[y] || []).forEach(function (b) {
+      if (b[0] + 10000 <= floor) under += b[1];
+      else if (b[0] >= D.cap) over += b[1];
+      else bars.push([b[0], b[1]]);
+    });
+    if (under) bars.unshift([-1, under]);
+    bars.push([D.cap, over]);
+    var title = fill(T.prov_hist, { who: p.who, year: y });
+    var h = 300, top = 14, bottom = 270, left = 60, right = W - 6;
+    var tk = ticks(Math.max.apply(null, bars.map(function (b) { return b[1]; })));
+    var hi = tk[tk.length - 1];
+    var yv = function (v) { return bottom - (v / hi) * (bottom - top); };
+    var step = (right - left) / bars.length;
+    var bw = Math.max(step - 2, 2);
+    var every = Math.max(1, Math.round(bars.length / 6));
+    // The band holding the bar starts at the bar.
+    function from(b) {
+      return b[0] < floor ? floor : b[0];
+    }
+    function name(b, last) {
+      if (b[0] < 0) return T.under_bar + " " + kd(floor);
+      return last ? kd(b[0]) + " " + T.and_up : kd(from(b)) + "–" + kd(b[0] + 10000);
+    }
+    var svg = open(h, title) + yGrid(tk, left, right, yv, count);
+    bars.forEach(function (b, i) {
+      var x = left + i * step + 1;
+      var last = i === bars.length - 1;
+      svg += '<rect class="c-bar" x="' + n(x) + '" y="' + n(yv(b[1])) + '" width="' + n(bw) + '" height="' +
+        n(bottom - yv(b[1])) + '" data-tip="' + esc(name(b, last) + ": " + count(b[1])) + '"></rect>';
+      if (i % every === 0 || last) {
+        svg += text(x + bw / 2, bottom + 16, b[0] < 0 ? "<" + kd(floor) : last ? kd(b[0]) + "+" : kd(from(b)), "c-axis", "middle");
+      }
+    });
+    svg += "</svg>";
+    var rows = bars.map(function (b, i) { return [name(b, i === bars.length - 1), count(b[1])]; });
+    provPut("hist", title, svg + table("data-pay-prov-hist-" + state.prov + "-" + y, title, [T.hist_head_band, T.prov_n], rows));
+  }
+  // A bar per sector or ministry, by people listed or by median pay.
+  function provBars() {
+    var p = P();
+    var y = state.pyear;
+    var pay = state.pbars === "median";
+    var all = (p.sectors[y] || []).slice();
+    if (pay) all.sort(function (a, b) { return b[2] - a[2]; });
+    var rows = all.slice(0, 14);
+    var v = function (r) { return pay ? pDollars(r[2], y) : r[1]; };
     var fmt = pay ? money : count;
-    var title = fill(pay ? T.prov_sector_pay : T.prov_sector, { who: p.who, groups: p.groups, year: y });
+    var title = fill(pay ? T.prov_sector_pay : T.prov_sector, { who: p.who, groups: p.groups, year: y }) +
+      (pay ? ", " + pNote() : "");
     var rowH = 22, top = 6, labelW = 250, left = labelW + 8, right = W - 78;
     var bottom = top + rows.length * rowH;
-    var h = bottom + 22;
     var tk = ticks(Math.max.apply(null, rows.map(v).concat([1])));
     var hi = tk[tk.length - 1];
     var x = function (val) { return left + (val / hi) * (right - left); };
-    var svg = open(h, title);
+    var svg = open(bottom + 22, title);
     tk.forEach(function (val, i) {
       svg += '<line class="c-grid' + (i === 0 ? " c-base" : "") + '" x1="' + n(x(val)) + '" y1="' + top +
         '" x2="' + n(x(val)) + '" y2="' + bottom + '"/>' + text(x(val), bottom + 15, pay ? axisMoney(val) : count(val), "c-axis", "middle");
@@ -482,25 +559,40 @@
       svg += text(labelW, yy + rowH / 2 + 4, short, "c-label", "end");
       svg += '<rect class="pc-' + (pay ? 2 : 1) + '" x="' + left + '" y="' + n(yy + 3) + '" width="' +
         n(Math.max(x(v(r)) - left, 1)) + '" height="' + (rowH - 6) + '" data-tip="' +
-        esc(r[0] + ": " + count(r[1]) + " · " + T.median.toLowerCase() + " " + money(r[2])) + '"></rect>';
+        esc(r[0] + ": " + count(r[1]) + " · " + T.median.toLowerCase() + " " + money(pDollars(r[2], y))) + '"></rect>';
       svg += text(x(v(r)) + 6, yy + rowH / 2 + 4, fmt(v(r)), "c-value");
     });
     svg += "</svg>";
-    var all = (p.sectors[y] || []).slice();
-    if (pay) all.sort(function (a, b) { return b[2] - a[2]; });
-    var data = all.map(function (r) { return pay ? [r[0], money(r[2])] : [r[0], count(r[1]), money(r[2])]; });
-    var head = pay ? [T.prov_head_group, T.median] : [T.prov_head_group, T.prov_n, T.median];
-    provPut(key, title, svg + table("data-pay-prov-" + key + "-" + state.prov + "-" + y, title, head, data));
+    var data = all.map(function (r) { return [r[0], count(r[1]), money(pDollars(r[2], y))]; });
+    var head = [T.prov_head_group, T.prov_n, T.median + " (" + pNote() + ")"];
+    provPut("sector", title, svg + table("data-pay-prov-sector-" + state.prov + "-" + y, title, head, data));
+  }
+  // One sector's figure for year y: [name, people, median, total].
+  function groupValue(y, metric) {
+    var r = (P().sectors[y] || []).find(function (row) { return row[0] === state.group; });
+    if (!r) return metric === "n" || metric === "total" ? 0 : null;
+    return { n: r[1], median: r[2], total: r[3], mean: r[3] / r[1] }[metric];
   }
   function provTrend() {
     var p = P();
     var m = METRIC[state.metric];
     var years = p.years;
-    var vals = years.map(function (y) { return p.y[y][state.metric]; });
-    var title = fill(T.prov_metric, { who: p.who, metric: m.name.toLowerCase(), first: p.first, year: p.latest });
+    var lines = [years.map(function (y) {
+      var v = state.group ? groupValue(y, state.metric) : p.y[y][state.metric];
+      return v === null ? null : m.money ? pDollars(v, y) : v;
+    })];
+    // Ontario's count above its indexed bar, beside everyone listed.
+    var indexed = !state.group && state.metric === "n" && "n_adj" in p.y[p.latest];
+    if (indexed) lines.push(years.map(function (y) { return "n_adj" in p.y[y] ? p.y[y].n_adj : null; }));
+    var note = document.querySelector("[data-prov-trend-note]");
+    if (note) note.textContent = state.group ? fill(T.prov_trend_note_group, { group: state.group }) : T.prov_trend_note_all;
+    var name = state.group ? m.name + " · " + state.group : m.name;
+    var title = fill(T.prov_metric, { who: p.who, metric: name.toLowerCase(), first: p.first, year: p.latest }) +
+      (m.money ? ", " + pNote() : "");
     var fmtVal = state.metric === "total" ? big : m.money ? money : count;
     var h = 290, top = 12, bottom = 262, left = 64, right = W - 14;
-    var tk = ticks(Math.max.apply(null, vals));
+    var all = lines[0].concat(lines[1] || []).filter(function (v) { return v !== null; });
+    var tk = ticks(Math.max.apply(null, all.concat([1])));
     var hi = tk[tk.length - 1];
     var yv = function (v) { return bottom - (v / hi) * (bottom - top); };
     var xv = function (i) { return left + 10 + (i / Math.max(years.length - 1, 1)) * (right - left - 20); };
@@ -508,19 +600,32 @@
     years.forEach(function (y, i) {
       svg += text(xv(i), bottom + 17, String(y), "c-axis", "middle");
     });
-    svg += '<path class="pay-line" d="' + vals.map(function (v, i) {
-      return (i ? "L" : "M") + n(xv(i)) + " " + n(yv(v));
-    }).join("") + '"/>';
+    lines.forEach(function (vals, li) {
+      var d = "";
+      vals.forEach(function (v, i) {
+        if (v === null) return;
+        d += (i && vals[i - 1] !== null ? "L" : "M") + n(xv(i)) + " " + n(yv(v));
+      });
+      svg += '<path class="' + (li ? "pay-line-2" : "pay-line") + '" d="' + d + '"/>';
+    });
     years.forEach(function (y, i) {
+      if (lines[0][i] === null) return;
       var on = y === state.pyear;
-      svg += '<circle class="pay-dot' + (on ? " pay-mark-on" : "") + '" cx="' + n(xv(i)) + '" cy="' + n(yv(vals[i])) +
-        '" r="' + (on ? 5.5 : 3.5) + '" data-tip="' + esc(y + ": " + fmtVal(vals[i])) + '" data-year="' + y + '"></circle>';
+      var tip = y + ": " + fmtVal(lines[0][i]) + (lines[1] && lines[1][i] !== null ? " · " + T.adj_bar + ": " + count(lines[1][i]) : "");
+      svg += '<circle class="pay-dot' + (on ? " pay-mark-on" : "") + '" cx="' + n(xv(i)) + '" cy="' + n(yv(lines[0][i])) +
+        '" r="' + (on ? 5.5 : 3.5) + '" data-tip="' + esc(tip) + '" data-year="' + y + '"></circle>';
     });
     svg += "</svg>";
+    var key = lines[1] ? legend([["pay-key-line pc-1", T.fixed_bar], ["pay-key-line pay-key-line-2", T.adj_bar]]) : "";
+    var head = [T.prov_head_year, name].concat(lines[1] ? [T.adj_bar] : []);
     var rows = years.slice().reverse().map(function (y) {
-      return [String(y), fmtVal(p.y[y][state.metric])];
+      var i = years.indexOf(y);
+      return [String(y), lines[0][i] === null ? "–" : fmtVal(lines[0][i])].concat(
+        lines[1] ? [lines[1][i] === null ? "–" : count(lines[1][i])] : []
+      );
     });
-    provPut("trend", m.name, svg + table("data-pay-prov-trend-" + state.prov + "-" + state.metric, title, [T.prov_head_year, m.name], rows));
+    provPut("trend", m.money ? name + " (" + pNote() + ")" : name,
+      key + svg + table("data-pay-prov-trend-" + state.prov + "-" + state.metric, title, head, rows));
   }
   function provMix() {
     var p = P();
@@ -567,23 +672,38 @@
     var p = P();
     var slotEl = document.querySelector("[data-prov-years]");
     if (!slotEl) return;
-    var head = [T.prov_head_year, T.prov_n, T.total, T.median, T.mean, T.max, T.prov_bar];
+    var indexed = "n_adj" in p.y[p.latest];
+    var head = [T.prov_head_year, T.prov_n, T.total, T.median, T.mean, T.max, indexed ? T.n_adj : T.prov_bar];
     var title = fill(T.prov_metric, { who: p.who, metric: T.prov_n.toLowerCase(), first: p.first, year: p.latest });
+    var note = document.querySelector("[data-prov-years-note]");
+    if (note) note.textContent = (state.real ? fill(T.prov_real_note, { latest: p.latest }) : T.nominal_note);
     slotEl.innerHTML =
       '<div class="table-wrap"><table class="chart-table"><caption>' + esc(title) + "</caption><thead><tr>" +
       head.map(function (h) { return '<th scope="col">' + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
       p.years.slice().reverse().map(function (y) {
         var r = p.y[y];
-        return '<tr><th scope="row">' + y + "</th>" +
-          [count(r.n), big(r.total), money(r.median), money(r.mean), money(r.max), money(r.bar)].map(function (c) {
-            return '<td class="num">' + esc(c) + "</td>";
-          }).join("") + "</tr>";
+        var cells = [count(r.n), big(pDollars(r.total, y)), money(pDollars(r.median, y)), money(pDollars(r.mean, y)),
+          money(pDollars(r.max, y)), indexed ? ("n_adj" in r ? count(r.n_adj) : "–") : money(pDollars(r.bar, y))];
+        return '<tr><th scope="row">' + y + "</th>" + cells.map(function (c) {
+          return '<td class="num">' + esc(c) + "</td>";
+        }).join("") + "</tr>";
       }).join("") + "</tbody></table></div>";
+  }
+  // The trend chart's sector picker: the latest year's sectors, largest first.
+  function provGroups() {
+    var p = P();
+    var pick = document.querySelector("[data-prov-trend-group]");
+    var names = (p.sectors[p.latest] || []).map(function (r) { return r[0]; });
+    if (names.indexOf(state.group) < 0) state.group = "";
+    pick.innerHTML = '<option value="">' + esc(T.prov_all_groups) + "</option>" + names.map(function (nm) {
+      return '<option value="' + esc(nm) + '"' + (nm === state.group ? " selected" : "") + ">" + esc(nm) + "</option>";
+    }).join("");
+    setText("[data-prov-group-name]", p.groups.charAt(0).toUpperCase() + p.groups.slice(1));
   }
   function provDraw() {
     provTiles();
-    provBars("sector", false);
-    provBars("sectorpay", true);
+    provHist();
+    provBars();
     provTrend();
     provMix();
     provYears();
@@ -633,9 +753,11 @@
     if (!bc) q.set("prov", state.prov);
     if (state.tab !== "ledger") q.set("tab", state.tab);
     if (year !== (bc ? D.latest : P().latest)) q.set("year", year);
-    if (bc && state.real) q.set("dollars", "real");
+    if (state.real) q.set("dollars", "real");
     if (state.metric !== "n") q.set("metric", state.metric);
     if (bc && state.cat) q.set("cat", state.cat);
+    if (!bc && state.group) q.set("group", state.group);
+    if (!bc && state.pbars !== "n") q.set("bars", state.pbars);
     var f = form && new FormData(form);
     if (f) {
       if (String(f.get("year")) !== String(year)) q.set("q_year", f.get("year") || "all");
@@ -684,6 +806,8 @@
   var bcPickerOptions = picker.innerHTML;
   var bcFormYears = form.elements.year.innerHTML;
   var captionNode = document.querySelector("[data-pay-caption]");
+  var realName = document.querySelector("[data-pay-real-name]");
+  var bcRealName = realName.textContent;
   var bcCaption = captionNode.textContent;
   function setText(sel, value) {
     var el = document.querySelector(sel);
@@ -718,6 +842,7 @@
       captionNode.textContent = bcCaption;
     } else {
       var p = D.prov[key];
+      provGroups();
       picker.innerHTML = yearOptions(p.years, state.pyear);
       form.elements.year.innerHTML = '<option value="">' + esc(T.all_years) + "</option>" + yearOptions(p.years, state.pyear);
       form.elements.year.value = String(state.pyear);
@@ -729,6 +854,8 @@
     setText("[data-pay-col-year]", bc ? T.col_year : T.col_cal_year);
     setText("[data-pay-year-name]", bc ? T.col_year : T.col_cal_year);
     setText("[data-pay-form-year-name]", bc ? T.col_year : T.col_cal_year);
+    // Each province's real dollars are dollars of its own latest year.
+    realName.textContent = bc ? bcRealName : fill(T.prov_real_name, { latest: D.prov[key].latest });
     document.querySelector("main").dataset.payProv = key;
   }
   function drawAll() {
@@ -741,7 +868,7 @@
     r.checked = (r.value === "real") === state.real;
     r.addEventListener("change", function () {
       state.real = r.value === "real" && r.checked;
-      draw();
+      drawAll();
       remember();
     });
   });
@@ -763,6 +890,21 @@
     state.cat = trendCat.value;
     trend();
     remember();
+  });
+  var groupPick = document.querySelector("[data-prov-trend-group]");
+  groupPick.addEventListener("change", function () {
+    state.group = groupPick.value;
+    provTrend();
+    remember();
+  });
+  document.querySelectorAll('input[name="prov-bars"]').forEach(function (r) {
+    r.checked = r.value === state.pbars;
+    r.addEventListener("change", function () {
+      if (!r.checked) return;
+      state.pbars = r.value;
+      provBars();
+      remember();
+    });
   });
   setProvince(state.prov);
   selectTab(state.tab);
@@ -903,9 +1045,14 @@
         body.innerHTML = recorded;
         status.textContent = fill(T.ledger_down, { why: why, year: fye(D.latest) });
       } else {
-        // Nothing is recorded for the other provinces: an empty table, not B.C.'s rows.
-        body.innerHTML = '<tr><td colspan="4">' + esc(fill(T.ledger_down_prov, { why: why })) + "</td></tr>";
-        status.textContent = fill(T.ledger_down_prov, { why: why });
+        // The province's own recorded top 25 of its latest year, never B.C.'s rows.
+        var p = P();
+        body.innerHTML = p.rows.length
+          ? p.rows.map(function (r) {
+            return rowHtml({ position_title: r[0], employer: r[1], fiscal_year: r[2], amount: r[3] });
+          }).join("")
+          : '<tr><td colspan="4">' + esc(fill(T.ledger_down_prov, { why: why })) + "</td></tr>";
+        status.textContent = fill(p.rows.length ? T.ledger_down_prov_rec : T.ledger_down_prov, { why: why, year: p.latest });
       }
       pager.hidden = true;
     } finally {

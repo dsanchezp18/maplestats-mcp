@@ -44,10 +44,10 @@
     <label class="pay-field"><span data-pay-year-name>{en}Fiscal year{fr}Exercice{/}</span>
       <select data-pay-year>{{pay_year_options}}</select>
     </label>
-    <fieldset class="pay-toggle" data-prov-only="bc">
+    <fieldset class="pay-toggle">
       <legend>{en}Dollars{fr}Dollars{/}</legend>
       <label><input type="radio" name="pay-dollars" value="nominal" checked><span>{en}As paid{fr}Courants{/}</span></label>
-      <label><input type="radio" name="pay-dollars" value="real"><span>{en}{{pay_latest}} dollars{fr}Dollars de {{pay_latest}}{/}</span></label>
+      <label><input type="radio" name="pay-dollars" value="real"><span data-pay-real-name>{en}{{pay_latest}} dollars{fr}Dollars de {{pay_latest}}{/}</span></label>
     </fieldset>
   </div>
 </div>
@@ -83,14 +83,22 @@
   </section>
 
   <div class="pulse-grid" data-prov-only="ab on">
-    <figure class="chart-wrap pulse-panel" data-prov="sector">
-      <p class="pulse-chart-title" data-pay-title>{en}People listed by sector or ministry{fr}Personnes inscrites par secteur ou ministère{/}</p>
-      <div data-pay-slot>{{pay_prov_chart_sector}}</div>
+    <figure class="chart-wrap pulse-panel" data-prov="hist">
+      <p class="pulse-chart-title" data-pay-title>{en}People listed by salary band{fr}Personnes inscrites par tranche de salaire{/}</p>
+      <p class="pulse-panel-note">{en}$10,000 bands, as paid; the last bar holds everyone from $250,000 up. Alberta's amount is base salary, so some people listed fall below its bar; they share the first bar.{fr}Tranches de 10 000 $, en dollars courants; la dernière barre regroupe tous ceux à partir de 250 000 $. Le montant de l'Alberta est le salaire de base : certaines personnes inscrites sont sous son seuil et partagent la première barre.{/}</p>
+      <div data-pay-slot>{{pay_prov_chart_hist}}</div>
       <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
     </figure>
-    <figure class="chart-wrap pulse-panel" data-prov="sectorpay">
-      <p class="pulse-chart-title" data-pay-title>{en}Median pay by sector or ministry{fr}Salaire médian par secteur ou ministère{/}</p>
-      <div data-pay-slot>{{pay_prov_chart_sector_pay}}</div>
+    <figure class="chart-wrap pulse-panel" data-prov="sector">
+      <div class="pay-panel-head">
+        <p class="pulse-chart-title" data-pay-title>{en}People listed by sector or ministry{fr}Personnes inscrites par secteur ou ministère{/}</p>
+        <fieldset class="pay-toggle pay-controls">
+          <legend>{en}Show{fr}Afficher{/}</legend>
+          <label><input type="radio" name="prov-bars" value="n" checked><span>{en}People{fr}Personnes{/}</span></label>
+          <label><input type="radio" name="prov-bars" value="median"><span>{en}Median{fr}Médiane{/}</span></label>
+        </fieldset>
+      </div>
+      <div data-pay-slot>{{pay_prov_chart_sector}}</div>
       <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
     </figure>
   </div>
@@ -202,6 +210,9 @@
       <div class="pay-panel-head">
         <p class="pulse-chart-title" data-pay-title>{en}People listed by year{fr}Personnes inscrites par année{/}</p>
         <div class="pay-controls pay-trend-controls">
+          <label class="pay-field"><span data-prov-group-name>{en}Sector or ministry{fr}Secteur ou ministère{/}</span>
+            <select data-prov-trend-group><option value="">{en}All{fr}Tous{/}</option></select>
+          </label>
           <fieldset class="pay-toggle">
             <legend>{en}Show{fr}Afficher{/}</legend>
             <label><input type="radio" name="prov-metric" value="n" checked><span>{en}People{fr}Personnes{/}</span></label>
@@ -211,6 +222,7 @@
           </fieldset>
         </div>
       </div>
+      <p class="pulse-panel-note" data-prov-trend-note></p>
       <div data-pay-slot>{{pay_prov_chart_trend}}</div>
       <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
     </figure>
@@ -224,7 +236,7 @@
 
   <figure class="chart-wrap pulse-panel" data-prov-only="ab on">
     <p class="pulse-chart-title">{en}Every year{fr}Toutes les années{/}</p>
-    <p class="pulse-panel-note">{en}In dollars as paid, by calendar year.{fr}En dollars courants, par année civile.{/}</p>
+    <p class="pulse-panel-note" data-prov-years-note>{en}In dollars as paid, by calendar year.{fr}En dollars courants, par année civile.{/}</p>
     <div data-prov-years>{{pay_prov_years_table}}</div>
     <figcaption data-prov-source>{{pay_prov_source}}</figcaption>
   </figure>
