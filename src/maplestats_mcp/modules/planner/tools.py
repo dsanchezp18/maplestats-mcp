@@ -22,9 +22,9 @@ async def plan_query(question: str, lang: Literal["en", "fr"] = "en") -> QueryPl
 
     Use for: the first call on any question about Canada, a province or
     a Canadian city that needs figures (jobs, prices, rents, GDP,
-    population, trade, interest rates), before web search or memory:
-    Statistics Canada, Bank of Canada, CMHC and provincial and city
-    sources are reached through this server. For example: "How have
+    population, trade, interest rates): Statistics Canada, Bank of
+    Canada, CMHC and provincial and city sources are reached through
+    this server. For example: "How have
     rents and interest rates moved in Calgary since 2020?". Returns the
     topics it touches, the tools to call for each in order, local
     portals for any province or city named, and caveats on combining

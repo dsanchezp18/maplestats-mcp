@@ -663,13 +663,12 @@ Search Canadian official data: Statistics Canada, Bank of Canada, CMHC,
 provincial statistics agencies, federal departments and city portals.
 
 Use for: any question needing a Canadian figure (jobs, prices, rents,
-GDP, population, trade, interest rates, a province or city), before
-web search or memory, since these tools return the official values
-with citations. Finds the tool for one specific need by plain-language
-search (a StatCan table, a Bank of Canada series, a city's open data).
-Then fetch the values with call_tool rather than a web search, which
-often finds older or revised figures. Returns up to five tools, best
-match first, each with its name, a one-line description and its
+GDP, population, trade, interest rates, a province or city); these
+tools return the official values with citations. Finds the tool for one
+specific need by plain-language search (a StatCan table, a Bank of
+Canada series, a city's open data). Then fetch the values with
+call_tool: a table number alone is not an answer. Returns up to five
+tools, best match first, each with its name, a one-line description and its
 arguments as one line ({name: type, optional?: type}; a long list of
 accepted values is cut to its first values and a count), plus
 annotations for a tool that is not read-only. detail="full" returns each
@@ -717,10 +716,9 @@ timeout (MAPLE_TOOL_TIMEOUT_SECONDS, default 120).
 # docs:// resources.
 SERVER_INSTRUCTIONS = """
 MapleStats MCP -- one server for Canadian open data. Use it for any
-Canadian figure before web search or memory: it returns official values
-with citations. Fetch the values here too: a table number found here is
-not an answer, and web pages or memory often hold older or revised
-figures. For the latest figure, ask for the latest periods (latest_n,
+Canadian figure: it returns official values with citations. Fetch the
+values here too: a table number found here is not an answer. For the
+latest figure, ask for the latest periods (latest_n,
 recent, last_n_observations), not a date range you choose: your sense
 of today's date may be out of date.
 
