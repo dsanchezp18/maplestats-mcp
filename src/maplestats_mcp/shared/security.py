@@ -14,12 +14,16 @@ import asyncio
 import hmac
 import ipaddress
 import json
+import logging
 import math
 import re
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
+
+logger = logging.getLogger(__name__)
 
 ASGIApp = Callable[[dict, Callable, Callable], Awaitable[None]]
 _MCP_PATHS = {"/mcp", "/mcp/"}
@@ -33,6 +37,40 @@ _HOST_LABEL = re.compile(r"[a-z0-9_-]+")
 # enough that a saturated server still sheds load instead of queueing
 # without bound.
 _QUEUE_TIMEOUT_SECONDS = 10.0
+
+# How long a request may take to deliver its body, counted from when the middleware
+# starts reading it. A JSON-RPC request is a few KB that arrives with its headers, so
+# a body still incomplete after this is stalled, not slow. It is read before the
+# request asks for a concurrency slot: on 2026-12-13 two requests sat in
+# `await request.body()` inside a slot until their clients gave up (ClientDisconnect,
+# 05:39 and 13:58 UTC), during the same saturation episodes that refused ~9% of /mcp
+# requests, and neither the tool timeout nor the per-client cap covers a request
+# that has not reached a tool.
+_BODY_TIMEOUT_SECONDS = 10.0
+
+# The JSON-RPC methods /stats may name for a request in flight. A caller chooses the
+# method string, so anything outside this list is counted as "other" and never echoed.
+_KNOWN_METHODS = frozenset(
+    {
+        "initialize",
+        "ping",
+        "tools/list",
+        "tools/call",
+        "resources/list",
+        "resources/templates/list",
+        "resources/read",
+        "prompts/list",
+        "prompts/get",
+        "completion/complete",
+        "logging/setLevel",
+        "notifications/initialized",
+        "notifications/cancelled",
+        "notifications/progress",
+        "notifications/roots/list_changed",
+    }
+)
+# A body larger than this is not parsed to read its method: counted as "unparsed".
+_METHOD_PARSE_LIMIT_BYTES = 64 * 1024
 
 # Header the maintainer's own clients send with MAPLE_INTERNAL_TOKEN (shared/usage.py
 # reads the same header to label their calls "internal").
@@ -197,25 +235,108 @@ async def _json_response(
     await send({"type": "http.response.body", "body": body})
 
 
-def _capped_receive(receive: Callable, limit: int) -> Callable:
-    """A receive that ends the request once its body passes `limit` bytes.
+class _ClientGone(Exception):
+    """The client disconnected before its whole request body arrived."""
 
-    Content-Length is checked before this, but a chunked body declares no
-    length; past the limit the app sees a client disconnect and stops reading.
+
+class _BodyTooLarge(Exception):
+    """A body sent without a Content-Length grew past the cap."""
+
+
+async def _read_body(receive: Callable, limit: int, timeout: float) -> bytes:
+    """The whole request body, within `limit` bytes and `timeout` seconds.
+
+    Content-Length is checked before this, but a chunked body declares no length, so
+    the cap is enforced here as the chunks arrive. TimeoutError means the body stalled.
     """
-    received = [0]
+    chunks: list[bytes] = []
+    size = 0
+    async with asyncio.timeout(timeout):
+        while True:
+            message = await receive()
+            if message.get("type") != "http.request":
+                raise _ClientGone
+            chunk = message.get("body", b"")
+            size += len(chunk)
+            if size > limit:
+                raise _BodyTooLarge
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                return b"".join(chunks)
 
-    async def capped() -> dict:
-        if received[0] > limit:
-            return {"type": "http.disconnect"}
-        message = await receive()
-        if message.get("type") == "http.request":
-            received[0] += len(message.get("body", b""))
-            if received[0] > limit:
-                return {"type": "http.disconnect"}
-        return message
 
-    return capped
+def _replay(body: bytes, receive: Callable) -> Callable:
+    """A receive that hands over `body` once, then asks the real one (for the disconnect)."""
+    handed_over = False
+
+    async def replayed() -> dict:
+        nonlocal handed_over
+        if handed_over:
+            return await receive()
+        handed_over = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    return replayed
+
+
+def _method_names(body: bytes) -> tuple[str, ...]:
+    """The JSON-RPC methods a request body carries, from `_KNOWN_METHODS` only.
+
+    "other" for any method not on that list and "unparsed" for a body that is too big
+    or is not JSON: the names end up in /stats, and what a caller typed must not.
+    """
+    if len(body) > _METHOD_PARSE_LIMIT_BYTES:
+        return ("unparsed",)
+    try:
+        data = json.loads(body)
+    except (ValueError, RecursionError):
+        return ("unparsed",)
+    items = data if isinstance(data, list) else [data]
+    methods = [item.get("method") for item in items if isinstance(item, dict)]
+    names = [m if isinstance(m, str) and m in _KNOWN_METHODS else "other" for m in methods]
+    return tuple(names) or ("other",)
+
+
+class HeldRequests:
+    """The /mcp requests with_http_security is holding right now, by phase, for /stats.
+
+    A request goes through three phases: reading its body, waiting for a concurrency
+    slot, and running (it holds a slot). The access log writes a line only when a
+    response starts, so a request that holds a slot without answering leaves no trace
+    there; this is what shows it. Counts, ages and method names from `_KNOWN_METHODS`
+    only: never an address, a header or what a request asked for. The maintainer's
+    own lane (X-Maple-Internal) is not counted, so "running" is the public pool.
+    """
+
+    PHASES = ("reading_body", "waiting_for_slot", "running")
+
+    def __init__(self) -> None:
+        self._held: dict[int, tuple[str, float, tuple[str, ...]]] = {}
+        self._last_key = 0
+
+    def start(self) -> int:
+        self._last_key += 1
+        self._held[self._last_key] = ("reading_body", time.monotonic(), ())
+        return self._last_key
+
+    def move(self, key: int, phase: str, methods: tuple[str, ...] = ()) -> None:
+        self._held[key] = (phase, time.monotonic(), methods)
+
+    def end(self, key: int) -> None:
+        self._held.pop(key, None)
+
+    def snapshot(self) -> dict[str, dict]:
+        """Per phase, how many requests are in it and for how long the oldest has been."""
+        now = time.monotonic()
+        result: dict[str, dict] = {}
+        for phase in self.PHASES:
+            entries = [(since, methods) for p, since, methods in self._held.values() if p == phase]
+            oldest = round(now - min(since for since, _ in entries), 1) if entries else 0.0
+            result[phase] = {"count": len(entries), "oldest_seconds": oldest}
+            if phase == "running":
+                by_method = Counter(name for _, methods in entries for name in methods)
+                result[phase]["by_method"] = dict(by_method.most_common())
+        return result
 
 
 def with_http_security(
@@ -234,6 +355,8 @@ def with_http_security(
     on_request: Callable[[int, str, int], None] | None = None,
     admin_token: str | None = None,
     admin_concurrent_requests: int = 4,
+    max_request_seconds: float = 0.0,
+    held_requests: HeldRequests | None = None,
 ) -> ASGIApp:
     """Protect MCP requests while leaving health checks and stdio untouched.
 
@@ -245,7 +368,18 @@ def with_http_security(
     from one client consuming all available request capacity. Set the
     request limit to 0 to disable it for a trusted local-only deployment.
     `on_refusal` is told each refusal's reason ("rate_limited", "client_busy",
-    "server_busy"), never who was refused: /stats counts them (shared/usage.py).
+    "server_busy", "slow_body", "hold_timeout"), never who was refused: /stats counts
+    them (shared/usage.py).
+
+    A request is served in three steps, each bounded: its body is read within
+    `_BODY_TIMEOUT_SECONDS` (408 past it), it waits up to `_QUEUE_TIMEOUT_SECONDS` for a
+    concurrency slot (503 past it), and it runs holding that slot for at most
+    `max_request_seconds` (0 is no limit; 504 if its response has not started, else the
+    response is cut). Reading the body first keeps a request that never finishes sending
+    one from holding a slot, and the last bound keeps a handler that never returns from
+    holding one for good. `held_requests`, when given, is told which step each request
+    is in, for /stats.
+
     `on_request` is told, for each MCP request, the shape of its X-Forwarded-For (how
     many entries, and whether the last is "private", "public" or "none") and how many
     callers the rate limit holds, never an address: whether the per-client limit
@@ -272,6 +406,84 @@ def with_http_security(
     in_flight: dict[str, int] = {}
     last_sweep = [time.monotonic()]
 
+    async def _run_within_limit(
+        scope: dict, receive: Callable, send: Callable, methods: tuple[str, ...]
+    ) -> None:
+        response_started = False
+
+        async def watched_send(message: dict) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        deadline = asyncio.timeout(max_request_seconds if max_request_seconds > 0 else None)
+        try:
+            async with deadline:
+                await inner_app(scope, receive, watched_send)
+        except TimeoutError:
+            # A TimeoutError the app raised itself is its own, not this deadline.
+            if not deadline.expired():
+                raise
+            refused("hold_timeout")
+            logger.warning(
+                "A /mcp request (%s) held a slot for %.0f s and was stopped%s",
+                ", ".join(methods),
+                max_request_seconds,
+                "; its response had started" if response_started else "",
+            )
+            if not response_started:
+                await _json_response(send, 504, {"error": "The request took too long."})
+
+    async def _serve(
+        scope: dict,
+        receive: Callable,
+        send: Callable,
+        pool: asyncio.Semaphore,
+        held: HeldRequests | None,
+    ) -> None:
+        key = held.start() if held is not None else 0
+        try:
+            try:
+                body = await _read_body(receive, max_body_bytes, _BODY_TIMEOUT_SECONDS)
+            except _ClientGone:
+                return
+            except _BodyTooLarge:
+                await _json_response(send, 413, {"error": "Request body too large."})
+                return
+            except TimeoutError:
+                refused("slow_body")
+                await _json_response(
+                    send,
+                    408,
+                    {"error": "The request body did not arrive in time."},
+                    [(b"connection", b"close")],
+                )
+                return
+            if held is not None:
+                held.move(key, "waiting_for_slot")
+            try:
+                await asyncio.wait_for(pool.acquire(), timeout=_QUEUE_TIMEOUT_SECONDS)
+            except TimeoutError:
+                refused("server_busy")
+                await _json_response(
+                    send,
+                    503,
+                    {"error": "Server is busy; please try again."},
+                    [(b"retry-after", b"1")],
+                )
+                return
+            try:
+                methods = _method_names(body)
+                if held is not None:
+                    held.move(key, "running", methods)
+                await _run_within_limit(scope, _replay(body, receive), send, methods)
+            finally:
+                pool.release()
+        finally:
+            if held is not None:
+                held.end(key)
+
     async def _admin_request(scope: dict, receive: Callable, send: Callable) -> None:
         if auth_token:
             scheme, _, token = (_header(scope, b"authorization") or "").partition(" ")
@@ -289,21 +501,7 @@ def with_http_security(
         if scope.get("method") == "GET":
             await inner_app(scope, receive, send)
             return
-        try:
-            await asyncio.wait_for(admin_slots.acquire(), timeout=_QUEUE_TIMEOUT_SECONDS)
-        except TimeoutError:
-            refused("server_busy")
-            await _json_response(
-                send,
-                503,
-                {"error": "Server is busy; please try again."},
-                [(b"retry-after", b"1")],
-            )
-            return
-        try:
-            await inner_app(scope, _capped_receive(receive, max_body_bytes), send)
-        finally:
-            admin_slots.release()
+        await _serve(scope, receive, send, admin_slots, None)
 
     async def app(scope: dict, receive: Callable, send: Callable) -> None:
         # OPTIONS is a CORS preflight: browsers send it without credentials
@@ -426,21 +624,7 @@ def with_http_security(
             return
         in_flight[client_key] = in_flight.get(client_key, 0) + 1
         try:
-            try:
-                await asyncio.wait_for(slots.acquire(), timeout=_QUEUE_TIMEOUT_SECONDS)
-            except TimeoutError:
-                refused("server_busy")
-                await _json_response(
-                    send,
-                    503,
-                    {"error": "Server is busy; please try again."},
-                    [(b"retry-after", b"1")],
-                )
-                return
-            try:
-                await inner_app(scope, _capped_receive(receive, max_body_bytes), send)
-            finally:
-                slots.release()
+            await _serve(scope, receive, send, slots, held_requests)
         finally:
             in_flight[client_key] -= 1
             if not in_flight[client_key]:

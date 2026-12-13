@@ -394,14 +394,12 @@ async def test_oversized_body_is_413_before_the_app_runs():
     assert await _call(app, _scope(headers=[(b"content-length", b"10")])) == 200
 
 
-async def test_chunked_body_past_the_cap_reads_as_a_disconnect():
-    seen: list[dict] = []
+async def test_chunked_body_past_the_cap_is_413_before_the_app_runs():
+    ran: list[bool] = []
 
     async def reader(scope, receive, send):
-        seen.append(await receive())
-        seen.append(await receive())
-        await send({"type": "http.response.start", "status": 200, "headers": []})
-        await send({"type": "http.response.body", "body": b""})
+        ran.append(True)
+        await _ok_app(scope, receive, send)
 
     chunks = iter(
         [
@@ -413,12 +411,215 @@ async def test_chunked_body_past_the_cap_reads_as_a_disconnect():
     async def receive():
         return next(chunks)
 
-    async def send(message):
-        pass
-
     app = with_http_security(reader, max_body_bytes=10)
-    await app(_scope(), receive, send)
-    assert seen[0]["type"] == "http.request" and seen[1] == {"type": "http.disconnect"}
+    assert await _status(app, _scope(), receive) == 413
+    assert ran == []
+
+
+async def _status(app, scope, receive) -> int | None:
+    """The status the app answered with, or None if it sent nothing."""
+    messages: list[dict] = []
+
+    async def send(message):
+        messages.append(message)
+
+    await app(scope, receive, send)
+    return next((m["status"] for m in messages if m["type"] == "http.response.start"), None)
+
+
+def _body_receive(*chunks: bytes):
+    """A receive that delivers `chunks` as one body, then blocks as a connected client would."""
+    pending = [
+        {"type": "http.request", "body": chunk, "more_body": i < len(chunks) - 1}
+        for i, chunk in enumerate(chunks)
+    ]
+    forever = asyncio.Event()
+
+    async def receive():
+        if pending:
+            return pending.pop(0)
+        await forever.wait()
+        return {"type": "http.disconnect"}
+
+    return receive
+
+
+async def _stalled_receive():
+    """A receive for a client that sent its headers and never sends the body."""
+    await asyncio.Event().wait()
+    return {"type": "http.disconnect"}
+
+
+async def test_app_receives_the_whole_body_in_one_message_then_the_real_receive():
+    seen: list[dict] = []
+    disconnect = asyncio.Event()
+
+    async def reader(scope, receive, send):
+        seen.append(await receive())
+        seen.append(await receive())
+        await _ok_app(scope, receive, send)
+
+    async def receive():
+        if not chunks:
+            await disconnect.wait()
+            return {"type": "http.disconnect"}
+        return chunks.pop(0)
+
+    chunks = [
+        {"type": "http.request", "body": b"abc", "more_body": True},
+        {"type": "http.request", "body": b"def", "more_body": False},
+    ]
+    app = with_http_security(reader)
+    task = asyncio.create_task(_status(app, _scope(), receive))
+    await asyncio.sleep(0.01)
+    disconnect.set()
+    assert await task == 200
+    assert seen[0] == {"type": "http.request", "body": b"abcdef", "more_body": False}
+    assert seen[1] == {"type": "http.disconnect"}
+
+
+async def test_a_request_stalled_in_its_body_does_not_hold_a_slot():
+    """2026-12-13: requests waiting in request.body() held slots until their clients left."""
+    app = with_http_security(_ok_app, max_concurrent_requests=1, rate_limit_requests=0)
+    stalled = [asyncio.create_task(_status(app, _scope(), _stalled_receive)) for _ in range(3)]
+    await asyncio.sleep(0.01)
+    assert await asyncio.wait_for(_call(app, _scope()), timeout=1) == 200
+    for task in stalled:
+        task.cancel()
+    await asyncio.gather(*stalled, return_exceptions=True)
+
+
+async def test_a_body_that_never_arrives_is_408(monkeypatch):
+    monkeypatch.setattr(security, "_BODY_TIMEOUT_SECONDS", 0.05)
+    reasons: list[str] = []
+    app = with_http_security(_ok_app, rate_limit_requests=0, on_refusal=reasons.append)
+    assert await _status(app, _scope(), _stalled_receive) == 408
+    assert reasons == ["slow_body"]
+
+
+async def test_a_client_that_leaves_before_its_body_is_complete_gets_no_response():
+    ran: list[bool] = []
+
+    async def app_that_should_not_run(scope, receive, send):
+        ran.append(True)
+
+    async def receive():
+        return {"type": "http.disconnect"}
+
+    app = with_http_security(app_that_should_not_run, rate_limit_requests=0)
+    assert await _status(app, _scope(), receive) is None
+    assert ran == []
+
+
+async def test_the_admin_lane_reads_the_body_before_its_slot_too(monkeypatch):
+    monkeypatch.setattr(security, "_BODY_TIMEOUT_SECONDS", 0.05)
+    app = with_http_security(_ok_app, rate_limit_requests=0, admin_token="god")
+    admin = _scope(headers=[(b"x-maple-internal", b"god")])
+    assert await _status(app, admin, _stalled_receive) == 408
+
+
+async def test_a_handler_that_never_returns_loses_its_slot_with_a_504():
+    calls: list[int] = []
+
+    async def hangs_once(scope, receive, send):
+        calls.append(1)
+        if len(calls) == 1:
+            await asyncio.Event().wait()
+        await _ok_app(scope, receive, send)
+
+    reasons: list[str] = []
+    app = with_http_security(
+        hangs_once,
+        max_concurrent_requests=1,
+        rate_limit_requests=0,
+        max_request_seconds=0.05,
+        on_refusal=reasons.append,
+    )
+    assert await _call(app, _scope()) == 504
+    assert reasons == ["hold_timeout"]
+    # The one slot is free again: the next request is served, not refused as busy.
+    assert await _call(app, _scope()) == 200
+    assert reasons == ["hold_timeout"]
+
+
+async def test_a_response_already_started_is_cut_not_answered_twice():
+    started: list[dict] = []
+
+    async def stalls_mid_response(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await asyncio.Event().wait()
+
+    async def send(message):
+        started.append(message)
+
+    app = with_http_security(
+        stalls_mid_response,
+        max_concurrent_requests=1,
+        rate_limit_requests=0,
+        max_request_seconds=0.05,
+    )
+    await app(_scope(), _body_receive(b"{}"), send)
+    assert [m["type"] for m in started] == ["http.response.start"]
+    assert started[0]["status"] == 200
+
+
+async def test_a_timeout_the_app_raises_is_not_taken_for_the_request_limit():
+    async def raises(scope, receive, send):
+        raise TimeoutError("its own")
+
+    reasons: list[str] = []
+    app = with_http_security(
+        raises, rate_limit_requests=0, max_request_seconds=60, on_refusal=reasons.append
+    )
+    with pytest.raises(TimeoutError, match="its own"):
+        await _call(app, _scope())
+    assert reasons == []
+
+
+async def test_held_requests_are_shown_by_step_and_known_method_only():
+    release = asyncio.Event()
+
+    async def blocking(scope, receive, send):
+        await release.wait()
+        await _ok_app(scope, receive, send)
+
+    held = security.HeldRequests()
+    app = with_http_security(
+        blocking, max_concurrent_requests=1, rate_limit_requests=0, held_requests=held
+    )
+    call = b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}'
+    running = asyncio.create_task(_status(app, _scope(), _body_receive(call)))
+    odd = b'{"jsonrpc":"2.0","id":2,"method":"<script>alert(1)</script>"}'
+    waiting = asyncio.create_task(_status(app, _scope(client=("5.6.7.8", 1)), _body_receive(odd)))
+    stalled = asyncio.create_task(_status(app, _scope(client=("9.9.9.9", 1)), _stalled_receive))
+    await asyncio.sleep(0.05)
+
+    shown = held.snapshot()
+    assert shown["running"]["count"] == 1
+    assert shown["running"]["by_method"] == {"tools/call": 1}
+    assert shown["waiting_for_slot"]["count"] == 1
+    assert shown["reading_body"]["count"] == 1
+    assert shown["reading_body"]["oldest_seconds"] >= 0.0
+    assert "<script>" not in str(shown)
+
+    stalled.cancel()
+    release.set()
+    assert await running == 200
+    assert await waiting == 200
+    await asyncio.gather(stalled, return_exceptions=True)
+    assert held.snapshot()["running"] == {"count": 0, "oldest_seconds": 0.0, "by_method": {}}
+    assert held.snapshot()["reading_body"]["count"] == 0
+
+
+def test_method_names_never_echo_what_a_caller_typed():
+    names = security._method_names
+    assert names(b'{"method":"initialize"}') == ("initialize",)
+    assert names(b'[{"method":"tools/list"},{"method":"x" }]') == ("tools/list", "other")
+    assert names(b'{"method":["unhashable"]}') == ("other",)
+    assert names(b"not json") == ("unparsed",)
+    assert names(b"[" * 30_000) == ("unparsed",)
+    assert names(b'{"method":"tools/call"}' + b" " * 70_000) == ("unparsed",)
+    assert names(b"{}") == ("other",)
 
 
 async def test_one_client_cannot_hold_every_slot():

@@ -393,7 +393,10 @@ a personal computer. If the server is exposed beyond your machine, set
 is public, needs no token and reports calls per tool name and day, each tool's
 p50 and p95 duration, each upstream host's error counts and circuit-breaker
 state, how many requests the HTTP layer refused, by reason only (`rate_limited`,
-`client_busy`, `server_busy`), and under `rate_limit` the shape of `X-Forwarded-For`
+`client_busy`, `server_busy`, `slow_body`, `hold_timeout`), under `in_flight` how many
+`/mcp` requests are reading their body, waiting for a slot and running now (the running
+ones by protocol method, with the age of the oldest in each step), and under `rate_limit`
+the shape of `X-Forwarded-For`
 (how many entries, whether the last is private; never an address) and the most callers
 the rate limit held at once (see `MAPLE_USAGE_STATS` and `MAPLE_BREAKER` below). After repeated
 failures (timeouts, connection errors, 5xx answers) a host is paused for a
