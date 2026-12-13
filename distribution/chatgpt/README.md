@@ -28,5 +28,7 @@ and the ZIP layout without the network.
 5. Set the token as `MAPLE_OPENAI_APPS_CHALLENGE` on the Azure app; check
    `https://mcp.maplestats.danielstats.io/.well-known/openai-apps-challenge`
    returns exactly the token, then finish the challenge in the portal.
-6. Scan tools, review the form (the category must be one of the dashboard's;
-   `Research` is a guess) and submit.
+6. Scan tools, review the form and submit. The category must be one of OpenAI's
+   supported titles (`Data & Analytics` here; `Research` is not one, the portal
+   rejects it), and the release notes ride in the ZIP under
+   `extensions.com.openai.publication.release_notes`.
