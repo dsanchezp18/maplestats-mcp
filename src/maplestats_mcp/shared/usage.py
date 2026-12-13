@@ -106,8 +106,9 @@ _Saved = tuple[
 # "other".
 FALLBACK_SOURCES = ("ccei", "stcshared", "boc", "ab_economic")
 # Why the HTTP layer refused a request (shared/security.py): over the per-client rate
-# limit (429), too many in flight from one client (429), every slot busy (503).
-REFUSAL_REASONS = ("rate_limited", "client_busy", "server_busy")
+# limit (429), too many in flight from one client (429), every slot busy (503), a body
+# that did not arrive in time (408), a request that held its slot too long (504).
+REFUSAL_REASONS = ("rate_limited", "client_busy", "server_busy", "slow_body", "hold_timeout")
 
 # Header the maintainer's own clients send, with the secret MAPLE_INTERNAL_TOKEN holds.
 INTERNAL_HEADER = "x-maple-internal"
@@ -519,9 +520,12 @@ class UsageStats:
                 "and tokens estimated at four characters each), upstream host names with "
                 "their error counts, and how many answers a blocked StatCan tool took from "
                 "another official source (by source name), and how many requests the HTTP "
-                "layer refused by reason (rate limit, busy), the shape of X-Forwarded-For "
+                "layer refused by reason (rate limit, busy, slow body, held too long), the "
+                "shape of X-Forwarded-For "
                 "(how many entries, whether the last is private) and the most callers the "
-                "rate limit held at once, "
+                "rate limit held at once, and how many /mcp requests are in flight now, by "
+                "step (reading the body, waiting for a slot, running) and by protocol method "
+                "(a fixed list), with how long the oldest has been in its step, "
                 f"only, in memory; {kept}. Where "
                 "GoatCounter is "
                 "configured, each call's tool name and outcome are also counted there."

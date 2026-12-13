@@ -22,6 +22,7 @@ config.mark_serving_http()
 
 from maplestats_mcp.server import mcp, preload
 from maplestats_mcp.shared.security import (
+    HeldRequests,
     with_cors,
     with_health_endpoint,
     with_http_security,
@@ -32,6 +33,9 @@ from maplestats_mcp.shared.security import (
 from maplestats_mcp.shared.usage import STATS, public_snapshot
 
 ASSETS_DIR = Path(__file__).parent / "assets"
+
+# Seconds a /mcp request may run past the tool timeout before its slot is taken back.
+REQUEST_MARGIN_SECONDS = 10.0
 
 logger = logging.getLogger("maplestats_mcp.asgi")
 
@@ -179,6 +183,7 @@ def build_asgi_app():
     inner = mcp.http_app(session_idle_timeout=300)
     if config.get_preload_enabled():
         inner = with_startup_preload(inner, lambda: preload(mcp), after=start_background_warmups)
+    held_requests = HeldRequests()
     secured = with_http_security(
         inner,
         auth_token=config.get_auth_token(),
@@ -193,6 +198,10 @@ def build_asgi_app():
         on_request=STATS.record_request,
         admin_token=config.get_internal_token(),
         admin_concurrent_requests=config.get_admin_concurrent_requests(),
+        # A tool is cut at the tool timeout (shared/timeouts.py); this is the margin after
+        # it, so a handler that never returns frees its slot instead of holding it for good.
+        max_request_seconds=config.get_tool_timeout_seconds() + REQUEST_MARGIN_SECONDS,
+        held_requests=held_requests,
     )
     cors = with_cors(secured, allowed_origins=config.get_allowed_origins())
     png = (ASSETS_DIR / "favicon.png").read_bytes()
@@ -209,7 +218,9 @@ def build_asgi_app():
     healthy = with_health_endpoint(challenged, version=__version__)
     if not config.get_usage_stats_enabled():
         return with_security_headers(healthy)
-    stats = with_stats_endpoint(healthy, snapshot=public_snapshot)
+    stats = with_stats_endpoint(
+        healthy, snapshot=lambda: {**public_snapshot(), "in_flight": held_requests.snapshot()}
+    )
     return with_security_headers(with_shutdown_save(stats, STATS.save))
 
 
