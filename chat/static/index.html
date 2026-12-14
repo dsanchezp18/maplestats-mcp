@@ -122,6 +122,16 @@
   .src h4 { margin: 0 0 4px; font-size: .92rem; }
   .src dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; }
   .src dt { color: var(--muted); } .src dd { margin: 0; word-break: break-word; }
+  .figs { list-style: none; margin: 0; padding: 0; font-size: .9rem; }
+  .figs li { display: grid; grid-template-columns: 7.5em 8.5em 1fr; gap: 4px 10px; padding: 5px 0;
+    border-bottom: 1px solid var(--line); }
+  .figs li:last-child { border-bottom: 0; }
+  .figs .mark { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; }
+  .figs .match .mark { color: var(--fg); }
+  .figs .computed .mark { color: var(--fg); font-style: italic; }
+  .figs .not_found .mark { color: var(--accent); }
+  .figs .detail { color: var(--muted); word-break: break-word; }
+  .figs-note { color: var(--muted); font-size: .82rem; margin: 8px 0 0; }
   .caveats { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: .85rem; }
   a { color: var(--accent); }
   form {
@@ -276,8 +286,13 @@
         "How did Toronto's average two-bedroom rent change from 2019 to 2025?",
         "Quel est le taux d'inflation au Canada?",
         "What was mortgage interest cost inflation in Toronto in 2025?",
+        "What was Canada's annual inflation rate in 2025?",
+        "Did Toronto's rents grow faster than family incomes from 2019 to 2023?",
+        "What was the average rent in Toronto in 1985?",
       ],
       chart: "Chart", table: "Table", sources: "Sources", value: "value",
+      figures: "Figure check", figMatch: "In the data", figComputed: "Computed", figNotFound: "Not found",
+      figNote: "Each number in the answer, checked against the values the data server returned for this question. \"Computed\" means a difference, change, share or ratio of two returned values gives it; the formula is shown. \"Not found\" does not mean wrong: the model may have read it elsewhere or rounded differently, so check it at the source. Whole numbers under 10, years and table numbers are not checked.",
       lineChart: "Line chart of ", barChart: "Bar chart of ",
       series: "Series", period: "Period", valueCol: "Value", unit: "Unit", vector: "Vector", status: "Status",
       filterRows: "Filter rows", downloadCsv: "Download CSV", rowsShown: (n, m) => `${n} of ${m} rows`,
@@ -329,8 +344,13 @@
         "Comment le loyer moyen d'un logement de deux chambres à Toronto a-t-il évolué de 2019 à 2025" + NB + "?",
         "Quel est le taux d'inflation au Canada" + NB + "?",
         "Quelle a été l'inflation du coût de l'intérêt hypothécaire à Toronto en 2025" + NB + "?",
+        "Quel a été le taux d'inflation annuel au Canada en 2025" + NB + "?",
+        "Les loyers de Toronto ont-ils augmenté plus vite que les revenus des familles de 2019 à 2023" + NB + "?",
+        "Quel était le loyer moyen à Toronto en 1985" + NB + "?",
       ],
       chart: "Graphique", table: "Tableau", sources: "Sources", value: "valeur",
+      figures: "Vérification des chiffres", figMatch: "Dans les données", figComputed: "Calculé", figNotFound: "Introuvable",
+      figNote: "Chaque nombre de la réponse, comparé aux valeurs que le serveur de données a renvoyées pour cette question. « Calculé » signifie qu'une différence, une variation, une part ou un rapport de deux valeurs renvoyées le donne; la formule est indiquée. « Introuvable » ne veut pas dire faux" + NB + ": le modèle l'a peut-être lu ailleurs ou arrondi autrement, vérifiez-le à la source. Les nombres entiers inférieurs à 10, les années et les numéros de tableau ne sont pas vérifiés.",
       lineChart: "Graphique linéaire" + NB + ": ", barChart: "Graphique à barres" + NB + ": ",
       series: "Série", period: "Période", valueCol: "Valeur", unit: "Unité", vector: "Vecteur", status: "Statut",
       filterRows: "Filtrer les lignes", downloadCsv: "Télécharger le CSV",
@@ -374,7 +394,7 @@
   const log = document.getElementById("log");
   const box = document.getElementById("box");
   const send = document.getElementById("send");
-  // Each turn: {q, answer, tools_used, data, sources, calls}. Only q and answer go to the server.
+  // Each turn: {q, answer, tools_used, data, sources, calls, figures}. Only q and answer go to the server.
   let turns = [];
 
   // 1. Small helpers ----
@@ -632,12 +652,22 @@
     return holder;
   }
 
+  // 4b. Figure check: each number in the answer against the values the server returned ----
+  function figureCheck(figures) {
+    const labels = { match: t("figMatch"), computed: t("figComputed"), not_found: t("figNotFound") };
+    const list = el("ul", { class: "figs" }, ...figures.map((f) => el("li", { class: f.status },
+      el("strong", { text: f.text }), el("span", { class: "mark", text: labels[f.status] || "" }),
+      el("span", { class: "detail", text: f.detail || "" }))));
+    return el("div", {}, list, el("p", { class: "figs-note", text: t("figNote") }));
+  }
+
   function resultPanel(turn) {
     const series = (turn.data || []).filter((s) => s && Array.isArray(s.points) && s.points.length);
     if (!series.length && !(turn.sources || []).length) return null;
     const panes = [];
     if (series.length) panes.push([t("chart"), () => chart(series)], [t("table"), () => table(series)]);
     panes.push([t("sources"), () => sources(series, turn.sources)]);
+    if ((turn.figures || []).length) panes.push([t("figures"), () => figureCheck(turn.figures)]);
     return tabbed(panes, "result");
   }
 
@@ -854,7 +884,8 @@
       });
       if (typeof data.answer !== "string") throw new Error(t("noAnswerSent"));
       const turn = { q: text, answer: data.answer, tools_used: data.tools_used || [],
-        data: data.data || [], sources: data.sources || [], calls: data.calls || [] };
+        data: data.data || [], sources: data.sources || [], calls: data.calls || [],
+        figures: data.figures || [] };
       turns.push(turn); save();
       showAnswer(pending, turn);
       // A long answer is read from its first line, not its last.
