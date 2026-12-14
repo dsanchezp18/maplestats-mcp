@@ -24,6 +24,7 @@ import httpx
 from fastmcp.exceptions import NotFoundError, ToolError
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 
+from maplestats_mcp.shared.breaker import CircuitOpen
 from maplestats_mcp.shared.errors import (
     CloudflareChallenge,
     DataLocked,
@@ -40,7 +41,8 @@ from maplestats_mcp.shared.validation import argument_error_code, call_arguments
 # inner call (call_tool runs its target through the middleware again).
 _MARKERS = ("Fix:", "Solution :", "Solution :")
 
-# Most specific first: DataLocked and CloudflareChallenge before UpstreamUnavailable, their base.
+# Most specific first: DataLocked, CloudflareChallenge and CircuitOpen before UpstreamUnavailable,
+# their base.
 _HINTS: tuple[tuple[type[BaseException], str, str], ...] = (
     (
         DataLocked,
@@ -71,6 +73,24 @@ _HINTS: tuple[tuple[type[BaseException], str, str], ...] = (
             "qu'un nouvel essai dans une minute ne règle pas. Dites que la source bloque "
             "l'accès automatisé et pourquoi, nommez une autre source pour les mêmes données si "
             "search_tools ou plan_query en liste une, et ne répondez pas de mémoire."
+        ),
+    ),
+    (
+        # A breaker refusal is MapleStats pausing one host, not an outage of MapleStats and not
+        # necessarily of the source (the 2026-12-09 WDS pause read as MapleStats being down).
+        CircuitOpen,
+        (
+            "Fix: MapleStats itself is up; only this source is paused after repeated failures. "
+            "Wait until the time named above, then retry once; docs://status lists every paused "
+            "source, and statcan_check_access reports StatCan's. If it is still paused, say the "
+            "source is temporarily paused. Do not answer from memory."
+        ),
+        (
+            "Solution : MapleStats fonctionne ; seule cette source est suspendue après des échecs "
+            "répétés. Attendez l'heure indiquée ci-dessus, puis réessayez une fois ; docs://status "
+            "liste les sources suspendues et statcan_check_access celles de Statistique Canada. "
+            "Si elle est toujours suspendue, dites que la source est temporairement suspendue. "
+            "Ne répondez pas de mémoire."
         ),
     ),
     (
@@ -223,6 +243,8 @@ _CODES: tuple[tuple[type[BaseException], str], ...] = (
     # its suppressed context; being the outer error, it decides (_deciding_class).
     (ModuleUnavailable, "module_unavailable"),
     (DataLocked, "data_locked"),
+    # CircuitOpen is an UpstreamUnavailable: first, so a paused host has its own code.
+    (CircuitOpen, "upstream_paused"),
     (UpstreamUnavailable, "upstream_unavailable"),
     (InvalidInput, "invalid_input"),
     (NotFound, "not_found"),

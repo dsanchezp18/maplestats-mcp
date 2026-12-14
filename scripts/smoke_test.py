@@ -55,7 +55,9 @@ async def main() -> int:
 
         print()
         result = await _call_tool(client, "wds_search_cubes", {"query": "consumer price index"})
-        if result.is_error and _text_of(result).startswith("[upstream_unavailable]"):
+        if result.is_error and _text_of(result).startswith(
+            ("[upstream_unavailable]", "[upstream_paused]")
+        ):
             print("SKIP: wds_search_cubes ->", _text_of(result)[:200])
             skipped.append("wds_search_cubes")
         elif result.is_error:
@@ -67,7 +69,9 @@ async def main() -> int:
 
         print()
         result = await _call_tool(client, "rdaas_search_classifications", {"query": "NAICS"})
-        if result.is_error and _text_of(result).startswith("[upstream_unavailable]"):
+        if result.is_error and _text_of(result).startswith(
+            ("[upstream_unavailable]", "[upstream_paused]")
+        ):
             print("SKIP: rdaas_search_classifications ->", _text_of(result)[:200])
             skipped.append("rdaas_search_classifications")
         elif result.is_error:

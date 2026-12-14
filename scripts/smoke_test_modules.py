@@ -2434,7 +2434,11 @@ async def main(modules: set[str], url: str | None = None, *, quick: bool = False
                 elif (
                     os.environ.get("GITHUB_ACTIONS") == "true"
                     and result.is_error
-                    and ("could not be reached" in text or "[upstream_unavailable]" in text)
+                    and (
+                        "could not be reached" in text
+                        or "[upstream_unavailable]" in text
+                        or "[upstream_paused]" in text
+                    )
                 ):
                     # The refusal is decided from the feed itself, so a feed the runner
                     # cannot reach (STM's zip, 2026-10-05 and 2026-11-23; it downloads
@@ -2462,7 +2466,9 @@ async def main(modules: set[str], url: str | None = None, *, quick: bool = False
                 # The server codes an outage (a timeout, a 5xx, a source that is down)
                 # as [upstream_unavailable] and StatCan's 12am-8:30am ET lock as
                 # [data_locked]: a skip, not a regression.
-                if text.startswith(("[upstream_unavailable]", "[data_locked]")):
+                if text.startswith(
+                    ("[upstream_unavailable]", "[upstream_paused]", "[data_locked]")
+                ):
                     skipped.append(label)
                     print(f"SKIP {label}: {text[:200]}")
                     continue
