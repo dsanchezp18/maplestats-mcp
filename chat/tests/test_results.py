@@ -548,3 +548,71 @@ def test_query_table_without_periods_is_left_to_the_other_tabs():
         "rows": [["Alberta", 5101050.0], ["British Columbia", 5710598.0]],
     }
     assert results.collect([("wds_query_table", ranking)])["data"] == []
+
+
+# ---- Figure check ----
+
+CPI_SERIES = [
+    {
+        "title": "CPI",
+        "scale": None,
+        "points": [
+            {"period": "2024-11", "value": 160.1},
+            {"period": "2025-11", "value": 164.0},
+            {"period": "2026-11", "value": 167.9},
+        ],
+    },
+    {
+        "title": "Population",
+        "scale": "thousands",
+        "points": [{"period": "2025", "value": 41500.0}],
+    },
+]
+
+
+def _statuses(answer, lang="en"):
+    return {
+        f["text"]: f["status"] for f in results.check_figures(answer, CPI_SERIES, lang)
+    }
+
+
+def test_a_returned_value_is_found_with_its_series_and_period():
+    figures = results.check_figures("The index reached 167.9.", CPI_SERIES)
+    assert figures == [{"text": "167.9", "status": "match", "detail": "CPI, 2026-11"}]
+
+
+def test_a_scaled_value_is_found_through_its_word():
+    assert _statuses("Population is 41.5 million.") == {"41.5 million": "match"}
+
+
+def test_a_change_between_two_values_is_computed_with_its_formula():
+    figures = results.check_figures("Prices rose 2.4% in a year.", CPI_SERIES)
+    assert figures[0]["status"] == "computed"
+    # Two year-on-year changes round to 2.4; either formula is a valid derivation.
+    assert "x 100" in figures[0]["detail"] and "2025-11" in figures[0]["detail"]
+
+
+def test_a_figure_no_calculation_reaches_is_not_found():
+    assert _statuses("Prices rose 4.8%.") == {"4.8%": "not_found"}
+
+
+def test_table_numbers_vectors_periods_years_and_small_counts_are_not_figures():
+    answer = "Table 18-10-0004-01, v41690973, 2026-11, in 2025, across 7 provinces."
+    assert results.check_figures(answer, CPI_SERIES) == []
+
+
+def test_an_integer_is_found_or_not_found_never_computed():
+    statuses = _statuses("About 99 jobs and a 5% rise.")
+    assert statuses["99"] == "not_found"
+    assert statuses["5%"] == "not_found"
+
+
+def test_french_notation_is_read():
+    statuses = _statuses(
+        "L'inflation est de 2,4 % et la population de 41,5 millions.", "fr"
+    )
+    assert statuses == {"2,4 %": "computed", "41,5 millions": "match"}
+
+
+def test_no_series_means_nothing_to_check():
+    assert results.check_figures("Unemployment is 6.5%.", []) == []

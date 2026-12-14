@@ -661,3 +661,181 @@ def collect(calls: list[tuple[str, Any]]) -> dict[str, list[dict[str, Any]]]:
     for entry in kept:
         entry.pop("companion", None)
     return {"data": kept, "sources": list(sources.values())}
+
+
+# ---- Figure check ----
+
+# A figure the answer states, with its unit word: "2.4%", "$2,305", "1.2 million".
+_FIGURE = re.compile(
+    r"(?<![\w.,/-])\$?"
+    r"(?P<num>\d{1,3}(?:[,\u00a0\u202f ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?)"
+    r"(?P<unit>\s?%|\s(?:thousand|million|billion|mille|millions?|milliards?)\b)?",
+    re.IGNORECASE,
+)
+# Table numbers (18-10-0004-01), vector ids (v41690973) and periods are not figures.
+_NOT_FIGURES = re.compile(
+    r"\b\d{2}-\d{2}-\d{4}(?:-\d{2})?\b|\bv\d{4,}\b|\b\d{4}-\d{2}(?:-\d{2})?\b|\bQ[1-4]\b"
+)
+_WORD_FACTORS = {
+    "thousand": 1e3,
+    "mille": 1e3,
+    "million": 1e6,
+    "millions": 1e6,
+    "billion": 1e9,
+    "milliard": 1e9,
+    "milliards": 1e9,
+}
+_SCALE_FACTORS = {"thousands": 1e3, "millions": 1e6, "billions": 1e9}
+MAX_FIGURES = 12
+# Pairs are tried among the latest points of each series: a computed figure in an answer
+# compares recent periods, and 120 points keeps the search under a few milliseconds.
+PAIR_POINTS = 120
+
+
+def _parse_figure(text: str, french: bool) -> tuple[float, int]:
+    """(value, decimals) of a figure's digits, in English or French notation."""
+    grouped = re.search(r"[,\u00a0\u202f ]\d{3}", text) is not None
+    clean = re.sub(r"[\u00a0\u202f ]", "", text)
+    if french:
+        clean = clean.replace(",", ".") if "," in clean else clean
+        if clean.count(".") > 1:
+            clean = clean.replace(".", "", clean.count(".") - 1)
+    elif grouped or clean.count(",") > 1:
+        clean = clean.replace(",", "")
+    else:
+        clean = clean.replace(",", ".")
+    decimals = len(clean.split(".")[1]) if "." in clean else 0
+    return float(clean), decimals
+
+
+def _stated_figures(answer: str, french: bool) -> list[tuple[str, float, int, float]]:
+    """(text as written, value, decimals, word factor) for each checkable figure."""
+    found: list[tuple[str, float, int, float]] = []
+    seen: set[str] = set()
+    for match in _FIGURE.finditer(_NOT_FIGURES.sub(" ", answer)):
+        text = match.group(0).strip().lstrip("$")
+        value, decimals = _parse_figure(match.group("num"), french)
+        unit = (match.group("unit") or "").strip().lower()
+        factor = _WORD_FACTORS.get(unit, 1.0)
+        # Years, small counts and list numbers ("2 provinces") are not worth checking.
+        plain_integer = unit != "%" and factor == 1.0 and decimals == 0
+        if plain_integer and (abs(value) < 10 or 1900 <= value <= 2100):
+            continue
+        if text in seen:
+            continue
+        seen.add(text)
+        found.append((text, value, decimals, factor))
+    return found[:MAX_FIGURES]
+
+
+def _equal(stated: float, decimals: int, candidate: float) -> bool:
+    """True when `candidate` rounds to the stated figure (sign ignored: "fell 0.5%")."""
+    return abs(abs(candidate) - abs(stated)) <= 0.5 * 10**-decimals + 1e-9
+
+
+def _levels(
+    data: list[dict[str, Any]],
+) -> list[tuple[dict[str, Any], dict[str, Any], float]]:
+    """(series, point, value scaled to units) for every point that has a value."""
+    rows = []
+    for series in data:
+        scale = _SCALE_FACTORS.get(str(series.get("scale") or "").lower(), 1.0)
+        for point in series.get("points") or []:
+            if isinstance(point.get("value"), int | float):
+                rows.append((series, point, float(point["value"]) * scale))
+    return rows
+
+
+def _label(series: dict[str, Any], point: dict[str, Any]) -> str:
+    return f"{series.get('title')}, {point.get('period')}"
+
+
+def _derived(
+    data: list[dict[str, Any]],
+) -> list[tuple[float, str]]:
+    """(value, formula) for differences, changes, shares and ratios of two returned values.
+
+    Pairs come from one series, or from two series at the same period (a rent against
+    an income). Each formula names the periods, so the reader can redo the sum.
+    """
+    out: list[tuple[float, str]] = []
+    series_points = [
+        (
+            s,
+            [
+                p
+                for p in (s.get("points") or [])
+                if isinstance(p.get("value"), int | float)
+            ],
+        )
+        for s in data
+    ]
+    pairs: list[tuple[Any, Any, Any, Any]] = []
+    for s, points in series_points:
+        recent = points[-PAIR_POINTS:]
+        pairs += [(s, a, s, b) for a in recent for b in recent if a is not b]
+    for i, (s1, p1) in enumerate(series_points):
+        for s2, p2 in series_points[i + 1 :]:
+            by_period = {p["period"]: p for p in p2}
+            for a in p1:
+                b = by_period.get(a["period"])
+                if b is not None:
+                    pairs += [(s1, a, s2, b), (s2, b, s1, a)]
+    for s_a, a, s_b, b in pairs:
+        va, vb = float(a["value"]), float(b["value"])
+        who = (
+            f"{a['period']} vs {b['period']}"
+            if s_a is s_b
+            else f"{s_a.get('title')} vs {s_b.get('title')}, {a['period']}"
+        )
+        out.append((va - vb, f"{va:g} - {vb:g} ({who})"))
+        if vb != 0:
+            out.append(((va / vb - 1) * 100, f"({va:g} / {vb:g} - 1) x 100 ({who})"))
+            out.append((va / vb * 100, f"{va:g} / {vb:g} x 100 ({who})"))
+            out.append((va / vb, f"{va:g} / {vb:g} ({who})"))
+    return out
+
+
+def check_figures(
+    answer: str, data: list[dict[str, Any]], lang: str = "en"
+) -> list[dict[str, str]]:
+    """Mark each figure in the answer: found in the data, computed from it, or not found.
+
+    Runs on the series already collected for the answer, with no new data call. "Found"
+    means a returned value rounds to the stated figure; "computed" means a difference,
+    percent change, share or ratio of two returned values does, and the formula is given;
+    "not_found" means neither does, which is not the same as wrong (the figure may come
+    from a source the model read elsewhere). A figure with no decimals is only ever found:
+    among thousands of pairs, an integer would match by chance.
+    """
+    if not data:
+        return []
+    french = lang.lower().startswith("fr")
+    levels = _levels(data)
+    derived: list[tuple[float, str]] | None = None
+    checked: list[dict[str, str]] = []
+    for text, value, decimals, factor in _stated_figures(answer, french):
+        hit = next(
+            (
+                _label(series, point)
+                for series, point, level in levels
+                if _equal(value, decimals, level / factor)
+                or _equal(value, decimals, float(point["value"]) / factor)
+            ),
+            None,
+        )
+        if hit is not None:
+            checked.append({"text": text, "status": "match", "detail": hit})
+            continue
+        if decimals > 0 and factor == 1.0:
+            derived = derived if derived is not None else _derived(data)
+            matches = [(v, f) for v, f in derived if _equal(value, decimals, v)]
+            # The sign is unknown ("fell 2.4%"): a positive result is the plainer reading.
+            formula = next(
+                (f for v, f in sorted(matches, key=lambda m: m[0] < 0)), None
+            )
+            if formula is not None:
+                checked.append({"text": text, "status": "computed", "detail": formula})
+                continue
+        checked.append({"text": text, "status": "not_found", "detail": ""})
+    return checked

@@ -1,0 +1,4 @@
+### Added
+
+- Chat demo: a **Figure check** tab under each answer that fetched data. Each number in the answer is marked as in the data the server returned (with its series and period), computed from two returned values (with the formula), or not found. It runs on the tool results already in hand, with no extra data call or model call. Not found does not mean wrong, and the tab says so; whole numbers under 10, years, table numbers and vector ids are not checked. English and French.
+- Chat demo: three more starter questions that depend on a distinction: Canada's annual inflation rate in 2025 (annual average, not December to December), whether Toronto rents grew faster than family incomes (constant against current dollars), and the average rent in Toronto in 1985 (a series that does not exist).

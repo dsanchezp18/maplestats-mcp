@@ -947,6 +947,14 @@ async def run_turn(
             STATS.outcome("empty")
             return 502, {"error": say("The model returned no answer. Try again.", lang)}
         result["answer"] = answer[:MAX_ASSISTANT_CHARS]
+        try:
+            # Each figure in the answer against the values the tools returned; no new call.
+            result["figures"] = results.check_figures(
+                result["answer"], result.get("data") or [], lang
+            )
+        except Exception:  # noqa: BLE001 - a failed check must not cost the visitor the answer
+            logger.warning("Figure check failed")
+            result["figures"] = []
         STATS.outcome("answered")
         STATS.answered_in(time.perf_counter() - started)
         if isinstance(work, dict):

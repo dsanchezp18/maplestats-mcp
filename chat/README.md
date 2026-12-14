@@ -31,6 +31,16 @@ charts itself (inline SVG, no chart library) and builds every element from text,
 from HTML in a result. The conversation is kept in the browser's local storage; **New
 chat** clears it. **Theme** switches light and dark.
 
+A fourth tab, **Figure check**, marks each number in the answer: *In the data* (a returned
+value rounds to it), *Computed* (a difference, percent change, share or ratio of two returned
+values does, with the formula) or *Not found* (neither does, which is not the same as wrong).
+`results.check_figures` runs in `run_turn` on the series already collected, so it makes no
+data call and no model call. A figure with no decimals can only be *In the data* or *Not
+found*, because among thousands of pairs an integer would match by chance; whole numbers
+under 10, years, table numbers and vector ids are not checked. The starter questions include
+three that depend on a distinction (annual average against December to December, constant
+against current dollars, a series that does not exist), taken from the GTA benchmark.
+
 Under the panel, when the answer fetched data:
 
 - **Get the code**: the scripts `reproduce_code` writes for one data call behind the
