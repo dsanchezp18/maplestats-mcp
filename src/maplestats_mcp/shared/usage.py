@@ -232,7 +232,7 @@ class UsageStats:
         self.forwarded: Counter[tuple[int, str]] = Counter()
         self.callers_max = 0
         self.durations: dict[str, deque[float]] = {}
-        # Modes, size ranges, cut results and full-after-brief, and the per-tool result
+        # Modes, size ranges, cut results and the share of full calls, and the per-tool result
         # sizes ([results, characters, the largest] of what the client read, never its
         # content). Saved with the call counts; see shared/detail_usage.py.
         self.detail = detail_usage.DetailUsage()
@@ -305,18 +305,16 @@ class UsageStats:
         mode: str | None = None,
         client: str | None = None,
         trimmed: bool = False,
-        session: str | None = None,
     ) -> None:
         """Count one result of `chars` characters (the text the client read) for `tool`.
 
         `mode` is brief, full or direct when the tool has one (shared/detail_usage.py);
-        `trimmed` says the response budget cut the result; `session` is held in memory
-        only, to see a full call follow a brief one.
+        `trimmed` says the response budget cut the result.
         """
         label = (
             None if client is None else (client if client in KNOWN_CLIENT_LABELS else CLIENT_OTHER)
         )
-        self.detail.record(self._name(tool), mode, label, chars, trimmed, session)
+        self.detail.record(self._name(tool), mode, label, chars, trimmed)
         self._start()
 
     def record(
@@ -549,9 +547,9 @@ class UsageStats:
                 "durations and result sizes (characters, "
                 "and tokens estimated at four characters each, also in five size ranges), "
                 "which format the caller asked for (brief, full, or a tool called by name), "
-                "how many results the size budget cut, how often a full call followed a "
-                "brief call to the same tool in one session (matched in memory, the session "
-                "never kept), upstream host names with "
+                "how many results the size budget cut, and for each tool the share of "
+                "its call_tool calls that asked for the full format (counts only, nothing "
+                "that tells one caller from another), upstream host names with "
                 "their error counts, and how many answers a blocked StatCan tool took from "
                 "another official source (by source name), and how many requests the HTTP "
                 "layer refused by reason (rate limit, busy, slow body, held too long), the "
@@ -895,7 +893,6 @@ class UsageMiddleware(Middleware):
                 mode,
                 client,
                 bool(note.get("trimmed")),
-                _session_id(context),
             )
         return result
 
@@ -909,17 +906,6 @@ def _mode(called: str, target: str, arguments: Any) -> str | None:
     if not isinstance(arguments, dict) or called == "search_tools" or brief_exempt(target):
         return None
     return detail_usage.call_mode(called, arguments)
-
-
-def _session_id(context: MiddlewareContext) -> str | None:
-    """The MCP session id, to see a full call follow a brief one; None when there is none.
-
-    Held in memory only, as a hash (shared/detail_usage.py), never exposed or saved.
-    """
-    with suppress(Exception):
-        found = context.fastmcp_context.session_id  # type: ignore[union-attr]
-        return found if isinstance(found, str) and found else None
-    return None
 
 
 def _url_hint() -> str | None:

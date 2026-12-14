@@ -3,7 +3,7 @@
 Added 2026-12-14 to answer a question /stats could not: do models choose the brief or
 the full format sensibly, and do the large results reach the callers who need the brief
 format. Everything here is a count under a fixed label, like the rest of shared/usage.py,
-and never holds arguments, query text, result content, or a session identifier.
+and never holds arguments, query text, result content, an address, or a session identifier.
 
 - **Mode** of a call: `brief` or `full` (the `detail` argument of call_tool, brief when
   omitted) or `direct` (a tool called by its own name, which answers in full because a client
@@ -12,12 +12,10 @@ and never holds arguments, query text, result content, or a session identifier.
 - **Result size** in estimated tokens, in five fixed ranges, by mode.
 - **Tokens delivered** per mode, in total and per UTC day.
 - **Cut results**: calls whose result the response budget trimmed, by tool.
-- **Full after brief**: calls with detail=full to a tool the same session called in brief
-  within WINDOW_SECONDS. The sign that the brief result did not give a model what it needed.
-  The session is matched in memory only, from a hash that is never exposed or saved, in a
-  bounded table. Under protocol 2026-07-28 every request is its own connection and gets a
-  new session id, so this signal is zero for those clients; `sessions` says how often a call
-  came from a session already seen, which tells whether the signal can work at all.
+- **Share of full calls** per tool, worked out from the counts above when /stats is read: of
+  the calls that went through call_tool, how many asked for `full`. A tool where most callers
+  ask for full is a tool whose brief result falls short. It needs no link between calls, so it
+  keeps no session, address or other way to tell callers apart.
 - **Result sizes per tool** (calls, characters, the largest), saved with the rest so a
   restart does not empty them.
 
@@ -29,9 +27,7 @@ to set the whole file aside.
 
 from __future__ import annotations
 
-import hashlib
-import time
-from collections import Counter, OrderedDict
+from collections import Counter
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
@@ -52,11 +48,8 @@ BUCKETS: tuple[tuple[str, int | None], ...] = (
 )
 BUCKET_NAMES = tuple(label for label, _ in BUCKETS)
 
-# A full call to the same tool within this many seconds of a brief call by the same
-# session counts as "full after brief".
-WINDOW_SECONDS = 120
-# Sessions remembered at once; the oldest is forgotten first.
-MAX_REMEMBERED = 5_000
+# A tool needs this many call_tool calls before its share of full calls is reported.
+MIN_CALLS_FOR_SHARE = 5
 # Days of tokens delivered kept in the file.
 TOKEN_DAYS = 90
 
@@ -120,10 +113,7 @@ class Counts:
         self.tokens: Counter[str] = Counter()  # mode: estimated tokens delivered
         self.token_days: dict[str, Counter[str]] = {}  # UTC day: mode: tokens
         self.trimmed: Counter[str] = Counter()  # tool: results cut by the budget
-        self.full_after_brief: Counter[str] = Counter()  # tool
         self.sizes: dict[str, list[int]] = {}  # tool: [results, characters, largest]
-        # "calls" with a session id, "repeats" of those from a session already seen.
-        self.sessions: Counter[str] = Counter()
 
     def empty(self) -> bool:
         return not (
@@ -133,9 +123,7 @@ class Counts:
             or self.tokens
             or self.token_days
             or self.trimmed
-            or self.full_after_brief
             or self.sizes
-            or self.sessions
         )
 
     def add(self, other: Counts) -> None:
@@ -148,8 +136,6 @@ class Counts:
             self.token_days.setdefault(day, Counter()).update(counts)
         self._drop_old_days()
         self.trimmed.update(other.trimmed)
-        self.full_after_brief.update(other.full_after_brief)
-        self.sessions.update(other.sessions)
         for tool, (results, chars, largest) in other.sizes.items():
             mine = self.sizes.setdefault(tool, [0, 0, 0])
             mine[0] += results
@@ -176,9 +162,7 @@ class Counts:
                 day: dict(sorted(c.items())) for day, c in sorted(self.token_days.items())
             },
             "trimmed": dict(sorted(self.trimmed.items())),
-            "full_after_brief": dict(sorted(self.full_after_brief.items())),
             "sizes": {tool: list(row) for tool, row in sorted(self.sizes.items())},
-            "sessions": dict(sorted(self.sessions.items())),
         }
 
     @classmethod
@@ -210,11 +194,6 @@ class Counts:
                 )
             for tool, n in body.get("trimmed", {}).items():
                 counts.trimmed[str(tool)] = _count(n)
-            for tool, n in body.get("full_after_brief", {}).items():
-                counts.full_after_brief[str(tool)] = _count(n)
-            for key, n in body.get("sessions", {}).items():
-                if key in ("calls", "repeats"):
-                    counts.sessions[key] = _count(n)
             for tool, row in body.get("sizes", {}).items():
                 results, chars, largest = row
                 counts.sizes[str(tool)] = [_count(results), _count(chars), _count(largest)]
@@ -223,9 +202,19 @@ class Counts:
         return counts
 
 
-def _session_key(session: str) -> str:
-    """A short hash of the session id: what the in-memory tables hold, never the id."""
-    return hashlib.blake2b(session.encode(), digest_size=8).hexdigest()
+def _full_share(by_tool: dict[str, dict[str, int]]) -> dict[str, dict[str, float | int]]:
+    """Per tool called through call_tool at least MIN_CALLS_FOR_SHARE times, the share that
+    asked for `full`; the highest shares first. Direct calls are left out: they cannot choose."""
+    shares: dict[str, dict[str, float | int]] = {}
+    for tool, modes in by_tool.items():
+        asked = modes.get("brief", 0) + modes.get("full", 0)
+        if asked >= MIN_CALLS_FOR_SHARE:
+            shares[tool] = {
+                "gateway_calls": asked,
+                "full": modes.get("full", 0),
+                "share": round(modes.get("full", 0) / asked, 3),
+            }
+    return dict(sorted(shares.items(), key=lambda item: -item[1]["share"]))
 
 
 def _count(value: Any) -> int:
@@ -240,9 +229,6 @@ class DetailUsage:
     def __init__(self) -> None:
         self.totals = Counts()
         self.pending = Counts()
-        # (session hash, tool) -> when that session last made a brief call to the tool.
-        self._brief_calls: OrderedDict[tuple[str, str], float] = OrderedDict()
-        self._seen_sessions: OrderedDict[str, None] = OrderedDict()
 
     def record(
         self,
@@ -251,21 +237,14 @@ class DetailUsage:
         client: str | None,
         chars: int,
         trimmed: bool,
-        session: str | None = None,
-        now: float | None = None,
     ) -> None:
         """Count one successful result: its size always, its mode when the tool has one."""
         tokens = estimated_tokens(chars)
-        key = None if session is None else _session_key(session)
-        repeat = key is not None and self._remember_session(key)
         for counts in (self.totals, self.pending):
             row = counts.sizes.setdefault(tool, [0, 0, 0])
             row[0] += 1
             row[1] += chars
             row[2] = max(row[2], chars)
-            if key is not None:
-                counts.sessions["calls"] += 1
-                counts.sessions["repeats"] += repeat
             if mode is None:
                 continue
             counts.modes[(tool, mode)] += 1
@@ -278,33 +257,6 @@ class DetailUsage:
             counts._drop_old_days()
             if trimmed:
                 counts.trimmed[tool] += 1
-        if mode is not None and key is not None:
-            self._watch_brief(tool, mode, key, time.monotonic() if now is None else now)
-
-    def _remember_session(self, key: str) -> bool:
-        """Remember a session; True when it was already remembered (the oldest is forgotten)."""
-        seen = key in self._seen_sessions
-        self._seen_sessions[key] = None
-        self._seen_sessions.move_to_end(key)
-        while len(self._seen_sessions) > MAX_REMEMBERED:
-            self._seen_sessions.popitem(last=False)
-        return seen
-
-    def _watch_brief(self, tool: str, mode: str, key: str, now: float) -> None:
-        """Remember a brief call; count a full call that follows one within the window."""
-        if mode not in ("brief", "full"):
-            return
-        pair = (key, tool)
-        if mode == "brief":
-            self._brief_calls[pair] = now
-            self._brief_calls.move_to_end(pair)
-            while len(self._brief_calls) > MAX_REMEMBERED:
-                self._brief_calls.popitem(last=False)
-            return
-        earlier = self._brief_calls.pop(pair, None)
-        if earlier is not None and now - earlier <= WINDOW_SECONDS:
-            self.totals.full_after_brief[tool] += 1
-            self.pending.full_after_brief[tool] += 1
 
     def merged_with(self, saved: Counts | None) -> Counts:
         """The file's counts plus what is pending: the new totals once they are written."""
@@ -320,7 +272,7 @@ class DetailUsage:
         self.pending = Counts()
 
     def snapshot(self, top: int = 30) -> dict[str, Any]:
-        """What /stats reports about modes, sizes, cut results and full-after-brief."""
+        """What /stats reports about modes, sizes, cut results and the share of full calls."""
         totals = self.totals
         by_tool: dict[str, dict[str, int]] = {}
         for (tool, mode), count in totals.modes.items():
@@ -355,11 +307,5 @@ class DetailUsage:
                 day: dict(counts) for day, counts in sorted(totals.token_days.items())[-30:]
             },
             "cut_by_budget": dict(totals.trimmed.most_common()),
-            "full_after_brief": {
-                "window_seconds": WINDOW_SECONDS,
-                "total": sum(totals.full_after_brief.values()),
-                "by_tool": dict(totals.full_after_brief.most_common()),
-                "calls_with_session": totals.sessions.get("calls", 0),
-                "calls_from_a_session_seen_before": totals.sessions.get("repeats", 0),
-            },
+            "full_share_by_tool": _full_share(by_tool),
         }

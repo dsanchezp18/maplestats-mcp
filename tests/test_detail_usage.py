@@ -6,10 +6,8 @@ import json
 
 from fastmcp import Client, FastMCP
 
-from maplestats_mcp.shared import detail_usage
 from maplestats_mcp.shared.detail_usage import (
     BUCKET_NAMES,
-    WINDOW_SECONDS,
     DetailUsage,
     bucket_for,
     call_mode,
@@ -74,69 +72,6 @@ def test_a_label_outside_the_fixed_list_is_never_stored() -> None:
     stats = UsageStats(("calc_rank",))
     stats.record_result("calc_rank", 400, "brief", "someone's private client name")
     assert list(stats.snapshot()["detail_mode"]["by_client"]) == ["other"]
-
-
-def test_a_full_call_after_a_brief_call_to_the_same_tool_is_counted() -> None:
-    usage = DetailUsage()
-    usage.record("wds_get_cube_metadata", "brief", "claude-code", 400, False, "session-a", now=0)
-    usage.record("wds_get_cube_metadata", "full", "claude-code", 4_000, False, "session-a", now=30)
-    assert dict(usage.totals.full_after_brief) == {"wds_get_cube_metadata": 1}
-    snap = usage.snapshot()["full_after_brief"]
-    assert snap == {
-        "window_seconds": WINDOW_SECONDS,
-        "total": 1,
-        "by_tool": {"wds_get_cube_metadata": 1},
-        "calls_with_session": 2,
-        "calls_from_a_session_seen_before": 1,
-    }
-
-
-def test_full_after_brief_needs_the_same_session_tool_and_window() -> None:
-    usage = DetailUsage()
-    usage.record("tool_a", "brief", None, 400, False, "session-a", now=0)
-    usage.record("tool_a", "full", None, 400, False, "session-b", now=10)
-    usage.record("tool_b", "full", None, 400, False, "session-a", now=10)
-    usage.record("tool_a", "full", None, 400, False, "session-a", now=WINDOW_SECONDS + 1)
-    usage.record("tool_c", "brief", None, 400, False, None, now=0)
-    usage.record("tool_c", "full", None, 400, False, None, now=10)
-    assert not usage.totals.full_after_brief
-
-
-def test_a_full_call_is_counted_once_per_brief_call() -> None:
-    usage = DetailUsage()
-    usage.record("tool_a", "brief", None, 400, False, "session-a", now=0)
-    usage.record("tool_a", "full", None, 400, False, "session-a", now=5)
-    usage.record("tool_a", "full", None, 400, False, "session-a", now=8)
-    assert dict(usage.totals.full_after_brief) == {"tool_a": 1}
-
-
-def test_the_session_is_never_published_or_saved(tmp_path) -> None:
-    path = tmp_path / "stats.json"
-    stats = UsageStats(("tool_a",), path=path)
-    stats.record_result("tool_a", 400, "brief", "claude-code", session="secret-session-id")
-    stats.record_result("tool_a", 400, "full", "claude-code", session="secret-session-id")
-    assert stats.save()
-    assert "secret-session-id" not in json.dumps(stats.snapshot())
-    assert "secret-session-id" not in path.read_text(encoding="utf-8")
-
-
-def test_calls_from_a_session_seen_before_are_counted() -> None:
-    usage = DetailUsage()
-    usage.record("tool_a", "brief", None, 400, False, "session-a", now=0)
-    usage.record("tool_b", "brief", None, 400, False, "session-a", now=1)
-    usage.record("tool_a", "brief", None, 400, False, "session-b", now=2)
-    usage.record("tool_a", "brief", None, 400, False, None, now=3)
-    snap = usage.snapshot()["full_after_brief"]
-    assert snap["calls_with_session"] == 3
-    assert snap["calls_from_a_session_seen_before"] == 1
-
-
-def test_the_remembered_sessions_are_bounded() -> None:
-    usage = DetailUsage()
-    for number in range(detail_usage.MAX_REMEMBERED + 50):
-        usage.record("tool_a", "brief", None, 400, False, f"s{number}", now=0)
-    assert len(usage._brief_calls) == detail_usage.MAX_REMEMBERED
-    assert len(usage._seen_sessions) == detail_usage.MAX_REMEMBERED
 
 
 def test_the_counts_survive_a_restart(tmp_path) -> None:
@@ -259,3 +194,40 @@ async def test_a_tool_with_its_own_format_has_no_mode() -> None:
     snap = stats.snapshot()
     assert snap["detail_mode"]["by_mode"] == {}
     assert snap["result_size"]["toy_search_things"]["results"] == 1
+
+
+def test_the_share_of_full_calls_is_worked_out_per_tool() -> None:
+    usage = DetailUsage()
+    for _ in range(3):
+        usage.record("tool_a", "brief", None, 400, False)
+    for _ in range(2):
+        usage.record("tool_a", "full", None, 4_000, False)
+    for _ in range(10):
+        usage.record("tool_b", "brief", None, 400, False)
+    for _ in range(9):
+        usage.record("tool_c", "direct", None, 400, False)
+    usage.record("tool_d", "full", None, 400, False)
+    share = usage.snapshot()["full_share_by_tool"]
+    # Below five gateway calls a tool is not reported; direct calls cannot choose.
+    assert share == {
+        "tool_a": {"gateway_calls": 5, "full": 2, "share": 0.4},
+        "tool_b": {"gateway_calls": 10, "full": 0, "share": 0.0},
+    }
+
+
+def test_nothing_that_tells_callers_apart_is_recorded(tmp_path) -> None:
+    path = tmp_path / "stats.json"
+    stats = UsageStats(("tool_a",), path=path)
+    stats.record_result("tool_a", 400, "brief", "claude-code")
+    stats.record_result("tool_a", 400, "full", "claude-code")
+    assert stats.save()
+    saved = json.loads(path.read_text(encoding="utf-8"))["detail_usage"]
+    assert set(saved) == {
+        "by_tool",
+        "by_client",
+        "buckets",
+        "tokens",
+        "token_days",
+        "trimmed",
+        "sizes",
+    }
