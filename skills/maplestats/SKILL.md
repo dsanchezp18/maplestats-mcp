@@ -131,6 +131,7 @@ Errors begin with a code and end with a fix. Follow it.
 | Code | Meaning | Do |
 |---|---|---|
 | `[upstream_unavailable]` | Source down or slow | Retry once after a minute, then say the source is unavailable |
+| `[upstream_paused]` | MapleStats paused one source after repeated failures; MapleStats itself is up | Wait until the time in the message, retry once; `docs://status` lists paused sources |
 | `[data_locked]` | StatCan daily update window | Retry after 8:30 a.m. Eastern; until then say the data are locked |
 | `[invalid_input]` | Bad argument | Fix the named argument; `search_tools` shows accepted values, or ask `plan_query` |
 | `[not_found]` | Unknown identifier | Check it with the source's search tool; if the data do not exist, say so |

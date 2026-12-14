@@ -81,6 +81,11 @@ async def test_opens_after_failures_and_refuses_without_sending(httpx_mock, two_
     assert len(httpx_mock.get_requests()) == sent
     assert isinstance(refused.value, UpstreamUnavailable)
     assert HOST in str(refused.value) and "Try again after" in str(refused.value)
+    # Both clocks, and the reader is told MapleStats itself is up.
+    assert " UTC (" in str(refused.value) and (
+        "EST)" in str(refused.value) or "EDT)" in str(refused.value)
+    )
+    assert "MapleStats itself is up" in str(refused.value)
     assert _host()["state"] == "open"
     assert _host()["refused"] == 2
 

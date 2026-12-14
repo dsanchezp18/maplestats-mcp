@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastmcp.exceptions import NotFoundError, ToolError
 
+from maplestats_mcp.shared.breaker import CircuitOpen
 from maplestats_mcp.shared.error_hints import error_code, hint_for, with_hint
 from maplestats_mcp.shared.errors import (
     InvalidInput,
@@ -41,6 +42,19 @@ def test_a_toolerror_wrapper_defers_to_the_error_it_wraps():
     inner = _raised_inside(InvalidInput("bad"), UpstreamUnavailable("down"))
     wrapped = _raised_inside(ToolError("Error calling tool"), inner, cause=True)
     assert error_code(wrapped) == "invalid_input"
+
+
+def test_a_paused_host_has_its_own_code_and_says_maplestats_is_up():
+    exc = CircuitOpen("www150.statcan.gc.ca failed 5 times in a row")
+    assert error_code(exc) == "upstream_paused"
+    text = str(with_hint(exc, "en"))
+    assert text.startswith("[upstream_paused]")
+    assert "MapleStats itself is up" in text and "docs://status" in text
+    assert "MapleStats fonctionne" in str(with_hint(exc, "fr"))
+
+
+def test_an_ordinary_outage_keeps_upstream_unavailable():
+    assert error_code(UpstreamUnavailable("down")) == "upstream_unavailable"
 
 
 def test_an_upstream_error_reporting_a_5xx_is_still_an_outage():

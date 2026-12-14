@@ -1,0 +1,3 @@
+### Changed
+
+- A request refused because its host's circuit breaker is open now has its own error code, `[upstream_paused]`, instead of `[upstream_unavailable]`. The message says that MapleStats itself is up and only that source is paused, gives the time to retry in UTC and in Eastern time, and the fix points to `docs://status` and `statcan_check_access`. The French message says the same. On 2026-12-09 a five-failure pause on StatCan's WDS read as MapleStats being down. `CircuitOpen` is still an `UpstreamUnavailable`, so code that catches that class is unaffected; a client that matched the text `[upstream_unavailable]` should also accept `[upstream_paused]`, as the smoke scripts now do.

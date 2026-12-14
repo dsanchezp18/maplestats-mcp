@@ -43,6 +43,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from maplestats_mcp import config
 from maplestats_mcp.shared.errors import UpstreamUnavailable
@@ -119,8 +120,18 @@ def _trackable(host: str) -> bool:
     return False
 
 
+_EASTERN = ZoneInfo("America/Toronto")
+
+
 def _clock_time(when: datetime, lang_fr: bool) -> str:
     return f"{when.hour} h {when.minute:02d}" if lang_fr else f"{when:%H:%M}"
+
+
+def _both_zones(when: datetime, lang_fr: bool) -> str:
+    """The time in UTC and in Eastern time, for a reader on either clock."""
+    eastern = when.astimezone(_EASTERN)
+    zone = eastern.tzname()
+    return f"{_clock_time(when, lang_fr)} UTC ({_clock_time(eastern, lang_fr)} {zone})"
 
 
 class CircuitBreaker:
@@ -267,12 +278,12 @@ def _refusal(host: str, wait: float) -> CircuitOpen:
         CircuitOpen,
         f"{host} failed {failures} times in a row (timeouts, connection errors or server "
         "errors), so MapleStats has paused requests to it rather than make you wait for "
-        f"another timeout. Try again after {_clock_time(when, False)} UTC (in about "
-        f"{seconds} s).",
+        "another timeout. MapleStats itself is up; only this source is paused. Try again "
+        f"after {_both_zones(when, False)} (in about {seconds} s).",
         f"{host} a échoué {failures} fois de suite (délais dépassés, erreurs de connexion ou "
         "erreurs du serveur) ; MapleStats suspend donc ses requêtes vers ce service plutôt que "
-        f"de vous faire attendre un autre délai. Réessayez après {_clock_time(when, True)} UTC "
-        f"(dans environ {seconds} s).",
+        "de vous faire attendre un autre délai. MapleStats fonctionne ; seule cette source est "
+        f"suspendue. Réessayez après {_both_zones(when, True)} (dans environ {seconds} s).",
     )
 
 
