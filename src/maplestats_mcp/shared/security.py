@@ -881,6 +881,45 @@ def with_openai_apps_challenge(inner_app: ASGIApp, *, token: str | None) -> ASGI
     return app
 
 
+GOOGLE_CONNECTED_APPS_PATH = "/.well-known/google-connected-apps"
+
+
+def with_google_connected_apps(inner_app: ASGIApp, *, token: str | None) -> ASGIApp:
+    """Serve Google's JSON domain challenge publicly, without redirects.
+
+    Connected Console downloads a token in a verification_tokens array.
+    Unlike OpenAI's plain-text challenge, Google expects that JSON object.
+    """
+
+    async def app(scope: dict, receive: Callable, send: Callable) -> None:
+        if (
+            scope.get("type") == "http"
+            and scope.get("path") == GOOGLE_CONNECTED_APPS_PATH
+            and scope.get("method") in ("GET", "HEAD")
+        ):
+            status = 200 if token else 404
+            body = (
+                json.dumps({"verification_tokens": [token]}).encode("utf-8")
+                if token
+                else b"Not Found"
+            )
+            content_type = b"application/json" if token else b"text/plain; charset=utf-8"
+            headers = [
+                (b"content-type", content_type),
+                (b"content-length", str(len(body)).encode("utf-8")),
+                (b"cache-control", b"no-store"),
+            ]
+            await send({"type": "http.response.start", "status": status, "headers": headers})
+            await send(
+                {"type": "http.response.body", "body": b"" if scope["method"] == "HEAD" else body}
+            )
+            return
+
+        await inner_app(scope, receive, send)
+
+    return app
+
+
 def with_icon_routes(inner_app: ASGIApp, *, icons: dict[str, tuple[bytes, str]]) -> ASGIApp:
     """Serve static icon files by path, bypassing security.
 

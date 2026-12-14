@@ -24,6 +24,7 @@ from maplestats_mcp.server import mcp, preload
 from maplestats_mcp.shared.security import (
     HeldRequests,
     with_cors,
+    with_google_connected_apps,
     with_health_endpoint,
     with_http_security,
     with_icon_routes,
@@ -215,6 +216,9 @@ def build_asgi_app():
         },
     )
     challenged = with_openai_apps_challenge(iconed, token=config.get_openai_apps_challenge())
+    challenged = with_google_connected_apps(
+        challenged, token=config.get_google_connected_apps_token()
+    )
     healthy = with_health_endpoint(challenged, version=__version__)
     if not config.get_usage_stats_enabled():
         return with_security_headers(healthy)
