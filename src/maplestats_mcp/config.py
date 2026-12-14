@@ -155,6 +155,16 @@ def get_openai_apps_challenge() -> str | None:
     return raw or None
 
 
+def get_google_connected_apps_token() -> str | None:
+    """Token served at /.well-known/google-connected-apps in a JSON array.
+
+    MAPLE_GOOGLE_CONNECTED_APPS_TOKEN holds the token downloaded from Google
+    Connected Console. Unset or blank leaves the route answering 404.
+    """
+    raw = os.environ.get("MAPLE_GOOGLE_CONNECTED_APPS_TOKEN", "").strip()
+    return raw or None
+
+
 def get_usage_stats_enabled() -> bool:
     """Whether tool calls are counted (names and outcomes only) and /stats is served."""
     raw = os.environ.get("MAPLE_USAGE_STATS", "1").strip().lower()
