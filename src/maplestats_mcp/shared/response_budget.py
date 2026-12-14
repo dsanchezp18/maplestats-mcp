@@ -36,6 +36,7 @@ from mcp.types import TextContent
 from maplestats_mcp.shared import cache
 from maplestats_mcp.shared.brief import DEFAULT_DETAIL, Detail, normalize_detail, shape
 from maplestats_mcp.shared.brief import exempt as brief_exempt
+from maplestats_mcp.shared.detail_usage import note_trimmed
 from maplestats_mcp.shared.i18n import normalize_lang, pick
 from maplestats_mcp.shared.limits import Trimmed, join_limits, response_max_bytes, trim_payload
 from maplestats_mcp.shared.validation import call_arguments
@@ -194,6 +195,7 @@ def apply_budget(
         trimmed = trim_payload(payload, max_bytes, reserve=_RESERVE)
         if trimmed:
             changed = True
+            note_trimmed()
             note = trim_note(trimmed, max_bytes, tool, lang)
             if provenance is not None:
                 provenance["limits"] = join_limits(provenance.get("limits"), note)

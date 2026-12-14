@@ -48,9 +48,10 @@ from typing import Any
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 
 from maplestats_mcp import config
-from maplestats_mcp.shared import path_health
+from maplestats_mcp.shared import detail_usage, path_health
 from maplestats_mcp.shared.breaker import BREAKER
 from maplestats_mcp.shared.brief import estimated_tokens
+from maplestats_mcp.shared.brief import exempt as brief_exempt
 from maplestats_mcp.shared.error_hints import ERROR_CODES, error_code
 from maplestats_mcp.shared.goatcounter import FORWARDER, GoatCounterForwarder
 
@@ -231,9 +232,10 @@ class UsageStats:
         self.forwarded: Counter[tuple[int, str]] = Counter()
         self.callers_max = 0
         self.durations: dict[str, deque[float]] = {}
-        # Per tool: [results sized, characters in all of them, the largest]. The
-        # size of what the client read, never its content.
-        self.sizes: dict[str, list[int]] = {}
+        # Modes, size ranges, cut results and the share of full calls, and the per-tool result
+        # sizes ([results, characters, the largest] of what the client read, never its
+        # content). Saved with the call counts; see shared/detail_usage.py.
+        self.detail = detail_usage.DetailUsage()
         # Counted since the last save, added to the file by the next one.
         self._new_tools: Counter[tuple[str, bool]] = Counter()
         self._new_days: dict[str, Counter[bool]] = {}
@@ -252,6 +254,7 @@ class UsageStats:
                 logger.warning("Usage stats file unreadable at start: %s", exc)
                 saved = None
             if saved is not None:
+                counts, self.detail.totals = saved
                 (
                     self.since,
                     self.tools,
@@ -261,7 +264,7 @@ class UsageStats:
                     self.client_days,
                     self.tool_days,
                     self.unknown_closest,
-                ) = saved
+                ) = counts
 
     def register_tools(self, names: Iterable[str]) -> None:
         """Accept names from the server registry, never from a request."""
@@ -290,12 +293,29 @@ class UsageStats:
         self.forwarded[(min(entries, 5), kind)] += 1
         self.callers_max = max(self.callers_max, callers)
 
-    def record_size(self, tool: str, chars: int) -> None:
-        """Count one result of `chars` characters (the text the client read) for `tool`."""
-        entry = self.sizes.setdefault(self._name(tool), [0, 0, 0])
-        entry[0] += 1
-        entry[1] += chars
-        entry[2] = max(entry[2], chars)
+    @property
+    def sizes(self) -> dict[str, list[int]]:
+        """Per tool: [results sized, characters in all of them, the largest]."""
+        return self.detail.totals.sizes
+
+    def record_result(
+        self,
+        tool: str,
+        chars: int,
+        mode: str | None = None,
+        client: str | None = None,
+        trimmed: bool = False,
+    ) -> None:
+        """Count one result of `chars` characters (the text the client read) for `tool`.
+
+        `mode` is brief, full or direct when the tool has one (shared/detail_usage.py);
+        `trimmed` says the response budget cut the result.
+        """
+        label = (
+            None if client is None else (client if client in KNOWN_CLIENT_LABELS else CLIENT_OTHER)
+        )
+        self.detail.record(self._name(tool), mode, label, chars, trimmed)
+        self._start()
 
     def record(
         self,
@@ -343,7 +363,7 @@ class UsageStats:
 
     # ---- the file (MAPLE_USAGE_STATS_FILE)
 
-    def _read(self) -> _Saved | None:
+    def _read(self) -> tuple[_Saved, detail_usage.Counts] | None:
         """The file's counts, or None when there is no file or it is not valid.
 
         A file that is not valid is moved aside (`.bad`) rather than overwritten, so
@@ -357,7 +377,11 @@ class UsageStats:
         except FileNotFoundError:
             return None
         try:
-            return _parse(json.loads(raw))
+            body = json.loads(raw)
+            # A section that is missing or not valid is empty; it never sets the file aside.
+            return _parse(body), detail_usage.Counts.from_json(
+                body.get("detail_usage") if isinstance(body, dict) else None
+            )
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
             aside = self.path.with_name(self.path.name + ".bad")
             logger.warning("Usage stats file is not valid (%s); moved to %s", exc, aside)
@@ -389,11 +413,13 @@ class UsageStats:
             # The unsaved counts stay queued for the next save.
             logger.warning("Usage stats file unreadable, not saved this time: %s", exc)
             return False
+        counts, saved_detail = saved if saved is not None else (None, None)
         since, tools, days, errors, clients, client_days, tool_days, unknown_closest = (
-            saved
-            if saved is not None
+            counts
+            if counts is not None
             else (self.since, Counter(), {}, Counter(), Counter(), {}, {}, Counter())
         )
+        detail_totals = self.detail.merged_with(saved_detail)
         tools.update(self._new_tools)
         unknown_closest.update(self._new_unknown_closest)
         for day, outcome_counts in self._new_tool_days.items():
@@ -418,6 +444,7 @@ class UsageStats:
             "by_day_client": _by_day_client(client_days),
             "by_day_tool": _by_day_tool(tool_days),
             "unknown_tool_closest": dict(sorted(unknown_closest.items())),
+            "detail_usage": detail_totals.to_json(),
         }
         temp = self.path.with_name(self.path.name + f".{os.getpid()}.tmp")
         try:
@@ -432,6 +459,7 @@ class UsageStats:
         self.since, self.tools, self.days, self.errors = since, tools, days, errors
         self.clients, self.client_days = clients, client_days
         self.tool_days, self.unknown_closest = tool_days, unknown_closest
+        self.detail.saved(detail_totals)
         self._new_tool_days = {}
         self._new_unknown_closest = Counter()
         self._new_tools = Counter()
@@ -482,8 +510,8 @@ class UsageStats:
             if count
         }
         kept = (
-            "the call counts are also saved to disk and survive a restart; latencies and "
-            "result sizes cover calls since this process started"
+            "the call counts, result sizes and detail-mode counts are also saved to disk and "
+            "survive a restart; latencies cover calls since this process started"
             if self.path is not None
             else "a restart starts the count again"
         )
@@ -517,7 +545,11 @@ class UsageStats:
                 "list such as claude-code or python-fastmcp, or internal for the "
                 "maintainer's own calls; never the name it sent or an address), "
                 "durations and result sizes (characters, "
-                "and tokens estimated at four characters each), upstream host names with "
+                "and tokens estimated at four characters each, also in five size ranges), "
+                "which format the caller asked for (brief, full, or a tool called by name), "
+                "how many results the size budget cut, and for each tool the share of "
+                "its call_tool calls that asked for the full format (counts only, nothing "
+                "that tells one caller from another), upstream host names with "
                 "their error counts, and how many answers a blocked StatCan tool took from "
                 "another official source (by source name), and how many requests the HTTP "
                 "layer refused by reason (rate limit, busy, slow body, held too long), the "
@@ -544,6 +576,7 @@ class UsageStats:
             "unknown_tool_closest": dict(self.unknown_closest.most_common(TOP_FAILING)),
             "latency_ms": latency,
             "result_size": sizes,
+            "detail_mode": self.detail.snapshot(),
             "fallbacks": dict(self.fallbacks.most_common()),
             "refused_requests": dict(self.refusals.most_common()),
             "rate_limit": {
@@ -828,10 +861,13 @@ class UsageMiddleware(Middleware):
         params = context.message
         name = getattr(params, "name", "other")
         arguments = getattr(params, "arguments", None) or {}
+        called = name
         if name == "call_tool" and isinstance(arguments, dict):
             target = arguments.get("name")
             name = target if isinstance(target, str) else "other"
         client = caller_label(context)
+        mode = _mode(called, str(name), arguments)
+        note, note_token = detail_usage.watch_call()
         token = _inside_call.set(True)
         started = time.perf_counter()
         try:
@@ -843,6 +879,7 @@ class UsageMiddleware(Middleware):
             raise
         finally:
             _inside_call.reset(token)
+            detail_usage.end_call(note_token)
         # fastmcp 4.1 re-raises a failing tool as ToolError, which the except
         # branch above counts; an error result only gets here when a tool returned
         # ToolResult(is_error=True) itself.
@@ -850,8 +887,25 @@ class UsageMiddleware(Middleware):
         code = None if ok else leading_code(result)
         self.stats.record(str(name), ok, time.perf_counter() - started, code, client)
         if ok:
-            self.stats.record_size(str(name), result_chars(result))
+            self.stats.record_result(
+                str(name),
+                result_chars(result),
+                mode,
+                client,
+                bool(note.get("trimmed")),
+            )
         return result
+
+
+def _mode(called: str, target: str, arguments: Any) -> str | None:
+    """The mode of a call (brief, full or direct), None for a tool that has none.
+
+    search_tools takes its own `detail`, and a tool with its own format (brief.exempt)
+    answers the same either way, so neither says anything about the brief format.
+    """
+    if not isinstance(arguments, dict) or called == "search_tools" or brief_exempt(target):
+        return None
+    return detail_usage.call_mode(called, arguments)
 
 
 def _url_hint() -> str | None:
