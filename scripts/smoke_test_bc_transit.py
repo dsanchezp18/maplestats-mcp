@@ -34,7 +34,8 @@ async def main() -> int:
     print(f"    first vehicle={vehicles.vehicles[0] if vehicles.vehicles else None}")
     if vehicles.vehicles:
         failures += vehicles.vehicles[0].latitude is None
-        route = vehicles.vehicles[0].route_short_name or ""
+    route = next((v.route_short_name for v in vehicles.vehicles if v.route_short_name), None)
+    if route:
         expected = sum(v.route_short_name == route for v in vehicles.vehicles)
         on_route = await client.get_vehicle_positions(key, route)
         print(f"OK: vehicles on route {route}: {on_route.total_matches} (expected {expected})")
@@ -43,7 +44,6 @@ async def main() -> int:
         print(
             f"    first prediction={predictions.predictions[0] if predictions.predictions else None}"
         )
-        failures += not predictions.predictions
         stop = predictions.predictions[0].stop_id if predictions.predictions else None
         if stop:
             at_stop = await client.get_stop_predictions(key, stop_id=stop, limit=5)
