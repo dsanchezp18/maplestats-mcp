@@ -5768,3 +5768,13 @@ details.how > summary,
   color: var(--ink-2);
   line-height: 1.5;
 }
+
+.hub-built {
+  margin-top: 6px;
+  font-size: 0.875rem;
+  color: var(--ink-3);
+}
+
+.hub-built a {
+  color: var(--accent);
+}
