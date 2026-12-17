@@ -80,6 +80,14 @@ services:
       # The Azure endpoint sets MAPLE_OCR=1 (docker.yml).
       - key: MAPLE_OCR
         value: "0"
+      # Importing every module and building the search index before the port opens
+      # (MAPLE_PRELOAD, on by default over HTTP) takes 12-18 s on a laptop and far
+      # longer on the free plan's share of a CPU, with memory near 512 MB. Deploys on
+      # 2026-11-10 and 2026-12-12 failed 15-18 minutes after the push, most likely
+      # because /health did not answer in time. The backup loads each module on its
+      # first call instead; the Azure endpoint keeps preloading.
+      - key: MAPLE_PRELOAD
+        value: "0"
       # The two switches below are the Render backup's settings only; the
       # Azure endpoint (mcp.maplestats.danielstats.io) has both on.
       # PUMF tabulation downloads whole ZIPs; the free disk does not persist.
