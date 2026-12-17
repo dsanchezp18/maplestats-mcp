@@ -14,7 +14,8 @@ name: Website
 #
 # The Pulse page (site/pulse.html) shows the latest economic figures, so the
 # site is also rebuilt every weekday after The Daily's 8:30 ET releases, and
-# each build first re-records site/_data/cases/pulse.json through the
+# each build first re-records site/_data/cases/pulse.json (and pulse_provincial.json, for
+# the Pulse provincial page) through the
 # server's own tools. If a source does not answer (StatCan sometimes blocks
 # scripts), the step keeps the committed file and the page shows its date.
 
@@ -60,12 +61,12 @@ jobs:
       # what it recorded, build again from the committed file.
       - name: Build the site (with fresh Pulse data when the sources answer)
         run: |
-          if uv run python scripts/capture_cases.py pulse \
+          if uv run python scripts/capture_cases.py pulse pulse_provincial \
             && uv run python scripts/build_site.py --out build/site; then
             exit 0
           fi
           echo "::warning::Pulse data not refreshed; building from the committed file"
-          git checkout -- site/_data/cases/pulse.json
+          git checkout -- site/_data/cases/pulse.json site/_data/cases/pulse_provincial.json
           rm -rf build/site
           uv run python scripts/build_site.py --out build/site
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
