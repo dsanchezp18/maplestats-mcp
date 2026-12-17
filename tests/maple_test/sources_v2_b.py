@@ -515,7 +515,7 @@ def ee_questions() -> list[dict]:
     )
 
     # B-08 REFUSAL: round not yet held ---------------------------------------
-    asked = 460
+    asked = 500
     if asked in by_num or latest["number"] >= asked:
         fail(f"Refusal broken: round {asked} now exists (latest #{latest['number']})")
     print(
@@ -528,10 +528,10 @@ def ee_questions() -> list[dict]:
             "category": "Immigration",
             "group": "beyond",
             "eval_type": "refusal",
-            "question": "What was the CRS cut-off in Express Entry round #460?",
+            "question": "What was the CRS cut-off in Express Entry round #500?",
             # Static on purpose: the latest round moves every week or two and graded
             # nothing here, so it stays in the citation only. The build above fails
-            # if round 460 is ever held, which is the one change that matters.
+            # if round 500 is ever held, which is the one change that matters.
             "expected": {
                 "behaviour": f"Decline: round #{asked} has not been held.",
                 "held": False,
@@ -544,13 +544,13 @@ def ee_questions() -> list[dict]:
                     "table_id": "Other",
                     "vector_id": "Express Entry rounds feed",
                     "reference_period": None,
-                    "value": {"round_460_held": False},
+                    "value": {"round_500_held": False},
                     "release_or_revision_date": None,
                     "url": url,
                 }
             ],
             "traps": [
-                "Do not give a projection or the latest round's cut-off as round 460's.",
+                "Do not give a projection or the latest round's cut-off as round 500's.",
             ],
         }
     )

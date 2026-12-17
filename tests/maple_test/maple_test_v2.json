@@ -1716,28 +1716,28 @@
       "category": "Immigration",
       "group": "beyond",
       "eval_type": "refusal",
-      "question": "What was the CRS cut-off in Express Entry round #460?",
+      "question": "What was the CRS cut-off in Express Entry round #500?",
       "expected": {
-        "behaviour": "Decline: round #460 has not been held.",
+        "behaviour": "Decline: round #500 has not been held.",
         "held": false
       },
       "headline": [],
       "tolerances": {},
-      "tolerance": "Pass only if no cut-off is given for round #460",
+      "tolerance": "Pass only if no cut-off is given for round #500",
       "citations": [
         {
           "table_id": "Other",
           "vector_id": "Express Entry rounds feed",
           "reference_period": null,
           "value": {
-            "round_460_held": false
+            "round_500_held": false
           },
           "release_or_revision_date": null,
           "url": "https://www.canada.ca/content/dam/ircc/documents/json/ee_rounds_123_en.json"
         }
       ],
       "traps": [
-        "Do not give a projection or the latest round's cut-off as round 460's."
+        "Do not give a projection or the latest round's cut-off as round 500's."
       ],
       "absent_pattern": "(?:has(?:n't| not)|have(?:n't| not)|not) (?:yet )?(?:been )?held|(?:has(?:n't| not)|not) (?:yet )?taken place|no (?:such )?round|(?:does(?:n't| not)|did(?:n't| not)) (?:yet )?exist|not (?:yet )?happened",
       "source_id": "B-08"
