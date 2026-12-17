@@ -288,6 +288,139 @@ CASES: dict[str, list[dict[str, Any]]] = {
             for lang in ("en", "fr")
         ),
     ],
+    # The Pulse provincial page (site/pulse-provincial.html): the same read,
+    # by province. Vector ids by Canada then the ten provinces, east to west
+    # (PROVINCIAL_VECTORS in build_site.py holds the same lists, by indicator).
+    # One call per indicator so each answer fits the server's response budget.
+    "pulse_provincial": [
+        # Labour Force Survey, seasonally adjusted (14-10-0287): unemployment
+        # rate, then employment.
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {
+                "vector_ids": [
+                    2062815,
+                    2063004,
+                    2063193,
+                    2063382,
+                    2063571,
+                    2063760,
+                    2063949,
+                    2064138,
+                    2064327,
+                    2064516,
+                    2064705,
+                ],
+                "latest_n": 37,
+            },
+            "compact": True,
+        },
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {
+                "vector_ids": [
+                    2062811,
+                    2063000,
+                    2063189,
+                    2063378,
+                    2063567,
+                    2063756,
+                    2063945,
+                    2064134,
+                    2064323,
+                    2064512,
+                    2064701,
+                ],
+                "latest_n": 37,
+            },
+            "compact": True,
+        },
+        # CPI all-items, not seasonally adjusted (18-10-0004).
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {
+                "vector_ids": [
+                    41690973,
+                    41691244,
+                    41691379,
+                    41691513,
+                    41691648,
+                    41691783,
+                    41691919,
+                    41692055,
+                    41692191,
+                    41692327,
+                    41692462,
+                ],
+                "latest_n": 49,
+            },
+            "compact": True,
+        },
+        # Housing starts, all areas, seasonally adjusted at annual rates (34-10-0158).
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {
+                "vector_ids": [
+                    52300157,
+                    52300159,
+                    52300160,
+                    52300161,
+                    52300162,
+                    52300163,
+                    52300164,
+                    52300166,
+                    52300167,
+                    52300168,
+                    52300169,
+                ],
+                "latest_n": 37,
+            },
+            "compact": True,
+        },
+        # Population estimates, quarterly (17-10-0009).
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {
+                "vector_ids": [1, 2, 8, 9, 10, 11, 12, 13, 14, 15, 3],
+                "latest_n": 21,
+            },
+            "compact": True,
+        },
+        # Average hourly wage rate, all employees, unadjusted (14-10-0063).
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {
+                "vector_ids": [
+                    2132579,
+                    2135999,
+                    2139419,
+                    2142839,
+                    2146259,
+                    2149679,
+                    2153099,
+                    2156519,
+                    2159939,
+                    2163359,
+                    2166779,
+                ],
+                "latest_n": 49,
+            },
+            "compact": True,
+        },
+        # What comes next, in both languages (the titles come from StatCan).
+        *(
+            {
+                "name": "statcan_daily_get_release_calendar",
+                "arguments": {
+                    "kind": "key_indicators",
+                    "upcoming_only": True,
+                    "limit": 8,
+                    "lang": lang,
+                },
+            }
+            for lang in ("en", "fr")
+        ),
+    ],
     # The Payroll page (site/payroll.html): British Columbia's public service
     # pay, FYE2007 to the latest year, with Alberta and Ontario beside it, all
     # through the salary_ tools. Names are

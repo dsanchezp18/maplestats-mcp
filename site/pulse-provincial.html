@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="{{lang}}" data-root="{{root}}">
+<head>
+{{> head}}
+<title>{en}Pulse provincial: the provinces at a glance{fr}Pulse provincial : les provinces en un coup d'œil{/} · MapleStats MCP</title>
+<link rel="stylesheet" href="{{root}}assets/charts.css">
+<link rel="stylesheet" href="{{root}}assets/pulse-provincial.css">
+<script src="{{root}}assets/charts.js" defer></script>
+<script src="{{root}}assets/pulse-provincial.js" defer></script>
+<meta name="description" content="{en}The provinces at a glance: unemployment, jobs, inflation, wages, housing starts and population for each province, from Statistics Canada via MapleStats MCP.{fr}Les provinces en un coup d'œil : chômage, emploi, inflation, salaires, mises en chantier et population de chaque province, selon Statistique Canada.{/}">
+</head>
+<body>
+{{> header}}
+<main id="main" class="hub">
+<div class="wrap hub-shell">
+
+<header class="hub-head">
+  <div class="hub-title">
+    <p class="label">Pulse provincial</p>
+    <h1>{en}Canada's provinces{fr}Les provinces canadiennes{/}</h1>
+    <p class="hub-dek">{en}The national <a href="{{root}}pulse.html">Pulse</a>, province by province: six Statistics Canada series for each of the ten provinces.{fr}Le <a href="{{root}}pulse.html">Pulse</a> national, province par province : six séries de Statistique Canada pour chacune des dix provinces.{/}</p>
+  </div>
+  <dl class="hub-meta">
+    <div><dt>{en}Data as of{fr}Données au{/}</dt><dd>{{pp_captured}}</dd></div>
+    <div><dt>{en}Next release{fr}Prochaine diffusion{/}</dt><dd>{{pp_next}}</dd></div>
+    <div><dt>{en}Sources{fr}Sources{/}</dt><dd>{en}Statistics Canada{fr}Statistique Canada{/}<small>{en}{{pp_series}} series, {{pp_calls}} MapleStats calls{fr}{{pp_series}} séries, {{pp_calls}} appels à MapleStats{/}</small></dd></div>
+  </dl>
+</header>
+
+<nav class="hub-nav" aria-label="{en}Dashboard sections{fr}Sections du tableau de bord{/}">
+  <a href="#provinces">{en}Province{fr}Province{/}</a>
+  <a href="#compare">{en}Comparison{fr}Comparaison{/}</a>
+  <a href="#charts">{en}Charts{fr}Graphiques{/}</a>
+  <a href="#notes">{en}Reading the figures{fr}Lire les chiffres{/}</a>
+  <a href="#next">{en}Calendar{fr}Calendrier{/}</a>
+</nav>
+
+<section class="hub-sec pp" id="provinces" aria-labelledby="provinces-h">
+  <h2 id="provinces-h" class="hub-h">{en}One province at a time{fr}Une province à la fois{/}</h2>
+  <div class="pp-picker">
+    <label class="pp-select" for="pp-select" hidden><span>{en}Province{fr}Province{/}</span>{{pp_selector}}</label>
+    <nav class="pp-jump-wrap" aria-label="{en}Jump to a province{fr}Aller à une province{/}">{{pp_jump}}</nav>
+  </div>
+  <div class="pp-list" data-default="{{pp_default}}">
+    {{pp_provinces}}
+  </div>
+  <p class="pulse-fine">{en}Monthly figures are seasonally adjusted except the CPI and wages, which are compared with the same month a year earlier. Housing starts are CMHC counts at annual rates; population is Statistics Canada's quarterly estimate. Each province's sources, with the vector and release date of every figure, open under its tiles.{fr}Les chiffres mensuels sont désaisonnalisés, sauf l'IPC et les salaires, comparés au même mois de l'année précédente. Les mises en chantier sont des dénombrements de la SCHL au taux annuel; la population est l'estimation trimestrielle de Statistique Canada. Les sources de chaque province, avec le vecteur et la date de diffusion de chaque chiffre, s'ouvrent sous ses tuiles.{/}</p>
+</section>
+
+<section class="hub-sec" id="compare" aria-labelledby="compare-h">
+  <h2 id="compare-h" class="hub-h">{en}Every province side by side{fr}Toutes les provinces côte à côte{/}</h2>
+  {{pp_table}}
+  <p class="pulse-fine">{{pp_periods}}</p>
+</section>
+
+<section class="hub-sec" id="charts" aria-labelledby="charts-h">
+  <h2 id="charts-h" class="hub-h">{en}Charts{fr}Graphiques{/}</h2>
+  <div class="pulse-grid">
+    {{pp_chart_unemployment}}
+    {{pp_chart_employment}}
+    {{pp_chart_cpi}}
+    {{pp_chart_wage}}
+    {{pp_chart_population}}
+  </div>
+</section>
+
+<div class="hub-split">
+  <section class="hub-sec" id="notes" aria-labelledby="notes-h">
+    <h2 id="notes-h" class="hub-h">{en}Reading the figures{fr}Lire les chiffres{/}</h2>
+    <div class="pulse-questions">
+      <article class="pulse-q">
+        <h3>{en}Labour Force Survey{fr}Enquête sur la population active{/}</h3>
+        <details class="pulse-why" open>
+          <summary>{en}Why small provinces move{fr}Pourquoi les petites provinces bougent{/}</summary>
+          <p>{en}The survey samples households, so a province's monthly estimate carries sampling error that is larger the smaller the province. A one-month change in Prince Edward Island or Newfoundland and Labrador is often within that error; the year-over-year change and the chart's direction over several months are the steadier read.{fr}L'enquête sonde des ménages : l'estimation mensuelle d'une province comporte une erreur d'échantillonnage d'autant plus grande que la province est petite. Une variation d'un mois à l'Île-du-Prince-Édouard ou à Terre-Neuve-et-Labrador reste souvent dans cette marge; la variation sur 12 mois et l'allure sur plusieurs mois sont plus fiables.{/}</p>
+        </details>
+      </article>
+      <article class="pulse-q">
+        <h3>{en}Prices, wages and housing{fr}Prix, salaires et logement{/}</h3>
+        <details class="pulse-why" open>
+          <summary>{en}What each figure compares{fr}Ce que compare chaque chiffre{/}</summary>
+          <p>{en}Provincial CPI and hourly wages are not seasonally adjusted, so each is set against the same month a year earlier. Housing starts are volatile, especially in the smaller provinces, which is why each tile also shows a three-month average. A provincial CPI is a price index for that province's own basket: it says how fast prices rose there, not whether they are higher than elsewhere.{fr}L'IPC provincial et le salaire horaire ne sont pas désaisonnalisés : chacun est comparé au même mois un an plus tôt. Les mises en chantier sont volatiles, surtout dans les petites provinces; chaque tuile montre donc aussi une moyenne sur trois mois. L'IPC d'une province mesure l'évolution des prix de son propre panier : il dit à quelle vitesse les prix y ont monté, non s'ils sont plus élevés qu'ailleurs.{/}</p>
+        </details>
+      </article>
+    </div>
+  </section>
+
+  <aside class="hub-aside">
+    <section class="hub-card" id="next" aria-labelledby="next-h">
+      <h2 id="next-h" class="hub-h">{en}Coming up{fr}À venir{/}</h2>
+      {{pp_upcoming}}
+      <p class="pulse-fine">{en}From Statistics Canada's release calendar (<code>statcan_daily_get_release_calendar</code>).{fr}Tiré du calendrier de Statistique Canada (<code>statcan_daily_get_release_calendar</code>).{/}</p>
+    </section>
+    <section class="hub-card" aria-labelledby="national-h">
+      <h2 id="national-h" class="hub-h">{en}The national picture{fr}Le portrait national{/}</h2>
+      <p class="hub-card-note">{en}Growth, rates, the dollar and the Bank of Canada's policy rate are national figures.{fr}La croissance, les taux, le dollar et le taux directeur de la Banque du Canada sont des chiffres nationaux.{/}</p>
+      <a href="{{root}}pulse.html">{en}Pulse: Canada's economy{fr}Pulse : l'économie canadienne{/} →</a>
+    </section>
+  </aside>
+</div>
+
+<section class="hub-sec hub-foot" id="how" aria-labelledby="how-h">
+  <h2 id="how-h" class="hub-h">{en}Ask your agent the same questions{fr}Posez les mêmes questions à votre agent{/}</h2>
+  <p>{en}This page is not a separate data pipeline. A script calls MapleStats MCP's own tool, <code>wds_get_data_from_vectors</code>, once for each indicator, and the page is drawn from what it returns, citations included. Connect MapleStats to Claude, ChatGPT or any MCP client and ask "How is unemployment in Alberta compared with Ontario?": your agent gets the same figures, with the table and vector to cite.{fr}Cette page n'a pas sa propre chaîne de données. Un script appelle l'outil de MapleStats MCP, <code>wds_get_data_from_vectors</code>, une fois par indicateur, et la page est tirée de ce qu'il renvoie, citations comprises. Connectez MapleStats à Claude, à ChatGPT ou à tout client MCP et demandez « Comment se compare le chômage en Alberta à celui de l'Ontario? » : votre agent obtient les mêmes chiffres, avec le tableau et le vecteur à citer.{/}</p>
+  {{how_pp}}
+  <ul class="post-next">
+    <li><a href="{{root}}pulse.html">{en}Pulse: Canada's economy{fr}Pulse : l'économie canadienne{/}</a><span>{en}The national read: growth, jobs, inflation, rates and housing.{fr}Le portrait national : croissance, emploi, inflation, taux et logement.{/}</span></li>
+    <li><a href="{{root}}connect.html">{en}Connect MapleStats to your agent{fr}Connecter MapleStats à votre agent{/}</a><span>{en}One address, no account or API key.{fr}Une adresse, sans compte ni clé d'API.{/}</span></li>
+    <li><a href="{{root}}statcan.html">{en}How MapleStats reads Statistics Canada{fr}Comment MapleStats lit Statistique Canada{/}</a><span>{en}Tables, vectors, the census and microdata.{fr}Les tableaux, les vecteurs, le recensement et les microdonnées.{/}</span></li>
+  </ul>
+  <p class="pulse-fine">{en}Official data for information only, not investment, tax or financial advice. Statistics Canada Open Licence.{fr}Données officielles fournies à titre informatif seulement, et non comme conseil en placement, en fiscalité ou en finances. Licence ouverte de Statistique Canada.{/}</p>
+</section>
+
+</div>
+</main>
+{{> footer}}
+</body>
+</html>

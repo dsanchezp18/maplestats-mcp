@@ -5132,6 +5132,444 @@ def pulse_context(lang: Lang) -> dict[str, str]:
 
 
 # --------------------------------------------------------------------------
+# The Pulse provincial page (site/pulse-provincial.html): the national Pulse
+# page's read, province by province, cut from
+# site/_data/cases/pulse_provincial.json (scripts/capture_cases.py
+# pulse_provincial; the Website workflow re-records it with pulse.json). Six
+# Statistics Canada series per province: the Labour Force Survey's
+# unemployment rate and employment, the CPI, housing starts, population and
+# the average hourly wage. The selector (assets/pulse-provincial.js) shows
+# one province's tiles at a time; without JavaScript every province shows.
+# --------------------------------------------------------------------------
+
+# Canada first, then the provinces east to west: key, English, French, and
+# the short forms the bar charts label with.
+PROVINCES: tuple[tuple[str, str, str, str, str], ...] = (
+    ("ca", "Canada", "Canada", "Canada", "Canada"),
+    ("nl", "Newfoundland and Labrador", "Terre-Neuve-et-Labrador", "NL", "T.-N.-L."),
+    ("pe", "Prince Edward Island", "Île-du-Prince-Édouard", "PE", "Î.-P.-É."),
+    ("ns", "Nova Scotia", "Nouvelle-Écosse", "NS", "N.-É."),
+    ("nb", "New Brunswick", "Nouveau-Brunswick", "NB", "N.-B."),
+    ("qc", "Quebec", "Québec", "QC", "Qc"),
+    ("on", "Ontario", "Ontario", "ON", "Ont."),
+    ("mb", "Manitoba", "Manitoba", "MB", "Man."),
+    ("sk", "Saskatchewan", "Saskatchewan", "SK", "Sask."),
+    ("ab", "Alberta", "Alberta", "AB", "Alb."),
+    ("bc", "British Columbia", "Colombie-Britannique", "BC", "C.-B."),
+)
+# One vector per entry of PROVINCES, found with wds_get_series_info. The
+# population vectors are not in geography order (v3 is British Columbia).
+PROVINCIAL_VECTORS: dict[str, tuple[int, ...]] = {
+    "unemployment": (
+        *(2062815, 2063004, 2063193, 2063382, 2063571, 2063760),
+        *(2063949, 2064138, 2064327, 2064516, 2064705),
+    ),
+    "employment": (
+        *(2062811, 2063000, 2063189, 2063378, 2063567, 2063756),
+        *(2063945, 2064134, 2064323, 2064512, 2064701),
+    ),
+    "cpi": (
+        *(41690973, 41691244, 41691379, 41691513, 41691648, 41691783),
+        *(41691919, 41692055, 41692191, 41692327, 41692462),
+    ),
+    "starts": (
+        *(52300157, 52300159, 52300160, 52300161, 52300162, 52300163),
+        *(52300164, 52300166, 52300167, 52300168, 52300169),
+    ),
+    "population": (1, 2, 8, 9, 10, 11, 12, 13, 14, 15, 3),
+    "wage": (
+        *(2132579, 2135999, 2139419, 2142839, 2146259, 2149679),
+        *(2153099, 2156519, 2159939, 2163359, 2166779),
+    ),
+}
+PROVINCIAL_DEFAULT = "on"
+
+
+def _released(series: dict[str, Any]) -> str:
+    """The ISO release date inside a StatCan series' own citation."""
+    found = re.search(r"Released (\d{4}-\d{2}-\d{2})", series["context"]["citation"])
+    if not found:
+        raise SystemExit(f"no release date in {series['context']['citation']!r}")
+    return found.group(1)
+
+
+def pulse_provincial_context(lang: Lang) -> dict[str, str]:
+    case = load_case("pulse_provincial")
+    en = lang == "en"
+    wds: dict[int, Any] = {}
+    for call in case["calls"]:
+        if call["name"] == "wds_get_data_from_vectors":
+            for s in call["response"]["series"]:
+                obs = [(d[:10], float(v)) for d, v in s["observations"] if v is not None]
+                wds[s["vector_id"]] = {**s, "points": sorted(obs)}
+
+    def pick(indicator: str, i: int) -> dict[str, Any]:
+        return wds[PROVINCIAL_VECTORS[indicator][i]]
+
+    def mname(iso: str) -> str:
+        return month_name(iso, lang)
+
+    def pct(v: float) -> str:
+        return percent(v, lang)
+
+    k = "k" if en else NNBSP + "k"
+
+    def thousands(v: float) -> str:
+        return number(v, lang) + k
+
+    def dollars(v: float) -> str:
+        return f"${number(v, lang, 2)}" if en else f"{number(v, lang, 2)}{NBSP}$"
+
+    yoy_tag = ", y/y" if en else ", sur 12 mois"
+
+    # Every figure of every province, computed once.
+    figures: list[dict[str, Any]] = []
+    for i in range(len(PROVINCES)):
+        unemp = pick("unemployment", i)["points"]
+        emp = pick("employment", i)["points"]
+        cpi_yoy = _yoy(pick("cpi", i)["points"])
+        wage = pick("wage", i)["points"]
+        starts = pick("starts", i)["points"]
+        pop = pick("population", i)["points"]
+        figures.append(
+            {
+                "unemp": unemp,
+                "unemp_ago": dict(unemp)[_months_back(unemp[-1][0], 12)],
+                "emp": emp,
+                "emp_yoy": _yoy(emp),
+                "cpi_yoy": cpi_yoy,
+                "wage": wage,
+                "wage_yoy": _yoy(wage),
+                "starts": starts,
+                # Thousands of units, three-month average, in units.
+                "starts_avg": sum(v for _, v in starts[-3:]) / 3 * 1000,
+                "pop": pop,
+                "pop_yoy": _yoy(pop),
+            }
+        )
+    canada = figures[0]
+
+    # The period each indicator is as of (the same for every province).
+    as_of = {
+        "unemp": canada["unemp"][-1][0],
+        "emp": canada["emp_yoy"][-1][0],
+        "cpi": canada["cpi_yoy"][-1][0],
+        "wage": canada["wage_yoy"][-1][0],
+        "starts": canada["starts"][-1][0],
+        "pop": canada["pop"][-1][0],
+    }
+
+    def tiles_for(i: int) -> str:
+        f = figures[i]
+        ca = canada
+        vs_canada = "Canada {}" if en else "Canada : {}"
+        return "".join(
+            [
+                _tile(
+                    "Unemployment" if en else "Chômage",
+                    pct(f["unemp"][-1][1]),
+                    mname(as_of["unemp"]),
+                    vs_canada.format(pct(ca["unemp"][-1][1])),
+                    _spark([v for _, v in f["unemp"][-36:]]),
+                ),
+                _tile(
+                    "Employment" if en else "Emploi",
+                    _spct(f["emp_yoy"][-1][1], lang),
+                    mname(as_of["emp"]) + yoy_tag,
+                    (
+                        f"{thousands(f['emp'][-1][1])} employed"
+                        if en
+                        else f"{thousands(f['emp'][-1][1])} en emploi"
+                    ),
+                    _spark([v for _, v in f["emp_yoy"][-36:]]),
+                ),
+                _tile(
+                    "CPI inflation" if en else "Inflation (IPC)",
+                    pct(f["cpi_yoy"][-1][1]),
+                    mname(as_of["cpi"]) + yoy_tag,
+                    vs_canada.format(pct(ca["cpi_yoy"][-1][1])),
+                    _spark([v for _, v in f["cpi_yoy"][-36:]]),
+                ),
+                _tile(
+                    "Hourly wages" if en else "Salaire horaire",
+                    _spct(f["wage_yoy"][-1][1], lang),
+                    mname(as_of["wage"]) + yoy_tag,
+                    (
+                        f"{dollars(f['wage'][-1][1])} an hour"
+                        if en
+                        else f"{dollars(f['wage'][-1][1])} l'heure"
+                    ),
+                    _spark([v for _, v in f["wage_yoy"][-36:]]),
+                ),
+                _tile(
+                    "Housing starts" if en else "Mises en chantier",
+                    number(f["starts"][-1][1] * 1000, lang),
+                    mname(as_of["starts"]) + (", annual rate" if en else ", taux annuel"),
+                    ("3-month avg " if en else "moyenne sur 3 mois ")
+                    + number(f["starts_avg"], lang),
+                    _spark([v for _, v in f["starts"][-36:]]),
+                ),
+                _tile(
+                    "Population",
+                    number(f["pop"][-1][1], lang),
+                    long_date(as_of["pop"], lang),
+                    _spct(f["pop_yoy"][-1][1], lang) + (" y/y" if en else " sur 12 mois"),
+                    _spark([v for _, v in f["pop_yoy"][-17:]]),
+                ),
+            ]
+        )
+
+    def cite_list(i: int) -> str:
+        """Each figure's table, vector and release date, for one geography."""
+        publisher = "Statistics Canada" if en else "Statistique Canada"
+        word = "vector" if en else "vecteur"
+        released = "released" if en else "diffusé le"
+        labels = {
+            "unemployment": "Unemployment rate" if en else "Taux de chômage",
+            "employment": "Employment" if en else "Emploi",
+            "cpi": "CPI, all-items" if en else "IPC, ensemble",
+            "wage": "Average hourly wage rate" if en else "Taux de salaire horaire moyen",
+            "starts": "Housing starts" if en else "Mises en chantier",
+            "population": "Population",
+        }
+        items = []
+        for key, label in labels.items():
+            s = pick(key, i)
+            items.append(
+                f"<li>{esc(label)}: {publisher}, {_wds_cite(s, lang)}, {word} "
+                f"<code>v{s['vector_id']}</code>, {released} {esc(long_date(_released(s), lang))}</li>"
+            )
+        return "<ul>" + "".join(items) + "</ul>"
+
+    sections = []
+    for i, (key, name_en, name_fr, _, _) in enumerate(PROVINCES):
+        if i == 0:
+            continue
+        name = name_en if en else name_fr
+        summary = f"Sources for {name}" if en else f"Sources pour {name}"
+        sections.append(
+            f'<section class="pp-prov" id="pp-{key}" data-province="{key}" aria-labelledby="pp-{key}-h">'
+            f'<h3 id="pp-{key}-h" class="pp-prov-name">{esc(name)}</h3>'
+            f'<ul class="pulse-tiles">{tiles_for(i)}</ul>'
+            f'<details class="pp-cite"><summary>{esc(summary)}</summary>{cite_list(i)}</details>'
+            "</section>"
+        )
+    selector_options = "".join(
+        f'<option value="{key}"{" selected" if key == PROVINCIAL_DEFAULT else ""}>'
+        f"{esc(name_en if en else name_fr)}</option>"
+        for key, name_en, name_fr, _, _ in PROVINCES[1:]
+    )
+    jump_links = " ".join(
+        f'<a href="#pp-{key}">{esc(abbr_en if en else abbr_fr)}</a>'
+        for key, _, _, abbr_en, abbr_fr in PROVINCES[1:]
+    )
+
+    # Comparison table: every geography, one row, the latest figure of each series.
+    head = (
+        ("Province", "Unemployment rate", "Employment, y/y", "CPI, y/y")
+        + ("Hourly wages, y/y", "Housing starts, annual rate", "Population", "Population, y/y")
+        if en
+        else ("Province", "Taux de chômage", "Emploi, sur 12 mois", "IPC, sur 12 mois")
+        + ("Salaire horaire, sur 12 mois", "Mises en chantier, taux annuel", "Population")
+        + ("Population, sur 12 mois",)
+    )
+    rows = []
+    for i, (key, name_en, name_fr, _, _) in enumerate(PROVINCES):
+        f = figures[i]
+        name = esc(name_en if en else name_fr)
+        label = f"<strong>{name}</strong>" if i == 0 else f'<a href="#pp-{key}">{name}</a>'
+        cells = [
+            pct(f["unemp"][-1][1]),
+            _spct(f["emp_yoy"][-1][1], lang),
+            pct(f["cpi_yoy"][-1][1]),
+            _spct(f["wage_yoy"][-1][1], lang),
+            number(f["starts"][-1][1] * 1000, lang),
+            number(f["pop"][-1][1], lang),
+            _spct(f["pop_yoy"][-1][1], lang),
+        ]
+        rows.append(
+            f'<tr><th scope="row">{label}</th>'
+            + "".join(f'<td class="num">{esc(c)}</td>' for c in cells)
+            + "</tr>"
+        )
+    caption = (
+        "Latest figures by province, with Canada first"
+        if en
+        else "Derniers chiffres par province, le Canada en premier"
+    )
+    table = (
+        f'<div class="table-wrap"><table class="chart-table pp-table"><caption>{caption}</caption>'
+        "<thead><tr>"
+        + "".join(
+            f'<th scope="col"{"" if n == 0 else " class=" + chr(34) + "num" + chr(34)}>{esc(h)}</th>'
+            for n, h in enumerate(head)
+        )
+        + "</tr></thead><tbody>"
+        + "".join(rows)
+        + "</tbody></table></div>"
+    )
+    periods = (
+        f"Unemployment, employment and wages: {mname(as_of['unemp'])}. CPI: {mname(as_of['cpi'])}. "
+        f"Housing starts: {mname(as_of['starts'])}. Population: {long_date(as_of['pop'], lang)}."
+        if en
+        else f"Chômage, emploi et salaires : {mname(as_of['unemp'])}. IPC : {mname(as_of['cpi'])}. "
+        f"Mises en chantier : {mname(as_of['starts'])}. Population : {long_date(as_of['pop'], lang)}."
+    )
+
+    # Bar charts: one bar per province (Canada is in the table and the notes).
+    provinces = PROVINCES[1:]
+    cats = [abbr_en if en else abbr_fr for _, _, _, abbr_en, abbr_fr in provinces]
+    full_names = [name_en if en else name_fr for _, name_en, name_fr, _, _ in provinces]
+    province_head = "Province"
+
+    def bars(
+        ident: str,
+        title: str,
+        note: str,
+        value_head: str,
+        values: list[float],
+        fmt: Callable[[float], str],
+        source: list[dict[str, Any]],
+        label: str,
+    ) -> str:
+        series: list[tuple[str, list[float | None]]] = [(value_head, list(values))]
+        chart = chart_table(
+            charts.grouped_bars(cats, series, label=label, value_format=fmt),
+            f"pp-{ident}",
+            lang,
+            label,
+            (province_head, value_head),
+            [[name, fmt(v)] for name, v in zip(full_names, values, strict=True)],
+        )
+        return _figure(title, chart, _pulse_source(lang, source, []), f"pp-chart-{ident}", note)
+
+    def canada_note(text: str, value: str) -> str:
+        return f"{text} Canada: {value}." if en else f"{text} Canada : {value}."
+
+    n = range(1, len(PROVINCES))
+    chart_unemp = bars(
+        "unemployment",
+        "Unemployment rate" if en else "Taux de chômage",
+        canada_note(
+            f"Seasonally adjusted, {mname(as_of['unemp'])}."
+            if en
+            else f"Désaisonnalisé, {mname(as_of['unemp'])}.",
+            pct(canada["unemp"][-1][1]),
+        ),
+        "Rate" if en else "Taux",
+        [figures[i]["unemp"][-1][1] for i in n],
+        pct,
+        [pick("unemployment", 0)],
+        "Unemployment rate by province, seasonally adjusted"
+        if en
+        else "Taux de chômage par province, désaisonnalisé",
+    )
+    chart_emp = bars(
+        "employment",
+        "Employment growth" if en else "Croissance de l'emploi",
+        canada_note(
+            f"Change since {mname(_months_back(as_of['emp'], 12))}."
+            if en
+            else f"Variation depuis {mname(_months_back(as_of['emp'], 12))}.",
+            _spct(canada["emp_yoy"][-1][1], lang),
+        ),
+        "Change" if en else "Variation",
+        [figures[i]["emp_yoy"][-1][1] for i in n],
+        lambda v: _spct(v, lang),
+        [pick("employment", 0)],
+        "Employment, 12-month change by province, seasonally adjusted"
+        if en
+        else "Emploi, variation sur 12 mois par province, désaisonnalisé",
+    )
+    chart_cpi = bars(
+        "cpi",
+        "Consumer prices" if en else "Prix à la consommation",
+        canada_note(
+            f"12-month change, {mname(as_of['cpi'])}."
+            if en
+            else f"Variation sur 12 mois, {mname(as_of['cpi'])}.",
+            pct(canada["cpi_yoy"][-1][1]),
+        ),
+        "CPI, y/y" if en else "IPC, sur 12 mois",
+        [figures[i]["cpi_yoy"][-1][1] for i in n],
+        pct,
+        [pick("cpi", 0)],
+        "Consumer Price Index, all-items, 12-month change by province"
+        if en
+        else "Indice des prix à la consommation, ensemble, variation sur 12 mois par province",
+    )
+    chart_wage = bars(
+        "wage",
+        "Hourly wages" if en else "Salaire horaire",
+        canada_note(
+            f"12-month change, {mname(as_of['wage'])}."
+            if en
+            else f"Variation sur 12 mois, {mname(as_of['wage'])}.",
+            _spct(canada["wage_yoy"][-1][1], lang),
+        ),
+        "Change" if en else "Variation",
+        [figures[i]["wage_yoy"][-1][1] for i in n],
+        lambda v: _spct(v, lang),
+        [pick("wage", 0)],
+        "Average hourly wage rate, 12-month change by province"
+        if en
+        else "Taux de salaire horaire moyen, variation sur 12 mois par province",
+    )
+    chart_pop = bars(
+        "population",
+        "Population growth" if en else "Croissance de la population",
+        canada_note(
+            f"Change since {long_date(_months_back(as_of['pop'], 12), lang)}."
+            if en
+            else f"Variation depuis le {long_date(_months_back(as_of['pop'], 12), lang)}.",
+            _spct(canada["pop_yoy"][-1][1], lang),
+        ),
+        "Change" if en else "Variation",
+        [figures[i]["pop_yoy"][-1][1] for i in n],
+        lambda v: _spct(v, lang),
+        [pick("population", 0)],
+        "Population, 12-month change by province, quarterly estimates"
+        if en
+        else "Population, variation sur 12 mois par province, estimations trimestrielles",
+    )
+
+    # What comes next: the calendar call in this page's language.
+    calendar = next(
+        c["response"]
+        for c in case["calls"]
+        if c["name"] == "statcan_daily_get_release_calendar" and c["arguments"]["lang"] == lang
+    )
+    upcoming = "".join(
+        f'<li><time datetime="{e["release_date"]}">{esc(long_date(e["release_date"], lang))}</time>'
+        f"<span>{esc(e['title'])}"
+        + (f", {esc(e['reference_period'])}" if e.get("reference_period") else "")
+        + "</span></li>"
+        for e in calendar["entries"][:6]
+    )
+
+    return {
+        "pp_captured": esc(long_date(case["captured"], lang)),
+        "pp_calls": str(len(case["calls"])),
+        "pp_series": str(sum(len(v) for v in PROVINCIAL_VECTORS.values())),
+        "pp_selector": (f'<select id="pp-select" name="province">{selector_options}</select>'),
+        "pp_jump": f'<p class="pp-jump">{jump_links}</p>',
+        "pp_provinces": "".join(sections),
+        "pp_table": table,
+        "pp_periods": esc(periods),
+        "pp_upcoming": f'<ol class="pulse-upcoming">{upcoming}</ol>',
+        "pp_next": esc(long_date(calendar["entries"][0]["release_date"], lang))
+        + f"<small>{esc(calendar['entries'][0]['title'])}</small>",
+        "pp_chart_unemployment": chart_unemp,
+        "pp_chart_employment": chart_emp,
+        "pp_chart_cpi": chart_cpi,
+        "pp_chart_wage": chart_wage,
+        "pp_chart_population": chart_pop,
+        "pp_default": PROVINCIAL_DEFAULT,
+        "how_pp": how_block(case, "pp", lang),
+    }
+
+
+# --------------------------------------------------------------------------
 # The Payroll page (site/payroll.html): British Columbia's core public service
 # pay, cut from site/_data/cases/payroll.json (scripts/capture_cases.py
 # payroll). The page is a dashboard: assets/payroll.js redraws it for any year
@@ -6619,6 +7057,7 @@ def _write_site(
         statcan = statcan_context(modules, lang, root, statcan_searched[lang])
         toronto = toronto_context(modules, lang)
         pulse = pulse_context(lang)
+        pulse_provincial = pulse_provincial_context(lang)
         payroll = payroll_context(lang)
         for page in pages:
             context = {
@@ -6629,6 +7068,7 @@ def _write_site(
                 **statcan,
                 **toronto,
                 **pulse,
+                **pulse_provincial,
                 **payroll,
                 "lang": lang,
                 "root": root,
@@ -6659,9 +7099,13 @@ def _write_site(
                 "cur_statcan": ' aria-current="page"' if page.name == "statcan.html" else "",
                 "cur_toronto": ' aria-current="page"' if page.name == "toronto.html" else "",
                 "cur_pulse": ' aria-current="page"' if page.name == "pulse.html" else "",
+                "cur_pulse_provincial": (
+                    ' aria-current="page"' if page.name == "pulse-provincial.html" else ""
+                ),
                 "cur_payroll": ' aria-current="page"' if page.name == "payroll.html" else "",
                 "cur_apps": " is-current"
-                if page.name in ("pulse.html", "payroll.html", "cases.html")
+                if page.name
+                in ("pulse.html", "pulse-provincial.html", "payroll.html", "cases.html")
                 else "",
                 "cur_guides": " is-current"
                 if page.name in ("statcan.html", "toronto.html")
@@ -6679,7 +7123,13 @@ def _write_site(
                 "level_filters": level_filters(modules, lang),
             }
             rendered = render(page.read_text(encoding="utf-8"), lang, context)
-            if page.name in ("statcan.html", "toronto.html", "pulse.html", "payroll.html"):
+            if page.name in (
+                "statcan.html",
+                "toronto.html",
+                "pulse.html",
+                "pulse-provincial.html",
+                "payroll.html",
+            ):
                 rendered = link_tools(rendered, set(by_name), root)
             if lang == "fr":
                 rendered = french_links(rendered)
@@ -6797,6 +7247,7 @@ def llms_txt(modules: list[ModuleDoc], counts: dict[str, int]) -> str:
         f"- [Statistics Canada]({page_url('statcan.html', 'en')}): tables, census and microdata",
         f"- [City of Toronto]({page_url('toronto.html', 'en')}): open.toronto.ca datasets, what their columns mean, and the portal's rules",
         f"- [Pulse]({page_url('pulse.html', 'en')}): a running read on the Canadian economy, every figure fetched through MapleStats",
+        f"- [Pulse provincial]({page_url('pulse-provincial.html', 'en')}): the same read province by province, every figure fetched through MapleStats",
         f"- [Payroll Explorer]({page_url('payroll.html', 'en')}): British Columbia public service pay since FYE2007, with Alberta's and Ontario's salary disclosure lists, a dashboard drawn from the salary_ tools, without names",
         f"- [Demos]({page_url('cases.html', 'en')}): recorded calls behind real questions",
         f"- [FAQ and licences]({page_url('faq.html', 'en')}): whether queries are saved, and what applies to the data",

@@ -273,6 +273,7 @@ def test_case_captures_are_complete():
         "statcan",
         "toronto",
         "pulse",
+        "pulse_provincial",
         "payroll",
         site.POLICY_RATE,
     ):
@@ -1091,6 +1092,7 @@ def test_header_groups_apps_and_guides(built_site: Path):
     """The nav keeps eight entries; Pulse, Payroll Explorer and the guides sit in menus."""
     for page, group in (
         ("pulse.html", "nav-apps"),
+        ("pulse-provincial.html", "nav-apps"),
         ("payroll.html", "nav-apps"),
         ("statcan.html", "nav-guides"),
     ):
@@ -1104,4 +1106,49 @@ def test_header_groups_apps_and_guides(built_site: Path):
             assert f'href="{page}" aria-current="page"' in panel, (root, page)
     home = (built_site / "index.html").read_text(encoding="utf-8")
     assert ">Pulse<span>" in home and ">Payroll Explorer<span>" in home
+    assert ">Pulse provincial<span>" in home
     assert "is-current" not in re.search(r'<nav class="nav".*?</nav>', home, re.DOTALL).group(0)  # type: ignore[union-attr]
+
+
+def test_the_provincial_pulse_page_covers_every_province_in_both_languages(built_site: Path):
+    """Ten provinces, six tiles each, every figure with its vector, and a sitemap entry."""
+    for root in (built_site, built_site / "fr"):
+        text = (root / "pulse-provincial.html").read_text(encoding="utf-8")
+        assert len(re.findall(r'<section class="pp-prov"', text)) == 10, root
+        assert text.count('class="pulse-tile"') == 60, root
+        # The comparison table names Canada and the ten provinces.
+        table = re.search(r'<table class="chart-table pp-table">.*?</table>', text, re.DOTALL)
+        assert table and table.group(0).count("<tr>") == 12, root
+        # Every vector the page cites is one the capture holds.
+        cited = {int(v) for v in re.findall(r"<code>v(\d+)</code>", text)}
+        wanted = {v for vectors in site.PROVINCIAL_VECTORS.values() for v in vectors[1:]}
+        assert cited == wanted, root
+        # Five charts, each with its own data table and source line.
+        assert text.count('class="chart-data"') == 5, root
+        assert text.count("case-source") == 5, root
+    english = (built_site / "pulse-provincial.html").read_text(encoding="utf-8")
+    french = (built_site / "fr" / "pulse-provincial.html").read_text(encoding="utf-8")
+    assert "Colombie-Britannique" in french and "British Columbia" in english
+    assert "Saskatchewan" in english and "Sask." in french
+    sitemap = (built_site / "sitemap.xml").read_text(encoding="utf-8")
+    assert "pulse-provincial.html" in sitemap and "fr/pulse-provincial.html" in sitemap
+
+
+def test_provincial_vectors_line_up_with_the_capture():
+    """The page's vector lists are the ones capture_cases.py asks for, geography by geography."""
+    spec = importlib.util.spec_from_file_location(
+        "capture_cases", ROOT / "scripts" / "capture_cases.py"
+    )
+    assert spec and spec.loader
+    capture = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(capture)
+    asked = [
+        tuple(call["arguments"]["vector_ids"])
+        for call in capture.CASES["pulse_provincial"]
+        if call["name"] == "wds_get_data_from_vectors"
+    ]
+    assert asked == [
+        site.PROVINCIAL_VECTORS[key]
+        for key in ("unemployment", "employment", "cpi", "starts", "population", "wage")
+    ]
+    assert all(len(v) == len(site.PROVINCES) for v in site.PROVINCIAL_VECTORS.values())
