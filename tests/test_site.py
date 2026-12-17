@@ -1137,7 +1137,7 @@ def test_the_provincial_pulse_page_covers_every_province_in_both_languages(built
 def test_provincial_vectors_line_up_with_the_capture():
     """The page's vector lists are the ones capture_cases.py asks for, geography by geography."""
     spec = importlib.util.spec_from_file_location(
-        "capture_cases", Path(site.__file__).resolve().parent / "capture_cases.py"
+        "capture_cases", ROOT / "scripts" / "capture_cases.py"
     )
     assert spec and spec.loader
     capture = importlib.util.module_from_spec(spec)
