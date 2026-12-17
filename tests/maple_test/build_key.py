@@ -552,7 +552,7 @@ SKIPPED_EXIT = 75
 
 
 def is_outage(exc: BaseException) -> bool:
-    """A network failure, a 5xx that outlasted get()'s retries, or StatCan's lock: not drift.
+    """A network failure, a 5xx or 429 that outlasted retries, or StatCan's lock: not drift.
 
     StatCan's WDS answers HTTP 409 from 12am to 8:30am ET while it loads releases
     (the keys check met it at 1:47am ET on 2026-12-04).
@@ -562,7 +562,11 @@ def is_outage(exc: BaseException) -> bool:
     if not isinstance(exc, httpx.HTTPStatusError):
         return False
     status = exc.response.status_code
-    return status >= 500 or (status == 409 and exc.request.url.host == "www150.statcan.gc.ca")
+    return (
+        status >= 500
+        or status == 429
+        or (status == 409 and exc.request.url.host == "www150.statcan.gc.ca")
+    )
 
 
 def build_or_skip(build_key: Any, check: bool) -> Any:
