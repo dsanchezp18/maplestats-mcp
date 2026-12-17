@@ -1490,10 +1490,10 @@ def municipal() -> list[dict[str, Any]]:
 
 
 def polite(method: str, url: str, body: Any = None, **params: Any) -> Any:
-    """One request, no retries: a refusal (403/429) stops the build."""
+    """One request, no retries: a 403 stops the build, a 429 raises (a --check skips it)."""
     response = _client.request(method, url, json=body, params=params or None)
-    if response.status_code in (403, 429):
-        fail(f"{url} answered HTTP {response.status_code}; not retrying")
+    if response.status_code == 403:
+        fail(f"{url} answered HTTP 403; not retrying")
     response.raise_for_status()
     time.sleep(1.5)
     return response.json()
