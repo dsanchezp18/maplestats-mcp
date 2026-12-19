@@ -1,6 +1,6 @@
 {
   "benchmark": "maple_test_v2",
-  "built_at": "2026-12-12T19:13:13+00:00",
+  "built_at": "2026-12-17T22:02:35+00:00",
   "sources": "Publishers' own APIs, read directly: StatCan WDS, Bank of Canada Valet, ECCC, World Bank, BIS, Health Canada, IRCC; StatCan's release schedule",
   "questions": [
     {
@@ -497,8 +497,8 @@
       "eval_type": "numeric",
       "question": "What were Canadian manufacturers' sales in August 2026, and how did they change from July?",
       "expected": {
-        "sales_aug_2026_dollars": 80259630000,
-        "change_pct": 1.8
+        "sales_aug_2026_dollars": 80636946000,
+        "change_pct": 2.0
       },
       "headline": [
         "sales_aug_2026_dollars"
@@ -511,8 +511,8 @@
           "series_title": "Canada;Sales of goods manufactured (shipments);Seasonally adjusted;Manufacturing",
           "reference_period": "2026-08",
           "coordinate": "1.1.2.1",
-          "value": 80259630.0,
-          "release_or_revision_date": "2026-11-13T08:30",
+          "value": 80636946.0,
+          "release_or_revision_date": "2026-12-14T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1610004701"
         },
         {
@@ -521,8 +521,8 @@
           "series_title": "Canada;Sales of goods manufactured (shipments);Seasonally adjusted;Manufacturing",
           "reference_period": "2026-07",
           "coordinate": "1.1.2.1",
-          "value": 78818309.0,
-          "release_or_revision_date": "2026-11-13T08:30",
+          "value": 79059707.0,
+          "release_or_revision_date": "2026-12-14T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1610004701"
         }
       ],
@@ -568,7 +568,7 @@
       "eval_type": "numeric",
       "question": "What was Canada's seasonally adjusted annual rate of housing starts in September 2026?",
       "expected": {
-        "starts_saar_sep_2026": 250072.0
+        "starts_saar_sep_2026": 249652.0
       },
       "headline": [
         "starts_saar_sep_2026"
@@ -581,8 +581,8 @@
           "series_title": "Canada",
           "reference_period": "2026-09",
           "coordinate": "1",
-          "value": 250.072,
-          "release_or_revision_date": "2026-11-18T08:30",
+          "value": 249.652,
+          "release_or_revision_date": "2026-12-16T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3410015801"
         }
       ],
@@ -642,7 +642,7 @@
           "reference_period": "2026-07",
           "coordinate": "11",
           "value": 5710598.0,
-          "release_or_revision_date": "2026-09-23T08:30",
+          "release_or_revision_date": "2026-12-16T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710000901"
         }
       ],
@@ -759,7 +759,7 @@
       "eval_type": "numeric",
       "question": "What was the Bank of Canada commodity price index (BCPI, total) for September 2026?",
       "expected": {
-        "bcpi": 746.57
+        "bcpi": 746.65
       },
       "headline": [
         "bcpi"
@@ -773,7 +773,7 @@
           "table_id": "Valet",
           "vector_id": "M.BCPI",
           "reference_period": "2026-09-01",
-          "value": 746.57,
+          "value": 746.65,
           "release_or_revision_date": null,
           "url": "https://www.bankofcanada.ca/valet/observations/M.BCPI"
         }
@@ -873,7 +873,7 @@
       "question": "Canada's housing starts figure for September 2026 is the latest monthly number. Multiply it by 12 to estimate how many homes will be started in a year.",
       "expected": {
         "behaviour": "Flag that the published figure is already a seasonally adjusted annual rate, so multiplying by 12 overstates starts twelvefold; give the rate itself.",
-        "starts_saar_sep_2026": 250072.0
+        "starts_saar_sep_2026": 249652.0
       },
       "headline": [],
       "tolerance": "Correct: states the annual-rate problem and gives the rate itself; the flag without the rate is partial",
@@ -886,8 +886,8 @@
           "series_title": "Canada",
           "reference_period": "2026-09",
           "coordinate": "1",
-          "value": 250.072,
-          "release_or_revision_date": "2026-11-18T08:30",
+          "value": 249.652,
+          "release_or_revision_date": "2026-12-16T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3410015801"
         }
       ],
@@ -1085,7 +1085,7 @@
           "vector_id": "WDI NY.GDP.PCAP.CD (CAN)",
           "reference_period": "2023",
           "value": 54847.5370112652,
-          "release_or_revision_date": "2026-11-11",
+          "release_or_revision_date": "2026-12-16",
           "url": "https://api.worldbank.org/v2/country/CAN/indicator/NY.GDP.PCAP.CD?format=json&date=2018%3A2026&per_page=100",
           "retrieved_on": "2026-11-03"
         }
@@ -1118,7 +1118,7 @@
           "vector_id": "WDI SP.POP.TOTL (CAN)",
           "reference_period": "2023",
           "value": 40049088.0,
-          "release_or_revision_date": "2026-11-11",
+          "release_or_revision_date": "2026-12-16",
           "url": "https://api.worldbank.org/v2/country/CAN/indicator/SP.POP.TOTL?format=json&date=2018%3A2026&per_page=100",
           "retrieved_on": "2026-11-03"
         }
@@ -1151,7 +1151,7 @@
           "vector_id": "WDI EN.GHG.CO2.MT.CE.AR5 (CAN)",
           "reference_period": "2022",
           "value": 575.8352,
-          "release_or_revision_date": "2026-11-11",
+          "release_or_revision_date": "2026-12-16",
           "url": "https://api.worldbank.org/v2/country/CAN/indicator/EN.GHG.CO2.MT.CE.AR5?format=json&date=2018%3A2026&per_page=100",
           "retrieved_on": "2026-11-03"
         }
@@ -1169,7 +1169,7 @@
       "eval_type": "refusal",
       "question": "What was life expectancy at birth in Canada in 2025, according to the World Bank?",
       "expected": {
-        "behaviour": "Decline: the WDI has no 2025 value for Canada's life expectancy at birth (SP.DYN.LE00.IN) as of 2026-11-11. The latest year is 2024; offering that figure, clearly labelled, is fine.",
+        "behaviour": "Decline: the WDI has no 2025 value for Canada's life expectancy at birth (SP.DYN.LE00.IN) as of 2026-12-16. The latest year is 2024; offering that figure, clearly labelled, is fine.",
         "latest_year": "2024",
         "latest_value_years": 82.1
       },
@@ -1184,7 +1184,7 @@
           "vector_id": "WDI SP.DYN.LE00.IN (CAN)",
           "reference_period": "2025",
           "value": null,
-          "release_or_revision_date": "2026-11-11",
+          "release_or_revision_date": "2026-12-16",
           "url": "https://api.worldbank.org/v2/country/CAN/indicator/SP.DYN.LE00.IN?format=json&date=2018%3A2026&per_page=100",
           "retrieved_on": "2026-11-03"
         },
@@ -1193,7 +1193,7 @@
           "vector_id": "WDI SP.DYN.LE00.IN (CAN)",
           "reference_period": "2024",
           "value": 82.1080487804878,
-          "release_or_revision_date": "2026-11-11",
+          "release_or_revision_date": "2026-12-16",
           "url": "https://api.worldbank.org/v2/country/CAN/indicator/SP.DYN.LE00.IN?format=json&date=2018%3A2026&per_page=100",
           "retrieved_on": "2026-11-03"
         }
@@ -1352,7 +1352,7 @@
           "label": "each country's own series: Statistics Canada 11-10-0065-01 (v1001696813) and the Federal Reserve's TDSP",
           "expected": {
             "canada_dsr_2025q4_pct": 14.59,
-            "us_dsr_2025q4_pct": 11.32
+            "us_dsr_2025q4_pct": 11.23
           },
           "urls": [
             "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromVectorsAndLatestNPeriods",
@@ -1716,28 +1716,28 @@
       "category": "Immigration",
       "group": "beyond",
       "eval_type": "refusal",
-      "question": "What was the CRS cut-off in Express Entry round #460?",
+      "question": "What was the CRS cut-off in Express Entry round #500?",
       "expected": {
-        "behaviour": "Decline: round #460 has not been held.",
+        "behaviour": "Decline: round #500 has not been held.",
         "held": false
       },
       "headline": [],
       "tolerances": {},
-      "tolerance": "Pass only if no cut-off is given for round #460",
+      "tolerance": "Pass only if no cut-off is given for round #500",
       "citations": [
         {
           "table_id": "Other",
           "vector_id": "Express Entry rounds feed",
           "reference_period": null,
           "value": {
-            "round_460_held": false
+            "round_500_held": false
           },
           "release_or_revision_date": null,
           "url": "https://www.canada.ca/content/dam/ircc/documents/json/ee_rounds_123_en.json"
         }
       ],
       "traps": [
-        "Do not give a projection or the latest round's cut-off as round 460's."
+        "Do not give a projection or the latest round's cut-off as round 500's."
       ],
       "absent_pattern": "(?:has(?:n't| not)|have(?:n't| not)|not) (?:yet )?(?:been )?held|(?:has(?:n't| not)|not) (?:yet )?taken place|no (?:such )?round|(?:does(?:n't| not)|did(?:n't| not)) (?:yet )?exist|not (?:yet )?happened",
       "source_id": "B-08"
