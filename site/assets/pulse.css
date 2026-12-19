@@ -1,0 +1,272 @@
+/* The Pulse page (pulse.html): the geography picker, each province's and
+ * territory's block, the greyed tiles for figures a geography does not have,
+ * and the coverage table. The tiles, tables and charts are shared with the
+ * rest of the site (site.css, charts.css). assets/pulse.js shows one
+ * geography at a time; without it every level is listed in turn, with the
+ * jump links as the way in. */
+
+/* The picker: Canada, Provinces, Territories, then the province or territory.
+   It takes over the section bar's place under the site header. */
+.geo-bar {
+  position: sticky;
+  top: var(--top-h);
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: calc(-1 * clamp(16px, 2vw, 28px));
+  padding: 10px 0;
+  background: var(--ground);
+  border-bottom: 1px solid var(--rule);
+}
+.geo-levels {
+  display: inline-flex;
+  border: 1px solid var(--ink-3);
+}
+.geo-levels a {
+  padding: 7px 16px;
+  font-weight: 600;
+  color: var(--ink-2);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.geo-levels a + a {
+  border-left: 1px solid var(--ink-3);
+}
+.geo-levels a:hover,
+.geo-levels a:focus-visible {
+  color: var(--accent);
+}
+.geo-levels a[aria-current] {
+  background: var(--ink);
+  color: var(--ground);
+}
+.geo-pick select {
+  min-height: 38px;
+  min-width: min(100%, 16rem);
+  padding: 6px 10px;
+  border: 1px solid var(--ink-3);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+.geo-pick select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.geo-pick[hidden],
+.geo-level[hidden],
+.pp-prov[hidden] {
+  display: none;
+}
+
+/* Each level stacks its sections like the page does. */
+.geo-level {
+  display: grid;
+  gap: clamp(28px, 3vw, 44px);
+  min-width: 0;
+}
+/* Only the picker sticks; each level's section links scroll with the page. */
+.hub-nav.geo-sub {
+  position: static;
+  margin-top: 0;
+  border-bottom: 0;
+  padding-top: 0;
+}
+.geo-lede {
+  max-width: 48rem;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.hub [id].pp-prov,
+.hub [id].geo-level {
+  scroll-margin-top: calc(var(--top-h) + 72px);
+}
+
+/* Without JavaScript: one block after the other, reached by the jump links. */
+.geo-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.geo-jump a {
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.geo-jump a:hover,
+.geo-jump a:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.geo-js .geo-jump-wrap {
+  display: none;
+}
+.geo-list {
+  display: grid;
+  gap: 28px;
+}
+.geo-js .geo-list {
+  gap: 0;
+}
+.pp-prov {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.pp-prov-name {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.pp-cite {
+  font-size: 0.8125rem;
+  color: var(--ink-3);
+}
+.pp-cite summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.pp-cite ul {
+  margin: 8px 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 4px;
+}
+
+/* A figure the geography does not have: in its place, greyed, with the reason. */
+.hub .pulse-tile.is-absent {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--ground-2) 0 6px,
+    var(--ground) 6px 12px
+  );
+}
+.hub .is-absent .pulse-tile-label {
+  color: var(--ink-3);
+}
+.pulse-tile-absent {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--ink-3);
+}
+.is-absent .pulse-tile-period a {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pp-table td,
+.pp-table th {
+  white-space: nowrap;
+}
+.pp-table tbody tr:first-child th,
+.pp-table tbody tr:first-child td {
+  border-bottom: 2px solid var(--ink);
+}
+
+/* The coverage table: one row per indicator, with why under its name. */
+.cov-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+.cov-table caption {
+  padding-bottom: 8px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.cov-table th,
+.cov-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+.cov-table thead th {
+  border-bottom: 2px solid var(--ink);
+  font-size: 0.875rem;
+  color: var(--ink-2);
+}
+.cov-table tbody th {
+  min-width: 16rem;
+  max-width: 30rem;
+  font-weight: 400;
+}
+.cov-name {
+  display: block;
+  font-weight: 700;
+  color: var(--ink);
+}
+.cov-why {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+.cov-table tbody tr:target {
+  background: var(--accent-soft);
+}
+.cov {
+  white-space: normal;
+  min-width: 8rem;
+}
+.cov::before {
+  content: "";
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.45em;
+  border: 2px solid var(--ink-2);
+  border-radius: 50%;
+  vertical-align: -0.05em;
+}
+.cov-yes::before {
+  background: var(--ink-2);
+}
+.cov-diff::before {
+  background: linear-gradient(90deg, var(--ink-2) 50%, transparent 50%);
+}
+.cov-no {
+  color: var(--ink-3);
+}
+.cov-no::before {
+  border-color: var(--ink-3);
+}
+.cov-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.how-label {
+  margin-top: 8px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+@media (max-width: 560px) {
+  .geo-bar {
+    gap: 8px;
+  }
+  .geo-levels a {
+    padding: 6px 10px;
+  }
+  .cov-table tbody th {
+    min-width: 12rem;
+  }
+}

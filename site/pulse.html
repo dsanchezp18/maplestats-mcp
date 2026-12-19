@@ -4,8 +4,10 @@
 {{> head}}
 <title>{en}Pulse: Canada's economy at a glance{fr}Pulse : l'économie canadienne en un coup d'œil{/} · MapleStats MCP</title>
 <link rel="stylesheet" href="{{root}}assets/charts.css">
+<link rel="stylesheet" href="{{root}}assets/pulse.css">
 <script src="{{root}}assets/charts.js" defer></script>
-<meta name="description" content="{en}Canada's economy at a glance: growth, jobs, inflation, rates and housing, from Statistics Canada and the Bank of Canada via MapleStats MCP.{fr}L'économie canadienne en un coup d'œil : croissance, emploi, inflation, taux et logement, selon Statistique Canada et la Banque du Canada.{/}">
+<script src="{{root}}assets/pulse.js" defer></script>
+<meta name="description" content="{en}Canada's economy at a glance, by province and territory too: jobs, inflation, wages, growth, rates and housing, from Statistics Canada and the Bank of Canada.{fr}L'économie canadienne en un coup d'œil, au pays et par province et territoire : emploi, prix, salaires, croissance, taux et logement, selon Statistique Canada.{/}">
 </head>
 <body>
 {{> header}}
@@ -16,6 +18,7 @@
   <div class="hub-title">
     <p class="label">Pulse</p>
     <h1>{en}Canada's economy{fr}L'économie canadienne{/}</h1>
+    <p class="hub-dek">{en}For the country, the ten provinces and the three territories. Each geography shows the figures Statistics Canada publishes for it, so the provinces and territories have fewer, and some different, indicators; <a href="#coverage">the coverage table</a> says which and why.{fr}Pour le pays, les dix provinces et les trois territoires. Chaque géographie montre les chiffres que Statistique Canada publie pour elle : les provinces et les territoires ont moins d'indicateurs, et certains différents; <a href="#coverage">le tableau de couverture</a> dit lesquels et pourquoi.{/}</p>
     <p class="hub-dek hub-built">{en}Built with <a href="{{root}}index.html">MapleStats MCP</a>. Ask it your own questions in the <a href="https://chat.maplestats.danielstats.io">chat demo</a>, with nothing to install.{fr}Conçu avec <a href="{{root}}index.html">MapleStats MCP</a>. Posez-lui vos propres questions dans la <a href="https://chat.maplestats.danielstats.io">démo de conversation</a>, sans rien installer.{/}</p>
   </div>
   <dl class="hub-meta">
@@ -25,7 +28,19 @@
   </dl>
 </header>
 
-<nav class="hub-nav" aria-label="{en}Dashboard sections{fr}Sections du tableau de bord{/}">
+<div class="geo-bar">
+  <nav class="geo-levels" aria-label="{en}Geography{fr}Géographie{/}">
+    <a href="#canada" data-level="ca">Canada</a>
+    <a href="#provinces" data-level="prov">{en}Provinces{fr}Provinces{/}</a>
+    <a href="#territories" data-level="terr">{en}Territories{fr}Territoires{/}</a>
+  </nav>
+  <span class="geo-pick" data-for="prov" hidden>{{pp_selector}}</span>
+  <span class="geo-pick" data-for="terr" hidden>{{pt_selector}}</span>
+</div>
+
+<div class="geo-level" id="canada" data-level="ca">
+
+<nav class="hub-nav geo-sub" aria-label="{en}Canada: sections{fr}Canada : sections{/}">
   <a href="#indicators">{en}Indicators{fr}Indicateurs{/}</a>
   <a href="#questions">{en}Readings{fr}Lectures{/}</a>
   <a href="#growth">{en}Growth{fr}Croissance{/}</a>
@@ -35,10 +50,11 @@
   <a href="#dollar">{en}Dollar{fr}Dollar{/}</a>
   <a href="#housing">{en}Housing{fr}Logement{/}</a>
   <a href="#next">{en}Calendar{fr}Calendrier{/}</a>
+  <a href="#coverage">{en}Coverage{fr}Couverture{/}</a>
 </nav>
 
 <section class="hub-sec" id="indicators" aria-labelledby="indicators-h">
-  <h2 id="indicators-h" class="hub-h">{en}Key indicators{fr}Indicateurs clés{/}</h2>
+  <h2 id="indicators-h" class="hub-h">{en}Canada: key indicators{fr}Canada : indicateurs clés{/}</h2>
   {{pulse_tiles}}
   <p class="pulse-fine">{en}Monthly figures are seasonally adjusted except the CPI and wages, which are compared with the same month a year earlier.{fr}Les chiffres mensuels sont désaisonnalisés, sauf l'IPC et les salaires, comparés au même mois de l'année précédente.{/} {{pulse_tiles_source}}.</p>
 </section>
@@ -126,10 +142,129 @@
   </div>
 </section>
 
+</div>
+
+<div class="geo-level" id="provinces" data-level="prov">
+
+<nav class="hub-nav geo-sub" aria-label="{en}Provinces: sections{fr}Provinces : sections{/}">
+  <a href="#provinces-tiles">{en}Province{fr}Province{/}</a>
+  <a href="#pp-compare">{en}Comparison{fr}Comparaison{/}</a>
+  <a href="#pp-charts">{en}Charts{fr}Graphiques{/}</a>
+  <a href="#pp-notes">{en}Reading the figures{fr}Lire les chiffres{/}</a>
+  <a href="#coverage">{en}Coverage{fr}Couverture{/}</a>
+</nav>
+
+<section class="hub-sec" id="provinces-tiles" aria-labelledby="provinces-h">
+  <h2 id="provinces-h" class="hub-h">{en}Provinces: key indicators{fr}Provinces : indicateurs clés{/}</h2>
+  <nav class="geo-jump-wrap" aria-label="{en}Jump to a province{fr}Aller à une province{/}">{{pp_jump}}</nav>
+  <div class="geo-list" data-default="{{pp_default}}">
+    {{pp_provinces}}
+  </div>
+  <p class="pulse-fine">{en}Monthly figures are seasonally adjusted except the CPI and wages, which are compared with the same month a year earlier. Housing starts are CMHC counts at annual rates; population is Statistics Canada's quarterly estimate. Greyed tiles are figures that are not published by province: <a href="#coverage">the coverage table</a> says why.{fr}Les chiffres mensuels sont désaisonnalisés, sauf l'IPC et les salaires, comparés au même mois de l'année précédente. Les mises en chantier sont des dénombrements de la SCHL au taux annuel; la population est l'estimation trimestrielle de Statistique Canada. Les tuiles grisées sont des chiffres qui ne sont pas publiés par province : <a href="#coverage">le tableau de couverture</a> dit pourquoi.{/}</p>
+</section>
+
+<section class="hub-sec" id="pp-compare" aria-labelledby="pp-compare-h">
+  <h2 id="pp-compare-h" class="hub-h">{en}Every province side by side{fr}Toutes les provinces côte à côte{/}</h2>
+  {{pp_table}}
+  <p class="pulse-fine">{{pp_periods}}</p>
+</section>
+
+<section class="hub-sec" id="pp-charts" aria-labelledby="pp-charts-h">
+  <h2 id="pp-charts-h" class="hub-h">{en}Provinces compared{fr}Les provinces comparées{/}</h2>
+  <div class="pulse-grid">
+    {{pp_chart_unemployment}}
+    {{pp_chart_employment}}
+    {{pp_chart_cpi}}
+    {{pp_chart_wage}}
+    {{pp_chart_population}}
+  </div>
+</section>
+
+<section class="hub-sec" id="pp-notes" aria-labelledby="pp-notes-h">
+  <h2 id="pp-notes-h" class="hub-h">{en}Reading the provincial figures{fr}Lire les chiffres provinciaux{/}</h2>
+  <div class="pulse-questions">
+    <article class="pulse-q">
+      <h3>{en}Labour Force Survey{fr}Enquête sur la population active{/}</h3>
+      <details class="pulse-why" open>
+        <summary>{en}Why small provinces move{fr}Pourquoi les petites provinces bougent{/}</summary>
+        <p>{en}The survey samples households, so a province's monthly estimate carries sampling error that is larger the smaller the province. A one-month change in Prince Edward Island or Newfoundland and Labrador is often within that error; the year-over-year change and the chart's direction over several months are the steadier read.{fr}L'enquête sonde des ménages : l'estimation mensuelle d'une province comporte une erreur d'échantillonnage d'autant plus grande que la province est petite. Une variation d'un mois à l'Île-du-Prince-Édouard ou à Terre-Neuve-et-Labrador reste souvent dans cette marge; la variation sur 12 mois et l'allure sur plusieurs mois sont plus fiables.{/}</p>
+      </details>
+    </article>
+    <article class="pulse-q">
+      <h3>{en}Prices, wages and housing{fr}Prix, salaires et logement{/}</h3>
+      <details class="pulse-why" open>
+        <summary>{en}What each figure compares{fr}Ce que compare chaque chiffre{/}</summary>
+        <p>{en}Provincial CPI and hourly wages are not seasonally adjusted, so each is set against the same month a year earlier. Housing starts are volatile, especially in the smaller provinces, which is why each tile also shows a three-month average. A provincial CPI is a price index for that province's own basket: it says how fast prices rose there, not whether they are higher than elsewhere.{fr}L'IPC provincial et le salaire horaire ne sont pas désaisonnalisés : chacun est comparé au même mois un an plus tôt. Les mises en chantier sont volatiles, surtout dans les petites provinces; chaque tuile montre donc aussi une moyenne sur trois mois. L'IPC d'une province mesure l'évolution des prix de son propre panier : il dit à quelle vitesse les prix y ont monté, non s'ils sont plus élevés qu'ailleurs.{/}</p>
+      </details>
+    </article>
+  </div>
+</section>
+
+</div>
+
+<div class="geo-level" id="territories" data-level="terr">
+
+<nav class="hub-nav geo-sub" aria-label="{en}Territories: sections{fr}Territoires : sections{/}">
+  <a href="#territories-tiles">{en}Territory{fr}Territoire{/}</a>
+  <a href="#pt-compare">{en}Comparison{fr}Comparaison{/}</a>
+  <a href="#pt-notes">{en}Reading the figures{fr}Lire les chiffres{/}</a>
+  <a href="#coverage">{en}Coverage{fr}Couverture{/}</a>
+</nav>
+
+<section class="hub-sec" id="territories-tiles" aria-labelledby="territories-h">
+  <h2 id="territories-h" class="hub-h">{en}Territories: key indicators{fr}Territoires : indicateurs clés{/}</h2>
+  <p class="geo-lede">{en}Statistics Canada publishes the territories differently from the provinces: jobs as three-month averages, prices for the capital city, and earnings from the payroll survey instead of the Labour Force Survey's hourly wage. The tiles say which measure each one is.{fr}Statistique Canada publie les territoires autrement que les provinces : l'emploi en moyennes sur trois mois, les prix de la capitale, et la rémunération tirée de l'enquête sur la paie plutôt que le salaire horaire de l'Enquête sur la population active. Chaque tuile dit de quelle mesure il s'agit.{/}</p>
+  <nav class="geo-jump-wrap" aria-label="{en}Jump to a territory{fr}Aller à un territoire{/}">{{pt_jump}}</nav>
+  <div class="geo-list" data-default="{{pt_default}}">
+    {{pt_territories}}
+  </div>
+  <p class="pulse-fine">{en}Greyed tiles are figures that are not published for the territories: <a href="#coverage">the coverage table</a> says why.{fr}Les tuiles grisées sont des chiffres qui ne sont pas publiés pour les territoires : <a href="#coverage">le tableau de couverture</a> dit pourquoi.{/}</p>
+</section>
+
+<section class="hub-sec" id="pt-compare" aria-labelledby="pt-compare-h">
+  <h2 id="pt-compare-h" class="hub-h">{en}The three territories side by side{fr}Les trois territoires côte à côte{/}</h2>
+  {{pt_table}}
+  <p class="pulse-fine">{{pt_periods}}</p>
+</section>
+
+<section class="hub-sec" id="pt-notes" aria-labelledby="pt-notes-h">
+  <h2 id="pt-notes-h" class="hub-h">{en}Reading the territorial figures{fr}Lire les chiffres territoriaux{/}</h2>
+  <div class="pulse-questions">
+    <article class="pulse-q">
+      <h3>{en}Small populations{fr}De petites populations{/}</h3>
+      <details class="pulse-why" open>
+        <summary>{en}Why the averages and the wide swings{fr}Pourquoi les moyennes et les grands écarts{/}</summary>
+        <p>{en}Each territory has a population in the tens of thousands, so a few hundred jobs gained or lost moves its rates by about a point, and one month's sample is small. The three-month average smooths that, at a cost: consecutive values share two of their three months, so a change from one month to the next is small by construction. Read the year-over-year change and the direction over several months.{fr}Chaque territoire compte quelques dizaines de milliers d'habitants : quelques centaines d'emplois gagnés ou perdus font bouger ses taux d'environ un point, et l'échantillon d'un seul mois est petit. La moyenne sur trois mois lisse ces écarts, avec une contrepartie : deux valeurs consécutives partagent deux de leurs trois mois, si bien que la variation d'un mois à l'autre est faible par construction. Lisez la variation sur 12 mois et l'allure sur plusieurs mois.{/}</p>
+      </details>
+    </article>
+    <article class="pulse-q">
+      <h3>{en}Comparing with Canada{fr}Comparer avec le Canada{/}</h3>
+      <details class="pulse-why" open>
+        <summary>{en}What lines up and what does not{fr}Ce qui se compare et ce qui ne se compare pas{/}</summary>
+        <p>{en}Canada's Labour Force Survey figures cover the ten provinces, not the territories, so a territory's rate sits beside a total it is not part of. A capital's CPI says how fast prices rose in that city, not whether they are higher than in the south. Weekly earnings count payroll employees only and include overtime: compare their growth with Canada's, not their level with an hourly wage.{fr}Les chiffres de l'Enquête sur la population active pour le Canada couvrent les dix provinces, non les territoires : le taux d'un territoire se lit à côté d'un total dont il ne fait pas partie. L'IPC d'une capitale dit à quelle vitesse les prix y ont monté, non s'ils sont plus élevés qu'au sud. La rémunération hebdomadaire ne compte que les salariés et inclut les heures supplémentaires : comparez sa croissance avec celle du Canada, non son niveau avec un salaire horaire.{/}</p>
+      </details>
+    </article>
+  </div>
+</section>
+
+</div>
+
+<section class="hub-sec" id="coverage" aria-labelledby="coverage-h">
+  <h2 id="coverage-h" class="hub-h">{en}What each geography publishes{fr}Ce que publie chaque géographie{/}</h2>
+  <p class="geo-lede">{en}The national figures come from surveys and accounts built for the whole country; some are not produced for smaller areas, or are produced another way. Each row says what exists for Canada, the provinces and the territories, and why.{fr}Les chiffres nationaux viennent d'enquêtes et de comptes conçus pour l'ensemble du pays; certains ne sont pas produits pour de plus petits territoires, ou le sont autrement. Chaque ligne dit ce qui existe pour le Canada, les provinces et les territoires, et pourquoi.{/}</p>
+  {{pulse_coverage}}
+  <p class="pulse-fine cov-key"><span class="cov cov-yes">{en}Shown{fr}Affiché{/}</span> <span class="cov cov-diff">{en}Shown, a different measure{fr}Affiché, autre mesure{/}</span> <span class="cov cov-no">{en}Not shown{fr}Non affiché{/}</span></p>
+</section>
+
 <section class="hub-sec hub-foot" id="how" aria-labelledby="how-h">
   <h2 id="how-h" class="hub-h">{en}Ask your agent the same questions{fr}Posez les mêmes questions à votre agent{/}</h2>
-  <p>{en}This page is not a separate data pipeline. A script calls MapleStats MCP's own tools, <code>wds_get_data_from_vectors</code> for Statistics Canada and <code>boc_get_observations</code> for the Bank of Canada, and the page is drawn from what they return, citations included. Connect MapleStats to Claude, ChatGPT or any MCP client and ask "How is the Canadian job market doing?": your agent gets the same figures, with the table and vector to cite.{fr}Cette page n'a pas sa propre chaîne de données. Un script appelle les outils de MapleStats MCP, <code>wds_get_data_from_vectors</code> pour Statistique Canada et <code>boc_get_observations</code> pour la Banque du Canada, et la page est tirée de ce qu'ils renvoient, citations comprises. Connectez MapleStats à Claude, à ChatGPT ou à tout client MCP et demandez « Comment se porte le marché du travail au Canada? » : votre agent obtient les mêmes chiffres, avec le tableau et le vecteur à citer.{/}</p>
+  <p>{en}This page is not a separate data pipeline. A script calls MapleStats MCP's own tools, <code>wds_get_data_from_vectors</code> for Statistics Canada and <code>boc_get_observations</code> for the Bank of Canada, and the page is drawn from what they return, citations included. Connect MapleStats to Claude, ChatGPT or any MCP client and ask "How is the Canadian job market doing?" or "How does unemployment in Nunavut compare with Alberta?": your agent gets the same figures, with the table and vector to cite.{fr}Cette page n'a pas sa propre chaîne de données. Un script appelle les outils de MapleStats MCP, <code>wds_get_data_from_vectors</code> pour Statistique Canada et <code>boc_get_observations</code> pour la Banque du Canada, et la page est tirée de ce qu'ils renvoient, citations comprises. Connectez MapleStats à Claude, à ChatGPT ou à tout client MCP et demandez « Comment se porte le marché du travail au Canada? » ou « Comment se compare le chômage au Nunavut à celui de l'Alberta? » : votre agent obtient les mêmes chiffres, avec le tableau et le vecteur à citer.{/}</p>
+  <h3 class="how-label">Canada</h3>
   {{how_pulse}}
+  <h3 class="how-label">{en}Provinces{fr}Provinces{/}</h3>
+  {{how_pp}}
+  <h3 class="how-label">{en}Territories{fr}Territoires{/}</h3>
+  {{how_pt}}
   <ul class="post-next">
     <li><a href="{{root}}connect.html">{en}Connect MapleStats to your agent{fr}Connecter MapleStats à votre agent{/}</a><span>{en}One address, no account or API key.{fr}Une adresse, sans compte ni clé d'API.{/}</span></li>
     <li><a href="{{root}}statcan.html">{en}How MapleStats reads Statistics Canada{fr}Comment MapleStats lit Statistique Canada{/}</a><span>{en}Tables, vectors, the census and microdata.{fr}Les tableaux, les vecteurs, le recensement et les microdonnées.{/}</span></li>
