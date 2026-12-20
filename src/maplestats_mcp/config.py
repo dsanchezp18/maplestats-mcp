@@ -595,6 +595,38 @@ def get_ip_horizons_cache_max_bytes() -> int:
     return int(max(0.5, value) * 1024**3)
 
 
+def get_ised_api_key() -> str | None:
+    """The ISED API Catalogue key for Corporations Canada's API gateway.
+
+    Free from api.ised-isde.canada.ca (Public Plan). Only the individuals with
+    significant control tools need it; without it they say how to get one.
+    """
+    raw = os.environ.get("MAPLE_ISED_API_KEY", "").strip()
+    return raw or None
+
+
+def get_ised_control_cache_dir() -> Path:
+    """Where the Corporations Canada bulk snapshot is kept as Parquet.
+
+    The `expanded` bulk file is about 500 MB gzipped. A hosted deployment
+    should point this at a persistent volume, or every restart downloads it
+    again.
+    """
+    raw = os.environ.get("MAPLE_ISED_CONTROL_CACHE_DIR", "").strip()
+    return Path(raw) if raw else Path(tempfile.gettempdir()) / "maplestats-mcp" / "ised_control"
+
+
+def get_ised_control_max_bytes() -> int:
+    """Cap on one bulk download and its Parquet copy."""
+    value = _env_float("MAPLE_ISED_CONTROL_MAX_GB", 3.0)
+    return int(max(0.5, value) * 1024**3)
+
+
+def get_ised_control_refresh_days() -> float:
+    """Age past which the bulk snapshot is downloaded again in the background."""
+    return max(1.0, _env_float("MAPLE_ISED_CONTROL_REFRESH_DAYS", 7.0))
+
+
 def get_lode_cache_dir() -> Path:
     """Where StatCan open-database (LODE) archives are unpacked.
 
