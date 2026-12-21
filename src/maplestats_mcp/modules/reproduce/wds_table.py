@@ -211,8 +211,11 @@ def wds_write(output, metadata, codes, dimensions, answers):
             if not point.get("releaseTime"):
                 continue
             period = wds_ref_date(point, code)
-            if (START_PERIOD and period < START_PERIOD[: len(period)]) or (
-                END_PERIOD and period > END_PERIOD[: len(period)]
+            # The same bounds as the file's filters: REF_DATE compares as text, and an
+            # end of "2025" means through 2025-12-31, so 2025's months are kept.
+            if (START_PERIOD and period < START_PERIOD) or (
+                END_PERIOD
+                and period > END_PERIOD + {4: "-12-31", 7: "-31"}.get(len(END_PERIOD), "")
             ):
                 continue
             value = point["value"]
@@ -649,8 +652,13 @@ wds_write <- function(output, metadata, codes, dimensions, answers) {
     field <- function(name) vapply(points, \(p) if (is.null(p[[name]])) NA_character_ else as.character(p[[name]]), character(1))
     period <- wds_ref_date(field("refPer"), field("refPer2"), code)
     keep_rows <- rep(TRUE, length(period))
-    if (!is.null(start_period)) keep_rows <- keep_rows & !(period < substring(start_period, 1, nchar(period)))
-    if (!is.null(end_period)) keep_rows <- keep_rows & !(period > substring(end_period, 1, nchar(period)))
+    # The same bounds as the file's filters: REF_DATE compares as text, and an
+    # end of "2025" means through 2025-12-31, so 2025's months are kept.
+    if (!is.null(start_period)) keep_rows <- keep_rows & !(period < start_period)
+    if (!is.null(end_period)) {
+      end_bound <- paste0(end_period, switch(as.character(nchar(end_period)), "4" = "-12-31", "7" = "-31", ""))
+      keep_rows <- keep_rows & !(period > end_bound)
+    }
     if (!any(keep_rows)) next
     points <- points[keep_rows]
     period <- period[keep_rows]
