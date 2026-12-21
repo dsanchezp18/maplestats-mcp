@@ -29,6 +29,7 @@ import math
 import re
 import time
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Any, NoReturn
 
 from maplestats_mcp.modules.ckan import client, constants
@@ -279,21 +280,26 @@ def _matches(cond: Condition, cell: Any, kind: str) -> bool:
     if op in ("in", "not_in"):
         values = cond.value if isinstance(cond.value, list) else [cond.value]
         hit = any(_equal(cell, v, kind) for v in values)
-        return hit if op == "in" else not hit
+        # SQL's NOT IN and <> leave out a NULL cell; the scan must count the same rows.
+        return hit if op == "in" else cell is not None and not hit
     if op == "=":
         return _equal(cell, cond.value, kind)
     if op == "!=":
-        return not _equal(cell, cond.value, kind)
+        return cell is not None and not _equal(cell, cond.value, kind)
     a, b = _number(cell), _number(cond.value)
     if a is not None and b is not None and kind not in _DATE_TYPES:
         return _ordered(op, a, b)
+    if kind in _DATE_TYPES:
+        left, right = _moment(cell), _moment(cond.value)
+        if left is not None and right is not None and _comparable(left, right):
+            return _ordered(op, left, right)
     if not _blank(cell) and isinstance(cond.value, str) and _number(cond.value) is None:
         # Text against text: ISO dates ("2025-03-01") order correctly as strings.
         return _ordered(op, str(cell), cond.value)
     return False
 
 
-def _ordered[T: (float, str)](op: str, left: T, right: T) -> bool:
+def _ordered[T: (float, str, datetime)](op: str, left: T, right: T) -> bool:
     if op == ">":
         return left > right
     if op == ">=":
@@ -303,10 +309,31 @@ def _ordered[T: (float, str)](op: str, left: T, right: T) -> bool:
     return left <= right
 
 
+def _moment(value: Any) -> datetime | None:
+    """A date or timestamp as PostgreSQL reads it: a bare date is that day's midnight.
+
+    CKAN returns a timestamp cell as "1948-11-15T00:00:00" and its filter matches that
+    row to "1948-11-15" (Toronto, live 2026-12-21); compared as text they differ, so
+    the scan dropped every row the portal had matched.
+    """
+    try:
+        return datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def _comparable(left: datetime, right: datetime) -> bool:
+    return (left.tzinfo is None) == (right.tzinfo is None)
+
+
 def _equal(cell: Any, value: Any, kind: str) -> bool:
     if kind in _NUMERIC_TYPES:
         a, b = _number(cell), _number(value)
         return a is not None and b is not None and math.isclose(a, b, rel_tol=0, abs_tol=1e-9)
+    if kind in _DATE_TYPES:
+        left, right = _moment(cell), _moment(value)
+        if left is not None and right is not None and _comparable(left, right):
+            return left == right
     return ("" if cell is None else str(cell)) == str(value)
 
 

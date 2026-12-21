@@ -234,3 +234,31 @@ def test_sql_quotes_every_identifier_and_value():
         aggregate.build_sql(
             "res-1234", [], metrics, [Condition(column="n", op="=", value="ten")], kinds, "desc", 10
         )
+
+
+@pytest.mark.parametrize(
+    "op, value, cell, kept",
+    [
+        # Toronto sends a timestamp cell with its time, and its filter matches the bare
+        # date to midnight (live, 2026-12-21): the re-check must not drop those rows.
+        ("=", "1948-11-15", "1948-11-15T00:00:00", True),
+        ("=", "2024-07-19", "2024-07-19T20:00:00", False),
+        ("in", ["1948-11-15"], "1948-11-15T00:00:00", True),
+        ("!=", "1948-11-15", "1948-11-15T00:00:00", False),
+        ("<=", "2025-03-31", "2025-03-31T00:00:00", True),
+        (">", "2025-03-31", "2025-03-31T00:00:00", False),
+        ("<=", "2025-03-31", None, False),
+    ],
+)
+def test_the_scan_compares_timestamps_as_the_portal_does(op, value, cell, kept):
+    condition = Condition(column="d", op=op, value=value)
+    assert aggregate._matches(condition, cell, "timestamp") is kept
+
+
+@pytest.mark.parametrize("op, value", [("!=", "X"), ("not_in", ["X"])])
+def test_the_scan_leaves_out_nulls_as_sql_does(op, value):
+    # col <> 'X' is NULL, not true, for a NULL cell: both paths must count the same rows.
+    condition = Condition(column="code", op=op, value=value)
+    assert aggregate._matches(condition, None, "text") is False
+    assert aggregate._matches(condition, "Y", "text") is True
+    assert aggregate._matches(condition, "X", "text") is False
