@@ -634,8 +634,9 @@ def _trim(name: str, arguments: dict[str, Any], response: Any) -> Any:
         rnd = {k: v for k, v in response["round"].items() if k != "crs_distribution"}
         return {**{k: v for k, v in response.items() if k != "round"}, "round": rnd}
     if name == "pbo_get_publication":
-        # The fiscal outlook's summary table is all the page quotes.
-        tables = [t for t in response["tables"] if t["reference"] == "Table 2"]
+        # The fiscal outlook's summary table is all the page quotes. Found by its column:
+        # it was Table 2 in June 2026 and Table 3 in October.
+        tables = [t for t in response["tables"] if "Budgetary balance" in t["columns"]]
         return {**{k: v for k, v in response.items() if k != "tables"}, "tables": tables}
     return response
 

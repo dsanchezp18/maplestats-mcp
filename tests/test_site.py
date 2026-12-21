@@ -570,12 +570,12 @@ def test_the_french_demo_in_the_built_page_is_typeset_and_in_french(built_site: 
     assert f"{nnbsp}?" in by_tool["wds_get_data_from_cube_coord"]["user"]
     assert re.search(rf"\d{nbsp}\$", by_tool["wds_get_data_from_cube_coord"]["code"])
     assert re.search(rf"\d{nnbsp}%", by_tool["fcac_search_credit_cards"]["html"])
-    assert re.search(r"perspectives d?e? ?\w+ 2026", by_tool["pbo_get_publication"]["html"])
+    assert re.search(r"perspectives (?:de |d')\w+ 2026", by_tool["pbo_get_publication"]["html"])
     draw = by_tool["ircc_get_latest_express_entry_round"]["html"]
     assert re.search(rf'«{nbsp}<span lang="en">[^<]+</span>{nbsp}»', draw)
     # The English page keeps its plain spaces and its English month.
     english = {e["tool"]: e for e in _demo_examples(built_site / "index.html")}
-    assert "In its June 2026 outlook" in english["pbo_get_publication"]["html"]
+    assert "In its October 2026 outlook" in english["pbo_get_publication"]["html"]
     assert re.search(r"\$\d", english["wds_get_data_from_cube_coord"]["html"])
 
 
