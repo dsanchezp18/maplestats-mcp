@@ -255,6 +255,20 @@ def test_the_scan_compares_timestamps_as_the_portal_does(op, value, cell, kept):
     assert aggregate._matches(condition, cell, "timestamp") is kept
 
 
+@pytest.mark.parametrize(
+    "op, value, cell, kept",
+    [
+        ("=", "2024-01-01", "2024-01-01T00:00:00+00:00", True),
+        ("!=", "2024-01-01", "2024-01-01T00:00:00+00:00", False),
+        ("=", "2024-01-01", "2024-01-01T00:00:00-05:00", False),
+        ("<", "2024-01-01", "2023-12-31T20:00:00-05:00", False),
+    ],
+)
+def test_the_scan_reads_a_date_with_no_offset_as_utc(op, value, cell, kept):
+    condition = Condition(column="d", op=op, value=value)
+    assert aggregate._matches(condition, cell, "timestamptz") is kept
+
+
 @pytest.mark.parametrize("op, value", [("!=", "X"), ("not_in", ["X"])])
 def test_the_scan_leaves_out_nulls_as_sql_does(op, value):
     # col <> 'X' is NULL, not true, for a NULL cell: both paths must count the same rows.

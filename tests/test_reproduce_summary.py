@@ -11,12 +11,15 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
+import shutil
+import subprocess
 from types import SimpleNamespace
 
 import pytest
 
-from maplestats_mcp.modules.reproduce import client
-from maplestats_mcp.modules.reproduce.builders import full_table_spec
+from maplestats_mcp.modules.reproduce import client, wds_table
+from maplestats_mcp.modules.reproduce.builders import full_table_spec, table_member_filters
 from maplestats_mcp.modules.reproduce.render import _PY_SUMMARY, RENDERERS
 from maplestats_mcp.modules.reproduce.spec import Filter, Spec
 from maplestats_mcp.modules.statcan.wds.schemas import CubeDimension, DimensionMember
@@ -188,7 +191,18 @@ def test_end_period_keeps_the_whole_last_period(end, bound):
         assert kept <= last.value
 
 
-@pytest.mark.parametrize(
+_R_WRITE = """
+library(jsonlite)
+input <- fromJSON({input}, simplifyVector = FALSE)
+table_language <- "en"
+start_period <- input$start
+end_period <- input$end
+answers <- list(list(combo = input$dimensions[[1]]$member, series = input$series))
+wds_write({output}, list(frequencyCode = input$code), input$codes, input$dimensions, answers)
+"""
+
+
+_REBUILD_BOUNDS = pytest.mark.parametrize(
     "code, periods, start, end, kept",
     [
         # An end of "2025" keeps 2025's months, as the zip route's filter does.
@@ -198,21 +212,11 @@ def test_end_period_keeps_the_whole_last_period(end, bound):
         (12, ["2020", "2021"], "2020-06", None, ["2021"]),
     ],
 )
-def test_the_wds_rebuild_keeps_the_periods_the_files_filter_keeps(
-    tmp_path, code, periods, start, end, kept
-):
-    from maplestats_mcp.modules.reproduce import wds_table
-    from maplestats_mcp.modules.reproduce.builders import table_member_filters
+_REBUILD_CODES = {"uom": [], "scalar": [], "status": [], "symbol": [], "securityLevel": []}
 
-    namespace: dict = {
-        "START_PERIOD": start,
-        "END_PERIOD": end,
-        "LANG": "en",
-        "PRODUCT_ID": 1,
-        "MEMBERS": {},
-        "MAX_CALLS": 1,
-    }
-    exec("\n".join(wds_table.PY_IMPORTS) + "\n" + wds_table._PY_FUNCTIONS, namespace)  # noqa: S102
+
+def _rebuild_input(periods):
+    """(dimensions, series): a one-member table with one point per period."""
     member = {"memberId": 1, "memberNameEn": "All", "memberUomCode": None, "terminated": 0}
     dimensions = [
         {"dimensionNameEn": "Item", "dimensionPositionId": 1, "hasUom": False, "member": [member]}
@@ -230,12 +234,10 @@ def test_the_wds_rebuild_keeps_the_periods_the_files_filter_keeps(
         }
         for p in periods
     ]
-    codes = {"uom": [], "scalar": [], "status": [], "symbol": [], "securityLevel": []}
-    series = {"coordinate": "1.0.0", "vectorId": 1, "vectorDataPoint": points}
-    output = tmp_path / "table.csv"
-    namespace["wds_write"](
-        output, {"frequencyCode": code}, codes, dimensions, [((member,), series)]
-    )
+    return dimensions, {"coordinate": "1.0.0", "vectorId": 1, "vectorDataPoint": points}
+
+
+def _assert_kept_as_by_the_filter(output, periods, start, end, kept):
     lines = output.read_text(encoding="utf-8-sig").splitlines()[1:]
     rebuilt = [line.split(",")[0].strip('"') for line in lines]
     by_filter = [
@@ -248,6 +250,65 @@ def test_the_wds_rebuild_keeps_the_periods_the_files_filter_keeps(
     ]
     assert rebuilt == by_filter
     assert set(kept) <= set(rebuilt)
+
+
+@_REBUILD_BOUNDS
+def test_the_wds_rebuild_keeps_the_periods_the_files_filter_keeps(
+    tmp_path, code, periods, start, end, kept
+):
+    namespace: dict = {
+        "START_PERIOD": start,
+        "END_PERIOD": end,
+        "LANG": "en",
+        "PRODUCT_ID": 1,
+        "MEMBERS": {},
+        "MAX_CALLS": 1,
+    }
+    exec("\n".join(wds_table.PY_IMPORTS) + "\n" + wds_table._PY_FUNCTIONS, namespace)  # noqa: S102
+    dimensions, series = _rebuild_input(periods)
+    output = tmp_path / "table.csv"
+    answers = [(tuple(dimensions[0]["member"]), series)]
+    namespace["wds_write"](output, {"frequencyCode": code}, _REBUILD_CODES, dimensions, answers)
+    _assert_kept_as_by_the_filter(output, periods, start, end, kept)
+
+
+@pytest.mark.r_julia
+@_REBUILD_BOUNDS
+def test_the_r_rebuild_keeps_the_periods_the_files_filter_keeps(
+    tmp_path, code, periods, start, end, kept
+):
+    rscript = shutil.which("Rscript")
+    if rscript is None:
+        pytest.skip("R is not installed")
+    dimensions, series = _rebuild_input(periods)
+    fixture = tmp_path / "input.json"
+    fixture.write_text(
+        json.dumps(
+            {
+                "start": start,
+                "end": end,
+                "code": code,
+                "codes": _REBUILD_CODES,
+                "dimensions": dimensions,
+                "series": series,
+            }
+        ),
+        encoding="utf-8",
+    )
+    output = tmp_path / "table.csv"
+    probe = tmp_path / "probe.R"
+    probe.write_text(
+        wds_table._R_FUNCTIONS
+        + _R_WRITE.format(
+            input=json.dumps(fixture.as_posix()), output=json.dumps(output.as_posix())
+        ),
+        encoding="utf-8",
+    )
+    run = subprocess.run(
+        [rscript, str(probe)], check=False, capture_output=True, text=True, timeout=120
+    )
+    assert run.returncode == 0, run.stderr
+    _assert_kept_as_by_the_filter(output, periods, start, end, kept)
 
 
 async def test_the_sdmx_file_has_no_script(monkeypatch):
