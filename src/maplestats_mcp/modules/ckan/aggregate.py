@@ -29,7 +29,7 @@ import math
 import re
 import time
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, NoReturn
 
 from maplestats_mcp.modules.ckan import client, constants
@@ -291,7 +291,7 @@ def _matches(cond: Condition, cell: Any, kind: str) -> bool:
         return _ordered(op, a, b)
     if kind in _DATE_TYPES:
         left, right = _moment(cell), _moment(cond.value)
-        if left is not None and right is not None and _comparable(left, right):
+        if left is not None and right is not None:
             return _ordered(op, left, right)
     if not _blank(cell) and isinstance(cond.value, str) and _number(cond.value) is None:
         # Text against text: ISO dates ("2025-03-01") order correctly as strings.
@@ -314,16 +314,14 @@ def _moment(value: Any) -> datetime | None:
 
     CKAN returns a timestamp cell as "1948-11-15T00:00:00" and its filter matches that
     row to "1948-11-15" (Toronto, live 2026-12-21); compared as text they differ, so
-    the scan dropped every row the portal had matched.
+    the scan dropped every row the portal had matched. A value with no offset is read as
+    UTC, so a timestamptz cell ("...+00:00") compares with a bare date too.
     """
     try:
-        return datetime.fromisoformat(str(value))
+        moment = datetime.fromisoformat(str(value))
     except ValueError:
         return None
-
-
-def _comparable(left: datetime, right: datetime) -> bool:
-    return (left.tzinfo is None) == (right.tzinfo is None)
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
 def _equal(cell: Any, value: Any, kind: str) -> bool:
@@ -332,7 +330,7 @@ def _equal(cell: Any, value: Any, kind: str) -> bool:
         return a is not None and b is not None and math.isclose(a, b, rel_tol=0, abs_tol=1e-9)
     if kind in _DATE_TYPES:
         left, right = _moment(cell), _moment(value)
-        if left is not None and right is not None and _comparable(left, right):
+        if left is not None and right is not None:
             return left == right
     return ("" if cell is None else str(cell)) == str(value)
 
