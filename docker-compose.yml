@@ -25,6 +25,9 @@ services:
       MAPLE_PUMF_CACHE_MAX_GB: "${MAPLE_PUMF_CACHE_MAX_GB:-5}"
       MAPLE_IP_HORIZONS_CACHE_DIR: "/data/ip_horizons"
       MAPLE_IP_HORIZONS_CACHE_MAX_GB: "${MAPLE_IP_HORIZONS_CACHE_MAX_GB:-3}"
+      # Individuals with significant control: a free ISED API Catalogue key (ised/control).
+      MAPLE_ISED_API_KEY: "${MAPLE_ISED_API_KEY:-}"
+      MAPLE_ISED_CONTROL_CACHE_DIR: "/data/ised_control"
       MAPLE_LODE_CACHE_DIR: "/data/lode"
       MAPLE_LODE_CACHE_MAX_GB: "${MAPLE_LODE_CACHE_MAX_GB:-3}"
       MAPLE_CBSA_TARIFF_CACHE_DIR: "/data/cbsa_tariff"

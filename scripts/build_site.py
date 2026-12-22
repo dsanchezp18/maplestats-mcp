@@ -1140,6 +1140,7 @@ FAMILIES: dict[str, tuple[str, str]] = {
     "ircc/processing": ("Processing times", "Délais de traitement"),
     "ised/cipo": ("Trademarks (CIPO)", "Marques de commerce (OPIC)"),
     "ised/clean_growth": ("Clean technology investment", "Investissements en technologies propres"),
+    "ised/control": ("Who controls a corporation", "Qui contrôle une société"),
     "ised/corporations": ("Federal corporations", "Sociétés fédérales"),
     "ised/ip_horizons": ("Patents and IP bulk data", "Brevets et données de PI"),
     "ised/spectrum": ("Spectrum licences", "Licences de spectre"),

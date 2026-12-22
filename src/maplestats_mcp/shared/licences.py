@@ -465,6 +465,9 @@ SOURCE_LICENCES: dict[str, str] = {
     "ised-spectrum": OGL_CANADA,
     "ised-ip-horizons": OGL_CANADA,
     "ised-clean-growth": OGL_CANADA,
+    # Not yet checked against the ISED API Catalogue's terms of use, which a key
+    # holder accepts; the same register's CSV export on open.canada.ca is OGL.
+    "ised-control": OGL_CANADA,
     "national-forestry-database": OGL_CANADA,
     "nfd": OGL_CANADA,
     "nrcan-geo": OGL_CANADA,

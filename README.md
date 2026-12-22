@@ -294,7 +294,7 @@ by a person
 
 ## What it covers
 
-552 tools in 106 modules. Read `docs://catalogue` (or `docs_read_resource` through `call_tool`) for the full, bilingual list.
+553 tools in 106 modules. Read `docs://catalogue` (or `docs_read_resource` through `call_tool`) for the full, bilingual list.
 
 | Area | Tool prefixes | Covers |
 |---|---|---|
@@ -452,6 +452,8 @@ sécurité"), and reports it.
 | `MAPLE_LODE_CACHE_DIR`, `MAPLE_LODE_CACHE_MAX_GB` | system temp, `3` | Where StatCan open-database (LODE) archives are unpacked, and the size cap (least recently used files go first); use a persistent volume when hosted |
 | `MAPLE_LODE_MAX_DOWNLOAD_MB` | `300` | Largest open-database archive one call may download; `0` turns downloads off |
 | `MAPLE_IP_HORIZONS_CACHE_DIR`, `MAPLE_IP_HORIZONS_CACHE_MAX_GB` | system temp, `3` | CIPO patent table cache |
+| `MAPLE_ISED_API_KEY` | unset | Free ISED API Catalogue key (Public Plan) for `ised_control_`, the individuals with significant control of federal corporations; without it those tools say how to get one |
+| `MAPLE_ISED_CONTROL_CACHE_DIR`, `MAPLE_ISED_CONTROL_MAX_GB`, `MAPLE_ISED_CONTROL_REFRESH_DAYS` | system temp, `3`, `7` | Corporations Canada's bulk export (about 500 MB gzipped) kept as Parquet, its size cap, and the age after which it downloads again in the background; use a persistent volume when hosted |
 | `MAPLE_CBSA_TARIFF_CACHE_DIR` | system temp | Customs Tariff editions as Parquet (under 1 MB each, newest 12 kept) |
 | `MAPLE_CENSUS_CACHE_DIR` | system temp | Census profile values kept between restarts: one file of at most 8 MB, each value 14 days (a census request takes 33 to 47 s); `off` keeps them in memory only; use a persistent volume when hosted |
 | `MAPLE_ON_FIR_CACHE_DIR`, `MAPLE_ON_FIR_CACHE_MAX_MB` | system temp, `500` | Ontario FIR years kept as Parquet (about 3 MB each); use a persistent volume when hosted |
