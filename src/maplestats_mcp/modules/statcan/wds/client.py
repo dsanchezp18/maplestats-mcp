@@ -1340,7 +1340,11 @@ async def get_bulk_vector_data_by_range(
 
 
 def check_ref_range(start_ref_period: str, end_ref_period: str) -> None:
-    """Refuse a reversed range: WDS answers it with SUCCESS and no observations."""
+    """Refuse a reversed range: WDS answers it with SUCCESS and no observations.
+
+    For the tools whose caller gives both ends. The SDMX and calc_ tools fill an open end
+    with today, so a start in the future would be told to swap dates nobody passed.
+    """
     start = _ref_period(start_ref_period, "start_ref_period", end=False)
     end = _ref_period(end_ref_period, "end_ref_period", end=True)
     if start > end:
@@ -1360,7 +1364,6 @@ async def get_data_from_vector_by_reference_period_range(
     `YYYY-MM` with HTTP 406, so a month is widened to its first/last day."""
     method = "getDataFromVectorByReferencePeriodRange"
     _check_vector_ids(vector_ids)
-    check_ref_range(start_ref_period, end_ref_period)
     params = {
         "vectorIds": ",".join(str(v) for v in vector_ids),
         "startRefPeriod": _ref_period(start_ref_period, "start_ref_period", end=False),

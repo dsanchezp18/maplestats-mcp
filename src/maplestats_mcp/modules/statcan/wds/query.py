@@ -411,6 +411,7 @@ async def query_series(
         )
     if has_range:
         assert start_ref_period is not None and end_ref_period is not None
+        client.check_ref_range(start_ref_period, end_ref_period)
         data: VectorDataSet = await client.get_data_from_vector_by_reference_period_range(
             ids, start_ref_period, end_ref_period
         )
