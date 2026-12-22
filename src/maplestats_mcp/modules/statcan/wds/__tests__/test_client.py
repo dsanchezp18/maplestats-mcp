@@ -7,7 +7,7 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from maplestats_mcp.modules.statcan.wds import client, constants
+from maplestats_mcp.modules.statcan.wds import client, constants, query, tools
 from maplestats_mcp.modules.statcan.wds.schemas import apply_scalar_factor
 from maplestats_mcp.shared.errors import DataLocked, InvalidInput, UpstreamUnavailable
 
@@ -389,12 +389,45 @@ async def test_vector_lists_past_wds_limits_are_refused_before_the_call():
         await client.get_series_info_from_vector(0)
 
 
-async def test_a_reversed_reference_period_range_is_refused():
+@pytest.mark.parametrize("transform", ["level", "yoy"])
+async def test_a_reversed_reference_period_range_is_refused(transform):
     # WDS answers a reversed range with SUCCESS and no observations (live, 2026-12-21).
     with pytest.raises(InvalidInput, match="swap them"):
-        await client.get_data_from_vector_by_reference_period_range(
-            [41690973], "2025-06-01", "2025-01-01"
+        await tools.wds_get_data_by_reference_period_range(
+            [41690973], "2025-06-01", "2025-01-01", transform=transform
         )
+
+
+async def test_a_reversed_range_is_refused_by_the_series_query():
+    with pytest.raises(InvalidInput, match="swap them"):
+        await query.query_series(
+            [41690973],
+            "SELECT * FROM obs",
+            start_ref_period="2025-06-01",
+            end_ref_period="2025-01-01",
+        )
+
+
+async def test_a_start_in_the_future_is_not_told_to_swap_its_dates(httpx_mock):
+    # calc_ and the SDMX tools fill an open end with today: the caller passed no end to swap.
+    httpx_mock.add_response(
+        method="GET",
+        json=[
+            {
+                "status": "SUCCESS",
+                "object": {
+                    "productId": 18100004,
+                    "coordinate": "2.2.0.0.0.0.0.0.0.0",
+                    "vectorId": 41690973,
+                    "vectorDataPoint": [],
+                },
+            }
+        ],
+    )
+    data = await client.get_data_from_vector_by_reference_period_range(
+        [41690973], "2099-01-01", "2026-12-22"
+    )
+    assert data.series[0].observations == []
 
 
 async def test_a_bad_vector_id_for_changed_data_is_invalid_input():

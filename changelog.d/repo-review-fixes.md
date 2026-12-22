@@ -9,7 +9,7 @@
 - `ckan_datastore_aggregate`: on portals without SQL, a condition on a timestamp column
   compares dates, so `=` a bare date no longer counts zero rows, and `!=` and `not_in`
   leave out empty (null) cells as the SQL portals do.
-- `wds_get_data_by_reference_period_range`: a start after the end is refused; WDS answers
+- `wds_get_data_by_reference_period_range` and `wds_query_series`: a start after the end is refused; WDS answers
   it with no observations and no error. `wds_get_changed_series_data` checks the
   vector id before calling WDS.
 - Errors: a timeout, a refused connection or an HTTP 5xx or 429 that a module let through
