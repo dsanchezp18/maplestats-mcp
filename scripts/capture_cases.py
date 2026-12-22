@@ -288,7 +288,7 @@ CASES: dict[str, list[dict[str, Any]]] = {
             for lang in ("en", "fr")
         ),
     ],
-    # The Pulse provincial page (site/pulse-provincial.html): the same read,
+    # The Pulse page's provinces (site/pulse.html#provinces): the same read,
     # by province. Vector ids by Canada then the ten provinces, east to west
     # (PROVINCIAL_VECTORS in build_site.py holds the same lists, by indicator).
     # One call per indicator so each answer fits the server's response budget.
@@ -407,19 +407,44 @@ CASES: dict[str, list[dict[str, Any]]] = {
             },
             "compact": True,
         },
-        # What comes next, in both languages (the titles come from StatCan).
-        *(
-            {
-                "name": "statcan_daily_get_release_calendar",
-                "arguments": {
-                    "kind": "key_indicators",
-                    "upcoming_only": True,
-                    "limit": 8,
-                    "lang": lang,
-                },
-            }
-            for lang in ("en", "fr")
-        ),
+    ],
+    # The Pulse page's territories (site/pulse.html#territories). Statistics
+    # Canada publishes them differently from the provinces, so these are other
+    # series: Yukon, the Northwest Territories, then Nunavut (TERRITORIAL_VECTORS
+    # in build_site.py holds the same lists).
+    "pulse_territorial": [
+        # Labour Force Survey, three-month moving average, seasonally adjusted
+        # (14-10-0292): unemployment rate, then employment.
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {"vector_ids": [46438777, 46438879, 99443852], "latest_n": 37},
+            "compact": True,
+        },
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {"vector_ids": [46438735, 46438837, 99443822], "latest_n": 37},
+            "compact": True,
+        },
+        # CPI all-items for the three capitals: Whitehorse, Yellowknife and
+        # Iqaluit (18-10-0004).
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {"vector_ids": [41692598, 41692722, 41713432], "latest_n": 49},
+            "compact": True,
+        },
+        # Average weekly earnings, all employees, seasonally adjusted (14-10-0223,
+        # Survey of Employment, Payrolls and Hours), with Canada first.
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {"vector_ids": [79311153, 79311439, 79311465, 79311491], "latest_n": 49},
+            "compact": True,
+        },
+        # Population estimates, quarterly (17-10-0009).
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {"vector_ids": [4, 6, 7], "latest_n": 21},
+            "compact": True,
+        },
     ],
     # The Payroll page (site/payroll.html): British Columbia's public service
     # pay, FYE2007 to the latest year, with Alberta and Ontario beside it, all
@@ -609,8 +634,9 @@ def _trim(name: str, arguments: dict[str, Any], response: Any) -> Any:
         rnd = {k: v for k, v in response["round"].items() if k != "crs_distribution"}
         return {**{k: v for k, v in response.items() if k != "round"}, "round": rnd}
     if name == "pbo_get_publication":
-        # The fiscal outlook's summary table is all the page quotes.
-        tables = [t for t in response["tables"] if t["reference"] == "Table 2"]
+        # The fiscal outlook's summary table is all the page quotes. Found by its column:
+        # it was Table 2 in June 2026 and Table 3 in October.
+        tables = [t for t in response["tables"] if "Budgetary balance" in t["columns"]]
         return {**{k: v for k, v in response.items() if k != "tables"}, "tables": tables}
     return response
 

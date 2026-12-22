@@ -274,6 +274,7 @@ def test_case_captures_are_complete():
         "toronto",
         "pulse",
         "pulse_provincial",
+        "pulse_territorial",
         "payroll",
         site.POLICY_RATE,
     ):
@@ -569,12 +570,12 @@ def test_the_french_demo_in_the_built_page_is_typeset_and_in_french(built_site: 
     assert f"{nnbsp}?" in by_tool["wds_get_data_from_cube_coord"]["user"]
     assert re.search(rf"\d{nbsp}\$", by_tool["wds_get_data_from_cube_coord"]["code"])
     assert re.search(rf"\d{nnbsp}%", by_tool["fcac_search_credit_cards"]["html"])
-    assert re.search(r"perspectives d?e? ?\w+ 2026", by_tool["pbo_get_publication"]["html"])
+    assert re.search(r"perspectives (?:de |d')\w+ 2026", by_tool["pbo_get_publication"]["html"])
     draw = by_tool["ircc_get_latest_express_entry_round"]["html"]
     assert re.search(rf'«{nbsp}<span lang="en">[^<]+</span>{nbsp}»', draw)
     # The English page keeps its plain spaces and its English month.
     english = {e["tool"]: e for e in _demo_examples(built_site / "index.html")}
-    assert "In its June 2026 outlook" in english["pbo_get_publication"]["html"]
+    assert "In its October 2026 outlook" in english["pbo_get_publication"]["html"]
     assert re.search(r"\$\d", english["wds_get_data_from_cube_coord"]["html"])
 
 
@@ -695,7 +696,8 @@ def test_site_js_search_matches_the_python_search(built_site: Path):
 
 def _pages(built_site: Path) -> list[Path]:
     pages = sorted(built_site.glob("*.html")) + sorted((built_site / "fr").glob("*.html"))
-    return [p for p in pages if p.name != "404.html"]
+    # 404.html and the moved pages' redirects are not pages of their own.
+    return [p for p in pages if p.name != "404.html" and p.name not in site.REDIRECTS]
 
 
 def test_every_page_has_canonical_and_social_metadata(built_site: Path):
@@ -1092,7 +1094,6 @@ def test_header_groups_apps_and_guides(built_site: Path):
     """The nav keeps eight entries; Pulse, Payroll Explorer and the guides sit in menus."""
     for page, group in (
         ("pulse.html", "nav-apps"),
-        ("pulse-provincial.html", "nav-apps"),
         ("payroll.html", "nav-apps"),
         ("statcan.html", "nav-guides"),
     ):
@@ -1106,32 +1107,60 @@ def test_header_groups_apps_and_guides(built_site: Path):
             assert f'href="{page}" aria-current="page"' in panel, (root, page)
     home = (built_site / "index.html").read_text(encoding="utf-8")
     assert ">Pulse<span>" in home and ">Payroll Explorer<span>" in home
-    assert ">Pulse provincial<span>" in home
+    assert "pulse-provincial.html" not in home
     assert "is-current" not in re.search(r'<nav class="nav".*?</nav>', home, re.DOTALL).group(0)  # type: ignore[union-attr]
 
 
-def test_the_provincial_pulse_page_covers_every_province_in_both_languages(built_site: Path):
-    """Ten provinces, six tiles each, every figure with its vector, and a sitemap entry."""
+def test_the_pulse_page_covers_every_province_and_territory_in_both_languages(built_site: Path):
+    """Canada, ten provinces and three territories on one page, every figure with its vector."""
     for root in (built_site, built_site / "fr"):
-        text = (root / "pulse-provincial.html").read_text(encoding="utf-8")
-        assert len(re.findall(r'<section class="pp-prov"', text)) == 10, root
-        assert text.count('class="pulse-tile"') == 60, root
-        # The comparison table names Canada and the ten provinces.
+        text = (root / "pulse.html").read_text(encoding="utf-8")
+        for level in ("canada", "provinces", "territories"):
+            assert f'<div class="geo-level" id="{level}"' in text, (root, level)
+        assert len(re.findall(r'<section class="pp-prov" id="pp-', text)) == 10, root
+        assert len(re.findall(r'<section class="pp-prov" id="pt-', text)) == 3, root
+        # Six tiles per province and five per territory, then the greyed ones:
+        # two per province (GDP, rates) and three per territory (with starts).
+        provinces = text[text.index('id="provinces"') : text.index('id="territories"')]
+        territories = text[text.index('id="territories"') : text.index('id="coverage"')]
+        assert provinces.count('class="pulse-tile"') == 60, root
+        assert provinces.count('class="pulse-tile is-absent"') == 20, root
+        assert territories.count('class="pulse-tile"') == 15, root
+        assert territories.count('class="pulse-tile is-absent"') == 9, root
+        # Every greyed tile points at a coverage row that exists.
+        for key in set(re.findall(r'href="#cov-([a-z]+)"', text)):
+            assert f'<tr id="cov-{key}">' in text, (root, key)
+        # Both comparison tables name Canada first, then each geography.
         table = re.search(r'<table class="chart-table pp-table">.*?</table>', text, re.DOTALL)
         assert table and table.group(0).count("<tr>") == 12, root
-        # Every vector the page cites is one the capture holds.
+        table = re.search(
+            r'<table class="chart-table pp-table pt-table">.*?</table>', text, re.DOTALL
+        )
+        assert table and table.group(0).count("<tr>") == 5, root
+        # Every provincial and territorial vector the page cites is one the captures hold.
         cited = {int(v) for v in re.findall(r"<code>v(\d+)</code>", text)}
         wanted = {v for vectors in site.PROVINCIAL_VECTORS.values() for v in vectors[1:]}
+        wanted |= {
+            v
+            for key, vectors in site.TERRITORIAL_VECTORS.items()
+            for v in (vectors[1:] if key == "earnings" else vectors)
+        }
         assert cited == wanted, root
-        # Five charts, each with its own data table and source line.
-        assert text.count('class="chart-data"') == 5, root
-        assert text.count("case-source") == 5, root
-    english = (built_site / "pulse-provincial.html").read_text(encoding="utf-8")
-    french = (built_site / "fr" / "pulse-provincial.html").read_text(encoding="utf-8")
+    english = (built_site / "pulse.html").read_text(encoding="utf-8")
+    french = (built_site / "fr" / "pulse.html").read_text(encoding="utf-8")
     assert "Colombie-Britannique" in french and "British Columbia" in english
+    assert "Territoires du Nord-Ouest" in french and "Northwest Territories" in english
     assert "Saskatchewan" in english and "Sask." in french
+
+
+def test_the_old_provincial_page_sends_visitors_to_pulse(built_site: Path):
+    """pulse-provincial.html is a redirect, kept out of the sitemap."""
+    for root in (built_site, built_site / "fr"):
+        text = (root / "pulse-provincial.html").read_text(encoding="utf-8")
+        assert 'content="0; url=pulse.html#provinces"' in text, root
+        assert 'name="robots" content="noindex"' in text, root
     sitemap = (built_site / "sitemap.xml").read_text(encoding="utf-8")
-    assert "pulse-provincial.html" in sitemap and "fr/pulse-provincial.html" in sitemap
+    assert "pulse-provincial.html" not in sitemap
 
 
 def test_provincial_vectors_line_up_with_the_capture():
@@ -1152,3 +1181,12 @@ def test_provincial_vectors_line_up_with_the_capture():
         for key in ("unemployment", "employment", "cpi", "starts", "population", "wage")
     ]
     assert all(len(v) == len(site.PROVINCES) for v in site.PROVINCIAL_VECTORS.values())
+    asked = [
+        tuple(call["arguments"]["vector_ids"])
+        for call in capture.CASES["pulse_territorial"]
+        if call["name"] == "wds_get_data_from_vectors"
+    ]
+    assert asked == [
+        site.TERRITORIAL_VECTORS[key]
+        for key in ("unemployment", "employment", "cpi", "earnings", "population")
+    ]

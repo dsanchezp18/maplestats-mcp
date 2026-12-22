@@ -194,6 +194,15 @@ def full_table_spec(
 
 
 async def _full_table(args: dict[str, Any], result: dict[str, Any]) -> Spec:
+    if args.get("format", "csv") != "csv":
+        raise call_error(
+            InvalidInput,
+            'the scripts rebuild the table\'s CSV, not its SDMX file. Fix: leave out format="sdmx" '
+            "for a script, or download the SDMX link wds_get_full_table_download returned.",
+            "les scripts reconstituent le fichier CSV du tableau, pas son fichier SDMX. "
+            'Solution : retirez format="sdmx" pour obtenir un script, ou téléchargez le lien SDMX '
+            "renvoyé par wds_get_full_table_download.",
+        )
     return full_table_spec(
         args["product_id"],
         str(args.get("lang", "en")),

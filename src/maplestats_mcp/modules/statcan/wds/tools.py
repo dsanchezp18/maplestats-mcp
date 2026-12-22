@@ -656,6 +656,8 @@ async def wds_get_data_by_reference_period_range(
             context.prefetch(vector_ids),
         )
         return _with_newer_data_note(await _described(data), end_ref_period, lang)
+    # The transform's fetch starts earlier than the range asked for, so check that range.
+    client.check_ref_range(start_ref_period, end_ref_period)
     start = date.fromisoformat(client._ref_period(start_ref_period, "start_ref_period", end=False))
     end = date.fromisoformat(client._ref_period(end_ref_period, "end_ref_period", end=True))
     infos = await transforms.series_infos(vector_ids)

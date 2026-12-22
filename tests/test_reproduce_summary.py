@@ -186,3 +186,71 @@ def test_end_period_keeps_the_whole_last_period(end, bound):
     assert last.value == bound
     for kept in (end, end[:4] + "-12" if len(end) == 4 else end):
         assert kept <= last.value
+
+
+@pytest.mark.parametrize(
+    "code, periods, start, end, kept",
+    [
+        # An end of "2025" keeps 2025's months, as the zip route's filter does.
+        (6, ["2024-12", "2025-01", "2025-12", "2026-01"], None, "2025", ["2025-01", "2025-12"]),
+        (1, ["2025-03-15", "2025-03-31", "2025-04-01"], None, "2025-03", ["2025-03-15"]),
+        # "2020" sorts before "2020-06", so the zip route drops the year too.
+        (12, ["2020", "2021"], "2020-06", None, ["2021"]),
+    ],
+)
+def test_the_wds_rebuild_keeps_the_periods_the_files_filter_keeps(
+    tmp_path, code, periods, start, end, kept
+):
+    from maplestats_mcp.modules.reproduce import wds_table
+    from maplestats_mcp.modules.reproduce.builders import table_member_filters
+
+    namespace: dict = {
+        "START_PERIOD": start,
+        "END_PERIOD": end,
+        "LANG": "en",
+        "PRODUCT_ID": 1,
+        "MEMBERS": {},
+        "MAX_CALLS": 1,
+    }
+    exec("\n".join(wds_table.PY_IMPORTS) + "\n" + wds_table._PY_FUNCTIONS, namespace)  # noqa: S102
+    member = {"memberId": 1, "memberNameEn": "All", "memberUomCode": None, "terminated": 0}
+    dimensions = [
+        {"dimensionNameEn": "Item", "dimensionPositionId": 1, "hasUom": False, "member": [member]}
+    ]
+    full = {4: "-01-01", 7: "-01", 10: ""}
+    points = [
+        {
+            "refPer": p + full[len(p)],
+            "releaseTime": "2026-01-20T08:30",
+            "value": 1,
+            "decimals": 0,
+            "scalarFactorCode": 0,
+            "statusCode": 0,
+            "symbolCode": 0,
+        }
+        for p in periods
+    ]
+    codes = {"uom": [], "scalar": [], "status": [], "symbol": [], "securityLevel": []}
+    series = {"coordinate": "1.0.0", "vectorId": 1, "vectorDataPoint": points}
+    output = tmp_path / "table.csv"
+    namespace["wds_write"](
+        output, {"frequencyCode": code}, codes, dimensions, [((member,), series)]
+    )
+    lines = output.read_text(encoding="utf-8-sig").splitlines()[1:]
+    rebuilt = [line.split(",")[0].strip('"') for line in lines]
+    by_filter = [
+        p
+        for p in periods
+        if all(
+            p >= f.value if f.op == "ge" else p <= f.value
+            for f in table_member_filters(None, start, end, "en")
+        )
+    ]
+    assert rebuilt == by_filter
+    assert set(kept) <= set(rebuilt)
+
+
+async def test_the_sdmx_file_has_no_script(monkeypatch):
+    # The scripts used to download the CSV zip, a different file from the link returned.
+    with pytest.raises(InvalidInput, match="SDMX"):
+        await _full_table(monkeypatch, {"product_id": 18100004, "format": "sdmx"})

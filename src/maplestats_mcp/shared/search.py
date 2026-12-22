@@ -502,7 +502,6 @@ FOREIGN_TOOLS: tuple[tuple[str, frozenset[str]], ...] = (
         ),
     ),
     ("abs_", frozenset({"abs", "australia", "australian", "australie", "australien"})),
-    ("cdc_", frozenset({"cdc", "us", "usa", "united", "state", "etat", "unis", "americain"})),
 )
 PLACE_MISMATCH_FACTOR = 0.5
 # A query about Canada as a whole ("Production de pétrole au Canada") that names no

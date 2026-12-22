@@ -71,7 +71,7 @@ async def arcgis_hub_search_datasets(
     limit: int = SEARCH_LIMIT_DEFAULT,
     offset: int = 0,
     lang: Lang = "en",
-    include_all: bool = False,
+    include_all: bool = True,
 ) -> DatasetSearchResult:
     """Search one Canadian ArcGIS Hub open-data catalogue (city, region, or province).
 
@@ -81,11 +81,12 @@ async def arcgis_hub_search_datasets(
     conservation authority or federal agency portal: see
     arcgis_hub_list_portals for the full list (Ottawa, Toronto Police,
     Parks Canada, Yellowknife, Manitoba, Halifax, Surrey, Burnaby,
-    Kelowna and more). Ottawa defaults to datasets. Set include_all=true
-    to search the full catalogue, including documents, maps and apps.
-    Combine it with item_type="Microsoft Excel" or "Document Link" to
-    find Ottawa's spreadsheets or linked files. Offset plus limit stops
-    at 10,000.
+    Kelowna and more). Searches the full catalogue by default,
+    including spreadsheets, linked files, documents, maps and apps, and
+    total_count is the whole catalogue. Set include_all=false for
+    datasets only (on portals with a datasets-only collection). Use
+    item_type="Microsoft Excel" or "Document Link" to find
+    spreadsheets or linked files. Offset plus limit stops at 10,000.
     Keywords: ArcGIS Hub, open data, dataset search, catalogue,
     municipal, city, region, province, GIS, geospatial, zoning, trails,
     building permits, development applications, rezoning applications.

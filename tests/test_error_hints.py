@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import httpx
+import pytest
 from fastmcp.exceptions import NotFoundError, ToolError
 
 from maplestats_mcp.shared.breaker import CircuitOpen
@@ -12,6 +14,7 @@ from maplestats_mcp.shared.errors import (
     UpstreamError,
     UpstreamUnavailable,
 )
+from maplestats_mcp.shared.http import NotJsonResponse
 
 
 def _raised_inside(outer: Exception, inner: Exception, *, cause: bool = False) -> Exception:
@@ -73,3 +76,29 @@ def test_module_unavailable_keeps_its_code_and_its_own_fix():
     assert hinted is not None
     assert str(hinted).startswith("[module_unavailable]")
     assert "call search_tools with a plain-language" not in str(hinted)
+
+
+def _status_error(status: int) -> httpx.HTTPStatusError:
+    request = httpx.Request("GET", "https://example.ca/data")
+    return httpx.HTTPStatusError("bad", request=request, response=httpx.Response(status))
+
+
+@pytest.mark.parametrize(
+    "inner, code",
+    [
+        (_status_error(503), "upstream_unavailable"),
+        (_status_error(429), "upstream_unavailable"),
+        (httpx.ReadTimeout("slow"), "upstream_unavailable"),
+        (httpx.ConnectError("refused"), "upstream_unavailable"),
+        (_status_error(404), "upstream_error"),
+        (NotJsonResponse("not JSON", "<html>"), "upstream_error"),
+    ],
+)
+def test_an_httpx_error_no_module_wrapped_is_coded_as_the_source_failing(inner, code):
+    wrapped = _raised_inside(ToolError("Error calling tool"), inner, cause=True)
+    assert error_code(wrapped) == code
+
+
+def test_a_typed_error_raised_from_an_httpx_error_still_decides():
+    exc = _raised_inside(InvalidInput("no such id"), _status_error(503), cause=True)
+    assert error_code(exc) == "invalid_input"

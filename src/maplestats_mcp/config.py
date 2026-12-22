@@ -422,7 +422,7 @@ def get_query_series_enabled() -> bool:
 
 
 def get_gis_enabled() -> bool:
-    """Whether the 14 pure geospatial tools are offered (MAPLE_GIS, on by default).
+    """Whether the 13 pure geospatial tools are offered (MAPLE_GIS, on by default).
 
     `0`, `false`, `no` or `off` runs a statistics-only profile from the same install: the
     tools whose product is geometry, a layer, a grid or a geocoding result (listed in

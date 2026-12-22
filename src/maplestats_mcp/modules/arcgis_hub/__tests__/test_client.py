@@ -67,7 +67,7 @@ def _formats_probe(httpx_mock, item_id: str, layer: int, message: str = _SUPPORT
 
 async def test_search_parses_hub_search_fields(httpx_mock):
     httpx_mock.add_response(
-        url=f"{_DATASET_URL}/items?limit=10&startindex=1&q=test",
+        url=f"{_COLLECTION_URL}/items?limit=10&startindex=1&q=test",
         json={"features": [_SEARCH_FEATURE], "numberMatched": 36, "numberReturned": 1},
     )
     result = await client.search_datasets(PORTAL, "test")
@@ -77,24 +77,24 @@ async def test_search_parses_hub_search_fields(httpx_mock):
     assert result.items[0].landing_page_url.endswith("/datasets/14cca5b087f74d2d9eadc018c261d1b3")
 
 
-async def test_full_ottawa_catalogue_is_opt_in_and_cached_separately(httpx_mock):
+async def test_full_ottawa_catalogue_is_the_default_and_cached_separately(httpx_mock):
     for collection, count in [(_DATASET_URL, 36), (_COLLECTION_URL, 92)]:
         httpx_mock.add_response(
             url=f"{collection}/items?limit=10&startindex=1",
             json={"features": [_SEARCH_FEATURE], "numberMatched": count},
         )
-    datasets = await client.search_datasets(PORTAL)
-    catalogue = await client.search_datasets(PORTAL, include_all=True)
+    catalogue = await client.search_datasets(PORTAL)
+    datasets = await client.search_datasets(PORTAL, include_all=False)
     cached = await client.search_datasets(PORTAL)
-    assert datasets.total_count == cached.total_count == 36
-    assert catalogue.total_count == 92
+    assert catalogue.total_count == cached.total_count == 92
+    assert datasets.total_count == 36
     assert catalogue.provenance.url == f"{_COLLECTION_URL}/items"
     assert cached.provenance.cached
 
 
 async def test_search_offset_converts_to_one_based_startindex(httpx_mock):
     httpx_mock.add_response(
-        url=f"{_DATASET_URL}/items?limit=5&startindex=11&tags=Open+Data&type=Feature+Service",
+        url=f"{_COLLECTION_URL}/items?limit=5&startindex=11&tags=Open+Data&type=Feature+Service",
         json={"features": [], "numberMatched": 0, "numberReturned": 0},
     )
     result = await client.search_datasets(
@@ -380,7 +380,7 @@ async def test_invalid_input_and_not_found_are_typed(httpx_mock):
 
 async def test_over_limit_search_raises_invalid_input_with_list_message(httpx_mock):
     httpx_mock.add_response(
-        url=f"{_DATASET_URL}/items?limit=100&startindex=1",
+        url=f"{_COLLECTION_URL}/items?limit=100&startindex=1",
         status_code=400,
         json={
             "message": ["searchOptions.limit must not be greater than 20000"],
@@ -431,11 +431,9 @@ def test_list_portals_localizes_names():
 async def test_every_portal_searches_its_own_domain(httpx_mock, portal):
     info = constants.PORTALS[portal]
     domain = info.domain
-    collection = info.search_collection or info.collection
-    # Okotoks has only the "all" collection, so it also filters by type.
-    type_filter = (
-        f"&type={info.default_item_type.replace(' ', '+')}" if info.default_item_type else ""
-    )
+    # The default search covers the whole catalogue: the "all" collection, no type filter.
+    collection = "all"
+    type_filter = ""
     httpx_mock.add_response(
         url=(
             f"https://{domain}/api/search/v1/collections/{collection}/items"
@@ -635,7 +633,7 @@ async def test_network_failure_names_the_exception(httpx_mock):
 
 async def test_non_json_answer_is_an_upstream_error(httpx_mock):
     httpx_mock.add_response(
-        url=f"{_DATASET_URL}/items?limit=10&startindex=1",
+        url=f"{_COLLECTION_URL}/items?limit=10&startindex=1",
         text="<html><title>Maintenance</title></html>",
     )
     with pytest.raises(UpstreamError, match="did not return JSON"):
@@ -700,7 +698,7 @@ _PEC_LICENCE_PDF = {
 
 async def test_prince_edward_county_searches_the_all_collection_for_layers(httpx_mock):
     httpx_mock.add_response(
-        url=f"{_PEC_ITEMS}?limit=10&startindex=1&type=Feature+Service",
+        url=f"{_PEC_ITEMS}?limit=10&startindex=1",
         json={"features": [_PEC_WARDS], "numberMatched": 5},
     )
     result = await client.search_datasets(_PEC)
@@ -711,7 +709,7 @@ async def test_prince_edward_county_searches_the_all_collection_for_layers(httpx
 
 
 async def test_prince_edward_county_other_item_types_stay_reachable(httpx_mock):
-    # The default type filter must not hide the licence PDF from a caller who asks for it.
+    # A type filter must still reach the licence PDF from a caller who asks for it.
     httpx_mock.add_response(
         url=f"{_PEC_ITEMS}?limit=10&startindex=1&type=PDF",
         json={"features": [_PEC_LICENCE_PDF], "numberMatched": 1},

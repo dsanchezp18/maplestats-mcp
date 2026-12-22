@@ -174,7 +174,7 @@ async def search_datasets(
     limit: int = constants.SEARCH_LIMIT_DEFAULT,
     offset: int = 0,
     lang: str = "en",
-    include_all: bool = False,
+    include_all: bool = True,
 ) -> DatasetSearchResult:
     """Search one portal's ArcGIS Hub dataset catalogue in the language ``lang``."""
     config = _config(portal, lang)

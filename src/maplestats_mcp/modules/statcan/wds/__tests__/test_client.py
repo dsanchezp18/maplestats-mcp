@@ -387,3 +387,17 @@ async def test_vector_lists_past_wds_limits_are_refused_before_the_call():
         await client.get_data_from_vectors_and_latest_n_periods([1], 3001)
     with pytest.raises(InvalidInput, match="positive numbers"):
         await client.get_series_info_from_vector(0)
+
+
+async def test_a_reversed_reference_period_range_is_refused():
+    # WDS answers a reversed range with SUCCESS and no observations (live, 2026-12-21).
+    with pytest.raises(InvalidInput, match="swap them"):
+        await client.get_data_from_vector_by_reference_period_range(
+            [41690973], "2025-06-01", "2025-01-01"
+        )
+
+
+async def test_a_bad_vector_id_for_changed_data_is_invalid_input():
+    # WDS answers it with FAILED, which read as a fault of the source.
+    with pytest.raises(InvalidInput, match="positive numbers"):
+        await client.get_changed_series_data_from_vector(0)
