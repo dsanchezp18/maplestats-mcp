@@ -405,3 +405,28 @@ async def test_an_indicator_page_status_left_after_the_retries_is_unavailable(ht
     )
     with pytest.raises(UpstreamUnavailable, match="HTTP 503; try again shortly"):
         await client.get_indicator_series("Unemployment Rate")
+
+
+# Azure's page for a stopped web app, from both Alberta hosts (live 2026-12-22).
+_STOPPED = (
+    "<!DOCTYPE html><html><head><title>Web App - Unavailable</title></head><body>"
+    '<h1 id="unavailable">Error 403 - This web app is stopped.</h1></body></html>'
+)
+
+
+@pytest.mark.parametrize("lang, message", [("en", "switched off"), ("fr", "est arrêté")])
+async def test_a_stopped_site_is_an_outage(httpx_mock, lang, message):
+    httpx_mock.add_response(url=_TABLES_URL, status_code=403, text=_STOPPED)
+    with pytest.raises(UpstreamUnavailable, match=message):
+        await client.list_tables(lang=lang)
+
+
+async def test_a_stopped_indicator_page_is_an_outage(httpx_mock):
+    httpx_mock.add_response(url=re.compile(r".*/api/tile-data/dashboard/.*"), json=_CATALOGUE)
+    httpx_mock.add_response(
+        url="https://economicdashboard.alberta.ca/dashboard/unemployment-rate/",
+        status_code=403,
+        text=_STOPPED,
+    )
+    with pytest.raises(UpstreamUnavailable, match="switched off"):
+        await client.get_indicator_series("Unemployment Rate")

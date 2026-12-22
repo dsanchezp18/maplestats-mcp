@@ -19,9 +19,12 @@ import os
 import sys
 from typing import Any
 
+import httpx
+from _smoke_common import SKIPPED_EXIT
 from fastmcp import Client
 from mcp.types import TextContent
 
+from maplestats_mcp.modules.ab_economic import constants
 from maplestats_mcp.server import mcp
 
 
@@ -48,6 +51,13 @@ async def main() -> int:
         if not ok and os.environ.get("GITHUB_ACTIONS") == "true" and "Cloudflare" in catalogue:
             print("SKIP ab_economic: Cloudflare challenge for this GitHub runner")
             return 0
+        # The source is down (its site was stopped in Azure from 2026-12-21): not a pass,
+        # and not a regression. SKIPHOST is read by scripts/check_skipped_hosts.py.
+        if not ok and "[upstream_unavailable]" in catalogue:
+            print(f"SKIP ab_economic: {catalogue[:300]}")
+            print(f"SKIPHOST {httpx.URL(constants.BASE_URL).host} smoke_test_ab_economic")
+            print("\nAB ECONOMIC SMOKE TEST SKIPPED (source unavailable): not a pass")
+            return SKIPPED_EXIT
         if not ok or not catalogue["indicators"]:
             print(f"FAIL ab_economic_list_indicators: {catalogue}")
             return 1

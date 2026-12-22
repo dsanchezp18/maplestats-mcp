@@ -66,7 +66,26 @@ def _internal(table: str) -> bool:
     return lower in _INTERNAL_NAMES or lower.startswith("defence_") or lower.endswith("_stage")
 
 
+def _raise_if_stopped(response: httpx.Response, context: str, lang: str) -> None:
+    """Report a site switched off in Azure as an outage.
+
+    Azure answers for a stopped web app with HTTP 403 and its own page, "Error 403 - This
+    web app is stopped." (both Alberta hosts, live 2026-12-22): nothing about the request
+    was refused. Any other 403 stays an UpstreamError.
+    """
+    if response.status_code == 403 and "web app is stopped" in response.text.lower():
+        raise_localized(
+            UpstreamUnavailable,
+            f"{context}: the Government of Alberta's site is switched off (HTTP 403, "
+            '"This web app is stopped").',
+            f"{context} : le site du gouvernement de l'Alberta est arrêté (HTTP 403, "
+            "« This web app is stopped »).",
+            lang,
+        )
+
+
 def _raise_for(exc: httpx.HTTPStatusError, context: str, lang: str = "en") -> NoReturn:
+    _raise_if_stopped(exc.response, context, lang)
     status = exc.response.status_code
     detail = exc.response.text[:200].strip()
     if status == 404:
@@ -559,6 +578,7 @@ async def get_indicator_series(indicator: str, lang: str = "en") -> IndicatorSer
                 await _LIMITER.acquire()
                 response = await get_raw(moved, timeout=60.0)
         except httpx.HTTPStatusError as exc:
+            _raise_if_stopped(exc.response, f"ab_economic: {url}", lang)
             status = exc.response.status_code
             if status == 404:
                 raise_localized(
