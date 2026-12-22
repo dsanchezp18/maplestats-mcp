@@ -825,6 +825,9 @@ every one of the 112 as kept or dropped, with the reason:
 
 Each question is copied unchanged from its source key, so it grades exactly as before;
 `test_maple_test_v4.py` checks that, and that the committed key is what the builder makes.
+The one exception is X-20: Express Entry round #460 was held in December 2026, so v2 now asks
+for round #500, while v4 and v5 keep the #460 question they were run with (`AS_ASKED` in
+`build_key_v4.py`). Replace it before running either version again.
 
 ```bash
 uv run python -m tests.maple_test.item_analysis          # v4/item_analysis.json
