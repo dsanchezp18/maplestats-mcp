@@ -253,3 +253,9 @@ async def test_search_tools_prefers_the_canadian_publisher(query: str, above: st
     names = await _search(query)
     assert above in names
     assert below not in names or names.index(above) < names.index(below)
+
+
+def test_the_dairy_commissions_tools_are_not_a_foreign_publishers():
+    # cdc_ is the Canadian Dairy Commission here, not the US health agency.
+    names = ["cdc_get_butter_support_prices", "fed_get_indicator"]
+    assert search.place_factors("butter support price", names) == {1: search.PLACE_MISMATCH_FACTOR}

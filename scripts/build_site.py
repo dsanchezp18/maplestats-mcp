@@ -3422,9 +3422,12 @@ def chat_demo_context(lang: Lang) -> dict[str, str]:
 
     # The Parliamentary Budget Officer's fiscal outlook: the deficit this year.
     outlook = prompts["pbo_get_publication"]
-    table = outlook["tables"][0]
+    table = next(t for t in outlook["tables"] if "Budgetary balance" in t["columns"])
+    # PBO leaves the year column unnamed, and its generated name changes with each
+    # outlook ("sdg7j" in June 2026, "o8wff" in October), so it is read by position.
+    year_column = table["columns"][0]
     balance = [
-        (r["sdg7j"], float(str(r["Budgetary balance"]).replace(chr(92) + "-", "-")))
+        (r[year_column], float(str(r["Budgetary balance"]).replace(chr(92) + "-", "-")))
         for r in table["rows"]
     ]
     # "This year" is the federal fiscal year (1 April to 31 March) that held the day

@@ -206,6 +206,23 @@ def _effective(cls: type[BaseException], chain: list[BaseException]) -> type[Bas
     return cls
 
 
+def _transport_class(exc: BaseException) -> type[BaseException] | None:
+    """The typed class for an httpx error a module let through bare, else None.
+
+    Many clients call get_raw/api_get without wrapping it, so once the retries are used up
+    a timeout or an HTTP 503 arrives here as httpx's own error; coded "error", it told the
+    agent nothing about the source being down and /stats did not count it as an outage.
+    """
+    if isinstance(exc, httpx.HTTPStatusError):
+        status = exc.response.status_code
+        return UpstreamUnavailable if status >= 500 or status == 429 else UpstreamError
+    if isinstance(exc, httpx.TransportError):
+        return UpstreamUnavailable
+    if isinstance(exc, httpx.DecodingError):
+        return UpstreamError
+    return None
+
+
 def _deciding_class(
     classes: Sequence[type[BaseException]], chain: list[BaseException]
 ) -> type[BaseException] | None:
@@ -221,6 +238,9 @@ def _deciding_class(
         for cls in classes:
             if isinstance(item, cls):
                 return cls
+        transport = _transport_class(item)
+        if transport is not None:
+            return transport
     return None
 
 

@@ -65,12 +65,12 @@ def test_the_french_demo_marks_the_english_draw_name_and_quotes_it_in_french():
 
 def test_the_french_demo_names_the_outlook_month_in_french():
     budget = {e["tool"]: e for e in _demo("fr")}["pbo_get_publication"]
-    assert "perspectives de juin 2026" in budget["html"]
+    assert "perspectives d'octobre 2026" in budget["html"]
     assert re.search(rf"\d{NBSP}G\$", budget["html"])  # the unit never wraps off its figure
     for example in _demo("fr"):
         assert not ENGLISH_MONTHS.search(" ".join(example.values())), example["tool"]
     assert (
-        "In its June 2026 outlook"
+        "In its October 2026 outlook"
         in {e["tool"]: e for e in _demo("en")}["pbo_get_publication"]["html"]
     )
 
@@ -85,7 +85,7 @@ def test_the_outlook_month_takes_de_or_d_before_a_vowel(monkeypatch, month, phra
             for call in case["calls"]:
                 if call["name"] == "pbo_get_publication":
                     title = call["response"]["publication"]["title"]
-                    call["response"]["publication"]["title"] = title.replace("June", month)
+                    call["response"]["publication"]["title"] = title.replace("October", month)
         return case
 
     monkeypatch.setattr(site, "load_case", fake)
@@ -105,9 +105,11 @@ def test_the_demo_names_the_fiscal_year_of_the_capture_not_a_fixed_one(monkeypat
             case["captured"] = f"{int(case['captured'][:4]) + years}{case['captured'][4:]}"
             for call in case["calls"]:
                 if call["name"] == "pbo_get_publication":
-                    for row in call["response"]["tables"][0]["rows"]:
-                        start, end = row["sdg7j"].split("-")
-                        row["sdg7j"] = f"{int(start) + years}-{int(end) + years}"
+                    table = call["response"]["tables"][0]
+                    column = table["columns"][0]
+                    for row in table["rows"]:
+                        start, end = row[column].split("-")
+                        row[column] = f"{int(start) + years}-{int(end) + years}"
         return case
 
     monkeypatch.setattr(site, "load_case", later)

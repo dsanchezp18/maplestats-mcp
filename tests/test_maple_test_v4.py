@@ -107,7 +107,6 @@ def test_fresh_questions_repeat_no_earlier_question():
 
 
 def test_the_split_is_fixed_by_its_salt():
-    assert build_key_v4.split_of() == build_key_v4.split_of()
     old = {q: V4[q]["split"] for q in V4 if V4[q]["source_version"] in ("v1", "v2", "v3")}
     assert old == build_key_v4.split_of()
     # SALT was the first balanced salt at launch; questions moved under rule 3 go to dev.
