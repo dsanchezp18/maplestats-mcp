@@ -202,7 +202,7 @@ def test_name_answers_and_own_refusal_wording():
     cancelled = v2["B-04"]
     said = "No one: Zantac 75 mg was cancelled after it left the market in 2022."
     assert grade_answer(cancelled, said).outcome == "correct"
-    assert grade_answer(v2["B-08"], "Round #460 has not been held yet.").outcome == "correct"
+    assert grade_answer(v2["B-08"], "Round #500 has not been held yet.").outcome == "correct"
 
 
 @pytest.mark.parametrize(
