@@ -290,6 +290,16 @@ SOURCE_LICENCES: dict[str, str] = {
         "Attribution: 'WHO, [title of dataset], [year], [date of access]', "
         "acknowledging the countries that provided the underlying data."
     ),
+    # GLEIF's LEI Data Terms of Use, read 2026-12-23 (owner decision of the same day).
+    "gleif": (
+        "LEI data from the Global Legal Entity Identifier Foundation (GLEIF), CC0 1.0, under "
+        "its LEI Data Terms of Use (https://www.gleif.org/en/meta/lei-data-terms-of-use/): free "
+        "to use, commercially too; no one may claim rights in the data, use GLEIF's logo or "
+        "trademarks without permission, or suggest that a product is GLEIF's or is supported "
+        "by, authorized by or associated with it (damages of CHF 100,000 per case); the data "
+        "come as is, with no warranty that they are accurate or current. MapleStats is "
+        "independent of GLEIF; its notes, translations and federal_corporation_id are its own."
+    ),
     "aer": (
         "Alberta Energy Regulator copyright terms (https://www.aer.ca/copyright-and-disclaimer): "
         "non-commercial reproduction is allowed without permission, identifying the AER as "
@@ -408,6 +418,14 @@ SOURCE_LICENCES: dict[str, str] = {
     "fed": (
         "Source: Board of Governors of the Federal Reserve System. Public domain; cite the "
         "Board as the source (https://www.federalreserve.gov/disclaimer.htm)."
+    ),
+    # 1 CFR 2.6 and the National Archives' page on the Federal Register (read 2026-12-23).
+    "us-federal-register": (
+        "Source: Federal Register (Office of the Federal Register, US National Archives, and "
+        "US Government Publishing Office). No copyright restriction: any person may reproduce "
+        "or republish its material without restriction (1 CFR 2.6, https://www.govinfo.gov/"
+        "link/cfr/1/2?sectionnum=6; https://www.archives.gov/federal-register/"
+        "the-federal-register/about.html)."
     ),
     "ecb": (
         "Source: ECB statistics. Free reuse, commercial included, with the source quoted and "
@@ -648,6 +666,17 @@ LICENCES_FR: dict[str, str] = {
         "d'accès] », en reconnaissant les pays qui ont fourni les données "
         "sous-jacentes."
     ),
+    SOURCE_LICENCES["gleif"]: (
+        "Données LEI de la Global Legal Entity Identifier Foundation (GLEIF), CC0 1.0, selon "
+        "ses conditions d'utilisation des données LEI "
+        "(https://www.gleif.org/en/meta/lei-data-terms-of-use/) : utilisation libre, y compris "
+        "commerciale ; nul ne peut revendiquer de droits sur les données, utiliser le logo ou "
+        "les marques de la GLEIF sans autorisation, ni laisser croire qu'un produit est celui "
+        "de la GLEIF ou qu'elle l'appuie, l'autorise ou y est associée (100 000 CHF de "
+        "dommages-intérêts par cas) ; les données sont fournies telles quelles, sans garantie "
+        "d'exactitude ni d'actualité. MapleStats est indépendant de la GLEIF ; ses notes, ses "
+        "traductions et federal_corporation_id sont les siens."
+    ),
     SOURCE_LICENCES["aer"]: (
         "Conditions de droit d'auteur de l'Alberta Energy Regulator "
         "(https://www.aer.ca/copyright-and-disclaimer) : la reproduction non commerciale est "
@@ -710,6 +739,13 @@ LICENCES_FR: dict[str, str] = {
     SOURCE_LICENCES["fed"]: (
         "Source : Conseil des gouverneurs de la Réserve fédérale. Domaine public ; citez le "
         "Conseil comme source (https://www.federalreserve.gov/disclaimer.htm)."
+    ),
+    SOURCE_LICENCES["us-federal-register"]: (
+        "Source : Federal Register (Office of the Federal Register, Archives nationales des "
+        "États-Unis, et US Government Publishing Office). Aucune restriction de droit d'auteur : "
+        "toute personne peut reproduire ou republier son contenu sans restriction (1 CFR 2.6, "
+        "https://www.govinfo.gov/link/cfr/1/2?sectionnum=6 ; https://www.archives.gov/"
+        "federal-register/the-federal-register/about.html, en anglais)."
     ),
     SOURCE_LICENCES["ecb"]: (
         "Source : statistiques de la BCE. Réutilisation libre, y compris commerciale, en citant "
@@ -1064,6 +1100,8 @@ _SOURCE_COMMERCIAL_USE: dict[str, CommercialUse] = {
     "petrinex": "not_allowed",
     # WHO data terms: "public health purposes only", no commercial use (read 2026-11-29).
     "who-gho": "not_allowed",
+    # CC0 1.0; the terms' conditions concern endorsement, not commercial use (2026-12-23).
+    "gleif": "allowed",
     "aer": "not_allowed",
     # No licence for the IRIS files; the site terms ask permission to reproduce; the BCER
     # Open Data Licence covers the GIS portal only (read 2026-11-17).
@@ -1100,6 +1138,8 @@ _SOURCE_COMMERCIAL_USE: dict[str, CommercialUse] = {
     "oecd": "allowed",
     # Board information is public domain (disclaimer.htm, read 2026-11-07).
     "fed": "allowed",
+    # "Any person may reproduce or republish, without restriction" (1 CFR 2.6, read 2026-12-23).
+    "us-federal-register": "allowed",
     # ESCB reuse policy: free reuse, commercial included (read 2026-11-07).
     "ecb": "allowed",
     # CC BY 4.0, but not for non-EU/EFTA/candidate countries' data or

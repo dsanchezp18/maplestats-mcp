@@ -1,0 +1,97 @@
+{
+ "meta": {
+  "goldenCopy": {
+   "publishDate": "2026-12-23T08:00:00Z"
+  }
+ },
+ "data": {
+  "type": "lei-records",
+  "id": "5493008LN3O1DIDTSH67",
+  "attributes": {
+   "lei": "5493008LN3O1DIDTSH67",
+   "entity": {
+    "legalName": {
+     "name": "Loblaw Companies Limited",
+     "language": "en"
+    },
+    "otherNames": [],
+    "transliteratedOtherNames": [],
+    "legalAddress": {
+     "city": "TORONTO",
+     "region": "CA-ON",
+     "country": "CA"
+    },
+    "headquartersAddress": {
+     "city": "Brampton",
+     "region": "CA-ON",
+     "country": "CA"
+    },
+    "registeredAt": {
+     "id": "RA000072",
+     "other": null
+    },
+    "registeredAs": "012676-4",
+    "jurisdiction": "CA-ON",
+    "category": "GENERAL",
+    "legalForm": {
+     "id": "O90R",
+     "other": null
+    },
+    "associatedEntity": {
+     "lei": null,
+     "name": null
+    },
+    "status": "ACTIVE",
+    "expiration": {
+     "date": null,
+     "reason": null
+    },
+    "successorEntity": {
+     "lei": null,
+     "name": null
+    },
+    "successorEntities": [],
+    "creationDate": "2014-10-29T00:00:00Z",
+    "subCategory": null
+   },
+   "registration": {
+    "initialRegistrationDate": "2014-10-29T01:53:00Z",
+    "lastUpdateDate": "2026-07-14T16:40:05Z",
+    "status": "ISSUED",
+    "nextRenewalDate": "2027-07-14T16:40:05Z",
+    "managingLou": "529900F6BNUR3RJ2WH29",
+    "corroborationLevel": "FULLY_CORROBORATED",
+    "validatedAt": {
+     "id": "RA000072",
+     "other": null
+    },
+    "validatedAs": "012676-4",
+    "otherValidationAuthorities": []
+   }
+  },
+  "relationships": {
+   "direct-parent": {
+    "links": {
+     "reporting-exception": "https://api.gleif.org/api/v1/lei-records/5493008LN3O1DIDTSH67/direct-parent-reporting-exception"
+    }
+   },
+   "ultimate-parent": {
+    "links": {
+     "reporting-exception": "https://api.gleif.org/api/v1/lei-records/5493008LN3O1DIDTSH67/ultimate-parent-reporting-exception"
+    }
+   },
+   "direct-children": {
+    "links": {
+     "relationship-records": "https://api.gleif.org/api/v1/lei-records/5493008LN3O1DIDTSH67/direct-child-relationships",
+     "related": "https://api.gleif.org/api/v1/lei-records/5493008LN3O1DIDTSH67/direct-children"
+    }
+   },
+   "ultimate-children": {
+    "links": {
+     "relationship-records": "https://api.gleif.org/api/v1/lei-records/5493008LN3O1DIDTSH67/ultimate-child-relationships",
+     "related": "https://api.gleif.org/api/v1/lei-records/5493008LN3O1DIDTSH67/ultimate-children"
+    }
+   }
+  }
+ }
+}

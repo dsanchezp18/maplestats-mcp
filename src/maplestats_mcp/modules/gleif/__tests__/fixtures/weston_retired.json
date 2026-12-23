@@ -1,0 +1,95 @@
+{
+ "meta": {
+  "goldenCopy": {
+   "publishDate": "2026-12-23T08:00:00Z"
+  }
+ },
+ "data": {
+  "type": "lei-records",
+  "id": "549300GEHU6LUSPS7Q65",
+  "attributes": {
+   "lei": "549300GEHU6LUSPS7Q65",
+   "entity": {
+    "legalName": {
+     "name": "GEORGE WESTON LIMITED",
+     "language": "en"
+    },
+    "otherNames": [],
+    "transliteratedOtherNames": [],
+    "legalAddress": {
+     "city": "Toronto",
+     "region": "CA-ON",
+     "country": "CA"
+    },
+    "headquartersAddress": {
+     "city": "Toronto",
+     "region": "CA-ON",
+     "country": "CA"
+    },
+    "registeredAt": {
+     "id": "RA000072",
+     "other": null
+    },
+    "registeredAs": "1106436-3",
+    "jurisdiction": "CA-ON",
+    "category": "GENERAL",
+    "legalForm": {
+     "id": "O90R",
+     "other": null
+    },
+    "associatedEntity": {
+     "lei": null,
+     "name": null
+    },
+    "status": "INACTIVE",
+    "expiration": {
+     "date": null,
+     "reason": null
+    },
+    "successorEntity": {
+     "lei": "549300FAHC3L1QKNT280",
+     "name": null
+    },
+    "successorEntities": [
+     {
+      "lei": "549300FAHC3L1QKNT280"
+     }
+    ],
+    "creationDate": null,
+    "subCategory": null
+   },
+   "registration": {
+    "initialRegistrationDate": "2014-10-29T01:52:00Z",
+    "lastUpdateDate": "2023-08-08T20:49:09Z",
+    "status": "RETIRED",
+    "nextRenewalDate": "2021-08-17T12:35:00Z",
+    "managingLou": "529900F6BNUR3RJ2WH29",
+    "corroborationLevel": "FULLY_CORROBORATED",
+    "validatedAt": {
+     "id": "RA000072",
+     "other": null
+    },
+    "validatedAs": "1106436-3",
+    "otherValidationAuthorities": []
+   }
+  },
+  "relationships": {
+   "direct-parent": {
+    "links": {
+     "reporting-exception": "https://api.gleif.org/api/v1/lei-records/549300GEHU6LUSPS7Q65/direct-parent-reporting-exception"
+    }
+   },
+   "ultimate-parent": {
+    "links": {
+     "reporting-exception": "https://api.gleif.org/api/v1/lei-records/549300GEHU6LUSPS7Q65/ultimate-parent-reporting-exception"
+    }
+   },
+   "ultimate-children": {
+    "links": {
+     "relationship-records": "https://api.gleif.org/api/v1/lei-records/549300GEHU6LUSPS7Q65/ultimate-child-relationships",
+     "related": "https://api.gleif.org/api/v1/lei-records/549300GEHU6LUSPS7Q65/ultimate-children"
+    }
+   }
+  }
+ }
+}

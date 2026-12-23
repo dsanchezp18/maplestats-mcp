@@ -166,6 +166,9 @@ CASES = [
     ),
     ("which climate projection datasets have SSP5-8.5 scenarios", "eccc_coverages_search"),
     ("is this company incorporated federally", "ised_corporations_get_corporation"),
+    ("which companies are subsidiaries of Royal Bank", "gleif_get_ownership"),
+    ("ultimate parent company of a Canadian firm", "gleif_get_ownership"),
+    ("find a company's legal entity identifier by name", "gleif_search_entities"),
     ("spectrum licences held by Rogers", "ised_spectrum_query_licences"),
     ("patent search by keyword", "ised_ip_horizons_search_patents"),
     ("which committees does my MP sit on", "ourcommons_get_member_roles"),
@@ -246,6 +249,10 @@ CASES = [
     ("browse dimensions and codes of an SDMX dataflow in CCEI", "sdmx_space_get_structure"),
     ("how does Canada compare with G7 countries on GDP per capita", "worldbank_get_canada_series"),
     ("World Bank development indicator code search", "worldbank_search_indicators"),
+    # US Federal Register, 2026-12-23.
+    ("US presidential proclamation tariffs on Canadian goods", "us_register_search"),
+    ("Federal Register antidumping duty notice softwood lumber", "us_register_search"),
+    ("Federal Register document number abstract and official PDF", "us_register_get_document"),
     # CBSA Customs Tariff, 2026-10-26.
     ("Canada import duty rate MFN for a tariff item", "cbsa_tariff_lookup"),
     ("find the customs tariff HS code of a product by name", "cbsa_tariff_search"),

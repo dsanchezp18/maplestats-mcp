@@ -15,6 +15,26 @@ from maplestats_mcp.modules.planner import topics as _en
 from maplestats_mcp.shared.i18n import french_text
 
 FR: dict[str, str] = {
+    # US Federal Register, 2026-12-23
+    "US measures on trade with Canada": ("Mesures américaines touchant le commerce avec le Canada"),
+    "US proclamations, executive orders and notices: query in English with phrases in double "
+    "quotes ('\"products of Canada\" duties'), document_type='presidential_document' or "
+    "'notice'": (
+        "proclamations, décrets présidentiels et avis américains : query en anglais, avec les "
+        "expressions entre guillemets droits ('\"products of Canada\" duties'), "
+        "document_type='presidential_document' ou 'notice'"
+    ),
+    "one document's abstract, dates, amendment notes and official PDF link: document_number "
+    "from the search": (
+        "résumé, dates, notes de modification et lien vers le PDF officiel d'un document : "
+        "document_number tiré de la recherche"
+    ),
+    "Federal Register results are documents, not duty rates: a later document may amend, "
+    "suspend or revoke an earlier one, so none of them proves what duty applies today.": (
+        "Les résultats du Federal Register sont des documents, et non des taux de droits : un "
+        "document ultérieur peut en modifier, en suspendre ou en révoquer un autre, et aucun ne "
+        "prouve quel droit s'applique aujourd'hui."
+    ),
     # New sources, 2026-11-29
     "Research grants and awards": "Subventions et bourses de recherche",
     # Provincial salary disclosures, 2026-12-11
@@ -31,6 +51,21 @@ FR: dict[str, str] = {
         "hausse du nombre de personnes listées tient à la croissance des salaires. Déflatez "
         "avec l'IPC (wds_, tableau 18-10-0005-01) avant de comparer les années. Les catégories "
         "d'emploi sont déduites des titres par MapleStats."
+    ),
+    # Legal Entity Identifiers, 2026-12-23
+    "Parent companies and subsidiaries": "Sociétés mères et filiales",
+    "find a company by name: its registry number and LEI, only for companies that hold an LEI": (
+        "trouver une société par son nom : son numéro de registre et son LEI, seulement pour "
+        "les sociétés qui détiennent un LEI"
+    ),
+    "the company's LEI, by name": "le LEI de la société, par nom",
+    "its parents (direction='parents') or its subsidiaries (direction='children')": (
+        "ses sociétés mères (direction='parents') ou ses filiales (direction='children')"
+    ),
+    "Only companies that hold an LEI appear, and a parent is the company that consolidates the accounts, not a shareholder. When no parent is named, report the reason given, never 'no owner'.": (
+        "Seules les sociétés qui détiennent un LEI figurent, et une société mère est celle qui "
+        "consolide les comptes, pas un actionnaire. Quand aucune société mère n'est nommée, "
+        "donnez le motif déclaré, jamais « aucun propriétaire »."
     ),
     "International assistance": "Aide internationale",
     # Consolidated autonomous sanctions list, 2026-12-23

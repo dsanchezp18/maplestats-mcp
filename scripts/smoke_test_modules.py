@@ -1153,6 +1153,54 @@ STEPS: list[Step] = [
         "gazette_get_notice",
         lambda ctx: {"url": _first_notice_url(ctx["gazette_get_issue"])},
     ),
+    # US Federal Register: metadata, abstracts and links only.
+    Step(
+        "us_register",
+        "us_register_search",
+        {
+            "query": '"products of Canada" duties',
+            "document_type": "presidential_document",
+            "limit": 5,
+        },
+        lambda data: (
+            data["total_matches"] >= 23
+            and data["truncated"]
+            and len(data["documents"]) == 5
+            and data["documents"][0]["pdf_url"].startswith("https://www.govinfo.gov/")
+        ),
+    ),
+    Step(
+        "us_register",
+        "us_register_search",
+        {
+            "query": "softwood lumber Canada",
+            "agency": "ITA",
+            "published_from": "2025-01-01",
+            "published_to": "2025-12-31",
+            "lang": "fr",
+        },
+        lambda data: (
+            bool(data["documents"])
+            and all(d["publication_date"].startswith("2025") for d in data["documents"])
+            and any("droits de douane" in note for note in data["notes"])
+        ),
+    ),
+    Step("us_register", "us_register_search", {"agency": "nope"}, expect_error="not a Federal"),
+    Step(
+        "us_register",
+        "us_register_get_document",
+        {"document_number": "2025-02406"},
+        lambda data: (
+            data["document"]["presidential_number"] == "14193"
+            and "Amended by: EO 14226" in data["document"]["amendment_notes"]
+        ),
+    ),
+    Step(
+        "us_register",
+        "us_register_get_document",
+        {"document_number": "2025-99999"},
+        expect_error="no document",
+    ),
     # FCAC (tool level; client calls are in smoke_test_fcac.py). A card whose
     # minimum income is "Non requis" must say 0, not null.
     Step(
@@ -1211,6 +1259,56 @@ STEPS: list[Step] = [
             not data["name"].startswith("Comptes")
             and "qu'en anglais" in (data["provenance"]["limits"] or "")
         ),
+    ),
+    # LEI data (GLEIF): Loblaw's federal registry number is 012676-4, its only direct child
+    # Loblaws Inc.; the last code differs from Loblaw's in one digit and has no record.
+    Step(
+        "gleif",
+        "gleif_search_entities",
+        {"name": "Loblaw"},
+        lambda data: any(
+            e["lei"] == "5493008LN3O1DIDTSH67" and e["federal_corporation_id"] == "126764"
+            for e in data["entities"]
+        ),
+    ),
+    Step(
+        "gleif",
+        "gleif_search_entities",
+        {"registration_number": "126764", "lang": "fr"},
+        lambda data: any(e["registry_number"] == "012676-4" for e in data["entities"]),
+    ),
+    Step(
+        "gleif",
+        "gleif_get_entity",
+        {"lei": "549300GEHU6LUSPS7Q65", "lang": "fr"},
+        lambda data: data["successor_leis"] == ["549300FAHC3L1QKNT280"],
+    ),
+    Step(
+        "gleif",
+        "gleif_get_ownership",
+        {"lei": "54930032N1W8C6JJON07"},
+        lambda data: (
+            [p["level"] for p in data["parents"]] == ["direct", "ultimate"]
+            and all(p["entity"]["lei"] == "5493008LN3O1DIDTSH67" for p in data["parents"])
+        ),
+    ),
+    Step(
+        "gleif",
+        "gleif_get_ownership",
+        {"lei": "5493008LN3O1DIDTSH67", "lang": "fr"},
+        lambda data: all(p["exception_code"] and p["exception_meaning"] for p in data["parents"]),
+    ),
+    Step(
+        "gleif",
+        "gleif_get_ownership",
+        {"lei": "ES7IP3U3RHIGC71XBU11", "direction": "children", "limit": 5},
+        lambda data: len(data["children"]) == 5 and data["children_total"] > 5,
+    ),
+    Step(
+        "gleif",
+        "gleif_get_entity",
+        {"lei": "5493008LN3O1DIDTSH68"},
+        expect_error="no record",
     ),
     # ISED, tool level (client calls are in the smoke_test_ised_*.py scripts).
     Step(

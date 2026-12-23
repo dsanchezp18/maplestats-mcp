@@ -129,6 +129,38 @@ _TARIFF_TERMS = (
     "tarif douanier",
     "tarif des douanes",
 )
+# US duties on Canadian goods are the Federal Register's (us_register_), not Canada's tariff
+# or a Federal Reserve series: these phrases are blanked out of both topics.
+US_TARIFF_TERMS = (
+    "us tariff",
+    "u s tariff",  # "U.S. tariffs", once the periods are gone
+    "american tariff",
+    "united states tariff",
+    "us dut*",
+    "american dut*",
+    "tarif americain",
+    "tarif douanier americain",
+    "droit de douane americain",
+    "surtaxe americaine",
+)
+US_MEASURE_TERMS = (
+    *US_TARIFF_TERMS,
+    "federal register",
+    "presidential proclamation",
+    "executive order",
+    "section 232",
+    "section 301",
+    "section 338",
+    "ieepa",
+    "tariffs on canada",
+    "tariffs on canadian",
+    "softwood lumber dut*",
+    "proclamation presidentielle",
+    "proclamation americaine",
+    "decret presidentiel",
+    "decret americain",
+    "droit sur le bois d'oeuvre",
+)
 # Exam agents asked for these on 2026-11-09 and got no plan step naming them.
 # Bank of Canada core inflation measures, as Valet and StatCan spell them.
 _CORE_INFLATION_TERMS = (
@@ -1152,6 +1184,12 @@ TOPICS: tuple[Topic, ...] = (
             "vers les etats-unis",
             "en provenance des etats-unis",
             "avec les etats-unis",
+            # US measures on trade are the Federal Register's.
+            "decret presidentiel americain",
+            "proclamation presidentielle americaine",
+            "droit antidumping americain",
+            "droit compensateur americain",
+            *US_MEASURE_TERMS,
             *_NORTH_AMERICAN,
         ),
     ),
@@ -1237,6 +1275,7 @@ TOPICS: tuple[Topic, ...] = (
                 _PROVINCIAL_ALLOCATION_TERMS,
             ),
         ),
+        shadows=US_TARIFF_TERMS,
     ),
     Topic(
         "population",
@@ -2179,6 +2218,12 @@ TOPICS: tuple[Topic, ...] = (
                 "federal corporation details: id_or_business_number (a corporation number "
                 "or 9-digit BN; there is no search by name)",
                 ("corporation", "incorporat*", "business number", "societe"),
+            ),
+            PlanStep(
+                "gleif_search_entities",
+                "find a company by name: its registry number and LEI, only for companies that "
+                "hold an LEI",
+                ("company", "corporation", "entreprise", "societe", "compagnie"),
             ),
             PlanStep(
                 "ised_cipo_search_trademarks",
@@ -3398,7 +3443,13 @@ FORESTRY = Topic(
         PlanStep("nfd_query_table", "rows by province and year for that table_id"),
         PlanStep("wds_search_cubes", "StatCan lumber production and forestry GDP"),
     ),
-    shadows=("forest fire", "feu de foret", "feux de foret"),
+    shadows=(
+        "forest fire",
+        "feu de foret",
+        "feux de foret",
+        "softwood lumber dut*",
+        "droit sur le bois d'oeuvre",
+    ),
 )
 HEALTH_PRODUCTS = Topic(
     "health_products",
@@ -3644,6 +3695,37 @@ INCOME = Topic(
     ),
 )
 
+CORPORATE_OWNERSHIP = Topic(
+    "corporate_ownership",
+    "Parent companies and subsidiaries",
+    (
+        "parent company",
+        "ultimate parent",
+        "subsidiar*",
+        "corporate ownership",
+        "who owns",
+        "a qui appartient",
+        "legal entity identifier",
+        "societe mere",
+        "maison mere",
+        "filiale",
+        "identifiant d'entite juridique",
+    ),
+    (
+        PlanStep("gleif_search_entities", "the company's LEI, by name"),
+        PlanStep(
+            "gleif_get_ownership",
+            "its parents (direction='parents') or its subsidiaries (direction='children')",
+        ),
+    ),
+    caveats=(
+        (
+            "Only companies that hold an LEI appear, and a parent is the company that "
+            "consolidates the accounts, not a shareholder. When no parent is named, report the "
+            "reason given, never 'no owner'."
+        ),
+    ),
+)
 TOPICS = (
     *TOPICS,
     EMISSIONS,
@@ -4459,6 +4541,13 @@ US_COVERED_TERMS: tuple[str, ...] = (
 )
 CROSS_BORDER_TERMS: tuple[str, ...] = (
     *_TRADE_TERMS,
+    # US measures on trade, answered by the us_register_ tools (US_TRADE_MEASURES below).
+    *US_MEASURE_TERMS,
+    "proclamation",
+    "antidumping",
+    "anti-dumping",
+    "countervailing",
+    "droit compensateur",
     "exchange rate",
     "taux de change",
     "dollar",
@@ -4625,8 +4714,38 @@ PUBLIC_SALARIES = Topic(
     # "earn over $75,000", "salaires de plus de 75 000 $": the listing threshold itself.
     patterns=(r"\b(?:salar\w*|earn\w*|paid|pay|remuneration|salaire\w*)(?: \S+){0,4} 75 ?000\b",),
 )
+US_TRADE_MEASURES = Topic(
+    "us_trade_measures",
+    "US measures on trade with Canada",
+    US_MEASURE_TERMS,
+    (
+        PlanStep(
+            "us_register_search",
+            "US proclamations, executive orders and notices: query in English with phrases in "
+            "double quotes ('\"products of Canada\" duties'), document_type="
+            "'presidential_document' or 'notice'",
+        ),
+        PlanStep(
+            "us_register_get_document",
+            "one document's abstract, dates, amendment notes and official PDF link: "
+            "document_number from the search",
+        ),
+    ),
+    (
+        (
+            "Federal Register results are documents, not duty rates: a later document may amend, "
+            "suspend or revoke an earlier one, so none of them proves what duty applies today."
+        ),
+    ),
+    # "US antidumping notices": Canada has its own antidumping duties, so the country must be named.
+    patterns=(
+        r"\b(?:us|u s|american|united states)(?: \S+){0,3} (?:anti-?dumping|countervailing)\b",
+        r"\bdroits? (?:anti-?dumping|compensateurs?) americains?\b",
+    ),
+)
 TOPICS = (
     *TOPICS,
+    US_TRADE_MEASURES,
     RESEARCH_FUNDING,
     PUBLIC_SALARIES,
     FOREIGN_AID,
@@ -4634,4 +4753,5 @@ TOPICS = (
     AVIATION,
     WHO_HEALTH,
     REFUGEE_CLAIMS,
+    CORPORATE_OWNERSHIP,
 )

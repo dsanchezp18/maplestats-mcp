@@ -1,0 +1,43 @@
+{
+ "document_number": "C1-2026-04516",
+ "title": "Initiation of Antidumping and Countervailing Duty Administrative Reviews",
+ "type": "Notice",
+ "subtype": null,
+ "presidential_document_number": null,
+ "abstract": null,
+ "action": null,
+ "publication_date": "2026-08-24",
+ "effective_on": null,
+ "signing_date": null,
+ "agencies": [
+  {
+   "raw_name": "DEPARTMENT OF COMMERCE",
+   "name": "Commerce Department",
+   "id": 54,
+   "url": "https://www.federalregister.gov/agencies/commerce-department",
+   "json_url": "https://www.federalregister.gov/api/v1/agencies/54",
+   "parent_id": null,
+   "slug": "commerce-department"
+  },
+  {
+   "raw_name": "International Trade Administration",
+   "name": "International Trade Administration",
+   "id": 261,
+   "url": "https://www.federalregister.gov/agencies/international-trade-administration",
+   "json_url": "https://www.federalregister.gov/api/v1/agencies/261",
+   "parent_id": 54,
+   "slug": "international-trade-administration"
+  }
+ ],
+ "citation": "91 FR 54696",
+ "disposition_notes": null,
+ "correction_of": "https://www.federalregister.gov/api/v1/documents/2026-04516",
+ "corrections": [],
+ "html_url": "https://www.federalregister.gov/documents/2026/08/24/C1-2026-04516/initiation-of-antidumping-and-countervailing-duty-administrative-reviews",
+ "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-08-24/pdf/C1-2026-04516.pdf",
+ "page_length": 1,
+ "docket_ids": [],
+ "cfr_references": [],
+ "comments_close_on": null,
+ "topics": []
+}
