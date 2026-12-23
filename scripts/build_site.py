@@ -1057,6 +1057,14 @@ SOURCES: dict[str, Source] = {
         "Aide internationale",
         domain="money",
     ),
+    "gac_sanctions": Source(
+        "Global Affairs Canada: autonomous sanctions list",
+        "Affaires mondiales Canada : liste des sanctions autonomes",
+        "national",
+        "Sanctions list",
+        "Liste des sanctions",
+        domain="government",
+    ),
     "irb": Source(
         "Immigration and Refugee Board: refugee claim outcomes",
         "Commission de l'immigration et du statut de réfugié : issue des demandes d'asile",
@@ -1100,6 +1108,24 @@ SOURCES: dict[str, Source] = {
         "WHO health statistics",
         "Statistiques de l'OMS",
         domain="health",
+    ),
+    "gleif": Source(
+        "Legal Entity Identifiers of Canadian companies, with parents and subsidiaries (GLEIF data)",
+        "Identifiants d'entité juridique des sociétés canadiennes, sociétés mères et filiales "
+        "(données de la GLEIF)",
+        "international",
+        "Company identifiers (LEI)",
+        "Identifiants de sociétés (LEI)",
+        domain="business",
+    ),
+    "us_register": Source(
+        "US Federal Register (US proclamations, orders and notices on trade)",
+        "Federal Register des États-Unis (proclamations, décrets et avis américains sur le "
+        "commerce)",
+        "international",
+        "US Federal Register",
+        "Federal Register (États-Unis)",
+        domain="government",
     ),
 }
 

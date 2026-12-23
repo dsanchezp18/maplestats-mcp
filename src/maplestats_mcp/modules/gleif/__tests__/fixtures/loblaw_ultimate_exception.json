@@ -1,0 +1,20 @@
+{
+ "meta": {
+  "goldenCopy": {
+   "publishDate": "2026-12-23T08:00:00Z"
+  }
+ },
+ "data": {
+  "type": "reporting-exceptions",
+  "id": "5493008LN3O1DIDTSH67|5|d5c8820147e1fdc589aec27cdd6d9ee9b6f46a81cea0e78fc37c4e1bdf0f0ece|ULTIMATE_ACCOUNTING_CONSOLIDATION_PARENT|",
+  "attributes": {
+   "validFrom": null,
+   "validTo": null,
+   "lei": "5493008LN3O1DIDTSH67",
+   "category": "ULTIMATE_ACCOUNTING_CONSOLIDATION_PARENT",
+   "reason": "NO_KNOWN_PERSON",
+   "reference": null
+  },
+  "relationships": {}
+ }
+}

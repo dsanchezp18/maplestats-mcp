@@ -1,0 +1,107 @@
+{
+ "meta": {
+  "goldenCopy": {
+   "publishDate": "2026-12-23T08:00:00Z"
+  },
+  "pagination": {
+   "currentPage": 1,
+   "perPage": 2,
+   "from": 1,
+   "to": 1,
+   "total": 1,
+   "lastPage": 1
+  }
+ },
+ "data": [
+  {
+   "type": "lei-records",
+   "id": "5493001I9203PRB5KR45",
+   "attributes": {
+    "lei": "5493001I9203PRB5KR45",
+    "entity": {
+     "legalName": {
+      "name": "BCE INC.",
+      "language": "en"
+     },
+     "otherNames": [],
+     "transliteratedOtherNames": [],
+     "legalAddress": {
+      "city": "Verdun",
+      "region": "CA-QC",
+      "country": "CA"
+     },
+     "headquartersAddress": {
+      "city": "Verdun",
+      "region": "CA-QC",
+      "country": "CA"
+     },
+     "registeredAt": {
+      "id": "RA000072",
+      "other": null
+     },
+     "registeredAs": "425229-2",
+     "jurisdiction": "CA-QC",
+     "category": "GENERAL",
+     "legalForm": {
+      "id": "UG3Z",
+      "other": null
+     },
+     "associatedEntity": {
+      "lei": null,
+      "name": null
+     },
+     "status": "ACTIVE",
+     "expiration": {
+      "date": null,
+      "reason": null
+     },
+     "successorEntity": {
+      "lei": null,
+      "name": null
+     },
+     "successorEntities": [],
+     "creationDate": null,
+     "subCategory": null
+    },
+    "registration": {
+     "initialRegistrationDate": "2013-09-28T03:06:00Z",
+     "lastUpdateDate": "2024-06-20T23:48:35Z",
+     "status": "LAPSED",
+     "nextRenewalDate": "2020-06-14T00:16:00Z",
+     "managingLou": "529900F6BNUR3RJ2WH29",
+     "corroborationLevel": "FULLY_CORROBORATED",
+     "validatedAt": {
+      "id": "RA000072",
+      "other": null
+     },
+     "validatedAs": "425229-2",
+     "otherValidationAuthorities": []
+    }
+   },
+   "relationships": {
+    "direct-parent": {
+     "links": {
+      "reporting-exception": "https://api.gleif.org/api/v1/lei-records/5493001I9203PRB5KR45/direct-parent-reporting-exception"
+     }
+    },
+    "ultimate-parent": {
+     "links": {
+      "reporting-exception": "https://api.gleif.org/api/v1/lei-records/5493001I9203PRB5KR45/ultimate-parent-reporting-exception"
+     }
+    },
+    "direct-children": {
+     "links": {
+      "relationship-records": "https://api.gleif.org/api/v1/lei-records/5493001I9203PRB5KR45/direct-child-relationships",
+      "related": "https://api.gleif.org/api/v1/lei-records/5493001I9203PRB5KR45/direct-children"
+     }
+    },
+    "ultimate-children": {
+     "links": {
+      "relationship-records": "https://api.gleif.org/api/v1/lei-records/5493001I9203PRB5KR45/ultimate-child-relationships",
+      "related": "https://api.gleif.org/api/v1/lei-records/5493001I9203PRB5KR45/ultimate-children"
+     }
+    }
+   }
+  }
+ ]
+}

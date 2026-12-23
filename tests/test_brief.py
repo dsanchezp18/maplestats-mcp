@@ -601,3 +601,36 @@ def test_chat_demo_reads_brief_results_like_the_server():
     for payload in (_payload(), {"rows": rows, "provenance": {"source": "x"}}):
         brief = shape(payload, "brief")
         assert chat.expand_tables(brief) == expand_tables(brief)
+
+
+def test_an_en_fr_pair_of_figures_is_two_measures_not_a_translation():
+    rows: list[dict[str, Any]] = [
+        {
+            "name_en": f"Board {i}",
+            "name_fr": f"Conseil {i}",
+            "pupils_en": 100 + i,
+            "pupils_fr": str(50 + i),
+        }
+        for i in range(7)
+    ]
+    rows[3]["pupils_en"] = rows[3]["pupils_fr"] = "x"  # suppressed: neither side is a figure
+    for lang, kept, dropped in (("en", "name_en", "name_fr"), ("fr", "name_fr", "name_en")):
+        for tool in ("", "ckan_describe_resource"):  # a data result and a catalogue one
+            brief = shape({"rows": rows}, "brief", lang=lang, tool=tool)
+            assert brief is not None
+            back = expand_tables(brief)["rows"]
+            assert (back[0]["pupils_en"], back[0]["pupils_fr"]) == (100, 50)
+            assert (back[3]["pupils_en"], back[3]["pupils_fr"]) == ("x", "x")
+            assert kept in back[0] and dropped not in back[0]
+
+
+def test_sql_columns_the_caller_selected_are_kept():
+    columns = ["period", "decimals", "frequency_code", "status", "scale_multiplier", "truncated"]
+    rows = [
+        [str(2010 + i), i, 6, "normal" if i % 2 else "x", 1000 if i % 2 else 1, False]
+        for i in range(7)
+    ]
+    brief = shape({"columns": columns, "rows": rows}, "brief")
+    assert brief is not None and is_csv_block(brief["rows"])
+    back = csv_rows(brief["rows"])
+    assert [[row[c] for c in columns] for row in back] == [[int(r[0]), *r[1:]] for r in rows]

@@ -447,6 +447,10 @@ def _is_public_host(host: str) -> bool:
     lowered = host.lower().rstrip(".")
     if lowered == "localhost" or lowered.endswith(".localhost"):
         return False
+    # The system resolver reads "127.1", "0x7f000001" and "2130706433" as 127.0.0.1, which
+    # ip_address() does not; no public domain ends in a numeric label.
+    if re.fullmatch(r"\d+|0x[0-9a-f]*", lowered.rsplit(".", 1)[-1]):
+        return False
     try:
         ipaddress.ip_address(lowered.strip("[]"))
     except ValueError:

@@ -74,6 +74,9 @@ CASES = [
     ("hopital", "cihi_search_indicators"),
     ("tremblements de terre", "earthquakes_search"),
     ("entreprises fédérales", "ised_corporations_get_corporation"),
+    ("société mère d'une entreprise canadienne", "gleif_get_ownership"),
+    ("filiales de la Banque Royale", "gleif_get_ownership"),
+    ("chercher l'identifiant d'entité juridique d'une société", "gleif_search_entities"),
     ("rappel de véhicule Transports Canada", "tc_recalls_search"),
     ("rappel d'aliments allergène ACIA", "recalls_search"),
     ("statistiques de rappels par année", "recalls_summarize"),
@@ -200,6 +203,9 @@ CASES = [
         "indicateurs du développement dans le monde de la Banque mondiale",
         "worldbank_search_indicators",
     ),
+    ("proclamation présidentielle américaine droits de douane", "us_register_search"),
+    ("décret présidentiel américain sur les tarifs", "us_register_search"),
+    ("numéro de document du Federal Register résumé et PDF", "us_register_get_document"),
     ("taux de droits de douane NPF d'un numéro tarifaire", "cbsa_tariff_lookup"),
     ("édition du tarif des douanes en vigueur", "cbsa_tariff_list_editions"),
     (
@@ -238,6 +244,9 @@ CASES = [
     ("rapport d'information financière annexes des municipalités", "on_fir_list_schedules"),
     # Sources fédérales ajoutées le 2026-10-03.
     ("temps d'attente à la frontière canado-américaine", "cbsa_border_wait_times"),
+    # Liste consolidée des sanctions autonomes, 2026-12-23.
+    ("entreprise inscrite à la liste des sanctions canadiennes", "gac_sanctions_search"),
+    ("nombre de navires sanctionnés par année", "gac_sanctions_summarize"),
     ("produits antiparasitaires homologués contenant du glyphosate", "pmra_search_products"),
     ("limite maximale de résidus de pesticides sur les pommes", "pmra_get_residue_limits"),
     ("production minérale par province valeur des expéditions", "nrcan_minerals_get_production"),

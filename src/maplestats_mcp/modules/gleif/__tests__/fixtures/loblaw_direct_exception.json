@@ -1,0 +1,20 @@
+{
+ "meta": {
+  "goldenCopy": {
+   "publishDate": "2026-12-23T08:00:00Z"
+  }
+ },
+ "data": {
+  "type": "reporting-exceptions",
+  "id": "5493008LN3O1DIDTSH67|5|30fb697a0ffa0b65b6d239db5dc1c456127fa4b39123666c4a29f7197a2703d4|DIRECT_ACCOUNTING_CONSOLIDATION_PARENT|",
+  "attributes": {
+   "validFrom": null,
+   "validTo": null,
+   "lei": "5493008LN3O1DIDTSH67",
+   "category": "DIRECT_ACCOUNTING_CONSOLIDATION_PARENT",
+   "reason": "NO_KNOWN_PERSON",
+   "reference": null
+  },
+  "relationships": {}
+ }
+}

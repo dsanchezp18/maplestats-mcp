@@ -13,6 +13,7 @@ import codecs
 import csv
 import io
 import ipaddress
+import re
 from collections.abc import Iterable
 from typing import Any
 from urllib.parse import urlparse
@@ -72,8 +73,12 @@ def _public_host(host: str) -> bool:
     The hop rule when the caller names no allow-list: a redirect is how a
     public link would reach a private network, so it is never followed there.
     """
-    lowered = host.lower()
+    lowered = host.lower().rstrip(".")
     if lowered == "localhost" or lowered.endswith(".localhost"):
+        return False
+    # The system resolver reads "127.1", "0x7f000001" and "2130706433" as 127.0.0.1, which
+    # ip_address() does not; no public domain ends in a numeric label.
+    if re.fullmatch(r"\d+|0x[0-9a-f]*", lowered.rsplit(".", 1)[-1]):
         return False
     try:
         ipaddress.ip_address(lowered.strip("[]"))
@@ -122,6 +127,8 @@ async def fetch_rows(
         # runs in the parse pool, as file_tables parsing does, not on the event loop.
         return await run_parse(parse_rows, downloaded.body, url, context)
 
+    # The cached rows are shared by URL alone, so a hit must pass this caller's own list.
+    file_download.check_url(url, allow_host, context)
     return await cached_fetch(f"csv:{url}", ttl, fetch)
 
 

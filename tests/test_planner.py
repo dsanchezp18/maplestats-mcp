@@ -489,3 +489,21 @@ def test_a_place_without_a_known_province_keeps_province_tools(monkeypatch):
 def test_a_question_about_statcans_block_plans_the_access_check(question):
     plan = client.plan(question)
     assert "statcan_access" in {t.topic for t in plan.topics}
+
+
+@pytest.mark.parametrize(
+    ("question", "lang"),
+    [
+        ("What is the parent company of Loblaws Inc.?", "en"),
+        ("Who owns Loblaws?", "en"),
+        ("Subsidiaries of Royal Bank", "en"),
+        ("Quelles sont les filiales de la Banque Royale?", "fr"),
+        ("Quelle est la société mère de Loblaws?", "fr"),
+    ],
+)
+def test_parents_and_subsidiaries_route_to_the_lei_tools(question, lang):
+    match = next(
+        t for t in client.plan(question, lang=lang).topics if t.topic == "corporate_ownership"
+    )
+    assert [step.tool for step in match.steps] == ["gleif_search_entities", "gleif_get_ownership"]
+    assert match.caveats

@@ -1,0 +1,61 @@
+{
+ "document_number": "2024-29245",
+ "title": "Regulations Enhancing the Administration of the Antidumping and Countervailing Duty Trade Remedy Laws",
+ "type": "Rule",
+ "subtype": null,
+ "presidential_document_number": null,
+ "abstract": "Pursuant to Title VII of the Tariff Act of 1930, as amended (the Act), the U.S. Department of Commerce (Commerce) is amending its trade remedy regulations to enhance the administration of the antidumping duty (AD) and countervailing duty (CVD) laws. Specifically, Commerce is codifying existing procedures and methodologies and creating or revising regulatory provisions relating to several matters including the collection of cash deposits, indicators used in surrogate country selection, application of antidumping rates in nonmarket economy proceedings, calculation of an all-others' rate, selection of examined respondents, and attribution of subsidies received by cross- owned input producers and utility providers to producers of subject merchandise.",
+ "action": "Final rule.",
+ "publication_date": "2024-12-16",
+ "effective_on": "2025-01-15",
+ "signing_date": null,
+ "agencies": [
+  {
+   "raw_name": "DEPARTMENT OF COMMERCE",
+   "name": "Commerce Department",
+   "id": 54,
+   "url": "https://www.federalregister.gov/agencies/commerce-department",
+   "json_url": "https://www.federalregister.gov/api/v1/agencies/54",
+   "parent_id": null,
+   "slug": "commerce-department"
+  },
+  {
+   "raw_name": "International Trade Administration",
+   "name": "International Trade Administration",
+   "id": 261,
+   "url": "https://www.federalregister.gov/agencies/international-trade-administration",
+   "json_url": "https://www.federalregister.gov/api/v1/agencies/261",
+   "parent_id": 54,
+   "slug": "international-trade-administration"
+  }
+ ],
+ "citation": "89 FR 101694",
+ "disposition_notes": null,
+ "correction_of": null,
+ "corrections": [],
+ "html_url": "https://www.federalregister.gov/documents/2024/12/16/2024-29245/regulations-enhancing-the-administration-of-the-antidumping-and-countervailing-duty-trade-remedy",
+ "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2024-12-16/pdf/2024-29245.pdf",
+ "page_length": 76,
+ "docket_ids": [
+  "Docket No. 241206-0317"
+ ],
+ "cfr_references": [
+  {
+   "chapter": null,
+   "citation_url": null,
+   "part": "351",
+   "title": 19
+  }
+ ],
+ "comments_close_on": null,
+ "topics": [
+  "Administrative practice and procedure",
+  "Antidumping",
+  "Business and industry",
+  "Confidential business information",
+  "Countervailing duties",
+  "Freedom of information",
+  "Investigations",
+  "Reporting and recordkeeping requirements"
+ ]
+}

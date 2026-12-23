@@ -253,3 +253,15 @@ async def test_server_adds_caveats_through_call_tool(monkeypatch):
     # Once, from the target's own pass, not again for the call_tool wrapper.
     assert result.structured_content["provenance"]["caveats"] == ["plan_query fr"]
     assert json.loads(result.content[0].text) == result.structured_content  # type: ignore[union-attr]
+
+
+def test_rows_that_are_lists_are_cut_whole():
+    """A SQL result's rows lost their last columns and no longer matched `columns`."""
+    columns = ["ref_period", "geography", "title", "value", "unit"]
+    rows = [[f"{i}", "Newfoundland and Labrador", "x" * 50, i * 1.5, "Index"] for i in range(3_000)]
+    payload = {"columns": columns, "rows": rows}
+    trimmed = trim_payload(payload, 50_000)
+    assert json_size(payload) <= 50_000
+    assert [t.pattern for t in trimmed] == ["rows"]
+    assert len(payload["rows"]) < 3_000
+    assert {len(row) for row in payload["rows"]} == {len(columns)}

@@ -183,7 +183,9 @@ def _collect(
             group.parents.append(parent)
             group.sizes.append(json_size(node))
         for index, item in enumerate(node):
-            if isinstance(item, dict | list):
+            # A list inside a list is a table row (a SQL result's, a preview's): cut
+            # short, its cells no longer match the header, so rows are only cut whole.
+            if isinstance(item, dict):
                 _collect(item, f"{path}[{index}]", f"{pattern}[*]", None, found)
 
 

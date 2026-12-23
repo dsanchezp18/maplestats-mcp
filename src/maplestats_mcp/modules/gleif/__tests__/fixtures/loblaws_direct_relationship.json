@@ -1,0 +1,52 @@
+{
+ "meta": {
+  "goldenCopy": {
+   "publishDate": "2026-12-23T08:00:00Z"
+  }
+ },
+ "data": {
+  "type": "relationship-records",
+  "id": "54930032N1W8C6JJON07|LEI|IS_DIRECTLY_CONSOLIDATED_BY|34|84751e598a9465f7b2b62569a93d95f10441ea7784f64ffd326ddb2983b61511|",
+  "attributes": {
+   "validFrom": "2026-03-25T08:00:00Z",
+   "validTo": null,
+   "relationship": {
+    "startNode": {
+     "id": "54930032N1W8C6JJON07",
+     "type": "LEI"
+    },
+    "endNode": {
+     "id": "5493008LN3O1DIDTSH67",
+     "type": "LEI"
+    },
+    "type": "IS_DIRECTLY_CONSOLIDATED_BY",
+    "status": "ACTIVE",
+    "periods": [
+     {
+      "startDate": "2022-12-31T23:00:00Z",
+      "endDate": "2023-12-30T23:00:00Z",
+      "type": "ACCOUNTING_PERIOD"
+     },
+     {
+      "startDate": "2017-10-15T22:00:00Z",
+      "type": "RELATIONSHIP_PERIOD"
+     }
+    ]
+   },
+   "registration": {
+    "initialRegistrationDate": "2023-08-08T08:03:50Z",
+    "lastUpdateDate": "2026-03-24T21:03:09Z",
+    "status": "PUBLISHED",
+    "nextRenewalDate": "2027-03-24T21:03:09Z",
+    "managingLou": "529900F6BNUR3RJ2WH29",
+    "corroborationLevel": "ENTITY_SUPPLIED_ONLY",
+    "corroborationDocuments": "SUPPORTING_DOCUMENTS",
+    "corroborationReference": null
+   },
+   "extension": {
+    "deletedAt": null
+   }
+  },
+  "relationships": {}
+ }
+}

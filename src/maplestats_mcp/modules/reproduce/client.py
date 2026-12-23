@@ -85,6 +85,8 @@ _DOCUMENTS = (
     "gazette_list_issues",
     "gazette_get_issue",
     "gazette_get_notice",
+    "us_register_search",
+    "us_register_get_document",
 )
 _IP_HORIZONS = ("ised_ip_horizons_get_patent", "ised_ip_horizons_search_patents")
 # Tools that answer from whole bulk files (tens to hundreds of MB, several per call), kept
@@ -93,6 +95,10 @@ _IP_HORIZONS = ("ised_ip_horizons_get_patent", "ised_ip_horizons_search_patents"
 # does over them; so these are refused before anything runs, pointing to the file links
 # each result's provenance gives.
 _BULK_FILE_PREFIXES = ("petrinex_", "tc_cadors_", "gac_aid_", "research_awards_")
+# One small file, but the answer is the module's own comparison of names in it, and the
+# host resets the HTTP/2 handshake the replay offers (2026-12-23), so a recorded request
+# would only be reported as refused.
+_MATCHED_FILE_PREFIXES = ("gac_sanctions_",)
 # excel is a Power Query M query (excel.py), rendered from the same Spec.
 RENDERERS = {**SCRIPT_RENDERERS, "sas": render_sas, "excel": render_excel}
 ALL_LANGUAGES: list[Language] = ["r", "python", "stata", "julia", "sas", "excel"]
@@ -331,6 +337,18 @@ async def reproduce(
                 "donc pas de script (ils pèsent des dizaines, voire des centaines de Mo). "
                 "Téléchargez les fichiers nommés dans la provenance du résultat et lisez-les "
                 "avec vos propres outils.",
+            )
+        )
+    if tool.startswith(_MATCHED_FILE_PREFIXES):
+        raise InvalidInput(
+            _say(
+                lang,
+                f"{tool} reads one whole file and does its own matching over it, so "
+                "reproduce_code writes no script for it; download the file named in the "
+                "result's provenance and read it in your own tools.",
+                f"{tool} lit un seul fichier complet et y fait sa propre comparaison ; "
+                "reproduce_code n'écrit donc pas de script. Téléchargez le fichier nommé dans "
+                "la provenance du résultat et lisez-le avec vos propres outils.",
             )
         )
     try:
