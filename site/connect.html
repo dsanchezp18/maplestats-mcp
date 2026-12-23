@@ -111,12 +111,13 @@
   <div class="guide-step">
     <div class="step-text">
       <p class="label">{en}For analysts{fr}Pour les analystes{/}</p>
-      <h2>{en}Use it from R, Python or Julia{fr}L'utiliser depuis R, Python ou Julia{/}</h2>
-      <p>{en}Three small clients call the hosted server from a script, with no agent in between, and return each result as a data frame with its citation. They are not on CRAN, PyPI or the Julia registry yet; install them from GitHub.{fr}Trois petits clients appellent le serveur hébergé depuis un script, sans agent entre les deux, et renvoient chaque résultat sous forme de tableau de données avec sa citation. Ils ne sont pas encore sur CRAN, PyPI ni dans le registre Julia; installez-les depuis GitHub.{/}</p>
+      <h2>{en}Use it from R, Python, Julia or Stata{fr}L'utiliser depuis R, Python, Julia ou Stata{/}</h2>
+      <p>{en}Four small clients call the hosted server from a script, with no agent in between, and return each result as a data frame with its citation. They are not on CRAN, PyPI, the Julia registry or SSC yet; install them from GitHub.{fr}Quatre petits clients appellent le serveur hébergé depuis un script, sans agent entre les deux, et renvoient chaque résultat sous forme de tableau de données avec sa citation. Ils ne sont pas encore sur CRAN, PyPI, SSC ni dans le registre Julia; installez-les depuis GitHub.{/}</p>
       <ul>
         <li><a href="https://github.com/dsanchezp18/maplestats-mcp/tree/main/clients/r">R</a>: {en}results as tibbles.{fr}résultats en tibbles.{/}</li>
         <li><a href="https://github.com/dsanchezp18/maplestats-mcp/tree/main/clients/python">Python</a>: {en}results as polars data frames.{fr}résultats en tableaux polars.{/}</li>
         <li><a href="https://github.com/dsanchezp18/maplestats-mcp/tree/main/clients/julia">Julia</a>: {en}results as DataFrames.{fr}résultats en DataFrames.{/}</li>
+        <li><a href="https://github.com/dsanchezp18/maplestats-mcp/tree/main/clients/stata">Stata</a>: {en}results as the dataset in memory, with the citation in its notes (Stata 17 or newer).{fr}résultats chargés en mémoire, avec la citation dans les notes du jeu de données (Stata 17 ou plus récent).{/}</li>
       </ul>
     </div>
     <div class="guide-body">
@@ -132,6 +133,10 @@
         <figcaption class="panel-bar"><span>Julia</span><button type="button" class="copy" data-copy-target="client-jl">{en}Copy{fr}Copier{/}</button></figcaption>
         <pre><code id="client-jl">using Pkg
 Pkg.add(; url=<span class="s-str">"https://github.com/dsanchezp18/maplestats-mcp"</span>, subdir=<span class="s-str">"clients/julia"</span>)</code></pre>
+      </figure>
+      <figure class="panel snippet">
+        <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="client-do">{en}Copy{fr}Copier{/}</button></figcaption>
+        <pre><code id="client-do">net install maplestats, from(<span class="s-str">"https://raw.githubusercontent.com/dsanchezp18/maplestats-mcp/main/clients/stata"</span>)</code></pre>
       </figure>
     </div>
   </div>

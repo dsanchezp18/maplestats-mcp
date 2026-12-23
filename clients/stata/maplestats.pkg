@@ -1,0 +1,23 @@
+v 3
+d MAPLESTATS: module to load Canadian open data with its citation
+d
+d maplestats finds and loads data from Statistics Canada, the Bank of
+d Canada, CMHC, provincial agencies and city portals, through the public
+d MapleStats server. Rows become the dataset in memory and the citation
+d is kept in the dataset's notes. It can also write a do-file that
+d fetches the same data straight from the publisher.
+d
+d KW: Canada
+d KW: Statistics Canada
+d KW: Bank of Canada
+d KW: open data
+d
+d Requires: Stata version 17
+d
+d Author: Daniel Sanchez
+d Support: https://github.com/dsanchezp18/maplestats-mcp/issues
+d
+d Distribution-Date: 20261223
+f maplestats.ado
+f maplestats.sthlp
+f maplestats.jar

@@ -1,13 +1,13 @@
 # Per-language clients: design note
 
-Status: proposed 2026-11-07. Covers the roadmap row "Per-language clients"
+Status: proposed 2026-11-07; Stata added 2026-12-23. Covers the roadmap row "Per-language clients"
 and the Notion page "Architecture decision: Python core, hosted REST + MCP,
 per-language clients" (2026-09-14, status note of 2026-10-19).
 
 ## What the clients are for
 
 The MCP server is used by an AI agent. The clients are for a researcher
-writing an R, Python or Julia script: find a tool, call it, get a data frame
+writing an R, Python, Julia or Stata script: find a tool, call it, get a data frame
 back with its source attached. They are thin. Every tool, every source quirk
 and every citation stays in the Python server; a client knows only how to
 talk to `/mcp` and how to turn a tool result into rows.
@@ -33,9 +33,9 @@ Julia it is not needed. Checked live against
 
 That is ordinary HTTP plus reading one `data:` line, which `httpx`, `httr2`
 and `HTTP.jl` all do without an MCP SDK. The clients therefore speak the
-streamable HTTP transport directly. A REST facade stays an option for a later
-Stata or SAS client; nothing here depends on it, and nothing here changes the
-server.
+streamable HTTP transport directly. Stata does it through the Java it ships
+(see [Stata](#stata)). A REST facade stays an option for a later SAS client;
+nothing here depends on it, and nothing here changes the server.
 
 Transport rules the clients follow:
 
@@ -152,12 +152,13 @@ limit), and value typing.
   `maplestats`, functions prefixed `ms_` (as `cansim` uses `get_cansim_*`, a
   prefix keeps tab completion useful). Julia: `MapleStats.jl`. Check each name
   is free on PyPI, CRAN and the General registry before the first release.
-- In this repository, under `clients/python/`, `clients/r/` and
-  `clients/julia/`. One repository keeps the clients next to the tool surface
+- In this repository, under `clients/python/`, `clients/r/`,
+  `clients/julia/` and `clients/stata/`. One repository keeps the clients next to the tool surface
   they depend on and the design rule they port, and lets one pull request
-  change both when the result shape changes. All three package managers
-  accept a package in a subfolder (PyPI builds from any folder; CRAN takes the
-  built tarball; the General registry records a `subdir`). Move a client to
+  change both when the result shape changes. Each package manager
+  accepts a package in a subfolder (PyPI builds from any folder; CRAN takes the
+  built tarball; the General registry records a `subdir`; `net install` reads any
+  folder, and SSC keeps its own copy of the files). Move a client to
   its own repository only if it gains outside maintainers.
 - None of them is a dependency of the server, and the server's `pytest`,
   `ruff` and `pyright` runs do not reach `clients/` (`testpaths` is `tests`
@@ -166,7 +167,7 @@ limit), and value typing.
 
 ## Packaging: not now
 
-No release to PyPI, CRAN or the General registry yet. Install from GitHub:
+No release to PyPI, CRAN, the General registry or SSC yet. Install from GitHub:
 
 ```bash
 pip install "git+https://github.com/dsanchezp18/maplestats-mcp#subdirectory=clients/python"
@@ -179,6 +180,53 @@ pak::pak("dsanchezp18/maplestats-mcp/clients/r")
 ```julia
 using Pkg; Pkg.add(url="https://github.com/dsanchezp18/maplestats-mcp", subdir="clients/julia")
 ```
+
+```stata
+net install maplestats, from("https://raw.githubusercontent.com/dsanchezp18/maplestats-mcp/main/clients/stata")
+```
+
+## Stata
+
+Stata has no HTTP client that can send a POST request with headers, so the
+command's work is done in Java, which Stata has shipped since version 17: nothing
+else has to be installed. (Stata's Python integration needs a Python that the user
+installs and that Stata can load.) `maplestats.ado` parses the subcommand and calls
+`maplestats.jar` with `javacall`; the jar holds the transport, a JSON reader and
+the tidy rule, a port of the Python client's `tidy.py`.
+
+What differs from the other clients:
+
+| Operation | Stata |
+|---|---|
+| Find tools | `maplestats search "query"` |
+| One tool's options | `maplestats describe tool` |
+| Plan a multi-source question | `maplestats plan "question"` |
+| Call a tool, raw result | `maplestats raw tool, options saving(file.json)` |
+| Call a tool, tidy rows | `maplestats get tool, options clear` |
+| Script that re-fetches it | `maplestats code tool, options saving(file.do)` |
+
+- **Arguments are Stata options**, and option text has no types. The command reads
+  the tool's input schema (`search_tools` on its exact name, `detail="full"`, once
+  per Stata session) and sends numbers, true or false, and lists as the schema
+  asks. A list is typed with blanks between items. An option the tool does not
+  have, or a required one left out, stops before the call.
+- **Rows become the dataset in memory.** Unsaved data need `clear`, and are kept if
+  the call fails. All-number columns are numeric, true and false are 1 and 0, the
+  rest is text; a column with no value on any row is numeric missing. Names longer
+  than 32 characters are cut and numbered; each variable label holds the server's
+  name.
+- **Citations** go to `r(citation)` and to the dataset's notes, so they stay in the
+  saved `.dta`; the tool, arguments and provenance are dataset characteristics.
+- **Errors** set a return code: 198 for a wrong option, 498 for a tool's error, 677
+  for a connection or HTTP failure, 429 included.
+- It needs server 0.6.0 or newer (it does not repeat a call without `detail`).
+
+`maplestats.jar` is committed, because `net install` copies files and cannot
+compile. `clients/stata/build.py` rebuilds it (it needs Stata's `sfi-api.jar`,
+which cannot be redistributed), and its manifest holds a hash of the sources that
+CI checks. CI has no Stata: it tests the jar's Java classes on
+Windows, macOS and Linux, with Java 11 and 17, and
+`clients/stata/test/run_stata.py` runs the command itself on a computer with Stata.
 
 ## Tests
 
@@ -230,6 +278,7 @@ the project. A client never writes or runs that script on its own.
 3. R client, with tests.
 4. Julia client, with tests.
 
-Each is its own pull request. A Stata client is not planned: `reproduce_code`
-already writes Stata do-files, and a Stata user who wants live calls can use
-the Python client through `pystata`.
+5. Stata client, with tests (2026-12-23), then its submission to SSC once the
+   commands have settled.
+
+Each is its own pull request.

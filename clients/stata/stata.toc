@@ -1,0 +1,5 @@
+v 3
+d MapleStats: Canadian open data for Stata
+d Daniel Sanchez
+d https://github.com/dsanchezp18/maplestats-mcp
+p maplestats Canadian open data with citations, from the MapleStats server

@@ -1,0 +1,128 @@
+"""A local MapleStats server that answers from the recorded responses.
+
+The recordings are the Python client's (clients/python/tests/fixtures). A search for a
+tool's exact name answers with that tool's listing in the server's own catalogue, as the
+hosted server does. Run this file to serve on the port given as its argument.
+"""
+
+import json
+import re
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import ClassVar
+
+REPO = Path(__file__).parents[3]
+FIXTURES = REPO / "clients" / "python" / "tests" / "fixtures"
+REQUESTS = json.loads((FIXTURES / "requests.json").read_text(encoding="utf-8"))
+CATALOGUE = REPO / "src" / "maplestats_mcp" / "tool_catalogue.json"
+TOOLS = {
+    tool["name"]: tool
+    for module in json.loads(CATALOGUE.read_text(encoding="utf-8"))["modules"].values()
+    for tool in module["tools"]
+}
+
+
+def recorded(name: str) -> dict:
+    text = (FIXTURES / f"{name}.sse").read_text(encoding="utf-8")
+    return json.loads(next(line[5:] for line in text.split("\n") if line.startswith("data:")))
+
+
+def tool_result(params: dict) -> dict:
+    """The result of a tools/call: a tool's listing, a recording or a tool error."""
+    tool, arguments, full = params["name"], params["arguments"], True
+    if tool == "call_tool":
+        full = arguments.get("detail") == "full"
+        tool, arguments = arguments["name"], arguments["arguments"]
+    if tool == "search_tools" and arguments["query"] in TOOLS:
+        found = TOOLS[arguments["query"]]
+        listing = {
+            "name": found["name"],
+            "description": found["description"],
+            "inputSchema": found["parameters"],
+        }
+        return {
+            "_meta": {"fastmcp": {"wrap_result": True}},
+            "structuredContent": {"result": [listing]},
+        }
+    sent = {k: v for k, v in arguments.items() if (k, v) != ("lang", "en")}
+    if sent.get("language") == "stata":
+        sent["language"] = "python"
+    for name, request in REQUESTS.items():
+        if request == {"tool": tool, "arguments": sent}:
+            brief = f"{name}_brief"
+            twin = not full and (FIXTURES / f"{brief}.sse").exists()
+            return recorded(brief if twin else name)["result"]
+    if tool == "search_tools":
+        return {"_meta": {"fastmcp": {"wrap_result": True}}, "structuredContent": {"result": []}}
+    text = f"No recording for {tool} {json.dumps(arguments)}"
+    return {"isError": True, "content": [{"type": "text", "text": text}]}
+
+
+class Handler(BaseHTTPRequestHandler):
+    """The path picks a fault: /limited, /broken, /expired, /slow; /mcp has none."""
+
+    protocol_version = "HTTP/1.1"
+    seen: ClassVar[list[dict]] = []
+
+    def log_message(self, *args: object) -> None:
+        pass
+
+    def reply(self, status: int, body: str = "", **headers: str) -> None:
+        data = body.encode()
+        self.send_response(status)
+        self.send_header("content-length", str(len(data)))
+        for name, value in headers.items():
+            self.send_header(name.replace("_", "-"), value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self) -> None:
+        message = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        fault = self.path.strip("/")
+        self.seen.append(
+            {"path": fault, "headers": {k.lower(): v for k, v in self.headers.items()}} | message
+        )
+        if fault == "limited":
+            return self.reply(429, retry_after="7")
+        if fault == "broken":
+            return self.reply(500, "it broke")
+        if message["method"] == "initialize":
+            opened = sum(s["path"] == fault and s["method"] == "initialize" for s in self.seen)
+            answer = recorded("initialize") | {"id": message["id"]}
+            return self.reply(
+                200,
+                f"event: message\r\ndata: {json.dumps(answer)}\r\n\r\n",
+                content_type="text/event-stream",
+                mcp_session_id=f"session-{opened}",
+            )
+        if message["method"] == "notifications/initialized":
+            return self.reply(202)
+        if fault == "expired" and self.headers["mcp-session-id"] == "session-1":
+            return self.reply(404, "Session not found")
+        if fault == "slow":
+            time.sleep(3)
+        answer = {"jsonrpc": "2.0", "id": message["id"], "result": tool_result(message["params"])}
+        text = json.dumps(answer, ensure_ascii=False)
+        body = f"event: message\ndata: {re.sub(chr(10), ' ', text)}\n\n"
+        return self.reply(200, body, content_type="text/event-stream")
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request: object, client_address: object) -> None:
+        """Quiet: a client that exits resets the connection it kept open."""
+
+
+def start(port: int = 0) -> Server:
+    server = Server(("127.0.0.1", port), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+if __name__ == "__main__":
+    start(int(sys.argv[1]))
+    threading.Event().wait()

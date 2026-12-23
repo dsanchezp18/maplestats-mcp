@@ -9,6 +9,9 @@
 # Fonts are binary; never normalize their bytes.
 *.woff2 binary
 
+# The Stata client's compiled classes.
+*.jar binary
+
 # Binary fixtures: never let text=auto guess (a protobuf feed may hold no NUL byte).
 *.pb binary
 *.xlsx binary

@@ -196,13 +196,14 @@ the caveats, cite table, vector and release date, and run `check_answer`
 before answering. Copy it into your agent's skills folder or project
 instructions. It works with the hosted server and with a local one.
 
-### Clients for R, Python and Julia
+### Clients for R, Python, Julia and Stata
 
 To call the hosted server from a script, with no agent in between, use the
 small clients in [`clients/r`](clients/r/README.md),
-[`clients/python`](clients/python/README.md) and
-[`clients/julia`](clients/julia/README.md). Each returns a data frame with
-its citation. They are not on CRAN, PyPI or the Julia registry yet; each
+[`clients/python`](clients/python/README.md),
+[`clients/julia`](clients/julia/README.md) and
+[`clients/stata`](clients/stata/README.md). Each returns a dataset with
+its citation. They are not on CRAN, PyPI, the Julia registry or SSC yet; each
 README gives the command to install from GitHub.
 [`docs/clients.md`](docs/clients.md) explains the design.
 
