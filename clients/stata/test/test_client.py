@@ -134,7 +134,9 @@ class ClientTest(unittest.TestCase):
         for payload_, expected in [
             ({"series": [{"id": 1}], "failed": failed}, [{"id": 1}]),
             ({"context": {"members": members}, "observations": [{"v": 1}]}, [{"v": 1}]),
-            (table | {"series": [{"id": 1}]}, [{"a": 1, "b": 2, "a_2": 3}]),
+            (table, [{"a": 1, "b": 2, "a_2": 3}]),
+            (table | {"rows": []}, []),
+            ({"series": [], "failed": failed}, []),
             ({"series": [full, empty]}, [*one, {"id": 2}]),
             ({"series": [empty, full]}, [{"id": 2}, *one]),
         ]:

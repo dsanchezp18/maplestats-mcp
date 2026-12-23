@@ -1,4 +1,4 @@
-*! maplestats 0.2.0  Canadian open data from the MapleStats server
+*! maplestats 0.2.1  Canadian open data from the MapleStats server
 *! Author: Daniel Sanchez
 
 program define maplestats
@@ -17,7 +17,7 @@ end
 program define maplestats_search, rclass
     syntax anything(name=query id="search text" everything)
 
-    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_2_0.jar)
+    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_2_1.jar)
     return local tools "`ms_tools'"
     return scalar N = `ms_n'
 end
@@ -25,7 +25,7 @@ end
 program define maplestats_describe, rclass
     syntax anything(name=tool id="tool name")
 
-    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_2_0.jar)
+    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_2_1.jar)
     return local required "`ms_required'"
     return local options "`ms_options'"
     return local tool "`tool'"
@@ -92,7 +92,7 @@ program define maplestats_get, rclass
     frame create `work'
     frame change `work'
     capture noisily javacall io.danielstats.maplestats.StataMain get, ///
-        jars(maplestats_0_2_0.jar)
+        jars(maplestats_0_2_1.jar)
     local rc = _rc
     if `rc' == 0 {
         quietly compress
@@ -115,7 +115,7 @@ program define maplestats_get, rclass
         if "`ms_time'" != "" {
             local new_unit : format `ms_time'
         }
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_2_0.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_2_1.jar)
         local ms_after `"`macval(ms_sources)'"'
     }
     frame change `home'
@@ -137,7 +137,7 @@ program define maplestats_get, rclass
         exit `rc'
     }
     if `joined' {
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_2_0.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_2_1.jar)
         local ms_before `"`macval(ms_sources)'"'
         if "`append'" != "" {
             append using "`rows'"
@@ -147,7 +147,7 @@ program define maplestats_get, rclass
             maplestats_shared "`match'" "`new_variables'"
             merge `match' using "`rows'" `merge_options'
         }
-        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_2_0.jar)
+        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_2_1.jar)
     }
 
     return local cache_file `"`macval(ms_cache_file)'"'
@@ -249,7 +249,7 @@ end
 program define maplestats_plan, rclass
     syntax anything(name=query id="question" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_2_0.jar)
+    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_2_1.jar)
     return local tools "`ms_tools'"
 end
 
@@ -273,7 +273,7 @@ program define maplestats_code, rclass
     maplestats_filename, saving(`saving') `replace' suffix(``language'')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_2_0.jar)
+    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_2_1.jar)
     return local filename `"`filename'"'
     return local packages `"`macval(ms_packages)'"'
     return local method `"`macval(ms_method)'"'
@@ -291,7 +291,7 @@ program define maplestats_cite, rclass
     maplestats_filename, saving(`saving') `replace' suffix(`suffix')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_2_0.jar)
+    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_2_1.jar)
     return local filename `"`filename'"'
     return scalar N = `ms_n'
 end
@@ -302,7 +302,7 @@ program define maplestats_raw, rclass
     maplestats_filename, saving(`saving') `replace' suffix(json)
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_2_0.jar)
+    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_2_1.jar)
     return local filename `"`filename'"'
     return local tool "`tool'"
 end

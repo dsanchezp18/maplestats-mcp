@@ -71,16 +71,21 @@ public final class Tidy {
     /** Fields that describe the result or what it lacks, never its rows. */
     private static final Set<String> ASIDE = Set.of("provenance", "context", "failed");
 
-    /** A copy in which rows given as lists under "columns" are objects with those names. */
-    private static Object named(Object node) {
-        if (!(node instanceof Map)) {
+    /**
+     * A copy in which rows given as lists under "columns" are objects with those names.
+     *
+     * @param tables receives each such list of rows, empty ones included
+     */
+    private static Object named(Object node, int depth, List<List<Object>> tables) {
+        if (!(node instanceof Map) || depth == 0) {
             return node;
         }
         Map<String, Object> out = new LinkedHashMap<>();
-        Json.object(node).forEach((key, value) -> out.put(key, ASIDE.contains(key) ? value : named(value)));
+        Json.object(node).forEach((key, value) ->
+                out.put(key, ASIDE.contains(key) ? value : named(value, depth - 1, tables)));
         List<Object> columns = Json.array(out.get("columns"));
         List<Object> rows = Json.array(out.get("rows"));
-        if (columns.isEmpty() || rows.isEmpty()
+        if (columns.isEmpty() || !(out.get("rows") instanceof List)
                 || !columns.stream().allMatch(column -> column instanceof String)
                 || !rows.stream().allMatch(row -> row instanceof List && Json.array(row).size() == columns.size())) {
             return out;
@@ -101,6 +106,7 @@ public final class Tidy {
             }
             records.add(record);
         }
+        tables.add(records);
         out.put("rows", records);
         out.remove("columns");
         return out;
@@ -190,15 +196,25 @@ public final class Tidy {
     }
 
     /**
-     * The table a result holds: its largest list of objects.
+     * The table a result holds: a query's rows when there are any, else its largest list of objects.
      *
      * <p>When each object holds its own list of objects (a series and its observations), every
      * inner object is one row carrying the outer object's other fields.
      */
     public static Rows rows(Object result) {
         Rows out = new Rows();
-        Object payload = named(unwrapped(result));
-        List<Object> best = longestRecords(payload);
+        List<List<Object>> tables = new ArrayList<>();
+        Object payload = named(unwrapped(result), 3, tables);
+
+        // A query may return fewer rows than the series it read, or none.
+        List<Object> best = tables.isEmpty() ? longestRecords(payload) : null;
+        for (List<Object> table : tables) {
+            best = best == null || table.size() > best.size() ? table : best;
+        }
+        if (best == null && isRecords(Json.object(payload).get("failed"))) {
+            leftOut(payload, new ArrayList<>(), "", out.leftOut);
+            return out;
+        }
         if (best == null) {
             Map<String, Object> single = new LinkedHashMap<>(Json.object(payload));
             single.remove("provenance");
