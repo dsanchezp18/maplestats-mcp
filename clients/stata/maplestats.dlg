@@ -1,10 +1,10 @@
-*! maplestats 0.2.1  dialog box for the maplestats command
+*! maplestats 0.3.0  dialog box for the maplestats command
 *! Author: Daniel Sanchez
 
 VERSION 17
 
 INCLUDE _std_medium
-DEFINE _dlght 370
+DEFINE _dlght 390
 INCLUDE header
 
 HELP hlp1, view("help maplestats")
@@ -53,10 +53,10 @@ BEGIN
 		label("Vector numbers, separated by blanks:")
 	EDIT ed_vector		@	_ss	@	.,		///
 		label("Vector numbers") error("Vector numbers")		///
-		tooltip("For example: v2062810 v2062811")
+		tooltip("For example: v2062810 v2062811, or with names: jobs=v2062811")
 	EDIT ed_boc		@	@	@	.,		///
 		label("Series names") error("Series names")		///
-		tooltip("For example: FXUSDCAD FXEURCAD")
+		tooltip("For example: FXUSDCAD FXEURCAD, or with names: usd=FXUSDCAD")
 	EDIT ed_tool		@	@	@	.,		///
 		label("Tool name") error("Tool name")			///
 		tooltip("A name from the search results")
@@ -71,13 +71,16 @@ BEGIN
 		label("Tool options")					///
 		tooltip("For example: series_names(FXUSDCAD) recent(12)")
 
-	GROUPBOX gb_target	_lft	+40	_iwd	100,		///
+	GROUPBOX gb_target	_lft	+40	_iwd	120,		///
 		label("Where the rows go")
 	RADIO rb_clear		_indent	_ss	_inwd	., first	///
 		label("Replace the data in memory (unsaved changes are lost)") ///
 		onclickon(program update_controls)
+	RADIO rb_merge		@	_ss	@	.,		///
+		label("Merge with the data in memory, by date")		///
+		onclickon(program update_controls)
 	RADIO rb_append		@	_ss	@	.,		///
-		label("Add to the data in memory")			///
+		label("Add below the data in memory")			///
 		onclickon(program update_controls)
 	RADIO rb_frame		@	_ss	130	., last		///
 		label("New frame, named:")				///
@@ -94,7 +97,7 @@ BEGIN
 	GROUPBOX gb_look	_lft	_top	_iwd	155,		///
 		label("How the rows look")
 	CHECKBOX ck_wide	_indent	_ss	_inwd	.,		///
-		label("One variable per series") option(wide)
+		label("One variable per series")
 	CHECKBOX ck_allvars	@	_ms	@	.,		///
 		label("Keep every field, not only the main ones")	///
 		option(allvars)
@@ -125,6 +128,8 @@ END
 
 SCRIPT show_vector
 BEGIN
+	opts.ck_wide.enable
+	opts.ck_wide.seton
 	main.tx_ids.setlabel "Vector numbers, separated by blanks:"
 	main.ed_boc.hide
 	main.ed_tool.hide
@@ -137,6 +142,8 @@ END
 
 SCRIPT show_boc
 BEGIN
+	opts.ck_wide.seton
+	opts.ck_wide.disable
 	main.tx_ids.setlabel "Series names, separated by blanks:"
 	main.ed_vector.hide
 	main.ed_tool.hide
@@ -149,6 +156,8 @@ END
 
 SCRIPT show_tool
 BEGIN
+	opts.ck_wide.enable
+	opts.ck_wide.setoff
 	main.tx_ids.setlabel "Tool name:"
 	main.ed_vector.hide
 	main.ed_boc.hide
@@ -171,7 +180,7 @@ BEGIN
 		call main.ed_frame.disable
 		call main.ck_replace.disable
 	}
-	if main.rb_append | opts.ck_rawdates {
+	if main.rb_append | main.rb_merge | opts.ck_rawdates {
 		call opts.ck_tsset.disable
 	}
 	else {
@@ -248,12 +257,17 @@ BEGIN
 			put main.ed_options " "
 		}
 		if main.rb_vector & main.ed_periods {
-			put "latest_n(" main.ed_periods ") "
+			put "last(" main.ed_periods ") "
 		}
 		if main.rb_boc & main.ed_periods {
-			put "recent(" main.ed_periods ") "
+			put "last(" main.ed_periods ") "
 		}
-		option opts.ck_wide
+		if main.rb_vector & !opts.ck_wide {
+			put "long "
+		}
+		if opts.ck_wide & (main.rb_tool | (main.rb_vector & main.rb_append)) {
+			put "wide "
+		}
 		option opts.ck_allvars
 		option opts.ck_rawdates
 		option opts.ck_tsset
@@ -264,6 +278,9 @@ BEGIN
 		}
 		if main.rb_clear {
 			put " clear"
+		}
+		if main.rb_merge {
+			put " merge"
 		}
 		if main.rb_append {
 			put " append"

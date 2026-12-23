@@ -83,7 +83,8 @@ public final class Cite {
             String title = known ? statcan.group(2)
                     : citation.startsWith("Source")
                             ? Text.of("Data read with ", "Données lues avec ") + source.get("tool") : citation;
-            Matcher dated = DATE.matcher(citation);
+            // A web address may hold the dates of the call, which are not the release's.
+            Matcher dated = DATE.matcher(citation.replaceAll("https?://\\S+", ""));
             String year = dated.find() ? dated.group(1) : read.split("-")[0];
             Matcher vector = VECTOR.matcher(citation);
             String base = known && vector.find() ? "statcan_v" + vector.group(1) : Json.text(source.get("tool"));

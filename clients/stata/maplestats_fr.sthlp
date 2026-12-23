@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.2.1}{...}
+{* *! maplestats 0.3.0}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Syntaxe" "maplestats_fr##syntax"}{...}
@@ -35,13 +35,15 @@
 {cmd:maplestats get} {it:outil} [{cmd:,} {it:options_get} {it:options_outil}]
 
 {pstd}Charger des vecteurs de Statistique Canada ou des séries de la Banque du Canada
-par leur numéro ou leur nom
+comme séries chronologiques
 
 {p 8 16 2}
-{cmd:maplestats vector} {it:vecteurs} [{cmd:,} {it:options_get} {it:options_outil}]
+{cmd:maplestats vector} [{it:nouvar}{cmd:=}]{it:vecteur} [[{it:nouvar}{cmd:=}]{it:vecteur} ...]
+[{cmd:,} {it:options_séries} {it:options_get} {it:options_outil}]
 
 {p 8 16 2}
-{cmd:maplestats boc} {it:séries} [{cmd:,} {it:options_get} {it:options_outil}]
+{cmd:maplestats boc} [{it:nouvar}{cmd:=}]{it:série} [[{it:nouvar}{cmd:=}]{it:série} ...]
+[{cmd:,} {it:options_séries} {it:options_get} {it:options_outil}]
 
 {pstd}Citer les sources des données en mémoire
 
@@ -67,19 +69,27 @@ par leur numéro ou leur nom
 {cmd:saving(}{it:fichier}[{cmd:, replace}]{cmd:)} {it:options_outil}]
 
 {synoptset 28 tabbed}{...}
+{synopthdr:options_séries}
+{synoptline}
+{synopt:{opt last(#)}}les {it:#} dernières périodes{p_end}
+{synopt:{opt from(date)}}la première période : {cmd:2020}, {cmd:2020q1}, {cmd:2020m1} ou {cmd:2020-01-31}{p_end}
+{synopt:{opt to(date)}}la dernière période; aujourd'hui par défaut{p_end}
+{synopt:{opt long}}une ligne par série et par période ({cmd:vector} seulement){p_end}
+{synoptline}
+
 {synopthdr:options_get}
 {synoptline}
 {syntab:Où vont les lignes (un seul choix)}
 {synopt:{opt clear}}remplacer les données en mémoire{p_end}
 {synopt:{opt append}}ajouter les lignes aux données en mémoire{p_end}
-{synopt:{cmd:merge(}{it:type vars}[{cmd:,} {it:opts}]{cmd:)}}les fusionner avec les données en
-mémoire{p_end}
+{synopt:{opt merge}}les joindre aux observations en mémoire, selon la date{p_end}
+{synopt:{cmd:merge(}{it:type vars}[{cmd:,} {it:opts}]{cmd:)}}les fusionner comme le fait {helpb merge}{p_end}
 {synopt:{cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)}}les mettre dans un autre cadre (frame){p_end}
 
 {syntab:Leur présentation}
-{synopt:{opt wide}}une variable par série, une observation par période{p_end}
+{synopt:{opt wide}}une variable par série, une observation par période; {cmd:vector} et {cmd:boc} le font{p_end}
 {synopt:{opt tsset}}déclarer la variable de temps, et celle de panel s'il y a plusieurs
-séries{p_end}
+séries; {cmd:vector} et {cmd:boc} le font{p_end}
 {synopt:{opt timevar(nom)}}nommer la variable de temps{p_end}
 {synopt:{opt allvars}}garder tous les champs, pas seulement les principaux{p_end}
 {synopt:{opt rawdates}}garder les dates sous forme de texte{p_end}
@@ -129,14 +139,34 @@ outils acceptent un objet ou une liste JSON, à saisir en JSON.
 mémoire. Si l'appel échoue, les données en mémoire sont conservées.
 
 {phang}
-{opt append} ajoute les lignes sous les données en mémoire, comme le fait
-{helpb append}. {cmd:merge(}{it:type vars}[{cmd:,} {it:options}]{cmd:)} les fusionne
-comme le fait {helpb merge}, sans la partie
-{cmd:using} : {cmd:merge(1:1 month, keep(match) nogenerate)}. La variable de
-temps des nouvelles lignes doit porter le même nom que la vôtre; {opt timevar()} lui donne ce nom.
-La commande s'arrête quand l'une compte des mois et l'autre des trimestres. {cmd:merge()}
-garde les valeurs en mémoire d'une variable commune aux deux : ajoutez {opt wide}, qui nomme
-la variable de chaque série.
+{it:nouvar}{cmd:=} nomme la variable d'une série : {cmd:chomage=v2062815}. Sans nom, elle
+s'appelle {cmd:v2062815}, ou {cmd:fxusdcad} pour une série de la Banque du Canada.
+
+{phang}
+{opt last(#)}, {opt from(date)} et {opt to(date)} choisissent les périodes. Une année, un
+trimestre ou un mois commence à son premier jour dans {opt from()} et finit à son dernier
+dans {opt to()}. Sans ces options, la valeur par défaut de la source s'applique : 12
+périodes pour les vecteurs, 30 pour la Banque du Canada.
+
+{phang}
+{opt merge} donne à chaque observation en mémoire la valeur de sa période, sans ajouter
+d'observations; cela vaut pour une série chronologique comme pour un panel. La jointure
+se fait sur la variable de temps des données en mémoire : celle qui a le nom de la
+nouvelle, sinon celle que {helpb tsset} a déclarée, sinon la seule qui compte les mêmes
+périodes.
+
+{phang}
+{cmd:merge(}{it:type vars}[{cmd:,} {it:options}]{cmd:)} fusionne comme le fait
+{helpb merge}, sans la partie {cmd:using} :
+{cmd:merge(1:1 month, keep(match) nogenerate)}. La variable de temps des nouvelles lignes
+prend le nom que vous y indiquez. Les deux formes s'arrêtent quand un côté compte des mois
+et l'autre des trimestres ou des jours : chargez les deux à la même fréquence, par exemple
+avec {cmd:frequency(monthly)}. Elles gardent les valeurs en mémoire d'une variable commune
+aux deux.
+
+{phang}
+{opt append} ajoute les lignes sous les données en mémoire, comme le fait {helpb append}.
+Avec {cmd:maplestats vector}, elles sont en format long, à moins d'ajouter {opt wide}.
 
 {phang}
 {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} met les lignes dans un nouveau
@@ -147,6 +177,10 @@ la variable de chaque série.
 indique ce qui distingue chaque série, et le titre complet se trouve dans les
 {help notes} de la variable. Les valeurs assorties d'un indicateur de qualité, comme
 « à utiliser avec prudence », sont affichées et gardées dans les notes.
+
+{phang}
+{opt long} garde une observation par série et par période, avec le titre, l'unité et les
+indicateurs de qualité de la série comme variables.
 
 {phang}
 {opt tsset} exécute {helpb tsset} pour vous. Une variable de panel de type texte est
@@ -199,7 +233,9 @@ donnent la formule. {cmd:maplestats raw} fournit aussi les valeurs publiées.
 {bf:Types.} Les nombres sont numériques, vrai et faux deviennent 1 et 0, et tout le reste
 est une chaîne de caractères. Les jours, mois, trimestres et années deviennent des dates
 Stata ({cmd:%td}, {cmd:%tm}, {cmd:%tq}, {cmd:%ty}) quand toutes les valeurs d'une variable
-en sont. Les exercices financiers comme 2025-26 et les heures restent des chaînes. Une variable sans
+en sont. Les exercices financiers comme 2025-26 et les heures restent des chaînes.
+{cmd:maplestats vector} et {cmd:maplestats boc} appellent la variable de temps {cmd:date},
+quoi qu'elle compte, sauf si {opt timevar()} la nomme. Une variable sans
 valeur sur aucune ligne est numérique et manquante.
 
 {pstd}
@@ -219,8 +255,9 @@ noms de variables diffèrent de ceux de {cmd:maplestats get}.
 
 {pstd}
 {bf:Limites.} Les outils renvoient un nombre limité de lignes ou de périodes, à moins que
-vous n'en demandiez plus; quand un résultat est tronqué, la commande le dit et
-l'enregistre dans {cmd:r(limits)}. Le serveur refuse aussi un client qui envoie trop de
+vous n'en demandiez plus; quand un résultat est tronqué, la commande le dit en rouge et
+l'enregistre dans {cmd:r(limits)}. Ce sont les périodes les plus anciennes qui manquent :
+demandez moins de séries par appel, puis joignez-les avec {opt merge}. Le serveur refuse aussi un client qui envoie trop de
 requêtes en une minute. Demandez plusieurs séries en un seul appel plutôt que de faire une
 boucle.
 
@@ -246,7 +283,9 @@ serveur.
 
 {pstd}
 {bf:Codes de retour.} 4 : données non enregistrées en mémoire, sans {cmd:clear}. 110
-: le cadre existe, sans {cmd:replace}. 198 : une option est erronée ou manquante. 498
+: le cadre existe, sans {cmd:replace}. 111 : {opt merge} ne trouve en mémoire aucune variable
+de temps qui compte les mêmes périodes. 198 : une option est erronée ou manquante. 459 :
+plusieurs lignes ont la même date. 498
 : l'outil a signalé une erreur, et le message dit comment corriger l'appel. 602 : le
 fichier existe, sans {cmd:replace}. 603 : le fichier n'a pas pu être lu ou écrit. 677 : le
 serveur est injoignable ou a refusé la requête. 900 : le résultat a plus de variables que
@@ -264,16 +303,17 @@ sont conservées.
 {phang}{cmd:. maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) lang(fr) clear}{p_end}
 {phang}{cmd:. notes}{p_end}
 
-{pstd}Deux séries de Statistique Canada en panel mensuel{p_end}
-{phang}{cmd:. maplestats vector v2062810 v2062811, latest_n(24) tsset lang(fr) clear}{p_end}
-
-{pstd}Les mêmes, avec une variable par série, puis le taux de chômage à côté{p_end}
-{phang}{cmd:. maplestats vector v2062810 v2062811, latest_n(24) wide timevar(month) lang(fr) clear}{p_end}
-{phang}{cmd:. maplestats vector v2062815, latest_n(24) wide timevar(month) lang(fr) merge(1:1 month, nogenerate)}{p_end}
+{pstd}Le chômage depuis 2020, puis à côté le taux mensuel moyen du dollar américain{p_end}
+{phang}{cmd:. maplestats vector chomage=v2062815, from(2020m1) lang(fr) clear}{p_end}
+{phang}{cmd:. maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) lang(fr) merge}{p_end}
+{phang}{cmd:. tsline chomage}{p_end}
 {phang}{cmd:. maplestats cite, bibtex saving(sources)}{p_end}
 
+{pstd}Deux séries de Statistique Canada en panel mensuel{p_end}
+{phang}{cmd:. maplestats vector v2062810 v2062811, last(24) long lang(fr) clear}{p_end}
+
 {pstd}Des taux dans leur propre cadre, gardés dans un dossier pour la prochaine exécution{p_end}
-{phang}{cmd:. maplestats boc FXUSDCAD, recent(250) tsset frame(rates) cache(data)}{p_end}
+{phang}{cmd:. maplestats boc FXUSDCAD, last(250) frame(rates) cache(data)}{p_end}
 
 {pstd}Un fichier do qui télécharge les mêmes taux auprès de la Banque du Canada{p_end}
 {phang}{cmd:. maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) saving(download_boc.do)}{p_end}

@@ -26,19 +26,19 @@ maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) clear
 * The source: r(citation) after the call, and the notes kept in the .dta file
 notes
 
-* Statistics Canada vectors as a monthly panel, or with one variable per series
-maplestats vector v2062810 v2062811, latest_n(24) tsset clear
-maplestats vector v2062810 v2062811, latest_n(24) wide timevar(month) clear
+* Unemployment since 2020, then the monthly average US dollar rate beside it
+maplestats vector unrate=v2062815, from(2020m1) clear
+maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) merge
 
-* Add another series to the data in memory, or put it in a frame of its own
-maplestats vector v2062815, latest_n(24) wide timevar(month) merge(1:1 month, nogenerate)
-maplestats boc FXUSDCAD, recent(250) frame(rates)
+* One row per series and period, or a frame of its own
+maplestats vector v2062810 v2062811, last(24) long clear
+maplestats boc FXUSDCAD, last(250) frame(rates)
 
 * The sources, for a paper
 maplestats cite, bibtex saving(sources)
 
 * Keep the result in a folder, so the do-file runs again without the server
-maplestats boc FXUSDCAD, recent(250) cache(data) clear
+maplestats boc FXUSDCAD, last(250) cache(data) clear
 
 * Which tools to call for a question that spans sources
 maplestats plan "How has rent in Calgary changed against wages?"

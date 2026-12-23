@@ -27,6 +27,7 @@ TOOLS = {
 # Results no recording has, by path: nothing found, more variables than maxvar allows, more
 # series refused than returned, and none returned.
 REFUSED = [{"vector_id": i, "reason": "unknown {vector}"} for i in (7, 8)]
+RANGE = ("2026-07-01", "2026-09-30")
 PROVENANCE = {"source": "x", "limits": "cut at 1 row, see `failed`", "caveats": ["use with care"]}
 SHAPES = {
     "empty": {"result": []},
@@ -59,6 +60,12 @@ def tool_result(params: dict) -> dict:
             "structuredContent": {"result": [listing]},
         }
     sent = {k: v for k, v in arguments.items() if (k, v) != ("lang", "en")}
+
+    # The periods from() and to() stand for, answered with the latest three.
+    if (sent.pop("start_ref_period", ""), sent.pop("end_ref_period", "")) == RANGE:
+        tool, sent["latest_n"] = "wds_get_data_from_vectors", 3
+    if (sent.get("start_date"), sent.get("end_date")) == RANGE:
+        sent = {"series_names": sent["series_names"], "recent": 3}
     if sent.get("language") == "stata":
         sent["language"] = "python"
     for name, request in REQUESTS.items():

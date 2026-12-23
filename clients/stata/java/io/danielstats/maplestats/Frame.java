@@ -70,6 +70,19 @@ public final class Frame {
         }
     }
 
+    /** The variable of each series, by the number or name it was asked with, or ".". */
+    public List<String> named(List<String> series) {
+        List<String> found = new ArrayList<>();
+        for (String id : series) {
+            String key = id.matches("[0-9]+") ? "v" + id : id;
+            found.add(columns.stream()
+                    .filter(column -> column.source.equalsIgnoreCase(key)
+                            || column.source.equalsIgnoreCase("values." + key))
+                    .map(column -> column.name).findFirst().orElse("."));
+        }
+        return found;
+    }
+
     /** The variable that dates the rows, as a Stata date or a year, or "". */
     public String time() {
         for (String name : Shape.TIME) {

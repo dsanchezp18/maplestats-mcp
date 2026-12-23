@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * What maplestats.ado calls through javacall: one method per subcommand.
@@ -30,6 +31,10 @@ public final class StataMain {
 
     // Longer text shows cut in list and browse; the values keep their full length.
     private static final int MAX_DISPLAY = 24;
+
+    // The server's words for rows it left out, in either language.
+    private static final Pattern CUT = Pattern.compile(
+            "Trimmed to fit|Returned the most recent|cut at|Réponse réduite|Seules les", Pattern.CASE_INSENSITIVE);
 
     // Kept between commands, so that a do-file opens one session and reads each schema once.
     private static Client client = null;
@@ -233,6 +238,7 @@ public final class StataMain {
             Map<String, Object> provenance = Tidy.provenance(payload);
             document(tool, arguments, citations, computed, shape.flags, failed, provenance);
             keepSources(Cite.sources(tool, payload, citations));
+            Macro.setLocal("ms_found", String.join(" ", frame.named(Options.words(local("ms_ids")))));
             Macro.setLocal("ms_time", frame.time());
             Macro.setLocal("ms_panel", frame.panel());
             Macro.setLocal("ms_dropped", String.join(" ", Tidy.cleanNames(shape.dropped)));
@@ -277,13 +283,19 @@ public final class StataMain {
                 paragraph(0, "{err:" + Text.of("Not returned: ", "Série non obtenue : ") + plain(refused) + "}");
             }
             if (provenance.get("limits") != null) {
-                paragraph(0, Text.of("Limits: ", "Limites : ") + plain(provenance.get("limits")));
+                String limits = Text.of("Limits: ", "Limites : ") + plain(provenance.get("limits"));
+                paragraph(0, isCut(provenance.get("limits")) ? "{err:" + limits + "}" : limits);
             }
             if (!Json.array(provenance.get("caveats")).isEmpty()) {
                 SFIToolkit.displayln(Text.of("(cautions on using these data: type {stata notes})",
                         "(mises en garde sur ces données : tapez {stata notes})"));
             }
         });
+    }
+
+    /** Whether limits say that rows are missing, rather than state a tool's usual caps. */
+    static boolean isCut(Object limits) {
+        return CUT.matcher(Json.text(limits)).find();
     }
 
     /** A result that is one series, as the list of one that several come in. */
