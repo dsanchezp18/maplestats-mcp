@@ -32,6 +32,21 @@ FR: dict[str, str] = {
         "avec l'IPC (wds_, tableau 18-10-0005-01) avant de comparer les années. Les catégories "
         "d'emploi sont déduites des titres par MapleStats."
     ),
+    # Legal Entity Identifiers, 2026-12-23
+    "Parent companies and subsidiaries": "Sociétés mères et filiales",
+    "find a company by name: its registry number and LEI, only for companies that hold an LEI": (
+        "trouver une société par son nom : son numéro de registre et son LEI, seulement pour "
+        "les sociétés qui détiennent un LEI"
+    ),
+    "the company's LEI, by name": "le LEI de la société, par nom",
+    "its parents (direction='parents') or its subsidiaries (direction='children')": (
+        "ses sociétés mères (direction='parents') ou ses filiales (direction='children')"
+    ),
+    "Only companies that hold an LEI appear, and a parent is the company that consolidates the accounts, not a shareholder. When no parent is named, report the reason given, never 'no owner'.": (
+        "Seules les sociétés qui détiennent un LEI figurent, et une société mère est celle qui "
+        "consolide les comptes, pas un actionnaire. Quand aucune société mère n'est nommée, "
+        "donnez le motif déclaré, jamais « aucun propriétaire »."
+    ),
     "International assistance": "Aide internationale",
     "World Health Organization indicators": "Indicateurs de l'Organisation mondiale de la santé",
     "Refugee claims and their outcomes": "Demandes d'asile et leur issue",

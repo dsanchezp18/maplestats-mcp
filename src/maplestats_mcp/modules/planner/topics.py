@@ -2181,6 +2181,12 @@ TOPICS: tuple[Topic, ...] = (
                 ("corporation", "incorporat*", "business number", "societe"),
             ),
             PlanStep(
+                "gleif_search_entities",
+                "find a company by name: its registry number and LEI, only for companies that "
+                "hold an LEI",
+                ("company", "corporation", "entreprise", "societe", "compagnie"),
+            ),
+            PlanStep(
                 "ised_cipo_search_trademarks",
                 "trademark records: search_field='trademark' (or 'owner_name') and criteria",
                 ("trademark", "marque de commerce"),
@@ -3644,6 +3650,37 @@ INCOME = Topic(
     ),
 )
 
+CORPORATE_OWNERSHIP = Topic(
+    "corporate_ownership",
+    "Parent companies and subsidiaries",
+    (
+        "parent company",
+        "ultimate parent",
+        "subsidiar*",
+        "corporate ownership",
+        "who owns",
+        "a qui appartient",
+        "legal entity identifier",
+        "societe mere",
+        "maison mere",
+        "filiale",
+        "identifiant d'entite juridique",
+    ),
+    (
+        PlanStep("gleif_search_entities", "the company's LEI, by name"),
+        PlanStep(
+            "gleif_get_ownership",
+            "its parents (direction='parents') or its subsidiaries (direction='children')",
+        ),
+    ),
+    caveats=(
+        (
+            "Only companies that hold an LEI appear, and a parent is the company that "
+            "consolidates the accounts, not a shareholder. When no parent is named, report the "
+            "reason given, never 'no owner'."
+        ),
+    ),
+)
 TOPICS = (
     *TOPICS,
     EMISSIONS,
@@ -4598,4 +4635,5 @@ TOPICS = (
     AVIATION,
     WHO_HEALTH,
     REFUGEE_CLAIMS,
+    CORPORATE_OWNERSHIP,
 )
