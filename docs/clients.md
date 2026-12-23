@@ -106,13 +106,20 @@ use a default one and take an optional client.
   in its full form unless the caller passes `detail="brief"`.
 - **Tidy rows** apply the rule `reproduce_workbook` already uses
   (`modules/reproduce/workbook.py::rows_and_left_out`), ported line for line:
-  - An object with `columns` (a list of names) and `rows` (lists of cells, each as
-    long as `columns`), as `wds_query_series` returns, is first read as one object
-    per row, keyed by column name. A repeated name gets the first free number
-    (`avg`, `avg_2`). `columns` then does not count as left out.
-  - The result's largest list of objects (searched four levels deep) becomes the
-    rows. The search never enters `provenance`, `context` or `failed`, so a call
-    that refused more series than it returned still gives the observations.
+  - A query result always wins. When the result, or an object up to two levels
+    inside it, holds `columns` (a list of names) and `rows` (lists of cells, each as
+    long as `columns`), as `wds_query_series` returns, those rows are the data,
+    keyed by column name, however long the other lists are (`series` is then left
+    out as `"[list]"`). Of several, the one with most rows is taken, the first met
+    on a tie, outer levels first. A repeated name gets the first free number (`avg`,
+    `avg_2`). `columns` then does not count as left out.
+  - When that `rows` is empty, the query matched nothing: there are no rows, and the
+    clients' empty frame keeps the column names.
+  - Without a query result, the largest list of objects (searched four levels deep)
+    becomes the rows. Neither search enters `provenance`, `context` or `failed`, so a
+    call that refused more series than it returned still gives the observations.
+  - When there is no list of objects but `failed`, every series was refused: there are
+    no rows, and `failed` is left out in full.
   - When those objects hold their own list of objects (a series and its
     observations), every inner object is a row and carries the outer object's other
     fields. The inner list is the field with the most inner objects over all the
@@ -132,7 +139,8 @@ use a default one and take an optional client.
   has a column for each (a StatCan observation's status codes, a series'
   `context_*` fields); nothing is dropped as empty, so a column that is null on
   every row (`non_numeric`) is still a column. A result with no observations
-  comes back as series metadata rows, not an empty frame. Before the rows are
+  comes back as series metadata rows, not an empty frame (an empty query and a call
+  whose every series was refused do give an empty frame). Before the rows are
   taken, a note the server states once for several items (a top-level
   `shared_notes` list, with "shared_notes[i]" in each item, as
   `shared/brief.py::share_repeated_notes` writes it in brief and full results
@@ -140,11 +148,21 @@ use a default one and take an optional client.
   item, and `shared_notes` is not reported as left out. This step is the
   clients' own: `rows_and_left_out` itself stays the port, and the raw result
   keeps `shared_notes` as the server sent it.
-- **A partial result warns.** When `failed` or `provenance.limits` is not empty,
-  `get_data` gives one warning (`warnings.warn`, `rlang::warn` with class
-  `maplestats_warning`, `@warn`) that names the refused series and their reasons
-  (the first five) and the limits. The raw call does not warn: its result holds
-  both fields.
+- **A partial result warns.** `get_data` gives one warning (`warnings.warn`,
+  `rlang::warn` with class `maplestats_warning`, `@warn`) when `failed` is not empty,
+  naming the refused series and their reasons (the first five), and when the result
+  itself says rows were cut, quoting `provenance.limits`. Rows were cut when one of
+  `truncated`, `has_more`, `more_groups` or `more_hits` is true. A result without such
+  a flag is compared by its counts: the rows returned (`returned_count`, `returned`,
+  `rows_returned`, `records_returned`, `number_returned`, else the length of `rows`)
+  against the rows matched (the first present of `matching_rows`, `total_matched`,
+  `total_matches`, `total_matching`, `rows_matched`, `records_matched`,
+  `number_matched`, `matched_count`, `total_count`, `total_rows`). A result that
+  states only a total, beside a list not called `rows`, does not warn.
+- **Limits alone do not warn**, since they can be a tool's standing caps. Read them in
+  the provenance: `result.provenance["limits"]` in Python,
+  `attr(x, "provenance")$limits` in R, `metadata(df, "provenance").limits` in Julia.
+  The raw call never warns: its result holds every field.
 - **Column types.** Whole and decimal numbers in one column give a decimal column.
   In Python and R, a column that mixes text and numbers is text.
 - **A tool with an argument called `tool`** (`docs_find_data_documentation`,
