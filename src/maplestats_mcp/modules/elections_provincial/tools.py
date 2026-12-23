@@ -25,7 +25,7 @@ async def elections_provincial_list_elections(
     """List the provincial general elections with results here (QC, AB, BC, SK, Manitoba).
 
     Use for: seeing which provincial general elections can be read (Quebec 1973 to
-    2022, Alberta 2008 to 2023, British Columbia 2005 to 2024, Saskatchewan 2011 to
+    2026, Alberta 2008 to 2023, British Columbia 2005 to 2024, Saskatchewan 2011 to
     2024, Manitoba 1999 to 2023), with polling day, seats, what each row holds, and
     which provinces are not available and why (Ontario: Elections Ontario's terms
     forbid scraping). No upstream call is made.
@@ -61,8 +61,8 @@ async def elections_provincial_get_results(
     bc, sk or mb; `election` is the polling day (2022-10-03) or just its year
     (2022), and defaults to the latest. `district` (name or number or code) and
     `candidate` are accent-insensitive substring filters; `party` is a piece of
-    the party's name or its whole abbreviation (CAQ, UCP, NDP, PC). Ontario is
-    not available. By-elections are not included. District, party and candidate
+    the party's name or its whole abbreviation (CAQ, UCP, NDP, PC; the Quebec
+    Conservatives are PCOQ in 2026). Ontario is not available. By-elections are not included. District, party and candidate
     names are given as each source publishes them (English except for Quebec);
     `lang="fr"` gives errors, notes, attribution and provenance in French.
     Keywords: provincial election results, riding, electoral district,
@@ -97,7 +97,7 @@ async def elections_provincial_get_seats(
     """Get seats and votes by party for one provincial general election (QC, AB, BC, SK, MB).
 
     Use for: the seat count and popular vote of each party in a provincial
-    election (for example the CAQ's 90 of 125 Quebec seats in 2022, the UCP's 49
+    election (for example the PQ's 60 of 127 Quebec seats in 2026, the UCP's 49
     of 87 in Alberta in 2023, the BC NDP's 47 of 93 in 2024, the Saskatchewan
     Party's 34 of 61 in 2024, the Manitoba NDP's 34 of 57 in 2023), computed from
     the district results, with candidates per party and share of valid votes.
