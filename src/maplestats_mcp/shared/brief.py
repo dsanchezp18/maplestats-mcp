@@ -373,7 +373,31 @@ def _short_caveats(node: Any) -> Any:
     return node
 
 
-def _superseded(node: Mapping[str, Any], key: str, lang: str) -> bool:
+# A figure sent as text, as Socrata and CSV rows do ("1,204", "12.5%", "1 204").
+_FIGURE_TEXT = re.compile(r"[-+]?\d[\d,.\s]*%?")
+
+
+def _figure_pairs(rows: list[Any]) -> frozenset[str]:
+    """The stems of the x_en / x_fr pairs that hold a number or a true/false in any row.
+
+    Those are two measures (English and French pupils), not a text and its
+    translation. Decided for the whole list, so that a suppressed cell ("x") of such
+    a column is kept as well.
+    """
+    return frozenset(
+        key[:-3]
+        for row in rows
+        if isinstance(row, dict)
+        for key, value in row.items()
+        if key.endswith(("_en", "_fr"))
+        and (
+            isinstance(value, int | float)
+            or (isinstance(value, str) and _FIGURE_TEXT.fullmatch(value.strip()))
+        )
+    )
+
+
+def _superseded(node: Mapping[str, Any], key: str, lang: str, figures: frozenset[str]) -> bool:
     """Whether `key` is the other language of a bilingual pair (title_en / title_fr)
     whose `lang` side has something to say, so that `key` is redundant.
 
@@ -381,35 +405,41 @@ def _superseded(node: Mapping[str, Any], key: str, lang: str) -> bool:
     French title for a table it has not translated, and dropping the English one left
     the answer with no title at all. The empty side is dropped later with the other
     empty fields; the key's suffix says which language the fallback is in.
+    `figures` holds the pairs that are not translations (_figure_pairs).
     """
     other = "_fr" if lang == "en" else "_en"
-    if not key.endswith(other):
+    if not key.endswith(other) or key[: -len(other)] in figures:
         return False
     wanted = f"{key[: -len(other)]}_{lang}"
     return wanted in node and (not _empty(node[wanted]) or _empty(node[key]))
 
 
-def _one_language(node: Any, lang: str) -> Any:
+def _one_language(node: Any, lang: str, figures: frozenset[str] | None = None) -> Any:
     """`node` keeping one language of each bilingual pair (title_en / title_fr).
 
     The catalogue tools did this already (see _metadata); data results such as
     wds_get_series_info sent both titles too.
     """
     if isinstance(node, list):
-        return [_one_language(v, lang) for v in node]
+        pairs = _figure_pairs(node)
+        return [_one_language(v, lang, pairs) for v in node]
     if not isinstance(node, dict):
         return node
+    pairs = _figure_pairs([node]) if figures is None else figures
     return {
         key: value if key == "provenance" else _one_language(value, lang)
         for key, value in node.items()
-        if not _superseded(node, key, lang)
+        if not _superseded(node, key, lang, pairs)
     }
 
 
 def _query_rows_as_csv(body: dict[str, Any]) -> dict[str, Any]:
-    """A SQL result's rows (lists, with a `columns` header) as row objects, so the
-    brief rules write them as one CSV block; `column_types` and a `row_count` the
-    block's own count states are dropped. Short results stay lists, which cost less.
+    """A SQL result's rows (lists, with a `columns` header) as one CSV block;
+    `column_types` and a `row_count` the block's own count states are dropped. Short
+    results stay lists, which cost less.
+
+    The block is written here, not by _clean, whose row rules drop codes and default
+    flags: the caller's SELECT asked for these columns.
     """
     columns, rows = body.get("columns"), body.get("rows")
     if (
@@ -421,8 +451,11 @@ def _query_rows_as_csv(body: dict[str, Any]) -> dict[str, Any]:
         or not all(isinstance(r, list) and len(r) == len(columns) for r in rows)
     ):
         return body
+    block = _compact_list([dict(zip(columns, row, strict=True)) for row in rows])
+    if not is_csv_block(block):
+        return body
     out = {k: v for k, v in body.items() if k not in ("columns", "column_types")}
-    out["rows"] = [dict(zip(columns, row, strict=True)) for row in rows]
+    out["rows"] = block
     if out.get("row_count") == len(rows):
         del out["row_count"]
     return out
@@ -646,22 +679,30 @@ def _short_text(text: str) -> tuple[str, bool]:
 
 
 def _metadata(
-    node: Any, lang: str, keep_members: bool, cut: set[str], in_rows: bool = False
+    node: Any,
+    lang: str,
+    keep_members: bool,
+    cut: set[str],
+    in_rows: bool = False,
+    figures: frozenset[str] | None = None,
 ) -> Any:
     """`node` with the catalogue rules of a brief result applied (see METADATA_TOOLS)."""
     if isinstance(node, list):
         rows = bool(node) and all(isinstance(v, dict) for v in node)
-        items = [_metadata(v, lang, keep_members, cut, in_rows=rows) for v in node]
+        pairs = _figure_pairs(node)
+        items = [_metadata(v, lang, keep_members, cut, in_rows=rows, figures=pairs) for v in node]
         return items
     if not isinstance(node, dict):
         return node
+    if figures is None:
+        figures = _figure_pairs([node])
     out: dict[str, Any] = {}
     for key, value in node.items():
         if key == "provenance":
             out[key] = value
             continue
         # One language of a bilingual pair (cube_title_en / cube_title_fr).
-        if _superseded(node, key, lang):
+        if _superseded(node, key, lang, figures):
             continue
         if key in _CODES_DROPPED or (in_rows and key in _ITEM_DROPPED):
             continue
@@ -787,7 +828,7 @@ def _clean(
         kept = _undecoded_codes(node) if rows else frozenset()
         cleaned = [_clean(v, key, in_rows=rows, keep=kept) for v in node]
         return _compact_list(cleaned) if rows else cleaned
-    if not isinstance(node, dict):
+    if not isinstance(node, dict) or is_csv_block(node):
         return node
     node = _without_restated(node)
     out: dict[str, Any] = {}

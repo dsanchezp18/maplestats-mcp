@@ -7,17 +7,19 @@ a hop was https. It now streams through shared/file_download.download().
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import AsyncIterator
 
 import httpx
 import pytest
 
-from maplestats_mcp.shared import csv_files, file_download
+from maplestats_mcp.shared import arcgis, csv_files, file_download
 from maplestats_mcp.shared.errors import (
     CloudflareChallenge,
     InvalidInput,
     NotFound,
     UpstreamError,
+    UpstreamUnavailable,
 )
 from maplestats_mcp.shared.rate_limiter import TokenBucket
 
@@ -252,3 +254,43 @@ def test_an_unclosed_quote_is_an_upstream_error_not_a_bare_csv_error():
             csv_files.parse_rows(body, URL, "test")
     finally:
         csv.field_size_limit(old)
+
+
+@pytest.mark.parametrize(("status", "error"), [(404, NotFound), (503, UpstreamError)])
+async def test_an_accented_header_does_not_hide_the_error_status(httpx_mock, status, error):
+    headers = [(b"x-message", "Accès refusé".encode("latin-1"))]
+    httpx_mock.add_response(url=URL, status_code=status, headers=headers, is_reusable=True)
+    with pytest.raises(error, match=str(status)):
+        await _fetch()
+    assert len(httpx_mock.get_requests()) == (3 if status == 503 else 1)
+
+
+async def test_a_final_429_says_to_try_again_later(httpx_mock):
+    httpx_mock.add_response(url=URL, status_code=429, is_reusable=True)
+    with pytest.raises(UpstreamUnavailable, match="Try again later"):
+        await _fetch()
+    assert len(httpx_mock.get_requests()) == 3
+
+
+def test_downloads_honour_retry_after():
+    # conftest swaps the decorated function's wait for wait_none, so the wiring is
+    # checked on the source, as tests/test_shared_http.py does for the main path.
+    source = inspect.getsource(file_download)
+    assert source.count("wait=wait_honouring_retry_after,") == 1
+    assert "wait=wait_exponential(" not in source
+
+
+async def test_the_allow_list_applies_to_cached_rows_too(httpx_mock):
+    httpx_mock.add_response(url=URL, text="a,b\n1,2\n")
+    await _fetch()
+    with pytest.raises(InvalidInput, match="data.example.invalid"):
+        await _fetch(allowed_hosts=["elsewhere.example.invalid"])
+
+
+@pytest.mark.parametrize("module", [csv_files._public_host, arcgis._is_public_host])
+def test_private_host_check_reads_every_spelling_of_loopback(module):
+    for host in ("127.1", "0x7f000001", "2130706433", "0x7f.1", "127.0.0.1.", "127.1.", "::1"):
+        assert not module(host), host
+    assert not module("localhost.") and not module("LOCALHOST")
+    for host in ("services.arcgis.com", "data.example.ca", "1.example.ca", "0x7f.example.ca"):
+        assert module(host), host

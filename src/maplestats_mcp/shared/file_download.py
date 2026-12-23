@@ -33,7 +33,7 @@ from typing import Protocol
 from urllib.parse import urljoin, urlparse
 
 import httpx
-from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_exception, stop_after_attempt
 
 from maplestats_mcp.shared.errors import (
     InvalidInput,
@@ -49,6 +49,7 @@ from maplestats_mcp.shared.http import (
     is_retryable,
     new_client,
     raise_if_cloudflare_challenge,
+    wait_honouring_retry_after,
 )
 from maplestats_mcp.shared.i18n import fr_number
 from maplestats_mcp.shared.rate_limiter import TokenBucket
@@ -90,7 +91,9 @@ async def _read_error_answer(response: httpx.Response) -> httpx.Response:
     `response.aread()` would pull a whole error page into memory. The copy keeps
     the status, headers and request (raise_for_status and the Cloudflare check
     read those and the start of the body) and drops the encoding headers, since
-    aiter_bytes() already decoded what was read.
+    aiter_bytes() already decoded what was read. The headers are copied as the raw
+    bytes received: httpx encodes a str value as ASCII, so an accented header value
+    raised UnicodeEncodeError in place of the 404 or 503 (as in http._copy_answer).
     """
     body = bytearray()
     async for chunk in response.aiter_bytes():
@@ -99,8 +102,8 @@ async def _read_error_answer(response: httpx.Response) -> httpx.Response:
             break
     headers = [
         (name, value)
-        for name, value in response.headers.multi_items()
-        if name.lower() not in ("content-encoding", "content-length", "transfer-encoding")
+        for name, value in response.headers.raw
+        if name.lower() not in (b"content-encoding", b"content-length", b"transfer-encoding")
     ]
     return httpx.Response(
         response.status_code,
@@ -174,7 +177,7 @@ def check_redirect(origin: str, target: str, allow_host: HostCheck, context: str
 @retry(
     retry=retry_if_exception(is_retryable),
     stop=stop_after_attempt(3),
-    wait=wait_exponential(multiplier=1, min=1, max=10),
+    wait=wait_honouring_retry_after,
     reraise=True,
 )
 async def _fetch_chain(
@@ -299,6 +302,12 @@ async def download(
                 NotFound,
                 f"{context}: {url} answered HTTP {status}: no file there.",
                 f"{context} : {url} a répondu HTTP {status} : aucun fichier à cette adresse.",
+            ) from exc
+        if status == 429:
+            raise call_error(
+                UpstreamUnavailable,
+                f"{context}: {url} answered HTTP 429 (too many requests). Try again later.",
+                f"{context} : {url} a répondu HTTP 429 (trop de requêtes). Réessayez plus tard.",
             ) from exc
         raise call_error(
             UpstreamError,

@@ -312,3 +312,64 @@ async def test_the_last_good_store_keeps_to_its_budget(monkeypatch):
 
     await cached_fetch("small", 60, small)
     assert not cache_module._last_good
+
+
+async def test_forget_drops_the_last_good_copy_too():
+    from maplestats_mcp.shared.errors import CloudflareChallenge
+
+    refresh = await _expired_then(_challenge())
+    cache_module.forget("k")
+    assert cache_module._last_good_bytes == 0
+    with pytest.raises(CloudflareChallenge):
+        await cached_fetch("k", 60, refresh)
+
+
+async def test_a_result_built_from_a_last_good_copy_is_not_stored_as_fresh():
+    refresh = await _expired_then(_challenge())
+
+    async def outer():
+        data, _ = await cached_fetch("k", 60, refresh)
+        return len(data["rows"])
+
+    async def unrelated():
+        return "fresh"
+
+    for _ in range(2):  # the second call used to be a plain hit, with no caveat
+        with cache_module.watching_last_good() as served:
+            data, was_cached = await cached_fetch("outer", 3600, outer)
+            await cached_fetch("unrelated", 3600, unrelated)
+        assert (data, was_cached) == (2, True)
+        assert len(served) == 1
+    # Another fetch of the same call, not built from the stale copy, is stored.
+    assert "unrelated" in cache_module._caches[3600]
+
+
+async def test_concurrent_callers_get_a_shared_failure_in_their_own_language():
+    from maplestats_mcp.shared import i18n
+    from maplestats_mcp.shared.errors import NotFound
+    from maplestats_mcp.shared.fr_typography import call_error
+
+    async def fails():
+        await asyncio.sleep(0)
+        raise call_error(NotFound, "no such table", "tableau introuvable")
+
+    async def fetched():
+        return 1
+
+    async def one_call(lang: str) -> str:
+        i18n.set_call_lang(lang)
+        with pytest.raises(NotFound) as caught:
+            await cached_fetch("missing", 60, fails)
+        return str(caught.value)
+
+    # gather runs each call in its own task, so set_call_lang stays inside it.
+    french, english = await asyncio.gather(one_call("fr"), one_call("en"))
+    assert "tableau introuvable" in french
+    assert "no such table" in english
+    # The stored result is still shared by both languages.
+    await cached_fetch("found", 60, fetched)
+    token = i18n.set_call_lang("fr")
+    try:
+        assert await cached_fetch("found", 60, fetched) == (1, True)
+    finally:
+        i18n.reset_call_lang(token)
