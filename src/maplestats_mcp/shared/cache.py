@@ -63,6 +63,7 @@ from pydantic import BaseModel
 from maplestats_mcp import config
 from maplestats_mcp.shared.errors import CloudflareChallenge
 from maplestats_mcp.shared.http import is_recording
+from maplestats_mcp.shared.i18n import call_lang
 
 
 class _SizedTTLCache(TTLCache):
@@ -109,8 +110,9 @@ class _SizedTTLCache(TTLCache):
 _caches: dict[int, _SizedTTLCache] = {}
 # Each shared fetch resolves to (data, when a last good copy served in its place
 # was fetched, or None for a fresh result): a waiter must label a stale copy as
-# the owner does, not as fresh.
-_inflight: dict[tuple[int, str], asyncio.Future[tuple[Any, datetime | None]]] = {}
+# the owner does, not as fresh. The call's language is part of the key because a
+# failure is shared too, and its text is in the owner's language.
+_inflight: dict[tuple[int, str, str], asyncio.Future[tuple[Any, datetime | None]]] = {}
 
 # (ttl, key) -> (result, when it was fetched, estimated bytes), oldest first.
 _last_good: OrderedDict[tuple[int, str], tuple[Any, datetime, int]] = OrderedDict()
@@ -291,7 +293,7 @@ async def cached_fetch(
         _store(ttl, cache, key, data)
         return data, False
 
-    flight_key = (ttl, key)
+    flight_key = (ttl, key, call_lang())
     while True:
         try:
             return cache[key], True
@@ -327,12 +329,14 @@ async def cached_fetch(
     future: asyncio.Future[tuple[Any, datetime | None]] = asyncio.get_running_loop().create_future()
     _inflight[flight_key] = future
     try:
-        data = await fetcher()
+        # Collected apart from the call's own list, which its other fetches also fill.
+        with watching_last_good() as stale:
+            data = await fetcher()
     except asyncio.CancelledError:
         future.cancel()
         raise
     except CloudflareChallenge as exc:
-        kept = _last_good.get(flight_key)
+        kept = _last_good.get((ttl, key))
         if kept is None:
             future.set_exception(exc)
             future.exception()
@@ -350,6 +354,14 @@ async def cached_fetch(
         future.exception()
         raise
     else:
+        if stale:
+            # Built from a last good copy that a cached_fetch inside `fetcher` served:
+            # stored, it would be handed out as fresh, without its caveat, for `ttl`.
+            served = _served.get()
+            if served is not None:
+                served.extend(stale)
+            future.set_result((data, min(stale)))
+            return data, True
         _store(ttl, cache, key, data)
         future.set_result((data, None))
         return data, False
@@ -358,6 +370,10 @@ async def cached_fetch(
 
 
 def forget(key: str) -> None:
-    """Drop `key` from every TTL bucket, e.g. a result found to be partial."""
+    """Drop `key` from every TTL bucket, e.g. a result found to be partial, and its last
+    good copy: the caller found the value bad, so a bot check must not bring it back."""
+    global _last_good_bytes
     for cache in _caches.values():
         cache.pop(key, None)
+    for kept in [k for k in _last_good if k[1] == key]:
+        _last_good_bytes -= _last_good.pop(kept)[2]
