@@ -22,14 +22,23 @@ maplestats describe boc_get_observations
 
 * Load its rows; clear replaces unsaved data
 maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) clear
-generate date = daily(ref_date, "YMD")
-format date %td
 
 * The source: r(citation) after the call, and the notes kept in the .dta file
 notes
 
-* Several series: blanks between items, quotes around an item with blanks
-maplestats get wds_get_data_from_vectors, vector_ids(2062810 2062811) latest_n(24) clear
+* Unemployment since 2020, then the monthly average US dollar rate beside it
+maplestats vector unrate=v2062815, from(2020m1) clear
+maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) merge
+
+* One row per series and period, or a frame of its own
+maplestats vector v2062810 v2062811, last(24) long clear
+maplestats boc FXUSDCAD, last(250) frame(rates)
+
+* The sources, for a paper
+maplestats cite, bibtex saving(sources)
+
+* Keep the result in a folder, so the do-file runs again without the server
+maplestats boc FXUSDCAD, last(250) cache(data) clear
 
 * Which tools to call for a question that spans sources
 maplestats plan "How has rent in Calgary changed against wages?"
@@ -42,8 +51,9 @@ maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) saving(d
 maplestats raw boc_get_observations, series_names(FXUSDCAD) recent(12) saving(boc.json)
 ```
 
-`help maplestats` has every option, the stored results and the return codes. Dates
-are loaded as text, as in the other clients. The hosted server limits the requests
+`help maplestats` has every option, the stored results and the return codes
+(`help maplestats_fr` in French), and `db maplestats` opens a dialog box. Dates load
+as Stata dates; `rawdates` keeps them as text. The hosted server limits the requests
 a caller may send in a minute, so ask for many series in one call instead of
 looping over them.
 
@@ -60,6 +70,8 @@ New tools and sources need no update: the command reads them from the server.
 | Setting | Default |
 |---|---|
 | `global MAPLESTATS_URL`, or the environment variable | `https://mcp.maplestats.danielstats.io/mcp` |
+| `global MAPLESTATS_CACHE`, or the environment variable | none (a folder that keeps every result, as `cache()` does) |
+| `global MAPLESTATS_LANG`, or the environment variable | `en` (`fr` for French) |
 | `global MAPLESTATS_TOKEN`, or the environment variable | none (only a self-hosted server with `MAPLE_AUTH_TOKEN` needs one) |
 
 Stata's own proxy settings (`help netio`) apply.

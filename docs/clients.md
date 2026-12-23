@@ -253,6 +253,8 @@ What differs from the other clients:
 | Call a tool, raw result | `maplestats raw tool, options saving(file.json)` |
 | Call a tool, tidy rows | `maplestats get tool, options clear` |
 | Script that re-fetches it | `maplestats code tool, options saving(file.do)` |
+| StatCan vectors, Bank of Canada series | `maplestats vector unrate=v2062815, from(2020m1)`, `maplestats boc usd=FXUSDCAD, last(24) merge` |
+| Cite the data in memory | `maplestats cite`, or `maplestats cite, bibtex` |
 
 - **Arguments are Stata options**, and option text has no types. The command reads
   the tool's input schema (`search_tools` on its exact name, `detail="full"`, once
@@ -262,8 +264,38 @@ What differs from the other clients:
 - **Rows become the dataset in memory.** Unsaved data need `clear`, and are kept if
   the call fails. All-number columns are numeric, true and false are 1 and 0, the
   rest is text; a column with no value on any row is numeric missing. Names longer
-  than 32 characters are cut and numbered; each variable label holds the server's
-  name.
+  than 32 characters are cut and numbered.
+- **Rows are ready to use**, where the other clients return them as they come. Text
+  that is a day, month, quarter or year on every row becomes a Stata date (a
+  frequency in the result turns first-of-month dates into months, quarters or
+  years); `2010-11` may be a fiscal year and stays text when every value reads as
+  one. A StatCan series keeps its 10 main fields of about 30, `context.` and
+  `values.` are dropped from names, and labels hold the title and unit. `rawdates`
+  and `allvars` undo the first two.
+- **Computed values are the rows.** With `transform` or `frequency` the server
+  returns the published levels and the computed values; `get` loads the computed ones
+  and puts the formula in the notes.
+- **`vector` and `boc` load time series**, as Stata's `import fred` does: one variable
+  per series, named by `newvar=series` or by its number, a time variable called `date`
+  whatever the source calls it, and `tsset` done. `last()`, `from()` and `to()` replace
+  each source's own period arguments and take Stata's way of writing dates (`2020m1`).
+  `long` keeps one row per series and period. `get` loads any tool's rows as they come.
+- **`merge` alone joins by date**: `merge m:1` on the time variable in memory, keeping
+  its observations, so it serves a time series and a panel. That variable is the one
+  `tsset` declared or one with a plain name (`date`, `month`, `year`); never any other
+  that happens to hold dates, since a hiring date would match too. Without a period it
+  asks for the span of the data in memory. `merge(type vars, options)`
+  is Stata's own `merge`.
+- **Shape and place are options**: `wide` (one variable per series), `tsset`,
+  `append`, `merge()`, `frame()`. Rows load in a frame of
+  their own first, so a failed call changes nothing. `append` and `merge()` stop when
+  the time variable counts months in one dataset and quarters in the other. `wide`
+  has no variable for quality flags, so it prints them and keeps them in the notes.
+- **`cache(folder)`** saves the result under a name made from the server, the
+  tool and its options, and a later run reads it without the server. It never expires; `replace`
+  fetches again.
+- **French**: `lang(fr)` or `global MAPLESTATS_LANG fr` also changes the command's
+  own messages, except the option errors in the ado file, English like Stata's. The help is in both languages, and `db maplestats` opens a dialog.
 - **Citations** go to `r(citation)` and to the dataset's notes, so they stay in the
   saved `.dta`; the tool, arguments and provenance are dataset characteristics.
 - **What is missing is said.** Series the server could not return and the limits it
@@ -275,7 +307,7 @@ What differs from the other clients:
 The jar is committed, because `net install` copies files and cannot
 compile. `clients/stata/build.py` rebuilds it (it needs Stata's `sfi-api.jar`,
 which cannot be redistributed), and its manifest holds a hash of the sources that
-CI checks. Its name holds the version (`maplestats_0_1_0.jar`): Stata keeps a jar
+CI checks. Its name holds the version (`maplestats_0_3_0.jar`): Stata keeps a jar
 open once used, so an update under the same name fails on Windows until Stata
 restarts. CI has no Stata: it tests the jar's Java classes on Windows, macOS and
 Linux, with Java 11, 17 and 21, and

@@ -31,7 +31,7 @@ public final class Options {
             }
             String name = options.substring(start, at);
             if (name.isEmpty()) {
-                throw syntax("invalid option near: " + options.substring(at));
+                throw syntax(Text.of("invalid option near: ", "option non valide près de : ") + options.substring(at));
             }
             String value = null;
             if (at < options.length() && options.charAt(at) == '(') {
@@ -40,7 +40,7 @@ public final class Options {
                 at = close + 1;
             }
             if (out.containsKey(name)) {
-                throw syntax("option " + name + "() given twice");
+                throw syntax("option " + name + Text.of("() given twice", "() indiquée deux fois"));
             }
             out.put(name, value);
         }
@@ -72,7 +72,7 @@ public final class Options {
             }
             at++;
         }
-        throw syntax("parentheses do not match in the options");
+        throw syntax(Text.of("parentheses do not match in the options", "parenthèses mal appariées dans les options"));
     }
 
     /** The end of the "..." or `"..."' that starts at `at`, or `at` when none does. */
@@ -144,14 +144,15 @@ public final class Options {
         Map<String, Object> out = new LinkedHashMap<>();
         options.forEach((name, text) -> {
             if (!properties.isEmpty() && !properties.containsKey(name)) {
-                throw syntax("option " + name + "() is not an argument of this tool; it takes: "
+                throw syntax("option " + name + Text.of("() is not an argument of this tool; it takes: ",
+                        "() n'est pas un argument de cet outil, qui accepte : ")
                         + String.join(", ", properties.keySet()));
             }
             out.put(name, convert(name, text, variants(properties.get(name), schema)));
         });
         for (Object required : Json.array(schema.get("required"))) {
             if (!out.containsKey(Json.text(required))) {
-                throw syntax("option " + required + "() required");
+                throw syntax("option " + required + Text.of("() required", "() requise"));
             }
         }
         return out;
@@ -184,7 +185,7 @@ public final class Options {
             if (types.contains("boolean")) {
                 return true;
             }
-            throw syntax("option " + name + "() needs a value");
+            throw syntax("option " + name + Text.of("() needs a value", "() doit avoir une valeur"));
         }
         boolean structured = types.contains("array") || types.contains("object");
         if (structured && (text.startsWith("[") || text.startsWith("{"))) {

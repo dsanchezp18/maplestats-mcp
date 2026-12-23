@@ -20,7 +20,7 @@ import java.util.function.BooleanSupplier;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.3.0";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 
@@ -70,7 +70,7 @@ public final class Client {
         }
 
         // The request's own timeout would end with the headers, which come before the tool finishes.
-        request                .header("content-type", "application/json")
+        request.header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("user-agent", "maplestats-stata/" + VERSION)
                 .POST(HttpRequest.BodyPublishers.ofString(Json.write(body)));
@@ -84,8 +84,9 @@ public final class Client {
                 http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                         .orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS));
         if (response.statusCode() == 429) {
-            String wait = response.headers().firstValue("retry-after").map(s -> s + " seconds").orElse("a minute");
-            throw connection("Too many requests to " + url + "; try again in " + wait + ".");
+            String wait = response.headers().firstValue("retry-after").map(s -> s + Text.of(" seconds", " secondes")).orElse(Text.of("a minute", "une minute"));
+            throw connection(Text.of("Too many requests to " + url + "; try again in " + wait + ".",
+                    "Trop de requêtes envoyées à " + url + "; réessayez dans " + wait + "."));
         }
         return response;
     }
@@ -105,12 +106,14 @@ public final class Client {
             } catch (ExecutionException error) {
                 Throwable cause = error.getCause();
                 if (cause instanceof TimeoutException) {
-                    throw connection("No answer from " + url + " within " + TIMEOUT.toSeconds() + " seconds.");
+                    throw connection(Text.of(
+                            "No answer from " + url + " within " + TIMEOUT.toSeconds() + " seconds.",
+                            "Aucune réponse de " + url + " après " + TIMEOUT.toSeconds() + " secondes."));
                 }
                 String reason = cause instanceof IOException && cause.getMessage() != null
                         ? cause.getMessage()
                         : cause.getClass().getSimpleName();
-                throw connection("Could not reach " + url + ": " + reason);
+                throw connection(Text.of("Could not reach ", "Impossible de joindre ") + url + ": " + reason);
             }
         }
     }
@@ -200,7 +203,7 @@ public final class Client {
     private static String withoutSchema(String error) {
         String[] parts = error.split(" (Full input schema of|Schéma d'entrée complet de) ", 2);
         return parts.length == 1 ? error
-                : parts[0] + "\nSee: maplestats describe " + parts[1].split("[: ]", 2)[0];
+                : parts[0] + Text.of("\nSee: maplestats describe ", "\nVoir : maplestats describe ") + parts[1].split("[: ]", 2)[0];
     }
 
     /** A tools/call result's value: structuredContent, unwrapped, or its text. */
@@ -237,7 +240,9 @@ public final class Client {
     public Map<String, Object> describe(String tool) {
         if (!tool.matches("\\S+") || tool.contains("(")) {
             throw new MapleStatsException(MapleStatsException.SYNTAX,
-                    "\"" + tool + "\" is not a tool's name; type a comma between the tool and its options");
+                    Text.of(
+                    "\"" + tool + "\" is not a tool's name; type a comma between the tool and its options",
+                    "\"" + tool + "\" n'est pas le nom d'un outil; mettez une virgule entre l'outil et ses options"));
         }
         if (!tools.containsKey(tool)) {
             for (Object found : search(tool, "full")) {
@@ -248,14 +253,21 @@ public final class Client {
         }
         if (!tools.containsKey(tool)) {
             throw new MapleStatsException(MapleStatsException.SYNTAX,
-                    "No tool named " + tool + ". Find one with: maplestats search \"what you need\"");
+                    Text.of(
+                    "No tool named " + tool + ". Find one with: maplestats search \"what you need\"",
+                    "Aucun outil nommé " + tool + ". Cherchez-en un avec : maplestats search \"ce qu'il vous faut\""));
         }
         return tools.get(tool);
     }
 
     /** The options typed as this tool's arguments. */
     public Map<String, Object> arguments(String tool, String options) {
-        return Options.arguments(Options.parse(options), Json.object(describe(tool).get("inputSchema")));
+        Map<String, Object> schema = Json.object(describe(tool).get("inputSchema"));
+        Map<String, Object> out = Options.arguments(Options.parse(options), schema);
+        if (Text.french && !out.containsKey("lang") && Json.object(schema.get("properties")).containsKey("lang")) {
+            out.put("lang", "fr");
+        }
+        return out;
     }
 
     /** A tool's full result: rows as objects and the whole provenance. */
