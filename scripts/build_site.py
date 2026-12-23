@@ -1266,6 +1266,8 @@ PORTAL_PLACES: dict[str, dict[str, tuple[str, PortalLevel]]] = {
         "mb": ("MB", _P),
         "sk": ("SK", _P),
         "pe": ("PE", _P),
+        "nl_geohub": ("NL", _P),
+        "nl_water": ("NL", _P),
         "prince_edward_county": ("ON", _M),
         "alberta_geological_survey": ("AB", _P),
         "london": ("ON", _M),

@@ -136,6 +136,13 @@ PROVINCES: dict[str, tuple[str, tuple[PlanStep, ...]]] = {
         (
             PlanStep("nl_stats_list_files", "NL Statistics Agency Excel tables by topic"),
             PlanStep("nl_opendata_search_datasets", "provincial open-data catalogue"),
+            PlanStep(
+                "arcgis_hub_search_datasets",
+                "search with portal='nl_geohub' (provincial GeoHub: geospatial layers only)",
+                args=(("portal", "nl_geohub"),),
+                cues=cues.NL_GEOHUB,
+            ),
+            _arcgis("nl_water", cues.NL_WATER),
         ),
     ),
     "northwest territories": (

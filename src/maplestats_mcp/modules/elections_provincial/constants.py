@@ -189,6 +189,7 @@ class Election:
 # Seats are the number of electoral districts in each election (the district
 # counts the sources themselves list; the smoke test reconciles them).
 ELECTIONS: tuple[Election, ...] = (
+    Election("qc", "2026-10-05", 127, "2026-10-05"),
     Election("qc", "2022-10-03", 125, "2022-10-03"),
     Election("qc", "2018-10-01", 125, "2018-10-01"),
     Election("qc", "2014-04-07", 125, "2014-04-07"),

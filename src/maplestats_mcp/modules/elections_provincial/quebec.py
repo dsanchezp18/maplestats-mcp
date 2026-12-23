@@ -2,13 +2,21 @@
 
 Checked live 2026-10-01: https://donnees.electionsquebec.qc.ca/production/provincial/
 resultats/archives/gen<YYYY-MM-DD>/resultats.json exists for the 14 general elections
-from 1973-10-29 to 2022-10-03 (the same files the site's result pages read). Each has
+from 1973-10-29 to 2022-10-03 (the same files the site's result pages read), and for
+2026-10-05 (checked 2026-12-23). Each has
 `statistiques` (province totals and a `partisPolitiques` list with party names) and
 `circonscriptions` (one entry per riding with `candidats` already sorted by votes, and
 `nbElecteurInscrit`, `nbVoteValide`, `nbVoteRejete`, `tauxParticipation`). The 1973 to 2012
 files omit the 2014 onward fields (numeroCandidat, party numbers, update stamps). No file
 flags the winner, so the candidate with the most votes is the elected one (125 of 125 in
 2022 reconcile with the CAQ 90, PLQ 21, QS 11, PQ 3 seat counts).
+
+The 2026 file (127 ridings, `isResultatsFinaux` true for the province and for every riding,
+stamped 2026-10-26) adds up to its own totals: valid votes, rejected ballots, electors, and
+each party's votes and seats (PQ 60, PLQ 39, PCOQ 19, QS 9, CAQ 0). No riding is tied; the
+closest, Vachon, was won by 3 votes. Its party codes have no dots ("PLQ/QLP", "CQ-EMO"
+where 2022 has "P.L.Q./Q.L.P.", "C.Q."), and "PCQ" there is the Parti communiste: the
+Conservatives are "PCOQ".
 """
 
 from __future__ import annotations
@@ -88,7 +96,7 @@ def parse(body: bytes) -> list[District]:
     stats = data.get("statistiques") or {}
     try:
         names = {
-            str(p.get("abreviationPartiPolitique")): str(p["nomPartiPolitique"])
+            str(p.get("abreviationPartiPolitique")): str(p["nomPartiPolitique"]).strip()
             for p in list_or_empty(stats, "partisPolitiques")
             if p.get("abreviationPartiPolitique") and p.get("nomPartiPolitique")
         }
