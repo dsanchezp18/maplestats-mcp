@@ -267,7 +267,7 @@ async def query_file(
         )
     config = client._config(portal, lang)
     item_id = client._item_id(item_id, lang)
-    feature, _ = await client._item_feature(config, item_id, lang)
+    (feature, _), _ = await client._item_feature(config, item_id, lang)
     props = feature.get("properties") or {}
     item_type = props.get("type") or "unknown"
     linked = item_type == "Document Link"

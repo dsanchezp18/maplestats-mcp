@@ -381,6 +381,27 @@ async def test_invalid_input_and_not_found_are_typed(httpx_mock):
         await client.get_dataset(PORTAL, _MISSING)
 
 
+async def test_detail_of_an_app_is_read_from_the_whole_catalogue(httpx_mock):
+    """An app found by a whole-catalogue search answers 404 in the "dataset" collection."""
+    collections = f"https://{constants.PORTALS['sk'].domain}/api/search/v1/collections"
+    whole = f"{collections}/all/items/{_MISSING}"
+    httpx_mock.add_response(url=f"{collections}/dataset/items/{_MISSING}", status_code=404)
+    httpx_mock.add_response(
+        url=whole, json=_detail(_MISSING, "Dashboard", "https://example.com/dashboard")
+    )
+    detail = await client.get_dataset("sk", _MISSING)
+    assert detail.item_type == "Dashboard"
+    assert detail.provenance.url == whole
+
+
+async def test_an_item_in_neither_collection_is_not_found(httpx_mock):
+    collections = f"https://{constants.PORTALS['sk'].domain}/api/search/v1/collections"
+    for name in ("dataset", "all"):
+        httpx_mock.add_response(url=f"{collections}/{name}/items/{_MISSING}", status_code=404)
+    with pytest.raises(NotFound):
+        await client.get_dataset("sk", _MISSING)
+
+
 async def test_over_limit_search_raises_invalid_input_with_list_message(httpx_mock):
     httpx_mock.add_response(
         url=f"{_COLLECTION_URL}/items?limit=100&startindex=1",

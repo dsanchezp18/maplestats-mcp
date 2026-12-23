@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.elections_results import candidates
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
 
 _HEADER = (
     "id\tparliament\tyear\ttype_elxn\telected\tcandidate_name\tedate\tincumbent\tgender"
@@ -226,3 +226,17 @@ async def test_redirect_to_an_unlisted_host_is_refused(httpx_mock):
     with pytest.raises(UpstreamError, match="evil.s3.amazonaws.com"):
         await candidates.get_candidates()
     assert [r.url.host for r in httpx_mock.get_requests()] == ["dataverse.harvard.edu"]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"status_code": 403},
+        {"status_code": 301, "headers": {"location": candidates.STATUS_URL}},
+    ],
+)
+async def test_a_dataverse_outage_is_reported_as_one(httpx_mock, answer):
+    """Both answers were seen while the whole site was down (live 2026-12-23)."""
+    httpx_mock.add_response(url=candidates.DATASET_FILE_URL, **answer)
+    with pytest.raises(UpstreamUnavailable, match="Harvard Dataverse"):
+        await candidates.get_candidates(election=30)
