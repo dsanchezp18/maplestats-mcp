@@ -68,8 +68,9 @@ public final class Client {
         } catch (IllegalArgumentException error) {
             throw connection("Not a web address: " + url);
         }
-        request.timeout(TIMEOUT)
-                .header("content-type", "application/json")
+
+        // The request's own timeout would end with the headers, which come before the tool finishes.
+        request                .header("content-type", "application/json")
                 .header("accept", "application/json, text/event-stream")
                 .header("user-agent", "maplestats-stata/" + VERSION)
                 .POST(HttpRequest.BodyPublishers.ofString(Json.write(body)));
@@ -80,7 +81,8 @@ public final class Client {
             request.header("mcp-session-id", session).header("mcp-protocol-version", PROTOCOL);
         }
         HttpResponse<String> response = await(
-                http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)));
+                http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                        .orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS));
         if (response.statusCode() == 429) {
             String wait = response.headers().firstValue("retry-after").map(s -> s + " seconds").orElse("a minute");
             throw connection("Too many requests to " + url + "; try again in " + wait + ".");
@@ -102,6 +104,9 @@ public final class Client {
                 throw new MapleStatsException(MapleStatsException.BREAK, "--Break--");
             } catch (ExecutionException error) {
                 Throwable cause = error.getCause();
+                if (cause instanceof TimeoutException) {
+                    throw connection("No answer from " + url + " within " + TIMEOUT.toSeconds() + " seconds.");
+                }
                 String reason = cause instanceof IOException && cause.getMessage() != null
                         ? cause.getMessage()
                         : cause.getClass().getSimpleName();
@@ -112,7 +117,7 @@ public final class Client {
 
     private void check(HttpResponse<String> response) {
         if (response.statusCode() >= 400) {
-            String body = response.body();
+            String body = Json.text(response.body());
             throw connection("HTTP " + response.statusCode() + " from " + url + ": "
                     + body.substring(0, Math.min(300, body.length())));
         }
@@ -125,7 +130,7 @@ public final class Client {
             messages.add(response.body());
         } else {
             StringBuilder data = new StringBuilder();
-            for (String line : (response.body() + "\n\n").split("\r\n|\r|\n", -1)) {
+            for (String line : (Iterable<String>) (response.body() + "\n\n").lines()::iterator) {
                 if (line.startsWith("data:")) {
                     data.append(data.length() == 0 ? "" : "\n").append(line.substring(5));
                 } else if (line.isEmpty() && data.length() > 0) {
@@ -191,13 +196,20 @@ public final class Client {
         return decode(message(response));
     }
 
+    /** An error without the input schema the server adds for AI agents: describe shows it better. */
+    private static String withoutSchema(String error) {
+        String[] parts = error.split(" (Full input schema of|Schéma d'entrée complet de) ", 2);
+        return parts.length == 1 ? error
+                : parts[0] + "\nSee: maplestats describe " + parts[1].split("[: ]", 2)[0];
+    }
+
     /** A tools/call result's value: structuredContent, unwrapped, or its text. */
     private static Object decode(Map<String, Object> result) {
         StringBuilder text = new StringBuilder();
         Json.array(result.get("content")).forEach(block -> text.append(Json.text(Json.object(block).get("text"))));
         if (Boolean.TRUE.equals(result.get("isError"))) {
             throw new MapleStatsException(MapleStatsException.TOOL,
-                    text.length() == 0 ? "The tool returned an error." : text.toString());
+                    text.length() == 0 ? "The tool returned an error." : withoutSchema(text.toString()));
         }
         Object structured = result.get("structuredContent");
         Map<String, Object> meta = Json.object(Json.object(result.get("_meta")).get("fastmcp"));
@@ -223,6 +235,10 @@ public final class Client {
 
     /** One tool's listing (name, description, inputSchema), kept for the session. */
     public Map<String, Object> describe(String tool) {
+        if (!tool.matches("\\S+") || tool.contains("(")) {
+            throw new MapleStatsException(MapleStatsException.SYNTAX,
+                    "\"" + tool + "\" is not a tool's name; type a comma between the tool and its options");
+        }
         if (!tools.containsKey(tool)) {
             for (Object found : search(tool, "full")) {
                 if (tool.equals(Json.object(found).get("name"))) {

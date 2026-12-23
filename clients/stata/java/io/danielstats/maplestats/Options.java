@@ -96,22 +96,22 @@ public final class Options {
         return trimmed.substring(width, trimmed.length() - width);
     }
 
-    /** Words separated by blanks; quotes keep a phrase together. */
+    /** Words separated by blanks, with or without commas; quotes keep a phrase together. */
     static List<String> words(String text) {
         List<String> out = new ArrayList<>();
         int at = 0;
         while (at < text.length()) {
-            if (Character.isWhitespace(text.charAt(at))) {
+            if (Character.isWhitespace(text.charAt(at)) || text.charAt(at) == ',') {
                 at++;
                 continue;
             }
             int end = quotedEnd(text, at);
-            if (end == at) {
-                while (end < text.length() && !Character.isWhitespace(text.charAt(end))) {
-                    end++;
-                }
+            boolean quoted = end > at;
+            while (!quoted && end < text.length() && !Character.isWhitespace(text.charAt(end))) {
+                end++;
             }
-            out.add(unquote(text.substring(at, end)));
+            String word = text.substring(at, end);
+            out.add(quoted ? unquote(word) : word.replaceAll(",+$", ""));
             at = end;
         }
         return out;
@@ -127,7 +127,8 @@ public final class Options {
             if (flat) {
                 for (Object item : Json.array(value)) {
                     String word = Json.text(item);
-                    words.add(word.matches("\\S+") ? word : "\"" + word + "\"");
+                    boolean plain = !(item instanceof String) || Json.array(value).size() == 1 && word.matches("\\S+");
+                    words.add(plain ? word : "\"" + word + "\"");
                 }
             } else {
                 words.add(value instanceof String ? (String) value : Json.write(value));
@@ -197,7 +198,8 @@ public final class Options {
             Set<String> itemTypes = new LinkedHashSet<>();
             itemTypes.add(Json.text(Json.object(items).get("type")));
             List<Object> list = new ArrayList<>();
-            words(text).forEach(word -> list.add(scalar(word, itemTypes)));
+            boolean numbers = itemTypes.contains("integer") || itemTypes.contains("number");
+            words(numbers ? text.replace(',', ' ') : text).forEach(word -> list.add(scalar(word, itemTypes)));
             return list;
         }
 
@@ -211,6 +213,11 @@ public final class Options {
     private static Object scalar(String text, Set<String> types) {
         if (types.contains("boolean") && text.matches("(?i)true|false|1|0")) {
             return text.equalsIgnoreCase("true") || text.equals("1");
+        }
+
+        // Statistics Canada writes its vectors as v2062815.
+        if (types.contains("integer") && !types.contains("string") && text.matches("[vV][0-9]+")) {
+            return scalar(text.substring(1), types);
         }
         if (types.contains("integer") || types.contains("number")) {
             try {

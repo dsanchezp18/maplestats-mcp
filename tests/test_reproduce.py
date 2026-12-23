@@ -62,7 +62,7 @@ async def test_vectors_all_languages_with_house_layout():
         marks = ["0. Setup", "1. Read inputs", "2. Check inputs", "3. Prepare data"]
         positions = [text.index(mark) for mark in marks]
         assert positions == sorted(positions), language
-    assert "version 18" in code["stata"] and "log using" in code["stata"]
+    assert "version 17" in code["stata"] and "log using" in code["stata"]
 
 
 async def test_every_package_loads_in_setup():

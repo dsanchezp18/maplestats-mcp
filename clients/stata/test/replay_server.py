@@ -24,8 +24,16 @@ TOOLS = {
     for tool in module["tools"]
 }
 
-# Results no recording has, by path: nothing found, and more variables than maxvar allows.
-SHAPES = {"empty": [], "wide": [{f"v{i}": i for i in range(3000)}]}
+# Results no recording has, by path: nothing found, more variables than maxvar allows, more
+# series refused than returned, and none returned.
+REFUSED = [{"vector_id": i, "reason": "unknown {vector}"} for i in (7, 8)]
+PROVENANCE = {"source": "x", "limits": "cut at 1 row, see `failed`", "caveats": ["use with care"]}
+SHAPES = {
+    "empty": {"result": []},
+    "wide": {"result": [{f"v{i}": i for i in range(3000)}]},
+    "partial": {"series": [{"v": 1}], "failed": REFUSED, "provenance": PROVENANCE},
+    "refused": {"series": [], "failed": REFUSED, "provenance": PROVENANCE},
+}
 
 
 def recorded(name: str) -> dict:
@@ -65,7 +73,7 @@ def tool_result(params: dict) -> dict:
 
 
 class Handler(BaseHTTPRequestHandler):
-    """The path picks a fault: /limited, /broken, /expired, /slow, or a SHAPES result.
+    """The path picks a fault: /limited, /broken, /expired, /slow, /wrong, or a SHAPES result.
 
     /mcp has none. A whole address as the path means the client uses this as its proxy."""
 
@@ -113,7 +121,10 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(3)
         result = tool_result(message["params"])
         if fault in SHAPES and message["params"]["name"] == "call_tool":
-            result = {"structuredContent": {"result": SHAPES[fault]}}
+            result = {"structuredContent": SHAPES[fault]}
+        if fault == "wrong" and message["params"]["name"] == "call_tool":
+            text = 'Input is wrong. Full input schema of boc_get_observations: {"type":"object"}'
+            result = {"isError": True, "content": [{"type": "text", "text": text}]}
         answer = {"jsonrpc": "2.0", "id": message["id"], "result": result}
         text = json.dumps(answer, ensure_ascii=False)
         body = f"event: message\ndata: {re.sub(chr(10), ' ', text)}\n\n"

@@ -7,6 +7,7 @@ Needs a JDK 11 or newer on the path (or JAVA_HOME), not Stata:
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,7 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 CLIENT = HERE.parent
-JAR = CLIENT / "maplestats.jar"
+JAR = next(CLIENT.glob("maplestats_*.jar"))
 sys.path[:0] = [str(HERE), str(CLIENT.parent / "python" / "src" / "maplestats")]
 
 import replay_server
@@ -50,6 +51,20 @@ class ClientTest(unittest.TestCase):
         cls.addClassCleanup(server.server_close)
         cls.addClassCleanup(server.shutdown)
         cls.base = f"http://127.0.0.1:{server.server_address[1]}"
+
+    def test_one_version_everywhere(self) -> None:
+        # A number missed in one file would break the command for everyone who updates.
+        def read(name: str) -> str:
+            return (CLIENT / name).read_text(encoding="utf-8")
+
+        version = re.search(r"\*! maplestats ([0-9.]+)", read("maplestats.ado"))[1]
+        java_source = read("java/io/danielstats/maplestats/Client.java")
+        self.assertIn(f'VERSION = "{version}"', java_source)
+        self.assertIn(f"*! maplestats {version}}}", read("maplestats.sthlp"))
+        self.assertEqual(JAR.name, f"maplestats_{version.replace('.', '_')}.jar")
+        self.assertEqual(set(re.findall(r"jars\((.*?)\)", read("maplestats.ado"))), {JAR.name})
+        files = re.findall(r"^f (.+)$", read("maplestats.pkg"), re.MULTILINE)
+        self.assertEqual(files, ["maplestats.ado", "maplestats.sthlp", JAR.name])
 
     def ask(self, *requests: dict) -> list[dict]:
         run = subprocess.run(
@@ -118,16 +133,17 @@ class ClientTest(unittest.TestCase):
         rows = [
             {f"{long}_1": 1, f"{long}_2": "x", "in": True, "2021": None, "str5": 2.5, "mix": 1},
             {f"{long}_1": None, "in": False, "mix": "b", "big": 9007199254740993},
+            {"mix": 12345678.5},
         ]
         frame = self.ask({"do": "frame", "rows": rows})[0]["value"]
         expected = {
-            "a_name_that_is_longer_than_32_ch": [1.0, None],
-            "a_name_that_is_longer_than_32_2": ["x", None],
-            "in_": [1.0, 0.0],
-            "_2021": [None, None],
-            "str5_": [2.5, None],
-            "mix": ["1", "b"],
-            "big": [None, "9007199254740993"],
+            "a_name_that_is_longer_than_32_ch": [1.0, None, None],
+            "a_name_that_is_longer_than_32_2": ["x", None, None],
+            "in_": [1.0, 0.0, None],
+            "_2021": [None, None, None],
+            "str5_": [2.5, None, None],
+            "mix": ["1", "b", "12345678.5"],
+            "big": [None, "9007199254740993", None],
         }
         self.assertEqual({name[:32]: v for name, v in frame.items()}, frame)
         self.assertEqual(list(frame.values()), list(expected.values()))
@@ -148,6 +164,8 @@ class ClientTest(unittest.TestCase):
         cases = {
             'words(a "b c" `"d "e""\')': {"words": ["a", "b c", 'd "e"']},
             "ids(1 22)  n(3)": {"ids": [1, 22], "n": 3},
+            "ids(v1, V22,3)": {"ids": [1, 22, 3]},
+            'words(a, "b, c", d,e)': {"words": ["a", "b, c", "d,e"]},
             "ids([4, 5])": {"ids": [4, 5]},
             'text("a (b) c")': {"text": "a (b) c"},
             "text(12)": {"text": "12"},
@@ -186,7 +204,7 @@ class ClientTest(unittest.TestCase):
     def test_arguments_become_options(self) -> None:
         arguments = {"ids": [1, 2], "names": ["a b", "c"], "text": "<x y>", "filters": {"a": 1}}
         written = self.ask({"do": "write", "arguments": arguments})[0]["value"]
-        self.assertEqual(written, ', ids(1 2) names("a b" c) text(<x y>) filters({"a": 1})')
+        self.assertEqual(written, ', ids(1 2) names("a b" "c") text(<x y>) filters({"a": 1})')
 
     def test_one_session_and_one_schema_lookup(self) -> None:
         answers, seen = self.run_tool("mcp", times=2)
@@ -229,12 +247,16 @@ class ClientTest(unittest.TestCase):
             ("mcp", "series_names(NOPE_XX) recent(3)", 498, "NOPE_XX"),
             ("limited", BOC, 677, "try again in 7 seconds"),
             ("broken", BOC, 677, "HTTP 500"),
+            ("wrong", BOC, 498, "See: maplestats describe boc_get_observations"),
         ]
         for path, options, rc, message in cases:
             with self.subTest(path):
                 answer = self.run_tool(path, options)[0][0]
                 self.assertEqual(answer["rc"], rc)
                 self.assertIn(message, answer["error"])
+        self.assertNotIn("{", self.run_tool("wrong")[0][0]["error"])
+        comma = self.run_tool("mcp", tool="boc_get_observations recent(3)")[0][0]
+        self.assertIn("type a comma", comma["error"])
         unknown = self.run_tool("mcp", tool="no_such_tool")[0][0]
         self.assertEqual(unknown["rc"], 198)
         nowhere = {"do": "run", "url": "http://127.0.0.1:9/mcp", "tool": "x"}

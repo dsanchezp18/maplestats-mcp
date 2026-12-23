@@ -104,13 +104,14 @@ to a file instead of the Results window.
 {pstd}
 {bf:Rows.} The longest list in the result becomes the observations. When a tool
 returns several series, each observation of each series is one row and carries
-the series' own fields. Variable names are cleaned to lower case with
+the series' own fields. A series the server could not return is named in red and
+in the {help notes}; {cmd:r(n_failed)} counts them. Variable names are cleaned to lower case with
 underscores, and the variable label holds the server's name for the field.
 
 {pstd}
 {bf:Types.} Numbers are numeric, true and false are 1 and 0, and everything else
 is a string. Dates stay strings; convert them with {helpb datetime_conversion:daily()}
-or {helpb datetime_conversion:monthly()}. A variable with no value on any row is
+or {helpb datetime_conversion:monthly()}, as in the examples. A variable with no value on any row is
 numeric missing.
 
 {pstd}
@@ -121,25 +122,39 @@ numeric missing.
 {pstd}
 {bf:Replication packages.} {cmd:maplestats get} needs the MapleStats server to be
 up. For a replication package, use {cmd:maplestats code}, which writes a do-file
-that goes straight to the publisher.
+that goes straight to the publisher. Many of these do-files read the data with
+Stata's Python integration, and need Python with the packages the command lists
+({cmd:r(packages)}); see {helpb python}. They start with {cmd:clear all}, and some
+variable names differ from those of {cmd:maplestats get}.
 
 {pstd}
-{bf:Limits.} The server refuses a caller that sends too many requests in a
+{bf:Limits.} Tools return a limited number of rows or periods unless you ask for
+more; when a result was cut, the command says so and stores it in
+{cmd:r(limits)}. The server also refuses a caller that sends too many requests in a
 minute. Ask for many series in one call instead of looping over them.
 
 {pstd}
 {bf:Settings.} To use your own MapleStats server, set {cmd:global MAPLESTATS_URL}
 to its address and, if it needs one, {cmd:global MAPLESTATS_TOKEN} to its token.
-Environment variables with the same names also work. Your Stata proxy settings
-({helpb netio}) apply.
+Environment variables with the same names also work, and keep a token out of your
+logs. Your Stata proxy settings ({helpb netio}) apply; a proxy password and a token
+cannot be used together.
 
 {pstd}
-{bf:Updating.} Restart Stata first, then type {cmd:ado update maplestats, update}
-before any {cmd:maplestats} command. Stata cannot replace the package's Java file
-once a command has used it.
+{bf:Privacy.} Your search text, tool names and options go to the MapleStats server,
+which passes what it needs to the publisher. The data in memory are never sent. The
+options are also saved in the dataset's notes and characteristics, so check
+{cmd:notes} before you share a file. See
+{browse "https://maplestats.danielstats.io/privacy.html"}.
 
 {pstd}
-{bf:Return codes.} 198: an option is wrong or missing. 498: the tool reported an
+{bf:Updating.} Type {cmd:ado update maplestats, update}. New tools and data sources
+need no update: the command reads them from the server.
+
+{pstd}
+{bf:Return codes.} 4: unsaved data in memory, and no {cmd:clear}. 198: an option is
+wrong or missing. 602: the file exists, and no {cmd:replace}. 603: the file could
+not be written. 900: the result has more variables than {helpb maxvar} allows. 498: the tool reported an
 error, and the message says how to fix the call. 677: the server could not be
 reached or refused the request. 2000: the tool found nothing, and the data in
 memory are kept.
@@ -160,6 +175,13 @@ memory are kept.
 {pstd}Two Statistics Canada series{p_end}
 {phang}{cmd:. maplestats get wds_get_data_from_vectors, vector_ids(2062810 2062811) latest_n(24) clear}{p_end}
 
+{pstd}The same as a monthly panel, then one column per series{p_end}
+{phang}{cmd:. generate month = mofd(daily(ref_period, "YMD"))}{p_end}
+{phang}{cmd:. format month %tm}{p_end}
+{phang}{cmd:. tsset vector_id month}{p_end}
+{phang}{cmd:. keep vector_id month value}{p_end}
+{phang}{cmd:. reshape wide value, i(month) j(vector_id)}{p_end}
+
 {pstd}A do-file that fetches the same rates from the Bank of Canada{p_end}
 {phang}{cmd:. maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) saving(download_boc.do)}{p_end}
 
@@ -174,11 +196,13 @@ memory are kept.
 {synopt:{cmd:r(N)}}number of observations{p_end}
 {synopt:{cmd:r(k)}}number of variables{p_end}
 {synopt:{cmd:r(n_citations)}}number of citations{p_end}
+{synopt:{cmd:r(n_failed)}}number of series the server could not return{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}
 {synopt:{cmd:r(tool)}}the tool{p_end}
 {synopt:{cmd:r(arguments)}}its arguments, as JSON{p_end}
-{synopt:{cmd:r(citation)}}the citations, separated by semicolons{p_end}
+{synopt:{cmd:r(citation)}}the citations, separated by semicolons (the first 100){p_end}
+{synopt:{cmd:r(limits)}}how the result was cut, when it was{p_end}
 {synopt:{cmd:r(licence)}}the data licence, when the source states one{p_end}
 {synopt:{cmd:r(left_out)}}fields of the result beside the rows, as JSON{p_end}
 
@@ -196,6 +220,10 @@ stores {cmd:r(tool)}, {cmd:r(language)}, {cmd:r(source_url)}, {cmd:r(method)},
 {pstd}
 Daniel Sanchez{break}
 {browse "https://github.com/dsanchezp18/maplestats-mcp"}
+
+{pstd}
+MIT licence. Questions and problems:
+{browse "https://github.com/dsanchezp18/maplestats-mcp/issues"}
 
 {pstd}
 MapleStats returns official data for information only. It is not affiliated with

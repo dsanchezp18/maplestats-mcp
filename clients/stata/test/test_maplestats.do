@@ -112,11 +112,26 @@ capture noisily maplestats get boc_get_observations, series_names(FXUSDCAD) clea
 assert _rc == 2000 & kept == 1
 global MAPLESTATS_URL "`url'"
 
-* A command and a jar of different versions stop with advice to restart ----
+* Series the server refused are reported, and are never the rows ----
 
-global MAPLESTATS_ADO "0.0.1"
-capture noisily javacall io.danielstats.maplestats.StataMain search, jars(maplestats.jar)
-assert _rc == 498
+global MAPLESTATS_URL "`base'/refused"
+capture noisily maplestats get boc_get_observations, series_names(FXUSDCAD) clear
+assert _rc == 498 & kept == 1
+global MAPLESTATS_URL "`base'/partial"
+maplestats get boc_get_observations, series_names(FXUSDCAD) clear
+assert _N == 1 & v == 1 & r(n_failed) == 2 & strpos(r(limits), "cut at 1 row") == 1
+notes
+assert strpos("`: char _dta[note3]'", "Not returned: vector_id 7") == 1
+assert "`: char _dta[note6]'" == "Caution: use with care"
+global MAPLESTATS_URL "`url'"
+
+* A file name without a suffix gets one ----
+
+quietly cd "`plus'"
+maplestats code boc_get_observations, series_names(FXUSDCAD) recent(3) saving(plain)
+assert r(filename) == "plain.do"
+confirm file "plain.do"
+quietly cd "`start'"
 
 * 7. Wrong commands and an unreachable server ----
 

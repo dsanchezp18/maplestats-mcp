@@ -47,7 +47,7 @@ public final class Frame {
             Column column = new Column(names.get(position++), source, numeric);
             for (Map<String, Object> record : records) {
                 Object value = record.get(source);
-                column.values.add(value == null ? null : numeric ? number(value) : value.toString());
+                column.values.add(value == null ? null : numeric ? number(value) : Json.text(value));
             }
             columns.add(column);
         }

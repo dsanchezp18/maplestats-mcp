@@ -1,10 +1,13 @@
 package io.danielstats.maplestats;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * JSON text to Java values and back, since the JDK has no JSON library.
@@ -13,6 +16,9 @@ import java.util.Map;
  * ArrayList, numbers are Long, BigInteger or Double, and null is null.
  */
 public final class Json {
+    // Compiled once: a long result holds millions of numbers.
+    private static final Pattern NUMBER = Pattern.compile("-?(?:0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?");
+
     private final String text;
     private int at = 0;
 
@@ -42,8 +48,11 @@ public final class Json {
         return value instanceof List ? (List<Object>) value : new ArrayList<>();
     }
 
-    /** The value as text, or "" for null. */
+    /** The value as text, or "" for null; decimals as 12345678.5, not Java's 1.23456785E7. */
     public static String text(Object value) {
+        if (value instanceof Double && !((Double) value).isInfinite()) {
+            return new BigDecimal(value.toString()).toPlainString();
+        }
         return value == null ? "" : value.toString();
     }
 
@@ -175,11 +184,12 @@ public final class Json {
             at++;
         }
         String number = text.substring(start, at);
-        if (!number.matches("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")) {
+        Matcher parts = NUMBER.matcher(number);
+        if (!parts.matches()) {
             at = start;
             throw bad();
         }
-        if (number.matches("-?[0-9]+")) {
+        if (parts.group(1) == null && parts.group(2) == null) {
             BigInteger whole = new BigInteger(number);
             return whole.bitLength() < 64 ? (Object) whole.longValue() : whole;
         }

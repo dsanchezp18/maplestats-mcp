@@ -191,7 +191,7 @@ Stata has no HTTP client that can send a POST request with headers, so the
 command's work is done in Java, which Stata has shipped since version 17: nothing
 else has to be installed. (Stata's Python integration needs a Python that the user
 installs and that Stata can load.) `maplestats.ado` parses the subcommand and calls
-`maplestats.jar` with `javacall`; the jar holds the transport, a JSON reader and
+a jar with `javacall`; the jar holds the transport, a JSON reader and
 the tidy rule, a port of the Python client's `tidy.py`.
 
 What differs from the other clients:
@@ -217,15 +217,19 @@ What differs from the other clients:
   name.
 - **Citations** go to `r(citation)` and to the dataset's notes, so they stay in the
   saved `.dta`; the tool, arguments and provenance are dataset characteristics.
+- **What is missing is said.** Series the server could not return and the limits it
+  applied are printed and kept in the notes, with its cautions.
 - **Errors** set a return code: 198 for a wrong option, 498 for a tool's error, 677
   for a connection or HTTP failure, 429 included.
 - It needs server 0.6.0 or newer (it does not repeat a call without `detail`).
 
-`maplestats.jar` is committed, because `net install` copies files and cannot
+The jar is committed, because `net install` copies files and cannot
 compile. `clients/stata/build.py` rebuilds it (it needs Stata's `sfi-api.jar`,
 which cannot be redistributed), and its manifest holds a hash of the sources that
-CI checks. CI has no Stata: it tests the jar's Java classes on
-Windows, macOS and Linux, with Java 11 and 17, and
+CI checks. Its name holds the version (`maplestats_0_1_0.jar`): Stata keeps a jar
+open once used, so an update under the same name fails on Windows until Stata
+restarts. CI has no Stata: it tests the jar's Java classes on Windows, macOS and
+Linux, with Java 11, 17 and 21, and
 `clients/stata/test/run_stata.py` runs the command itself on a computer with Stata.
 
 ## Tests

@@ -35,7 +35,7 @@ maplestats get wds_get_data_from_vectors, vector_ids(2062810 2062811) latest_n(2
 maplestats plan "How has rent in Calgary changed against wages?"
 
 * A do-file that fetches the same data straight from the publisher, for a
-* replication package
+* replication package (many need Python; the command lists the packages)
 maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) saving(download_boc.do)
 
 * The whole result, as JSON
@@ -49,16 +49,11 @@ looping over them.
 
 ## Update
 
-Restart Stata, then, before any other `maplestats` command:
-
 ```stata
 ado update maplestats, update
 ```
 
-Once a command has run, Stata holds `maplestats.jar` open until it exits, and on
-Windows an update in that session replaces the other files but not the jar. The
-command then stops and says to restart. New tools and sources need no update: the
-command reads them from the server.
+New tools and sources need no update: the command reads them from the server.
 
 ## Settings
 
@@ -72,8 +67,8 @@ Stata's own proxy settings (`help netio`) apply.
 ## Develop
 
 `maplestats.ado` parses the command and `java/` does the work, compiled into
-`maplestats.jar`. Rebuild and commit the jar after a change to `java/`; CI fails when
-it is stale. Set `STATA_DIR` to the folder Stata is installed in.
+`maplestats_<version>.jar`. Rebuild and commit the jar after a change to `java/`; CI
+fails when it is stale. Set `STATA_DIR` to the folder Stata is installed in.
 
 ```bash
 python clients/stata/build.py                      # needs Stata, for its JDK and sfi-api.jar
@@ -83,6 +78,11 @@ python clients/stata/test/run_stata.py             # runs the command in Stata; 
 
 No test reaches the network: `test/replay_server.py` answers with the responses
 recorded for the Python client (`clients/python/tests/fixtures`). CI has no Stata, so
-run the last one by hand before merging a change here. A new version number goes in
-`Client.java`, `maplestats.ado` (twice), `maplestats.sthlp`, and as a new
-`Distribution-Date` in `maplestats.pkg`, which is what `ado update` compares.
+run the last one by hand before merging a change here.
+
+Every merge to `main` that changes the installed files is a release, so give it a new
+version: in `Client.java`, `maplestats.ado` (its first line and each `jars()`),
+`maplestats.sthlp` and `maplestats.pkg` (the jar's name, and `Distribution-Date`, which
+is what `ado update` compares). A test checks that the versions agree; nothing checks
+the date. The jar has the version in its name because Stata keeps a jar open once a
+command has used it, and on Windows cannot replace it.
