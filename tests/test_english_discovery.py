@@ -246,6 +246,10 @@ CASES = [
     ("browse dimensions and codes of an SDMX dataflow in CCEI", "sdmx_space_get_structure"),
     ("how does Canada compare with G7 countries on GDP per capita", "worldbank_get_canada_series"),
     ("World Bank development indicator code search", "worldbank_search_indicators"),
+    # US Federal Register, 2026-12-23.
+    ("US presidential proclamation tariffs on Canadian goods", "us_register_search"),
+    ("Federal Register antidumping duty notice softwood lumber", "us_register_search"),
+    ("Federal Register document number abstract and official PDF", "us_register_get_document"),
     # CBSA Customs Tariff, 2026-10-26.
     ("Canada import duty rate MFN for a tariff item", "cbsa_tariff_lookup"),
     ("find the customs tariff HS code of a product by name", "cbsa_tariff_search"),

@@ -18,6 +18,7 @@ from maplestats_mcp.modules.cwfis import client as cwfis
 from maplestats_mcp.modules.ircc.monthly import client as ircc_monthly
 from maplestats_mcp.modules.ised.ip_horizons import client as ip_horizons
 from maplestats_mcp.modules.pbo import client as pbo
+from maplestats_mcp.modules.us_register import client as us_register
 from maplestats_mcp.shared.errors import InvalidInput
 
 CASES: list[tuple[str, Callable[[], Awaitable[Any]]]] = [
@@ -29,6 +30,10 @@ CASES: list[tuple[str, Callable[[], Awaitable[Any]]]] = [
     (
         "ised_ip_horizons",
         lambda: ip_horizons.search_patents(filed_from=date(2025, 1, 1), filed_to=date(2024, 1, 1)),
+    ),
+    (
+        "us_register",
+        lambda: us_register.search(published_from=date(2026, 2, 1), published_to=date(2026, 1, 1)),
     ),
     ("ircc_monthly", lambda: ircc_monthly.query_table("x", year_from=2025, year_to=2020)),
     ("cwfis_large_fires", lambda: cwfis.search_large_fires(year_from=2025, year_to=2020)),

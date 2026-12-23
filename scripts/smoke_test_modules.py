@@ -1153,6 +1153,54 @@ STEPS: list[Step] = [
         "gazette_get_notice",
         lambda ctx: {"url": _first_notice_url(ctx["gazette_get_issue"])},
     ),
+    # US Federal Register: metadata, abstracts and links only.
+    Step(
+        "us_register",
+        "us_register_search",
+        {
+            "query": '"products of Canada" duties',
+            "document_type": "presidential_document",
+            "limit": 5,
+        },
+        lambda data: (
+            data["total_matches"] >= 23
+            and data["truncated"]
+            and len(data["documents"]) == 5
+            and data["documents"][0]["pdf_url"].startswith("https://www.govinfo.gov/")
+        ),
+    ),
+    Step(
+        "us_register",
+        "us_register_search",
+        {
+            "query": "softwood lumber Canada",
+            "agency": "ITA",
+            "published_from": "2025-01-01",
+            "published_to": "2025-12-31",
+            "lang": "fr",
+        },
+        lambda data: (
+            bool(data["documents"])
+            and all(d["publication_date"].startswith("2025") for d in data["documents"])
+            and any("droits de douane" in note for note in data["notes"])
+        ),
+    ),
+    Step("us_register", "us_register_search", {"agency": "nope"}, expect_error="not a Federal"),
+    Step(
+        "us_register",
+        "us_register_get_document",
+        {"document_number": "2025-02406"},
+        lambda data: (
+            data["document"]["presidential_number"] == "14193"
+            and "Amended by: EO 14226" in data["document"]["amendment_notes"]
+        ),
+    ),
+    Step(
+        "us_register",
+        "us_register_get_document",
+        {"document_number": "2025-99999"},
+        expect_error="no document",
+    ),
     # FCAC (tool level; client calls are in smoke_test_fcac.py). A card whose
     # minimum income is "Non requis" must say 0, not null.
     Step(
