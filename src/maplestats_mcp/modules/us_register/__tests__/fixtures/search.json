@@ -1,0 +1,66 @@
+{
+ "description": "Documents matching '\"products of Canada\" duties' and of type Presidential Document",
+ "count": 23,
+ "total_pages": 12,
+ "next_page_url": "https://www.federalregister.gov/api/v1/documents?conditions%5Bterm%5D=%22products+of+Canada%22+duties&conditions%5Btype%5D%5B%5D=PRESDOCU&fields%5B%5D=document_number&fields%5B%5D=title&fields%5B%5D=type&fields%5B%5D=subtype&fields%5B%5D=presidential_document_number&fields%5B%5D=abstract&fields%5B%5D=action&fields%5B%5D=publication_date&fields%5B%5D=effective_on&fields%5B%5D=signing_date&fields%5B%5D=agencies&fields%5B%5D=citation&fields%5B%5D=disposition_notes&fields%5B%5D=correction_of&fields%5B%5D=corrections&fields%5B%5D=html_url&fields%5B%5D=pdf_url&format=json&order=newest&page=2&per_page=2",
+ "results": [
+  {
+   "document_number": "2026-22292",
+   "title": "Further Modifying the Scope of Products of Canada Subject to the Additional Duties Imposed To Offset Canadian Discrimination Against the Commerce of the United States With Respect to Motor Vehicles",
+   "type": "Presidential Document",
+   "subtype": "Proclamation",
+   "presidential_document_number": "11076",
+   "abstract": null,
+   "action": null,
+   "publication_date": "2026-10-30",
+   "effective_on": null,
+   "signing_date": "2026-10-23",
+   "agencies": [
+    {
+     "raw_name": "EXECUTIVE OFFICE OF THE PRESIDENT",
+     "name": "Executive Office of the President",
+     "id": 538,
+     "url": "https://www.federalregister.gov/agencies/executive-office-of-the-president",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/538",
+     "parent_id": null,
+     "slug": "executive-office-of-the-president"
+    }
+   ],
+   "citation": "91 FR 68861",
+   "disposition_notes": null,
+   "correction_of": null,
+   "corrections": [],
+   "html_url": "https://www.federalregister.gov/documents/2026/10/30/2026-22292/further-modifying-the-scope-of-products-of-canada-subject-to-the-additional-duties-imposed-to-offset",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-10-30/pdf/2026-22292.pdf"
+  },
+  {
+   "document_number": "2026-18839",
+   "title": "Modifying the Scope of Products of Canada Subject to the Additional Duties Imposed To Offset Canadian Discrimination Against the Commerce of the United States With Respect to Motor Vehicles",
+   "type": "Presidential Document",
+   "subtype": "Proclamation",
+   "presidential_document_number": "11065",
+   "abstract": null,
+   "action": null,
+   "publication_date": "2026-09-14",
+   "effective_on": null,
+   "signing_date": "2026-09-08",
+   "agencies": [
+    {
+     "raw_name": "EXECUTIVE OFFICE OF THE PRESIDENT",
+     "name": "Executive Office of the President",
+     "id": 538,
+     "url": "https://www.federalregister.gov/agencies/executive-office-of-the-president",
+     "json_url": "https://www.federalregister.gov/api/v1/agencies/538",
+     "parent_id": null,
+     "slug": "executive-office-of-the-president"
+    }
+   ],
+   "citation": "91 FR 58339",
+   "disposition_notes": null,
+   "correction_of": null,
+   "corrections": [],
+   "html_url": "https://www.federalregister.gov/documents/2026/09/14/2026-18839/modifying-the-scope-of-products-of-canada-subject-to-the-additional-duties-imposed-to-offset",
+   "pdf_url": "https://www.govinfo.gov/content/pkg/FR-2026-09-14/pdf/2026-18839.pdf"
+  }
+ ]
+}

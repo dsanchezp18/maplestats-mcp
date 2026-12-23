@@ -419,6 +419,14 @@ SOURCE_LICENCES: dict[str, str] = {
         "Source: Board of Governors of the Federal Reserve System. Public domain; cite the "
         "Board as the source (https://www.federalreserve.gov/disclaimer.htm)."
     ),
+    # 1 CFR 2.6 and the National Archives' page on the Federal Register (read 2026-12-23).
+    "us-federal-register": (
+        "Source: Federal Register (Office of the Federal Register, US National Archives, and "
+        "US Government Publishing Office). No copyright restriction: any person may reproduce "
+        "or republish its material without restriction (1 CFR 2.6, https://www.govinfo.gov/"
+        "link/cfr/1/2?sectionnum=6; https://www.archives.gov/federal-register/"
+        "the-federal-register/about.html)."
+    ),
     "ecb": (
         "Source: ECB statistics. Free reuse, commercial included, with the source quoted and "
         "the statistics unmodified; third-party data excluded (https://www.ecb.europa.eu/stats/"
@@ -731,6 +739,13 @@ LICENCES_FR: dict[str, str] = {
     SOURCE_LICENCES["fed"]: (
         "Source : Conseil des gouverneurs de la Réserve fédérale. Domaine public ; citez le "
         "Conseil comme source (https://www.federalreserve.gov/disclaimer.htm)."
+    ),
+    SOURCE_LICENCES["us-federal-register"]: (
+        "Source : Federal Register (Office of the Federal Register, Archives nationales des "
+        "États-Unis, et US Government Publishing Office). Aucune restriction de droit d'auteur : "
+        "toute personne peut reproduire ou republier son contenu sans restriction (1 CFR 2.6, "
+        "https://www.govinfo.gov/link/cfr/1/2?sectionnum=6 ; https://www.archives.gov/"
+        "federal-register/the-federal-register/about.html, en anglais)."
     ),
     SOURCE_LICENCES["ecb"]: (
         "Source : statistiques de la BCE. Réutilisation libre, y compris commerciale, en citant "
@@ -1123,6 +1138,8 @@ _SOURCE_COMMERCIAL_USE: dict[str, CommercialUse] = {
     "oecd": "allowed",
     # Board information is public domain (disclaimer.htm, read 2026-11-07).
     "fed": "allowed",
+    # "Any person may reproduce or republish, without restriction" (1 CFR 2.6, read 2026-12-23).
+    "us-federal-register": "allowed",
     # ESCB reuse policy: free reuse, commercial included (read 2026-11-07).
     "ecb": "allowed",
     # CC BY 4.0, but not for non-EU/EFTA/candidate countries' data or

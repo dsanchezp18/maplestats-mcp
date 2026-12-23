@@ -1431,6 +1431,39 @@ Issues come from the official RSS feeds (`/rss/p1-eng.xml`, 435 issues;
 `/rss/p2-eng.xml`, 232; no Part III feed); `gazette_get_issue` parses an
 issue's index page into notices with …
 
+## US Federal Register
+
+**Status:** Shipped.
+
+Shipped 2026-12-23: `modules/us_register/` (2 tools) over
+`https://www.federalregister.gov/api/v1`, no key. Checked live that day:
+
+- `conditions[term]` searches the full text and stems words. A phrase in
+  double quotes must appear as written: `"products of Canada" duties` matched
+  23 presidential documents, the same words unquoted 92.
+- The total stops at 10,000, and no match past the 10,000th can be read. A
+  search with no match has no `results` key.
+- An agency is a slug (`trade-representative-office-of-united-states`); any
+  other value answers 400. 464 of the 474 slugs are the agency's name in lower
+  case with hyphens, so the tool accepts names and a few short names (USTR, CBP).
+- `disposition_notes` ("Amended by: EO 14226, March 2, 2025") lags. Proclamation
+  11065 (2026-18839) had no note although Proclamation 11076 had since modified
+  the scope again, so an empty note never means "not amended".
+- `excerpts` are passages of the legal text and are not requested. The scope is
+  metadata, abstracts and links (owner decision 2026-12-23).
+
+Access: robots.txt disallows `/documents/search`, not `/api/`. The site's web
+pages, document pages included, answered this project's requests with a redirect
+to `unblock.federalregister.gov`; the API did not. If the API starts to, the
+tools report the refusal and do not work around it. The official PDFs are on
+govinfo.gov, which answered normally.
+
+Terms: "Any person may reproduce or republish, without restriction, any material
+appearing in any regular or special edition of the Federal Register" (1 CFR 2.6).
+The National Archives'
+[page on the Federal Register](https://www.archives.gov/federal-register/the-federal-register/about.html)
+says the same and calls federalregister.gov "our unofficial version".
+
 ## CIHI (Canadian Institute for Health Information)
 
 **Status:** Shipped.

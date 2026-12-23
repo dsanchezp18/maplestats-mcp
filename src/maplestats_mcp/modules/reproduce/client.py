@@ -85,6 +85,8 @@ _DOCUMENTS = (
     "gazette_list_issues",
     "gazette_get_issue",
     "gazette_get_notice",
+    "us_register_search",
+    "us_register_get_document",
 )
 _IP_HORIZONS = ("ised_ip_horizons_get_patent", "ised_ip_horizons_search_patents")
 # Tools that answer from whole bulk files (tens to hundreds of MB, several per call), kept

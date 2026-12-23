@@ -42,6 +42,16 @@ QUESTIONS: list[tuple[str, str, str]] = [
     ("USD to CAD exchange rate in 2024", "rates", "boc_search_series"),
     ("US 10-year Treasury yield", "united_states", "fed_get_indicator"),
     ("US federal funds rate", "united_states", "fed_get_indicator"),
+    # US measures on trade (Federal Register), 2026-12-23.
+    ("What U.S. tariffs apply to Canadian steel?", "us_trade_measures", "us_register_search"),
+    ("US executive orders on Canadian goods", "us_trade_measures", "us_register_search"),
+    (
+        "Quels décrets présidentiels américains visent le Canada ?",
+        "us_trade_measures",
+        "us_register_search",
+    ),
+    ("US softwood lumber duties", "us_trade_measures", "us_register_search"),
+    ("US antidumping notices about Canada", "us_trade_measures", "us_register_search"),
     ("ECB deposit facility rate compared with Canada", "international", "ecb_get_indicator"),
     ("Canada's GDP growth in the last quarter", "economy", "statcan_daily_get_releases"),
     ("Exports of lobster to the United States by province", "economy", "cimt_search_commodities"),

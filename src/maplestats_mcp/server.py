@@ -821,7 +821,9 @@ Sources, by tool-name prefix:
   International Monetary Fund (consumer prices, exchange rates, balance of payments,
   WEO; the IMF's figures, never StatCan's): imf_. WHO Global Health
   Observatory (life expectancy, mortality, risk factors; WHO's own
-  non-commercial terms), Canada and peers: who_.
+  non-commercial terms), Canada and peers: who_. US Federal Register (US
+  proclamations, orders and notices on tariffs and trade; documents, not
+  duty rates): us_register_.
 - Company identifiers (LEI) with parents and subsidiaries: gleif_.
 - ISED: ised_corporations_, ised_spectrum_, ised_cipo_ (trademarks),
   ised_ip_horizons_ (patents, bulk IP files), ised_clean_growth_.
