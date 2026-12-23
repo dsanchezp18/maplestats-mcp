@@ -412,6 +412,19 @@ async def query_feature_layer(
             f"layer_index doit être supérieur ou égal à 0 ; reçu {layer_index}.",
             lang,
         )
+    if item_id.split("_")[0] in constants.PORTALS[portal].withheld_items:
+        page = f"{constants.landing_page_url(portal)}{item_id}"
+        raise_localized(
+            InvalidInput,
+            f"the rows of item {item_id!r} are not served: its publisher's terms forbid giving "
+            f"copies of the data to a third party (see license_info in arcgis_hub_get_dataset). "
+            f"Read it on the publisher's site: {page}",
+            f"les lignes de l'élément {item_id!r} ne sont pas servies : les conditions de "
+            "l'éditeur interdisent de remettre une copie des données à un tiers (voir "
+            "license_info dans arcgis_hub_get_dataset). Consultez-les sur le site de "
+            f"l'éditeur : {page}",
+            lang,
+        )
     where_clause = where or "1=1"
 
     feature, _ = await _item_feature(config, item_id, lang)

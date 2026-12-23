@@ -15,6 +15,8 @@ PortalKey = Literal[
     "mb",
     "sk",
     "pe",
+    "nl_geohub",
+    "nl_water",
     "london",
     "kitchener",
     "windsor",

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import get_args
 
 import pytest
@@ -56,10 +57,12 @@ _ITEM_DETAIL_FEATURE = {
 _SUPPORTED_ALL = "Unsupported file format. Supported file formats are csv, shapefile, geojson, kml"
 
 
-def _formats_probe(httpx_mock, item_id: str, layer: int, message: str = _SUPPORTED_ALL) -> None:
+def _formats_probe(
+    httpx_mock, item_id: str, layer: int, message: str = _SUPPORTED_ALL, portal: str = PORTAL
+) -> None:
     """The download API's answer to an unknown format, which lists the ones it accepts."""
     httpx_mock.add_response(
-        url=f"https://{constants.PORTALS[PORTAL].domain}/api/download/v1/items/{item_id}/_?layers={layer}",
+        url=f"https://{constants.PORTALS[portal].domain}/api/download/v1/items/{item_id}/_?layers={layer}",
         status_code=400,
         json={"message": message, "error": "Bad Request", "statusCode": 400},
     )
@@ -744,3 +747,88 @@ async def test_coquitlam_searches_the_all_collection(httpx_mock):
     )
     result = await client.search_datasets("coquitlam")
     assert result.provenance.url == items
+
+
+# --- Newfoundland and Labrador (payloads trimmed from the live answers of 2026-12-23) ---
+
+_NL_ITEMS = "https://geohub-gnl.hub.arcgis.com/api/search/v1/collections/all/items"
+_NL_SERVICES = "https://services8.arcgis.com/aCyQID5qQcyrJMm2/arcgis/rest/services"
+_NL_WILDFIRE = "a49c85097a604b99b5766e1fd7f8919d"
+_NL_PROTECTED = "00334d53ecf04512b9c901f311a03dcd"
+_NL_ECOREGIONS = "12239edf583e46feb52f83bc6ae48c64"
+_NL_LICENCE_HTML = (
+    "This dataset is licensed under the Newfoundland and Labrador <a "
+    "href='https://opendata.gov.nl.ca/public/opendata/page/?page-id=licence'>"
+    "Open Government Licence</a>."
+)
+
+
+async def test_nl_items_carry_their_own_licence_or_none(httpx_mock):
+    for item_id, service, licence in (
+        (_NL_WILDFIRE, "FFA_Wildfire", _NL_LICENCE_HTML),
+        (_NL_ECOREGIONS, "EcoRegions", ""),
+    ):
+        url = f"{_NL_SERVICES}/{service}/FeatureServer"
+        payload = _detail(item_id, "Feature Service", url)
+        payload["properties"]["licenseInfo"] = licence
+        httpx_mock.add_response(url=f"{_NL_ITEMS}/{item_id}", json=payload)
+        httpx_mock.add_response(url=f"{url}?f=json", json={"layers": [{"id": 1}], "tables": []})
+        _formats_probe(httpx_mock, item_id, 1, portal="nl_geohub")
+    licensed = await client.get_dataset("nl_geohub", _NL_WILDFIRE)
+    unlicensed = await client.get_dataset("nl_geohub", _NL_ECOREGIONS)
+    assert "page-id=licence" in (licensed.license_info or "")
+    assert unlicensed.license_info is None
+    # Neither answer calls the platform's data open: the licence is each item's own.
+    for detail in (licensed, unlicensed):
+        assert "differ by dataset" in (detail.provenance.licence or "")
+        assert detail.provenance.commercial_use == "varies"
+
+
+@pytest.mark.parametrize("portal", ["nl_geohub", "nl_water"])
+async def test_nl_search_can_still_be_narrowed_to_datasets(httpx_mock, portal):
+    # Search and detail read the "all" collection (an app found by search answered 404 in
+    # "dataset", live 2026-12-23); include_all=False goes to "dataset".
+    domain = constants.PORTALS[portal].domain
+    httpx_mock.add_response(
+        url=f"https://{domain}/api/search/v1/collections/dataset/items?limit=10&startindex=1",
+        json={"features": [], "numberMatched": 25},
+    )
+    assert (await client.search_datasets(portal, include_all=False)).total_count == 25
+
+
+async def test_nl_wildfire_attributes_are_returned_as_published(httpx_mock):
+    url = f"{_NL_SERVICES}/FFA_Wildfire/FeatureServer"
+    httpx_mock.add_response(
+        url=f"{_NL_ITEMS}/{_NL_WILDFIRE}",
+        json=_detail(_NL_WILDFIRE, "Feature Service", url),
+    )
+    record = {
+        "attributes": {"FIREID": "2025-161", "LATITUDE": 53.6199, "LONGITUDE": 47.3924},
+        "geometry": {"x": -5968939.2447999995, "y": 6006364.206500001},
+    }
+    httpx_mock.add_response(
+        url=re.compile(re.escape(f"{url}/1/query") + r"\?.*"), json={"features": [record]}
+    )
+    result = await client.query_feature_layer(
+        "nl_geohub", _NL_WILDFIRE, layer_index=1, return_geometry=True
+    )
+    assert result.rows == [{**record["attributes"], "_geometry": record["geometry"]}]
+
+
+@pytest.mark.parametrize("item_id", [_NL_PROTECTED, f"{_NL_PROTECTED}_0"])
+async def test_an_item_whose_terms_forbid_copies_has_no_rows(item_id):
+    # No upstream call is mocked, so a request would fail the test.
+    with pytest.raises(InvalidInput, match="third party"):
+        await client.query_feature_layer("nl_geohub", item_id)
+    with pytest.raises(InvalidInput, match="à un tiers"):
+        await client.query_feature_layer("nl_geohub", item_id, lang="fr")
+
+
+def test_nl_notes_name_the_licence_the_exceptions_and_the_longitudes():
+    for lang, no_open, sign in (
+        ("en", "do not treat", "minus sign"),
+        ("fr", "ne les considérez pas", "signe moins"),
+    ):
+        notes = {p.portal: p.note or "" for p in client.list_portals(lang).portals}
+        assert "page-id=licence" in notes["nl_geohub"] and "page-id=licence" in notes["nl_water"]
+        assert no_open in notes["nl_geohub"] and sign in notes["nl_geohub"]

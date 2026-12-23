@@ -1632,6 +1632,13 @@ STEPS: list[Step] = [
         {"province": "Qc", "election": "2022"},
         lambda d: sum(p["seats"] for p in d["parties"]) == 125,
     ),
+    # The 2026 file writes party codes without dots ("PLQ/QLP"), and "PLQ" must find them.
+    Step(
+        "elections_provincial",
+        "elections_provincial_get_results",
+        {"province": "qc", "election": "2026", "party": "PLQ", "winners_only": True, "lang": "fr"},
+        lambda d: d["total_rows"] == 39,
+    ),
     Step(
         "elections_provincial",
         "elections_provincial_get_seats",

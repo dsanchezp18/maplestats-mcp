@@ -14,6 +14,13 @@ from maplestats_mcp.shared.http import new_client
 
 # Known seats by party in the newest election of each province.
 KNOWN_SEATS: dict[tuple[str, str], dict[str, int]] = {
+    ("qc", "2026-10-05"): {
+        "Parti québécois": 60,
+        "libéral": 39,
+        "conservateur": 19,
+        "solidaire": 9,
+        "Coalition": 0,
+    },
     ("qc", "2022-10-03"): {"Coalition": 90, "libéral": 21, "solidaire": 11, "québécois": 3},
     ("ab", "2023-05-29"): {"UNITED CONSERVATIVE": 49, "NDP": 38},
     ("bc", "2024-10-19"): {"NDP": 47, "Conservative": 44, "Green": 2},

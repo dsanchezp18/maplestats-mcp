@@ -48,6 +48,34 @@ WATER = (
     "eau",
     "eau potable",
 )
+# Topics of Newfoundland and Labrador's two GeoHubs.
+NL_GEOHUB = (
+    "wildfire*",
+    "forest*",
+    "harvest*",
+    "aquaculture",
+    "map",
+    "maps",
+    "geospatial*",
+    "ecoregion*",
+    "foret*",
+    "carte*",
+)
+NL_WATER = (
+    *WATER,
+    "flood*",
+    "dam",
+    "dams",
+    "watershed*",
+    "hydrometric",
+    "wastewater",
+    "inondation*",
+    "inondable*",
+    "barrage*",
+    "bassin versant",
+    "bassins versants",
+    "eaux usees",
+)
 # Calgary's civic census by community (1968-2019).
 CIVIC_CENSUS = (
     "civic census",
