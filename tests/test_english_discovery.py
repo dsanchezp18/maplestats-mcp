@@ -306,6 +306,10 @@ CASES = [
     ("FIR schedule line column code for reserve funds", "on_fir_search_lines"),
     # Federal sources added 2026-10-03.
     ("border wait time at the Peace Bridge right now", "cbsa_border_wait_times"),
+    # Consolidated autonomous sanctions list, 2026-12-23.
+    ("is a company on the Canadian sanctions list", "gac_sanctions_search"),
+    ("sanctioned vessel IMO number", "gac_sanctions_search"),
+    ("how many ships has Canada sanctioned", "gac_sanctions_summarize"),
     ("pesticide products registered with active ingredient glyphosate", "pmra_search_products"),
     ("maximum residue limit for pesticide on apples ppm", "pmra_get_residue_limits"),
     ("pesticide registration number details pests and sites of use", "pmra_get_product"),

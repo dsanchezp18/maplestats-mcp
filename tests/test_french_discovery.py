@@ -241,6 +241,9 @@ CASES = [
     ("rapport d'information financière annexes des municipalités", "on_fir_list_schedules"),
     # Sources fédérales ajoutées le 2026-10-03.
     ("temps d'attente à la frontière canado-américaine", "cbsa_border_wait_times"),
+    # Liste consolidée des sanctions autonomes, 2026-12-23.
+    ("entreprise inscrite à la liste des sanctions canadiennes", "gac_sanctions_search"),
+    ("nombre de navires sanctionnés par année", "gac_sanctions_summarize"),
     ("produits antiparasitaires homologués contenant du glyphosate", "pmra_search_products"),
     ("limite maximale de résidus de pesticides sur les pommes", "pmra_get_residue_limits"),
     ("production minérale par province valeur des expéditions", "nrcan_minerals_get_production"),

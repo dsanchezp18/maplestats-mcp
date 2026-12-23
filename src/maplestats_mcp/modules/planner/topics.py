@@ -4552,6 +4552,41 @@ FOREIGN_AID = Topic(
         ),
     ),
 )
+SANCTIONS = Topic(
+    "sanctions",
+    "Canadian autonomous sanctions",
+    (
+        "sanctions",
+        "sanctions list",
+        "sanctioned",
+        "special economic measures",
+        "magnitsky",
+        "magnitski",
+        "asset freeze*",
+        "liste des sanctions",
+        "sanctions economiques",
+        "sanctionne*",
+        "mesures economiques speciales",
+        "gel des avoirs",
+    ),
+    (
+        PlanStep(
+            "gac_sanctions_search",
+            "people, entities and ships on the autonomous sanctions list, by name or regulation",
+        ),
+        PlanStep(
+            "gac_sanctions_summarize",
+            "listings on the autonomous sanctions list by regulation, kind or year",
+        ),
+    ),
+    caveats=(
+        (
+            "The consolidated sanctions list has no force of law and may lag the regulations. It "
+            "leaves out United Nations lists and Criminal Code terrorist entities, a similar name "
+            "is not an identification, and no match does not mean not sanctioned elsewhere."
+        ),
+    ),
+)
 AVIATION = Topic(
     "aviation",
     "Civil aviation occurrences",
@@ -4632,6 +4667,7 @@ TOPICS = (
     RESEARCH_FUNDING,
     PUBLIC_SALARIES,
     FOREIGN_AID,
+    SANCTIONS,
     AVIATION,
     WHO_HEALTH,
     REFUGEE_CLAIMS,

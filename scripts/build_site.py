@@ -1057,6 +1057,14 @@ SOURCES: dict[str, Source] = {
         "Aide internationale",
         domain="money",
     ),
+    "gac_sanctions": Source(
+        "Global Affairs Canada: autonomous sanctions list",
+        "Affaires mondiales Canada : liste des sanctions autonomes",
+        "national",
+        "Sanctions list",
+        "Liste des sanctions",
+        domain="government",
+    ),
     "irb": Source(
         "Immigration and Refugee Board: refugee claim outcomes",
         "Commission de l'immigration et du statut de réfugié : issue des demandes d'asile",

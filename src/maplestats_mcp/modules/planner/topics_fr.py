@@ -48,6 +48,20 @@ FR: dict[str, str] = {
         "donnez le motif déclaré, jamais « aucun propriétaire »."
     ),
     "International assistance": "Aide internationale",
+    # Consolidated autonomous sanctions list, 2026-12-23
+    "Canadian autonomous sanctions": "Sanctions autonomes du Canada",
+    "people, entities and ships on the autonomous sanctions list, by name or regulation": (
+        "personnes, entités et navires de la liste des sanctions autonomes, par nom ou règlement"
+    ),
+    "listings on the autonomous sanctions list by regulation, kind or year": (
+        "inscriptions à la liste des sanctions autonomes par règlement, type ou année"
+    ),
+    "The consolidated sanctions list has no force of law and may lag the regulations. It leaves out United Nations lists and Criminal Code terrorist entities, a similar name is not an identification, and no match does not mean not sanctioned elsewhere.": (
+        "La liste consolidée des sanctions n'a pas force de loi et peut être en retard sur les "
+        "règlements. Les listes des Nations Unies et les entités terroristes du Code criminel n'y "
+        "figurent pas, un nom semblable n'est pas une identification, et l'absence de résultat ne "
+        "signifie pas l'absence de sanctions ailleurs."
+    ),
     "World Health Organization indicators": "Indicateurs de l'Organisation mondiale de la santé",
     "Refugee claims and their outcomes": "Demandes d'asile et leur issue",
     "Civil aviation occurrences": "Événements de l'aviation civile",

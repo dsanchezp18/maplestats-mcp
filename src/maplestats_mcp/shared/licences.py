@@ -264,6 +264,7 @@ SOURCE_LICENCES: dict[str, str] = {
     "open-alberta": OGL_ALBERTA,
     "ab_wildfire": OGL_ALBERTA + " Credit: Alberta Wildfire, Government of Alberta.",
     "gac_aid": OGL_CANADA,
+    "gac_sanctions": OGL_CANADA,
     "research_awards": OGL_CANADA,
     "tc-cadors": OGL_CANADA,
     # Each agency's own licence is passed per system by modules/transit_rt.

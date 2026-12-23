@@ -845,6 +845,7 @@ Sources, by tool-name prefix:
   contracts over $10,000, grants and contributions, ministers' and senior
   officials' travel and hospitality; search and totals),
   gac_aid_ (Global Affairs international assistance projects, IATI),
+  gac_sanctions_ (autonomous sanctions list: people, entities, ships),
   research_awards_ (NSERC, SSHRC and CIHR grants and awards),
   irb_ (refugee claim outcomes by country, IRB),
   cihi_ (health-system indicators), cihi_workforce_ (CIHI health workforce
