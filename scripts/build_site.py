@@ -1101,6 +1101,15 @@ SOURCES: dict[str, Source] = {
         "Statistiques de l'OMS",
         domain="health",
     ),
+    "gleif": Source(
+        "Legal Entity Identifiers of Canadian companies, with parents and subsidiaries (GLEIF data)",
+        "Identifiants d'entité juridique des sociétés canadiennes, sociétés mères et filiales "
+        "(données de la GLEIF)",
+        "international",
+        "Company identifiers (LEI)",
+        "Identifiants de sociétés (LEI)",
+        domain="business",
+    ),
 }
 
 # Sub-API folders (modules/<key>/<family>/tools.py), keyed "<key>/<family>".

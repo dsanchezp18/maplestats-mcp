@@ -822,6 +822,7 @@ Sources, by tool-name prefix:
   WEO; the IMF's figures, never StatCan's): imf_. WHO Global Health
   Observatory (life expectancy, mortality, risk factors; WHO's own
   non-commercial terms), Canada and peers: who_.
+- Company identifiers (LEI) with parents and subsidiaries: gleif_.
 - ISED: ised_corporations_, ised_spectrum_, ised_cipo_ (trademarks),
   ised_ip_horizons_ (patents, bulk IP files), ised_clean_growth_.
 - Federal agencies: finance_frt_ (Fiscal Reference Tables: federal and

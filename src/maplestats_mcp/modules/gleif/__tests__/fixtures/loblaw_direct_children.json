@@ -1,0 +1,103 @@
+{
+ "meta": {
+  "goldenCopy": {
+   "publishDate": "2026-12-23T08:00:00Z"
+  },
+  "pagination": {
+   "currentPage": 1,
+   "perPage": 25,
+   "from": 1,
+   "to": 1,
+   "total": 1,
+   "lastPage": 1
+  }
+ },
+ "data": [
+  {
+   "type": "lei-records",
+   "id": "54930032N1W8C6JJON07",
+   "attributes": {
+    "lei": "54930032N1W8C6JJON07",
+    "entity": {
+     "legalName": {
+      "name": "LOBLAWS INC.",
+      "language": "en"
+     },
+     "otherNames": [],
+     "transliteratedOtherNames": [],
+     "legalAddress": {
+      "city": "TORONTO",
+      "region": "CA-ON",
+      "country": "CA"
+     },
+     "headquartersAddress": {
+      "city": "Brampton",
+      "region": "CA-ON",
+      "country": "CA"
+     },
+     "registeredAt": {
+      "id": "RA000079",
+      "other": null
+     },
+     "registeredAs": "1947656",
+     "jurisdiction": "CA-ON",
+     "category": "GENERAL",
+     "legalForm": {
+      "id": "O90R",
+      "other": null
+     },
+     "associatedEntity": {
+      "lei": null,
+      "name": null
+     },
+     "status": "ACTIVE",
+     "expiration": {
+      "date": null,
+      "reason": null
+     },
+     "successorEntity": {
+      "lei": null,
+      "name": null
+     },
+     "successorEntities": [],
+     "creationDate": "2014-10-29T01:40:00Z",
+     "subCategory": null
+    },
+    "registration": {
+     "initialRegistrationDate": "2014-10-29T01:40:00Z",
+     "lastUpdateDate": "2026-03-24T21:03:09Z",
+     "status": "ISSUED",
+     "nextRenewalDate": "2027-03-24T21:03:09Z",
+     "managingLou": "529900F6BNUR3RJ2WH29",
+     "corroborationLevel": "FULLY_CORROBORATED",
+     "validatedAt": {
+      "id": "RA000079",
+      "other": null
+     },
+     "validatedAs": "1947656",
+     "otherValidationAuthorities": []
+    }
+   },
+   "relationships": {
+    "direct-parent": {
+     "links": {
+      "relationship-record": "https://api.gleif.org/api/v1/lei-records/54930032N1W8C6JJON07/direct-parent-relationship",
+      "lei-record": "https://api.gleif.org/api/v1/lei-records/54930032N1W8C6JJON07/direct-parent"
+     }
+    },
+    "ultimate-parent": {
+     "links": {
+      "relationship-record": "https://api.gleif.org/api/v1/lei-records/54930032N1W8C6JJON07/ultimate-parent-relationship",
+      "lei-record": "https://api.gleif.org/api/v1/lei-records/54930032N1W8C6JJON07/ultimate-parent"
+     }
+    },
+    "direct-children": {
+     "links": {
+      "relationship-records": "https://api.gleif.org/api/v1/lei-records/54930032N1W8C6JJON07/direct-child-relationships",
+      "related": "https://api.gleif.org/api/v1/lei-records/54930032N1W8C6JJON07/direct-children"
+     }
+    }
+   }
+  }
+ ]
+}
