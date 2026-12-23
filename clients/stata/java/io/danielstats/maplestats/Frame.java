@@ -26,6 +26,9 @@ public final class Frame {
         public final boolean numeric;
         public final List<Object> values = new ArrayList<>();
 
+        /** A date format such as %tm, or null. */
+        public String format = null;
+
         private Column(String name, String source, boolean numeric) {
             this.name = name;
             this.source = source;
@@ -51,6 +54,44 @@ public final class Frame {
             }
             columns.add(column);
         }
+    }
+
+    /** Turns the text variables that hold dates into Stata dates. */
+    public void convertDates(String frequency) {
+        for (int i = 0; i < columns.size(); i++) {
+            Column text = columns.get(i);
+            Dates dates = text.numeric ? null : Dates.of(text.name, text.values, frequency);
+            if (dates != null) {
+                Column column = new Column(text.name, text.source, true);
+                column.values.addAll(dates.values);
+                column.format = dates.format;
+                columns.set(i, column);
+            }
+        }
+    }
+
+    /** The variable that dates the rows, as a Stata date or a year, or "". */
+    public String time() {
+        for (String name : Shape.TIME) {
+            for (Column column : columns) {
+                if (column.name.equals(name) && (column.format != null || column.numeric && name.equals("year"))) {
+                    return name;
+                }
+            }
+        }
+        return "";
+    }
+
+    /** The variable that tells several series apart, or "" when there is one series. */
+    public String panel() {
+        for (String name : Shape.SERIES) {
+            for (Column column : columns) {
+                if (column.name.equals(name)) {
+                    return new HashSet<>(column.values).size() > 1 ? name : "";
+                }
+            }
+        }
+        return "";
     }
 
     /** Names Stata accepts: 32 characters at most, no leading digit, no reserved word. */

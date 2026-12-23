@@ -1,12 +1,18 @@
+import io.danielstats.maplestats.Cache;
+import io.danielstats.maplestats.Cite;
 import io.danielstats.maplestats.Client;
+import io.danielstats.maplestats.Computed;
 import io.danielstats.maplestats.Frame;
 import io.danielstats.maplestats.Json;
 import io.danielstats.maplestats.MapleStatsException;
 import io.danielstats.maplestats.Options;
+import io.danielstats.maplestats.Shape;
+import io.danielstats.maplestats.Text;
 import io.danielstats.maplestats.Tidy;
 import java.net.Authenticator;
 import java.net.PasswordAuthentication;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,7 +55,7 @@ public final class Driver {
         });
     }
 
-    private static Object answer(Map<String, Object> request) {
+    private static Object answer(Map<String, Object> request) throws Exception {
         String text = Json.text(request.get("text"));
         switch (Json.text(request.get("do"))) {
             case "json":
@@ -75,6 +81,48 @@ public final class Driver {
                     frame.put(column.name, column.values);
                 }
                 return frame;
+            case "shape":
+                Object whole = Tidy.resolveSharedNotes(request.get("payload"));
+                List<String> computed = new Computed(whole).notes;
+                Shape shape = new Shape(whole, Tidy.rows(whole).rows,
+                        Boolean.TRUE.equals(request.get("all")), Boolean.TRUE.equals(request.get("wide")));
+                Frame shaped = new Frame(shape.rows);
+                shaped.convertDates(shape.frequency);
+                Map<String, Object> columns = new LinkedHashMap<>();
+                for (Frame.Column column : shaped.columns) {
+                    List<Object> about = new ArrayList<>();
+                    about.add(column.format);
+                    about.add(shape.labels.get(column.source));
+                    about.add(column.values);
+                    columns.put(column.name, about);
+                }
+                Map<String, Object> outcome = new LinkedHashMap<>();
+                outcome.put("columns", columns);
+                outcome.put("computed", computed);
+                outcome.put("flags", shape.flags);
+                outcome.put("dropped", shape.dropped);
+                outcome.put("time", shaped.time());
+                outcome.put("panel", shaped.panel());
+                return outcome;
+            case "cite":
+                Object cited = request.get("payload");
+                List<Object> sources = Cite.sources("a_tool", cited, Tidy.citations(cited));
+                return Boolean.TRUE.equals(request.get("bibtex")) ? Cite.bibtex(sources) : Cite.text(sources);
+            case "cache":
+                Cache cache = new Cache(Path.of(Json.text(request.get("folder"))),
+                        Json.text(request.getOrDefault("server", "https://a")), "a_tool", Options.parse(text));
+                if (request.containsKey("payload")) {
+                    cache.write(new LinkedHashMap<>(), Json.write(request.get("payload")));
+                }
+                Map<String, Object> saved = cache.read();
+                return saved == null ? null : saved.get("payload");
+            case "french":
+                Text.french = true;
+                try {
+                    return Options.parse(text);
+                } finally {
+                    Text.french = false;
+                }
             case "arguments":
                 return Options.arguments(Options.parse(text), Json.object(request.get("schema")));
             case "write":

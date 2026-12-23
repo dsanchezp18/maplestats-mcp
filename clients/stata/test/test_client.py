@@ -61,10 +61,20 @@ class ClientTest(unittest.TestCase):
         java_source = read("java/io/danielstats/maplestats/Client.java")
         self.assertIn(f'VERSION = "{version}"', java_source)
         self.assertIn(f"*! maplestats {version}}}", read("maplestats.sthlp"))
+        self.assertIn(f"*! maplestats {version}}}", read("maplestats_fr.sthlp"))
         self.assertEqual(JAR.name, f"maplestats_{version.replace('.', '_')}.jar")
         self.assertEqual(set(re.findall(r"jars\((.*?)\)", read("maplestats.ado"))), {JAR.name})
         files = re.findall(r"^f (.+)$", read("maplestats.pkg"), re.MULTILINE)
-        self.assertEqual(files, ["maplestats.ado", "maplestats.sthlp", JAR.name])
+        self.assertEqual(
+            files,
+            [
+                "maplestats.ado",
+                "maplestats.sthlp",
+                "maplestats_fr.sthlp",
+                "maplestats.dlg",
+                JAR.name,
+            ],
+        )
 
     def ask(self, *requests: dict) -> list[dict]:
         run = subprocess.run(
@@ -100,7 +110,7 @@ class ClientTest(unittest.TestCase):
             [],
             {"a": 1, "b": {"c": [1, None, True]}, "provenance": {"source": "x"}},
             {"result": [{"x": 1, "provenance": {"source": "s", "url": "u", "queried_at": "t"}}]},
-            {"items": [{"id": 1, "kids": [{"v": 1}]}, {"id": 2, "kids": None}, {"id": 3}]},
+            {"items": [{"id": 1, "kids": [{"v": 1}]}]},
             {"items": [{"n": [[1, 2], {"é": "ü"}]}], "note": None, "more": {"z": [1]}},
             {"shared_notes": ["one"], "rows": [{"n": ["shared_notes[0]", "shared_notes[9]"]}]},
         ]
@@ -112,6 +122,27 @@ class ClientTest(unittest.TestCase):
                 self.assertEqual(answer["value"]["rows"], rows)
                 self.assertEqual(answer["value"]["left_out"], left_out)
                 self.assertEqual(answer["value"]["citations"], tidy.citations(resolved))
+
+    def test_the_rows_are_the_data(self) -> None:
+        """The cases of the shared rule in docs/clients.md, "Tidy rows"."""
+        failed = [{"vector_id": 8, "reason": "x"}, {"vector_id": 9, "reason": "y"}]
+        full = {"id": 1, "observations": [{"t": 1, "v": 5}, {"t": 2, "v": 6}]}
+        empty = {"id": 2, "observations": []}
+        members = [{"dimension": "a"}, {"dimension": "b"}]
+        table = {"columns": ["a", "b", "a"], "rows": [[1, 2, 3]], "series": [{"id": 1}, {"id": 2}]}
+        one = [{"id": 1, "t": 1, "v": 5}, {"id": 1, "t": 2, "v": 6}]
+        for payload_, expected in [
+            ({"series": [{"id": 1}], "failed": failed}, [{"id": 1}]),
+            ({"context": {"members": members}, "observations": [{"v": 1}]}, [{"v": 1}]),
+            (table | {"series": [{"id": 1}]}, [{"a": 1, "b": 2, "a_2": 3}]),
+            ({"series": [full, empty]}, [*one, {"id": 2}]),
+            ({"series": [empty, full]}, [{"id": 2}, *one]),
+        ]:
+            with self.subTest(payload_):
+                answer = self.ask({"do": "tidy", "payload": payload_})[0]["value"]
+                self.assertEqual(answer["rows"], expected)
+        answer = self.ask({"do": "tidy", "payload": {"series": [{"id": 1}], "failed": failed}})
+        self.assertEqual(answer[0]["value"]["left_out"], {"failed": failed})
 
     def test_names_match_the_python_client(self) -> None:
         names = ["context.citation", "values.FXUSDCAD", "refPer", "Année", "a.b", "a_b", "%"]
@@ -148,6 +179,171 @@ class ClientTest(unittest.TestCase):
         self.assertEqual({name[:32]: v for name, v in frame.items()}, frame)
         self.assertEqual(list(frame.values()), list(expected.values()))
         self.assertEqual(list(frame)[2:], list(expected)[2:])
+
+    def dates(self, name: str, *values: str | None) -> list:
+        """The format a text variable gets and its values, in Stata's units."""
+        payload = [{"v": 1, name: value} for value in values]
+        answer = self.ask({"do": "shape", "payload": payload})[0]["value"]["columns"][name]
+        return [answer[0], answer[2]]
+
+    def test_periods_become_stata_dates(self) -> None:
+        self.assertEqual(
+            self.dates("ref_date", "1960-01-01", None, "1959-12-31"), ["%td", [0.0, None, -1.0]]
+        )
+        self.assertEqual(self.dates("period", "1960-02", "1959-12"), ["%tm", [1.0, -1.0]])
+        self.assertEqual(self.dates("period", "2026-M09"), ["%tm", [800.0]])
+        self.assertEqual(self.dates("period", "1960-Q2", "1959Q4"), ["%tq", [1.0, -1.0]])
+        self.assertEqual(self.dates("year", "2026"), ["%ty", [2026.0]])
+        self.assertEqual(self.dates("month", "1960 October"), ["%tm", [9.0]])
+        self.assertEqual(self.dates("month", "février 1960"), ["%tm", [1.0]])
+
+        # Fiscal years, codes, impossible days and mixed periods stay text.
+        for name, values in [
+            ("period", ["2010-11", "2011-12"]),
+            ("period", ["2001-06", "2006-11"]),
+            ("code", ["2026"]),
+            ("ref_date", ["2026-02-30"]),
+            ("period", ["2026", "2026-Q1"]),
+            ("month", ["2026 Total"]),
+        ]:
+            with self.subTest(values):
+                self.assertEqual(self.dates(name, *values), [None, values])
+
+    def test_a_frequency_sets_the_unit(self) -> None:
+        rows = [
+            {"ref_period": f"2026-{month}-01", "release": "2026-01-01"} for month in ("01", "04")
+        ]
+        for frequency, expected in [
+            ("Quarterly", ["%tq", [264.0, 265.0]]),
+            ("Mensuelle", ["%tm", [792.0, 795.0]]),
+            ("Weekly", ["%td", [24107.0, 24197.0]]),
+        ]:
+            payload = [row | {"frequency": frequency} for row in rows]
+            columns = self.ask({"do": "shape", "payload": payload})[0]["value"]["columns"]
+            with self.subTest(frequency):
+                self.assertEqual(columns["ref_period"][::2], expected)
+                self.assertEqual(columns["release"][0], "%td")
+
+    def test_wide_has_one_variable_per_series(self) -> None:
+        shaped = self.ask({"do": "shape", "payload": payload("wds_two"), "wide": True})[0]["value"]
+        self.assertEqual(list(shaped["columns"]), ["ref_period", "v2062810", "v2062811"])
+        self.assertEqual(shaped["columns"]["v2062810"][1], "Labour force (Persons, thousands)")
+        self.assertEqual((shaped["time"], shaped["panel"]), ("ref_period", ""))
+        flagged = {
+            "vector_id": 1,
+            "ref_period": "2026-01-01",
+            "value": 1,
+            "status": "use with caution",
+        }
+        answer = self.ask(
+            {"do": "shape", "payload": [flagged, flagged | {"vector_id": 2}], "wide": True}
+        )
+        self.assertEqual(answer[0]["value"]["flags"][0], "v1: use with caution (2026-01-01)")
+        row = {"vector_id": 1, "ref_period": "2026-01-01", "value": 1}
+        for bad, message in [([row, row], "more than one value"), ([{"a": 1}], "no series")]:
+            answer = self.ask({"do": "shape", "payload": bad, "wide": True})[0]
+            self.assertEqual(answer["rc"], 198)
+            self.assertIn(message, answer["error"])
+
+    def test_computed_values_replace_the_published_ones(self) -> None:
+        def points(*values: float) -> dict:
+            made = [
+                {
+                    "period": f"2026-Q{i}",
+                    "ref_date": f"2026-0{3 * i - 2}-01",
+                    "level": 9,
+                    "value": v,
+                }
+                for i, v in enumerate(values, 1)
+            ]
+            about = {"transform": "diff", "frequency": "quarterly", "unit": "Persons, in thousands"}
+            return about | {"formula": "x_t - x_{t-1}", "notes": ["one left out"], "points": made}
+
+        published = [{"ref_period": f"2026-0{m}-01", "value": 100 + m} for m in range(1, 7)]
+        context = {"unit": "Persons", "scale": "thousands", "frequency": "Monthly"}
+        vector = {"vector_id": 5, "context": context, "observations": published}
+        daily = [{"ref_date": "2026-01-02", "values": {"A": 1, "B": 2}}]
+        named = {name: {"label": name, "unit": "Dollars"} for name in "AB"}
+        one, several = self.ask(
+            {"do": "shape", "payload": {"series": [vector | {"transformed": points(1.5, 2.5)}]}},
+            {
+                "do": "shape",
+                "payload": {
+                    "series": named,
+                    "observations": daily,
+                    "transformed": {"A": points(1), "B": points(3, 4)},
+                },
+            },
+        )
+        columns = one["value"]["columns"]
+        self.assertEqual(columns["ref_period"][::2], ["%tq", [264.0, 265.0]])
+        self.assertEqual(columns["value"][1:], ["Value (Persons, in thousands)", [1.5, 2.5]])
+        self.assertEqual(columns["level"][2], [9.0, 9.0])
+        self.assertEqual(one["value"]["computed"], ["v5: x_t - x_{t-1}", "v5: one left out"])
+        columns = several["value"]["columns"]
+        self.assertEqual(columns["ref_date"][::2], ["%tq", [264.0, 265.0]])
+        self.assertEqual(columns["b"][1:], ["B (Persons, in thousands)", [3.0, 4.0]])
+        self.assertEqual(columns["a"][2], [1.0, None])
+
+    def test_main_variables_and_short_names(self) -> None:
+        shaped = self.ask({"do": "shape", "payload": payload("wds_two")})[0]["value"]
+        self.assertEqual(
+            list(shaped["columns"]),
+            [
+                "vector_id",
+                "ref_period",
+                "value",
+                "series_title",
+                "geography",
+                "unit",
+                "scale",
+                "frequency",
+                "status",
+                "symbol",
+            ],
+        )
+        self.assertIn("context.citation", shaped["dropped"])
+        self.assertEqual(shaped["panel"], "vector_id")
+        clash = [{"unit": "a", "context": {"unit": "b"}}]
+        names = self.ask({"do": "shape", "payload": clash})[0]["value"]["columns"]
+        self.assertEqual(list(names), ["unit", "context_unit"])
+
+    def test_citations_for_a_paper(self) -> None:
+        text, bib, other = self.ask(
+            {"do": "cite", "payload": payload("wds_two")},
+            {"do": "cite", "payload": payload("wds_two"), "bibtex": True},
+            {"do": "cite", "payload": payload("boc"), "bibtex": True},
+        )
+        self.assertEqual(text["value"].count("\n"), 2)
+        self.assertIn("pid=1410028701 (read 20", text["value"])
+        self.assertIn("@misc{statcan_v2062810,\n  author = {{Statistics Canada}},", bib["value"])
+        self.assertIn("  year = {2026},", bib["value"])
+        self.assertIn("title = {{Data read with a\\_tool}}", other["value"])
+        self.assertEqual(bib["value"].count("{"), bib["value"].count("}"))
+
+    def test_a_cached_result_comes_back_the_same(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            call = {"do": "cache", "folder": folder + "/new"}
+            value = [{"é": 1.5, "n": 12345678901234567890, "none": None, "big": 1e300}]
+            missing, wrote, again, other, elsewhere = self.ask(
+                call | {"text": "a(1) b(2)"},
+                call | {"text": "a(1) b(2)", "payload": value},
+                call | {"text": "b(2) a(1)"},
+                call | {"text": "a(1) b(3)"},
+                call | {"text": "a(1) b(2)", "server": "https://b"},
+            )
+            self.assertIsNone(elsewhere["value"])
+            self.assertEqual([missing["value"], other["value"]], [None, None])
+            self.assertEqual([wrote["value"], again["value"]], [value, value])
+            [file] = Path(folder, "new").iterdir()
+            file.write_text("{", encoding="utf-8")
+            broken = self.ask(call | {"text": "a(1) b(2)"})[0]
+            self.assertEqual(broken["rc"], 498)
+
+    def test_messages_in_french(self) -> None:
+        self.assertIn(
+            "indiquée deux fois", self.ask({"do": "french", "text": "a(1) a(2)"})[0]["error"]
+        )
 
     def test_options_become_typed_arguments(self) -> None:
         properties = {

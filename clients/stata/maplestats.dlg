@@ -1,0 +1,279 @@
+*! maplestats 0.2.0  dialog box for the maplestats command
+*! Author: Daniel Sanchez
+
+VERSION 17
+
+INCLUDE _std_medium
+DEFINE _dlght 370
+INCLUDE header
+
+HELP hlp1, view("help maplestats")
+RESET res1
+
+/* A list named languages would be replaced by one of Stata's own. */
+
+LIST ms_lang_names
+BEGIN
+	Default
+	English
+	French
+END
+
+LIST ms_lang_codes
+BEGIN
+	""
+	en
+	fr
+END
+
+DIALOG main, label("maplestats - Canadian open data") tabtitle("Main")
+BEGIN
+	GROUPBOX gb_search	_lft	_top	_iwd	55,		///
+		label("Find a tool")
+	EDIT ed_search		_indent	_ss	280	.,		///
+		label("Search text") error("Search text")		///
+		tooltip("For example: retail sales by province")
+	BUTTON bu_search	+290	@	90	.,		///
+		label("Search") onpush(program search)			///
+		tooltip("List matching tools in the Results window")
+
+	GROUPBOX gb_load	_lft	+45	_iwd	165,		///
+		label("What to load")
+	RADIO rb_vector		_indent	_ss	_inwd	., first	///
+		label("Statistics Canada vectors")			///
+		onclickon(script show_vector)
+	RADIO rb_boc		@	_ss	@	.,		///
+		label("Bank of Canada series")				///
+		onclickon(script show_boc)
+	RADIO rb_tool		@	_ss	@	., last		///
+		label("Another tool")					///
+		onclickon(script show_tool)
+
+	TEXT tx_ids		@	_ls	@	.,		///
+		label("Vector numbers, separated by blanks:")
+	EDIT ed_vector		@	_ss	@	.,		///
+		label("Vector numbers") error("Vector numbers")		///
+		tooltip("For example: v2062810 v2062811")
+	EDIT ed_boc		@	@	@	.,		///
+		label("Series names") error("Series names")		///
+		tooltip("For example: FXUSDCAD FXEURCAD")
+	EDIT ed_tool		@	@	@	.,		///
+		label("Tool name") error("Tool name")			///
+		tooltip("A name from the search results")
+
+	TEXT tx_periods		@	_ms	290	.,		///
+		label("Number of latest periods (blank for the default):")
+	EDIT ed_periods		+290	@	90	., numonly	///
+		label("Number of latest periods")
+	TEXT tx_options		20	@	100	.,		///
+		label("Tool options:")
+	EDIT ed_options		+100	@	280	.,		///
+		label("Tool options")					///
+		tooltip("For example: series_names(FXUSDCAD) recent(12)")
+
+	GROUPBOX gb_target	_lft	+40	_iwd	100,		///
+		label("Where the rows go")
+	RADIO rb_clear		_indent	_ss	_inwd	., first	///
+		label("Replace the data in memory (unsaved changes are lost)") ///
+		onclickon(program update_controls)
+	RADIO rb_append		@	_ss	@	.,		///
+		label("Add to the data in memory")			///
+		onclickon(program update_controls)
+	RADIO rb_frame		@	_ss	130	., last		///
+		label("New frame, named:")				///
+		onclickon(program update_controls)
+	EDIT ed_frame		+130	@	130	.,		///
+		label("Frame name") error("Frame name")
+	CHECKBOX ck_replace	+140	@	110	.,		///
+		label("Replace")					///
+		tooltip("Replace the frame if it already exists")
+END
+
+DIALOG opts, tabtitle("Options")
+BEGIN
+	GROUPBOX gb_look	_lft	_top	_iwd	155,		///
+		label("How the rows look")
+	CHECKBOX ck_wide	_indent	_ss	_inwd	.,		///
+		label("One variable per series") option(wide)
+	CHECKBOX ck_allvars	@	_ms	@	.,		///
+		label("Keep every field, not only the main ones")	///
+		option(allvars)
+	CHECKBOX ck_rawdates	@	_ms	@	.,		///
+		label("Keep dates as text") option(rawdates)		///
+		onclickon(program update_controls)			///
+		onclickoff(program update_controls)
+	CHECKBOX ck_tsset	@	_ms	@	.,		///
+		label("Declare the data as time series (tsset)")	///
+		option(tsset)
+	TEXT tx_timevar		@	_ls	190	.,		///
+		label("Name for the time variable:")
+	EDIT ed_timevar		+190	@	190	.,		///
+		label("Name for the time variable") option(timevar)
+
+	TEXT tx_lang		_lft	+50	190	.,		///
+		label("Language of titles and messages:")
+	COMBOBOX cb_lang	+200	@	200	., dropdownlist	///
+		contents(ms_lang_names) values(ms_lang_codes)		///
+		label("Language") option(lang)
+
+	TEXT tx_cache		_lft	+35	_iwd	.,		///
+		label("Folder to keep results in and reuse them (optional):")
+	FILE fi_cache		@	_ss	@	., directory	///
+		label("Browse...") error("Folder")			///
+		dialogtitle("Folder for saved results")
+END
+
+SCRIPT show_vector
+BEGIN
+	main.tx_ids.setlabel "Vector numbers, separated by blanks:"
+	main.ed_boc.hide
+	main.ed_tool.hide
+	main.tx_options.hide
+	main.ed_options.hide
+	main.ed_vector.show
+	main.tx_periods.show
+	main.ed_periods.show
+END
+
+SCRIPT show_boc
+BEGIN
+	main.tx_ids.setlabel "Series names, separated by blanks:"
+	main.ed_vector.hide
+	main.ed_tool.hide
+	main.tx_options.hide
+	main.ed_options.hide
+	main.ed_boc.show
+	main.tx_periods.show
+	main.ed_periods.show
+END
+
+SCRIPT show_tool
+BEGIN
+	main.tx_ids.setlabel "Tool name:"
+	main.ed_vector.hide
+	main.ed_boc.hide
+	main.tx_periods.hide
+	main.ed_periods.hide
+	main.ed_tool.show
+	main.tx_options.show
+	main.ed_options.show
+END
+
+/* tsset needs dates that are not text, and rows that are not appended. */
+
+PROGRAM update_controls
+BEGIN
+	if main.rb_frame {
+		call main.ed_frame.enable
+		call main.ck_replace.enable
+	}
+	else {
+		call main.ed_frame.disable
+		call main.ck_replace.disable
+	}
+	if main.rb_append | opts.ck_rawdates {
+		call opts.ck_tsset.disable
+	}
+	else {
+		call opts.ck_tsset.enable
+	}
+	if opts.ck_rawdates {
+		call opts.tx_timevar.disable
+		call opts.ed_timevar.disable
+	}
+	else {
+		call opts.tx_timevar.enable
+		call opts.ed_timevar.enable
+	}
+END
+
+PROGRAM search
+BEGIN
+	require main.ed_search
+	put `"maplestats search ""' main.ed_search `"""'
+	stata
+END
+
+/* The checks stay in this program: a stopbox stops only the program it is in. */
+
+PROGRAM command
+BEGIN
+	require main.ed_vector main.ed_boc main.ed_tool
+	if main.rb_vector & main.ed_vector.contains(",") {
+		stopbox stop "Separate the vector numbers with blanks, not commas."
+	}
+	if main.rb_boc & main.ed_boc.contains(",") {
+		stopbox stop "Separate the series names with blanks, not commas."
+	}
+	if main.rb_tool {
+		if main.ed_tool.contains(",") | main.ed_tool.contains(" ") {
+			stopbox stop "Type one tool name, without blanks or commas." ///
+				"Its options go in the field below."
+		}
+		if main.ed_options.startswith(",") {
+			stopbox stop "Type the tool options without the comma before them."
+		}
+	}
+	if !main.rb_tool & main.ed_periods {
+		if main.ed_periods.contains(".") | main.ed_periods.contains("-") {
+			stopbox stop "The number of latest periods must be a whole number above 0."
+		}
+		if !main.ed_periods.isNumlistGE(1) {
+			stopbox stop "The number of latest periods must be a whole number above 0."
+		}
+	}
+	if main.rb_frame {
+		require main.ed_frame
+		if !main.ed_frame.isvalidname() {
+			stopbox stop "The frame name is not a valid Stata name."
+		}
+	}
+	if opts.ed_timevar.isenabled() & opts.ed_timevar {
+		if !opts.ed_timevar.isvalidname() {
+			stopbox stop "The name for the time variable is not a valid Stata name."
+		}
+	}
+
+	if main.rb_vector {
+		put "maplestats vector " main.ed_vector
+	}
+	if main.rb_boc {
+		put "maplestats boc " main.ed_boc
+	}
+	if main.rb_tool {
+		put "maplestats get " main.ed_tool
+	}
+	beginoptions
+		if main.rb_tool {
+			put main.ed_options " "
+		}
+		if main.rb_vector & main.ed_periods {
+			put "latest_n(" main.ed_periods ") "
+		}
+		if main.rb_boc & main.ed_periods {
+			put "recent(" main.ed_periods ") "
+		}
+		option opts.ck_wide
+		option opts.ck_allvars
+		option opts.ck_rawdates
+		option opts.ck_tsset
+		optionarg opts.ed_timevar
+		optionarg opts.cb_lang
+		if opts.fi_cache {
+			put `" cache(""' opts.fi_cache `"") "'
+		}
+		if main.rb_clear {
+			put " clear"
+		}
+		if main.rb_append {
+			put " append"
+		}
+		if main.rb_frame {
+			put " frame(" main.ed_frame
+			if main.ck_replace {
+				put ", replace"
+			}
+			put ")"
+		}
+	endoptions
+END

@@ -17,7 +17,9 @@ d
 d Author: Daniel Sanchez
 d Support: https://github.com/dsanchezp18/maplestats-mcp/issues
 d
-d Distribution-Date: 20261223
+d Distribution-Date: 20261224
 f maplestats.ado
 f maplestats.sthlp
-f maplestats_0_1_0.jar
+f maplestats_fr.sthlp
+f maplestats.dlg
+f maplestats_0_2_0.jar

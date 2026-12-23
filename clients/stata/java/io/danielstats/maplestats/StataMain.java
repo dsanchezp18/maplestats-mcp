@@ -12,6 +12,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +42,7 @@ public final class StataMain {
 
     private static int guarded(Command command) {
         try {
+            Text.french = language().equals("fr");
             command.run();
             return 0;
         } catch (MapleStatsException error) {
@@ -53,12 +55,22 @@ public final class StataMain {
             }
             return error.rc;
         } catch (IOException | InvalidPathException error) {
-            SFIToolkit.errorln("could not write the file: " + error.getMessage());
+            SFIToolkit.errorln(Text.of("could not read or write the file: ", "impossible de lire ou d'écrire le fichier : ")
+                    + error.getMessage());
             return 603;
         } catch (RuntimeException error) {
-            SFIToolkit.errorln("maplestats: unexpected error: " + error);
+            SFIToolkit.errorln(Text.of("maplestats: unexpected error: ", "maplestats : erreur inattendue : ") + error);
             return SFIToolkit.RC_GENERAL_EXCEPTION;
         }
+    }
+
+    /** lang() of this command, else the MAPLESTATS_LANG setting, else English. */
+    private static String language() {
+        String given = local("lang");
+        if (given.isEmpty()) {
+            given = Options.unquote(Json.text(Options.parse(local("options")).get("lang")));
+        }
+        return given.isEmpty() ? setting("MAPLESTATS_LANG", "en") : given;
     }
 
     private static String local(String name) {
@@ -112,7 +124,7 @@ public final class StataMain {
                 paragraph(4, plain(tool.get("description")));
             }
             if (found.isEmpty()) {
-                SFIToolkit.displayln("(no tool matches)");
+                SFIToolkit.displayln(Text.of("(no tool matches)", "(aucun outil trouvé)"));
             }
             Macro.setLocal("ms_tools", String.join(" ", names));
             Macro.setLocal("ms_n", String.valueOf(found.size()));
@@ -133,14 +145,14 @@ public final class StataMain {
                 paragraph(4, plain(part));
             }
             SFIToolkit.displayln("");
-            SFIToolkit.displayln("Options:");
+            SFIToolkit.displayln(Text.of("Options:", "Options :"));
             Json.object(schema.get("properties")).forEach((name, value) -> {
                 Map<String, Object> property = Json.object(value);
                 String detail = kind(property, schema);
                 if (required.contains(name)) {
-                    detail += ", required";
+                    detail += Text.of(", required", ", requise");
                 } else if (property.get("default") != null) {
-                    detail += ", default " + Json.text(property.get("default"));
+                    detail += Text.of(", default ", ", par défaut ") + Json.text(property.get("default"));
                 }
                 String meaning = Json.text(property.get("description"));
                 paragraph(4, "{bf:" + plain(name) + "()} " + plain(detail)
@@ -157,19 +169,20 @@ public final class StataMain {
         for (Map<String, Object> variant : Options.variants(property, schema)) {
             String type = Json.text(variant.get("type"));
             if (variant.get("enum") instanceof List) {
-                kinds.add("one of " + String.join(", ", strings(Json.array(variant.get("enum")))));
+                kinds.add(Text.of("one of ", "une valeur parmi ") + String.join(", ", strings(Json.array(variant.get("enum")))));
             } else if (type.equals("array")) {
                 String items = kind(Json.object(variant.get("items")), schema);
-                kinds.add("list" + (items.isEmpty() ? "" : " of " + items));
+                kinds.add(Text.of("list", "liste") + (items.isEmpty() ? "" : Text.of(" of ", " de ") + items));
             } else if (type.equals("object")) {
                 Set<String> keys = Json.object(variant.get("properties")).keySet();
-                kinds.add("JSON object" + (keys.isEmpty() ? "" : " with " + String.join(", ", keys)));
+                kinds.add(Text.of("JSON object", "objet JSON") + (keys.isEmpty() ? "" : Text.of(" with ", " avec ") + String.join(", ", keys)));
             } else if (!type.equals("null") && !type.isEmpty()) {
                 kinds.add(type);
             }
         }
-        boolean either = kinds.contains("string") && kinds.stream().anyMatch(kind -> kind.startsWith("list"));
-        return String.join(" or ", kinds) + (either ? " (several: put quotes around each)" : "");
+        boolean either = kinds.contains("string") && kinds.stream().anyMatch(kind -> kind.startsWith("list") || kind.startsWith("liste"));
+        return String.join(Text.of(" or ", " ou "), kinds) + (either
+                ? Text.of(" (several: put quotes around each)", " (s'il y en a plusieurs, mettez chaque élément entre guillemets)") : "");
     }
 
     private static List<String> strings(List<Object> values) {
@@ -181,26 +194,49 @@ public final class StataMain {
     public static int get(String[] args) {
         return guarded(() -> {
             String tool = local("tool");
-            Map<String, Object> arguments = client().arguments(tool, local("options"));
-            Object payload = Tidy.resolveSharedNotes(client().run(tool, arguments));
+            Cache cache = cache(tool);
+            Map<String, Object> saved = cache == null || !local("ms_cache_replace").isEmpty() ? null : cache.read();
+            Map<String, Object> arguments = saved != null ? Json.object(saved.get("arguments"))
+                    : client().arguments(tool, local("options"));
+            Object answer = saved != null ? saved.get("payload") : client().run(tool, arguments);
+            String keep = cache != null && saved == null ? Json.write(answer) : null;
+            Object payload = Tidy.resolveSharedNotes(answer);
             List<String> failed = failed(payload);
-            Tidy.Rows result = Tidy.rows(payload);
+            List<String> computed = new Computed(payload).notes;
+            Tidy.Rows result = Tidy.rows(oneSeries(payload));
             List<String> citations = Tidy.citations(payload);
 
-            Frame frame = new Frame(result.rows);
+            Shape shape = new Shape(payload, result.rows, !local("allvars").isEmpty(), !local("wide").isEmpty());
+            Frame frame = new Frame(shape.rows);
+            if (local("rawdates").isEmpty()) {
+                frame.convertDates(shape.frequency);
+            }
             if (frame.rows == 0 || frame.columns.isEmpty()) {
-                throw new MapleStatsException(2000, "no observations: " + tool + " found nothing for these options");
+                throw new MapleStatsException(2000, Text.of("no observations: " + tool + " found nothing for these options",
+                        "aucune observation : " + tool + " n'a rien trouvé pour ces options"));
             }
             if (frame.columns.size() > Data.getMaxVars()) {
-                throw new MapleStatsException(900, "the result has " + frame.columns.size()
-                        + " variables, more than maxvar allows; see help set_maxvar");
+                throw new MapleStatsException(900, Text.of(
+                        "the result has " + frame.columns.size()
+                                + " variables, more than maxvar allows; see help set_maxvar",
+                        "le résultat a " + frame.columns.size()
+                                + " variables, soit plus que maxvar ne le permet; tapez help set_maxvar"));
+            }
+
+            if (keep != null) {
+                cache.write(arguments, keep);
             }
 
             // Only now, with rows that fit in hand, does the dataset in memory go.
             SFIToolkit.executeCommand("clear", false);
-            load(frame);
+            load(frame, shape);
             Map<String, Object> provenance = Tidy.provenance(payload);
-            document(tool, arguments, citations, failed, provenance);
+            document(tool, arguments, citations, computed, shape.flags, failed, provenance);
+            keepSources(Cite.sources(tool, payload, citations));
+            Macro.setLocal("ms_time", frame.time());
+            Macro.setLocal("ms_panel", frame.panel());
+            Macro.setLocal("ms_dropped", String.join(" ", Tidy.cleanNames(shape.dropped)));
+            Macro.setLocal("ms_cache_file", cache == null ? "" : cache.file.toString());
 
             Macro.setLocal("ms_n", String.valueOf(frame.rows));
             Macro.setLocal("ms_k", String.valueOf(frame.columns.size()));
@@ -212,23 +248,51 @@ public final class StataMain {
             Macro.setLocal("ms_limits", Json.text(provenance.get("limits")));
             Macro.setLocal("ms_n_failed", String.valueOf(failed.size()));
             SFIToolkit.displayln("(" + frame.rows + " observations, " + frame.columns.size()
-                    + " variables from " + plain(tool) + ")");
+                    + Text.of(" variables from ", " variables de ") + plain(tool) + ")");
+            if (cache != null) {
+                paragraph(0, saved == null
+                        ? "(" + Text.of("saved to ", "enregistré dans ") + plain(cache.file) + ")"
+                        : "(" + Text.of("read from ", "lu dans ") + plain(cache.file)
+                                + Text.of(", fetched ", ", obtenu le ") + plain(provenance.get("queried_at")) + ")");
+            }
+            List<String> series = shape.seriesLines();
+            series.subList(0, Math.min(10, series.size())).forEach(line -> paragraph(0, plain(line)));
+            if (series.size() > 10) {
+                SFIToolkit.displayln("(" + (series.size() - 10) + Text.of(" more series)", " autres séries)"));
+            }
+            if (shape.dropped.size() > 1 && local("wide").isEmpty()) {
+                SFIToolkit.displayln("(" + shape.dropped.size() + Text.of(
+                        " more variables: add the option allvars)", " autres variables : ajoutez l'option allvars)"));
+            }
             for (String citation : citations.subList(0, Math.min(3, citations.size()))) {
                 paragraph(0, plain(citation));
             }
             if (citations.size() > 3) {
-                SFIToolkit.displayln("(" + (citations.size() - 3) + " more citations: type {stata notes})");
+                SFIToolkit.displayln("(" + (citations.size() - 3) + Text.of(" more citations: type {stata notes})", " autres citations : tapez {stata notes})"));
             }
-            for (String series : failed) {
-                paragraph(0, "{err:Not returned: " + plain(series) + "}");
+            computed.subList(0, Math.min(5, computed.size())).forEach(note -> paragraph(0, plain(note)));
+            shape.flags.subList(0, Math.min(5, shape.flags.size())).forEach(
+                    flag -> paragraph(0, Text.of("Quality flag, ", "Indicateur de qualité, ") + plain(flag)));
+            for (String refused : failed) {
+                paragraph(0, "{err:" + Text.of("Not returned: ", "Série non obtenue : ") + plain(refused) + "}");
             }
             if (provenance.get("limits") != null) {
-                paragraph(0, "Limits: " + plain(provenance.get("limits")));
+                paragraph(0, Text.of("Limits: ", "Limites : ") + plain(provenance.get("limits")));
             }
             if (!Json.array(provenance.get("caveats")).isEmpty()) {
-                SFIToolkit.displayln("(cautions on using these data: type {stata notes})");
+                SFIToolkit.displayln(Text.of("(cautions on using these data: type {stata notes})",
+                        "(mises en garde sur ces données : tapez {stata notes})"));
             }
         });
+    }
+
+    /** A result that is one series, as the list of one that several come in. */
+    static Object oneSeries(Object payload) {
+        Map<String, Object> fields = Json.object(payload);
+        if (!(fields.get("context") instanceof Map) || Json.array(fields.get("observations")).isEmpty()) {
+            return payload;
+        }
+        return new LinkedHashMap<>(Map.of("series", new ArrayList<>(List.of(payload))));
     }
 
     /**
@@ -254,7 +318,7 @@ public final class StataMain {
         if (!out.isEmpty()) {
             Json.object(payload).remove("failed");
             if (Json.object(payload).values().stream().noneMatch(v -> v instanceof List && !Json.array(v).isEmpty())) {
-                throw new MapleStatsException(MapleStatsException.TOOL, "nothing was returned: " + String.join("; ", out));
+                throw new MapleStatsException(MapleStatsException.TOOL, Text.of("nothing was returned: ", "aucune série obtenue : ") + String.join("; ", out));
             }
         }
         return out;
@@ -262,12 +326,13 @@ public final class StataMain {
 
     private static void failOn(int rc, String what) {
         if (rc != 0) {
-            throw new MapleStatsException(rc, "could not " + what);
+            throw new MapleStatsException(rc, what);
         }
     }
 
-    private static void load(Frame frame) {
-        failOn(Data.setObsTotal(frame.rows), "make room for " + frame.rows + " observations");
+    private static void load(Frame frame, Shape shape) {
+        failOn(Data.setObsTotal(frame.rows), Text.of("could not make room for ", "impossible de réserver l'espace pour ")
+                + frame.rows + " observations");
         for (Frame.Column column : frame.columns) {
             int width = 1;
             for (Object value : column.values) {
@@ -278,11 +343,15 @@ public final class StataMain {
             boolean strL = width > MAX_STR;
             failOn(column.numeric ? Data.addVarDouble(column.name)
                     : strL ? Data.addVarStrL(column.name)
-                    : Data.addVarStr(column.name, width), "add the variable " + column.name);
+                    : Data.addVarStr(column.name, width), Text.of("could not add the variable ", "impossible d'ajouter la variable ") + column.name);
             int index = Data.getVarIndex(column.name);
-            Data.setVarLabel(index, column.source);
+            Data.setVarLabel(index, shape.labels.getOrDefault(column.source, column.source));
+            if (shape.titles.containsKey(column.source)) {
+                Characteristic.setVariableChar(column.name, "note0", "1");
+                Characteristic.setVariableChar(column.name, "note1", shape.titles.get(column.source).replace('`', '\''));
+            }
             if (column.numeric) {
-                Data.setVarFormat(index, "%12.0g");
+                Data.setVarFormat(index, column.format == null ? "%12.0g" : column.format);
             }
             if (width > MAX_DISPLAY) {
                 Data.setVarFormat(index, "%" + MAX_DISPLAY + "s");
@@ -291,31 +360,106 @@ public final class StataMain {
                 Object value = column.values.get(row);
                 failOn(column.numeric
                         ? Data.storeNum(index, row + 1L, value == null ? Missing.getValue() : (Double) value)
-                        : Data.storeStr(index, row + 1L, Json.text(value)), "fill the variable " + column.name);
+                        : Data.storeStr(index, row + 1L, Json.text(value)), Text.of("could not fill the variable ", "impossible de remplir la variable ") + column.name);
             }
         }
         Data.updateModified();
     }
 
+    /** The file that keeps this call's result, or null without cache() or MAPLESTATS_CACHE. */
+    private static Cache cache(String tool) {
+        String folder = local("ms_cache").isEmpty() ? setting("MAPLESTATS_CACHE", "") : local("ms_cache");
+        if (folder.isEmpty()) {
+            return null;
+        }
+        Map<String, String> options = new LinkedHashMap<>(Options.parse(local("options")));
+        if (Text.french) {
+            options.put("lang", "fr");
+        }
+        return new Cache(resolve(folder), setting("MAPLESTATS_URL", Client.DEFAULT_URL), tool, options);
+    }
+
+    /** Characteristic number i of the sources: one holds some 67,000 bytes. */
+    private static String part(int i) {
+        return "maplestats_sources" + (i == 1 ? "" : String.valueOf(i));
+    }
+
+    private static void keepSources(List<Object> sources) {
+        List<List<Object>> parts = new ArrayList<>();
+        parts.add(new ArrayList<>());
+        int size = 0;
+        for (Object source : sources) {
+            int bytes = Json.write(source).getBytes(StandardCharsets.UTF_8).length + 2;
+            if (size + bytes > MAX_CHAR - 2 && size > 0) {
+                parts.add(new ArrayList<>());
+                size = 0;
+            }
+            parts.get(parts.size() - 1).add(source);
+            size += bytes;
+        }
+        for (int i = 1; i <= parts.size(); i++) {
+            Characteristic.setDtaChar(part(i), Json.write(parts.get(i - 1)));
+        }
+        for (int i = parts.size() + 1; !Json.text(Characteristic.getDtaChar(part(i))).isEmpty(); i++) {
+            Characteristic.setDtaChar(part(i), "");
+        }
+    }
+
+    private static List<Object> keptSources() {
+        List<Object> sources = new ArrayList<>();
+        for (int i = 1; !Json.text(Characteristic.getDtaChar(part(i))).isEmpty(); i++) {
+            sources.addAll(Json.array(Json.parse(Characteristic.getDtaChar(part(i)))));
+        }
+        return sources;
+    }
+
+    /** The sources of the data in memory, for join() after they have been appended or merged. */
+    public static int sources(String[] args) {
+        return guarded(() -> Macro.setLocal("ms_sources", Json.write(keptSources())));
+    }
+
+    /** After append or merge: the sources of both datasets, for `maplestats cite`. */
+    public static int join(String[] args) {
+        return guarded(() -> keepSources(Cite.join(
+                Json.array(Json.parse(local("ms_before"))), Json.array(Json.parse(local("ms_after"))))));
+    }
+
+    public static int cite(String[] args) {
+        return guarded(() -> {
+            List<Object> sources = keptSources();
+            if (sources.isEmpty()) {
+                throw new MapleStatsException(MapleStatsException.TOOL, Text.of(
+                        "the data in memory were not loaded by maplestats get",
+                        "les données en mémoire n'ont pas été chargées par maplestats get"));
+            }
+            output(local("bibtex").isEmpty() ? Cite.text(sources) : Cite.bibtex(sources));
+            Macro.setLocal("ms_n", String.valueOf(sources.size()));
+        });
+    }
+
     /** The source, as dataset notes and characteristics that `save` keeps. */
     private static void document(
-            String tool, Map<String, Object> arguments, List<String> citations, List<String> failed,
-            Map<String, Object> provenance) {
+            String tool, Map<String, Object> arguments, List<String> citations, List<String> computed,
+            List<String> flags, List<String> failed, Map<String, Object> provenance) {
         List<String> notes = new ArrayList<>(citations);
-        notes.add("Fetched with maplestats " + Client.VERSION + ": " + tool + " " + Json.write(arguments)
+        notes.add(Text.of("Fetched with", "Obtenu avec") + " maplestats " + Client.VERSION + ": " + tool + " " + Json.write(arguments)
                 + ", " + Json.text(provenance.get("queried_at")));
         if (provenance.get("licence") != null) {
-            notes.add("Licence: " + provenance.get("licence"));
+            notes.add(Text.of("Licence: ", "Licence : ") + provenance.get("licence"));
         }
+        notes.addAll(computed);
+        flags.forEach(flag -> notes.add(Text.of("Quality flag, ", "Indicateur de qualité, ") + flag));
         failed.forEach(series -> notes.add("Not returned: " + series));
         if (provenance.get("limits") != null) {
             notes.add("Limits: " + provenance.get("limits"));
         }
-        Json.array(provenance.get("caveats")).forEach(caveat -> notes.add("Caution: " + Json.text(caveat)));
+        Json.array(provenance.get("caveats")).forEach(caveat -> notes.add(Text.of("Caution: ", "Mise en garde : ") + Json.text(caveat)));
         Characteristic.setDtaChar("note0", String.valueOf(notes.size()));
         for (int i = 0; i < notes.size(); i++) {
-            // `notes` stops with r(132) on a backtick, which opens a macro in Stata.
-            Characteristic.setDtaChar("note" + (i + 1), notes.get(i).replace('`', '\''));
+            // `notes` stops with r(132) on a backtick, which opens a macro in Stata, and
+            // drops "$US", a global macro.
+            Characteristic.setDtaChar("note" + (i + 1), notes.get(i).replace('`', '\'')
+                    .replaceAll("\\$(?=[A-Za-z_{])", "\\$ "));
         }
         Characteristic.setDtaChar("maplestats_tool", tool);
         Characteristic.setDtaChar("maplestats_arguments", Json.write(arguments));
@@ -327,7 +471,7 @@ public final class StataMain {
 
     public static int plan(String[] args) {
         return guarded(() -> {
-            String lang = local("lang").isEmpty() ? "en" : local("lang");
+            String lang = Text.french ? "fr" : "en";
             Map<String, Object> plan = client().plan(Options.unquote(local("query")), lang);
             List<String> tools = new ArrayList<>();
             for (Object topic : Json.array(plan.get("topics"))) {
@@ -357,7 +501,7 @@ public final class StataMain {
             step(Json.object(step), tools);
         }
         for (Object caveat : Json.array(group.get("caveats"))) {
-            paragraph(4, "Note: " + plain(caveat));
+            paragraph(4, Text.of("Note: ", "Note : ") + plain(caveat));
         }
     }
 
@@ -388,21 +532,21 @@ public final class StataMain {
             Map<String, Object> result = client().code(tool, arguments, local("language"));
             List<Object> scripts = Json.array(result.get("scripts"));
             if (scripts.isEmpty()) {
-                throw new MapleStatsException(MapleStatsException.TOOL, "the server returned no script");
+                throw new MapleStatsException(MapleStatsException.TOOL, Text.of("the server returned no script", "le serveur n'a renvoyé aucun script"));
             }
             output(Json.text(Json.object(scripts.get(0)).get("code")));
             if (!Json.text(result.get("method")).isEmpty()) {
-                paragraph(0, "Method: " + plain(result.get("method")));
+                paragraph(0, Text.of("Method: ", "Méthode : ") + plain(result.get("method")));
             }
             for (Object note : Json.array(result.get("notes"))) {
-                paragraph(0, "Note: " + plain(note));
+                paragraph(0, Text.of("Note: ", "Note : ") + plain(note));
             }
             Macro.setLocal("ms_source_url", Json.text(result.get("source_url")));
             Macro.setLocal("ms_method", Json.text(result.get("method")));
             Macro.setLocal("ms_packages",
                     String.join(" ", strings(Json.array(Json.object(scripts.get(0)).get("packages")))));
             if (!Json.array(Json.object(scripts.get(0)).get("packages")).isEmpty()) {
-                paragraph(0, "The script needs " + plain(String.join(", ",
+                paragraph(0, Text.of("The script needs ", "Modules requis par le script : ") + plain(String.join(", ",
                         strings(Json.array(Json.object(scripts.get(0)).get("packages"))))));
             }
         });
@@ -419,15 +563,17 @@ public final class StataMain {
     private static void output(String text) throws IOException {
         String file = local("filename");
         if (file.isEmpty()) {
-            for (String line : text.split("\n", -1)) {
+            for (String line : text.stripTrailing().split("\n", -1)) {
                 SFIToolkit.displayln(line, true);
             }
             return;
         }
+        Files.write(resolve(file), text.getBytes(StandardCharsets.UTF_8));
+        SFIToolkit.displayln("(" + Text.of("saved to ", "enregistré dans ") + plain(file) + ")");
+    }
 
-        // Java's own working directory is not the one Stata's cd changes.
-        Path path = Paths.get(SFIToolkit.getWorkingDir()).resolve(SFIToolkit.processTildePath(file));
-        Files.write(path, text.getBytes(StandardCharsets.UTF_8));
-        SFIToolkit.displayln("(saved to " + plain(file) + ")");
+    /** A path as Stata reads it: from the folder `cd` set, with ~ as the home folder. */
+    private static Path resolve(String file) {
+        return Paths.get(SFIToolkit.getWorkingDir()).resolve(SFIToolkit.processTildePath(file));
     }
 }

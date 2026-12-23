@@ -1,0 +1,281 @@
+package io.danielstats.maplestats;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * A result's rows as an analysis dataset: the main variables with short names and labels, and,
+ * when asked, one variable per series.
+ */
+public final class Shape {
+    /** Fields that name a series, best first. */
+    static final List<String> SERIES = Arrays.asList("vector_id", "series_id", "series_name", "series");
+
+    /** Fields that date a row, best first. */
+    static final List<String> TIME =
+            Arrays.asList("ref_period", "ref_date", "reference_period", "period", "date", "month", "quarter", "year");
+
+    /** What is kept of a Statistics Canada series, which comes with some 30 fields a row. */
+    private static final List<String> MAIN = Arrays.asList(
+            "vector_id", "ref_period", "value", "level", "context.series_title", "context.geography", "context.unit",
+            "context.scale", "context.frequency", "status", "symbol");
+
+    /** Status and symbol texts that say nothing about a value. */
+    private static final Set<String> PLAIN = Set.of("", "normal", "normale", "none", "aucun");
+
+    private static final int MAX_LABEL = 80;
+
+    public List<Map<String, Object>> rows;
+
+    /** Variable labels by field, for the fields whose own name says less. */
+    public final Map<String, String> labels = new LinkedHashMap<>();
+
+    /** Full series titles by field, for the ones a label cuts. */
+    public final Map<String, String> titles = new LinkedHashMap<>();
+
+    /** Fields left out because they are not among the main ones. */
+    public final List<String> dropped = new ArrayList<>();
+
+    /** With wide, the values that carry a quality flag, which has no variable of its own. */
+    public final List<String> flags = new ArrayList<>();
+
+    /** The frequency every row shares, in the server's words, or "". */
+    public final String frequency;
+
+    public Shape(Object payload, List<Map<String, Object>> records, boolean all, boolean wide) {
+        rows = records;
+        Set<String> fields = fields();
+        frequency = frequency(payload);
+        boolean vectors = fields.containsAll(Arrays.asList("vector_id", "ref_period", "value"))
+                && fields.stream().anyMatch(field -> field.startsWith("context."));
+        if (vectors) {
+            describeVectors();
+        }
+        describeNamedSeries(payload);
+        if (wide) {
+            widen();
+        } else if (!all) {
+            keepMain(vectors);
+        }
+        shorten();
+    }
+
+    private Set<String> fields() {
+        Set<String> fields = new LinkedHashSet<>();
+        rows.forEach(row -> fields.addAll(row.keySet()));
+        return fields;
+    }
+
+    /** The frequency all the series have. */
+    private String frequency(Object payload) {
+        Set<String> found = new LinkedHashSet<>();
+        rows.forEach(row -> found.add(Json.text(row.getOrDefault("context.frequency", row.get("frequency")))));
+        if (found.equals(Set.of(""))) {
+            found.clear();
+            Json.object(Json.object(payload).get("series")).values()
+                    .forEach(series -> found.add(Json.text(Json.object(series).get("frequency"))));
+        }
+        return found.size() == 1 ? found.iterator().next() : "";
+    }
+
+    private static String unit(Object unit, Object scale) {
+        String size = Json.text(scale);
+        boolean plain = size.isEmpty() || size.equalsIgnoreCase("units") || size.equalsIgnoreCase("unités");
+        String name = Json.text(unit);
+        return plain || name.toLowerCase(Locale.ROOT).endsWith(size.toLowerCase(Locale.ROOT)) ? name : name + ", " + size;
+    }
+
+    /** A title and its unit in the 80 characters a variable label holds; the unit stays whole. */
+    static String label(String title, String unit) {
+        String end = unit.isEmpty() ? "" : " (" + unit + ")";
+        int room = Math.max(0, MAX_LABEL - end.length());
+        String cut = title.length() <= room ? title : title.substring(0, Math.max(0, room - 3)) + "...";
+        String label = cut + end;
+        return label.length() <= MAX_LABEL ? label : label.substring(0, MAX_LABEL);
+    }
+
+    private final Map<String, String> vectorTitles = new LinkedHashMap<>();
+    private final Map<String, String> vectorUnits = new LinkedHashMap<>();
+
+    private void describeVectors() {
+        for (Map<String, Object> row : rows) {
+            String id = Json.text(row.get("vector_id"));
+            vectorTitles.putIfAbsent(id, Json.text(row.get("context.series_title")));
+            vectorUnits.putIfAbsent(id, unit(row.get("context.unit"), row.get("context.scale")));
+        }
+        Set<String> units = new LinkedHashSet<>(vectorUnits.values());
+        String shared = units.size() == 1 ? units.iterator().next() : "";
+        if (!shared.isEmpty()) {
+            labels.put("value", label(Text.of("Value", "Valeur"), shared));
+        }
+    }
+
+    /** Labels for results with one field per series, such as the Bank of Canada's. */
+    private void describeNamedSeries(Object payload) {
+        Json.object(Json.object(payload).get("series")).forEach((name, value) -> {
+            Map<String, Object> series = Json.object(value);
+            String title = Json.text(series.get("label"));
+            if (!title.isEmpty()) {
+                String unit = Json.text(series.get("unit"));
+                labels.put("values." + name, label(title, unit));
+                titles.put("values." + name, title + (unit.isEmpty() ? "" : " (" + unit + ")"));
+            }
+        });
+    }
+
+    /** One line for each Statistics Canada series: its vector, title and unit. */
+    public List<String> seriesLines() {
+        List<String> lines = new ArrayList<>();
+        vectorTitles.forEach((id, title) -> {
+            String unit = vectorUnits.get(id);
+            lines.add("v" + id + ": " + title + (unit.isEmpty() ? "" : " (" + unit + ")"));
+        });
+        return lines;
+    }
+
+    private void keepMain(boolean vectors) {
+        Set<String> fields = fields();
+        List<String> kept = new ArrayList<>();
+        if (vectors) {
+            MAIN.stream().filter(fields::contains).forEach(kept::add);
+        } else {
+            for (String field : fields) {
+                boolean empty = rows.stream().allMatch(row -> row.get(field) == null);
+                if (!(field.equals("non_numeric") && empty)) {
+                    kept.add(field);
+                }
+            }
+        }
+        for (String field : fields) {
+            if (!kept.contains(field)) {
+                dropped.add(field);
+            }
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> main = new LinkedHashMap<>();
+            kept.stream().filter(row::containsKey).forEach(field -> main.put(field, row.get(field)));
+            out.add(main);
+        }
+        rows = out;
+    }
+
+    private static String first(List<String> names, Set<String> fields) {
+        return names.stream().filter(fields::contains).findFirst().orElse(null);
+    }
+
+    /** One row per period and one field per series. */
+    private void widen() {
+        Set<String> fields = fields();
+        String time = first(TIME, fields);
+        boolean already = fields.stream().anyMatch(field -> field.startsWith("values."));
+        String series = first(SERIES, fields);
+        if (time == null || !already && (series == null || !fields.contains("value"))) {
+            throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
+                    "option wide: this result has no series, period and value to spread; use reshape wide",
+                    "option wide : ce résultat n'a pas à la fois une série, une période et une valeur à répartir; utilisez reshape wide"));
+        }
+        TreeMap<String, Map<String, Object>> periods = new TreeMap<>();
+        Map<String, List<String>> flagged = new LinkedHashMap<>();
+        Set<String> names = new LinkedHashSet<>();
+        for (Map<String, Object> row : rows) {
+            if (row.get(time) == null) {
+                continue;  // A series with no observations.
+            }
+            Map<String, Object> out = periods.computeIfAbsent(Json.text(row.get(time)), period -> {
+                Map<String, Object> fresh = new LinkedHashMap<>();
+                fresh.put(time, row.get(time));
+                return fresh;
+            });
+            if (already) {
+                row.forEach((field, value) -> {
+                    if (field.startsWith("values.")) {
+                        out.put(field, value);
+                    }
+                });
+                continue;
+            }
+            String id = Json.text(row.get(series));
+            String name = series.equals("vector_id") ? "v" + id : id;
+            names.add(name);
+            if (out.containsKey(name)) {
+                throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
+                        "option wide: series " + id + " has more than one value for " + row.get(time)
+                                + "; load it without wide",
+                        "option wide : la série " + id + " a plus d'une valeur pour " + row.get(time)
+                                + "; chargez-la sans wide"));
+            }
+            out.put(name, row.get("value"));
+            for (String field : Arrays.asList("status", "symbol")) {
+                String flag = Json.text(row.get(field));
+                if (!PLAIN.contains(flag.toLowerCase(Locale.ROOT))) {
+                    flagged.computeIfAbsent(name + ": " + flag, key -> new ArrayList<>()).add(Json.text(row.get(time)));
+                }
+            }
+        }
+        flagged.forEach((flag, dates) -> flags.add(flag + " (" + String.join(", ", dates) + ")"));
+        if (!already) {
+            fields.stream().filter(field -> !Arrays.asList(series, time, "value").contains(field)).forEach(dropped::add);
+        }
+        rows = new ArrayList<>(periods.values());
+        labelWide();
+    }
+
+    /** Each vector's label is what sets its title apart from the others'. */
+    private void labelWide() {
+        List<String[]> parts = new ArrayList<>();
+        vectorTitles.values().forEach(title -> parts.add(title.split(";")));
+        vectorTitles.forEach((id, title) -> {
+            String[] own = title.split(";");
+            List<String> distinct = new ArrayList<>();
+            for (int i = 0; i < own.length; i++) {
+                int at = i;
+                if (parts.stream().anyMatch(p -> p.length != own.length || !p[at].equals(own[at]))) {
+                    distinct.add(own[i]);
+                }
+            }
+            String unit = vectorUnits.get(id);
+            labels.put("v" + id, label(distinct.isEmpty() ? title : String.join("; ", distinct), unit));
+            titles.put("v" + id, title + (unit.isEmpty() ? "" : " (" + unit + ")"));
+        });
+    }
+
+    /** "context.unit" as "unit", unless another field has that name. */
+    private void shorten() {
+        Set<String> fields = fields();
+        Map<String, String> names = new LinkedHashMap<>();
+        Set<String> taken = new LinkedHashSet<>();
+        for (String field : fields) {
+            taken.add(field.toLowerCase(Locale.ROOT));
+        }
+        for (String field : fields) {
+            String brief = field.replaceFirst("^(context|values)\\.", "");
+            boolean free = !brief.isEmpty() && !brief.equals(field) && taken.add(brief.toLowerCase(Locale.ROOT));
+            names.put(field, free ? brief : field);
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> renamed = new LinkedHashMap<>();
+            row.forEach((field, value) -> renamed.put(names.get(field), value));
+            out.add(renamed);
+        }
+        rows = out;
+        names.forEach((field, name) -> {
+            if (!field.equals(name)) {
+                String label = labels.remove(field);
+                labels.put(name, label == null ? field : label);
+                String title = titles.remove(field);
+                if (title != null) {
+                    titles.put(name, title);
+                }
+            }
+        });
+    }
+}

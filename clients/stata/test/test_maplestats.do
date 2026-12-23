@@ -24,16 +24,17 @@ global MAPLESTATS_URL "`url'"
 
 maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12)
 return list
-assert r(N) == 12 & _N == 12 & r(k) == 3 & c(k) == 3
+assert r(N) == 12 & _N == 12 & r(k) == 2 & c(k) == 2
 assert r(tool) == "boc_get_observations"
 assert strpos(r(citation), "Source: boc.") == 1
 assert `"`r(arguments)'"' == `"{"series_names": ["FXUSDCAD"], "recent": 12}"'
+assert r(timevar) == "ref_date" & "`r(panelvar)'" == "" & r(dropped) == "non_numeric"
+assert "`: format ref_date'" == "%td" & !missing(fxusdcad)
+assert ref_date[1] == td(09nov2026)
+assert "`: variable label fxusdcad'" == "USD/CAD (Canadian dollars per US dollar)"
+maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) rawdates allvars clear
 confirm string variable ref_date
-confirm numeric variable values_fxusdcad non_numeric
-assert !missing(values_fxusdcad) & missing(non_numeric)
-assert "`: variable label values_fxusdcad'" == "values.FXUSDCAD"
-generate date = daily(ref_date, "YMD")
-assert !missing(date)
+assert c(k) == 3 & missing(non_numeric)
 
 * 2. The citation stays with a saved dataset ----
 
@@ -46,7 +47,7 @@ assert "`: char _dta[maplestats_tool]'" == "boc_get_observations"
 
 * 3. Unsaved data are kept without clear, and when a call fails ----
 
-replace date = 0
+generate mine = 0
 capture noisily maplestats get boc_get_observations, series_names(FXUSDCAD) recent(3)
 assert _rc == 4 & _N == 12
 capture noisily maplestats get boc_get_observations, series_names(NOPE_XX) recent(3) clear
@@ -59,12 +60,105 @@ assert _rc == 198 & _N == 12
 * 4. Two series, whose shared notes are written back ----
 
 maplestats get wds_get_data_from_vectors, vector_ids(2062810 2062811) latest_n(3) clear
-assert _N == 6 & r(n_citations) == 2
-assert "`: format context_notes'" == "%24s"
-assert !inlist(substr(context_notes, 1, 12), "shared_notes")
+assert _N == 6 & r(n_citations) == 2 & c(k) == 10 & r(panelvar) == "vector_id"
+assert "`: format ref_period'" == "%tm" & ref_period[1] == tm(2026m8)
+assert "`: variable label value'" == "Value (Persons, thousands)"
+maplestats get wds_get_data_from_vectors, vector_ids(2062810 2062811) latest_n(3) clear allvars
+assert c(k) > 20 & "`: format notes'" == "%24s"
+assert !inlist(substr(notes, 1, 12), "shared_notes")
 assert "`: char _dta[note0]'" != ""
 
-* 5. Search, describe and plan ----
+* 5. Shortcuts, tsset, wide, and data beside the ones in memory ----
+
+maplestats vector v2062810 v2062811, latest_n(3) tsset timevar(month) clear
+assert r(tool) == "wds_get_data_from_vectors" & r(timevar) == "month"
+quietly tsset
+assert r(panelvar) == "vector_id" & r(timevar) == "month"
+maplestats boc FXUSDCAD, recent(12) tsset clear
+assert _N == 12 & ref_date[1] < ref_date[12]
+maplestats vector 2062810 2062811, latest_n(3) wide clear
+assert _N == 3 & c(k) == 3 & v2062810[1] == 21913.4
+assert "`: variable label v2062811'" == "Employment (Persons, thousands)"
+assert strpos("`: char v2062811[note1]'", "Canada;Employment;") == 1
+capture noisily maplestats boc FXUSDCAD, recent(3) append merge(1:1 ref_date)
+assert _rc == 198
+
+generate mine = _n
+maplestats vector 2062815, latest_n(12) wide merge(1:1 ref_period, keep(match) nogenerate)
+assert _N == 3 & !missing(v2062815) & mine == _n & c(frame) == "default"
+maplestats cite
+assert r(N) == 3
+maplestats cite, bibtex saving(`plus'/sources)
+assert strpos(fileread("`plus'/sources.bib"), "@misc{statcan_v2062810,") == 1
+capture noisily maplestats vector 2062815, latest_n(12) merge(1:1 nothing)
+assert _rc & _N == 3 & c(frame) == "default"
+quietly frame dir
+assert wordcount("`r(frames)'") == 1
+
+maplestats vector 2062815, latest_n(3) clear
+maplestats vector 2062810 2062811, latest_n(3) append
+assert _N == 9 & "`: format ref_period'" == "%tm"
+maplestats cite
+assert r(N) == 3
+maplestats boc FXUSDCAD, recent(3) frame(rates)
+assert _N == 9 & c(frame) == "default"
+frame rates: assert _N == 3
+capture noisily maplestats boc FXUSDCAD, recent(12) frame(rates)
+assert _rc == 110
+capture noisily maplestats boc NOPE_XX, recent(3) frame(rates, replace)
+assert _rc == 498
+frame rates: assert _N == 3
+maplestats boc FXUSDCAD, recent(12) frame(rates, replace)
+frame rates: assert _N == 12
+frame drop rates
+
+* A step that fails after the rows arrive keeps the data, and units never mix ----
+
+sysuse auto, clear
+quietly replace price = 1
+capture noisily maplestats boc FXUSDCAD, recent(3) clear timevar(fxusdcad)
+assert _rc == 110 & _N == 74 & price[1] == 1
+clear
+quietly set obs 1
+generate ref_period = tq(2026q1)
+format ref_period %tq
+capture noisily maplestats vector 2062815, latest_n(3) append
+assert _rc == 198 & _N == 1
+capture noisily maplestats boc FXUSDCAD, recent(3) cache(, replace) clear
+assert _rc == 198
+
+* merge says which variables it does not bring ----
+
+maplestats boc FXUSDCAD, recent(3) clear
+maplestats boc FXUSDCAD, recent(12) merge(1:1 ref_date)
+assert _N == 12
+maplestats cite
+assert r(N) >= 1
+
+* A cached call reads its file, not the server; another server has its own ----
+
+maplestats boc FXUSDCAD, recent(12) cache("`plus'/my cache") clear
+local file `"`r(cache_file)'"'
+tempfile edited
+filefilter `"`file'"' "`edited'", from("1.4123") to("1.9999")
+assert r(occurrences) >= 1
+copy "`edited'" `"`file'"', replace
+maplestats boc FXUSDCAD, recent(12) cache("`plus'/my cache") clear
+assert _N == 12 & fxusdcad[1] == 1.9999
+global MAPLESTATS_CACHE "`plus'/my cache"
+maplestats boc FXUSDCAD, recent(12) clear
+assert fxusdcad[1] == 1.9999
+global MAPLESTATS_CACHE
+maplestats boc FXUSDCAD, recent(12) cache("`plus'/my cache", replace) clear
+assert fxusdcad[1] == 1.4123
+global MAPLESTATS_URL "http://127.0.0.1:9/mcp"
+capture noisily maplestats boc FXUSDCAD, recent(12) cache("`plus'/my cache") clear
+assert _rc == 677 & _N == 12
+global MAPLESTATS_URL "`url'"
+
+* 6. Search, describe and plan ----
+
+maplestats get wds_get_data_from_vectors, vector_ids(2062810 2062811) latest_n(3) clear
 
 maplestats search "bank of canada exchange rate"
 assert r(N) > 0 & strpos(r(tools), "boc_") > 0
@@ -78,7 +172,7 @@ maplestats plan "Unemployment rate in Alberta"
 assert strpos(r(tools), "ab_economic_list_tables") > 0
 assert _N == 6
 
-* 6. Scripts and raw results go to files in Stata's working directory ----
+* 7. Scripts and raw results go to files in Stata's working directory ----
 
 local start "`c(pwd)'"
 quietly cd "`plus'"
@@ -133,13 +227,17 @@ assert r(filename) == "plain.do"
 confirm file "plain.do"
 quietly cd "`start'"
 
-* 7. Wrong commands and an unreachable server ----
+* 8. Wrong commands and an unreachable server ----
 
 capture noisily maplestats
 assert _rc == 198
 capture noisily maplestats fetch
 assert _rc == 198
 global MAPLESTATS_URL "http://127.0.0.1:9/mcp"
+capture noisily maplestats search rent
+assert _rc == 677
+
+global MAPLESTATS_LANG "fr"
 capture noisily maplestats search rent
 assert _rc == 677
 

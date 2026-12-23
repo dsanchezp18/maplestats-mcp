@@ -1,0 +1,329 @@
+{smcl}
+{* *! maplestats 0.2.0}{...}
+{vieweralsosee "[D] import" "help import"}{...}
+{vieweralsosee "[D] notes" "help notes"}{...}
+{viewerjumpto "Syntaxe" "maplestats_fr##syntax"}{...}
+{viewerjumpto "Description" "maplestats_fr##description"}{...}
+{vieweralsosee "" "--"}{...}
+{vieweralsosee "Help in English" "help maplestats"}{...}
+{viewerjumpto "Options" "maplestats_fr##options"}{...}
+{viewerjumpto "Remarques" "maplestats_fr##remarks"}{...}
+{viewerjumpto "Exemples" "maplestats_fr##examples"}{...}
+{viewerjumpto "Résultats enregistrés" "maplestats_fr##results"}{...}
+{title:Titre}
+
+{phang}
+{bf:maplestats} {hline 2} Données ouvertes canadiennes tirées du serveur MapleStats
+
+
+{marker syntax}{...}
+{title:Syntaxe}
+
+{pstd}Trouver un outil
+
+{p 8 16 2}
+{cmd:maplestats search} {cmd:"}{it:ce qu'il vous faut}{cmd:"}
+
+{pstd}Afficher les options d'un outil
+
+{p 8 16 2}
+{cmd:maplestats describe} {it:outil}
+
+{pstd}Charger les lignes d'un outil comme jeu de données en mémoire
+
+{p 8 16 2}
+{cmd:maplestats get} {it:outil} [{cmd:,} {it:options_get} {it:options_outil}]
+
+{pstd}Charger des vecteurs de Statistique Canada ou des séries de la Banque du Canada
+par leur numéro ou leur nom
+
+{p 8 16 2}
+{cmd:maplestats vector} {it:vecteurs} [{cmd:,} {it:options_get} {it:options_outil}]
+
+{p 8 16 2}
+{cmd:maplestats boc} {it:séries} [{cmd:,} {it:options_get} {it:options_outil}]
+
+{pstd}Citer les sources des données en mémoire
+
+{p 8 16 2}
+{cmd:maplestats cite} [{cmd:,} {opt bibtex}
+{cmd:saving(}{it:fichier}[{cmd:, replace}]{cmd:)}]
+
+{pstd}Dresser la liste des outils pour une question qui touche plusieurs sources
+
+{p 8 16 2}
+{cmd:maplestats plan} {cmd:"}{it:question}{cmd:"} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
+
+{pstd}Obtenir un script qui télécharge les mêmes données auprès de l'éditeur
+
+{p 8 16 2}
+{cmd:maplestats code} {it:outil} [{cmd:,} {opt language(nom)}
+{cmd:saving(}{it:fichier}[{cmd:, replace}]{cmd:)} {it:options_outil}]
+
+{pstd}Obtenir le résultat complet d'un outil en JSON
+
+{p 8 16 2}
+{cmd:maplestats raw} {it:outil} [{cmd:,}
+{cmd:saving(}{it:fichier}[{cmd:, replace}]{cmd:)} {it:options_outil}]
+
+{synoptset 28 tabbed}{...}
+{synopthdr:options_get}
+{synoptline}
+{syntab:Où vont les lignes (un seul choix)}
+{synopt:{opt clear}}remplacer les données en mémoire{p_end}
+{synopt:{opt append}}ajouter les lignes aux données en mémoire{p_end}
+{synopt:{cmd:merge(}{it:type vars}[{cmd:,} {it:opts}]{cmd:)}}les fusionner avec les données en
+mémoire{p_end}
+{synopt:{cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)}}les mettre dans un autre cadre (frame){p_end}
+
+{syntab:Leur présentation}
+{synopt:{opt wide}}une variable par série, une observation par période{p_end}
+{synopt:{opt tsset}}déclarer la variable de temps, et celle de panel s'il y a plusieurs
+séries{p_end}
+{synopt:{opt timevar(nom)}}nommer la variable de temps{p_end}
+{synopt:{opt allvars}}garder tous les champs, pas seulement les principaux{p_end}
+{synopt:{opt rawdates}}garder les dates sous forme de texte{p_end}
+
+{syntab:Nouvelle exécution}
+{synopt:{cmd:cache(}{it:dossier}[{cmd:, replace}]{cmd:)}}garder le résultat dans un fichier et le
+réutiliser{p_end}
+{synoptline}
+
+
+{marker description}{...}
+{title:Description}
+
+{pstd}
+{cmd:maplestats} charge des données ouvertes canadiennes dans Stata, accompagnées de
+leur citation. Les données viennent de Statistique Canada, de la Banque du Canada, de
+la SCHL, d'organismes provinciaux et de portails municipaux, par l'intermédiaire du
+serveur public MapleStats ({browse "https://maplestats.danielstats.io/fr/"}).
+
+{pstd}
+Un ou plusieurs {it:outils} lisent chaque source, et chaque outil a ses propres options. Trouvez
+un outil avec {cmd:maplestats search}, affichez ses options avec
+{cmd:maplestats describe} et chargez ses lignes avec {cmd:maplestats get}.
+
+{pstd}
+{cmd:maplestats} exige Stata 17 ou une version plus récente et une connexion Internet. La
+commande utilise la version de Java fournie avec Stata : il n'y a rien d'autre à
+installer.
+
+
+{marker options}{...}
+{title:Options}
+
+{phang}
+{it:options_outil} désigne les arguments propres à l'outil, écrits comme des options de
+Stata : {cmd:series_names(FXUSDCAD) recent(12)}. Dans une liste, séparez les éléments par
+des espaces et mettez entre guillemets ceux
+qui contiennent une espace : {cmd:geographies("British Columbia" Alberta)}. Si
+{cmd:maplestats describe} indique qu'une option accepte une chaîne ({cmd:string}) ou une
+liste, mettez chaque élément entre
+guillemets : {cmd:province("Alberta" "New Brunswick")}. Une option vrai ou faux s'écrit
+{cmd:option(true)} ou {cmd:option(false)}; {cmd:option} seul équivaut à vrai. Quelques
+outils acceptent un objet ou une liste JSON, à saisir en JSON.
+
+{phang}
+{opt clear} permet aux nouvelles lignes de remplacer des données non enregistrées en
+mémoire. Si l'appel échoue, les données en mémoire sont conservées.
+
+{phang}
+{opt append} ajoute les lignes sous les données en mémoire, comme le fait
+{helpb append}. {cmd:merge(}{it:type vars}[{cmd:,} {it:options}]{cmd:)} les fusionne
+comme le fait {helpb merge}, sans la partie
+{cmd:using} : {cmd:merge(1:1 month, keep(match) nogenerate)}. La variable de
+temps des nouvelles lignes doit porter le même nom que la vôtre; {opt timevar()} lui donne ce nom.
+La commande s'arrête quand l'une compte des mois et l'autre des trimestres. {cmd:merge()}
+garde les valeurs en mémoire d'une variable commune aux deux : ajoutez {opt wide}, qui nomme
+la variable de chaque série.
+
+{phang}
+{cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} met les lignes dans un nouveau
+{help frames:cadre} et laisse le cadre courant tel quel.
+
+{phang}
+{opt wide} donne une variable par série ({cmd:v2062810}) et une observation par période. L'étiquette
+indique ce qui distingue chaque série, et le titre complet se trouve dans les
+{help notes} de la variable. Les valeurs assorties d'un indicateur de qualité, comme
+« à utiliser avec prudence », sont affichées et gardées dans les notes.
+
+{phang}
+{opt tsset} exécute {helpb tsset} pour vous. Une variable de panel de type texte est
+d'abord encodée, dans {it:nom}{cmd:_no}.
+
+{phang}
+{cmd:cache(}{it:dossier}[{cmd:, replace}]{cmd:)} enregistre le résultat dans
+{it:dossier} et l'y relit la prochaine fois que vous demandez le même outil avec les mêmes
+options : le fichier do s'exécute alors sans connexion et donne les mêmes chiffres. {cmd:replace}
+télécharge le résultat de nouveau. {cmd:global MAPLESTATS_CACHE}
+{it:dossier} fait de même pour chaque {cmd:get}. Chaque serveur a ses propres résultats. Un résultat enregistré ne change pas
+quand l'éditeur révise ses données.
+
+{phang}
+{opt bibtex} écrit la sortie de {cmd:maplestats cite} sous forme d'entrées BibTeX.
+
+{phang}
+{opt language(nom)} est le langage du script : {cmd:stata} (par défaut), {cmd:r},
+{cmd:python}, {cmd:julia}, {cmd:sas} ou {cmd:excel}.
+
+{phang}
+{cmd:saving(}{it:fichier}[{cmd:, replace}]{cmd:)} écrit le script ou le JSON dans un
+fichier plutôt que dans la fenêtre des résultats.
+
+{phang}
+{cmd:lang(en}|{cmd:fr)} demande les textes en anglais ou en français, qu'ils viennent des
+données ou de la commande. Tous les outils acceptent cette option. {cmd:global MAPLESTATS_LANG fr}
+fait du français la langue par défaut.
+
+
+{marker remarks}{...}
+{title:Remarques}
+
+{pstd}
+{bf:Lignes.} La plus longue liste du résultat devient les observations. Quand un outil
+renvoie plusieurs séries, chaque observation de chaque série forme une ligne et porte les
+champs propres à sa série. Pour les séries de Statistique Canada, seuls les principaux
+champs sont gardés; {cmd:r(dropped)} nomme les autres et {opt allvars} les conserve. Une
+série que le serveur n'a pas pu renvoyer est signalée en rouge et dans les {help notes};
+{cmd:r(n_failed)} en donne le nombre. Les noms de variables sont mis en minuscules, avec
+des traits de soulignement. Les étiquettes donnent le titre et l'unité de la série quand
+le serveur les fournit, et sinon le nom que le serveur donne au champ.
+
+{pstd}
+{bf:Valeurs calculées.} Avec {cmd:transform()} ou {cmd:frequency()}, {cmd:value} contient la
+valeur calculée par MapleStats et {cmd:level}, le niveau dont elle est tirée. Les notes
+donnent la formule. {cmd:maplestats raw} fournit aussi les valeurs publiées.
+
+{pstd}
+{bf:Types.} Les nombres sont numériques, vrai et faux deviennent 1 et 0, et tout le reste
+est une chaîne de caractères. Les jours, mois, trimestres et années deviennent des dates
+Stata ({cmd:%td}, {cmd:%tm}, {cmd:%tq}, {cmd:%ty}) quand toutes les valeurs d'une variable
+en sont. Les exercices financiers comme 2025-26 et les heures restent des chaînes. Une variable sans
+valeur sur aucune ligne est numérique et manquante.
+
+{pstd}
+{bf:Citations.} La source se trouve dans {cmd:r(citation)} et dans les {help notes} du jeu
+de données, que {cmd:save} conserve dans le fichier {cmd:.dta}. Lisez-les avec
+{cmd:notes}, ou sous forme de liste pour un article avec {cmd:maplestats cite}, qui couvre
+aussi les lignes ajoutées ou fusionnées.
+
+{pstd}
+{bf:Dossiers de reproduction.} {cmd:maplestats get} a besoin que le serveur MapleStats
+soit en service. Pour un dossier de reproduction, joignez le dossier de {cmd:cache()} ou
+utilisez {cmd:maplestats code}, qui écrit un fichier do s'adressant directement à
+l'éditeur. Beaucoup de ces fichiers do lisent les données au moyen de l'intégration de
+Python à Stata et exigent Python avec les modules que la commande énumère
+({cmd:r(packages)}); voir {helpb python}. Ils commencent par {cmd:clear all}, et certains
+noms de variables diffèrent de ceux de {cmd:maplestats get}.
+
+{pstd}
+{bf:Limites.} Les outils renvoient un nombre limité de lignes ou de périodes, à moins que
+vous n'en demandiez plus; quand un résultat est tronqué, la commande le dit et
+l'enregistre dans {cmd:r(limits)}. Le serveur refuse aussi un client qui envoie trop de
+requêtes en une minute. Demandez plusieurs séries en un seul appel plutôt que de faire une
+boucle.
+
+{pstd}
+{bf:Réglages.} Pour utiliser votre propre serveur MapleStats, donnez son adresse à
+{cmd:global MAPLESTATS_URL} et, s'il en exige un, son jeton à
+{cmd:global MAPLESTATS_TOKEN}. Des variables d'environnement du même nom fonctionnent
+aussi et gardent le jeton hors de vos journaux. Vos réglages de mandataire (proxy) dans
+Stata ({helpb netio}) s'appliquent; un mot de passe de mandataire et un jeton ne peuvent
+pas servir ensemble.
+
+{pstd}
+{bf:Confidentialité.} Votre texte de recherche, les noms d'outils et les options sont
+envoyés au serveur MapleStats, qui transmet à l'éditeur ce dont il a besoin. Les données
+en mémoire ne sont jamais envoyées. Les options sont aussi enregistrées dans les notes et
+les caractéristiques du jeu de données : vérifiez {cmd:notes} avant de partager un
+fichier. Voir {browse "https://maplestats.danielstats.io/fr/privacy.html"}.
+
+{pstd}
+{bf:Mise à jour.} Tapez {cmd:ado update maplestats, update}. Les nouveaux outils et les
+nouvelles sources de données n'exigent pas de mise à jour : la commande les lit sur le
+serveur.
+
+{pstd}
+{bf:Codes de retour.} 4 : données non enregistrées en mémoire, sans {cmd:clear}. 110
+: le cadre existe, sans {cmd:replace}. 198 : une option est erronée ou manquante. 498
+: l'outil a signalé une erreur, et le message dit comment corriger l'appel. 602 : le
+fichier existe, sans {cmd:replace}. 603 : le fichier n'a pas pu être lu ou écrit. 677 : le
+serveur est injoignable ou a refusé la requête. 900 : le résultat a plus de variables que
+{helpb maxvar} ne le permet. 2000 : l'outil n'a rien trouvé, et les données en mémoire
+sont conservées.
+
+
+{marker examples}{...}
+{title:Exemples}
+
+{phang}{cmd:. maplestats search "bank of canada exchange rate"}{p_end}
+{phang}{cmd:. maplestats describe boc_get_observations}{p_end}
+
+{pstd}Les 12 derniers taux quotidiens du dollar américain{p_end}
+{phang}{cmd:. maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) lang(fr) clear}{p_end}
+{phang}{cmd:. notes}{p_end}
+
+{pstd}Deux séries de Statistique Canada en panel mensuel{p_end}
+{phang}{cmd:. maplestats vector v2062810 v2062811, latest_n(24) tsset lang(fr) clear}{p_end}
+
+{pstd}Les mêmes, avec une variable par série, puis le taux de chômage à côté{p_end}
+{phang}{cmd:. maplestats vector v2062810 v2062811, latest_n(24) wide timevar(month) lang(fr) clear}{p_end}
+{phang}{cmd:. maplestats vector v2062815, latest_n(24) wide timevar(month) lang(fr) merge(1:1 month, nogenerate)}{p_end}
+{phang}{cmd:. maplestats cite, bibtex saving(sources)}{p_end}
+
+{pstd}Des taux dans leur propre cadre, gardés dans un dossier pour la prochaine exécution{p_end}
+{phang}{cmd:. maplestats boc FXUSDCAD, recent(250) tsset frame(rates) cache(data)}{p_end}
+
+{pstd}Un fichier do qui télécharge les mêmes taux auprès de la Banque du Canada{p_end}
+{phang}{cmd:. maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) saving(download_boc.do)}{p_end}
+
+
+{marker results}{...}
+{title:Résultats enregistrés}
+
+{pstd}{cmd:maplestats get}, {cmd:vector} et {cmd:boc} enregistrent les résultats suivants
+dans {cmd:r()} :
+
+{synoptset 20 tabbed}{...}
+{p2col 5 20 24 2: Scalaires}{p_end}
+{synopt:{cmd:r(N)}}nombre d'observations{p_end}
+{synopt:{cmd:r(k)}}nombre de variables{p_end}
+{synopt:{cmd:r(n_citations)}}nombre de citations{p_end}
+{synopt:{cmd:r(n_failed)}}nombre de séries que le serveur n'a pas pu renvoyer{p_end}
+
+{p2col 5 20 24 2: Macros}{p_end}
+{synopt:{cmd:r(tool)}}l'outil{p_end}
+{synopt:{cmd:r(arguments)}}ses arguments, en JSON{p_end}
+{synopt:{cmd:r(citation)}}les citations, séparées par des points-virgules (les 100
+premières){p_end}
+{synopt:{cmd:r(timevar)}}la variable de temps, s'il y en a une{p_end}
+{synopt:{cmd:r(panelvar)}}la variable qui nomme les séries, s'il y en a plusieurs{p_end}
+{synopt:{cmd:r(dropped)}}les champs laissés de côté sans {opt allvars}{p_end}
+{synopt:{cmd:r(cache_file)}}le fichier qu'utilise {opt cache()}{p_end}
+{synopt:{cmd:r(limits)}}comment le résultat a été tronqué, s'il l'a été{p_end}
+{synopt:{cmd:r(licence)}}la licence des données, quand la source en indique une{p_end}
+{synopt:{cmd:r(left_out)}}les champs du résultat hors des lignes, en JSON{p_end}
+
+{pstd}
+{cmd:maplestats search} enregistre {cmd:r(N)} et {cmd:r(tools)}, et
+{cmd:maplestats plan} enregistre {cmd:r(tools)}. {cmd:maplestats describe} enregistre
+{cmd:r(tool)}, {cmd:r(options)} et {cmd:r(required)}. {cmd:maplestats code} enregistre
+{cmd:r(tool)}, {cmd:r(language)}, {cmd:r(source_url)}, {cmd:r(method)},
+{cmd:r(packages)} et {cmd:r(filename)}. {cmd:maplestats raw} enregistre {cmd:r(tool)} et
+{cmd:r(filename)}.
+
+
+{title:Auteur}
+
+{pstd}
+Daniel Sanchez{break}
+{browse "https://github.com/dsanchezp18/maplestats-mcp"}
+
+{pstd}
+Licence
+MIT. Questions et problèmes : {browse "https://github.com/dsanchezp18/maplestats-mcp/issues"}
+
+{pstd}
+MapleStats renvoie des données officielles à titre informatif seulement. Il n'est pas
+affilié à Statistique Canada ni à aucun autre éditeur.
