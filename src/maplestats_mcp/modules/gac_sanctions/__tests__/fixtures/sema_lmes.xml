@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<data-set xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<record>
+		<Country-Pays>Russia / Russie</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>Balitiyskiy III</EntityOrShip-EntiteOuNavire>
+		<TitleOrShipType-TitreOuTypeDeNavire>General Cargo/Multi Purpose | Cargo classique/navire polyvalent</TitleOrShipType-TitreOuTypeDeNavire>
+		<ShipIMONumber-NumeroOMIDuNavire>7612448</ShipIMONumber-NumeroOMIDuNavire>
+		<DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>1980</DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>
+		<Schedule-Annexe>1.1</Schedule-Annexe>
+		<Item-NumeroDarticle>1</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2025-02-21</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Russia / Russie</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>M/V Maria </EntityOrShip-EntiteOuNavire>
+		<TitleOrShipType-TitreOuTypeDeNavire>General Cargo | Cargo classique</TitleOrShipType-TitreOuTypeDeNavire>
+		<ShipIMONumber-NumeroOMIDuNavire>8517839</ShipIMONumber-NumeroOMIDuNavire>
+		<DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>1986</DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>
+		<Schedule-Annexe>1.1</Schedule-Annexe>
+		<Item-NumeroDarticle>2</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2025-06-13</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Russia / Russie</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>Musa Jalil</EntityOrShip-EntiteOuNavire>
+		<TitleOrShipType-TitreOuTypeDeNavire>General Cargo/Multi Purpose | Cargo classique/navire polyvalent</TitleOrShipType-TitreOuTypeDeNavire>
+		<ShipIMONumber-NumeroOMIDuNavire>8846814</ShipIMONumber-NumeroOMIDuNavire>
+		<DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>1989</DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>
+		<Schedule-Annexe>1.1</Schedule-Annexe>
+		<Item-NumeroDarticle>3</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2025-02-21</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Russia / Russie</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>Lukoil PJSC</EntityOrShip-EntiteOuNavire>
+		<Aliases-Alias>ПУБЛИЧНОЕ АКЦИОНЕРНОЕ ОБЩЕСТВО "НЕФТЯНАЯ КОМПАНИЯ "ЛУКОЙЛ"/ ЛУКОЙЛ</Aliases-Alias>
+		<Schedule-Annexe>1, Part 2</Schedule-Annexe>
+		<Item-NumeroDarticle>261</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2022-10-28</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Russia / Russie</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>Sberbank</EntityOrShip-EntiteOuNavire>
+		<Aliases-Alias>Сбербанк; Сбер; Sberbank of Russia; Sber</Aliases-Alias>
+		<Schedule-Annexe>1, Part 2</Schedule-Annexe>
+		<Item-NumeroDarticle>74</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2022-02-24</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Belarus / Bélarus</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>BPS-Sberbank OJSC</EntityOrShip-EntiteOuNavire>
+		<Aliases-Alias>Открытое акционерное общество "Сбер Банк"</Aliases-Alias>
+		<Schedule-Annexe>1, Part 2</Schedule-Annexe>
+		<Item-NumeroDarticle>58</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2023-04-05</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Iran</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>Islamic Revolutionary Guard Corps/Corps des Gardiens de la Révolution islamique</EntityOrShip-EntiteOuNavire>
+		<Aliases-Alias>IRGC, Army of the Guardians of the Islamic Revolution, Iranian Revolutionary Guards, IRG, Sepah-e Pasdaran-e Enghelab-e Eslami/GRI, CGRI, l'Armée des Gardiens de la Révolution islamique, Gardiens de la Révolution iranienne, Sepah-e Pasdaran-e Enghelab-e Eslami et Pasdaran</Aliases-Alias>
+		<Schedule-Annexe>1, Part 1</Schedule-Annexe>
+		<Item-NumeroDarticle>136</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2016-02-05</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Belarus / Bélarus</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>MINSK WHEEL TRACTOR PLANT JOINT-STOCK COMPANY (VOLAT)</EntityOrShip-EntiteOuNavire>
+		<Aliases-Alias>ААТ «Мінскі завод колавых цягачоў» / ААТ «МЗКЦ» </Aliases-Alias>
+		<Schedule-Annexe>1, Part 2</Schedule-Annexe>
+		<Item-NumeroDarticle>44</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2022-11-17</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Belarus / Bélarus</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>Minsk Wheel Tractor Plant</EntityOrShip-EntiteOuNavire>
+		<Schedule-Annexe>1, Part 2</Schedule-Annexe>
+		<Item-NumeroDarticle>33</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2022-03-08</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Myanmar (Burma) / Myanmar (Birmanie)</Country-Pays>
+		<GivenName-Prenom>Than Shwe</GivenName-Prenom>
+		<DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>1933-02-02</DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>
+		<Schedule-Annexe>Part 2</Schedule-Annexe>
+		<Item-NumeroDarticle>1</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2012-04-24</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Russia / Russie</Country-Pays>
+		<LastName-NomDeFamille>PUTIN</LastName-NomDeFamille>
+		<GivenName-Prenom>Vladimir Vladimirovich</GivenName-Prenom>
+		<Aliases-Alias>Владимир Владимирович Путин</Aliases-Alias>
+		<DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>1952</DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>
+		<Schedule-Annexe>1, Part 1</Schedule-Annexe>
+		<Item-NumeroDarticle>503</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2022-02-28</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Belarus / Bélarus</Country-Pays>
+		<LastName-NomDeFamille>Lukashenko</LastName-NomDeFamille>
+		<GivenName-Prenom>Aleksandr Grigoryevich</GivenName-Prenom>
+		<DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>1954-08-30</DateOfBirthOrShipBuildDate-DateDeNaissanceOuDateDeConstructionDuNavire>
+		<Schedule-Annexe>1, Part 1</Schedule-Annexe>
+		<Item-NumeroDarticle>8</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2020-09-28</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Belarus / Bélarus</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>Open Joint Stock Company "Minsk Electrotechnical Plant named after V.I. Kozlov"</EntityOrShip-EntiteOuNavire>
+		<Aliases-Alias>OJSC “Minsk Electrotechnical Plant named after V.I. Kozlov”, OJSC “METP NAMED AFTER V.I.KOZLOV”, Belarussian: Адкрытае акцыянернае таварыства “МIНСКI ЭЛЕКТРАТЭХНIЧНЫ ЗАВОД IМЯ В.I.КАЗЛОВА”, Russian: Открытое акционерное общество “МИНСКИЙ ЭЛЕКТРОТЕХНИЧЕСКИЙ ЗАВОД ИМЕНИ В.И. КОЗЛОВА”/ОАО “МЭТЗ ИМ. В.И.КОЗЛОВА”</Aliases-Alias>
+		<Schedule-Annexe>1,Part 3</Schedule-Annexe>
+		<Item-NumeroDarticle>2</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2024-08-08</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Moldova </Country-Pays>
+		<EntityOrShip-EntiteOuNavire>Public Association – Association of People with Epaulettes “Scutul Poporului”</EntityOrShip-EntiteOuNavire>
+		<Aliases-Alias>Asociația Obștească – Asociația Oamenilor cu Epoleți “Scutul Poporului”,  Movement for the People</Aliases-Alias>
+		<Schedule-Annexe>Part 2</Schedule-Annexe>
+		<Item-NumeroDarticle>9</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2025-08-26</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Hamas Terrorist Attacks / Attaques terroristes du Hamas</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>Herzallah Exchange and General Trading Company LLC</EntityOrShip-EntiteOuNavire>
+		<Schedule-Annexe>Part 2</Schedule-Annexe>
+		<Item-NumeroDarticle>1</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2024-06-24</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>South Sudan / Soudan du sud</Country-Pays>
+		<LastName-NomDeFamille>GADET</LastName-NomDeFamille>
+		<GivenName-Prenom>Peter </GivenName-Prenom>
+		<Item-NumeroDarticle>1</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2014-10-23</DateOfListing-DateDinscription>
+	</record>
+	<record>
+		<Country-Pays>Sudan / Soudan</Country-Pays>
+		<EntityOrShip-EntiteOuNavire>Al Junaid Multi Activities Co. Ltd.</EntityOrShip-EntiteOuNavire>
+		<Aliases-Alias>AJMAC Multi Activities Company Ltd., AlGunade, AlJunaid, Algunade, Al Gunade and Al-Juneid Arabic: شركة الجنيد للأنشطة المتعددة المحدودة المسؤولية</Aliases-Alias>
+		<Schedule-Annexe>Part 2</Schedule-Annexe>
+		<Item-NumeroDarticle>1</Item-NumeroDarticle>
+		<DateOfListing-DateDinscription>2024-04-12</DateOfListing-DateDinscription>
+	</record>
+</data-set>
