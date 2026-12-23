@@ -34,7 +34,9 @@ def inline(text: str) -> str:
             at = end
             continue
         inside, at = _directive(text, at)
-        name, body = re.match(r"([a-z_]*)[ :]?(.*)", inside, re.DOTALL).groups()
+        parts = re.match(r"([a-z_]*)[ :]?(.*)", inside, re.DOTALL)
+        assert parts  # every part of the pattern is optional
+        name, body = parts.groups()
         if name == "it":
             out.append(f"<var>{inline(body)}</var>")
         elif name == "bf":
