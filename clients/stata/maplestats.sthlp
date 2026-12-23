@@ -89,7 +89,7 @@
 {synopt:{opt wide}}one variable per series, one observation per period; {cmd:vector} and {cmd:boc} do this{p_end}
 {synopt:{opt tsset}}declare the time variable, and the panel when there are several series; {cmd:vector} and {cmd:boc} do this{p_end}
 {synopt:{opt timevar(name)}}name the time variable{p_end}
-{synopt:{opt allvars}}keep every field, not only the main ones{p_end}
+{synopt:{opt allvars}}keep every field, not only the main ones; with {cmd:vector}, add {opt long}{p_end}
 {synopt:{opt rawdates}}keep dates as text{p_end}
 
 {syntab:Running again}
@@ -140,20 +140,24 @@ is called {cmd:v2062815}, or {cmd:fxusdcad} for a Bank of Canada series.
 {phang}
 {opt last(#)}, {opt from(date)} and {opt to(date)} choose the periods. A year, quarter
 or month in {opt from()} starts on its first day, and in {opt to()} ends on its last.
-Without them the source's default applies: 12 periods for vectors, 30 for Bank of
-Canada series.
+Without them the source's default applies: 12 periods for vectors, 30 dates for Bank of
+Canada series. With {cmd:frequency()}, {cmd:maplestats boc} counts whole months, quarters
+or years, up to the last one that is over.
 
 {phang}
 {opt merge} gives each observation in memory the value of its period, and adds no
-observations; it works for a time series and for a panel. It matches on the time
-variable of the data in memory: the one that has the new rows' name, else the one
-{helpb tsset} declared, else the only variable that counts the same periods.
+observations; it works for a time series and for a panel. Without {opt last()} or
+{opt from()} it asks for the periods the data in memory cover. It matches on the time
+variable {helpb tsset} declared, else on one called {cmd:date}, {cmd:day}, {cmd:week},
+{cmd:month}, {cmd:quarter} or {cmd:year}, if it counts the same periods as the new rows;
+{opt timevar(name)} chooses another, such as the month variable of daily data. The command
+says which variable it used and how many observations have their period.
 
 {phang}
 {cmd:merge(}{it:type varlist}[{cmd:,} {it:options}]{cmd:)} merges as
 {helpb merge} does, without the {cmd:using} part:
 {cmd:merge(1:1 month, keep(match) nogenerate)}. The new rows' time variable takes the
-name you type there. Both forms stop when one side counts months and the other quarters
+name you type there. A numeric {cmd:year} need not have a date format. Both forms stop when one side counts months and the other quarters
 or days: load both with the same frequency, for example with {cmd:frequency(monthly)}.
 They keep the values in memory for a variable both have.
 
@@ -311,7 +315,7 @@ could not be reached or refused the request. 900: the result has more variables 
 
 {synoptset 20 tabbed}{...}
 {p2col 5 20 24 2: Scalars}{p_end}
-{synopt:{cmd:r(N)}}number of observations{p_end}
+{synopt:{cmd:r(N)}}number of observations loaded, before any merge{p_end}
 {synopt:{cmd:r(k)}}number of variables{p_end}
 {synopt:{cmd:r(n_citations)}}number of citations{p_end}
 {synopt:{cmd:r(n_failed)}}number of series the server could not return{p_end}

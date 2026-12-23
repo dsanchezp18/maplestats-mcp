@@ -232,7 +232,10 @@ What differs from the other clients:
   each source's own period arguments and take Stata's way of writing dates (`2020m1`).
   `long` keeps one row per series and period. `get` loads any tool's rows as they come.
 - **`merge` alone joins by date**: `merge m:1` on the time variable in memory, keeping
-  its observations, so it serves a time series and a panel. `merge(type vars, options)`
+  its observations, so it serves a time series and a panel. That variable is the one
+  `tsset` declared or one with a plain name (`date`, `month`, `year`); never any other
+  that happens to hold dates, since a hiring date would match too. Without a period it
+  asks for the span of the data in memory. `merge(type vars, options)`
   is Stata's own `merge`.
 - **Shape and place are options**: `wide` (one variable per series), `tsset`,
   `append`, `merge()`, `frame()`. Rows load in a frame of

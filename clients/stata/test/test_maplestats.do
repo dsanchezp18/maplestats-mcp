@@ -139,13 +139,13 @@ assert _N == 6 & rate == unrate & _merge == 3
 
 * What cannot be merged stops, and keeps the data.
 
-capture noisily maplestats vector 2062810 2062811, last(3) long merge
+capture noisily maplestats vector 2062810 2062811, last(3) long merge timevar(period)
 assert _rc == 459 & _N == 6
 capture noisily maplestats boc usd=FXUSDCAD, last(12) merge
 assert _rc == 111 & _N == 6 & c(k) == 5
 generate day = td(09nov2026)
 format day %td
-maplestats boc usd=FXUSDCAD, from(2026-07-01) to(30sep2026) merge
+maplestats boc usd=FXUSDCAD, from(20260701) to(30sep2026) merge
 assert _N == 6 & !missing(usd)
 
 foreach options in "last(3) from(2020)" "to(2020)" "from(2020m13)" "from(2021) to(2020)" ///
@@ -159,6 +159,69 @@ foreach series in "a=v2062815 a=v2062810" "a=" "=v2062815" "2a=v2062815" {
 }
 capture noisily maplestats vector a=v2062815, last(3) long clear
 assert _rc == 198 & _N == 6
+
+* merge without a period asks for the span of the data in memory, on made-up series.
+
+clear
+set obs 24
+generate firm = cond(_n > 12, 2, 1)
+bysort firm: generate month = tm(2021m1) + _n - 1
+format month %-tm
+tsset firm month
+maplestats vector rate=v1001, merge
+assert strpos(`"`r(arguments)'"', "2021-01-01") & strpos(`"`r(arguments)'"', "2021-12-31")
+assert _N == 24 & rate == year(dofm(month)) * 10000 + month(dofm(month)) * 100 + 1
+generate change = D.rate
+capture noisily maplestats vector month=v1001, merge(m:1 month)
+assert _rc == 198 & _N == 24
+capture noisily maplestats vector q=v2001, merge
+assert _rc == 111 & _N == 24
+capture noisily maplestats vector q=v2001, merge()
+assert _rc == 198 & _N == 24
+
+* A plain numeric year is a year; another date variable is never used unasked.
+
+clear
+set obs 4
+generate firm = _n
+generate founded = 2019 + _n
+format founded %ty
+capture noisily maplestats vector gdp=v3001, merge
+assert _rc == 111 & _N == 4
+generate year = 2021
+maplestats vector gdp=v3001, merge
+assert gdp == 20210101
+maplestats vector gdp2=v3001, merge(m:1 year, keep(match) nogenerate)
+assert gdp2 == gdp & _N == 4
+
+* Daily data can take a monthly series by a month variable.
+
+clear
+set obs 60
+generate date = td(01jan2020) + _n - 1
+format date %d
+generate month = mofd(date)
+format month %tm
+tsset date
+capture noisily maplestats vector rate=v1001, merge timevar(date)
+assert _rc == 198 & _N == 60
+maplestats vector rate=v1001, merge timevar(month)
+assert rate[1] == 20200101 & rate[60] == 20200201
+maplestats boc b=MADEB a=MADEA, clear
+unab order : _all
+assert "`order'" == "date b a"
+
+* With frequency(), last() counts whole months, not dates.
+
+local now = mofd(daily(c(current_date), "DMY"))
+maplestats boc MADEA, last(24) frequency(monthly) clear
+assert date[1] == dofm(`now' - 24) & date[2] == dofm(`now') - 1
+maplestats boc MADEA, from(2020jan) to(feb2020) clear
+assert date[_N] == td(28feb2020)
+foreach date in "1/2/2020" "0101-01-01" "99999999" {
+    capture noisily maplestats boc MADEA, from(`date') clear
+    assert _rc == 198
+}
 maplestats desc boc_get_observations
 maplestats vector 2062815, last(3) rawdates clear
 confirm string variable ref_period

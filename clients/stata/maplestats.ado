@@ -39,6 +39,11 @@ program define maplestats_get, rclass
         frame(string) wide allvars rawdates tsset timevar(name) cache(string asis) ///
         ms_ids(string asis) ms_names(string asis) *]
 
+    if ustrregexm(`"`macval(0)'"', "[ ,]merge\( *\)") {
+        display as error "option merge(): type the variables, or merge without parentheses"
+        exit 198
+    }
+
     * The rows go to one place: the data in memory, or beside them.
 
     local joined = "`append'`merge'" != "" | `"`merge2'"' != ""
@@ -102,20 +107,42 @@ program define maplestats_get, rclass
     if `rc' == 0 {
         quietly compress
         if `"`ms_names'"' != "" {
-            capture noisily maplestats_rename, found(`ms_found') names(`ms_names')
+            capture noisily maplestats_rename, found(`ms_found') names(`ms_names') ids(`ms_ids')
             local rc = _rc
+            local ms_found "`s(found)'"
+        }
+        if `rc' == 0 & "`ms_found'" != "" {
+            local loaded : subinstr local ms_found "." "", word all
+            order `ms_time' `loaded'
         }
     }
 
     * Rows that join the data in memory take the name of its time variable.
 
     gettoken match merge_options : merge2, parse(",")
+    gettoken type keys : match
+    if "`keys'" != "" {
+        capture frame `home': unab keys : `keys'
+        local match `type' `keys'
+        local clash : list keys & ms_names
+        if `rc' == 0 & "`clash'" != "" {
+            display as error "option merge(): `clash' is the name of a new series, not its date"
+            local rc 198
+        }
+    }
     if `rc' == 0 & `joined' & "`timevar'" == "" & "`ms_time'" != "" {
         quietly ds
         local new_variables `r(varlist)'
-        local new_unit : format `ms_time'
-        frame `home': maplestats_find_time `ms_time' `new_unit' "`match'" "`new_variables'"
-        local timevar "`s(timevar)'"
+        if "`match'" != "" {
+            local lacking : list keys - new_variables
+            local timevar = cond(`: word count `lacking'' == 1, "`lacking'", "")
+        }
+        else {
+            maplestats_unit `ms_time' new_unit
+            capture noisily frame `home': maplestats_find_time `ms_time' `new_unit' `merge'
+            local rc = _rc
+            local timevar "`s(timevar)'"
+        }
     }
     if `rc' == 0 {
         if "`timevar'" != "" {
@@ -138,14 +165,14 @@ program define maplestats_get, rclass
         quietly ds
         local new_variables `r(varlist)'
         if "`ms_time'" != "" {
-            local new_unit : format `ms_time'
+            maplestats_unit `ms_time' new_unit
         }
         javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_3_0.jar)
         local ms_after `"`macval(ms_sources)'"'
     }
     frame change `home'
     if `rc' == 0 & `joined' & "`ms_time'" != "" {
-        capture noisily maplestats_same_unit `ms_time' `new_unit' `merge'
+        capture noisily maplestats_same_unit `ms_time' `new_unit' `append'
         local rc = _rc
     }
     if `rc' == 0 & "`frame'" != "" {
@@ -172,11 +199,24 @@ program define maplestats_get, rclass
             * Each observation in memory gets the values of its period.
 
             maplestats_shared "`ms_time'" "`new_variables'"
-            merge m:1 `ms_time' using "`rows'", keep(master match) nogenerate
+            tempvar found
+            merge m:1 `ms_time' using "`rows'", keep(master match) generate(`found') noreport
+            quietly count if `found' == 3
+            local matched = r(N)
+            drop `found'
+            local shown = cond(`matched' == 0, "error", "text")
+            display as `shown' "(merged by `ms_time': `matched' of " _N ///
+                " observations have their period in the new rows)"
         }
         else {
-            maplestats_shared "`match'" "`new_variables'"
+            maplestats_shared "`match'" "`new_variables'" "`merge_options'"
             merge `match' using "`rows'" `merge_options'
+        }
+
+        * merge sorts by its own key, and time-series operators need the order of tsset.
+
+        if "`append'" == "" & "`: char _dta[_TStvar]'" != "" {
+            capture quietly tsset
         }
         javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_3_0.jar)
     }
@@ -208,13 +248,22 @@ program define maplestats_vector, rclass
     local ids "`s(ids)'"
     local names "`s(names)'"
     maplestats_period, last(`last') from(`from') to(`to')
+    local first "`s(from)'"
+    local end "`s(to)'"
+    maplestats_defaults, `append' `macval(options)'
+    local defaults "`s(defaults)'"
+    if "`last'`first'" == "" & "`s(memory)'" != "" {
+        maplestats_memory_range `s(timevar)'
+        local first "`s(from)'"
+        local end "`s(to)'"
+    }
     local tool "wds_get_data_from_vectors"
     if "`last'" != "" {
         local period "latest_n(`last')"
     }
-    if "`from'" != "" {
+    if "`first'" != "" {
         local tool "wds_get_data_by_reference_period_range"
-        local period "start_ref_period(`s(from)') end_ref_period(`s(to)')"
+        local period "start_ref_period(`first') end_ref_period(`end')"
     }
 
     * Rows added below others keep one row per series and period, unless wide is typed.
@@ -232,9 +281,8 @@ program define maplestats_vector, rclass
         exit 198
     }
     local layout = cond("`long'" == "", "wide", "")
-    maplestats_defaults, `append' `macval(options)'
     maplestats_get `tool', vector_ids(`ids') `period' `layout' `append' ///
-        ms_ids(`ids') ms_names(`names') `s(defaults)' `macval(options)'
+        ms_ids(`ids') ms_names(`names') `defaults' `macval(options)'
     return add
 end
 
@@ -246,15 +294,36 @@ program define maplestats_boc, rclass
     local ids "`s(ids)'"
     local names "`s(names)'"
     maplestats_period, last(`last') from(`from') to(`to')
-    if "`last'" != "" {
+    local first "`s(from)'"
+    local end "`s(to)'"
+    maplestats_defaults, `macval(options)'
+    local defaults "`s(defaults)'"
+    local free "`s(free)'"
+    local letter = substr("`s(frequency)'", 1, 1)
+    if "`last'`first'" == "" & "`s(memory)'" != "" {
+        maplestats_memory_range `s(timevar)'
+        local first "`s(from)'"
+        local end "`s(to)'"
+    }
+
+    * The source counts dates. With frequency(), last() counts whole periods instead,
+    * up to the last one that is over.
+
+    if "`first'" == "" & "`free'" != "" & inlist("`letter'", "m", "q", "a") {
+        local letter = cond("`letter'" == "a", "y", "`letter'")
+        local now = `letter'ofd(daily(c(current_date), "DMY"))
+        local back = cond("`last'" == "", 12, real("`last'"))
+        local first = string(dof`letter'(`now' - `back'), "%tdCCYY-NN-DD")
+        local end = string(dof`letter'(`now') - 1, "%tdCCYY-NN-DD")
+    }
+    else if "`last'" != "" {
         local period "recent(`last')"
     }
-    if "`from'" != "" {
-        local period "start_date(`s(from)') end_date(`s(to)')"
+    if "`first'" != "" {
+        local period "start_date(`first') end_date(`end')"
     }
-    maplestats_defaults, `macval(options)'
     maplestats_get boc_get_observations, series_names(`ids') `period' ///
-        ms_ids(`ids') ms_names(`names') `s(defaults)' `macval(options)'
+        ms_ids(`ids') ms_names(`names') `defaults' `macval(options)'
     return add
 end
 
@@ -325,13 +394,17 @@ program define maplestats_period, sclass
         else if ustrregexm("`text'", "^([0-9]{4})(m|-)([0-9]{1,2})$") {
             local day = dofm(ym(`=ustrregexs(1)', `=ustrregexs(3)') + `next') - `next'
         }
-        else if ustrregexm("`text'", "^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$") {
+        else if ustrregexm("`text'", "^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}$|^[0-9]{8}$") {
             local day = daily("`text'", "YMD")
         }
-        else {
+        else if ustrregexm("`text'", "^[0-9]{4}[ -]?[a-z]+$|^[a-z]+[ -]?[0-9]{4}$") {
+            local order = cond(real(substr("`text'", 1, 1)) < ., "YM", "MY")
+            local day = dofm(monthly("`text'", "`order'") + `next') - `next'
+        }
+        else if ustrregexm("`text'", "[a-z]") {
             local day = daily("`text'", "DMY")
         }
-        if missing(`day') {
+        if missing(`day') | `day' < td(01jan1600) {
             display as error "option `side'(): `text' is not a year, quarter, month or day; " ///
                 "type 2020, 2020q1, 2020m1 or 2020-01-31"
             exit 198
@@ -348,9 +421,18 @@ end
 * What vector and boc add when the caller's options say nothing else.
 
 program define maplestats_defaults, sclass
-    syntax [, append merge MERGE2(string asis) timevar(string) tsset rawdates *]
+    syntax [, append merge MERGE2(string asis) timevar(string) tsset rawdates ///
+        frequency(string) *]
+
+    * memory: merge without a period, which then takes the span of the data in memory.
 
     sreturn clear
+    if !ustrregexm(`" `macval(options)'"', " (latest_n|recent[a-z_]*|(start|end)_[a-z_]*)\(") {
+        sreturn local free "free"
+        sreturn local memory "`merge'"
+    }
+    sreturn local timevar "`timevar'"
+    sreturn local frequency = strlower(strtrim(subinstr(`"`frequency'"', `"""', "", .)))
     local joined = "`append'`merge'" != "" | `"`merge2'"' != ""
     if !`joined' & "`timevar'`rawdates'" == "" {
         local defaults "timevar(date)"
@@ -361,57 +443,129 @@ program define maplestats_defaults, sclass
     sreturn local defaults "`defaults'"
 end
 
-* Gives each series the name typed for it. A series the server refused has none.
+* Gives each series the name typed for it. A series the server did not return has none.
 
-program define maplestats_rename
-    syntax [, found(string) names(string)]
+program define maplestats_rename, sclass
+    syntax [, found(string) names(string) ids(string)]
+    sreturn clear
     local i 0
     foreach name of local names {
         local variable : word `++i' of `found'
-        if "`name'" != "." & "`variable'" != "." {
+        if "`name'" != "." & "`variable'" == "." {
+            display as text "(no variable `name': `: word `i' of `ids'' did not come back)"
+        }
+        else if "`name'" != "." {
             local old `old' `variable'
             local new `new' `name'
+            local variable "`name'"
         }
+        local renamed `renamed' `variable'
     }
     if "`old'" != "" {
         rename (`old') (`new')
     }
+    sreturn local found "`renamed'"
 end
 
-* The time variable of the data in memory: the one merge() names and the new rows lack,
-* the one with the new rows' name, the one tsset declared, or the only one that counts
-* the same periods.
+* Puts what a variable counts (%td, %tm, %tq, %ty...) in the caller's local, or nothing.
+* Whole numbers that read as years are years, whatever their format.
+
+program define maplestats_unit
+    args variable result
+    local unit
+    capture confirm numeric variable `variable', exact
+    if _rc == 0 {
+        local format : format `variable'
+        local format : subinstr local format "-" ""
+        if substr("`format'", 1, 2) == "%d" {
+            local unit "%td"
+        }
+        else if substr("`format'", 1, 2) == "%t" {
+            local unit = substr("`format'", 1, 3)
+        }
+        else {
+            quietly count if !missing(`variable')
+            local values = r(N)
+            quietly count if `variable' == floor(`variable') & inrange(`variable', 1700, 2200)
+            local unit = cond(`values' > 0 & r(N) == `values', "%ty", "")
+        }
+    }
+    c_local `result' "`unit'"
+end
+
+* The variables with a date format that count the same periods.
+
+program define maplestats_same_period
+    args unit result
+    quietly ds, has(format %*t* %*d*)
+    foreach variable in `r(varlist)' {
+        maplestats_unit `variable' has
+        if "`has'" == "`unit'" {
+            local same `same' `variable'
+        }
+    }
+    c_local `result' "`same'"
+end
+
+* The time variable of the data in memory: the one tsset declared, else one named after
+* what it is. It must count the same periods as the new rows. Any other is for the user
+* to name: a hiring date also counts days.
 
 program define maplestats_find_time, sclass
-    args time unit match new
+    args time unit merge
     sreturn clear
-    gettoken type keys : match
-    if `: list time in keys' {
-        exit
-    }
-    local lacking : list keys - new
-    if `: word count `lacking'' == 1 {
-        sreturn local timevar "`lacking'"
-        exit
-    }
-    if "`match'" != "" {
-        exit
-    }
-    capture confirm variable `time', exact
-    if _rc == 0 {
-        exit
-    }
-    local declared : char _dta[_TStvar]
-    if "`declared'" != "" {
-        capture confirm variable `declared', exact
-        if _rc == 0 {
-            sreturn local timevar "`declared'"
+    foreach name in `: char _dta[_TStvar]' date `time' day week month quarter year {
+        maplestats_unit `name' has
+        if "`has'" == "`unit'" {
+            sreturn local timevar "`name'"
             exit
         }
     }
-    quietly ds, has(format `=substr("`unit'", 1, 3)'*)
-    if `: word count `r(varlist)'' == 1 {
-        sreturn local timevar "`r(varlist)'"
+    maplestats_same_period `unit' same
+    if "`merge'" == "" {
+        if "`same'" != "" {
+            display as text "(note: the new rows' date is in `time'. To put it in a variable " ///
+                "you have, name that one with timevar(): `same')"
+        }
+        exit
+    }
+    if "`same'" != "" {
+        display as error "option merge: say which variable dates your data, for example " ///
+            "timevar(`: word 1 of `same'')"
+        exit 111
+    }
+    display as error "option merge: the data in memory have no date variable that counts " ///
+        "the same periods (`unit'); load both with the same frequency, for example with " ///
+        "frequency(monthly)"
+    exit 111
+end
+
+* The first and last day the data in memory cover, for merge without a period.
+
+program define maplestats_memory_range, sclass
+    args timevar
+    sreturn clear
+    foreach name in `timevar' `: char _dta[_TStvar]' date day week month quarter year {
+        maplestats_unit `name' unit
+        if inlist("`unit'", "%td", "%tw", "%tm", "%tq", "%th", "%ty") {
+            quietly summarize `name', meanonly
+            if r(N) == 0 {
+                exit
+            }
+            local letter = substr("`unit'", 3, 1)
+            local first = r(min)
+            local end = r(max)
+            if "`letter'" != "d" {
+                local first = dof`letter'(`first')
+                local end = dof`letter'(`end' + 1) - 1
+            }
+            local end = min(`end', daily(c(current_date), "DMY"))
+            if `first' <= `end' {
+                sreturn local from = string(`first', "%tdCCYY-NN-DD")
+                sreturn local to = string(`end', "%tdCCYY-NN-DD")
+            }
+            exit
+        }
     }
 end
 
@@ -434,29 +588,45 @@ end
 * Months and quarters are both counts since 1960: joined, one would read as the other.
 
 program define maplestats_same_unit
-    args time new merge
+    args time new append
     capture confirm variable `time', exact
     if _rc {
-        if "`merge'" == "" {
-            exit
-        }
-        display as error "option merge: the data in memory have no variable that counts " ///
-            "the same periods (`new'); load both with the same frequency, for example " ///
-            "with frequency(monthly), or name the variable with timevar()"
-        exit 111
+        exit
     }
-    local old : format `time'
-    if substr("`old'", 1, 3) != substr("`new'", 1, 3) {
+    maplestats_unit `time' old
+    if "`old'" != "`new'" {
+        maplestats_same_period `new' same
+        local old = cond("`old'" == "", "not a date", "`old'")
+        local fix "load both with the same frequency, for example with frequency(monthly)"
+        if "`same'" != "" {
+            local fix "name the variable to use with timevar(): `same'"
+        }
         display as error "variable `time' is `old' in the data in memory and `new' in the " ///
-            "new rows; load both with the same frequency, for example with frequency(monthly)"
+            "new rows; `fix'"
         exit 198
+    }
+
+    * A daily value is not a month's.
+
+    if "`append'" == "" & "`new'" == "%td" {
+        quietly count if !missing(`time')
+        local dated = r(N)
+        quietly count if day(`time') == 1
+        if r(N) == `dated' & `dated' > 1 {
+            display as text "(note: every `time' in memory is the first day of a month, and " ///
+                "gets that day's value. For monthly values, make a monthly variable with " ///
+                "mofd() and add frequency(monthly))"
+        }
     }
 end
 
 * merge keeps the values in memory for a variable both datasets have.
 
 program define maplestats_shared
-    args match new
+    args match new options
+    if ustrregexm("`options'", "[ ,]update") {
+        exit
+    }
     foreach variable of local new {
         local key : list variable in match
         capture confirm variable `variable', exact

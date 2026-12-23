@@ -91,7 +91,7 @@ comme séries chronologiques
 {synopt:{opt tsset}}déclarer la variable de temps, et celle de panel s'il y a plusieurs
 séries; {cmd:vector} et {cmd:boc} le font{p_end}
 {synopt:{opt timevar(nom)}}nommer la variable de temps{p_end}
-{synopt:{opt allvars}}garder tous les champs, pas seulement les principaux{p_end}
+{synopt:{opt allvars}}garder tous les champs, pas seulement les principaux; avec {cmd:vector}, ajoutez {opt long}{p_end}
 {synopt:{opt rawdates}}garder les dates sous forme de texte{p_end}
 
 {syntab:Nouvelle exécution}
@@ -146,20 +146,26 @@ s'appelle {cmd:v2062815}, ou {cmd:fxusdcad} pour une série de la Banque du Cana
 {opt last(#)}, {opt from(date)} et {opt to(date)} choisissent les périodes. Une année, un
 trimestre ou un mois commence à son premier jour dans {opt from()} et finit à son dernier
 dans {opt to()}. Sans ces options, la valeur par défaut de la source s'applique : 12
-périodes pour les vecteurs, 30 pour la Banque du Canada.
+périodes pour les vecteurs, 30 dates pour la Banque du Canada. Avec {cmd:frequency()},
+{cmd:maplestats boc} compte des mois, des trimestres ou des années entiers, jusqu'au dernier
+qui est terminé.
 
 {phang}
 {opt merge} donne à chaque observation en mémoire la valeur de sa période, sans ajouter
-d'observations; cela vaut pour une série chronologique comme pour un panel. La jointure
-se fait sur la variable de temps des données en mémoire : celle qui a le nom de la
-nouvelle, sinon celle que {helpb tsset} a déclarée, sinon la seule qui compte les mêmes
-périodes.
+d'observations; cela vaut pour une série chronologique comme pour un panel. Sans
+{opt last()} ni {opt from()}, elle demande les périodes que couvrent les données en mémoire.
+La jointure se fait sur la variable de temps que {helpb tsset} a déclarée, sinon sur une
+variable appelée {cmd:date}, {cmd:day}, {cmd:week}, {cmd:month}, {cmd:quarter} ou {cmd:year},
+si elle compte les mêmes périodes que les nouvelles lignes; {opt timevar(nom)} en choisit une
+autre, comme la variable de mois de données quotidiennes. La commande dit quelle variable
+elle a utilisée et combien d'observations ont leur période.
 
 {phang}
 {cmd:merge(}{it:type vars}[{cmd:,} {it:options}]{cmd:)} fusionne comme le fait
 {helpb merge}, sans la partie {cmd:using} :
 {cmd:merge(1:1 month, keep(match) nogenerate)}. La variable de temps des nouvelles lignes
-prend le nom que vous y indiquez. Les deux formes s'arrêtent quand un côté compte des mois
+prend le nom que vous y indiquez. Une variable numérique {cmd:year} n'a pas besoin d'un
+format de date. Les deux formes s'arrêtent quand un côté compte des mois
 et l'autre des trimestres ou des jours : chargez les deux à la même fréquence, par exemple
 avec {cmd:frequency(monthly)}. Elles gardent les valeurs en mémoire d'une variable commune
 aux deux.
@@ -327,7 +333,7 @@ dans {cmd:r()} :
 
 {synoptset 20 tabbed}{...}
 {p2col 5 20 24 2: Scalaires}{p_end}
-{synopt:{cmd:r(N)}}nombre d'observations{p_end}
+{synopt:{cmd:r(N)}}nombre d'observations chargées, avant toute fusion{p_end}
 {synopt:{cmd:r(k)}}nombre de variables{p_end}
 {synopt:{cmd:r(n_citations)}}nombre de citations{p_end}
 {synopt:{cmd:r(n_failed)}}nombre de séries que le serveur n'a pas pu renvoyer{p_end}

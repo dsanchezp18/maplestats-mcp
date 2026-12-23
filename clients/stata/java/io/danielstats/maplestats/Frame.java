@@ -74,7 +74,7 @@ public final class Frame {
     public List<String> named(List<String> series) {
         List<String> found = new ArrayList<>();
         for (String id : series) {
-            String key = id.matches("[0-9]+") ? "v" + id : id;
+            String key = id.matches("[vV]?[0-9]+") ? "v" + id.replaceFirst("^[vV]?0*", "") : id;
             found.add(columns.stream()
                     .filter(column -> column.source.equalsIgnoreCase(key)
                             || column.source.equalsIgnoreCase("values." + key))

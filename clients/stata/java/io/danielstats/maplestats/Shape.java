@@ -49,6 +49,9 @@ public final class Shape {
     /** The frequency every row shares, in the server's words, or "". */
     public final String frequency;
 
+    /** Whether the series come in more than one frequency. */
+    public boolean mixed = false;
+
     public Shape(Object payload, List<Map<String, Object>> records, boolean all, boolean wide) {
         rows = records;
         Set<String> fields = fields();
@@ -82,6 +85,7 @@ public final class Shape {
             Json.object(Json.object(payload).get("series")).values()
                     .forEach(series -> found.add(Json.text(Json.object(series).get("frequency"))));
         }
+        mixed = found.size() > 1;
         return found.size() == 1 ? found.iterator().next() : "";
     }
 

@@ -276,6 +276,13 @@ public final class StataMain {
             if (citations.size() > 3) {
                 SFIToolkit.displayln("(" + (citations.size() - 3) + Text.of(" more citations: type {stata notes})", " autres citations : tapez {stata notes})"));
             }
+            if (shape.mixed) {
+                paragraph(0, "{err:" + Text.of(
+                        "The series have different frequencies, so the time variable counts days."
+                                + " Load each frequency by itself, or add frequency(quarterly).",
+                        "Les séries n'ont pas la même fréquence : la variable de temps compte des jours."
+                                + " Chargez chaque fréquence à part, ou ajoutez frequency(quarterly).") + "}");
+            }
             computed.subList(0, Math.min(5, computed.size())).forEach(note -> paragraph(0, plain(note)));
             shape.flags.subList(0, Math.min(5, shape.flags.size())).forEach(
                     flag -> paragraph(0, Text.of("Quality flag, ", "Indicateur de qualité, ") + plain(flag)));
