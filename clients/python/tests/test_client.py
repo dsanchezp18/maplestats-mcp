@@ -601,19 +601,69 @@ def answer_with(server: FakeServer, payload: dict[str, Any]) -> None:
     server.override = answer
 
 
-def test_refused_series_and_limits_warn_once(
-    client: Client, server: FakeServer
-) -> None:
+def test_refused_series_warn_once(client: Client, server: FakeServer) -> None:
     payload = dict(ROW_RULES["failed_is_never_the_rows"]["payload"])
-    payload["provenance"] = {"source": "wds", "limits": "At most 2 series."}
+    payload["provenance"] = {"source": "wds", "limits": "At most 300 series a call."}
     answer_with(server, payload)
     with pytest.warns(UserWarning) as caught:
         client.get_data("wds_get_data_from_vectors", vector_ids=[1, 2, 3])
+    assert [str(w.message) for w in caught] == [
+        (
+            "wds_get_data_from_vectors: 2 series not returned (vector_id 2: No such "
+            "vector.; vector_id 3: No such vector.)."
+        )
+    ]
+
+
+def test_a_call_with_only_refused_series_warns(
+    client: Client, server: FakeServer
+) -> None:
+    answer_with(server, ROW_RULES["only_refused_series_give_no_rows"]["payload"])
+    with pytest.warns(UserWarning, match="1 series not returned") as caught:
+        result = client.get_data("wds_get_data_from_vectors", vector_ids=[3])
     assert len(caught) == 1
-    assert str(caught[0].message) == (
-        "wds_get_data_from_vectors: 2 series not returned (vector_id 2: No such "
-        "vector.; vector_id 3: No such vector.). Limits: At most 2 series."
+    assert result.data.height == 0
+    assert result.left_out["failed"] == [{"vector_id": 3, "reason": "No such vector."}]
+
+
+def test_an_empty_query_keeps_its_column_names(
+    client: Client, server: FakeServer
+) -> None:
+    answer_with(server, ROW_RULES["an_empty_query_has_no_rows"]["payload"])
+    data = client.get_data("wds_query_series").data
+    assert data.height == 0
+    assert data.columns == ["year", "avg", "avg_2"]
+
+
+# The fields beside the rows, and what the warning says of them (None: no warning).
+CUTS: list[tuple[dict[str, Any], str | None]] = [
+    ({}, None),
+    ({"truncated": True}, "The server cut the result (truncated is true)."),
+    ({"has_more": True}, "The server cut the result (has_more is true)."),
+    ({"returned_count": 2, "total_matched": 5}, "2 of 5 rows returned."),
+    ({"rows_matched": 5}, "2 of 5 rows returned."),
+    ({"returned_count": 2, "total_matched": 2}, None),
+    # A flag decides alone: this is the last page of five rows.
+    ({"truncated": False, "returned_count": 2, "total_matched": 5}, None),
+    # `total_rows` is the whole file here; `matching_rows` is what the call matched.
+    ({"returned_count": 2, "matching_rows": 2, "total_rows": 9}, None),
+]
+
+
+@pytest.mark.parametrize(("fields", "said"), CUTS)
+def test_only_cut_rows_quote_the_limits(
+    client: Client, server: FakeServer, fields: dict[str, Any], said: str | None
+) -> None:
+    provenance = {"source": "wds", "limits": "At most 2 rows."}
+    answer_with(
+        server, {"rows": [{"a": 1}, {"a": 2}], **fields, "provenance": provenance}
     )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = client.get_data("a_tool")
+    expected = [] if said is None else [f"a_tool: {said} Limits: At most 2 rows."]
+    assert [str(w.message) for w in caught] == expected
+    assert result.provenance["limits"] == "At most 2 rows."
 
 
 def test_a_complete_result_does_not_warn(client: Client) -> None:

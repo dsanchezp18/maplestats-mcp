@@ -347,5 +347,172 @@
    "t"
   ],
   "left_out": {}
+ },
+ "a_query_row_wins_over_a_longer_series_list": {
+  "payload": {
+   "columns": [
+    "avg"
+   ],
+   "rows": [
+    [
+     2.5
+    ]
+   ],
+   "series": [
+    {
+     "vector_id": 1,
+     "title": "A"
+    },
+    {
+     "vector_id": 2,
+     "title": "B"
+    }
+   ],
+   "failed": [],
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "avg": 2.5
+   }
+  ],
+  "left_out": {
+   "series": "[list]",
+   "failed": []
+  }
+ },
+ "the_query_with_most_rows_wins": {
+  "payload": {
+   "small": {
+    "columns": [
+     "a"
+    ],
+    "rows": [
+     [
+      1
+     ]
+    ]
+   },
+   "first": {
+    "columns": [
+     "b"
+    ],
+    "rows": [
+     [
+      1
+     ],
+     [
+      2
+     ]
+    ]
+   },
+   "second": {
+    "columns": [
+     "c"
+    ],
+    "rows": [
+     [
+      3
+     ],
+     [
+      4
+     ]
+    ]
+   },
+   "items": [
+    {
+     "x": 1
+    },
+    {
+     "x": 2
+    },
+    {
+     "x": 3
+    }
+   ],
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "b": 1
+   },
+   {
+    "b": 2
+   }
+  ],
+  "left_out": {
+   "small": "[object]",
+   "second": "[object]",
+   "items": "[list]"
+  }
+ },
+ "an_empty_query_has_no_rows": {
+  "payload": {
+   "columns": [
+    "year",
+    "avg",
+    "avg"
+   ],
+   "rows": [],
+   "row_count": 0,
+   "series": [
+    {
+     "vector_id": 1,
+     "title": "A"
+    },
+    {
+     "vector_id": 2,
+     "title": "B"
+    }
+   ],
+   "failed": [],
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [],
+  "left_out": {
+   "row_count": 0,
+   "series": "[list]",
+   "failed": []
+  }
+ },
+ "only_refused_series_give_no_rows": {
+  "payload": {
+   "series": [],
+   "failed": [
+    {
+     "vector_id": 3,
+     "reason": "No such vector."
+    }
+   ],
+   "requested": 1,
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [],
+  "left_out": {
+   "series": "[list]",
+   "failed": [
+    {
+     "vector_id": 3,
+     "reason": "No such vector."
+    }
+   ],
+   "requested": 1
+  }
  }
 }

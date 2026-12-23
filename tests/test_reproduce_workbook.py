@@ -560,6 +560,14 @@ async def test_refused_series_are_stated_in_french(hosted, fake_call):
     assert any("Séries que la source n'a pas renvoyées" in note for note in result.notes)
 
 
+async def test_a_call_with_only_refused_series_says_so(hosted, fake_call):
+    fake_call({**_refused(6), "series": []})
+    with pytest.raises(NotFound, match=r"returned no rows.*\(6\): vector_id 90: No such vector"):
+        await workbook.export(
+            "wds_get_data_from_vectors", {"vector_ids": [90]}, None, "None", "en", 2000, "auto"
+        )
+
+
 async def test_a_complete_result_names_no_refused_series(hosted, fake_call):
     fake_call(_refused(0))
     result = await workbook.export(

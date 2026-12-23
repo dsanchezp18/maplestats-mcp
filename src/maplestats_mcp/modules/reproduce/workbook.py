@@ -408,28 +408,35 @@ def _is_record_list(value: Any) -> bool:
     return isinstance(value, list) and bool(value) and all(isinstance(v, dict) for v in value)
 
 
-def _keyed_rows(node: Any, depth: int = 3) -> Any:
-    """The payload with each `columns` and `rows` pair as rows keyed by column name.
+def _is_query_table(node: Any) -> bool:
+    """Whether an object holds a query result: its column names once, each row as cells.
 
-    A query result (wds_query_series, eurostat_query_dataset) sends its column
-    names once and each row as a list of cells. `columns` is dropped, since the
-    rows then hold it. Only objects whose fields _record_lists reads are changed.
+    `rows` may be empty: the query then matched nothing.
     """
-    if not isinstance(node, dict) or depth == 0:
-        return node
+    if not isinstance(node, dict):
+        return False
     columns, rows = node.get("columns"), node.get("rows")
-    if (
+    return (
         isinstance(columns, list)
-        and columns
+        and bool(columns)
         and all(isinstance(name, str) for name in columns)
         and isinstance(rows, list)
-        and rows
         and all(isinstance(row, list) and len(row) == len(columns) for row in rows)
-    ):
-        names = _number_repeats(columns)
-        keyed = [dict(zip(names, row, strict=True)) for row in rows]
-        node = {k: keyed if k == "rows" else v for k, v in node.items() if k != "columns"}
-    return {k: v if k in _NOT_SEARCHED else _keyed_rows(v, depth - 1) for k, v in node.items()}
+    )
+
+
+def _query_table(payload: Any) -> dict[str, Any] | None:
+    """The query result with most rows in the payload or up to two levels inside it.
+
+    The first met wins a tie, the outer levels first.
+    """
+    found: list[dict[str, Any]] = []
+    frontier: list[Any] = [payload]
+    for _ in range(3):
+        nodes = [node for node in frontier if isinstance(node, dict)]
+        found += [node for node in nodes if _is_query_table(node)]
+        frontier = [v for node in nodes for k, v in node.items() if k not in _NOT_SEARCHED]
+    return max(found, key=lambda table: len(table["rows"]), default=None)
 
 
 def _record_lists(payload: Any) -> list[list[dict[str, Any]]]:
@@ -505,6 +512,8 @@ def _left_out(node: Any, best: list[dict[str, Any]], prefix: str = "") -> dict[s
         name = f"{prefix}{key}"
         if key == "provenance" or value is best:
             continue
+        if key == "columns" and _is_query_table(node):
+            continue  # the rows hold the names
         if isinstance(value, dict) and _holds(value, best):
             left.update(_left_out(value, best, f"{name}."))
         elif isinstance(value, dict):
@@ -525,13 +534,14 @@ def _holds(node: Any, best: list[dict[str, Any]]) -> bool:
 
 
 def rows_from_payload(payload: Any) -> list[dict[str, Any]]:
-    """The table a tool result holds: its largest list of objects.
+    """The table a tool result holds.
 
-    When each object holds its own list of objects (a series and its
-    observations: sdmx_get_data, wds_get_data_from_vectors), every inner row
-    is one row, carrying the outer object's other fields; an outer object
-    without inner rows keeps one row. A `columns` list with `rows` as lists of
-    cells (wds_query_series) is read as objects first.
+    A query result (wds_query_series: `columns` with `rows` as lists of cells) is
+    the table when there is one, else the largest list of objects. When each
+    object holds its own list of objects (a series and its observations:
+    sdmx_get_data, wds_get_data_from_vectors), every inner row is one row,
+    carrying the outer object's other fields; an outer object without inner rows
+    keeps one row. A result whose only filled list is `failed` has no rows.
     """
     return rows_and_left_out(payload)[0]
 
@@ -545,15 +555,24 @@ def rows_and_left_out(payload: Any) -> tuple[list[dict[str, Any]], dict[str, Any
     """
     if isinstance(payload, dict) and isinstance(payload.get("result"), list):
         payload = payload["result"]  # FastMCP wraps a list result under "result"
-    payload = _keyed_rows(payload)
-    lists = _record_lists(payload)
-    if not lists:
-        if isinstance(payload, dict):
-            single = {k: v for k, v in payload.items() if k != "provenance"}
-            return ([_flatten(single)] if single else []), {}
+    table = _query_table(payload)
+    lists = _record_lists(payload) if table is None else []
+    if table is not None:
+        # A query result is the data, however long the lists beside it, and even empty.
+        source = table["rows"]
+        names = _number_repeats(table["columns"])
+        best = [dict(zip(names, row, strict=True)) for row in source]
+    elif lists:
+        source = best = max(lists, key=len)
+    elif not isinstance(payload, dict):
         return [], {}
-    best = max(lists, key=len)
-    left = _left_out(payload, best)
+    elif _is_record_list(payload.get("failed")):
+        # The source refused every series: there is no row, and `failed` says why.
+        return [], _left_out(payload, [])
+    else:
+        single = {k: v for k, v in payload.items() if k != "provenance"}
+        return ([_flatten(single)] if single else []), {}
+    left = _left_out(payload, source)
     # Any object may hold the inner list: the first series can be the empty one.
     child_keys = list(
         dict.fromkeys(k for row in best for k, v in row.items() if _is_record_list(v))
@@ -1175,7 +1194,11 @@ async def export(
         records = await run_parse(lambda: [_flatten(row) for row in rows[:max_rows]])
     if not records:
         what = tool_name or _labels(lang)["the_rows"]
-        raise NotFound(_say(lang, "no_rows", what=what))
+        text = _say(lang, "no_rows", what=what)
+        if failed:
+            series = "; ".join(failed[:5]) + ("; ..." if len(failed) > 5 else "")
+            text += " " + _say(lang, "not_returned_note", count=len(failed), series=series)
+        raise NotFound(text)
     title = (title or tool_name or _labels(lang)["default_title"]).strip()[:120]
     content, sheets, chart, cleaning = await run_parse(
         build_workbook,

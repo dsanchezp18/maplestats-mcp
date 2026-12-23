@@ -18,6 +18,7 @@ from maplestats._version import __version__
 from maplestats.tidy import (
     citations,
     clean_names,
+    column_names,
     provenance,
     resolve_shared_notes,
     rows_and_left_out,
@@ -363,7 +364,8 @@ class Client:
 
         Always asks the server for detail="full": a brief result writes six or
         more rows as CSV text, which cannot be read as rows. Warns once when the
-        server could not return some of the series or applied a limit.
+        server could not return some of the series or cut the rows. A tool's standing
+        limits do not warn: read them in `provenance["limits"]`.
         """
         raw = self._tool(tool, arguments, "full")
         # Notes the server states once for several items are written back in.
@@ -372,7 +374,7 @@ class Client:
         if warning:
             warnings.warn(f"{tool}: {warning}", stacklevel=2)
         rows, left_out = rows_and_left_out(payload)
-        columns = list(dict.fromkeys(name for row in rows for name in row))
+        columns = column_names(payload, rows)
         names = clean_names(columns)
         data = pl.DataFrame(
             {
