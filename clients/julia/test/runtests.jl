@@ -597,6 +597,19 @@ end
         @test_throws MapleStatsError search_tools("anything"; client=fake_client(server))
     end
 
+    @testset "a status that is not 2xx raises" begin
+        server = FakeServer()
+        server.override = _ -> (304, Pair{String,String}[], "")
+        error = try
+            search_tools("anything"; client=fake_client(server))
+            nothing
+        catch caught
+            caught
+        end
+        @test error isa MapleStatsError
+        @test occursin("HTTP 304", error.message)
+    end
+
     @testset "url and token come from the environment" begin
         server = FakeServer()
         withenv(
@@ -630,22 +643,72 @@ end
         end
     end
 
-    @testset "refused series and limits warn once" begin
+    @testset "refused series warn once" begin
         server = FakeServer()
         failed = ROW_RULES.failed_is_never_the_rows.payload
         payload = Dict(
             "series" => failed.series,
             "failed" => failed.failed,
-            "provenance" => Dict("source" => "wds", "limits" => "At most 2 series."),
+            "provenance" =>
+                Dict("source" => "wds", "limits" => "At most 300 series a call."),
         )
         server.override = answer_with(payload)
         text = string(
             "wds_get_data_from_vectors: 2 series not returned (vector_id 2: No such ",
-            "vector.; vector_id 3: No such vector.). Limits: At most 2 series.",
+            "vector.; vector_id 3: No such vector.).",
         )
         @test_logs (:warn, text) get_data(
             "wds_get_data_from_vectors"; client=fake_client(server), vector_ids=[1, 2, 3]
         )
+    end
+
+    @testset "a call with only refused series warns" begin
+        server = FakeServer()
+        server.override = answer_with(ROW_RULES.only_refused_series_give_no_rows.payload)
+        frame = @test_logs (:warn, r"1 series not returned") get_data(
+            "wds_get_data_from_vectors"; client=fake_client(server), vector_ids=[3]
+        )
+        @test size(frame, 1) == 0
+        @test metadata(frame, "left_out")["failed"][1].reason == "No such vector."
+    end
+
+    @testset "an empty query keeps its column names" begin
+        server = FakeServer()
+        server.override = answer_with(ROW_RULES.an_empty_query_has_no_rows.payload)
+        frame = get_data("wds_query_series"; client=fake_client(server))
+        @test size(frame, 1) == 0
+        @test names(frame) == ["year", "avg", "avg_2"]
+    end
+
+    @testset "only cut rows quote the limits" begin
+        cases = [
+            Dict() => nothing,
+            Dict("truncated" => true) => "The server cut the result (truncated is true).",
+            Dict("has_more" => true) => "The server cut the result (has_more is true).",
+            Dict("returned_count" => 2, "total_matched" => 5) => "2 of 5 rows returned.",
+            Dict("rows_matched" => 5) => "2 of 5 rows returned.",
+            Dict("returned_count" => 2, "total_matched" => 2) => nothing,
+            # A flag decides alone: this is the last page of five rows.
+            Dict("truncated" => false, "returned_count" => 2, "total_matched" => 5) =>
+                nothing,
+            # `total_rows` is the whole file here; `matching_rows` is what matched.
+            Dict("returned_count" => 2, "matching_rows" => 2, "total_rows" => 9) => nothing,
+        ]
+        for (fields, said) in cases
+            server = FakeServer()
+            base = Dict(
+                "rows" => [Dict("a" => 1), Dict("a" => 2)],
+                "provenance" => Dict("source" => "wds", "limits" => "At most 2 rows."),
+            )
+            server.override = answer_with(merge(base, fields))
+            logs = if said === nothing
+                ()
+            else
+                ((:warn, "a_tool: $(said) Limits: At most 2 rows."),)
+            end
+            frame = @test_logs logs... get_data("a_tool"; client=fake_client(server))
+            @test metadata(frame, "provenance").limits == "At most 2 rows."
+        end
     end
 
     @testset "a complete result does not warn" begin
