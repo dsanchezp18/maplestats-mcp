@@ -1,0 +1,279 @@
+package io.danielstats.maplestats;
+
+import java.io.IOException;
+import java.net.Authenticator;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
+
+/** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
+public final class Client {
+    public static final String VERSION = "0.1.0";
+    public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
+    private static final String PROTOCOL = "2025-06-18";
+
+    // The hosted server lets a tool call run 230 s; this leaves room for the reply.
+    private static final Duration TIMEOUT = Duration.ofSeconds(240);
+
+    public final String url;
+    public final String token;
+    private final BooleanSupplier stop;
+    private final HttpClient http;
+    private final Map<String, Map<String, Object>> tools = new LinkedHashMap<>();
+    private String session = null;
+    private long lastId = 0;
+
+    /** `stop` is asked several times a second whether the user pressed Break. */
+    public Client(String url, String token, BooleanSupplier stop) {
+        this.url = url;
+        this.token = token;
+        this.stop = stop;
+        HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30));
+
+        // On plain http, Java offers an HTTP/2 upgrade, and uvicorn with httptools then drops
+        // the request's body (seen 2026-12-23: 0 of 180 bytes arrived).
+        if (!url.startsWith("https:")) {
+            builder.version(HttpClient.Version.HTTP_1_1);
+        }
+
+        // Where Stata puts its proxy user and password; HttpClient does not look there itself.
+        if (Authenticator.getDefault() != null) {
+            builder.authenticator(Authenticator.getDefault());
+        }
+        this.http = builder.build();
+    }
+
+    // Transport ---------------------------------------------------------------
+
+    private static MapleStatsException connection(String message) {
+        return new MapleStatsException(MapleStatsException.CONNECTION, message);
+    }
+
+    private HttpResponse<String> post(Map<String, Object> body) {
+        HttpRequest.Builder request;
+        try {
+            request = HttpRequest.newBuilder(URI.create(url));
+        } catch (IllegalArgumentException error) {
+            throw connection("Not a web address: " + url);
+        }
+
+        // The request's own timeout would end with the headers, which come before the tool finishes.
+        request                .header("content-type", "application/json")
+                .header("accept", "application/json, text/event-stream")
+                .header("user-agent", "maplestats-stata/" + VERSION)
+                .POST(HttpRequest.BodyPublishers.ofString(Json.write(body)));
+        if (!token.isEmpty()) {
+            request.header("authorization", "Bearer " + token);
+        }
+        if (session != null) {
+            request.header("mcp-session-id", session).header("mcp-protocol-version", PROTOCOL);
+        }
+        HttpResponse<String> response = await(
+                http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                        .orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS));
+        if (response.statusCode() == 429) {
+            String wait = response.headers().firstValue("retry-after").map(s -> s + " seconds").orElse("a minute");
+            throw connection("Too many requests to " + url + "; try again in " + wait + ".");
+        }
+        return response;
+    }
+
+    private HttpResponse<String> await(CompletableFuture<HttpResponse<String>> reply) {
+        while (true) {
+            try {
+                return reply.get(200, TimeUnit.MILLISECONDS);
+            } catch (TimeoutException waiting) {
+                if (stop.getAsBoolean()) {
+                    reply.cancel(true);
+                    throw new MapleStatsException(MapleStatsException.BREAK, "--Break--");
+                }
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new MapleStatsException(MapleStatsException.BREAK, "--Break--");
+            } catch (ExecutionException error) {
+                Throwable cause = error.getCause();
+                if (cause instanceof TimeoutException) {
+                    throw connection("No answer from " + url + " within " + TIMEOUT.toSeconds() + " seconds.");
+                }
+                String reason = cause instanceof IOException && cause.getMessage() != null
+                        ? cause.getMessage()
+                        : cause.getClass().getSimpleName();
+                throw connection("Could not reach " + url + ": " + reason);
+            }
+        }
+    }
+
+    private void check(HttpResponse<String> response) {
+        if (response.statusCode() >= 400) {
+            String body = Json.text(response.body());
+            throw connection("HTTP " + response.statusCode() + " from " + url + ": "
+                    + body.substring(0, Math.min(300, body.length())));
+        }
+    }
+
+    /** The JSON-RPC response to a request, from a JSON or server-sent-events body. */
+    private Map<String, Object> message(HttpResponse<String> response) {
+        List<String> messages = new ArrayList<>();
+        if (response.headers().firstValue("content-type").orElse("").startsWith("application/json")) {
+            messages.add(response.body());
+        } else {
+            StringBuilder data = new StringBuilder();
+            for (String line : (Iterable<String>) (response.body() + "\n\n").lines()::iterator) {
+                if (line.startsWith("data:")) {
+                    data.append(data.length() == 0 ? "" : "\n").append(line.substring(5));
+                } else if (line.isEmpty() && data.length() > 0) {
+                    messages.add(data.toString());
+                    data.setLength(0);
+                }
+            }
+        }
+        for (String text : messages) {
+            Map<String, Object> message;
+            try {
+                message = Json.object(Json.parse(text));
+            } catch (IllegalArgumentException error) {
+                throw connection("The reply from " + url + " is not valid JSON.");
+            }
+            if (Long.valueOf(lastId).equals(message.get("id"))) {
+                if (message.containsKey("error")) {
+                    throw new MapleStatsException(MapleStatsException.TOOL,
+                            Json.text(Json.object(message.get("error")).get("message")));
+                }
+                return Json.object(message.get("result"));
+            }
+        }
+        throw connection("No response to the request in the reply from " + url + ".");
+    }
+
+    private static Map<String, Object> map(Object... pairs) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            out.put((String) pairs[i], pairs[i + 1]);
+        }
+        return out;
+    }
+
+    private Map<String, Object> body(String method, Map<String, Object> params) {
+        return map("jsonrpc", "2.0", "id", ++lastId, "method", method, "params", params);
+    }
+
+    private void open() {
+        session = null;
+        HttpResponse<String> response = post(body("initialize", map(
+                "protocolVersion", PROTOCOL,
+                "capabilities", map(),
+                "clientInfo", map("name", "maplestats-stata", "version", VERSION))));
+        check(response);
+        message(response);
+        session = response.headers().firstValue("mcp-session-id").orElse(null);
+        check(post(map("jsonrpc", "2.0", "method", "notifications/initialized")));
+    }
+
+    private Object call(String tool, Map<String, Object> arguments) {
+        if (session == null) {
+            open();
+        }
+        Map<String, Object> params = map("name", tool, "arguments", arguments);
+        HttpResponse<String> response = post(body("tools/call", params));
+        if (response.statusCode() == 404 && session != null) {
+            // The server drops idle sessions after 5 minutes: open a new one, once.
+            open();
+            response = post(body("tools/call", params));
+        }
+        check(response);
+        return decode(message(response));
+    }
+
+    /** An error without the input schema the server adds for AI agents: describe shows it better. */
+    private static String withoutSchema(String error) {
+        String[] parts = error.split(" (Full input schema of|Schéma d'entrée complet de) ", 2);
+        return parts.length == 1 ? error
+                : parts[0] + "\nSee: maplestats describe " + parts[1].split("[: ]", 2)[0];
+    }
+
+    /** A tools/call result's value: structuredContent, unwrapped, or its text. */
+    private static Object decode(Map<String, Object> result) {
+        StringBuilder text = new StringBuilder();
+        Json.array(result.get("content")).forEach(block -> text.append(Json.text(Json.object(block).get("text"))));
+        if (Boolean.TRUE.equals(result.get("isError"))) {
+            throw new MapleStatsException(MapleStatsException.TOOL,
+                    text.length() == 0 ? "The tool returned an error." : withoutSchema(text.toString()));
+        }
+        Object structured = result.get("structuredContent");
+        Map<String, Object> meta = Json.object(Json.object(result.get("_meta")).get("fastmcp"));
+        if (Boolean.TRUE.equals(meta.get("wrap_result")) && Json.object(structured).containsKey("result")) {
+            return Json.object(structured).get("result");
+        }
+        if (structured != null) {
+            return structured;
+        }
+        try {
+            return Json.parse(text.toString());
+        } catch (IllegalArgumentException error) {
+            return text.toString();
+        }
+    }
+
+    // Operations ----------------------------------------------------------------
+
+    /** Tools that match a query, best first; detail is "brief" or "full". */
+    public List<Object> search(String query, String detail) {
+        return Json.array(call("search_tools", map("query", query, "detail", detail)));
+    }
+
+    /** One tool's listing (name, description, inputSchema), kept for the session. */
+    public Map<String, Object> describe(String tool) {
+        if (!tool.matches("\\S+") || tool.contains("(")) {
+            throw new MapleStatsException(MapleStatsException.SYNTAX,
+                    "\"" + tool + "\" is not a tool's name; type a comma between the tool and its options");
+        }
+        if (!tools.containsKey(tool)) {
+            for (Object found : search(tool, "full")) {
+                if (tool.equals(Json.object(found).get("name"))) {
+                    tools.put(tool, Json.object(found));
+                }
+            }
+        }
+        if (!tools.containsKey(tool)) {
+            throw new MapleStatsException(MapleStatsException.SYNTAX,
+                    "No tool named " + tool + ". Find one with: maplestats search \"what you need\"");
+        }
+        return tools.get(tool);
+    }
+
+    /** The options typed as this tool's arguments. */
+    public Map<String, Object> arguments(String tool, String options) {
+        return Options.arguments(Options.parse(options), Json.object(describe(tool).get("inputSchema")));
+    }
+
+    /** A tool's full result: rows as objects and the whole provenance. */
+    public Object run(String tool, Map<String, Object> arguments) {
+        // The server's default detail, "brief", writes six or more rows as one CSV text block.
+        return call("call_tool", map("name", tool, "arguments", arguments, "detail", "full"));
+    }
+
+    public Map<String, Object> plan(String question, String lang) {
+        return Json.object(call("plan_query", map("question", question, "lang", lang)));
+    }
+
+    /** A script that fetches the same data straight from the publisher. */
+    public Map<String, Object> code(String tool, Map<String, Object> arguments, String language) {
+        return Json.object(run("reproduce_code", map(
+                "tool_name", tool,
+                "arguments", arguments,
+                "language", language,
+                "lang", arguments.getOrDefault("lang", "en"))));
+    }
+}

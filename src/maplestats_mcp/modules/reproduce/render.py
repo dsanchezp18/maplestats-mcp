@@ -1188,7 +1188,7 @@ def render_stata(spec: Spec, tool: str) -> tuple[str, list[str]]:
     # server does not register, but this line must not depend on that.
     log_name = re.sub(r"[^A-Za-z0-9_]", "", tool)[:32] or "reproduce"
     setup = _join(
-        "version 18\nclear all\nset more off\n",
+        "version 17\nclear all\nset more off\n",
         "* 0. Setup\n",
         'capture mkdir "logs"\n'
         "capture log close\n"

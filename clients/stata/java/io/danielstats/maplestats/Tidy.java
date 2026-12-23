@@ -1,0 +1,268 @@
+package io.danielstats.maplestats;
+
+import java.text.Normalizer;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Turns a tool result into rows, as clients/python/src/maplestats/tidy.py does.
+ *
+ * <p>A line-for-line port of that file; keep the two in step (test/test_client.py compares
+ * them on every recorded response).
+ */
+public final class Tidy {
+    private static final Pattern NOTE = Pattern.compile("shared_notes\\[(\\d+)\\]");
+
+    /** The rows a result holds and the fields beside them. */
+    public static final class Rows {
+        public final List<Map<String, Object>> rows = new ArrayList<>();
+        public final Map<String, Object> leftOut = new LinkedHashMap<>();
+    }
+
+    private Tidy() {}
+
+    /** The payload with each "shared_notes[i]" replaced by the note it points to. */
+    public static Object resolveSharedNotes(Object payload) {
+        Object notes = Json.object(payload).get("shared_notes");
+        if (!(notes instanceof List)) {
+            return payload;
+        }
+        Map<String, Object> kept = new LinkedHashMap<>(Json.object(payload));
+        kept.remove("shared_notes");
+        return swap(kept, Json.array(notes));
+    }
+
+    private static Object swap(Object node, List<Object> notes) {
+        if (node instanceof String) {
+            Matcher found = NOTE.matcher((String) node);
+            if (found.matches() && found.group(1).length() < 9) {
+                int index = Integer.parseInt(found.group(1));
+                return index < notes.size() ? notes.get(index) : node;
+            }
+            return node;
+        }
+        if (node instanceof List) {
+            List<Object> out = new ArrayList<>();
+            Json.array(node).forEach(item -> out.add(swap(item, notes)));
+            return out;
+        }
+        if (node instanceof Map) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            Json.object(node).forEach((key, item) -> out.put(key, swap(item, notes)));
+            return out;
+        }
+        return node;
+    }
+
+    private static boolean isRecords(Object node) {
+        return node instanceof List
+                && !Json.array(node).isEmpty()
+                && Json.array(node).stream().allMatch(item -> item instanceof Map);
+    }
+
+    /** The first of the longest lists of objects, four levels deep, provenance aside. */
+    private static List<Object> longestRecords(Object payload) {
+        List<Object> best = null;
+        List<Object> frontier = new ArrayList<>();
+        frontier.add(payload);
+        for (int level = 0; level < 4; level++) {
+            List<Object> next = new ArrayList<>();
+            for (Object node : frontier) {
+                if (isRecords(node)) {
+                    List<Object> found = Json.array(node);
+                    best = best == null || found.size() > best.size() ? found : best;
+                } else {
+                    Json.object(node).forEach((key, value) -> {
+                        if (!key.equals("provenance")) {
+                            next.add(value);
+                        }
+                    });
+                }
+            }
+            frontier = next;
+        }
+        return best;
+    }
+
+    /** A scalar as Python's str() writes it, which is what the other clients join. */
+    private static String scalar(Object value) {
+        if (value instanceof Boolean) {
+            return (Boolean) value ? "True" : "False";
+        }
+        return Json.text(value);
+    }
+
+    private static void flatten(Map<String, Object> record, String prefix, Map<String, Object> flat) {
+        record.forEach((key, value) -> {
+            if (key.equals("provenance")) {
+                return;
+            }
+            String name = prefix + key;
+            if (value instanceof Map) {
+                flatten(Json.object(value), name + ".", flat);
+            } else if (value instanceof List) {
+                List<Object> items = Json.array(value);
+                boolean nested = items.stream().anyMatch(v -> v instanceof Map || v instanceof List);
+                List<String> parts = new ArrayList<>();
+                items.forEach(item -> parts.add(scalar(item)));
+                flat.put(name, nested ? Json.write(value) : String.join("; ", parts));
+            } else {
+                flat.put(name, value);
+            }
+        });
+    }
+
+    private static boolean holds(Object node, List<Object> best) {
+        if (node == best) {
+            return true;
+        }
+        return Json.object(node).entrySet().stream()
+                .anyMatch(e -> !e.getKey().equals("provenance") && holds(e.getValue(), best));
+    }
+
+    private static void leftOut(Object node, List<Object> best, String prefix, Map<String, Object> left) {
+        Json.object(node).forEach((key, value) -> {
+            String name = prefix + key;
+            if (key.equals("provenance") || value == best) {
+                return;
+            }
+            if (value instanceof Map && holds(value, best)) {
+                leftOut(value, best, name + ".", left);
+            } else if (value instanceof Map) {
+                left.put(name, "[object]");
+            } else if (value instanceof List) {
+                left.put(name, "[list]");
+            } else {
+                left.put(name, value);
+            }
+        });
+    }
+
+    private static Object unwrapped(Object payload) {
+        Object result = Json.object(payload).get("result");
+        return result instanceof List ? result : payload;
+    }
+
+    /**
+     * The table a result holds: its largest list of objects.
+     *
+     * <p>When each object holds its own list of objects (a series and its observations), every
+     * inner object is one row carrying the outer object's other fields.
+     */
+    public static Rows rows(Object result) {
+        Rows out = new Rows();
+        Object payload = unwrapped(result);
+        List<Object> best = longestRecords(payload);
+        if (best == null) {
+            Map<String, Object> single = new LinkedHashMap<>(Json.object(payload));
+            single.remove("provenance");
+            if (!single.isEmpty()) {
+                Map<String, Object> flat = new LinkedHashMap<>();
+                flatten(single, "", flat);
+                out.rows.add(flat);
+            }
+            return out;
+        }
+        leftOut(payload, best, "", out.leftOut);
+
+        // The child list with the most rows over all parents, among those the first one holds.
+        String childKey = null;
+        long most = -1;
+        for (Map.Entry<String, Object> entry : Json.object(best.get(0)).entrySet()) {
+            if (isRecords(entry.getValue())) {
+                String key = entry.getKey();
+                long size = best.stream().mapToLong(p -> Json.array(Json.object(p).get(key)).size()).sum();
+                if (size > most) {
+                    most = size;
+                    childKey = key;
+                }
+            }
+        }
+        for (Object parent : best) {
+            Map<String, Object> outer = new LinkedHashMap<>(Json.object(parent));
+            Object children = childKey == null ? null : outer.remove(childKey);
+            Map<String, Object> flat = new LinkedHashMap<>();
+            flatten(outer, "", flat);
+            if (childKey == null) {
+                out.rows.add(flat);
+                continue;
+            }
+            for (Object child : Json.array(children)) {
+                Map<String, Object> row = new LinkedHashMap<>(flat);
+                flatten(Json.object(child), "", row);
+                out.rows.add(row);
+            }
+        }
+        return out;
+    }
+
+    private static String cleanName(String name) {
+        String plain = Normalizer.normalize(name, Normalizer.Form.NFKD).replaceAll("[^\\x00-\\x7F]", "");
+        String split = plain.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase(Locale.ROOT);
+        String clean = split.replaceAll("[^0-9a-z]+", "_").replaceAll("^_+|_+$", "");
+        return clean.isEmpty() ? "x" : clean;
+    }
+
+    /** snake_case ASCII names, with names that clean alike numbered. */
+    public static List<String> cleanNames(Iterable<String> names) {
+        Set<String> taken = new LinkedHashSet<>();
+        for (String name : names) {
+            String clean = cleanName(name);
+            String candidate = clean;
+            for (int suffix = 2; !taken.add(candidate); suffix++) {
+                candidate = clean + "_" + suffix;
+            }
+        }
+        return new ArrayList<>(taken);
+    }
+
+    /** The result's provenance, or its first item's for a list result. */
+    public static Map<String, Object> provenance(Object result) {
+        Object payload = unwrapped(result);
+        List<Object> items = Json.array(payload);
+        Object holder = items.isEmpty() ? payload : items.get(0);
+        return Json.object(Json.object(holder).get("provenance"));
+    }
+
+    /** Each distinct citation in the result, else one built from the provenance. */
+    public static List<String> citations(Object payload) {
+        Set<String> found = new LinkedHashSet<>();
+
+        // A deque takes no nulls, and a null holds no citation.
+        ArrayDeque<Object> queue = new ArrayDeque<>();
+        queue.add(payload);
+        while (!queue.isEmpty()) {
+            Object node = queue.remove();
+            Object citation = Json.object(node).get("citation");
+            if (citation instanceof String) {
+                found.add((String) citation);
+            }
+            for (Object item : node instanceof List ? Json.array(node) : Json.object(node).values()) {
+                if (item instanceof Map || item instanceof List) {
+                    queue.add(item);
+                }
+            }
+        }
+        Map<String, Object> source = provenance(payload);
+        if (found.isEmpty() && !source.isEmpty()) {
+            StringBuilder built = new StringBuilder("Source: ");
+            built.append(source.getOrDefault("source", "unknown")).append('.');
+            if (!Json.text(source.get("url")).isEmpty()) {
+                built.append(' ').append(source.get("url"));
+            }
+            if (!Json.text(source.get("queried_at")).isEmpty()) {
+                built.append(" (queried ").append(source.get("queried_at")).append(')');
+            }
+            found.add(built.toString());
+        }
+        return new ArrayList<>(found);
+    }
+}
