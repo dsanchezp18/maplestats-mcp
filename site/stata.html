@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="{{lang}}" data-root="{{root}}">
+<head>
+{{> head}}
+<title>{en}maplestats for Stata: Canadian data in memory{fr}maplestats pour Stata : des données canadiennes en mémoire{/} · MapleStats MCP</title>
+<meta name="description" content="{en}A free Stata command for Statistics Canada, Bank of Canada and other Canadian public data, with dates, labels and citations.{fr}Une commande Stata gratuite pour les données de Statistique Canada, de la Banque du Canada et d'autres sources, avec dates et citations.{/}">
+</head>
+<body>
+{{> header}}
+<main id="main" class="post">
+<div class="wrap post-shell">
+
+<header class="post-head">
+  <p class="label">{en}Stata 17 or newer{fr}Stata 17 ou plus récent{/}</p>
+  <h1>{en}Canadian data in Stata{fr}Des données canadiennes dans Stata{/}</h1>
+  <p class="post-dek">{en}<code>maplestats</code> is a free Stata command. It finds a Canadian series by name, loads it as your dataset with real Stata dates, and keeps its citation in the dataset's notes.{fr}<code>maplestats</code> est une commande Stata gratuite. Elle trouve une série canadienne par son nom, la charge comme jeu de données avec de vraies dates Stata et garde sa citation dans les notes.{/}</p>
+</header>
+
+<nav class="post-toc" data-toc aria-label="{en}On this page{fr}Sur cette page{/}">
+  <details open>
+    <summary>{en}On this page{fr}Sur cette page{/}</summary>
+    <ol>
+      <li><a href="#install">{en}Install{fr}Installer{/}</a></li>
+      <li><a href="#start">{en}A first series{fr}Une première série{/}</a></li>
+      <li><a href="#combine">{en}Several series{fr}Plusieurs séries{/}</a></li>
+      <li><a href="#sources">{en}Other sources{fr}Autres sources{/}</a></li>
+      <li><a href="#cite">{en}Cite and reproduce{fr}Citer et reproduire{/}</a></li>
+      <li><a href="#syntax">{en}Syntax{fr}Syntaxe{/}</a></li>
+      <li><a href="#options">Options</a></li>
+      <li><a href="#remarks">{en}Good to know{fr}Bon à savoir{/}</a></li>
+      <li><a href="#results">{en}Stored results{fr}Résultats enregistrés{/}</a></li>
+      <li><a href="#help">{en}Problems and updates{fr}Problèmes et mises à jour{/}</a></li>
+    </ol>
+  </details>
+</nav>
+
+<article class="post-body">
+
+<section class="post-sec" id="install">
+  <h2>{en}Install{fr}Installer{/}</h2>
+  <p>{en}Type this in Stata. The command uses the Java that comes with Stata, so there is no account, API key or Python to set up.{fr}Tapez ceci dans Stata. La commande utilise la version de Java fournie avec Stata : ni compte, ni clé d'API, ni Python à installer.{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-install">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-install">net install maplestats, from(<span class="s-str">"https://raw.githubusercontent.com/dsanchezp18/maplestats-mcp/main/clients/stata"</span>)</code></pre>
+  </figure>
+  <p>{en}It is not on SSC yet. It has been run in Stata 18 on Windows only. If you use a Mac, Linux or Stata 17, <a href="{{repo}}/issues">tell me how it goes</a>.{fr}Elle n'est pas encore sur SSC. Elle n'a été exécutée que dans Stata 18 sous Windows. Si vous utilisez un Mac, Linux ou Stata 17, <a href="{{repo}}/issues">dites-moi si elle fonctionne</a>.{/}</p>
+</section>
+
+<section class="post-sec" id="start">
+  <h2>{en}A first series{fr}Une première série{/}</h2>
+  <p>{en}Look for the data in your own words. The answer lists Statistics Canada tables and Bank of Canada series, and each one is a link in the Results window.{fr}Cherchez les données dans vos mots. La réponse énumère des tableaux de Statistique Canada et des séries de la Banque du Canada, et chacun est un lien dans la fenêtre des résultats.{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-find">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-find">{en}maplestats find unemployment rate{fr}maplestats find taux de chômage, lang(fr){/}</code></pre>
+  </figure>
+  <p>{en}Then see what a table is made of. Each dimension is an option, and its members are what you can type in it.{fr}Voyez ensuite de quoi se compose un tableau. Chaque dimension est une option, et ses membres sont ce que vous pouvez y taper.{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-table">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-table">{en}maplestats table 14-10-0287{fr}maplestats table 14-10-0287, lang(fr){/}</code></pre>
+  </figure>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>{en}What Stata shows{fr}Ce que Stata affiche{/}</span></figcaption>
+    <pre><code>{en}14-10-0287-01 Labour force characteristics, monthly, seasonally
+adjusted and trend-cycle (1976-01 to 2026-11)
+
+    geography() Geography, 11 members
+        1 Canada
+        2 Newfoundland and Labrador
+        ...
+    labour() Labour force characteristics, 9 members
+        ...
+        7 Unemployment rate
+    data() Data type, 3 members
+        1 Seasonally adjusted
+        3 Trend-cycle
+        2 Unadjusted{fr}14-10-0287-01 Caractéristiques de la population active, données
+mensuelles désaisonnalisées et la tendance-cycle (1976-01 à 2026-11)
+
+    geographie() Géographie, 11 membres
+        1 Canada
+        2 Terre-Neuve-et-Labrador
+        ...
+    caracteristiques() Caractéristiques de la population active, 9 membres
+        ...
+        7 Taux de chômage
+    type() Type de données, 3 membres
+        1 Désaisonnalisées
+        3 Tendance-cycle
+        2 Non désaisonnalisées{/}</code></pre>
+  </figure>
+  <p>{en}Load the series you want by the names of those members, and draw it.{fr}Chargez les séries voulues par le nom de ces membres, puis tracez-les.{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-load">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-load">{en}maplestats table 14-10-0287, geography("Alberta" "Ontario") ///
+    labour(Unemployment rate) data(Seasonally adjusted) from(2015m1) clear
+tsline alberta ontario{fr}maplestats table 14-10-0287, geographie("Québec" "Ontario") ///
+    caract(Taux de chômage) type(Désaisonnalisées) from(2015m1) lang(fr) clear
+tsline quebec ontario{/}</code></pre>
+  </figure>
+  <figure class="stata-graph post-call">
+    <img src="{{root}}assets/{en}stata-graph.png{fr}stata-graph-fr.png{/}" width="1400" height="933" loading="lazy" alt="{en}Stata line graph of the seasonally adjusted unemployment rate in Alberta and Ontario, monthly from 2015 to November 2026.{fr}Graphique Stata du taux de chômage désaisonnalisé au Québec et en Ontario, par mois, de 2015 à novembre 2026.{/}">
+    <figcaption>{en}Statistics Canada, table 14-10-0287-01, read on December 23, 2026.{fr}Statistique Canada, tableau 14-10-0287-01, consulté le 23 décembre 2026.{/}</figcaption>
+  </figure>
+  <p>{en}The variable <code>date</code> is a monthly Stata date and <code>tsset</code> is already done. A dimension you leave out takes its total, and the command says which member that is.{fr}La variable <code>date</code> est une date mensuelle de Stata, et <code>tsset</code> est déjà fait. Une dimension omise prend son total, et la commande dit de quel membre il s'agit.{/}</p>
+</section>
+
+<section class="post-sec" id="combine">
+  <h2>{en}Several series{fr}Plusieurs séries{/}</h2>
+  <p>{en}<code>merge</code> adds a series to the data in memory by date, in a time series or in a panel. It never adds observations, and it stops if one side counts months and the other quarters.{fr}<code>merge</code> joint une série aux données en mémoire selon la date, dans une série chronologique ou un panel. Elle n'ajoute jamais d'observations et s'arrête si un côté compte des mois et l'autre des trimestres.{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-merge">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-merge">maplestats boc usd=FXUSDCAD, from(2015m1) frequency(monthly) merge</code></pre>
+  </figure>
+  <p>{en}<code>long</code> gives one row per series and period. This loads every province as a panel:{fr}<code>long</code> donne une ligne par série et par période. Ceci charge toutes les provinces en panel :{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-long">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-long">{en}maplestats table 14-10-0287, geography(_all) labour(Unemployment rate) ///
+    data(Seasonally adjusted) from(2015m1) long clear{fr}maplestats table 14-10-0287, geographie(_all) caract(Taux de chômage) ///
+    type(Désaisonnalisées) from(2015m1) long lang(fr) clear{/}</code></pre>
+  </figure>
+  <p>{en}If you already know the codes, <code>vector</code> and <code>boc</code> take them directly, with the name you want for each variable:{fr}Si vous connaissez déjà les codes, <code>vector</code> et <code>boc</code> les acceptent directement, avec le nom voulu pour chaque variable :{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-vector">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-vector">{en}maplestats vector unrate=v2062815, from(2020m1) clear{fr}maplestats vector chomage=v2062815, from(2020m1) lang(fr) clear{/}</code></pre>
+  </figure>
+</section>
+
+<section class="post-sec" id="sources">
+  <h2>{en}Other sources{fr}Autres sources{/}</h2>
+  <p>{en}The same command reads the other sources MapleStats covers, such as CMHC, provincial agencies and city portals. Each is read by a tool with options of its own: search for the tool, see its options, then load its rows. The <a href="{{root}}tools.html">list of tools</a> is also on this site.{fr}La même commande lit les autres sources que couvre MapleStats, comme la SCHL, des organismes provinciaux et des portails municipaux. Un outil lit chacune d'elles, avec ses propres options : cherchez l'outil, voyez ses options, puis chargez ses lignes. La <a href="{{root}}tools.html">liste des outils</a> se trouve aussi sur ce site.{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-search">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-search">{en}maplestats search average rent in Calgary
+maplestats describe boc_get_observations
+maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) clear{fr}maplestats search loyer moyen à Calgary, lang(fr)
+maplestats describe boc_get_observations
+maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) lang(fr) clear{/}</code></pre>
+  </figure>
+</section>
+
+<section class="post-sec" id="cite">
+  <h2>{en}Cite and reproduce{fr}Citer et reproduire{/}</h2>
+  <p>{en}<code>cite</code> lists the source of everything in memory, including what you merged. <code>cache()</code> keeps the result in a folder, so the do-file runs again without a connection and gives the same numbers. <code>code</code> writes a do-file that goes straight to the publisher, without MapleStats.{fr}<code>cite</code> énumère la source de tout ce qui est en mémoire, y compris ce que vous avez fusionné. <code>cache()</code> garde le résultat dans un dossier : le fichier do s'exécute de nouveau sans connexion et donne les mêmes chiffres. <code>code</code> écrit un fichier do qui s'adresse directement à l'éditeur, sans MapleStats.{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-cite">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-cite">maplestats cite, bibtex saving(sources)
+maplestats boc FXUSDCAD, last(250) cache(data) clear
+maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) ///
+    saving(download_boc.do)</code></pre>
+  </figure>
+</section>
+
+<section class="post-sec" id="syntax">
+  <h2>{en}Syntax{fr}Syntaxe{/}</h2>
+  <p>{en}From here on, this page is the command's own help file, which you can also read in Stata with <code>help maplestats</code>.{fr}À partir d'ici, cette page reprend le fichier d'aide de la commande, que vous pouvez aussi lire dans Stata avec <code>help maplestats_fr</code>.{/}</p>
+  {{stata_syntax}}
+</section>
+
+<section class="post-sec" id="options">
+  <h2>Options</h2>
+  {{stata_options}}
+</section>
+
+<section class="post-sec" id="remarks">
+  <h2>{en}Good to know{fr}Bon à savoir{/}</h2>
+  {{stata_remarks}}
+</section>
+
+<section class="post-sec" id="results">
+  <h2>{en}Stored results{fr}Résultats enregistrés{/}</h2>
+  {{stata_results}}
+</section>
+
+<section class="post-sec" id="help">
+  <h2>{en}Problems and updates{fr}Problèmes et mises à jour{/}</h2>
+  <p>{en}To update, restart Stata and type the line below. New tools and data sources need no update, because the command reads them from the server.{fr}Pour mettre à jour la commande, redémarrez Stata et tapez la ligne ci-dessous. Les nouveaux outils et les nouvelles sources n'exigent aucune mise à jour : la commande les lit sur le serveur.{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-update">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-update">ado update maplestats, update</code></pre>
+  </figure>
+  <ul class="post-next">
+    <li><a href="{{repo}}/issues">{en}Report a problem{fr}Signaler un problème{/}</a><span>{en}Send the command you typed, the message, and your version of Stata.{fr}Envoyez la commande tapée, le message et votre version de Stata.{/}</span></li>
+    <li><a href="{{repo}}/tree/main/clients/stata">{en}The source code{fr}Le code source{/}</a><span>{en}The ado-file, the Java behind it and the tests.{fr}Le fichier ado, le code Java et les tests.{/}</span></li>
+    <li><a href="{{root}}connect.html#from-code">{en}R, Python and Julia{fr}R, Python et Julia{/}</a><span>{en}The same data from the other clients.{fr}Les mêmes données à partir des autres clients.{/}</span></li>
+  </ul>
+</section>
+
+</article>
+</div>
+</main>
+{{> footer}}
+</body>
+</html>

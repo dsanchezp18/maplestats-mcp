@@ -1,7 +1,8 @@
 {smcl}
-{* *! maplestats 0.3.0}{...}
+{* *! maplestats 0.4.0}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
+{viewerjumpto "Quick start" "maplestats##quick"}{...}
 {viewerjumpto "Syntax" "maplestats##syntax"}{...}
 {viewerjumpto "Description" "maplestats##description"}{...}
 {vieweralsosee "" "--"}{...}
@@ -16,25 +17,49 @@
 {bf:maplestats} {hline 2} Canadian open data from the MapleStats server
 
 
+{marker quick}{...}
+{title:Quick start}
+
+{pstd}Look for data by what they are{p_end}
+{phang}{stata `"maplestats find unemployment rate"':. maplestats find unemployment rate}{p_end}
+
+{pstd}See what table 14-10-0287 is made of{p_end}
+{phang}{stata `"maplestats table 14-10-0287"':. maplestats table 14-10-0287}{p_end}
+
+{pstd}Load a series of it by the names of its members{p_end}
+{phang}{cmd:. maplestats table 14-10-0287, geography(Alberta) labour(Unemployment rate) data(Seasonally adjusted) from(2020m1) clear}{p_end}
+
+{pstd}Add the monthly average exchange rate beside it{p_end}
+{phang}{cmd:. maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) merge}{p_end}
+
+{pstd}Cite both{p_end}
+{phang}{cmd:. maplestats cite}{p_end}
+
+
 {marker syntax}{...}
 {title:Syntax}
 
-{pstd}Find a tool
+{pstd}{bf:Find data}
+
+{pstd}Look for Statistics Canada tables and Bank of Canada series
 
 {p 8 16 2}
-{cmd:maplestats search} {cmd:"}{it:what you need}{cmd:"}
+{cmd:maplestats find} {it:words} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
 
-{pstd}Show a tool's options
-
-{p 8 16 2}
-{cmd:maplestats describe} {it:tool}
-
-{pstd}Load a tool's rows as the dataset in memory
+{pstd}Show the dimensions of a Statistics Canada table, or every member of one
 
 {p 8 16 2}
-{cmd:maplestats get} {it:tool} [{cmd:,} {it:get_options} {it:tool_options}]
+{cmd:maplestats table} {it:number} [{cmd:,} {cmd:members(}{it:dimension} [{it:words}]{cmd:)}]
 
-{pstd}Load Statistics Canada vectors or Bank of Canada series as time series
+{pstd}{bf:Load time series}
+
+{pstd}From a Statistics Canada table, by the names of its members
+
+{p 8 16 2}
+{cmd:maplestats table} {it:number}{cmd:,} {it:dimension}{cmd:(}{it:member}{cmd:)} [...]
+[{cmd:names(}{it:newvarlist}{cmd:)} {it:series_options} {it:get_options}]
+
+{pstd}Statistics Canada vectors or Bank of Canada series, by their codes
 
 {p 8 16 2}
 {cmd:maplestats vector} [{it:newvar}{cmd:=}]{it:vector} [[{it:newvar}{cmd:=}]{it:vector} ...]
@@ -44,16 +69,31 @@
 {cmd:maplestats boc} [{it:newvar}{cmd:=}]{it:series} [[{it:newvar}{cmd:=}]{it:series} ...]
 [{cmd:,} {it:series_options} {it:get_options} {it:tool_options}]
 
-{pstd}Cite the sources of the data in memory
+{pstd}{bf:Load from any other source}
+
+{pstd}Find a tool, show its options, and load its rows
 
 {p 8 16 2}
-{cmd:maplestats cite} [{cmd:,} {opt bibtex}
-{cmd:saving(}{it:filename}[{cmd:, replace}]{cmd:)}]
+{cmd:maplestats search} {it:what you need} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
+
+{p 8 16 2}
+{cmd:maplestats describe} {it:tool}
+
+{p 8 16 2}
+{cmd:maplestats get} {it:tool} [{cmd:,} {it:get_options} {it:tool_options}]
 
 {pstd}List the tools for a question that spans sources
 
 {p 8 16 2}
 {cmd:maplestats plan} {cmd:"}{it:question}{cmd:"} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
+
+{pstd}{bf:Cite and reproduce}
+
+{pstd}Cite the sources of the data in memory
+
+{p 8 16 2}
+{cmd:maplestats cite} [{cmd:,} {opt bibtex}
+{cmd:saving(}{it:filename}[{cmd:, replace}]{cmd:)}]
 
 {pstd}Get a script that fetches the same data from the publisher
 
@@ -107,7 +147,12 @@ agencies and city portals, through the public MapleStats server
 ({browse "https://maplestats.danielstats.io/"}).
 
 {pstd}
-Each source is read by one or more {it:tools}, and each tool has its own options.
+For Statistics Canada and the Bank of Canada, {cmd:maplestats find} looks for data by
+name, {cmd:maplestats table} loads series from a table by the names of its members, and
+{cmd:maplestats vector} and {cmd:maplestats boc} load series by their codes.
+
+{pstd}
+Every other source is read by one or more {it:tools}, and each tool has its own options.
 Find a tool with {cmd:maplestats search}, see its options with
 {cmd:maplestats describe}, and load its rows with {cmd:maplestats get}.
 
@@ -118,6 +163,24 @@ Java that comes with Stata, so there is nothing else to install.
 
 {marker options}{...}
 {title:Options}
+
+{phang}
+{it:dimension}{cmd:(}{it:member}{cmd:)} chooses the members of a table's dimension.
+{cmd:maplestats table} {it:number} shows both. Type a member's name, a part of it that no
+other member has, or its number: {cmd:geography(Alberta)}, {cmd:data(Seasonally)},
+{cmd:geography(10)}. For several, put quotes around each:
+{cmd:geography("Alberta" "Ontario")}. {cmd:_all} takes every member. A dimension can be
+shortened too, as in {cmd:geo(Alberta)}. A dimension you leave out takes its total, and
+the command says which member that is; if it has no total, the command asks you to choose.
+One call loads up to 300 series.
+
+{phang}
+{cmd:names(}{it:newvarlist}{cmd:)} names the variables of {cmd:maplestats table}, one for
+each series. Without it they are named after the members that differ.
+
+{phang}
+{cmd:members(}{it:dimension} [{it:words}]{cmd:)} lists every member of a dimension, or
+those with the words: {cmd:members(products gas)}.
 
 {phang}
 {it:tool_options} are the tool's own arguments, written as Stata options:
@@ -248,11 +311,12 @@ Stata's Python integration, and need Python with the packages the command lists
 variable names differ from those of {cmd:maplestats get}.
 
 {pstd}
-{bf:Limits.} Tools return a limited number of rows or periods unless you ask for
-more; when a result was cut, the command says so in red and stores it in
-{cmd:r(limits)}. The oldest periods are the ones left out, so ask for fewer series in
-a call and {opt merge} them. The server also refuses a caller that sends too many requests in a
-minute. Ask for many series in one call instead of looping over them.
+{bf:Limits.} Tools return a limited number of rows or periods unless you ask for more.
+When a result was cut, the command says so in red and stores it in {cmd:r(limits)}; the
+oldest periods are the ones left out. {cmd:maplestats table} and {cmd:maplestats vector}
+ask for a long result in parts, so theirs come whole. The server refuses a caller that
+sends too many requests in a minute: ask for many series in one call instead of looping
+over them.
 
 {pstd}
 {bf:Settings.} To use your own MapleStats server, set {cmd:global MAPLESTATS_URL}
@@ -285,21 +349,23 @@ could not be reached or refused the request. 900: the result has more variables 
 {marker examples}{...}
 {title:Examples}
 
-{phang}{cmd:. maplestats search "bank of canada exchange rate"}{p_end}
-{phang}{cmd:. maplestats describe boc_get_observations}{p_end}
+{pstd}Consumer prices: find the item, then load it beside the total{p_end}
+{phang}{stata `"maplestats find consumer price index"':. maplestats find consumer price index}{p_end}
+{phang}{stata `"maplestats table 18-10-0004, members(products gas)"':. maplestats table 18-10-0004, members(products gas)}{p_end}
+{phang}{cmd:. maplestats table 18-10-0004, geography(Canada) products("All-items" "Gasoline") names(cpi gas) from(2015m1) clear}{p_end}
 
-{pstd}The last 12 daily US dollar rates{p_end}
-{phang}{cmd:. maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) clear}{p_end}
-{phang}{cmd:. notes}{p_end}
+{pstd}Unemployment in every province, as a panel{p_end}
+{phang}{cmd:. maplestats table 14-10-0287, geography(_all) labour(Unemployment rate) data(Seasonally adjusted) from(2015m1) long clear}{p_end}
 
-{pstd}Unemployment since 2020, then the monthly average US dollar rate beside it{p_end}
+{pstd}The same with codes: unemployment, then the monthly average US dollar rate beside it{p_end}
 {phang}{cmd:. maplestats vector unrate=v2062815, from(2020m1) clear}{p_end}
 {phang}{cmd:. maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) merge}{p_end}
 {phang}{cmd:. tsline unrate}{p_end}
 {phang}{cmd:. maplestats cite, bibtex saving(sources)}{p_end}
 
-{pstd}Two Statistics Canada series as a monthly panel{p_end}
-{phang}{cmd:. maplestats vector v2062810 v2062811, last(24) long clear}{p_end}
+{pstd}Another source: find its tool and see the options{p_end}
+{phang}{stata `"maplestats search average rent in Calgary"':. maplestats search average rent in Calgary}{p_end}
+{phang}{stata `"maplestats describe boc_get_observations"':. maplestats describe boc_get_observations}{p_end}
 
 {pstd}Rates in a frame of their own, kept in a folder for the next run{p_end}
 {phang}{cmd:. maplestats boc FXUSDCAD, last(250) frame(rates) cache(data)}{p_end}
@@ -333,12 +399,24 @@ could not be reached or refused the request. 900: the result has more variables 
 {synopt:{cmd:r(left_out)}}fields of the result beside the rows, as JSON{p_end}
 
 {pstd}
+{cmd:maplestats table} adds {cmd:r(table)}, {cmd:r(title)}, {cmd:r(dimensions)},
+{cmd:r(vectors)} and {cmd:r(n_missing)}, the number of member combinations the table has
+no series for. {cmd:maplestats find} stores {cmd:r(N)}, {cmd:r(tables)} and
+{cmd:r(series)}.
+
+{pstd}
 {cmd:maplestats search} stores {cmd:r(N)} and {cmd:r(tools)}, and
 {cmd:maplestats plan} stores {cmd:r(tools)}. {cmd:maplestats describe} stores
 {cmd:r(tool)}, {cmd:r(options)} and {cmd:r(required)}. {cmd:maplestats code}
 stores {cmd:r(tool)}, {cmd:r(language)}, {cmd:r(source_url)}, {cmd:r(method)},
 {cmd:r(packages)} and {cmd:r(filename)}. {cmd:maplestats raw} stores
 {cmd:r(tool)} and {cmd:r(filename)}.
+
+
+{title:Website}
+
+{pstd}
+{browse "https://maplestats.danielstats.io/stata.html"}
 
 
 {title:Author}

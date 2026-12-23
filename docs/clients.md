@@ -198,6 +198,9 @@ What differs from the other clients:
 
 | Operation | Stata |
 |---|---|
+| Find StatCan tables and Bank of Canada series | `maplestats find unemployment rate` |
+| Show a StatCan table's dimensions and members | `maplestats table 14-10-0287` |
+| Load a table's series by member names | `maplestats table 14-10-0287, geography(Alberta) labour(Unemployment rate) data(1) clear` |
 | Find tools | `maplestats search "query"` |
 | One tool's options | `maplestats describe tool` |
 | Plan a multi-source question | `maplestats plan "question"` |
@@ -231,6 +234,18 @@ What differs from the other clients:
   whatever the source calls it, and `tsset` done. `last()`, `from()` and `to()` replace
   each source's own period arguments and take Stata's way of writing dates (`2020m1`).
   `long` keeps one row per series and period. `get` loads any tool's rows as they come.
+- **`find` and `table` need no codes.** `find` searches the headline figures, the table
+  titles and the Bank's series at once; a headline names the table most people want,
+  which a title search can miss (14-10-0287 does not have "unemployment rate" in its
+  title). `table` turns a table's dimensions into options, as the SSC package `dbnomics`
+  does, named by the first word that tells them apart. A member is typed by name, by a
+  part of it that fits only one, or by number, in either language. A dimension left out
+  takes its total, and the command says so; without a total it stops and lists the choices,
+  so no series is picked silently. The members become a coordinate, the coordinate a
+  vector, and `vector` loads it, so `r(vectors)` can pin the same series later.
+- **A long result comes in parts.** When the server trims an answer to its response
+  budget, `get`, `vector` and `table` ask again for half the vectors at a time. No cap
+  changes; one series too long by itself is still trimmed, and the command says so.
 - **`merge` alone joins by date**: `merge m:1` on the time variable in memory, keeping
   its observations, so it serves a time series and a panel. That variable is the one
   `tsset` declared or one with a plain name (`date`, `month`, `year`); never any other
@@ -258,7 +273,7 @@ What differs from the other clients:
 The jar is committed, because `net install` copies files and cannot
 compile. `clients/stata/build.py` rebuilds it (it needs Stata's `sfi-api.jar`,
 which cannot be redistributed), and its manifest holds a hash of the sources that
-CI checks. Its name holds the version (`maplestats_0_3_0.jar`): Stata keeps a jar
+CI checks. Its name holds the version (`maplestats_0_4_0.jar`): Stata keeps a jar
 open once used, so an update under the same name fails on Windows until Stata
 restarts. CI has no Stata: it tests the jar's Java classes on Windows, macOS and
 Linux, with Java 11, 17 and 21, and

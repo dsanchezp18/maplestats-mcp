@@ -37,6 +37,65 @@ SHAPES = {
 }
 
 
+# A made-up table: vector 1abc is member a, b and c of its three dimensions.
+DIMENSIONS = [
+    ("Geography", "Géographie", [("Canada", None), ("Alberta", 1), ("Ontario", 1)]),
+    (
+        "Products and product groups",
+        "Produits et groupes de produits",
+        [("All-items", None), ("Food", None), ("Food purchased from stores", 2)],
+    ),
+    ("Statistics", "Statistiques", [("Estimate", None), ("Standard error", None)]),
+]
+TABLE = {
+    "product_id": 99100001,
+    "cube_title_en": "Made-up prices",
+    "cube_title_fr": "Prix inventés",
+    "cube_start_date": "2020-01-01",
+    "cube_end_date": "2023-12-01",
+    "dimensions": [
+        {
+            "dimension_position_id": i,
+            "dimension_name_en": english,
+            "dimension_name_fr": french,
+            "member_count": len(members),
+            "members": [
+                {
+                    "member_id": n,
+                    "parent_member_id": parent,
+                    "member_name_en": name,
+                    "member_name_fr": f"{name} (fr)",
+                    "terminated": False,
+                }
+                for n, (name, parent) in enumerate(members, 1)
+            ],
+        }
+        for i, (english, french, members) in enumerate(DIMENSIONS, 1)
+    ],
+}
+FOUND = {
+    "statcan_indicators_get_indicators": {
+        "indicators": [
+            {
+                "title": "Prices",
+                "geo_name": "Canada",
+                "reference_period": "December 2023",
+                "value": "1.2",
+                "source_table": "99100001",
+            }
+        ]
+    },
+    "wds_search_cubes": {"cubes": [TABLE | {"archived": False}]},
+    "boc_search_series": {
+        "series": [
+            {"name": "OLD1", "label": "Old rate", "status": "discontinued"},
+            {"name": "MADE1", "label": "Policy rate", "status": "active"},
+        ]
+    },
+}
+TRIMMED = "Trimmed to fit MapleStats' 200,000-byte response budget: kept the most recent 2 of 9"
+
+
 def recorded(name: str) -> dict:
     text = (FIXTURES / f"{name}.sse").read_text(encoding="utf-8")
     return json.loads(next(line[5:] for line in text.split("\n") if line.startswith("data:")))
@@ -72,7 +131,29 @@ def made_up(tool: str, arguments: dict) -> dict:
             if start <= day <= end
         ]
         series.append({"vector_id": vector, "context": context, "observations": rows})
-    return {"structuredContent": {"series": series, "failed": []}}
+    answer = {"series": series, "failed": []}
+
+    # Three of the made-up table's series are more than one answer holds.
+    if len(series) > 2 and str(series[0]["vector_id"])[1] in "123":
+        for item in series:
+            item["observations"] = item["observations"][-2:]
+        answer["provenance"] = {"source": "x", "limits": TRIMMED}
+    return {"structuredContent": answer}
+
+
+def coordinates(arguments: dict) -> dict:
+    """The made-up table's series; Ontario has no standard errors. One comes back bare."""
+    series, failed = [], []
+    for coordinate in arguments["coordinates"]:
+        if coordinate.startswith("3.") and coordinate.endswith(".2"):
+            failed.append({"coordinate": coordinate, "reason": "no such series"})
+            continue
+        vector = int("1" + coordinate.replace(".", ""))
+        padded = coordinate + ".0" * 7
+        series.append({"product_id": 99100001, "coordinate": padded, "vector_id": vector})
+    bare = len(arguments["coordinates"]) == 1 and series
+    answer = series[0] | {"series": None} if bare else {"series": series}
+    return {"structuredContent": answer | {"failed": failed}}
 
 
 def tool_result(params: dict) -> dict:
@@ -92,6 +173,13 @@ def tool_result(params: dict) -> dict:
             "_meta": {"fastmcp": {"wrap_result": True}},
             "structuredContent": {"result": [listing]},
         }
+    if tool in FOUND:
+        nothing = arguments["query"] == "nothing"
+        return {"structuredContent": {} if nothing else FOUND[tool]}
+    if tool == "wds_get_cube_metadata" and arguments["product_id"] == "99-10-0001-01":
+        return {"structuredContent": TABLE}
+    if tool == "wds_get_data_from_cube_coord":
+        return coordinates(arguments)
     sent = {k: v for k, v in arguments.items() if (k, v) != ("lang", "en")}
     if re.match(r"\[(\d{4}\D|'MADE)", str(sent.get("vector_ids") or sent.get("series_names"))):
         return made_up(tool, sent)

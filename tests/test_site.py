@@ -186,6 +186,24 @@ def test_site_builds(site_build: tuple[Path, dict[str, int]]):
     assert (out / "llms.txt").is_file()
 
 
+@pytest.mark.parametrize(
+    ("path", "help_file"),
+    [("stata.html", "maplestats.sthlp"), ("fr/stata.html", "maplestats_fr.sthlp")],
+)
+def test_the_stata_page_shows_the_commands_own_help(
+    built_site: Path, path: str, help_file: str
+) -> None:
+    """Every subcommand and option of the help file is on the page, with no SMCL left."""
+    page = (built_site / path).read_text(encoding="utf-8")
+    text = html.unescape(re.sub(r"<[^>]+>", "", page))
+    source = (site.ROOT / "clients" / "stata" / help_file).read_text(encoding="utf-8")
+    names = set(re.findall(r"\{cmd:(maplestats \w+)\}", source))
+    names |= set(re.findall(r"\{synopt:\{(?:opt|cmd:?) ?:?([\w()]+)", source))
+    assert len(names) > 30
+    assert [name for name in names if name not in text] == []
+    assert not re.search(r"\{(cmd|it|opt|p_end|pstd|synopt|help)\b", page)
+
+
 def test_statcan_page_counts_come_from_the_registry(modules: list[Any], built_site: Path):
     """statcan.html builds in both languages and shows the registry's StatCan counts.
 
@@ -1096,6 +1114,7 @@ def test_header_groups_apps_and_guides(built_site: Path):
         ("pulse.html", "nav-apps"),
         ("payroll.html", "nav-apps"),
         ("statcan.html", "nav-guides"),
+        ("stata.html", "nav-guides"),
     ):
         for root in (built_site, built_site / "fr"):
             text = (root / page).read_text(encoding="utf-8")
