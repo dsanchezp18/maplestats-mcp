@@ -239,15 +239,16 @@ jobs:
         run: julia --startup-file=no --project=clients/julia -e 'using Pkg; Pkg.test()'
 
   # The Stata client (clients/stata/): its Java classes, in the committed jar, against
-  # recorded responses, on the systems Stata runs on and on Java 11 (the oldest the jar
-  # supports), 17 (Stata 18's) and 21 (Stata 19's). Runners have no Stata, so
+  # recorded responses, on Java 11 (the oldest the jar supports), 17 (Stata 18's) and 21
+  # (Stata 19's). The Mac is in stata-mac.yml: GitHub can be out of Mac runners for hours,
+  # and a job cancelled here stops every deployment. Runners have no Stata, so
   # clients/stata/test/run_stata.py, which tests the command itself, is run by hand.
   client-stata:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         java: ["11", "17"]
         include:
           - os: ubuntu-latest
