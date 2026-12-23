@@ -28,5 +28,6 @@ their JSON types: dates stay text. The server is always asked for
 `detail = "full"`: a brief result writes six or more rows as CSV text, which
 cannot be read as rows, so the tibble has every field the server sends.
 Warns once (class `maplestats_warning`) when the server could not return some
-of the series or applied a limit.
+of the series or cut the rows. A tool's standing limits do not warn: read
+them in `attr(x, "provenance")$limits`.
 }

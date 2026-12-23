@@ -67,10 +67,15 @@ nested fields into `parent_child` columns and cleans names to snake_case, as
 `janitor::clean_names()` does. It does not convert types: parse dates with
 `lubridate::ymd()` yourself. The attributes are `citation`, `provenance`,
 `left_out` (fields of the result beside the rows), `tool` and `arguments`;
-most dplyr verbs drop them, so read them before transforming. When the server
-could not return some of the series, or applied a limit, `ms_get_data()` warns once
-(class `maplestats_warning`) and names them; `attr(x, "left_out")$failed` holds each
-refused series with its reason. A series without observations keeps one row.
+most dplyr verbs drop them, so read them before transforming. The rows of
+a SQL query tool (`wds_query_series`) are read by column name; a query that matches
+nothing gives an empty tibble with those columns.
+
+`ms_get_data()` warns once (class `maplestats_warning`) when the server could not return
+some of the series, naming them, or when the result says rows were cut, quoting the
+limits. `attr(x, "left_out")$failed` holds each refused series with its reason. A tool's
+standing limits do not warn: read them in `attr(x, "provenance")$limits`. A series
+without observations keeps one row.
 
 Two tools have an argument called `tool` themselves. Give the tool's name first and
 unnamed: `ms_get_data("docs_find_data_documentation", tool = "boc_get_observations")`.
@@ -87,7 +92,8 @@ call without it and gets the full result. A note the server states once for
 several series (`shared_notes`) is written back into each row's
 `context_notes`. A column that is null on every row (for example
 `non_numeric`) is still a column, and a result with no observations comes back
-as series metadata rows, not an empty tibble.
+as series metadata rows, not an empty tibble; when every series was refused, the tibble
+is empty.
 
 Errors are conditions of class `maplestats_error` with the server's message,
 which says how to fix the call. A `maplestats_rate_limited` error (the hosted

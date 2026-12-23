@@ -104,7 +104,7 @@ post_message <- function(client, body) {
 
 check_status <- function(client, response) {
   status <- httr2::resp_status(response)
-  if (status >= 400) {
+  if (status < 200 || status >= 300) {
     text <- if (httr2::resp_has_body(response)) {
       substr(httr2::resp_body_string(response), 1, 300)
     } else {
@@ -398,7 +398,8 @@ ms_call_tool <- function(tool,
 #' `detail = "full"`: a brief result writes six or more rows as CSV text, which
 #' cannot be read as rows, so the tibble has every field the server sends.
 #' Warns once (class `maplestats_warning`) when the server could not return some
-#' of the series or applied a limit.
+#' of the series or cut the rows. A tool's standing limits do not warn: read
+#' them in `attr(x, "provenance")$limits`.
 #'
 #' @inheritParams ms_call_tool
 #' @return A tibble with attributes `citation` (character), `provenance`,
@@ -417,7 +418,7 @@ ms_get_data <- function(tool, ..., client = ms_default_client()) {
   }
   tidy <- rows_and_left_out(payload)
 
-  data <- rows_to_tibble(tidy$rows)
+  data <- rows_to_tibble(tidy$rows, column_names(payload, tidy$rows))
   attr(data, "citation") <- result_citation(payload)
   attr(data, "provenance") <- result_provenance(payload)
   attr(data, "left_out") <- tidy$left_out

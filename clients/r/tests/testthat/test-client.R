@@ -593,6 +593,17 @@ test_that("an HTTP error raises", {
   )
 })
 
+test_that("a status that is not 2xx raises", {
+  server <- local_fake_server()
+  server$override <- function(request) httr2::response(status_code = 304)
+
+  expect_error(
+    ms_search_tools("anything", client = test_client()),
+    "HTTP 304",
+    class = "maplestats_error"
+  )
+})
+
 test_that("url and token come from the environment", {
   withr::local_envvar(
     MAPLESTATS_URL = "https://self.hosted/mcp",
@@ -640,10 +651,13 @@ for (name in names(row_rules)) {
   })
 }
 
-test_that("refused series and limits warn once", {
+test_that("refused series warn once", {
   server <- local_fake_server()
   payload <- row_rules$failed_is_never_the_rows$payload
-  payload$provenance <- list(source = "wds", limits = "At most 2 series.")
+  payload$provenance <- list(
+    source = "wds",
+    limits = "At most 300 series a call."
+  )
   server$override <- answer_with(payload)
 
   warnings <- testthat::capture_warnings(
@@ -657,8 +671,83 @@ test_that("refused series and limits warn once", {
     warnings,
     paste0(
       "wds_get_data_from_vectors: 2 series not returned (vector_id 2: No such ",
-      "vector.; vector_id 3: No such vector.). Limits: At most 2 series."
+      "vector.; vector_id 3: No such vector.)."
     )
+  )
+})
+
+test_that("a call with only refused series warns", {
+  server <- local_fake_server()
+  server$override <- answer_with(
+    row_rules$only_refused_series_give_no_rows$payload
+  )
+
+  warnings <- testthat::capture_warnings(
+    data <- ms_get_data(
+      "wds_get_data_from_vectors",
+      vector_ids = I(3),
+      client = test_client()
+    )
+  )
+  expect_length(warnings, 1)
+  expect_match(warnings, "1 series not returned")
+  expect_equal(nrow(data), 0)
+  expect_equal(
+    attr(data, "left_out")$failed,
+    list(list(vector_id = 3L, reason = "No such vector."))
+  )
+})
+
+test_that("an empty query keeps its column names", {
+  server <- local_fake_server()
+  server$override <- answer_with(row_rules$an_empty_query_has_no_rows$payload)
+  data <- ms_get_data("wds_query_series", client = test_client())
+
+  expect_equal(nrow(data), 0)
+  expect_named(data, c("year", "avg", "avg_2"))
+})
+
+test_that("only cut rows quote the limits", {
+  said <- function(...) {
+    server <- local_fake_server()
+    server$override <- answer_with(list(
+      rows = list(list(a = 1L), list(a = 2L)),
+      ...,
+      provenance = list(source = "wds", limits = "At most 2 rows.")
+    ))
+    testthat::capture_warnings({
+      data <- ms_get_data("a_tool", client = test_client())
+      expect_equal(attr(data, "provenance")$limits, "At most 2 rows.")
+    })
+  }
+  cut <- function(text) paste0("a_tool: ", text, " Limits: At most 2 rows.")
+
+  expect_length(said(), 0)
+  expect_equal(
+    said(truncated = TRUE),
+    cut("The server cut the result (truncated is true).")
+  )
+  expect_equal(
+    said(has_more = TRUE),
+    cut("The server cut the result (has_more is true).")
+  )
+  expect_equal(
+    said(returned_count = 2L, total_matched = 5L),
+    cut("2 of 5 rows returned.")
+  )
+  expect_equal(said(rows_matched = 5L), cut("2 of 5 rows returned."))
+  expect_length(said(returned_count = 2L, total_matched = 2L), 0)
+
+  # A flag decides alone: this is the last page of five rows.
+  expect_length(
+    said(truncated = FALSE, returned_count = 2L, total_matched = 5L),
+    0
+  )
+
+  # `total_rows` is the whole file here; `matching_rows` is what matched.
+  expect_length(
+    said(returned_count = 2L, matching_rows = 2L, total_rows = 9L),
+    0
   )
 })
 

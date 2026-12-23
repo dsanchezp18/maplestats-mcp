@@ -57,34 +57,59 @@ is_cell_row <- function(row, size) {
 }
 
 # Whether an object holds a query result: its column names once, and each row
-# as a list of cells.
-is_keyed_table <- function(node) {
+# as a list of cells. `rows` may be empty: the query then matched nothing.
+is_query_table <- function(node) {
   columns <- node[["columns"]]
   rows <- node[["rows"]]
   is.list(columns) && is.null(names(columns)) && length(columns) > 0 &&
     all(purrr::map_lgl(columns, is.character)) &&
-    is.list(rows) && is.null(names(rows)) && length(rows) > 0 &&
+    is.list(rows) && is.null(names(rows)) &&
     all(purrr::map_lgl(rows, is_cell_row, size = length(columns)))
 }
 
-# The payload with each `columns` and `rows` pair (wds_query_series,
-# eurostat_query_dataset) as rows keyed by column name. `columns` is dropped,
-# since the rows then hold it. Only objects whose fields record_lists() reads
-# are changed.
-keyed_rows <- function(node, depth = 3) {
-  if (!is_object(node) || depth == 0) {
-    return(node)
+# The keys of every object in the payload and up to two levels inside it, the
+# outer levels first. The payload itself has no keys.
+object_paths <- function(payload) {
+  inner_paths <- function(paths) {
+    paths |>
+      purrr::map(\(path) {
+        node <- purrr::pluck(payload, !!!path)
+        names(purrr::keep(node[!names(node) %in% not_searched], is_object)) |>
+          purrr::map(\(key) c(path, key))
+      }) |>
+      purrr::list_flatten()
   }
 
-  # A query result is reshaped as a whole; this is not row-level recoding.
-  if (is_keyed_table(node)) {
-    columns <- number_repeats(unlist(node[["columns"]]))
-    node[["rows"]] <- purrr::map(node[["rows"]], rlang::set_names, nm = columns)
-    node <- node[names(node) != "columns"]
+  if (!is_object(payload)) {
+    return(list())
   }
-  purrr::imap(node, \(value, key) {
-    if (key %in% not_searched) value else keyed_rows(value, depth - 1)
-  })
+  purrr::accumulate(
+    1:2,
+    \(paths, level) inner_paths(paths),
+    .init = list(character())
+  ) |>
+    purrr::list_flatten()
+}
+
+# The keys of the query result with most rows, the first met on a tie. NULL
+# when there is none.
+query_table_path <- function(payload) {
+  found <- object_paths(payload) |>
+    purrr::keep(\(path) is_query_table(purrr::pluck(payload, !!!path)))
+  if (length(found) == 0) {
+    return(NULL)
+  }
+  sizes <- purrr::map_int(
+    found,
+    \(path) length(purrr::pluck(payload, !!!path)[["rows"]])
+  )
+  found[[which.max(sizes)]]
+}
+
+# A query result's column names, with a repeated one numbered.
+query_columns <- function(payload, path) {
+  columns <- purrr::pluck(payload, !!!path)[["columns"]]
+  number_repeats(unlist(columns))
 }
 
 # The values one level down from every object in the frontier.
@@ -157,6 +182,10 @@ left_out <- function(node, best, prefix = "") {
     return(list())
   }
 
+  # A query result's names are in its rows.
+  if (is_query_table(node)) {
+    node <- node[names(node) != "columns"]
+  }
   node |>
     without_provenance() |>
     purrr::discard(\(value) identical(value, best)) |>
@@ -189,24 +218,43 @@ unwrap_result <- function(payload) {
   if (is.list(result) && is.null(names(result))) result else payload
 }
 
-# The table a result holds (its largest list of objects) and what it leaves
-# out. When each object holds its own list of objects (a series and its
-# observations), every inner object is one row carrying the outer fields; an
-# outer object without any keeps one row. A `columns` list with `rows` as lists
-# of cells is read as objects first.
+# The table a result holds and what it leaves out. A query result (`columns`
+# with `rows` as lists of cells) is the table when there is one, else the
+# largest list of objects. When each object holds its own list of objects (a
+# series and its observations), every inner object is one row carrying the
+# outer fields; an outer object without any keeps one row. A result whose only
+# filled list is `failed` has no rows.
 rows_and_left_out <- function(payload) {
-  payload <- keyed_rows(unwrap_result(payload))
-  lists <- record_lists(payload)
+  payload <- unwrap_result(payload)
+  path <- query_table_path(payload)
+  lists <- if (is.null(path)) record_lists(payload) else list()
+  failed <- if (is_object(payload)) payload[["failed"]] else NULL
 
-  # A result with no list of objects is one row, or none.
-  if (length(lists) == 0) {
+  if (!is.null(path)) {
+    # A query result is the data, however long the lists beside it, and even
+    # empty. The mark tells its rows from an equal list elsewhere.
+    at <- as.list(c(path, "rows"))
+    source <- structure(purrr::pluck(payload, !!!at), is_table = TRUE)
+    payload <- purrr::assign_in(payload, at, source)
+    best <- purrr::map(
+      purrr::pluck(payload, !!!at),
+      rlang::set_names,
+      nm = query_columns(payload, path)
+    )
+  } else if (length(lists) > 0) {
+    best <- lists[[which.max(purrr::map_int(lists, length))]]
+    source <- best
+  } else if (is_record_list(failed)) {
+    # The source refused every series: there is no row, and `failed` says why.
+    no_rows <- structure(list(), is_table = TRUE)
+    return(list(rows = list(), left_out = left_out(payload, no_rows)))
+  } else {
+    # A result with no list of objects is one row, or none.
     single <- if (is_object(payload)) without_provenance(payload) else list()
     rows <- if (length(single) > 0) list(flatten_record(single)) else list()
     return(list(rows = rows, left_out = list()))
   }
-
-  best <- lists[[which.max(purrr::map_int(lists, length))]]
-  left <- left_out(payload, best)
+  left <- left_out(payload, source)
 
   # Any object may hold the inner list: the first series can be the empty one.
   child_keys <- best |>
@@ -291,11 +339,25 @@ column_vector <- function(cells) {
   purrr::list_simplify(cells, strict = FALSE)
 }
 
-# A list of flat records as a tibble, one column per name in first-seen order.
-rows_to_tibble <- function(rows) {
-  columns <- unique(unlist(purrr::map(rows, names)))
+# The rows' field names in first-seen order; a query without rows still has
+# them.
+column_names <- function(payload, rows) {
+  payload <- unwrap_result(payload)
+  path <- if (length(rows) == 0) query_table_path(payload) else NULL
+  if (!is.null(path)) {
+    return(query_columns(payload, path))
+  }
+  unique(unlist(purrr::map(rows, names)))
+}
+
+# A list of flat records as a tibble, one column per name.
+rows_to_tibble <- function(rows, columns = column_names(NULL, rows)) {
   if (length(columns) == 0) {
     return(tibble::tibble())
+  }
+  if (length(rows) == 0) {
+    empty <- purrr::map(columns, \(column) logical())
+    return(tibble::as_tibble(rlang::set_names(empty, clean_names(columns))))
   }
 
   values <- columns |>
@@ -318,12 +380,56 @@ result_provenance <- function(payload) {
   if (is_object(found)) found else list()
 }
 
-# What the caller must know of a partial result: the series the server could not
-# return, with the reasons, and the limits it applied. NULL when there are none.
-warning_text <- function(payload) {
-  failed <- if (is_object(payload)) payload[["failed"]] else NULL
-  limits <- result_provenance(payload)[["limits"]]
+# The fields that say rows were cut, as the server's result models name them.
+# A flag decides alone; without one, the count of matches is compared with the
+# rows returned.
+cut_flags <- c("truncated", "has_more", "more_groups", "more_hits")
+matched_counts <- c(
+  "matching_rows", "total_matched", "total_matches", "total_matching",
+  "rows_matched", "records_matched", "number_matched", "matched_count",
+  "total_count", "total_rows"
+)
+returned_counts <- c(
+  "returned_count", "returned", "rows_returned", "records_returned",
+  "number_returned"
+)
 
+# How the result says that rows were cut, or NULL when it does not.
+cut_text <- function(payload) {
+  flags <- payload[intersect(cut_flags, names(payload))] |>
+    purrr::keep(is.logical)
+  if (length(flags) > 0) {
+    cut <- names(purrr::keep(flags, isTRUE))
+    return(if (length(cut) > 0) {
+      paste0("The server cut the result (", cut[[1]], " is true).")
+    })
+  }
+
+  matched <- payload[intersect(matched_counts, names(payload))] |>
+    purrr::keep(is.numeric)
+  returned <- payload[intersect(returned_counts, names(payload))] |>
+    purrr::keep(is.numeric)
+  if (length(returned) == 0 && is.list(payload[["rows"]])) {
+    returned <- list(length(payload[["rows"]]))
+  }
+  counted <- length(matched) > 0 && length(returned) > 0
+  if (counted && returned[[1]] < matched[[1]]) {
+    paste0(
+      cell_text(returned[[1]]), " of ", cell_text(matched[[1]]),
+      " rows returned."
+    )
+  }
+}
+
+# What the caller must know of a partial result: the series the server could
+# not return, with the reasons, and rows it cut. NULL when there is neither.
+# `provenance.limits` alone is no reason to warn: it can state a tool's standing
+# caps. It is quoted when rows were cut.
+warning_text <- function(payload) {
+  if (!is_object(payload)) {
+    return(NULL)
+  }
+  failed <- payload[["failed"]]
   refused <- if (is_record_list(failed)) {
     named <- purrr::map_chr(utils::head(failed, 5), \(item) {
       fields <- item[names(item) != "reason"]
@@ -337,7 +443,10 @@ warning_text <- function(payload) {
       if (more > 0) paste0("; and ", more, " more"), ")."
     )
   }
-  parts <- c(refused, if (length(limits) > 0) paste("Limits:", limits))
+
+  cut <- cut_text(payload)
+  limits <- if (!is.null(cut)) result_provenance(payload)[["limits"]]
+  parts <- c(refused, cut, if (length(limits) > 0) paste("Limits:", limits))
   if (length(parts) > 0) paste(parts, collapse = " ") else NULL
 }
 
