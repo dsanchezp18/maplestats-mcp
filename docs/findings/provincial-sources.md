@@ -450,6 +450,34 @@ spatial surface remains separate. Portal content is English-only; the module
 preserves the Open Government Licence—Newfoundland and Labrador attribution
 and every source/detail/download URL.
 
+## Newfoundland and Labrador GeoHubs
+
+**Status:** Shipped 2026-12-23 as `arcgis_hub_*` with `portal="nl_geohub"`
+(geohub-gnl.hub.arcgis.com) and `portal="nl_water"`
+(nl-water-resources-geohub-gnl.hub.arcgis.com). Checked that day:
+
+- **robots.txt.** The file every Hub site has, the Saskatchewan GeoHub included: `/sites/`,
+  `/admin/`, `/sessions/`, `/groups/`, `/people/` and `/workspace/` are disallowed, `/api/` is
+  not. It also asks for `Crawl-delay: 60`, which the family's shared pace (2 requests a
+  second per portal) does not follow on any portal.
+- **Licences, `nl_geohub` (25 datasets).** 21 link the Open Government Licence - Newfoundland
+  and Labrador (https://opendata.gov.nl.ca/public/opendata/page/?page-id=licence);
+  GeoNames NL links the Open Government Licence - Canada; Labrador Ecoregions and EcoRegions
+  state none. Provincial Protected Areas has its own terms: "you agree not to provide a
+  digital reproduction of the original data to a third party". `Portal.withheld_items`
+  therefore refuses its rows; search and detail (with those terms) stay.
+- **Licences, `nl_water` (30 datasets).** 29 link the same provincial licence; "Climate Change
+  Annual Projections _ Climate Stations" states none.
+- **Wildfire longitudes.** In "FAL - Wildfire" (2,719 points, 2006 to 2026) the `LONGITUDE`
+  attribute is positive for 84 fires (2023: 53, 2024: 5, 2025: 23, 2026: 3). Two of
+  them (2025-161 and 2026-658) also have latitude and longitude swapped. The point geometry
+  is inside the province for every fire that has one, so the portal's note sends readers to
+  `return_geometry=true` (points in Web Mercator metres); the attributes are returned as
+  published.
+- The full catalogues (47 and 51 items) add web maps, apps, PDFs and dashboards. Item detail
+  for those answers 404 in the "dataset" collection, so both portals use `collection="all"`
+  with `search_collection="dataset"`, as Ottawa does.
+
 ## Sequence 3: Newfoundland and Labrador custom portal
 
 Adaptor for Newfoundland and Labrador.

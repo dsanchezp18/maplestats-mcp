@@ -37,7 +37,12 @@ class Portal:
     search_collection: str | None = None
     # Exact HTTPS hosts for file URLs in this portal's Document Link items.
     file_hosts: tuple[str, ...] = ()
+    # Items whose own terms forbid passing copies on: search and detail (with those terms)
+    # stay, but their rows are not served.
+    withheld_items: frozenset[str] = frozenset()
 
+
+_NL_LICENCE = "https://opendata.gov.nl.ca/public/opendata/page/?page-id=licence"
 
 PORTALS: dict[str, Portal] = {
     "mb": Portal(
@@ -72,6 +77,46 @@ PORTALS: dict[str, Portal] = {
         "Prince Edward Island open-data portal",
         "Portail de données ouvertes de l'Île-du-Prince-Édouard",
         bilingual_content=True,
+    ),
+    # Both Newfoundland and Labrador hubs: every item's licence read 2026-12-23. The
+    # robots.txt files are the ones every Hub site has (/api/ is not disallowed).
+    "nl_geohub": Portal(
+        "geohub-gnl.hub.arcgis.com",
+        "Newfoundland and Labrador GeoHub (Government of Newfoundland and Labrador)",
+        "GeoHub de Terre-Neuve-et-Labrador (gouvernement de Terre-Neuve-et-Labrador)",
+        note=(
+            "Provincial geospatial data. 25 datasets confirmed live 2026-12-23 (wildfires since "
+            "2006, forest harvest, resource roads, aquaculture sites, communities). Licences "
+            "vary by item: 21 carry the Open Government Licence - Newfoundland and Labrador "
+            f"({_NL_LICENCE}), one the "
+            "Government of Canada's, and the two ecoregion layers none, so do not treat those as "
+            "open. Provincial Protected Areas has its own terms, which forbid giving copies to a "
+            "third party: its rows are not served here. In 'FAL - Wildfire', the LONGITUDE "
+            "column lacks its minus sign for 84 of 2,719 fires (2023 to 2026), two of them with "
+            "LATITUDE and LONGITUDE swapped too, and is returned as published: use "
+            "return_geometry=true, whose points are right (Web Mercator metres). Check each "
+            "item's license_info."
+        ),
+        # Search covers the whole catalogue, and item detail for its dashboards and
+        # apps answers 404 in the "dataset" collection (live 2026-12-23).
+        collection="all",
+        search_collection="dataset",
+        withheld_items=frozenset({"00334d53ecf04512b9c901f311a03dcd"}),
+    ),
+    "nl_water": Portal(
+        "nl-water-resources-geohub-gnl.hub.arcgis.com",
+        "Newfoundland and Labrador Water Resources GeoHub",
+        "GeoHub des ressources en eau de Terre-Neuve-et-Labrador",
+        note=(
+            "Provincial water data. 30 datasets confirmed live 2026-12-23 (flood hazard zones, "
+            "public water supply areas, water rights, permits, dams, hydrometric stations, "
+            "sewage outfalls). 29 carry the Open Government Licence - Newfoundland and Labrador "
+            f"({_NL_LICENCE}); 'Climate Change "
+            "Annual Projections _ Climate Stations' states none, so do not treat it as open. "
+            "Check each item's license_info."
+        ),
+        collection="all",
+        search_collection="dataset",
     ),
     "london": Portal(
         "opendata.london.ca", "City of London (Ontario) Open Data", "Ville de London (Ontario)"
@@ -676,6 +721,28 @@ NOTES_FR: dict[str, str] = {
         "mention de la source obligatoire), 12 de GeoBase ou de la Licence du gouvernement "
         "ouvert – Canada, et 4 n'en indiquent aucune : saskatchewan.ca/copyright n'y permet "
         "alors que la reproduction non commerciale. Vérifiez le license_info de chaque élément."
+    ),
+    "nl_geohub": (
+        "Données géospatiales provinciales. 25 jeux de données confirmés le 2026-12-23 (feux de "
+        "forêt depuis 2006, récolte forestière, chemins d'accès aux ressources, sites "
+        "aquacoles, localités). Les licences varient selon l'élément : 21 portent l'Open "
+        f"Government Licence – Newfoundland and Labrador ({_NL_LICENCE}), "
+        "un celle du gouvernement du Canada, et les deux couches d'écorégions n'en indiquent "
+        "aucune : ne les considérez pas comme ouvertes. Provincial Protected Areas a ses propres "
+        "conditions, qui interdisent d'en remettre une copie à un tiers : ses lignes ne sont pas "
+        "servies ici. Dans « FAL - Wildfire », il manque le signe moins à la colonne LONGITUDE "
+        "de 84 feux sur 2 719 (2023 à 2026), dont deux où LATITUDE et LONGITUDE sont aussi "
+        "inversées ; elle est renvoyée telle que publiée : utilisez "
+        "return_geometry=true, dont les points sont justes (en mètres, Web Mercator). Vérifiez "
+        "le license_info de chaque élément."
+    ),
+    "nl_water": (
+        "Données provinciales sur l'eau. 30 jeux de données confirmés le 2026-12-23 (zones "
+        "inondables, aires d'alimentation en eau publique, droits d'eau, permis, barrages, "
+        "stations hydrométriques, émissaires d'égout). 29 portent l'Open Government Licence – "
+        f"Newfoundland and Labrador ({_NL_LICENCE}) ; « Climate Change Annual "
+        "Projections _ Climate Stations » n'en indique aucune : ne le considérez pas comme "
+        "ouvert. Vérifiez le license_info de chaque élément."
     ),
     "waterloo": (
         "La Ville de Waterloo (Ontario), pas la région de Waterloo (portail "

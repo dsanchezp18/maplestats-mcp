@@ -6,7 +6,7 @@ any narrower or broader source list implied elsewhere.
 
 **State at 2026-12-05:** 552 tools in 106 modules. Every source in the tables below is
 `Shipped`, `Covered`, or has a recorded reason it is not built (`Blocked`, `Out of scope`,
-`Not built`). Local coverage is 86 ArcGIS Hub portals, 5 Socrata, 10 CKAN and one
+`Not built`). Local coverage is 88 ArcGIS Hub portals, 5 Socrata, 10 CKAN and one
 Opendatasoft. What is left is launch work (blog post, client releases to CRAN, PyPI and the Julia
 registry, outreach) and the candidates listed at the end of this file. The hosted
 endpoint is live (see Launch and distribution).
@@ -98,6 +98,7 @@ are out of scope unless they are later promoted explicitly.
 | Nova Scotia | Shipped | data.novascotia.ca, Socrata (SODA): `socrata_*` (`portal="ns"`), 5 tools (catalogue search, dataset detail, categories, tags, direct SoQL row queries). English-only. Verified against live discovery/Views/SODA responses. |
 | New Brunswick | Shipped | gnb.socrata.com, Socrata (SODA): `socrata_*` (`portal="nb"`), 5 tools (catalogue search, dataset detail, categories, tags, direct SoQL row queries). [Details](findings/provincial-sources.md#new-brunswick) |
 | Newfoundland and Labrador | Shipped | `modules/nl_opendata/`, `opendata.gov.nl.ca`, custom HTML catalogue: local search/pagination over tabular and spatial listings, tag discovery, dataset metadata, and official CSV/XLS/TXT/KMZ/shapefile download links. [Details](findings/provincial-sources.md#newfoundland-and-labrador) |
+| Newfoundland and Labrador GeoHub and Water Resources GeoHub | Shipped | Shipped 2026-12-23: two ArcGIS Hub sites, config-only in `arcgis_hub_*`: `portal="nl_geohub"` (geohub-gnl.hub.arcgis.com, 25 datasets: wildfires, harvest, resource roads, aquaculture) and `portal="nl_water"` (nl-water-resources-geohub-gnl.hub.arcgis.com, 30 datasets: flood hazard zones, water supply areas, permits, dams). Open Government Licence - Newfoundland and Labrador on 21 of 25 and 29 of 30 items. Not served: the rows of Provincial Protected Areas, whose terms forbid giving copies to a third party. [Details](findings/provincial-sources.md#newfoundland-and-labrador-geohubs) |
 | Prince Edward Island | Shipped | data.princeedwardisland.ca, ArcGIS Hub: `arcgis_hub_*` (`portal="pe"`), 3 tools, same shape as Manitoba's. [Details](findings/provincial-sources.md#prince-edward-island) |
 
 ## Territorial (all 3)
