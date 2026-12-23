@@ -61,6 +61,8 @@ MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 # Excel stores at most 32,767 characters in a cell.
 _MAX_CELL = 32_767
 _NOT_DATA = ("reproduce_code", "reproduce_workbook", "plan_query", "search_tools", "call_tool")
+# Fields that describe the result, never its rows: the search does not enter them.
+_NOT_SEARCHED = {"provenance", "context", "failed"}
 # One palette for every chart (R Code Conventions section 10: declared once).
 PALETTE = ["0D3692", "E60F2D", "2A9D8F", "E9C46A", "6D597A", "F4A261", "264653", "8AB17D"]
 
@@ -135,6 +137,9 @@ LABELS: dict[str, dict[str, str]] = {
             "Not in the data rows (other parts of the tool's result): {fields}. Their values "
             "are on the Source sheet; lists are named only."
         ),
+        "not_returned": "Series not returned",
+        "not_returned_note": "Series the source did not return ({count}): {series}.",
+        "and_more": "; and {count} more, on the Source sheet",
         "reproduce_text": (
             "Call reproduce_code with the same tool and arguments for R, Python, Stata and "
             "Julia scripts, or language='excel' for a Power Query that refreshes the full data."
@@ -245,6 +250,9 @@ LABELS: dict[str, dict[str, str]] = {
             "Absent des lignes de données (autres parties du résultat de l'outil) : {fields}. "
             "Leurs valeurs figurent dans la feuille Source ; les listes y sont seulement nommées."
         ),
+        "not_returned": "Séries non renvoyées",
+        "not_returned_note": "Séries que la source n'a pas renvoyées ({count}) : {series}.",
+        "and_more": " ; et {count} autres, dans la feuille Source",
         "reproduce_text": (
             "Appelez reproduce_code avec le même outil et les mêmes arguments pour obtenir des "
             "scripts R, Python, Stata et Julia, ou avec language='excel' pour une requête "
@@ -382,17 +390,59 @@ async def _call(tool: str, arguments: dict[str, Any], lang: str = "en") -> Any:
         raise NotFound(_say(lang, "unstructured", tool=tool)) from exc
 
 
+def _number_repeats(names: list[str]) -> list[str]:
+    """The names, with a repeated one given the first free number from 2."""
+    taken: set[str] = set()
+    out: list[str] = []
+    for name in names:
+        candidate, suffix = name, 2
+        while candidate in taken:
+            candidate = f"{name}_{suffix}"
+            suffix += 1
+        taken.add(candidate)
+        out.append(candidate)
+    return out
+
+
+def _is_record_list(value: Any) -> bool:
+    return isinstance(value, list) and bool(value) and all(isinstance(v, dict) for v in value)
+
+
+def _keyed_rows(node: Any, depth: int = 3) -> Any:
+    """The payload with each `columns` and `rows` pair as rows keyed by column name.
+
+    A query result (wds_query_series, eurostat_query_dataset) sends its column
+    names once and each row as a list of cells. `columns` is dropped, since the
+    rows then hold it. Only objects whose fields _record_lists reads are changed.
+    """
+    if not isinstance(node, dict) or depth == 0:
+        return node
+    columns, rows = node.get("columns"), node.get("rows")
+    if (
+        isinstance(columns, list)
+        and columns
+        and all(isinstance(name, str) for name in columns)
+        and isinstance(rows, list)
+        and rows
+        and all(isinstance(row, list) and len(row) == len(columns) for row in rows)
+    ):
+        names = _number_repeats(columns)
+        keyed = [dict(zip(names, row, strict=True)) for row in rows]
+        node = {k: keyed if k == "rows" else v for k, v in node.items() if k != "columns"}
+    return {k: v if k in _NOT_SEARCHED else _keyed_rows(v, depth - 1) for k, v in node.items()}
+
+
 def _record_lists(payload: Any) -> list[list[dict[str, Any]]]:
-    """Every list of objects in the payload, three levels deep, provenance aside."""
+    """Every list of objects in the payload, three levels deep, _NOT_SEARCHED aside."""
     found: list[list[dict[str, Any]]] = []
     frontier: list[Any] = [payload]
     for _ in range(4):
         next_frontier: list[Any] = []
         for node in frontier:
-            if isinstance(node, list) and node and all(isinstance(v, dict) for v in node):
+            if _is_record_list(node):
                 found.append(node)
             elif isinstance(node, dict):
-                next_frontier += [v for k, v in node.items() if k != "provenance"]
+                next_frontier += [v for k, v in node.items() if k not in _NOT_SEARCHED]
         frontier = next_frontier
     return found
 
@@ -427,6 +477,18 @@ def payload_provenance(payload: Any) -> dict[str, Any]:
         payload = payload[0]
     found = payload.get("provenance") if isinstance(payload, dict) else None
     return found if isinstance(found, dict) else {}
+
+
+def failed_series(payload: Any) -> list[str]:
+    """Each series the source refused, with its reason ("vector_id 1: no data")."""
+    failed = payload.get("failed") if isinstance(payload, dict) else None
+    if not _is_record_list(failed):
+        return []
+    return [
+        " ".join(f"{k} {v}" for k, v in item.items() if k != "reason")
+        + f": {item.get('reason', 'no reason given')}"
+        for item in failed
+    ]
 
 
 def _left_out(node: Any, best: list[dict[str, Any]], prefix: str = "") -> dict[str, Any]:
@@ -467,7 +529,9 @@ def rows_from_payload(payload: Any) -> list[dict[str, Any]]:
 
     When each object holds its own list of objects (a series and its
     observations: sdmx_get_data, wds_get_data_from_vectors), every inner row
-    is one row, carrying the outer object's other fields.
+    is one row, carrying the outer object's other fields; an outer object
+    without inner rows keeps one row. A `columns` list with `rows` as lists of
+    cells (wds_query_series) is read as objects first.
     """
     return rows_and_left_out(payload)[0]
 
@@ -481,6 +545,7 @@ def rows_and_left_out(payload: Any) -> tuple[list[dict[str, Any]], dict[str, Any
     """
     if isinstance(payload, dict) and isinstance(payload.get("result"), list):
         payload = payload["result"]  # FastMCP wraps a list result under "result"
+    payload = _keyed_rows(payload)
     lists = _record_lists(payload)
     if not lists:
         if isinstance(payload, dict):
@@ -489,18 +554,22 @@ def rows_and_left_out(payload: Any) -> tuple[list[dict[str, Any]], dict[str, Any
         return [], {}
     best = max(lists, key=len)
     left = _left_out(payload, best)
-    child_keys = [
-        key
-        for key, value in best[0].items()
-        if isinstance(value, list) and value and all(isinstance(v, dict) for v in value)
-    ]
+    # Any object may hold the inner list: the first series can be the empty one.
+    child_keys = list(
+        dict.fromkeys(k for row in best for k, v in row.items() if _is_record_list(v))
+    )
     if not child_keys:
         return [_flatten(row) for row in best], left
-    key = max(child_keys, key=lambda k: sum(len(row.get(k) or []) for row in best))
-    rows = []
+
+    def children(row: dict[str, Any], key: str) -> list[dict[str, Any]]:
+        return row[key] if _is_record_list(row.get(key)) else []
+
+    key = max(child_keys, key=lambda k: sum(len(children(row, k)) for row in best))
+    rows: list[dict[str, Any]] = []
     for parent in best:
         outer = _flatten({k: v for k, v in parent.items() if k != key})
-        rows += [{**outer, **_flatten(child)} for child in parent.get(key) or []]
+        # An object with no inner rows keeps one row, so the series stays visible.
+        rows += [{**outer, **_flatten(child)} for child in children(parent, key)] or [outer]
     return rows, left
 
 
@@ -515,17 +584,7 @@ def clean_name(name: str) -> str:
 
 def clean_names(names: list[str]) -> list[str]:
     """janitor's clean_names: snake_case, and names that clean alike numbered."""
-    cleaned = [clean_name(n) for n in names]
-    taken: set[str] = set()
-    out = []
-    for name in cleaned:
-        candidate, suffix = name, 2
-        while candidate in taken:
-            candidate = f"{name}_{suffix}"
-            suffix += 1
-        taken.add(candidate)
-        out.append(candidate)
-    return out
+    return _number_repeats([clean_name(name) for name in names])
 
 
 _NUMBER = re.compile(r"[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?")
@@ -986,6 +1045,7 @@ def build_workbook(
     available: int,
     lang: str = "en",
     left_out: dict[str, Any] | None = None,
+    failed: list[str] | None = None,
 ) -> tuple[bytes, list[str], str | None, list[str]]:
     """The .xlsx bytes, its sheet names, a description of its chart and notes
     on how the rows were cleaned."""
@@ -1040,6 +1100,7 @@ def build_workbook(
             labels["left_out"],
             json.dumps(left_out, ensure_ascii=False, default=str)[:_MAX_CELL] if left_out else None,
         ),
+        *([(labels["not_returned"], "; ".join(failed)[:_MAX_CELL])] if failed else []),
         (labels["reproduce"], labels["reproduce_text"]),
         (labels["created"], datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")),
     ]
@@ -1100,9 +1161,11 @@ async def export(
         raise InvalidInput(_say(lang, "hosted" if hosted else "no_export_dir"))
     provenance: dict[str, Any] = {}
     left_out: dict[str, Any] = {}
+    failed: list[str] = []
     if rows is None:
         payload = await _call(str(tool_name), arguments or {}, lang)
         provenance = payload_provenance(payload)
+        failed = failed_series(payload)
         records, left_out = await run_parse(rows_and_left_out, payload)
         available = len(records)
     else:
@@ -1124,6 +1187,7 @@ async def export(
         available=available,
         lang=lang,
         left_out=left_out,
+        failed=failed,
     )
     if len(content) > MAX_BYTES:
         raise InvalidInput(_say(lang, "too_big", size=len(content), limit=MAX_BYTES))
@@ -1134,6 +1198,10 @@ async def export(
     notes += cleaning
     if left_out:
         notes.append(_say(lang, "left_out_note", fields=", ".join(left_out)))
+    if failed:
+        more = _say(lang, "and_more", count=len(failed) - 5) if len(failed) > 5 else ""
+        series = "; ".join(failed[:5]) + more
+        notes.append(_say(lang, "not_returned_note", count=len(failed), series=series))
     saved_path = None
     encoded = None
     if delivery == "file" or (delivery == "auto" and local):

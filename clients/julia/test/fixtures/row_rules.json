@@ -1,0 +1,351 @@
+{
+ "query_rows_are_keyed_by_column": {
+  "payload": {
+   "sql": "select 1",
+   "columns": [
+    "year",
+    "avg",
+    "avg"
+   ],
+   "rows": [
+    [
+     "2025",
+     1.5,
+     3
+    ],
+    [
+     "2026",
+     2.5,
+     4
+    ]
+   ],
+   "series": [
+    {
+     "vector_id": 1
+    }
+   ],
+   "failed": [],
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "year": "2025",
+    "avg": 1.5,
+    "avg_2": 3
+   },
+   {
+    "year": "2026",
+    "avg": 2.5,
+    "avg_2": 4
+   }
+  ],
+  "left_out": {
+   "sql": "select 1",
+   "series": "[list]",
+   "failed": []
+  }
+ },
+ "query_rows_inside_an_object": {
+  "payload": {
+   "data": {
+    "columns": [
+     "a",
+     "b"
+    ],
+    "rows": [
+     [
+      1,
+      "x"
+     ],
+     [
+      2,
+      "y"
+     ]
+    ]
+   },
+   "total": 2,
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "a": 1,
+    "b": "x"
+   },
+   {
+    "a": 2,
+    "b": "y"
+   }
+  ],
+  "left_out": {
+   "total": 2
+  }
+ },
+ "rows_of_another_length_than_columns_are_not_read": {
+  "payload": {
+   "columns": [
+    "a",
+    "b"
+   ],
+   "rows": [
+    [
+     1,
+     2
+    ],
+    [
+     3
+    ]
+   ],
+   "items": [
+    {
+     "x": 1
+    }
+   ],
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "x": 1
+   }
+  ],
+  "left_out": {
+   "columns": "[list]",
+   "rows": "[list]"
+  }
+ },
+ "failed_is_never_the_rows": {
+  "payload": {
+   "series": [
+    {
+     "vector_id": 1,
+     "observations": [
+      {
+       "ref_period": "2026-01-01",
+       "value": 1.5
+      },
+      {
+       "ref_period": "2026-02-01",
+       "value": 2.5
+      }
+     ]
+    }
+   ],
+   "failed": [
+    {
+     "vector_id": 2,
+     "reason": "No such vector."
+    },
+    {
+     "vector_id": 3,
+     "reason": "No such vector."
+    }
+   ],
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "vector_id": 1,
+    "ref_period": "2026-01-01",
+    "value": 1.5
+   },
+   {
+    "vector_id": 1,
+    "ref_period": "2026-02-01",
+    "value": 2.5
+   }
+  ],
+  "left_out": {
+   "failed": [
+    {
+     "vector_id": 2,
+     "reason": "No such vector."
+    },
+    {
+     "vector_id": 3,
+     "reason": "No such vector."
+    }
+   ]
+  }
+ },
+ "context_and_provenance_are_never_the_rows": {
+  "payload": {
+   "items": [
+    {
+     "x": 1
+    }
+   ],
+   "context": {
+    "members": [
+     {
+      "m": 1
+     },
+     {
+      "m": 2
+     }
+    ]
+   },
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null,
+    "datasets": [
+     {
+      "d": 1
+     },
+     {
+      "d": 2
+     },
+     {
+      "d": 3
+     }
+    ]
+   }
+  },
+  "rows": [
+   {
+    "x": 1
+   }
+  ],
+  "left_out": {
+   "context": "[object]"
+  }
+ },
+ "a_first_series_without_observations_keeps_its_row": {
+  "payload": {
+   "series": [
+    {
+     "vector_id": 1,
+     "observations": []
+    },
+    {
+     "vector_id": 2,
+     "observations": [
+      {
+       "ref_period": "2026-01-01",
+       "value": 1.5
+      },
+      {
+       "ref_period": "2026-02-01",
+       "value": 2.5
+      }
+     ]
+    }
+   ],
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "vector_id": 1
+   },
+   {
+    "vector_id": 2,
+    "ref_period": "2026-01-01",
+    "value": 1.5
+   },
+   {
+    "vector_id": 2,
+    "ref_period": "2026-02-01",
+    "value": 2.5
+   }
+  ],
+  "left_out": {}
+ },
+ "a_later_series_without_observations_keeps_its_row": {
+  "payload": {
+   "series": [
+    {
+     "vector_id": 2,
+     "observations": [
+      {
+       "ref_period": "2026-01-01",
+       "value": 1.5
+      },
+      {
+       "ref_period": "2026-02-01",
+       "value": 2.5
+      }
+     ]
+    },
+    {
+     "vector_id": 1,
+     "observations": []
+    }
+   ],
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "vector_id": 2,
+    "ref_period": "2026-01-01",
+    "value": 1.5
+   },
+   {
+    "vector_id": 2,
+    "ref_period": "2026-02-01",
+    "value": 2.5
+   },
+   {
+    "vector_id": 1
+   }
+  ],
+  "left_out": {}
+ },
+ "equal_inner_lists_go_to_the_first_key_met": {
+  "payload": {
+   "series": [
+    {
+     "id": 1,
+     "flags": [],
+     "tags": []
+    },
+    {
+     "id": 2,
+     "tags": [
+      {
+       "t": 1
+      }
+     ],
+     "flags": [
+      {
+       "f": 1
+      }
+     ]
+    }
+   ],
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "columns": [
+   "id",
+   "flags",
+   "t"
+  ],
+  "left_out": {}
+ }
+}
