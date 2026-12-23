@@ -326,6 +326,36 @@ class ClientTest(unittest.TestCase):
         names = self.ask({"do": "shape", "payload": clash})[0]["value"]["columns"]
         self.assertEqual(list(names), ["unit", "context_unit"])
 
+    def test_a_table_is_read_by_the_names_of_its_members(self) -> None:
+        def ask(*options: str) -> list[dict]:
+            request = {"do": "table", "metadata": replay_server.TABLE}
+            return self.ask(*[request | {"text": text} for text in options])
+
+        self.assertEqual(ask("")[0]["value"], ["geography", "products", "statistics"])
+        cases = {
+            "products(food)": ["food=1.2.1"],
+            "prod(3) geo(alb)": ["food_purchased_from_stores=2.3.1"],
+            "geographie(Ontario) produits(All-items)": ["all_items=3.1.1"],
+            'geography("Alberta" "Ontario") products(1)': ["alberta=2.1.1", "ontario=3.1.1"],
+            "geography(_all) products(2)": ["canada=1.2.1", "alberta=2.2.1", "ontario=3.2.1"],
+        }
+        for (text, pairs), answer in zip(cases.items(), ask(*cases), strict=True):
+            with self.subTest(text):
+                self.assertEqual(answer.get("value"), pairs, answer)
+        wrong = {
+            "geography(Alberta)": "add the option products()",
+            "products(purchased) products(1)": "given twice",
+            "geography(Quebec)": "no such member",
+            "products(o)": "fits several members",
+            "price(1)": "not a dimension of table 99-10-0001-01",
+            "geography(_all) products(_all)": "more than 4 series",
+            "products( )": "is empty",
+        }
+        for (text, message), answer in zip(wrong.items(), ask(*wrong), strict=True):
+            with self.subTest(text):
+                self.assertEqual(answer.get("rc"), 198, answer)
+                self.assertIn(message, answer["error"])
+
     def test_citations_for_a_paper(self) -> None:
         text, bib, other = self.ask(
             {"do": "cite", "payload": payload("wds_two")},

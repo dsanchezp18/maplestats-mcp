@@ -12,7 +12,9 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -136,6 +138,337 @@ public final class StataMain {
         });
     }
 
+    /** Series and tables whose names hold the words, each with the command that opens it. */
+    public static int find(String[] args) {
+        return guarded(() -> {
+            String words = Options.unquote(local("query"));
+            String lang = Text.french ? "fr" : "en";
+            List<String> tables = new ArrayList<>();
+            List<String> series = new ArrayList<>();
+
+            // A headline names the table most people want, which a search of titles can miss.
+            Map<String, String> headlines = new LinkedHashMap<>();
+            for (Object item : listed("statcan_indicators_get_indicators", "indicators", Map.of("query", words, "lang", lang))) {
+                Map<String, Object> indicator = Json.object(item);
+                String table = Table.number(Json.text(indicator.get("source_table")));
+                if (table.matches("[0-9-]{13}")) {
+                    headlines.putIfAbsent(table + " " + Json.text(indicator.get("title")),
+                            Json.text(indicator.get("title")) + ", " + Json.text(indicator.get("geo_name")) + ", "
+                                    + Json.text(indicator.get("reference_period"))
+                                    + (Json.text(indicator.get("value")).isEmpty() ? ""
+                                            : Text.of(": ", " : ") + Json.text(indicator.get("value"))));
+                }
+            }
+            heading(headlines.isEmpty(), Text.of("Headline figures and their tables", "Principaux chiffres et leurs tableaux"));
+            headlines.entrySet().stream().limit(5).forEach(entry -> {
+                String table = entry.getKey().substring(0, 13);
+                tables.add(table);
+                paragraph(4, tableLink(table) + "  " + plain(entry.getValue()));
+            });
+
+            List<Object> cubes = listed("wds_search_cubes", "cubes", Map.of("query", words, "limit", 10L, "lang", lang));
+            heading(cubes.isEmpty(), Text.of("Statistics Canada tables", "Tableaux de Statistique Canada"));
+            for (Object item : cubes) {
+                Map<String, Object> cube = Json.object(item);
+                String table = Table.number(Json.text(cube.get("product_id")));
+                tables.add(table);
+                paragraph(4, tableLink(table) + "  " + plain(cube.get("cube_title_" + lang)) + " ("
+                        + Table.month(cube.get("cube_start_date")) + Text.of(" to ", " à ") + Table.month(cube.get("cube_end_date"))
+                        + (Boolean.TRUE.equals(cube.get("archived")) ? Text.of(", archived", ", archivé") : "") + ")");
+            }
+
+            List<Object> bank = new ArrayList<>(listed("boc_search_series", "series", Map.of("query", words, "limit", 30L, "lang", lang)));
+            bank.removeIf(item -> "discontinued".equals(Json.object(item).get("status")));
+
+            // Series made for one chart in a report (MPR_2026M10_..., SABA_...) go last.
+            bank.sort(Comparator.comparing(item -> Json.text(Json.object(item).get("name")).matches("[A-Z]+_.*")));
+            heading(bank.isEmpty(), Text.of("Bank of Canada series", "Séries de la Banque du Canada"));
+            for (Object item : bank.subList(0, Math.min(10, bank.size()))) {
+                Map<String, Object> one = Json.object(item);
+                String name = Json.text(one.get("name"));
+                series.add(name);
+                paragraph(4, (name.matches("[A-Za-z0-9_.]+") ? "{stata maplestats boc " + name + ":" + name + "}" : plain(name))
+                        + "  " + plain(one.get("label")));
+            }
+            SFIToolkit.displayln("");
+            if (tables.isEmpty() && series.isEmpty()) {
+                paragraph(0, Text.of("(no series or table has these words; for other sources type maplestats search)",
+                        "(aucune série ni aucun tableau ne contient ces mots ; pour d'autres sources, tapez maplestats search)"));
+            }
+            List<String> once = new ArrayList<>(new LinkedHashSet<>(tables));
+            Macro.setLocal("ms_tables", String.join(" ", once));
+            Macro.setLocal("ms_series", String.join(" ", series));
+            Macro.setLocal("ms_n", String.valueOf(once.size() + series.size()));
+        });
+    }
+
+    /** A search's results; none when that source refuses the words or is down. */
+    private static List<Object> listed(String tool, String field, Map<String, Object> arguments) {
+        try {
+            return Json.array(Json.object(client().run(tool, arguments)).get(field));
+        } catch (MapleStatsException error) {
+            if (error.rc != MapleStatsException.TOOL) {
+                throw error;
+            }
+            paragraph(0, "(" + plain(tool + ": " + error.getMessage()) + ")");
+            return new ArrayList<>();
+        }
+    }
+
+    private static void heading(boolean empty, String text) {
+        if (!empty) {
+            SFIToolkit.displayln("");
+            paragraph(0, "{bf:" + text + "}");
+        }
+    }
+
+    private static String tableLink(String table) {
+        return "{stata maplestats table " + table + ":" + table + "}";
+    }
+
+    // The series the last maplestats table chose, for the rows of a dataset with one per period.
+    private static final Map<String, Map<String, Object>> CHOSEN = new LinkedHashMap<>();
+    private static final Map<String, String> CHOSEN_LABELS = new LinkedHashMap<>();
+    private static final int MOST_SERIES = 300;
+    private static final long PAGE = 2000;
+    private static final int COORDINATES = 100;
+    private static final Pattern TRIMMED = Pattern.compile("^(Trimmed to fit|Réponse réduite)|\\s(Trimmed to fit|Réponse réduite)");
+
+    /** The result of a call that has no options of its own, from the folder in cache() when it has it. */
+    private static Object cached(String tool, Map<String, Object> arguments) throws IOException {
+        Map<String, String> options = new LinkedHashMap<>();
+        arguments.forEach((name, value) -> options.put(name, value instanceof List ? Json.write(value) : Json.text(value)));
+        Cache cache = cache(tool, options);
+        Map<String, Object> saved = cache == null || !local("ms_cache_replace").isEmpty() ? null : cache.read();
+        if (saved != null) {
+            return saved.get("payload");
+        }
+        Object answer = client().run(tool, arguments);
+        if (cache != null) {
+            cache.write(arguments, Json.write(answer));
+        }
+        return answer;
+    }
+
+    private static Map<String, Object> metadata(String number, Table.Dimension dimension) throws IOException {
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        arguments.put("product_id", number);
+        arguments.put("member_limit", PAGE);
+        arguments.put("footnote_limit", 1L);
+        if (dimension != null) {
+            arguments.put("dimension", (long) dimension.position);
+            arguments.put("member_offset", (long) dimension.members.size());
+        }
+        return Json.object(cached("wds_get_cube_metadata", arguments));
+    }
+
+    /** The rest of a dimension's members, when the first page did not hold them all. */
+    private static void complete(Table table, Table.Dimension dimension) throws IOException {
+        while (dimension.members.size() < dimension.count) {
+            int before = dimension.members.size();
+            for (Object item : Json.array(metadata(table.number, dimension).get("dimensions"))) {
+                dimension.add(Json.object(item));
+            }
+            if (dimension.members.size() == before) {
+                return;
+            }
+        }
+    }
+
+    /** Shows a table's dimensions, or turns the members typed into vectors. */
+    public static int table(String[] args) {
+        return guarded(() -> {
+            String number = Table.number(Options.unquote(local("table")));
+            if (!number.matches("[0-9-]{13}")) {
+                throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
+                        number + " is not a table number such as 14-10-0287; to look for one, type maplestats find",
+                        number + " n'est pas un numéro de tableau comme 14-10-0287 ; pour en trouver un, tapez maplestats find"));
+            }
+            Table table = new Table(metadata(number, null));
+            Macro.setLocal("ms_table_number", table.number);
+            Macro.setLocal("ms_table_title", table.title);
+            List<String> options = new ArrayList<>();
+            table.dimensions.forEach(dimension -> options.add(dimension.option));
+            Macro.setLocal("ms_dimensions", String.join(" ", options));
+            if (!local("members").isEmpty()) {
+                members(table, local("members"));
+            } else if (!local("ms_show").isEmpty()) {
+                show(table);
+            } else {
+                choose(table);
+            }
+        });
+    }
+
+    private static void show(Table table) {
+        SFIToolkit.displayln("");
+        paragraph(0, "{bf:" + plain(table.number) + "}  " + plain(table.title) + " (" + plain(table.span) + ")");
+        for (Table.Dimension dimension : table.dimensions) {
+            SFIToolkit.displayln("");
+            paragraph(4, "{bf:" + plain(dimension.option) + "()}  " + plain(dimension.name) + ", "
+                    + dimension.count + Text.of(dimension.count == 1 ? " member" : " members", dimension.count == 1 ? " membre" : " membres"));
+            list(table, dimension, dimension.members, 10);
+        }
+        SFIToolkit.displayln("");
+        paragraph(0, Text.of("Load series by typing members as options, for example:",
+                "Chargez des séries en tapant les membres comme options, par exemple :"));
+        StringBuilder example = new StringBuilder("maplestats table " + table.number + ",");
+        for (Table.Dimension dimension : table.dimensions) {
+            try {
+                table.usual(dimension);
+            } catch (MapleStatsException needed) {
+                example.append(" ").append(dimension.option).append("(").append(dimension.members.get(0).name).append(")");
+            }
+        }
+        if (example.charAt(example.length() - 1) == ',') {
+            Table.Dimension first = table.dimensions.get(0);
+            example.append(" ").append(first.option).append("(").append(first.members.get(0).name).append(")");
+        }
+        paragraph(4, "{cmd:" + plain(example + " last(24) clear") + "}");
+    }
+
+    private static void list(Table table, Table.Dimension dimension, List<Table.Member> members, int most) {
+        for (Table.Member member : members.subList(0, Math.min(most, members.size()))) {
+            paragraph(8, member.id + "  " + plain(member.name));
+        }
+        long more = (members == dimension.members ? dimension.count : members.size()) - most;
+        if (more > 0) {
+            paragraph(8, "{stata maplestats table " + table.number + ", members(" + dimension.option + "):"
+                    + more + Text.of(" more", " de plus") + "}");
+        }
+    }
+
+    /** All of a dimension's members, or those with the words typed after its name. */
+    private static void members(Table table, String typed) throws IOException {
+        String[] parts = Options.unquote(typed).split("\\s+", 2);
+        Table.Dimension dimension = table.dimension(parts[0]);
+        complete(table, dimension);
+        List<Table.Member> found = new ArrayList<>(dimension.members);
+        if (parts.length > 1) {
+            found.removeIf(member -> !Table.contains(member, Options.unquote(parts[1])));
+        }
+        SFIToolkit.displayln("");
+        paragraph(4, "{bf:" + plain(dimension.option) + "()}  " + plain(dimension.name) + ", " + found.size()
+                + Text.of(" of ", " sur ") + dimension.count);
+        list(table, dimension, found, Integer.MAX_VALUE);
+        Macro.setLocal("ms_n", String.valueOf(found.size()));
+    }
+
+    private static void choose(Table table) throws IOException {
+        Map<Table.Dimension, String> typed = new LinkedHashMap<>();
+        for (Map.Entry<String, String> option : Options.parse(local("options")).entrySet()) {
+            Table.Dimension dimension = table.dimension(option.getKey());
+            if (typed.put(dimension, Json.text(option.getValue())) != null) {
+                throw new MapleStatsException(MapleStatsException.SYNTAX, "option " + dimension.option
+                        + Text.of("() given twice", "() indiquée deux fois"));
+            }
+        }
+        List<List<Table.Member>> chosen = new ArrayList<>();
+        List<Integer> named = new ArrayList<>();
+        List<String> assumed = new ArrayList<>();
+        for (Table.Dimension dimension : table.dimensions) {
+            if (typed.containsKey(dimension)) {
+                complete(table, dimension);
+                named.add(chosen.size());
+                chosen.add(table.pick(dimension, typed.get(dimension)));
+            } else {
+                Table.Member usual = table.usual(dimension);
+                chosen.add(List.of(usual));
+                if (dimension.count > 1) {
+                    assumed.add(dimension.option + "(" + usual.name + ")");
+                }
+            }
+        }
+        List<List<Table.Member>> series = Table.combinations(chosen, MOST_SERIES);
+        List<Object> coordinates = new ArrayList<>();
+        series.forEach(members -> coordinates.add(Table.coordinate(members)));
+
+        // One series comes back as the answer itself; several come in a list.
+        List<Object> found = new ArrayList<>();
+        for (int start = 0; start < coordinates.size(); start += COORDINATES) {
+            Map<String, Object> arguments = new LinkedHashMap<>();
+            arguments.put("product_id", table.number);
+            arguments.put("coordinates",
+                    new ArrayList<>(coordinates.subList(start, Math.min(start + COORDINATES, coordinates.size()))));
+            arguments.put("latest_n", 1L);
+            Map<String, Object> answer = Json.object(cached("wds_get_data_from_cube_coord", arguments));
+            List<Object> several = answer.get("series") instanceof List ? Json.array(answer.get("series")) : List.of();
+            found.addAll(several.isEmpty() ? List.of(answer) : several);
+        }
+        Map<String, String> vectors = new LinkedHashMap<>();
+        for (Object item : found) {
+            Map<String, Object> one = Json.object(item);
+            String vector = Json.text(one.get("vector_id"));
+            if (!vector.isEmpty() && !vector.equals("0")) {
+                vectors.put(Json.text(one.get("coordinate")).replaceAll("(\\.0)+$", ""), vector);
+            }
+        }
+
+        List<Integer> varying = Table.varying(chosen);
+        List<String> names = Table.names(series, varying, named);
+        List<String> given = Options.words(local("names"));
+        if (!given.isEmpty() && given.size() != series.size()) {
+            throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
+                    "option names(): " + given.size() + " names for " + series.size() + " series",
+                    "option names() : " + given.size() + " noms pour " + series.size() + " séries"));
+        }
+        CHOSEN.clear();
+        CHOSEN_LABELS.clear();
+        varying.forEach(i -> CHOSEN_LABELS.put(table.dimensions.get(i).option, table.dimensions.get(i).name));
+        List<String> ids = new ArrayList<>();
+        List<String> pairs = new ArrayList<>();
+        List<String> missing = new ArrayList<>();
+        for (int i = 0; i < series.size(); i++) {
+            String vector = vectors.get(Json.text(coordinates.get(i)));
+            if (vector == null) {
+                List<String> members = new ArrayList<>();
+                series.get(i).forEach(member -> members.add(member.name));
+                missing.add(String.join("; ", members));
+                continue;
+            }
+            ids.add("v" + vector);
+            pairs.add((given.isEmpty() ? names.get(i) : given.get(i)) + "=v" + vector);
+            CHOSEN.put(vector, table.describe(series.get(i), varying));
+        }
+        if (ids.isEmpty()) {
+            throw new MapleStatsException(MapleStatsException.TOOL, Text.of(
+                    "table " + table.number + " has no series for these members: ",
+                    "le tableau " + table.number + " n'a aucune série pour ces membres : ")
+                    + String.join(" | ", missing.subList(0, Math.min(3, missing.size()))));
+        }
+        if (!assumed.isEmpty()) {
+            paragraph(0, "(" + Text.of("not typed, so: ", "non précisé, donc : ") + plain(String.join(" ", assumed)) + ")");
+        }
+        for (String members : missing.subList(0, Math.min(5, missing.size()))) {
+            paragraph(0, "{err:" + Text.of("The table has no series for: ", "Le tableau n'a pas de série pour : ") + plain(members) + "}");
+        }
+        if (missing.size() > 5) {
+            paragraph(0, "{err:(" + (missing.size() - 5) + Text.of(" more)", " de plus)") + "}");
+        }
+        Macro.setLocal("ms_vectors", String.join(" ", ids));
+        Macro.setLocal("ms_pairs", String.join(" ", pairs));
+        Macro.setLocal("ms_n_missing", String.valueOf(missing.size()));
+    }
+
+    /** One row per period loses which member each series is: puts it back as variables. */
+    private static void addMembers(Shape shape) {
+        if (local("ms_table").isEmpty() || CHOSEN_LABELS.isEmpty()) {
+            return;
+        }
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Map<String, Object> row : shape.rows) {
+            Map<String, Object> members = CHOSEN.get(Json.text(row.get("vector_id")));
+            if (members == null) {
+                return;
+            }
+            Map<String, Object> full = new LinkedHashMap<>(members);
+            row.forEach(full::putIfAbsent);
+            rows.add(full);
+        }
+        shape.rows = rows;
+        shape.labels.putAll(CHOSEN_LABELS);
+    }
+
     public static int describe(String[] args) {
         return guarded(() -> {
             Map<String, Object> tool = client().describe(local("tool"));
@@ -203,7 +536,7 @@ public final class StataMain {
             Map<String, Object> saved = cache == null || !local("ms_cache_replace").isEmpty() ? null : cache.read();
             Map<String, Object> arguments = saved != null ? Json.object(saved.get("arguments"))
                     : client().arguments(tool, local("options"));
-            Object answer = saved != null ? saved.get("payload") : client().run(tool, arguments);
+            Object answer = saved != null ? saved.get("payload") : fetch(tool, arguments);
             String keep = cache != null && saved == null ? Json.write(answer) : null;
             Object payload = Tidy.resolveSharedNotes(answer);
             List<String> failed = failed(payload);
@@ -212,6 +545,7 @@ public final class StataMain {
             List<String> citations = Tidy.citations(payload);
 
             Shape shape = new Shape(payload, result.rows, !local("allvars").isEmpty(), !local("wide").isEmpty());
+            addMembers(shape);
             Frame frame = new Frame(shape.rows);
             if (local("rawdates").isEmpty()) {
                 frame.convertDates(shape.frequency);
@@ -385,13 +719,67 @@ public final class StataMain {
         Data.updateModified();
     }
 
+    /**
+     * A tool's result. When the server had to leave out periods to keep its answer small, the
+     * vectors are asked for in two halves, and those again in halves if need be.
+     */
+    private static Object fetch(String tool, Map<String, Object> arguments) throws IOException {
+        Object answer = Tidy.resolveSharedNotes(client().run(tool, arguments));
+        List<Object> ids = arguments.get("vector_ids") instanceof List ? Json.array(arguments.get("vector_ids")) : List.of();
+        if (ids.size() < 2 || !TRIMMED.matcher(limits(answer)).find()) {
+            return answer;
+        }
+        Map<String, Object> half = new LinkedHashMap<>(arguments);
+        half.put("vector_ids", new ArrayList<>(ids.subList(0, ids.size() / 2)));
+        Object first = fetch(tool, half);
+        half.put("vector_ids", new ArrayList<>(ids.subList(ids.size() / 2, ids.size())));
+        return joined(first, fetch(tool, half));
+    }
+
+    private static String limits(Object answer) {
+        return Json.text(Json.object(Json.object(answer).get("provenance")).get("limits"));
+    }
+
+    /** Two answers of the same tool as one: every series and failure, and the limits of both. */
+    static Map<String, Object> joined(Object first, Object second) {
+        List<Object> series = new ArrayList<>();
+        List<Object> failed = new ArrayList<>();
+        for (Object answer : List.of(first, second)) {
+            Map<String, Object> fields = Json.object(answer);
+            boolean several = fields.get("series") instanceof List && !Json.array(fields.get("series")).isEmpty();
+            if (several) {
+                series.addAll(Json.array(fields.get("series")));
+            } else if (fields.get("context") instanceof Map) {
+                Map<String, Object> one = new LinkedHashMap<>(fields);
+                one.keySet().removeAll(List.of("series", "failed", "provenance"));
+                series.add(one);
+            }
+            if (fields.get("failed") instanceof List) {
+                failed.addAll(Json.array(fields.get("failed")));
+            }
+        }
+        Map<String, Object> provenance = new LinkedHashMap<>(Json.object(Json.object(first).get("provenance")));
+        if (!limits(second).isEmpty() && !limits(second).equals(limits(first))) {
+            provenance.put("limits", (limits(first) + " " + limits(second)).trim());
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("series", series);
+        out.put("failed", failed);
+        out.put("provenance", provenance);
+        return out;
+    }
+
     /** The file that keeps this call's result, or null without cache() or MAPLESTATS_CACHE. */
     private static Cache cache(String tool) {
+        return cache(tool, Options.parse(local("options")));
+    }
+
+    private static Cache cache(String tool, Map<String, String> given) {
         String folder = local("ms_cache").isEmpty() ? setting("MAPLESTATS_CACHE", "") : local("ms_cache");
         if (folder.isEmpty()) {
             return null;
         }
-        Map<String, String> options = new LinkedHashMap<>(Options.parse(local("options")));
+        Map<String, String> options = new LinkedHashMap<>(given);
         if (Text.french) {
             options.put("lang", "fr");
         }

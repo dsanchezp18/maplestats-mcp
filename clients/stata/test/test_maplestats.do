@@ -342,6 +342,57 @@ assert r(filename) == "plain.do"
 confirm file "plain.do"
 quietly cd "`start'"
 
+* 7b. Find a table and load its series by the names of their members ----
+
+maplestats find prices
+assert r(N) == 2 & r(tables) == "99-10-0001-01" & r(series) == "MADE1"
+maplestats find nothing
+assert r(N) == 0
+sysuse auto, clear
+maplestats table 99100001
+assert r(table) == "99-10-0001-01" & r(title) == "Made-up prices" & _N == 74
+assert r(dimensions) == "geography products statistics"
+maplestats table 99-10-0001, members(products food)
+assert r(N) == 2 & _N == 74
+
+* A single series, then several with a name each
+
+maplestats table 99-10-0001, geography(Alberta) products(Food) from(2020m1) to(2020m6) clear
+assert _N == 6 & r(vectors) == "v1221" & r(table) == "99-10-0001-01" & food[1] == 20200101
+assert "`: format date'" == "%tm"
+maplestats table 99-10-0001, geo("Alberta" "Ontario") products(1) names(ab on) last(3) clear
+assert !missing(ab, on) & c(k) == 3
+
+* A series the table lacks is named and counted; the others load
+
+maplestats table 99-10-0001, geo(_all) products(1) stat(2) clear
+assert r(n_missing) == 1 & r(vectors) == "v1112 v1212" & c(k) == 3
+
+* A result too long for one answer comes whole, in parts
+
+maplestats table 99-10-0001, geo(_all) products(1) from(2020m1) to(2023m12) long clear
+assert _N == 144 & "`r(limits)'" == "" & geography[1] == "Canada"
+bysort geography: assert _N == 48
+maplestats vector unit=v1111, clear
+maplestats table 99-10-0001, geo(Ontario) products(Food) merge
+assert _N == 48 & !missing(food)
+
+* Data are kept when an option is wrong
+
+capture noisily maplestats table 99-10-0001, geography(Alberta) clear
+assert _rc == 198 & _N == 48
+capture noisily maplestats table 99-10-0001, geography(Quebec) products(1) clear
+assert _rc == 198 & _N == 48
+capture noisily maplestats table 99-10-0001, geo(_all) products(1) names(a b c) long clear
+assert _rc == 198 & _N == 48
+capture noisily maplestats table 99-10-0001, geo(1) products(1) merge()
+assert _rc == 198 & _N == 48
+replace food = 0
+capture noisily maplestats table 99-10-0001, geo(1) products(1)
+assert _rc == 4 & _N == 48
+capture noisily maplestats vector unemployment, clear
+assert _rc == 198 & _N == 48
+
 * 8. Wrong commands and an unreachable server ----
 
 capture noisily maplestats

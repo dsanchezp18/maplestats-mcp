@@ -2472,6 +2472,17 @@ CASES_DIR = SITE / "_data" / "cases"
 CASE_KEYS = ("pumf", "ircc", "housing", "micro", "cards", "rrsp", "curve", "patents", "boc")
 
 
+def stata_sections(lang: Lang) -> dict[str, str]:
+    """The maplestats command's help file as HTML (scripts/stata_help.py, loaded by path)."""
+    spec = importlib.util.spec_from_file_location(
+        "stata_help", Path(__file__).resolve().parent / "stata_help.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.sections(lang)
+
+
 def _load_charts() -> Any:
     """scripts/site_charts.py, loaded by path so tests can import this file too."""
     spec = importlib.util.spec_from_file_location(
@@ -7645,6 +7656,7 @@ def _write_site(
     (out / "llms.txt").write_text(llms_txt(modules, counts), encoding="utf-8")
 
     pages = sorted(p for p in SITE.glob("*.html"))
+    stata_help = {lang: stata_sections(lang) for lang in LANGS}
     build_day = build_date()
     cases = {lang: case_context(lang, modules) for lang in LANGS}
     for lang in LANGS:
@@ -7698,13 +7710,15 @@ def _write_site(
                 "cur_cases": ' aria-current="page"' if page.name == "cases.html" else "",
                 "cur_statcan": ' aria-current="page"' if page.name == "statcan.html" else "",
                 "cur_toronto": ' aria-current="page"' if page.name == "toronto.html" else "",
+                "cur_stata": ' aria-current="page"' if page.name == "stata.html" else "",
+                **{f"stata_{name}": html for name, html in stata_help[lang].items()},
                 "cur_pulse": ' aria-current="page"' if page.name == "pulse.html" else "",
                 "cur_payroll": ' aria-current="page"' if page.name == "payroll.html" else "",
                 "cur_apps": " is-current"
                 if page.name in ("pulse.html", "payroll.html", "cases.html")
                 else "",
                 "cur_guides": " is-current"
-                if page.name in ("statcan.html", "toronto.html")
+                if page.name in ("statcan.html", "toronto.html", "stata.html")
                 else "",
                 "cur_contributing": (
                     ' aria-current="page"' if page.name == "contributing.html" else ""
@@ -7872,6 +7886,7 @@ def llms_txt(modules: list[ModuleDoc], counts: dict[str, int]) -> str:
         f"- [Sources]({page_url('sources.html', 'en')}): which agencies and portals cover where",
         f"- [Statistics Canada]({page_url('statcan.html', 'en')}): tables, census and microdata",
         f"- [City of Toronto]({page_url('toronto.html', 'en')}): open.toronto.ca datasets, what their columns mean, and the portal's rules",
+        f"- [Stata]({page_url('stata.html', 'en')}): the maplestats command for Stata 17 or newer, its examples and full reference",
         f"- [Pulse]({page_url('pulse.html', 'en')}): a running read on the Canadian economy, for Canada, each province and each territory, every figure fetched through MapleStats",
         f"- [Payroll Explorer]({page_url('payroll.html', 'en')}): British Columbia public service pay since FYE2007, with Alberta's and Ontario's salary disclosure lists, a dashboard drawn from the salary_ tools, without names",
         f"- [Demos]({page_url('cases.html', 'en')}): recorded calls behind real questions",

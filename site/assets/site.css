@@ -4067,6 +4067,54 @@ dl.t-kw code {
   color: var(--ink-2);
 }
 
+/* The Stata page: its command reference, made from the help file. */
+.post-body .stata-syntax {
+  max-width: none;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.stata-syntax code,
+.stata-options dt code {
+  font-size: 0.875rem;
+}
+
+.stata-group {
+  margin-top: 1.6em;
+  font-weight: 700;
+}
+
+.post-sec > .stata-options {
+  max-width: none;
+  margin-top: 0.5em;
+}
+
+.stata-options > div {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 4px 24px;
+  padding-block: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+.stata-options dd {
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+@media (max-width: 640px) {
+  .stata-options > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.stata-graph img {
+  width: 100%;
+  height: auto;
+}
+
 /* War stories: the file the fix lives in, then the story. */
 .post-sec > .post-story {
   margin-top: 2em;

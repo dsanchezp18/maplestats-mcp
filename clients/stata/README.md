@@ -16,7 +16,12 @@ net install maplestats, from("https://raw.githubusercontent.com/dsanchezp18/mapl
 ## Use
 
 ```stata
-* Find a tool, then see its options
+* Find a table, see what it is made of, and load a series by its members' names
+maplestats find unemployment rate
+maplestats table 14-10-0287
+maplestats table 14-10-0287, geography(Alberta) labour(Unemployment rate) data(Seasonally adjusted) from(2020m1) clear
+
+* Any other source: find a tool, then see its options
 maplestats search "bank of canada exchange rate"
 maplestats describe boc_get_observations
 
