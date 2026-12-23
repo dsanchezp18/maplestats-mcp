@@ -1101,6 +1101,15 @@ SOURCES: dict[str, Source] = {
         "Statistiques de l'OMS",
         domain="health",
     ),
+    "us_register": Source(
+        "US Federal Register (US proclamations, orders and notices on trade)",
+        "Federal Register des États-Unis (proclamations, décrets et avis américains sur le "
+        "commerce)",
+        "international",
+        "US Federal Register",
+        "Federal Register (États-Unis)",
+        domain="government",
+    ),
 }
 
 # Sub-API folders (modules/<key>/<family>/tools.py), keyed "<key>/<family>".
