@@ -22,7 +22,7 @@ services:
       # addresses, so one bucket can serve many people: check Render's request
       # logs, and raise the limit if it does. 60 a minute is this backup's own
       # limit; the website's connect, FAQ, privacy and terms pages state the Azure
-      # endpoint's 120 a minute (MAPLE_RATE_LIMIT_REQUESTS in docker.yml).
+      # endpoint's 180 a minute (MAPLE_RATE_LIMIT_REQUESTS in docker.yml).
       - key: MAPLE_RATE_LIMIT_REQUESTS
         value: "60"
       # Slow file reads hold a slot for up to 2 minutes; 4 let a few of them

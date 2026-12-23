@@ -53,7 +53,9 @@ print(code["scripts"][0]["code"])
 `get_data` takes the result's largest list of objects as the rows (a series'
 observations become one row each, carrying the series' fields), turns nested
 fields into `parent_child` columns and cleans names to snake_case. It does not
-convert types: dates stay text.
+convert types: dates stay text. When the server could not return some of the series,
+or applied a limit, `get_data` warns once and names them; `result.left_out["failed"]`
+holds each refused series with its reason. A series without observations keeps one row.
 
 `get_data` and `call_tool` ask the server for `detail="full"`: every field the
 tool returns, the whole provenance and each list of rows as objects, so the
@@ -70,7 +72,8 @@ as series metadata rows, not an empty frame.
 
 Errors from the server raise `maplestats.MapleStatsError` with its message,
 which says how to fix the call. `maplestats.RateLimited` (a subclass) means the
-hosted server's limit of 120 requests a minute; it carries `retry_after`.
+hosted server's limit of 180 requests a minute; it carries `retry_after`. A reply that is not
+complete within the timeout raises `httpx.ReadTimeout`.
 
 ## Settings
 

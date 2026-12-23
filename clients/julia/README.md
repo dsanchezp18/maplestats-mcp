@@ -53,7 +53,10 @@ fields into `parent_child` columns and cleans names to snake_case, as
 TidierData's `@clean_names` does. JSON `null` becomes `missing`; other values
 keep their JSON types, so dates stay text. The metadata keys are `"citation"`,
 `"provenance"`, `"left_out"` (fields of the result beside the rows), `"tool"`
-and `"arguments"`, all with style `:note`.
+and `"arguments"`, all with style `:note`. When the server could not return some of the
+series, or applied a limit, `get_data` warns once and names them;
+`metadata(df, "left_out")["failed"]` holds each refused series with its reason. A series
+without observations keeps one row.
 
 `get_data` and `call_tool` ask the server for `detail="full"`: every field the
 tool returns, the whole provenance and each list of rows as objects, so the
@@ -69,7 +72,7 @@ row's `context_notes`. A column that is missing on every row (for example
 as series metadata rows, not an empty frame.
 
 Errors throw `MapleStatsError` with the server's message, which says how to fix
-the call. When the hosted server's limit of 120 requests a minute is hit,
+the call. When the hosted server's limit of 180 requests a minute is hit,
 `retry_after` holds the seconds to wait.
 
 ## Settings

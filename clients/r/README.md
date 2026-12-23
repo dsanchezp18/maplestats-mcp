@@ -67,7 +67,13 @@ nested fields into `parent_child` columns and cleans names to snake_case, as
 `janitor::clean_names()` does. It does not convert types: parse dates with
 `lubridate::ymd()` yourself. The attributes are `citation`, `provenance`,
 `left_out` (fields of the result beside the rows), `tool` and `arguments`;
-most dplyr verbs drop them, so read them before transforming.
+most dplyr verbs drop them, so read them before transforming. When the server
+could not return some of the series, or applied a limit, `ms_get_data()` warns once
+(class `maplestats_warning`) and names them; `attr(x, "left_out")$failed` holds each
+refused series with its reason. A series without observations keeps one row.
+
+Two tools have an argument called `tool` themselves. Give the tool's name first and
+unnamed: `ms_get_data("docs_find_data_documentation", tool = "boc_get_observations")`.
 
 `ms_get_data()` and `ms_call_tool()` ask the server for `detail = "full"`:
 every field the tool returns, the whole provenance and each list of rows as
@@ -85,7 +91,7 @@ as series metadata rows, not an empty tibble.
 
 Errors are conditions of class `maplestats_error` with the server's message,
 which says how to fix the call. A `maplestats_rate_limited` error (the hosted
-server allows 120 requests a minute) carries `retry_after`.
+server allows 180 requests a minute) carries `retry_after`.
 
 ## Settings
 

@@ -252,7 +252,7 @@ jobs:
       # 80-90 s on a 20-core laptop and is slower on 1 vCPU over the file share.
       # Container Apps' ingress cuts a request at 240 s; 230 s leaves the server time
       # to send its own [upstream_unavailable] timeout error before that.
-      # The per-client rate limit (120 requests a minute) keys on the caller. Container
+      # The per-client rate limit (180 requests a minute) keys on the caller. Container
       # Apps' ingress connects to the app itself and appends the caller's address to
       # X-Forwarded-For ("Only the rightmost IP is provided by Azure Container Apps",
       # Microsoft's ingress overview, read 2026-11-20), so the app trusts that one entry
