@@ -14,6 +14,9 @@ from typing import Any
 
 Record = dict[str, Any]
 
+# Fields that describe the result, never its rows: the search does not enter them.
+_NOT_SEARCHED = {"provenance", "context", "failed"}
+
 _NOTE_REFERENCE = re.compile(r"shared_notes\[(\d+)\]")
 
 
@@ -46,21 +49,72 @@ def resolve_shared_notes(payload: Any) -> Any:
     return swap({k: v for k, v in payload.items() if k != "shared_notes"})
 
 
+def _number_repeats(names: list[str]) -> list[str]:
+    """The names, with a repeated one given the first free number from 2."""
+    taken: set[str] = set()
+    out: list[str] = []
+    for name in names:
+        candidate, suffix = name, 2
+        while candidate in taken:
+            candidate = f"{name}_{suffix}"
+            suffix += 1
+        taken.add(candidate)
+        out.append(candidate)
+    return out
+
+
+def _is_record_list(value: Any) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(v, dict) for v in value)
+    )
+
+
+def _is_query_table(node: Any) -> bool:
+    """Whether an object holds a query result: its column names once, each row as cells.
+
+    `rows` may be empty: the query then matched nothing.
+    """
+    if not isinstance(node, dict):
+        return False
+    columns, rows = node.get("columns"), node.get("rows")
+    return (
+        isinstance(columns, list)
+        and bool(columns)
+        and all(isinstance(name, str) for name in columns)
+        and isinstance(rows, list)
+        and all(isinstance(row, list) and len(row) == len(columns) for row in rows)
+    )
+
+
+def _query_table(payload: Any) -> Record | None:
+    """The query result with most rows in the payload or up to two levels inside it.
+
+    The first met wins a tie, the outer levels first.
+    """
+    found: list[Record] = []
+    frontier: list[Any] = [payload]
+    for _ in range(3):
+        nodes = [node for node in frontier if isinstance(node, dict)]
+        found += [node for node in nodes if _is_query_table(node)]
+        frontier = [
+            v for node in nodes for k, v in node.items() if k not in _NOT_SEARCHED
+        ]
+    return max(found, key=lambda table: len(table["rows"]), default=None)
+
+
 def _record_lists(payload: Any) -> list[list[Record]]:
-    """Every list of objects in the payload, three levels deep, provenance aside."""
+    """Every list of objects in the payload, three levels deep, _NOT_SEARCHED aside."""
     found: list[list[Record]] = []
     frontier: list[Any] = [payload]
     for _ in range(4):
         next_frontier: list[Any] = []
         for node in frontier:
-            if (
-                isinstance(node, list)
-                and node
-                and all(isinstance(v, dict) for v in node)
-            ):
+            if _is_record_list(node):
                 found.append(node)
             elif isinstance(node, dict):
-                next_frontier += [v for k, v in node.items() if k != "provenance"]
+                next_frontier += [v for k, v in node.items() if k not in _NOT_SEARCHED]
         frontier = next_frontier
     return found
 
@@ -95,7 +149,11 @@ def _holds(node: Any, best: list[Record]) -> bool:
 
 
 def _left_out(node: Any, best: list[Record], prefix: str = "") -> Record:
-    """The result's fields outside the rows, by dotted name."""
+    """The result's fields outside the rows, by dotted name.
+
+    `failed` (the series the source refused, with the reasons) is kept whole;
+    any other list or object is named only.
+    """
     left: Record = {}
     if not isinstance(node, dict):
         return left
@@ -103,7 +161,11 @@ def _left_out(node: Any, best: list[Record], prefix: str = "") -> Record:
         name = f"{prefix}{key}"
         if key == "provenance" or value is best:
             continue
-        if isinstance(value, dict) and _holds(value, best):
+        if key == "columns" and _is_query_table(node):
+            continue  # the rows hold the names
+        if key == "failed":
+            left[name] = value
+        elif isinstance(value, dict) and _holds(value, best):
             left.update(_left_out(value, best, f"{name}."))
         elif isinstance(value, dict):
             left[name] = "[object]"
@@ -115,35 +177,61 @@ def _left_out(node: Any, best: list[Record], prefix: str = "") -> Record:
 
 
 def rows_and_left_out(payload: Any) -> tuple[list[Record], Record]:
-    """The table a result holds (its largest list of objects) and what it leaves out.
+    """The table a result holds and what it leaves out.
 
-    When each object holds its own list of objects (a series and its
-    observations), every inner object is one row carrying the outer
-    object's other fields.
+    A query result (`columns` with `rows` as lists of cells) is the table when there
+    is one, else the largest list of objects. When each object holds its own list of
+    objects (a series and its observations), every inner object is one row carrying
+    the outer object's other fields; an outer object without any keeps one row. A
+    result whose only filled list is `failed` has no rows.
     """
     if isinstance(payload, dict) and isinstance(payload.get("result"), list):
         payload = payload["result"]
-    lists = _record_lists(payload)
-    if not lists:
-        if isinstance(payload, dict):
-            single = {k: v for k, v in payload.items() if k != "provenance"}
-            return ([_flatten(single)] if single else []), {}
+    table = _query_table(payload)
+    lists = _record_lists(payload) if table is None else []
+    if table is not None:
+        # A query result is the data, however long the lists beside it, and even empty.
+        source = table["rows"]
+        names = _number_repeats(table["columns"])
+        best = [dict(zip(names, row, strict=True)) for row in source]
+    elif lists:
+        source = best = max(lists, key=len)
+    elif not isinstance(payload, dict):
         return [], {}
-    best = max(lists, key=len)
-    left = _left_out(payload, best)
-    child_keys = [
-        key
-        for key, value in best[0].items()
-        if isinstance(value, list) and value and all(isinstance(v, dict) for v in value)
-    ]
+    elif _is_record_list(payload.get("failed")):
+        # The source refused every series: there is no row, and `failed` says why.
+        return [], _left_out(payload, [])
+    else:
+        single = {k: v for k, v in payload.items() if k != "provenance"}
+        return ([_flatten(single)] if single else []), {}
+    left = _left_out(payload, source)
+    # Any object may hold the inner list: the first series can be the empty one.
+    child_keys = list(
+        dict.fromkeys(k for row in best for k, v in row.items() if _is_record_list(v))
+    )
     if not child_keys:
         return [_flatten(row) for row in best], left
-    key = max(child_keys, key=lambda k: sum(len(row.get(k) or []) for row in best))
+
+    def children(row: Record, key: str) -> list[Record]:
+        return row[key] if _is_record_list(row.get(key)) else []
+
+    key = max(child_keys, key=lambda k: sum(len(children(row, k)) for row in best))
     rows: list[Record] = []
     for parent in best:
         outer = _flatten({k: v for k, v in parent.items() if k != key})
-        rows += [{**outer, **_flatten(child)} for child in parent.get(key) or []]
+        # An object with no inner rows keeps one row, so the series stays visible.
+        rows += [{**outer, **_flatten(child)} for child in children(parent, key)] or [
+            outer
+        ]
     return rows, left
+
+
+def column_names(payload: Any, rows: list[Record]) -> list[str]:
+    """The rows' field names in first-seen order; a query without rows still has them."""
+    table = _query_table(payload) if not rows else None
+    if table is not None:
+        return _number_repeats(table["columns"])
+    return list(dict.fromkeys(name for row in rows for name in row))
 
 
 def clean_name(name: str) -> str:
@@ -155,16 +243,7 @@ def clean_name(name: str) -> str:
 
 def clean_names(names: list[str]) -> list[str]:
     """clean_name for each, with names that clean alike numbered."""
-    taken: set[str] = set()
-    out: list[str] = []
-    for name in (clean_name(n) for n in names):
-        candidate, suffix = name, 2
-        while candidate in taken:
-            candidate = f"{name}_{suffix}"
-            suffix += 1
-        taken.add(candidate)
-        out.append(candidate)
-    return out
+    return _number_repeats([clean_name(name) for name in names])
 
 
 def provenance(payload: Any) -> Record:
@@ -175,6 +254,76 @@ def provenance(payload: Any) -> Record:
         payload = payload[0]
     found = payload.get("provenance") if isinstance(payload, dict) else None
     return found if isinstance(found, dict) else {}
+
+
+# The fields that say rows were cut, as the server's result models name them. A flag
+# decides alone; without one, the count of matches is compared with the rows returned.
+_CUT_FLAGS = ("truncated", "has_more", "more_groups", "more_hits")
+_MATCHED = (
+    "matching_rows",
+    "total_matched",
+    "total_matches",
+    "total_matching",
+    "rows_matched",
+    "records_matched",
+    "number_matched",
+    "matched_count",
+    "total_count",
+    "total_rows",
+)
+_RETURNED = (
+    "returned_count",
+    "returned",
+    "rows_returned",
+    "records_returned",
+    "number_returned",
+)
+
+
+def _is_count(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _cut_text(payload: Record) -> str | None:
+    """How the result says that rows were cut, or None when it does not."""
+    flags = [name for name in _CUT_FLAGS if isinstance(payload.get(name), bool)]
+    if flags:
+        cut = [name for name in flags if payload[name]]
+        return f"The server cut the result ({cut[0]} is true)." if cut else None
+    matched = [payload[name] for name in _MATCHED if _is_count(payload.get(name))]
+    returned = [payload[name] for name in _RETURNED if _is_count(payload.get(name))]
+    if not returned and isinstance(payload.get("rows"), list):
+        returned = [len(payload["rows"])]
+    if matched and returned and returned[0] < matched[0]:
+        return f"{returned[0]} of {matched[0]} rows returned."
+    return None
+
+
+def warning_text(payload: Any) -> str | None:
+    """What the caller must know of a partial result: refused series and cut rows.
+
+    None when the server refused nothing and cut nothing. `provenance.limits` alone
+    is no reason to warn: it can state a tool's standing caps. It is quoted when rows
+    were cut.
+    """
+    if not isinstance(payload, dict):
+        return None
+    parts: list[str] = []
+    failed = payload.get("failed")
+    if isinstance(failed, list) and _is_record_list(failed):
+        named = []
+        for item in failed[:5]:
+            which = " ".join(f"{k} {v}" for k, v in item.items() if k != "reason")
+            named.append(f"{which}: {item.get('reason', 'no reason given')}")
+        more = f"; and {len(failed) - 5} more" if len(failed) > 5 else ""
+        parts.append(f"{len(failed)} series not returned ({'; '.join(named)}{more}).")
+    cut = _cut_text(payload)
+    if cut:
+        parts.append(cut)
+        limits = provenance(payload).get("limits")
+        if limits:
+            parts.append(f"Limits: {limits}")
+    return " ".join(parts) or None
 
 
 def citations(payload: Any) -> list[str]:

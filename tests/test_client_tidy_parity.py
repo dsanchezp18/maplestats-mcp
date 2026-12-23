@@ -36,11 +36,38 @@ def _payload(name: str):
     return result.get("structuredContent")
 
 
+def _assert_same_rule(tidy, payload) -> None:
+    rows, left_out = tidy.rows_and_left_out(payload)
+    # The clients keep `failed` whole; the workbook names it and lists the series in
+    # its notes (failed_series).
+    named = {k: "[list]" if k == "failed" else v for k, v in left_out.items()}
+    assert (rows, named) == workbook.rows_and_left_out(payload)
+
+
+# The row rule's cases, in one file each client's tests read.
+ROW_RULES = json.loads((FIXTURES / "row_rules.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name", ROW_RULES)
+def test_row_rule_matches_the_workbook(name: str) -> None:
+    case = ROW_RULES[name]
+    _assert_same_rule(_load_tidy(), case["payload"])
+    if "rows" in case:
+        assert workbook.rows_from_payload(case["payload"]) == case["rows"]
+
+
+def test_every_client_has_the_same_row_rule_cases() -> None:
+    clients = CLIENT.parent
+    for folder in ("r/tests/testthat/fixtures", "julia/test/fixtures"):
+        copy = clients / folder / "row_rules.json"
+        assert json.loads(copy.read_text(encoding="utf-8")) == ROW_RULES
+
+
 @pytest.mark.parametrize("name", ["boc", "wds", "plan_query", "reproduce", "search_tools"])
 def test_client_rows_match_the_workbook_rows(name: str) -> None:
     tidy = _load_tidy()
     payload = _payload(name)
-    assert tidy.rows_and_left_out(payload) == workbook.rows_and_left_out(payload)
+    _assert_same_rule(tidy, payload)
     assert tidy.provenance(payload) == workbook.payload_provenance(payload)
 
 

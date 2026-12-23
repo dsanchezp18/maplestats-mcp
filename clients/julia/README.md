@@ -53,7 +53,15 @@ fields into `parent_child` columns and cleans names to snake_case, as
 TidierData's `@clean_names` does. JSON `null` becomes `missing`; other values
 keep their JSON types, so dates stay text. The metadata keys are `"citation"`,
 `"provenance"`, `"left_out"` (fields of the result beside the rows), `"tool"`
-and `"arguments"`, all with style `:note`.
+and `"arguments"`, all with style `:note`. The rows of a SQL query tool
+(`wds_query_series`) are read by column name; a query that matches nothing gives an
+empty frame with those columns.
+
+`get_data` warns once when the server could not return some of the series, naming them,
+or when the result says rows were cut, quoting the limits.
+`metadata(df, "left_out")["failed"]` holds each refused series with its reason. A tool's
+standing limits do not warn: read them in `metadata(df, "provenance").limits`. A series
+without observations keeps one row.
 
 `get_data` and `call_tool` ask the server for `detail="full"`: every field the
 tool returns, the whole provenance and each list of rows as objects, so the
@@ -66,10 +74,11 @@ the client repeats the call without it and gets the full result. A note the
 server states once for several series (`shared_notes`) is written back into each
 row's `context_notes`. A column that is missing on every row (for example
 `non_numeric`) is still a column, and a result with no observations comes back
-as series metadata rows, not an empty frame.
+as series metadata rows, not an empty frame; when every series was refused, the frame
+is empty.
 
 Errors throw `MapleStatsError` with the server's message, which says how to fix
-the call. When the hosted server's limit of 120 requests a minute is hit,
+the call. When the hosted server's limit of 180 requests a minute is hit,
 `retry_after` holds the seconds to wait.
 
 ## Settings

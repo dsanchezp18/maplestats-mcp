@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
+import warnings
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 import httpx
 import polars as pl
 import pytest
-from conftest import FakeServer, recorded
+from conftest import FIXTURES, FakeServer, recorded
 
 from maplestats import Client, MapleStatsError, RateLimited
-from maplestats.tidy import resolve_shared_notes, rows_and_left_out
+from maplestats.tidy import clean_names, resolve_shared_notes, rows_and_left_out
 
 
 def test_opens_one_session_and_proxies_through_call_tool(
@@ -395,7 +400,7 @@ def test_a_long_statcan_result_becomes_one_row_per_observation(
     assert result.provenance["source"] == "statcan-wds"
     assert result.provenance["queried_at"]
     assert len(result.provenance["caveats"]) == 2
-    assert result.left_out == {"failed": "[list]"}
+    assert result.left_out == {"failed": []}
 
 
 def test_a_long_bank_of_canada_result_becomes_one_row_per_date(
@@ -443,7 +448,7 @@ def test_notes_the_server_states_once_are_written_back_into_the_rows(
     )
     assert not any("shared_notes" in str(cell) for row in frame.rows() for cell in row)
     assert "shared_notes" not in result.left_out
-    assert result.left_out == {"failed": "[list]"}
+    assert result.left_out == {"failed": []}
     assert result.citation == [
         frame["context_citation"][0],
         frame["context_citation"][3],
@@ -557,5 +562,215 @@ def test_token_and_url_come_from_the_environment(
     assert server.seen[0].headers["authorization"] == "Bearer secret"
 
 
+def test_names_that_clean_alike_are_numbered_until_unique() -> None:
+    assert clean_names(["a", "A", "a_2"]) == ["a", "a_2", "a_2_2"]
+
+
 def test_recorded_helper_keeps_crlf_bodies_readable() -> None:
     assert recorded("boc", 7).count("data: ") == 1
+
+
+ROW_RULES: dict[str, Any] = json.loads(
+    (FIXTURES / "row_rules.json").read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.parametrize("name", ROW_RULES)
+def test_row_rule(name: str) -> None:
+    # The same cases run in the R and Julia clients and on the server's workbook.
+    case = ROW_RULES[name]
+    rows, left_out = rows_and_left_out(case["payload"])
+    if "rows" in case:
+        assert rows == case["rows"]
+    else:
+        assert list(dict.fromkeys(k for row in rows for k in row)) == case["columns"]
+    assert left_out == case["left_out"]
+
+
+def answer_with(server: FakeServer, payload: dict[str, Any]) -> None:
+    """The fake server answers every tool call with `payload`."""
+
+    def answer(request: httpx.Request) -> httpx.Response | None:
+        body = json.loads(request.content)
+        if body["method"] != "tools/call":
+            return None
+        result = {"structuredContent": payload, "content": []}
+        reply = {"jsonrpc": "2.0", "id": body["id"], "result": result}
+        return httpx.Response(200, json=reply)
+
+    server.override = answer
+
+
+def test_refused_series_warn_once(client: Client, server: FakeServer) -> None:
+    payload = dict(ROW_RULES["failed_is_never_the_rows"]["payload"])
+    payload["provenance"] = {"source": "wds", "limits": "At most 300 series a call."}
+    answer_with(server, payload)
+    with pytest.warns(UserWarning) as caught:
+        client.get_data("wds_get_data_from_vectors", vector_ids=[1, 2, 3])
+    assert [str(w.message) for w in caught] == [
+        (
+            "wds_get_data_from_vectors: 2 series not returned (vector_id 2: No such "
+            "vector.; vector_id 3: No such vector.)."
+        )
+    ]
+
+
+def test_a_call_with_only_refused_series_warns(
+    client: Client, server: FakeServer
+) -> None:
+    answer_with(server, ROW_RULES["only_refused_series_give_no_rows"]["payload"])
+    with pytest.warns(UserWarning, match="1 series not returned") as caught:
+        result = client.get_data("wds_get_data_from_vectors", vector_ids=[3])
+    assert len(caught) == 1
+    assert result.data.height == 0
+    assert result.left_out["failed"] == [{"vector_id": 3, "reason": "No such vector."}]
+
+
+def test_an_empty_query_keeps_its_column_names(
+    client: Client, server: FakeServer
+) -> None:
+    answer_with(server, ROW_RULES["an_empty_query_has_no_rows"]["payload"])
+    data = client.get_data("wds_query_series").data
+    assert data.height == 0
+    assert data.columns == ["year", "avg", "avg_2"]
+
+
+# The fields beside the rows, and what the warning says of them (None: no warning).
+CUTS: list[tuple[dict[str, Any], str | None]] = [
+    ({}, None),
+    ({"truncated": True}, "The server cut the result (truncated is true)."),
+    ({"has_more": True}, "The server cut the result (has_more is true)."),
+    ({"returned_count": 2, "total_matched": 5}, "2 of 5 rows returned."),
+    ({"rows_matched": 5}, "2 of 5 rows returned."),
+    ({"returned_count": 2, "total_matched": 2}, None),
+    # A flag decides alone: this is the last page of five rows.
+    ({"truncated": False, "returned_count": 2, "total_matched": 5}, None),
+    # `total_rows` is the whole file here; `matching_rows` is what the call matched.
+    ({"returned_count": 2, "matching_rows": 2, "total_rows": 9}, None),
+]
+
+
+@pytest.mark.parametrize(("fields", "said"), CUTS)
+def test_only_cut_rows_quote_the_limits(
+    client: Client, server: FakeServer, fields: dict[str, Any], said: str | None
+) -> None:
+    provenance = {"source": "wds", "limits": "At most 2 rows."}
+    answer_with(
+        server, {"rows": [{"a": 1}, {"a": 2}], **fields, "provenance": provenance}
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = client.get_data("a_tool")
+    expected = [] if said is None else [f"a_tool: {said} Limits: At most 2 rows."]
+    assert [str(w.message) for w in caught] == expected
+    assert result.provenance["limits"] == "At most 2 rows."
+
+
+def test_a_complete_result_does_not_warn(client: Client) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        client.get_data("wds_get_data_from_vectors", vector_ids=[2062815], latest_n=3)
+
+
+def redirect_to(location: str, status: int = 307) -> Any:
+    """An override that redirects every request to test.invalid."""
+
+    def answer(request: httpx.Request) -> httpx.Response | None:
+        if request.url.host == "test.invalid" and request.url.path == "/mcp":
+            return httpx.Response(status, headers={"location": location})
+        return None
+
+    return answer
+
+
+@pytest.mark.parametrize("status", [301, 302, 307, 308])
+def test_a_redirect_is_followed_with_the_same_post(
+    server: FakeServer, status: int
+) -> None:
+    server.override = redirect_to("/moved/mcp", status)
+    client = Client(
+        url="https://test.invalid/mcp",
+        token="secret",
+        transport=httpx.MockTransport(server),
+    )
+    assert client.search_tools("bank of canada exchange rate").height > 0
+    moved = [r for r in server.seen if r.url.path == "/moved/mcp"]
+    assert [json.loads(r.content)["method"] for r in moved] == [
+        "initialize",
+        "notifications/initialized",
+        "tools/call",
+    ]
+    assert {r.method for r in moved} == {"POST"}
+    assert {r.headers["authorization"] for r in moved} == {"Bearer secret"}
+
+
+def test_the_token_is_not_sent_to_another_host(server: FakeServer) -> None:
+    server.override = redirect_to("https://other.invalid/mcp")
+    client = Client(
+        url="https://test.invalid/mcp",
+        token="secret",
+        transport=httpx.MockTransport(server),
+    )
+    client.search_tools("bank of canada exchange rate")
+    tokens = {r.url.host: "authorization" in r.headers for r in server.seen}
+    assert tokens == {"test.invalid": True, "other.invalid": False}
+
+
+@pytest.mark.parametrize("status", [303, 304, 307])
+def test_a_status_that_is_not_2xx_raises(
+    client: Client, server: FakeServer, status: int
+) -> None:
+    # 307 here has no Location, so there is nowhere to go.
+    server.override = lambda request: httpx.Response(status)
+    with pytest.raises(MapleStatsError, match=f"HTTP {status}"):
+        client.search_tools("anything")
+
+
+def test_an_endless_redirect_raises(client: Client, server: FakeServer) -> None:
+    server.override = redirect_to("/mcp")
+    with pytest.raises(MapleStatsError, match="HTTP 307"):
+        client.search_tools("anything")
+    assert len(server.seen) == 6
+
+
+class PingingServer(BaseHTTPRequestHandler):
+    """A reply that never completes: `pings` keep-alive messages, then silence."""
+
+    pings = 0
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers["content-length"]))
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream")
+        self.end_headers()
+        try:
+            for _ in range(self.pings):
+                self.wfile.write(b": ping\r\n\r\n")
+                self.wfile.flush()
+                time.sleep(0.45)
+            time.sleep(5)
+        except OSError:
+            pass  # the client hung up, as it should
+
+
+@pytest.mark.parametrize("pings", [4, 25])
+def test_the_timeout_covers_the_whole_reply(pings: int) -> None:
+    handler = type("Handler", (PingingServer,), {"pings": pings})
+    slow = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    slow.daemon_threads = True
+    threading.Thread(target=slow.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{slow.server_port}/mcp"
+        started = time.monotonic()
+        with (
+            Client(url=url, timeout=2.0) as client,
+            pytest.raises(httpx.ReadTimeout),
+        ):
+            client.search_tools("anything")
+        assert time.monotonic() - started < 3.0
+    finally:
+        slow.shutdown()
+        slow.server_close()

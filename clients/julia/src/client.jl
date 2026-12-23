@@ -12,7 +12,7 @@ const DIRECT_TOOLS = ("search_tools", "plan_query", "call_tool")
     MapleStatsError(message, retry_after)
 
 A tool error, a JSON-RPC error or an HTTP failure, with the server's message.
-`retry_after` is set (seconds) when the hosted server's limit of 120 requests a
+`retry_after` is set (seconds) when the hosted server's limit of 180 requests a
 minute was hit, and `nothing` otherwise.
 """
 struct MapleStatsError <: Exception
@@ -110,7 +110,7 @@ function post_message(client::Client, body)
 end
 
 function check_status(client::Client, status, text)
-    if status >= 400
+    if !(200 <= status < 300)
         throw(MapleStatsError("HTTP $(status) from $(client.url): $(first(text, 300))"))
     end
 end
@@ -334,6 +334,8 @@ fields. Nested fields become `parent_child` columns and names are cleaned to
 snake_case. Values keep their JSON types: dates stay text. The server is always
 asked for `detail = "full"`: a brief result writes six or more rows as CSV text,
 which cannot be read as rows, so the frame has every field the server sends.
+Warns once (`@warn`) when the server could not return some of the series or cut the rows.
+A tool's standing limits do not warn: read them in the provenance's `limits`.
 
 The frame's metadata holds `"citation"` (a vector of strings), `"provenance"`,
 `"left_out"` (fields of the result beside the rows), `"tool"` and
@@ -343,8 +345,10 @@ function get_data(tool::AbstractString; client::Client=default_client(), kwargs.
     arguments = as_arguments(kwargs)
     # Notes the server states once for several items are written back in.
     payload = resolve_shared_notes(call_server_tool(client, String(tool), arguments))
+    warning = warning_text(payload)
+    warning === nothing || @warn "$(tool): $(warning)"
     rows, left = rows_and_left_out(payload)
-    frame = rows_to_frame(rows)
+    frame = rows_to_frame(rows, column_names(payload, rows))
     metadata!(frame, "citation", result_citation(payload); style=:note)
     metadata!(frame, "provenance", result_provenance(payload); style=:note)
     metadata!(frame, "left_out", Dict(left); style=:note)

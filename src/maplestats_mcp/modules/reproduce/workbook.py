@@ -61,6 +61,8 @@ MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 # Excel stores at most 32,767 characters in a cell.
 _MAX_CELL = 32_767
 _NOT_DATA = ("reproduce_code", "reproduce_workbook", "plan_query", "search_tools", "call_tool")
+# Fields that describe the result, never its rows: the search does not enter them.
+_NOT_SEARCHED = {"provenance", "context", "failed"}
 # One palette for every chart (R Code Conventions section 10: declared once).
 PALETTE = ["0D3692", "E60F2D", "2A9D8F", "E9C46A", "6D597A", "F4A261", "264653", "8AB17D"]
 
@@ -135,6 +137,9 @@ LABELS: dict[str, dict[str, str]] = {
             "Not in the data rows (other parts of the tool's result): {fields}. Their values "
             "are on the Source sheet; lists are named only."
         ),
+        "not_returned": "Series not returned",
+        "not_returned_note": "Series the source did not return ({count}): {series}.",
+        "and_more": "; and {count} more, on the Source sheet",
         "reproduce_text": (
             "Call reproduce_code with the same tool and arguments for R, Python, Stata and "
             "Julia scripts, or language='excel' for a Power Query that refreshes the full data."
@@ -245,6 +250,9 @@ LABELS: dict[str, dict[str, str]] = {
             "Absent des lignes de données (autres parties du résultat de l'outil) : {fields}. "
             "Leurs valeurs figurent dans la feuille Source ; les listes y sont seulement nommées."
         ),
+        "not_returned": "Séries non renvoyées",
+        "not_returned_note": "Séries que la source n'a pas renvoyées ({count}) : {series}.",
+        "and_more": " ; et {count} autres, dans la feuille Source",
         "reproduce_text": (
             "Appelez reproduce_code avec le même outil et les mêmes arguments pour obtenir des "
             "scripts R, Python, Stata et Julia, ou avec language='excel' pour une requête "
@@ -382,17 +390,66 @@ async def _call(tool: str, arguments: dict[str, Any], lang: str = "en") -> Any:
         raise NotFound(_say(lang, "unstructured", tool=tool)) from exc
 
 
+def _number_repeats(names: list[str]) -> list[str]:
+    """The names, with a repeated one given the first free number from 2."""
+    taken: set[str] = set()
+    out: list[str] = []
+    for name in names:
+        candidate, suffix = name, 2
+        while candidate in taken:
+            candidate = f"{name}_{suffix}"
+            suffix += 1
+        taken.add(candidate)
+        out.append(candidate)
+    return out
+
+
+def _is_record_list(value: Any) -> bool:
+    return isinstance(value, list) and bool(value) and all(isinstance(v, dict) for v in value)
+
+
+def _is_query_table(node: Any) -> bool:
+    """Whether an object holds a query result: its column names once, each row as cells.
+
+    `rows` may be empty: the query then matched nothing.
+    """
+    if not isinstance(node, dict):
+        return False
+    columns, rows = node.get("columns"), node.get("rows")
+    return (
+        isinstance(columns, list)
+        and bool(columns)
+        and all(isinstance(name, str) for name in columns)
+        and isinstance(rows, list)
+        and all(isinstance(row, list) and len(row) == len(columns) for row in rows)
+    )
+
+
+def _query_table(payload: Any) -> dict[str, Any] | None:
+    """The query result with most rows in the payload or up to two levels inside it.
+
+    The first met wins a tie, the outer levels first.
+    """
+    found: list[dict[str, Any]] = []
+    frontier: list[Any] = [payload]
+    for _ in range(3):
+        nodes = [node for node in frontier if isinstance(node, dict)]
+        found += [node for node in nodes if _is_query_table(node)]
+        frontier = [v for node in nodes for k, v in node.items() if k not in _NOT_SEARCHED]
+    return max(found, key=lambda table: len(table["rows"]), default=None)
+
+
 def _record_lists(payload: Any) -> list[list[dict[str, Any]]]:
-    """Every list of objects in the payload, three levels deep, provenance aside."""
+    """Every list of objects in the payload, three levels deep, _NOT_SEARCHED aside."""
     found: list[list[dict[str, Any]]] = []
     frontier: list[Any] = [payload]
     for _ in range(4):
         next_frontier: list[Any] = []
         for node in frontier:
-            if isinstance(node, list) and node and all(isinstance(v, dict) for v in node):
+            if _is_record_list(node):
                 found.append(node)
             elif isinstance(node, dict):
-                next_frontier += [v for k, v in node.items() if k != "provenance"]
+                next_frontier += [v for k, v in node.items() if k not in _NOT_SEARCHED]
         frontier = next_frontier
     return found
 
@@ -429,6 +486,18 @@ def payload_provenance(payload: Any) -> dict[str, Any]:
     return found if isinstance(found, dict) else {}
 
 
+def failed_series(payload: Any) -> list[str]:
+    """Each series the source refused, with its reason ("vector_id 1: no data")."""
+    failed = (payload.get("failed") or []) if isinstance(payload, dict) else []
+    if not _is_record_list(failed):
+        return []
+    return [
+        " ".join(f"{k} {v}" for k, v in item.items() if k != "reason")
+        + f": {item.get('reason', 'no reason given')}"
+        for item in failed
+    ]
+
+
 def _left_out(node: Any, best: list[dict[str, Any]], prefix: str = "") -> dict[str, Any]:
     """The result's fields outside the rows, by dotted name.
 
@@ -443,6 +512,8 @@ def _left_out(node: Any, best: list[dict[str, Any]], prefix: str = "") -> dict[s
         name = f"{prefix}{key}"
         if key == "provenance" or value is best:
             continue
+        if key == "columns" and _is_query_table(node):
+            continue  # the rows hold the names
         if isinstance(value, dict) and _holds(value, best):
             left.update(_left_out(value, best, f"{name}."))
         elif isinstance(value, dict):
@@ -463,11 +534,14 @@ def _holds(node: Any, best: list[dict[str, Any]]) -> bool:
 
 
 def rows_from_payload(payload: Any) -> list[dict[str, Any]]:
-    """The table a tool result holds: its largest list of objects.
+    """The table a tool result holds.
 
-    When each object holds its own list of objects (a series and its
-    observations: sdmx_get_data, wds_get_data_from_vectors), every inner row
-    is one row, carrying the outer object's other fields.
+    A query result (wds_query_series: `columns` with `rows` as lists of cells) is
+    the table when there is one, else the largest list of objects. When each
+    object holds its own list of objects (a series and its observations:
+    sdmx_get_data, wds_get_data_from_vectors), every inner row is one row,
+    carrying the outer object's other fields; an outer object without inner rows
+    keeps one row. A result whose only filled list is `failed` has no rows.
     """
     return rows_and_left_out(payload)[0]
 
@@ -481,26 +555,40 @@ def rows_and_left_out(payload: Any) -> tuple[list[dict[str, Any]], dict[str, Any
     """
     if isinstance(payload, dict) and isinstance(payload.get("result"), list):
         payload = payload["result"]  # FastMCP wraps a list result under "result"
-    lists = _record_lists(payload)
-    if not lists:
-        if isinstance(payload, dict):
-            single = {k: v for k, v in payload.items() if k != "provenance"}
-            return ([_flatten(single)] if single else []), {}
+    table = _query_table(payload)
+    lists = _record_lists(payload) if table is None else []
+    if table is not None:
+        # A query result is the data, however long the lists beside it, and even empty.
+        source = table["rows"]
+        names = _number_repeats(table["columns"])
+        best = [dict(zip(names, row, strict=True)) for row in source]
+    elif lists:
+        source = best = max(lists, key=len)
+    elif not isinstance(payload, dict):
         return [], {}
-    best = max(lists, key=len)
-    left = _left_out(payload, best)
-    child_keys = [
-        key
-        for key, value in best[0].items()
-        if isinstance(value, list) and value and all(isinstance(v, dict) for v in value)
-    ]
+    elif _is_record_list(payload.get("failed")):
+        # The source refused every series: there is no row, and `failed` says why.
+        return [], _left_out(payload, [])
+    else:
+        single = {k: v for k, v in payload.items() if k != "provenance"}
+        return ([_flatten(single)] if single else []), {}
+    left = _left_out(payload, source)
+    # Any object may hold the inner list: the first series can be the empty one.
+    child_keys = list(
+        dict.fromkeys(k for row in best for k, v in row.items() if _is_record_list(v))
+    )
     if not child_keys:
         return [_flatten(row) for row in best], left
-    key = max(child_keys, key=lambda k: sum(len(row.get(k) or []) for row in best))
-    rows = []
+
+    def children(row: dict[str, Any], key: str) -> list[dict[str, Any]]:
+        return row[key] if _is_record_list(row.get(key)) else []
+
+    key = max(child_keys, key=lambda k: sum(len(children(row, k)) for row in best))
+    rows: list[dict[str, Any]] = []
     for parent in best:
         outer = _flatten({k: v for k, v in parent.items() if k != key})
-        rows += [{**outer, **_flatten(child)} for child in parent.get(key) or []]
+        # An object with no inner rows keeps one row, so the series stays visible.
+        rows += [{**outer, **_flatten(child)} for child in children(parent, key)] or [outer]
     return rows, left
 
 
@@ -515,17 +603,7 @@ def clean_name(name: str) -> str:
 
 def clean_names(names: list[str]) -> list[str]:
     """janitor's clean_names: snake_case, and names that clean alike numbered."""
-    cleaned = [clean_name(n) for n in names]
-    taken: set[str] = set()
-    out = []
-    for name in cleaned:
-        candidate, suffix = name, 2
-        while candidate in taken:
-            candidate = f"{name}_{suffix}"
-            suffix += 1
-        taken.add(candidate)
-        out.append(candidate)
-    return out
+    return _number_repeats([clean_name(name) for name in names])
 
 
 _NUMBER = re.compile(r"[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?")
@@ -986,6 +1064,7 @@ def build_workbook(
     available: int,
     lang: str = "en",
     left_out: dict[str, Any] | None = None,
+    failed: list[str] | None = None,
 ) -> tuple[bytes, list[str], str | None, list[str]]:
     """The .xlsx bytes, its sheet names, a description of its chart and notes
     on how the rows were cleaned."""
@@ -1040,6 +1119,7 @@ def build_workbook(
             labels["left_out"],
             json.dumps(left_out, ensure_ascii=False, default=str)[:_MAX_CELL] if left_out else None,
         ),
+        *([(labels["not_returned"], "; ".join(failed)[:_MAX_CELL])] if failed else []),
         (labels["reproduce"], labels["reproduce_text"]),
         (labels["created"], datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")),
     ]
@@ -1100,9 +1180,11 @@ async def export(
         raise InvalidInput(_say(lang, "hosted" if hosted else "no_export_dir"))
     provenance: dict[str, Any] = {}
     left_out: dict[str, Any] = {}
+    failed: list[str] = []
     if rows is None:
         payload = await _call(str(tool_name), arguments or {}, lang)
         provenance = payload_provenance(payload)
+        failed = failed_series(payload)
         records, left_out = await run_parse(rows_and_left_out, payload)
         available = len(records)
     else:
@@ -1112,7 +1194,11 @@ async def export(
         records = await run_parse(lambda: [_flatten(row) for row in rows[:max_rows]])
     if not records:
         what = tool_name or _labels(lang)["the_rows"]
-        raise NotFound(_say(lang, "no_rows", what=what))
+        text = _say(lang, "no_rows", what=what)
+        if failed:
+            series = "; ".join(failed[:5]) + ("; ..." if len(failed) > 5 else "")
+            text += " " + _say(lang, "not_returned_note", count=len(failed), series=series)
+        raise NotFound(text)
     title = (title or tool_name or _labels(lang)["default_title"]).strip()[:120]
     content, sheets, chart, cleaning = await run_parse(
         build_workbook,
@@ -1124,6 +1210,7 @@ async def export(
         available=available,
         lang=lang,
         left_out=left_out,
+        failed=failed,
     )
     if len(content) > MAX_BYTES:
         raise InvalidInput(_say(lang, "too_big", size=len(content), limit=MAX_BYTES))
@@ -1134,6 +1221,10 @@ async def export(
     notes += cleaning
     if left_out:
         notes.append(_say(lang, "left_out_note", fields=", ".join(left_out)))
+    if failed:
+        more = _say(lang, "and_more", count=len(failed) - 5) if len(failed) > 5 else ""
+        series = "; ".join(failed[:5]) + more
+        notes.append(_say(lang, "not_returned_note", count=len(failed), series=series))
     saved_path = None
     encoded = None
     if delivery == "file" or (delivery == "auto" and local):

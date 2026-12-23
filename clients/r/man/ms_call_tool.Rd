@@ -7,7 +7,9 @@
 ms_call_tool(tool, ..., detail = NULL, client = ms_default_client())
 }
 \arguments{
-\item{tool}{Tool name, as [ms_search_tools()] returns it.}
+\item{tool}{Tool name, as [ms_search_tools()] returns it. Give it first and
+unnamed when the tool has an argument called `tool` itself:
+`ms_call_tool("feedback_draft_issue", tool = "boc_get_observations")`.}
 
 \item{...}{The tool's arguments, by name.}
 

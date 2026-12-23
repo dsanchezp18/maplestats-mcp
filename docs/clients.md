@@ -45,7 +45,12 @@ Transport rules the clients follow:
   repeats the request once.
 - Protocol version `2025-06-18`, sent as `mcp-protocol-version` after
   `initialize`.
-- Request timeout 240 s: the hosted server lets a tool call run 230 s.
+- Request timeout 240 s: the hosted server lets a tool call run 230 s. In Python it
+  covers the whole reply, although the server's keep-alive messages restart httpx's
+  own timeout.
+- The Python client follows a redirect (301, 302, 307, 308; five at most) with the
+  same POST, and leaves the token out when the address is on another host. Any other
+  status that is not 2xx raises.
 - Full results. Since 0.6.0 (2026-11-18) `call_tool` answers in a brief form by
   default: a list of six or more rows is one `{"format": "csv", "rows": n,
   "csv": "..."}` block instead of objects, the provenance keeps only what a
@@ -101,18 +106,41 @@ use a default one and take an optional client.
   in its full form unless the caller passes `detail="brief"`.
 - **Tidy rows** apply the rule `reproduce_workbook` already uses
   (`modules/reproduce/workbook.py::rows_and_left_out`), ported line for line:
-  the result's largest list of objects (searched four levels deep, provenance
-  aside) becomes the rows; when each of those objects holds its own list of
-  objects (a series and its observations), every inner object is a row and
-  carries the outer object's other fields; nested objects become dotted names
-  and scalar lists become `"; "`-joined text. Names are then cleaned to
+  - A query result always wins. When the result, or an object up to two levels
+    inside it, holds `columns` (a list of names) and `rows` (lists of cells, each as
+    long as `columns`), as `wds_query_series` returns, those rows are the data,
+    keyed by column name, however long the other lists are (`series` is then left
+    out as `"[list]"`). Of several, the one with most rows is taken, the first met
+    on a tie, outer levels first. A repeated name gets the first free number (`avg`,
+    `avg_2`). `columns` then does not count as left out.
+  - When that `rows` is empty, the query matched nothing: there are no rows, and the
+    clients' empty frame keeps the column names.
+  - Without a query result, the largest list of objects (searched four levels deep)
+    becomes the rows. Neither search enters `provenance`, `context` or `failed`, so a
+    call that refused more series than it returned still gives the observations.
+  - When there is no list of objects but `failed`, every series was refused: there are
+    no rows, and `failed` is left out in full.
+  - When those objects hold their own list of objects (a series and its
+    observations), every inner object is a row and carries the outer object's other
+    fields. The inner list is the field with the most inner objects over all the
+    outer ones, not only the first; ties go to the first field met. An outer object
+    with no inner rows keeps one row, so a series without observations stays visible.
+  - Nested objects become dotted names and scalar lists become `"; "`-joined text.
+  - The fields beside the rows are "left out": scalars with their value, lists and
+    objects as `"[list]"` or `"[object]"`. The clients keep `failed` whole (each
+    refused series with its reason); the workbook states those series in its notes.
+
+  `row_rules.json`, the same file in each client's fixtures, holds a case for each
+  part of the rule; `tests/test_client_tidy_parity.py` runs them on the server's
+  copy. Names are then cleaned to
   snake_case as `clean_names` does. No value conversion beyond JSON's own
   types: dates stay text, so the client never guesses a type the server did
   not state. A full result carries every field the tool returns, so the frame
   has a column for each (a StatCan observation's status codes, a series'
   `context_*` fields); nothing is dropped as empty, so a column that is null on
   every row (`non_numeric`) is still a column. A result with no observations
-  comes back as series metadata rows, not an empty frame. Before the rows are
+  comes back as series metadata rows, not an empty frame (an empty query and a call
+  whose every series was refused do give an empty frame). Before the rows are
   taken, a note the server states once for several items (a top-level
   `shared_notes` list, with "shared_notes[i]" in each item, as
   `shared/brief.py::share_repeated_notes` writes it in brief and full results
@@ -120,6 +148,27 @@ use a default one and take an optional client.
   item, and `shared_notes` is not reported as left out. This step is the
   clients' own: `rows_and_left_out` itself stays the port, and the raw result
   keeps `shared_notes` as the server sent it.
+- **A partial result warns.** `get_data` gives one warning (`warnings.warn`,
+  `rlang::warn` with class `maplestats_warning`, `@warn`) when `failed` is not empty,
+  naming the refused series and their reasons (the first five), and when the result
+  itself says rows were cut, quoting `provenance.limits`. Rows were cut when one of
+  `truncated`, `has_more`, `more_groups` or `more_hits` is true. A result without such
+  a flag is compared by its counts: the rows returned (`returned_count`, `returned`,
+  `rows_returned`, `records_returned`, `number_returned`, else the length of `rows`)
+  against the rows matched (the first present of `matching_rows`, `total_matched`,
+  `total_matches`, `total_matching`, `rows_matched`, `records_matched`,
+  `number_matched`, `matched_count`, `total_count`, `total_rows`). A result that
+  states only a total, beside a list not called `rows`, does not warn.
+- **Limits alone do not warn**, since they can be a tool's standing caps. Read them in
+  the provenance: `result.provenance["limits"]` in Python,
+  `attr(x, "provenance")$limits` in R, `metadata(df, "provenance").limits` in Julia.
+  The raw call never warns: its result holds every field.
+- **Column types.** Whole and decimal numbers in one column give a decimal column.
+  In Python and R, a column that mixes text and numbers is text.
+- **A tool with an argument called `tool`** (`docs_find_data_documentation`,
+  `feedback_draft_issue`): in R, give the tool's name first and unnamed, then
+  `tool = `. Naming the tool itself (`tool = "boc_get_observations"`) works for every
+  other tool. Python and Julia take the tool's name by position only.
 - **Citations travel with the frame.**
   - R: attributes on the tibble, `attr(x, "provenance")` (the list),
     `attr(x, "citation")` (character, one per distinct citation, from

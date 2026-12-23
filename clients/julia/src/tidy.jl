@@ -7,7 +7,10 @@
 
 const Record = Vector{Pair{String,Any}}
 
-is_object(x) = x isa AbstractDict
+# Fields that describe the result, never its rows: the search does not enter them.
+const NOT_SEARCHED = ("provenance", "context", "failed")
+
+is_object(x) = x isa AbstractDict || x isa Record
 is_record_list(x) = x isa AbstractVector && !isempty(x) && all(is_object, x)
 
 entries(node::AbstractDict) = Pair{String,Any}[string(k) => v for (k, v) in pairs(node)]
@@ -15,7 +18,43 @@ entries(node::Record) = node
 without_provenance(node) = filter(p -> first(p) != "provenance", entries(node))
 
 """
-Every list of objects in the payload, three levels deep, provenance aside, each
+Whether an object holds a query result: its column names once, and each row as a vector
+of cells. `rows` may be empty: the query then matched nothing.
+"""
+function is_query_table(node)
+    columns, rows = get_key(node, "columns"), get_key(node, "rows")
+    (columns isa AbstractVector && rows isa AbstractVector) || return false
+    is_cells(row) = row isa AbstractVector && length(row) == length(columns)
+    return !isempty(columns) &&
+           all(c -> c isa AbstractString, columns) &&
+           all(is_cells, rows)
+end
+
+"""
+The query result with most rows in the payload or up to two levels inside it, as
+`path => object`; the first met wins a tie, the outer levels first. `nothing` when there
+is none.
+"""
+function query_table(payload)
+    found = Pair{Vector{String},Any}[]
+    frontier = Pair{Vector{String},Any}[String[] => payload]
+    for _ in 1:3
+        nodes = filter(p -> is_object(last(p)), frontier)
+        append!(found, filter(p -> is_query_table(last(p)), nodes))
+        frontier = Pair{Vector{String},Any}[
+            [path; key] => value for (path, node) in nodes for
+            (key, value) in entries(node) if !(key in NOT_SEARCHED)
+        ]
+    end
+    isempty(found) && return nothing
+    return found[argmax([length(get_key(last(p), "rows")) for p in found])]
+end
+
+"""A query result's column names, with a repeated one numbered."""
+query_columns(table) = number_repeats(String[string(c) for c in get_key(table, "columns")])
+
+"""
+Every list of objects in the payload, three levels deep, `NOT_SEARCHED` aside, each
 with the keys that lead to it. JSON3 hands out a new view on every access, so a
 list is told apart by its path, not by `===`.
 """
@@ -28,7 +67,8 @@ function record_lists(payload)
             if is_record_list(node)
                 push!(found, path => node)
             elseif is_object(node)
-                for (key, value) in without_provenance(node)
+                for (key, value) in entries(node)
+                    key in NOT_SEARCHED && continue
                     push!(next_frontier, [path; key] => value)
                 end
             end
@@ -62,15 +102,22 @@ end
 holds(path::Vector{String}, best_path::Vector{String}) =
     length(path) < length(best_path) && best_path[1:length(path)] == path
 
-"""The result's fields outside the rows, by dotted name."""
+"""
+The result's fields outside the rows, by dotted name. `failed` (the series the source
+refused, with the reasons) is kept whole; any other list or object is named only.
+"""
 function left_out(node, best_path::Vector{String}, path::Vector{String}=String[])
     left = Record()
     is_object(node) || return left
     for (key, value) in without_provenance(node)
         here = [path; key]
         here == best_path && continue
+        # A query result's names are in its rows.
+        key == "columns" && is_query_table(node) && continue
         name = join(here, ".")
-        if is_object(value) && holds(here, best_path)
+        if key == "failed"
+            push!(left, name => value)
+        elseif is_object(value) && holds(here, best_path)
             append!(left, left_out(value, best_path, here))
         elseif is_object(value)
             push!(left, name => "[object]")
@@ -144,40 +191,57 @@ end
 """
     rows_and_left_out(payload) -> (rows, left_out)
 
-The table a result holds (its largest list of objects) and what it leaves out.
-When each object holds its own list of objects (a series and its
-observations), every inner object is one row carrying the outer fields.
+The table a result holds and what it leaves out. A query result (`columns` with `rows`
+as lists of cells) is the table when there is one, else the largest list of objects.
+When each object holds its own list of objects (a series and its observations), every
+inner object is one row carrying the outer fields; an outer object without any keeps one
+row. A result whose only filled list is `failed` has no rows.
 """
 function rows_and_left_out(payload)
     payload = unwrap_result(payload)
-    lists = record_lists(payload)
-    if isempty(lists)
-        is_object(payload) || return (Record[], Record())
+    table = query_table(payload)
+    lists = table === nothing ? record_lists(payload) : []
+    if table !== nothing
+        # A query result is the data, however long the lists beside it, and even empty.
+        path, node = table
+        best_path = [path; "rows"]
+        columns = query_columns(node)
+        best = Record[Record(columns .=> row) for row in get_key(node, "rows")]
+    elseif !isempty(lists)
+        best_path, best = lists[argmax(length.(last.(lists)))]
+    elseif !is_object(payload)
+        return (Record[], Record())
+    elseif is_record_list(get_key(payload, "failed"))
+        # The source refused every series: there is no row, and `failed` says why.
+        return (Record[], left_out(payload, String[]))
+    else
         single = without_provenance(payload)
-        isempty(single) && return (Record[], Record())
-        return ([flatten_record(single)], Record())
+        return (isempty(single) ? Record[] : [flatten_record(single)], Record())
     end
-    best_path, best = lists[argmax(length.(last.(lists)))]
     left = left_out(payload, best_path)
-    first_row = entries(best[1])
-    child_keys = [k for (k, v) in first_row if is_record_list(v)]
-    isempty(child_keys) && return ([flatten_record(row) for row in best], left)
+    # Any object may hold the inner list: the first series can be the empty one.
+    child_keys = unique(k for row in best for (k, v) in entries(row) if is_record_list(v))
+    isempty(child_keys) && return (Record[flatten_record(row) for row in best], left)
 
-    sizes = [
-        sum(length(something(get_key(row, k), [])) for row in best) for k in child_keys
-    ]
+    function children(row, key)
+        value = get_key(row, key)
+        return is_record_list(value) ? value : []
+    end
+    sizes = [sum(length(children(row, k)) for row in best) for k in child_keys]
     key = child_keys[argmax(sizes)]
     rows = Record[]
     for parent in best
         outer = flatten_record(filter(p -> first(p) != key, entries(parent)))
-        children = something(get_key(parent, key), [])
-        append!(rows, [update_record(outer, flatten_record(child)) for child in children])
+        inner = children(parent, key)
+        # An object with no inner rows keeps one row, so the series stays visible.
+        isempty(inner) && push!(rows, outer)
+        append!(rows, [update_record(outer, flatten_record(child)) for child in inner])
     end
     return (rows, left)
 end
 
-function get_key(node::AbstractDict, key::String)
-    for (k, v) in pairs(node)
+function get_key(node, key::String)
+    for (k, v) in entries(node)
         string(k) == key && return v
     end
     return nothing
@@ -192,10 +256,13 @@ function clean_name(name::AbstractString)
 end
 
 """clean_name for each, with names that clean alike numbered from 2."""
-function clean_names(names::AbstractVector{<:AbstractString})
+clean_names(names::AbstractVector{<:AbstractString}) = number_repeats(clean_name.(names))
+
+"""The names, with a repeated one given the first free number from 2."""
+function number_repeats(names::AbstractVector{<:AbstractString})
     taken = Set{String}()
     out = String[]
-    for name in clean_name.(names)
+    for name in names
         candidate, suffix = name, 2
         while candidate in taken
             candidate = "$(name)_$(suffix)"
@@ -207,9 +274,29 @@ function clean_names(names::AbstractVector{<:AbstractString})
     return out
 end
 
-"""Flat records as a DataFrame: one column per name in first-seen order."""
-function rows_to_frame(rows::Vector{Record})
-    columns = unique(first(p) for row in rows for p in row)
+"""
+One column's cells as a vector. JSON writes 2.0 and 2 alike, so a column of numbers can
+mix whole and decimal ones: it is read as Float64. Booleans stay Bool.
+"""
+function column_vector(values)
+    narrowed = identity.(values)
+    is_number(v) = v isa Real && !(v isa Bool)
+    if !isconcretetype(nonmissingtype(eltype(narrowed))) &&
+        all(v -> ismissing(v) || is_number(v), narrowed)
+        return [ismissing(v) ? missing : Float64(v) for v in narrowed]
+    end
+    return narrowed
+end
+
+"""The rows' field names in first-seen order; a query without rows still has them."""
+function column_names(payload, rows::Vector{Record})
+    table = isempty(rows) ? query_table(unwrap_result(payload)) : nothing
+    table === nothing || return query_columns(last(table))
+    return unique(String[first(p) for row in rows for p in row])
+end
+
+"""Flat records as a DataFrame: one column per name."""
+function rows_to_frame(rows::Vector{Record}, columns=column_names(nothing, rows))
     frame = DataFrame()
     for (column, name) in zip(columns, clean_names(columns))
         values = map(rows) do row
@@ -217,7 +304,7 @@ function rows_to_frame(rows::Vector{Record})
             value = at === nothing ? missing : last(row[at])
             value === nothing ? missing : value
         end
-        frame[!, name] = identity.(values)
+        frame[!, name] = column_vector(values)
     end
     return frame
 end
@@ -231,6 +318,70 @@ function result_provenance(payload)
     is_object(payload) || return Dict{String,Any}()
     found = get_key(payload, "provenance")
     return is_object(found) ? found : Dict{String,Any}()
+end
+
+# The fields that say rows were cut, as the server's result models name them. A flag
+# decides alone; without one, the count of matches is compared with the rows returned.
+const CUT_FLAGS = ("truncated", "has_more", "more_groups", "more_hits")
+const MATCHED = (
+    "matching_rows",
+    "total_matched",
+    "total_matches",
+    "total_matching",
+    "rows_matched",
+    "records_matched",
+    "number_matched",
+    "matched_count",
+    "total_count",
+    "total_rows",
+)
+const RETURNED = (
+    "returned_count", "returned", "rows_returned", "records_returned", "number_returned"
+)
+
+"""How the result says that rows were cut, or `nothing` when it does not."""
+function cut_text(payload)
+    flags = [name for name in CUT_FLAGS if get_key(payload, name) isa Bool]
+    if !isempty(flags)
+        cut = filter(name -> get_key(payload, name), flags)
+        isempty(cut) && return nothing
+        return "The server cut the result ($(first(cut)) is true)."
+    end
+    is_count(value) = value isa Integer && !(value isa Bool)
+    counts(names) = filter(is_count, [get_key(payload, name) for name in names])
+    matched, returned = counts(MATCHED), counts(RETURNED)
+    rows = get_key(payload, "rows")
+    isempty(returned) && rows isa AbstractVector && (returned = [length(rows)])
+    (isempty(matched) || isempty(returned)) && return nothing
+    first(returned) < first(matched) || return nothing
+    return "$(first(returned)) of $(first(matched)) rows returned."
+end
+
+"""
+What the caller must know of a partial result: the series the server could not return,
+with the reasons, and rows it cut. `nothing` when there is neither. `provenance.limits`
+alone is no reason to warn: it can state a tool's standing caps. It is quoted when rows
+were cut.
+"""
+function warning_text(payload)
+    is_object(payload) || return nothing
+    parts = String[]
+    failed = get_key(payload, "failed")
+    if is_record_list(failed)
+        named = map(first(failed, 5)) do item
+            which = join(["$(k) $(v)" for (k, v) in entries(item) if k != "reason"], " ")
+            return "$(which): $(something(get_key(item, "reason"), "no reason given"))"
+        end
+        more = length(failed) > 5 ? "; and $(length(failed) - 5) more" : ""
+        push!(parts, "$(length(failed)) series not returned ($(join(named, "; "))$(more)).")
+    end
+    cut = cut_text(payload)
+    if cut !== nothing
+        push!(parts, cut)
+        limits = get_key(result_provenance(payload), "limits")
+        limits in (nothing, "") || push!(parts, "Limits: $(limits)")
+    end
+    return isempty(parts) ? nothing : join(parts, " ")
 end
 
 function find_citations!(found::Vector{String}, node)
