@@ -24,6 +24,9 @@ TOOLS = {
     for tool in module["tools"]
 }
 
+# Results no recording has, by path: nothing found, and more variables than maxvar allows.
+SHAPES = {"empty": [], "wide": [{f"v{i}": i for i in range(3000)}]}
+
 
 def recorded(name: str) -> dict:
     text = (FIXTURES / f"{name}.sse").read_text(encoding="utf-8")
@@ -62,7 +65,9 @@ def tool_result(params: dict) -> dict:
 
 
 class Handler(BaseHTTPRequestHandler):
-    """The path picks a fault: /limited, /broken, /expired, /slow; /mcp has none."""
+    """The path picks a fault: /limited, /broken, /expired, /slow, or a SHAPES result.
+
+    /mcp has none. A whole address as the path means the client uses this as its proxy."""
 
     protocol_version = "HTTP/1.1"
     seen: ClassVar[list[dict]] = []
@@ -82,6 +87,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         message = json.loads(self.rfile.read(int(self.headers["content-length"])))
         fault = self.path.strip("/")
+        if fault.startswith("http:") and "proxy-authorization" not in self.headers:
+            return self.reply(407, proxy_authenticate='Basic realm="proxy"')
         self.seen.append(
             {"path": fault, "headers": {k.lower(): v for k, v in self.headers.items()}} | message
         )
@@ -104,7 +111,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, "Session not found")
         if fault == "slow":
             time.sleep(3)
-        answer = {"jsonrpc": "2.0", "id": message["id"], "result": tool_result(message["params"])}
+        result = tool_result(message["params"])
+        if fault in SHAPES and message["params"]["name"] == "call_tool":
+            result = {"structuredContent": {"result": SHAPES[fault]}}
+        answer = {"jsonrpc": "2.0", "id": message["id"], "result": result}
         text = json.dumps(answer, ensure_ascii=False)
         body = f"event: message\ndata: {re.sub(chr(10), ' ', text)}\n\n"
         return self.reply(200, body, content_type="text/event-stream")

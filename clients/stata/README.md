@@ -47,6 +47,19 @@ are loaded as text, as in the other clients. The hosted server limits the reques
 a caller may send in a minute, so ask for many series in one call instead of
 looping over them.
 
+## Update
+
+Restart Stata, then, before any other `maplestats` command:
+
+```stata
+ado update maplestats, update
+```
+
+Once a command has run, Stata holds `maplestats.jar` open until it exits, and on
+Windows an update in that session replaces the other files but not the jar. The
+command then stops and says to restart. New tools and sources need no update: the
+command reads them from the server.
+
 ## Settings
 
 | Setting | Default |
@@ -71,5 +84,5 @@ python clients/stata/test/run_stata.py             # runs the command in Stata; 
 No test reaches the network: `test/replay_server.py` answers with the responses
 recorded for the Python client (`clients/python/tests/fixtures`). CI has no Stata, so
 run the last one by hand before merging a change here. A new version number goes in
-`Client.java`, `maplestats.ado`, `maplestats.sthlp`, and as a new
+`Client.java`, `maplestats.ado` (twice), `maplestats.sthlp`, and as a new
 `Distribution-Date` in `maplestats.pkg`, which is what `ado update` compares.

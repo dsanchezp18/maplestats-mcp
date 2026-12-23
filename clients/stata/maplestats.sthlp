@@ -76,7 +76,9 @@ Java that comes with Stata, so there is nothing else to install.
 {it:tool_options} are the tool's own arguments, written as Stata options:
 {cmd:series_names(FXUSDCAD) recent(12)}. Type a list with blanks between its
 items, and put quotes around an item that contains blanks:
-{cmd:geographies("British Columbia" Alberta)}. Type a true or false option as
+{cmd:geographies("British Columbia" Alberta)}. If
+{cmd:maplestats describe} says an option takes a string or a list, put quotes
+around every item: {cmd:province("Alberta" "New Brunswick")}. Type a true or false option as
 {cmd:option(true)}, {cmd:option(false)}, or {cmd:option} alone for true. A few
 tools take a JSON object or list, which you type as JSON.
 
@@ -132,9 +134,15 @@ Environment variables with the same names also work. Your Stata proxy settings
 ({helpb netio}) apply.
 
 {pstd}
+{bf:Updating.} Restart Stata first, then type {cmd:ado update maplestats, update}
+before any {cmd:maplestats} command. Stata cannot replace the package's Java file
+once a command has used it.
+
+{pstd}
 {bf:Return codes.} 198: an option is wrong or missing. 498: the tool reported an
 error, and the message says how to fix the call. 677: the server could not be
-reached or refused the request.
+reached or refused the request. 2000: the tool found nothing, and the data in
+memory are kept.
 
 
 {marker examples}{...}

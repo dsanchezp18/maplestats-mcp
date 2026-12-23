@@ -4,6 +4,8 @@ import io.danielstats.maplestats.Json;
 import io.danielstats.maplestats.MapleStatsException;
 import io.danielstats.maplestats.Options;
 import io.danielstats.maplestats.Tidy;
+import java.net.Authenticator;
+import java.net.PasswordAuthentication;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -33,6 +35,18 @@ public final class Driver {
         }
         System.out.write(Json.write(answers).getBytes(StandardCharsets.UTF_8));
         System.out.flush();
+    }
+
+    /** The settings Stata's loadStataProxySettings makes for a proxy with a password. */
+    private static void useProxy(String port) {
+        System.setProperty("http.proxyHost", "127.0.0.1");
+        System.setProperty("http.proxyPort", port);
+        Authenticator.setDefault(new Authenticator() {
+            @Override
+            protected PasswordAuthentication getPasswordAuthentication() {
+                return new PasswordAuthentication("user", "pass".toCharArray());
+            }
+        });
     }
 
     private static Object answer(Map<String, Object> request) {
@@ -67,6 +81,9 @@ public final class Driver {
                 return Options.write(Json.object(request.get("arguments")));
             case "run":
                 String url = Json.text(request.get("url"));
+                if (request.containsKey("proxy")) {
+                    useProxy(Json.text(request.get("proxy")));
+                }
                 boolean stop = Boolean.TRUE.equals(request.get("stop"));
                 Client client = CLIENTS.computeIfAbsent(url, u -> new Client(u, "secret", () -> stop));
                 String tool = Json.text(request.get("tool"));

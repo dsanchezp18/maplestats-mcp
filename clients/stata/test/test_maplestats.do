@@ -95,6 +95,27 @@ maplestats code boc_get_observations, series_names(FXUSDCAD) recent(3)
 capture noisily maplestats code boc_get_observations, series_names(FXUSDCAD) language(all)
 assert _rc == 198
 
+* A result that is empty or wider than maxvar leaves the data in memory ----
+
+local base = subinstr("`url'", "/mcp", "", 1)
+clear
+set maxvar 2048
+quietly set obs 1
+generate kept = 1
+global MAPLESTATS_URL "`base'/wide"
+capture noisily maplestats get boc_get_observations, series_names(FXUSDCAD) clear
+assert _rc == 900 & kept == 1
+global MAPLESTATS_URL "`base'/empty"
+capture noisily maplestats get boc_get_observations, series_names(FXUSDCAD) clear
+assert _rc == 2000 & kept == 1
+global MAPLESTATS_URL "`url'"
+
+* A command and a jar of different versions stop with advice to restart ----
+
+global MAPLESTATS_ADO "0.0.1"
+capture noisily javacall io.danielstats.maplestats.StataMain search, jars(maplestats.jar)
+assert _rc == 498
+
 * 7. Wrong commands and an unreachable server ----
 
 capture noisily maplestats

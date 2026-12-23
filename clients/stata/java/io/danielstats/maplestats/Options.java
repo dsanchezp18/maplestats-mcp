@@ -200,6 +200,11 @@ public final class Options {
             words(text).forEach(word -> list.add(scalar(word, itemTypes)));
             return list;
         }
+
+        // Text or a list: blanks may belong to the text (New Brunswick), so a list needs quotes.
+        if (types.contains("array") && text.matches("(?s)[\"`].*") && words(text).size() > 1) {
+            return new ArrayList<Object>(words(text));
+        }
         return scalar(unquote(text), types);
     }
 

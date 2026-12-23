@@ -10,6 +10,10 @@ program define maplestats
             "plan, code or raw; see {help maplestats}"
         exit 198
     }
+
+    * The jar compares this with its own version, to catch a half-finished update.
+
+    global MAPLESTATS_ADO "0.1.0"
     maplestats_`subcommand' `macval(rest)'
 end
 

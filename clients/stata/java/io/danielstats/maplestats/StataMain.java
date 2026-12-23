@@ -39,6 +39,12 @@ public final class StataMain {
 
     private static int guarded(Command command) {
         try {
+            // Stata keeps the jar it loaded until it exits, and on Windows cannot replace it.
+            if (!Client.VERSION.equals(Macro.getGlobal("MAPLESTATS_ADO"))) {
+                throw new MapleStatsException(MapleStatsException.TOOL, "maplestats was updated while this Stata"
+                        + " session was using it. Restart Stata; if this message comes back, install maplestats"
+                        + " again before using it.");
+            }
             command.run();
             return 0;
         } catch (MapleStatsException error) {
@@ -174,9 +180,17 @@ public final class StataMain {
             Tidy.Rows result = Tidy.rows(payload);
             List<String> citations = Tidy.citations(payload);
 
-            // Only now, with the new rows in hand, does the dataset in memory go.
-            SFIToolkit.executeCommand("clear", false);
             Frame frame = new Frame(result.rows);
+            if (frame.rows == 0 || frame.columns.isEmpty()) {
+                throw new MapleStatsException(2000, "no observations: " + tool + " found nothing for these options");
+            }
+            if (frame.columns.size() > Data.getMaxVars()) {
+                throw new MapleStatsException(900, "the result has " + frame.columns.size()
+                        + " variables, more than maxvar allows; see help set_maxvar");
+            }
+
+            // Only now, with rows that fit in hand, does the dataset in memory go.
+            SFIToolkit.executeCommand("clear", false);
             load(frame);
             document(tool, arguments, citations, Tidy.provenance(payload));
 
@@ -205,10 +219,6 @@ public final class StataMain {
     }
 
     private static void load(Frame frame) {
-        if (frame.columns.size() > Data.getMaxVars()) {
-            throw new MapleStatsException(900, "the result has " + frame.columns.size()
-                    + " variables, more than maxvar allows; see help set_maxvar");
-        }
         failOn(Data.setObsTotal(frame.rows), "make room for " + frame.rows + " observations");
         for (Frame.Column column : frame.columns) {
             int width = 1;
@@ -349,7 +359,7 @@ public final class StataMain {
         }
 
         // Java's own working directory is not the one Stata's cd changes.
-        Path path = Paths.get(SFIToolkit.getWorkingDir()).resolve(file);
+        Path path = Paths.get(SFIToolkit.getWorkingDir()).resolve(SFIToolkit.processTildePath(file));
         Files.write(path, text.getBytes(StandardCharsets.UTF_8));
         SFIToolkit.displayln("(saved to " + plain(file) + ")");
     }

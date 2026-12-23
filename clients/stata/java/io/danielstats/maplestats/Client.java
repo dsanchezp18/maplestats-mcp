@@ -1,6 +1,7 @@
 package io.danielstats.maplestats;
 
 import java.io.IOException;
+import java.net.Authenticator;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -39,7 +40,19 @@ public final class Client {
         this.url = url;
         this.token = token;
         this.stop = stop;
-        this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build();
+        HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30));
+
+        // On plain http, Java offers an HTTP/2 upgrade, and uvicorn with httptools then drops
+        // the request's body (seen 2026-12-23: 0 of 180 bytes arrived).
+        if (!url.startsWith("https:")) {
+            builder.version(HttpClient.Version.HTTP_1_1);
+        }
+
+        // Where Stata puts its proxy user and password; HttpClient does not look there itself.
+        if (Authenticator.getDefault() != null) {
+            builder.authenticator(Authenticator.getDefault());
+        }
+        this.http = builder.build();
     }
 
     // Transport ---------------------------------------------------------------

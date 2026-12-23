@@ -155,6 +155,8 @@ class ClientTest(unittest.TestCase):
             "flag": {"flag": True},
             "flag(false)": {"flag": False},
             "either(New Brunswick)": {"either": "New Brunswick"},
+            'either("New Brunswick")': {"either": "New Brunswick"},
+            'either("New Brunswick" "Alberta")': {"either": ["New Brunswick", "Alberta"]},
             'either(["a", "b"])': {"either": ["a", "b"]},
             'filters({"a": ")"})': {"filters": {"a": ")"}},
             "id(14100287)": {"id": 14100287},
@@ -211,6 +213,16 @@ class ClientTest(unittest.TestCase):
         answers, seen = self.run_tool("expired")
         self.assertEqual(answers[0]["value"], payload("boc"))
         self.assertEqual([s["method"] for s in seen].count("initialize"), 2)
+
+    def test_plain_http_offers_no_upgrade(self) -> None:
+        # uvicorn with httptools drops the body of a request that offers one.
+        _, seen = self.run_tool("mcp")
+        self.assertFalse([s for s in seen if "upgrade" in s["headers"]])
+
+    def test_a_proxy_with_a_password(self) -> None:
+        port = self.base.rsplit(":", 1)[1]
+        answers, _ = self.run_tool("mcp", url="http://maplestats.invalid/mcp", proxy=port)
+        self.assertEqual(answers[0].get("value"), payload("boc"), answers[0])
 
     def test_errors_carry_a_return_code(self) -> None:
         cases = [
