@@ -72,6 +72,8 @@ maplestats search zzqx
 assert r(N) == 0
 maplestats describe boc_get_observations
 assert strpos(r(options), "series_names") > 0 & r(required) == "series_names"
+maplestats describe cgc_exports_query
+assert strpos(r(options), "grain") > 0
 maplestats plan "Unemployment rate in Alberta"
 assert strpos(r(tools), "ab_economic_list_tables") > 0
 assert _N == 6

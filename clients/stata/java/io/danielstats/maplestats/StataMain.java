@@ -163,7 +163,8 @@ public final class StataMain {
                 kinds.add(type.equals("object") ? "JSON object" : type);
             }
         }
-        return String.join(" or ", kinds);
+        boolean either = kinds.contains("string") && kinds.stream().anyMatch(kind -> kind.startsWith("list"));
+        return String.join(" or ", kinds) + (either ? " (several: put quotes around each)" : "");
     }
 
     private static List<String> strings(List<Object> values) {
