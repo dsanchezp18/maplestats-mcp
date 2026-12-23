@@ -1,7 +1,7 @@
 """Tests for provincial election results against real payloads saved 2026-10-01.
 
 The fixtures are cut from the live files, with their original fields and quirks:
-qc_2022.json and qc_2012.json (Elections Quebec, three and one ridings),
+qc_2026.json, qc_2022.json and qc_2012.json (Elections Quebec, three, three and one ridings),
 ab_results_2023.html and ab_winners_2023.html (Elections Alberta's unbalanced
 upper-case HTML, three divisions including one with two independents in one cell),
 bc_by_va.csv (Windows-1252 with a byte order mark, one district in 2020, one
@@ -33,6 +33,7 @@ def _bytes(name: str) -> bytes:
     return (_HERE / name).read_bytes()
 
 
+QC_2026 = quebec.file_url("2026-10-05")
 QC_2022 = quebec.file_url("2022-10-03")
 QC_2012 = quebec.file_url("2012-09-04")
 AB_PAGE = alberta.results_url("101")
@@ -50,7 +51,8 @@ def _mock_alberta(httpx_mock):
 def test_list_elections_covers_three_provinces_and_blocks_ontario():
     listing = client.list_elections()
     by_province = {p: [e for e in listing.elections if e.province == p] for p in ("qc", "ab", "bc")}
-    assert len(by_province["qc"]) == 14 and by_province["qc"][0].date == "2022-10-03"
+    assert len(by_province["qc"]) == 15 and by_province["qc"][0].date == "2026-10-05"
+    assert by_province["qc"][0].seats == 127 and by_province["qc"][1].seats == 125
     assert [e.date[:4] for e in by_province["ab"]] == ["2023", "2019", "2015", "2012", "2008"]
     assert by_province["bc"][0].seats == 93
     assert [b.province for b in listing.blocked] == ["on"]
@@ -135,12 +137,41 @@ async def test_quebec_party_candidate_and_number_filters(httpx_mock):
     assert {r.district for r in by_number.rows} == {"Mercier"}
 
 
-async def test_quebec_defaults_to_the_latest_election_and_pages(httpx_mock):
+async def test_quebec_defaults_to_the_latest_election(httpx_mock):
+    httpx_mock.add_response(url=QC_2026, content=_bytes("qc_2026.json"))
+    result = await client.get_results("qc", winners_only=True)
+    assert result.election_date == "2026-10-05"
+    assert "127 districts" in (result.provenance.coverage or "")
+    # Vachon was won by 3 votes (10,023 to 10,020).
+    assert [(r.district, r.candidate, r.votes) for r in result.rows] == [
+        ("Abitibi-Est", "Stéphane Tremblay", 7192),
+        ("Vachon", "Stephan Fogaing", 10023),
+        ("Laurier-Dorion", "Andrés Fontecilla", 14577),
+    ]
+    vachon = result.districts[1]
+    assert (vachon.valid_votes, vachon.rejected_ballots, vachon.turnout) == (36431, 730, 68.43)
+
+
+async def test_quebec_2026_codes_without_dots_answer_to_each_abbreviation(httpx_mock):
+    httpx_mock.add_response(url=QC_2026, content=_bytes("qc_2026.json"))
+
+    async def codes(party: str) -> set[str | None]:
+        found = await client.get_results("qc", "2026", party=party)
+        return {r.party_code for r in found.rows}
+
+    assert await codes("PLQ") == await codes("qlp") == {"PLQ/QLP"}
+    assert await codes("CQ") == {"CQ-EMO"}
+    assert await codes("PCOQ") == await codes("conservateur") == {"PCOQ"}
+    # In 2026 "PCQ" is the Parti communiste's code and one of the Parti canadien's.
+    assert await codes("PCQ") == {"PCQ", "PCQ/CPQ"}
+
+
+async def test_quebec_pages_through_the_rows(httpx_mock):
     httpx_mock.add_response(url=QC_2022, content=_bytes("qc_2022.json"))
-    result = await client.get_results("qc", limit=2)
+    result = await client.get_results("qc", "2022", limit=2)
     assert result.election_date == "2022-10-03" and len(result.rows) == 2
     assert result.truncated and result.provenance.limits
-    rest = await client.get_results("qc", limit=2, offset=2)
+    rest = await client.get_results("qc", "2022", limit=2, offset=2)
     assert rest.rows[0].candidate == "Benjamin Gingras" and rest.offset == 2
     assert rest.provenance.cached
 
@@ -322,7 +353,7 @@ async def test_bc_blank_affiliation_is_labelled_not_unknown(httpx_mock):
 
 async def test_province_code_is_case_insensitive_and_listing_links_its_own_page(httpx_mock):
     httpx_mock.add_response(url=QC_2022, content=_bytes("qc_2022.json"))
-    upper = await client.get_results("QC", winners_only=True)
+    upper = await client.get_results("QC", "2022", winners_only=True)
     assert upper.province == "qc" and upper.total_rows == 3
     with pytest.raises(InvalidInput, match="province must be one of"):
         await client.get_results("Xx")
@@ -385,7 +416,7 @@ async def test_redirect_to_another_host_is_refused(httpx_mock):
         url=QC_2022, status_code=302, headers={"Location": "https://evil.example/results.json"}
     )
     with pytest.raises(UpstreamError, match="evil.example"):
-        await client.get_results("qc")
+        await client.get_results("qc", "2022")
     assert [r.url.host for r in httpx_mock.get_requests()] == ["donnees.electionsquebec.qc.ca"]
 
 

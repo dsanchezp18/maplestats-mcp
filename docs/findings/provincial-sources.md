@@ -450,6 +450,34 @@ spatial surface remains separate. Portal content is English-only; the module
 preserves the Open Government Licence—Newfoundland and Labrador attribution
 and every source/detail/download URL.
 
+## Newfoundland and Labrador GeoHubs
+
+**Status:** Shipped 2026-12-23 as `arcgis_hub_*` with `portal="nl_geohub"`
+(geohub-gnl.hub.arcgis.com) and `portal="nl_water"`
+(nl-water-resources-geohub-gnl.hub.arcgis.com). Checked that day:
+
+- **robots.txt.** The file every Hub site has, the Saskatchewan GeoHub included: `/sites/`,
+  `/admin/`, `/sessions/`, `/groups/`, `/people/` and `/workspace/` are disallowed, `/api/` is
+  not. It also asks for `Crawl-delay: 60`, which the family's shared pace (2 requests a
+  second per portal) does not follow on any portal.
+- **Licences, `nl_geohub` (25 datasets).** 21 link the Open Government Licence - Newfoundland
+  and Labrador (https://opendata.gov.nl.ca/public/opendata/page/?page-id=licence);
+  GeoNames NL links the Open Government Licence - Canada; Labrador Ecoregions and EcoRegions
+  state none. Provincial Protected Areas has its own terms: "you agree not to provide a
+  digital reproduction of the original data to a third party". `Portal.withheld_items`
+  therefore refuses its rows; search and detail (with those terms) stay.
+- **Licences, `nl_water` (30 datasets).** 29 link the same provincial licence; "Climate Change
+  Annual Projections _ Climate Stations" states none.
+- **Wildfire longitudes.** In "FAL - Wildfire" (2,719 points, 2006 to 2026) the `LONGITUDE`
+  attribute is positive for 84 fires (2023: 53, 2024: 5, 2025: 23, 2026: 3). Two of
+  them (2025-161 and 2026-658) also have latitude and longitude swapped. The point geometry
+  is inside the province for every fire that has one, so the portal's note sends readers to
+  `return_geometry=true` (points in Web Mercator metres); the attributes are returned as
+  published.
+- The full catalogues (47 and 51 items) add web maps, apps, PDFs and dashboards. Item detail
+  for those answers 404 in the "dataset" collection, so both portals use `collection="all"`
+  with `search_collection="dataset"`, as Ottawa does.
+
 ## Sequence 3: Newfoundland and Labrador custom portal
 
 Adaptor for Newfoundland and Labrador.
@@ -680,7 +708,7 @@ Each source's terms were read before any data were requested.
 
 | Province | Source | Terms (wording) | Decision |
 |---|---|---|---|
-| Quebec | `donnees.electionsquebec.qc.ca/production/provincial/resultats/archives/gen<date>/resultats.json`, the files the result pages read (found in `historiqueResultatsGen.js`); 14 general elections, 1973-10-29 to 2022-10-03 | https://www.electionsquebec.qc.ca/notre-institution/conditions-dutilisation/: "Vous pouvez télécharger et reproduire tout élément de notre site Web à des fins non lucratives. Dans ce contexte, aucune autorisation n'est requise et c'est gratuit. Vous devez cependant mentionner la source et notre droit d'auteur (©)." Other uses need written permission. | Built; paced at one request per 10 seconds, cached a day, attribution on every response. Non-profit use only. |
+| Quebec | `donnees.electionsquebec.qc.ca/production/provincial/resultats/archives/gen<date>/resultats.json`, the files the result pages read (found in `historiqueResultatsGen.js`); 15 general elections, 1973-10-29 to 2026-10-05 | https://www.electionsquebec.qc.ca/notre-institution/conditions-dutilisation/: "Vous pouvez télécharger et reproduire tout élément de notre site Web à des fins non lucratives. Dans ce contexte, aucune autorisation n'est requise et c'est gratuit. Vous devez cependant mentionner la source et notre droit d'auteur (©)." Other uses need written permission. | Built; paced at one request per 10 seconds, cached a day, attribution on every response. Non-profit use only. |
 | Alberta | `officialresults.elections.ab.ca/orResultsPGE.cfm?EventId=N` (all divisions) and `orWinningCandidates.cfm?EventId=N`; events 12 (2008), 21 (2012), 31 (2015), 60 (2019), 101 (2023) | https://www.elections.ab.ca/terms-conditions/ ("Terms of Use - Non-Commercial or Educational Reproduction"): may be reproduced "without charge or further permission" if the materials are not modified, users exercise due diligence, Elections Alberta is identified as the source, and the reproduction is not represented as an official version. Commercial reproduction of multiple copies is prohibited. | Built; attribution and a "not an official version" statement on every response; non-commercial use only. Per-division pages name every candidate (87 requests per election) and are not read. |
 | British Columbia | BC Data Catalogue dataset `provincial-voting-results` (two CSVs: by voting area 2005-2020, 30 MB, Windows-1252; by voting place from 2022, 1.6 MB, UTF-8) | Elections BC Open Data Licence (https://www.elections.bc.ca/docs/EBC-Open-Data-Licence.pdf): "a worldwide, royalty-free, perpetual, non-exclusive licence to use the Information, including for commercial purposes"; attribution "Contains information licenced under the Elections BC Open Data Licence". Only the catalogue's download URLs are used. | Built; resource URLs are fixed, not found through the CKAN API. |
 | Ontario | `results.elections.on.ca` Election Explorer (`/api/election-explorer/candidates`, POST, returns every candidate with party, votes and winner flag, 1867 onward) and its CSV download | https://www.elections.on.ca/en/terms-of-use.html: its terms do not permit automated access to copy data from the sites; content "may not be copied, downloaded, reproduced, republished ... except for personal use, without the prior written consent of Elections Ontario". The terms cover "any other websites owned by Elections Ontario" | Not built. data.ontario.ca has no provincial general election dataset (one search hit, municipal election results). |
@@ -706,6 +734,20 @@ seats for all 25 elections (Quebec 110, 122 or 125; Alberta 83 in 2008 and 87 af
 85, 85, 87, 87, 93), party seats add up, and the newest election of each province matches
 known results (Quebec 2022 CAQ 90, PLQ 21, QS 11, PQ 3; Alberta 2023 UCP 49, NDP 38; BC 2024
 NDP 47, Conservative 44, Green 2).
+
+### Quebec general election of 5 October 2026 (added 2026-12-23)
+
+`gen2026-10-05/resultats.json` (208 KB) has the 2022 file's layout. It is final:
+`isResultatsFinaux` is true for the province and all 127 ridings, all 20,704 polls are in,
+and the file is stamped 2026-10-26. The 908 candidate rows add up to the file's own totals:
+4,284,358 valid votes, 63,387 rejected ballots, 6,495,984 electors (turnout 66.93%), and the
+votes and seats of each of the 21 party entries (PQ 60, PLQ 39, PCOQ 19, QS 9, CAQ 0). No riding is
+tied; the closest, Vachon, was won by 3 votes (10,023 to 10,020).
+
+Party codes lost their dots: "PLQ/QLP" and "CQ-EMO", where 2022 has "P.L.Q./Q.L.P." and
+"C.Q.". The `party` filter splits every Quebec code, dotted or not, so "PLQ" still finds
+the Liberals. "PCQ" is the Parti communiste's code in 2026 (and part of the Parti canadien's,
+"PCQ/CPQ"); the Conservatives are "PCOQ".
 
 ### Saskatchewan (added 2026-10-02)
 

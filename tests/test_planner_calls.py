@@ -177,9 +177,28 @@ def test_a_permit_question_keeps_only_the_named_citys_records():
 
 
 def test_cue_words_are_written_as_the_question_is_normalized():
-    words = [w for group in (cues.POLICE, cues.TRANSIT, cues.WATER, cues.ENERGY) for w in group]
+    groups = (
+        cues.POLICE,
+        cues.TRANSIT,
+        cues.WATER,
+        cues.ENERGY,
+        cues.NL_GEOHUB,
+        cues.NL_WATER,
+    )
+    words = [w for group in groups for w in group]
     words += [w for group in cues.SIDE_TRIPS.values() for w in group]
     assert not [w for w in words if client._normalize(w.rstrip("*")) != w.rstrip("*")]
+
+
+def test_newfoundland_geohubs_join_a_plan_on_their_topics():
+    def portals(question: str) -> set[str]:
+        plan = client.plan(question)
+        calls = [s.call or "" for place in plan.places for s in place.steps]
+        return {p for p in ("nl_geohub", "nl_water") if any(p in call for call in calls)}
+
+    assert portals("wildfires in Newfoundland") == {"nl_geohub"}
+    assert "nl_water" in portals("barrages à Terre-Neuve-et-Labrador")
+    assert portals("fishery jobs in NL") == set()
 
 
 async def test_plan_query_output_does_not_grow_past_the_recorded_baseline():

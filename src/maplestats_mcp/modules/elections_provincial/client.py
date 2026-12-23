@@ -65,8 +65,10 @@ _DETAIL = {
 _NOTES = {
     "en": [
         (
-            "Quebec, 1973 to 2022: every candidate, from Elections Quebec's open data. The files "
-            "do not flag the winner, so the candidate with the most votes is marked elected."
+            "Quebec, 1973 to 2026: every candidate, from Elections Quebec's open data. The files "
+            "do not flag the winner, so the candidate with the most votes is marked elected. "
+            "Party codes change between elections: the Conservatives are PCOQ in 2026, when "
+            "PCQ is the Parti communiste."
         ),
         (
             "Alberta, 2008 to 2023: votes by party in each electoral division from Elections "
@@ -101,9 +103,10 @@ _NOTES = {
     ],
     "fr": [
         (
-            "Québec, 1973 à 2022 : tous les candidats, d'après les données ouvertes d'Élections "
+            "Québec, 1973 à 2026 : tous les candidats, d'après les données ouvertes d'Élections "
             "Québec. Les fichiers n'indiquent pas le gagnant : le candidat ayant le plus de "
-            "votes est marqué élu."
+            "votes est marqué élu. Les codes de parti changent d'une élection à l'autre : les "
+            "conservateurs sont PCOQ en 2026, où PCQ désigne le Parti communiste."
         ),
         (
             "Alberta, 2008 à 2023 : votes par parti dans chaque division électorale, d'après les "
@@ -330,24 +333,25 @@ def _squash(text: str) -> str:
     return fold(text).replace(".", "").replace(" ", "")
 
 
-def _code_keys(code: str | None) -> set[str]:
-    """The squashed texts a party code answers to: the whole code and, for a dotted code,
-    each abbreviation in it.
+def _code_keys(code: str | None, province: str | None = None) -> set[str]:
+    """The squashed texts a party code answers to: the whole code and, for a dotted code or
+    any Quebec code, each abbreviation in it.
 
     Quebec writes several abbreviations into one dotted code ("C.A.Q.-E.F.L.",
-    "P.C.Q-E.E.D.", "P.L.Q./Q.L.P."), and "CAQ" has to find the first. A plain code is
+    "P.C.Q-E.E.D.", "P.L.Q./Q.L.P."), and "CAQ" has to find the first; since 2026 it writes them
+    without dots ("PLQ/QLP", "CQ-EMO"). Another province's plain code is
     not split, or the "-M" of Manitoba's "CPC-M" would be a code of its own.
     """
     if not code:
         return set()
     keys = {_squash(code)}
-    if "." in code:
+    if "." in code or province == "qc":
         keys.update(_squash(part) for part in re.split(r"[-/]", code))
     return keys
 
 
 def _party_filter(
-    wanted: str, codes: Iterable[str | None]
+    wanted: str, codes: Iterable[str | None], province: str | None = None
 ) -> Callable[[str | None, str | None], bool]:
     """The (name, code) test for a party filter, given every party code of the result set.
 
@@ -358,8 +362,8 @@ def _party_filter(
     the same parties whatever the other filters leave.
     """
     target = _squash(wanted)
-    if target and any(target in _code_keys(code) for code in codes):
-        return lambda _name, code: target in _code_keys(code)
+    if target and any(target in _code_keys(code, province) for code in codes):
+        return lambda _name, code: target in _code_keys(code, province)
     needle = fold(wanted)
     return lambda name, _code: needle in fold(name or "")
 
@@ -400,9 +404,9 @@ def list_elections(province: str | None = None, lang: Lang = "en") -> ElectionLi
             schema_name="elections_provincial.ElectionList",
             coverage=fr_or_en(
                 lang,
-                "General elections: Quebec 1973-2022, Alberta 2008-2023, British "
+                "General elections: Quebec 1973-2026, Alberta 2008-2023, British "
                 "Columbia 2005-2024, Saskatchewan 2011-2024, Manitoba 1999-2023.",
-                "Élections générales : Québec 1973-2022, Alberta 2008-2023, "
+                "Élections générales : Québec 1973-2026, Alberta 2008-2023, "
                 "Colombie-Britannique 2005-2024, Saskatchewan 2011-2024, Manitoba 1999-2023.",
             ),
             lang=lang,
@@ -431,7 +435,7 @@ async def get_results(
 
     # Read from every district, before the district filter narrows them.
     party_matches = _party_filter(
-        party or "", (c.party_code for d in districts for c in d.candidates)
+        party or "", (c.party_code for d in districts for c in d.candidates), code
     )
     if district:
         wanted = fold(district)
