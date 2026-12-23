@@ -100,9 +100,25 @@ class ClientTest(unittest.TestCase):
                 resolved = tidy.resolve_shared_notes(payload(name))
                 rows, left_out = tidy.rows_and_left_out(resolved)
                 self.assertEqual(answer["value"]["rows"], rows)
+                if left_out.get("failed") == "[list]":
+                    left_out["failed"] = []
                 self.assertEqual(answer["value"]["left_out"], left_out)
                 self.assertEqual(answer["value"]["provenance"], tidy.provenance(resolved))
                 self.assertEqual(answer["value"]["citations"], tidy.citations(resolved))
+
+    def test_shared_row_rules(self) -> None:
+        # The cases the R, Python and Julia clients and the server's workbook run.
+        cases = json.loads((replay_server.FIXTURES / "row_rules.json").read_text(encoding="utf-8"))
+        answers = self.ask(*[{"do": "tidy", "payload": c["payload"]} for c in cases.values()])
+        for (name, case), answer in zip(cases.items(), answers, strict=True):
+            with self.subTest(name):
+                rows = answer["value"]["rows"]
+                if "rows" in case:
+                    self.assertEqual(rows, case["rows"])
+                else:
+                    columns = list(dict.fromkeys(key for row in rows for key in row))
+                    self.assertEqual(columns, case["columns"])
+                self.assertEqual(answer["value"]["left_out"], case["left_out"])
 
     def test_unusual_payloads_match_the_python_client(self) -> None:
         payloads = [

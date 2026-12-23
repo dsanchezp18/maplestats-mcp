@@ -183,7 +183,7 @@ public final class Tidy {
             } else if (value instanceof Map) {
                 left.put(name, "[object]");
             } else if (value instanceof List) {
-                left.put(name, key.equals("failed") && isRecords(value) ? value : "[list]");
+                left.put(name, key.equals("failed") ? value : "[list]");
             } else {
                 left.put(name, value);
             }
