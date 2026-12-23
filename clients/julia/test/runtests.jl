@@ -2,11 +2,12 @@
 # plus one live call when MAPLESTATS_LIVE=1.
 
 using MapleStats
-using MapleStats: clean_names, resolve_shared_notes, rows_and_left_out
+using MapleStats: clean_names, resolve_shared_notes, rows_and_left_out, rows_to_frame
 using JSON3
 using Test
 
 const FIXTURES = joinpath(@__DIR__, "fixtures")
+const ROW_RULES = JSON3.read(read(joinpath(FIXTURES, "row_rules.json"), String))
 const SESSION = "test-session"
 const REQUESTS = JSON3.read(read(joinpath(FIXTURES, "requests.json"), String))
 
@@ -111,6 +112,16 @@ function error_reply(id, text)
     result = Dict("content" => [block], "isError" => true)
     reply = Dict("jsonrpc" => "2.0", "id" => id, "result" => result)
     return (200, SSE, "data: $(JSON3.write(reply))\n\n")
+end
+
+"""An override that answers every tool call with `payload`."""
+function answer_with(payload)
+    return function (message)
+        message.method == "tools/call" || return nothing
+        result = Dict("structuredContent" => payload, "content" => [])
+        reply = Dict("jsonrpc" => "2.0", "id" => message.id, "result" => result)
+        return (200, SSE, "data: $(JSON3.write(reply))\n\n")
+    end
 end
 
 # What a server that does not know `detail` says, word for word: the project's own
@@ -454,7 +465,7 @@ end
         @test provenance.source == "statcan-wds"
         @test haskey(provenance, :queried_at)
         @test length(provenance.caveats) == 2
-        @test metadata(df, "left_out") == Dict("failed" => "[list]")
+        @test metadata(df, "left_out") == Dict("failed" => [])
     end
 
     @testset "a long Bank of Canada result becomes one row per date" begin
@@ -500,7 +511,7 @@ end
             [fill("$(SCALE_NOTE); $(LATEST_NOTE)", 3); fill(SCALE_NOTE, 3)]
         cells = [string(cell) for column in eachcol(df) for cell in column]
         @test !any(occursin("shared_notes", cell) for cell in cells)
-        @test metadata(df, "left_out") == Dict("failed" => "[list]")
+        @test metadata(df, "left_out") == Dict("failed" => [])
         @test metadata(df, "citation") == [df.context_citation[1], df.context_citation[4]]
     end
 
@@ -601,6 +612,61 @@ end
         @test clean_names([
             "context.citation", "values.FXUSDCAD", "refPer", "Année", "a.b", "a_b"
         ]) == ["context_citation", "values_fxusdcad", "ref_per", "annee", "a_b", "a_b_2"]
+        @test clean_names(["a", "A", "a_2"]) == ["a", "a_2", "a_2_2"]
+    end
+
+    for (name, case) in pairs(ROW_RULES)
+        @testset "row rule: $(name)" begin
+            # The same cases run in the Python and R clients and on the server's
+            # workbook.
+            rows, left = rows_and_left_out(case.payload)
+            if haskey(case, :rows)
+                expected = [[string(k) => v for (k, v) in pairs(row)] for row in case.rows]
+                @test rows == expected
+            else
+                @test unique(first(p) for row in rows for p in row) == case.columns
+            end
+            @test Dict(left) == Dict(string(k) => v for (k, v) in pairs(case.left_out))
+        end
+    end
+
+    @testset "refused series and limits warn once" begin
+        server = FakeServer()
+        failed = ROW_RULES.failed_is_never_the_rows.payload
+        payload = Dict(
+            "series" => failed.series,
+            "failed" => failed.failed,
+            "provenance" => Dict("source" => "wds", "limits" => "At most 2 series."),
+        )
+        server.override = answer_with(payload)
+        text = string(
+            "wds_get_data_from_vectors: 2 series not returned (vector_id 2: No such ",
+            "vector.; vector_id 3: No such vector.). Limits: At most 2 series.",
+        )
+        @test_logs (:warn, text) get_data(
+            "wds_get_data_from_vectors"; client=fake_client(server), vector_ids=[1, 2, 3]
+        )
+    end
+
+    @testset "a complete result does not warn" begin
+        @test_logs get_data(
+            "wds_get_data_from_vectors";
+            client=fake_client(FakeServer()),
+            vector_ids=[2062815],
+            latest_n=3,
+        )
+    end
+
+    @testset "a column of whole and decimal numbers is Float64" begin
+        records = JSON3.read(
+            """{"rows":[{"v":1,"b":true,"n":1},{"v":2.5,"b":false,"n":null},""" *
+            """{"v":3,"b":true,"n":2.5}]}""",
+        )
+        frame = rows_to_frame(rows_and_left_out(records)[1])
+        @test eltype(frame.v) == Float64
+        @test frame.v == [1.0, 2.5, 3.0]
+        @test eltype(frame.b) == Bool
+        @test eltype(frame.n) == Union{Missing,Float64}
     end
 
     if get(ENV, "MAPLESTATS_LIVE", "") == "1"
