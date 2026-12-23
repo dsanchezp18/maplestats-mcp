@@ -419,7 +419,7 @@ test_that("a long StatCan result becomes one row per observation", {
   expect_equal(attr(data, "provenance")$source, "statcan-wds")
   expect_false(is.null(attr(data, "provenance")$queried_at))
   expect_length(attr(data, "provenance")$caveats, 2)
-  expect_equal(attr(data, "left_out"), list(failed = "[list]"))
+  expect_equal(attr(data, "left_out"), list(failed = list()))
 })
 
 test_that("a long Bank of Canada result becomes one row per date", {
@@ -484,7 +484,7 @@ test_that("notes the server states once are written back into the rows", {
     rep(c(paste0(scale_note, "; ", latest_note), scale_note), each = 3)
   )
   expect_false(any(grepl("shared_notes", unlist(data), fixed = TRUE)))
-  expect_equal(attr(data, "left_out"), list(failed = "[list]"))
+  expect_equal(attr(data, "left_out"), list(failed = list()))
   expect_equal(
     attr(data, "citation"),
     c(data$context_citation[[1]], data$context_citation[[4]])
@@ -615,4 +615,129 @@ test_that("names are cleaned as janitor does", {
     ),
     c("context_citation", "values_fxusdcad", "ref_per", "a_b", "a_b_2")
   )
+  expect_equal(clean_names(c("a", "A", "a_2")), c("a", "a_2", "a_2_2"))
+})
+
+row_rules <- jsonlite::fromJSON(
+  fixture_path("row_rules.json"),
+  simplifyVector = FALSE
+)
+
+for (name in names(row_rules)) {
+  test_that(paste("row rule:", name), {
+    # The same cases run in the Python and Julia clients and on the server's
+    # workbook.
+    case <- row_rules[[name]]
+    tidy <- rows_and_left_out(case$payload)
+
+    if (is.null(case$rows)) {
+      columns <- unique(unlist(purrr::map(tidy$rows, names)))
+      expect_equal(columns, unlist(case$columns))
+    } else {
+      expect_equal(tidy$rows, case$rows)
+    }
+    expect_equal(tidy$left_out, unname_empty(case$left_out))
+  })
+}
+
+test_that("refused series and limits warn once", {
+  server <- local_fake_server()
+  payload <- row_rules$failed_is_never_the_rows$payload
+  payload$provenance <- list(source = "wds", limits = "At most 2 series.")
+  server$override <- answer_with(payload)
+
+  warnings <- testthat::capture_warnings(
+    ms_get_data(
+      "wds_get_data_from_vectors",
+      vector_ids = 1:3,
+      client = test_client()
+    )
+  )
+  expect_equal(
+    warnings,
+    paste0(
+      "wds_get_data_from_vectors: 2 series not returned (vector_id 2: No such ",
+      "vector.; vector_id 3: No such vector.). Limits: At most 2 series."
+    )
+  )
+})
+
+test_that("a complete result does not warn", {
+  local_fake_server()
+  expect_no_warning(
+    ms_get_data(
+      "wds_get_data_from_vectors",
+      vector_ids = I(2062815),
+      latest_n = 3,
+      client = test_client()
+    )
+  )
+})
+
+test_that("a `results` field is not read as `result`", {
+  server <- local_fake_server()
+  server$override <- answer_with(list(
+    results = list(list(code = "A"), list(code = "B")),
+    total = 9L,
+    provenance = list(source = "statcan-rdaas", url = "https://example.org/")
+  ))
+  data <- ms_get_data("rdaas_search_classifications", client = test_client())
+
+  expect_equal(data$code, c("A", "B"))
+  expect_equal(attr(data, "provenance")$source, "statcan-rdaas")
+  expect_equal(
+    attr(data, "citation"),
+    "Source: statcan-rdaas. https://example.org/"
+  )
+  expect_equal(attr(data, "left_out"), list(total = 9L))
+})
+
+test_that("a column of text and numbers is text", {
+  rows <- list(
+    list(mixed = 1L, whole = 1L),
+    list(mixed = "x", whole = 2.5),
+    list(mixed = 3000000000, whole = NA),
+    list(mixed = 2.5, whole = 3L),
+    list(mixed = NA, whole = 4L)
+  )
+  data <- rows_to_tibble(rows)
+
+  expect_equal(data$mixed, c("1", "x", "3000000000", "2.5", NA))
+  expect_equal(data$whole, c(1, 2.5, NA, 3, 4))
+})
+
+test_that("a tool can have an argument called tool", {
+  server <- local_fake_server()
+  server$override <- answer_with(list(rows = list(list(a = 1L))))
+  client <- test_client()
+
+  data <- ms_get_data(
+    "docs_find_data_documentation",
+    tool = "boc_get_observations",
+    client = client
+  )
+  ms_call_tool(
+    "docs_find_data_documentation",
+    tool = "boc_get_observations",
+    client = client
+  )
+
+  # Naming the tool itself still works.
+  ms_call_tool(tool = "boc_get_observations", recent = 3, client = client)
+
+  calls <- server$bodies() |>
+    purrr::keep(\(body) identical(body$method, "tools/call")) |>
+    purrr::map(\(body) body$params$arguments[c("name", "arguments")])
+  documented <- list(
+    name = "docs_find_data_documentation",
+    arguments = list(tool = "boc_get_observations")
+  )
+  expect_equal(calls[[1]], documented)
+  expect_equal(calls[[2]], documented)
+  expect_equal(
+    calls[[3]],
+    list(name = "boc_get_observations", arguments = list(recent = 3L))
+  )
+  expect_equal(attr(data, "tool"), "docs_find_data_documentation")
+  expect_equal(attr(data, "arguments"), list(tool = "boc_get_observations"))
 })

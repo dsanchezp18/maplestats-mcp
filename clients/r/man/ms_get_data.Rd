@@ -7,7 +7,9 @@
 ms_get_data(tool, ..., client = ms_default_client())
 }
 \arguments{
-\item{tool}{Tool name, as [ms_search_tools()] returns it.}
+\item{tool}{Tool name, as [ms_search_tools()] returns it. Give it first and
+unnamed when the tool has an argument called `tool` itself:
+`ms_call_tool("feedback_draft_issue", tool = "boc_get_observations")`.}
 
 \item{...}{The tool's arguments, by name.}
 
@@ -25,4 +27,6 @@ become one row each, carrying the series' fields. Nested fields become
 their JSON types: dates stay text. The server is always asked for
 `detail = "full"`: a brief result writes six or more rows as CSV text, which
 cannot be read as rows, so the tibble has every field the server sends.
+Warns once (class `maplestats_warning`) when the server could not return some
+of the series or applied a limit.
 }

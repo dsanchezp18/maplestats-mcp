@@ -177,3 +177,25 @@ search_columns <- c("name", "description", "arguments", "input_schema")
 test_client <- function() {
   ms_client(url = "https://test.invalid/mcp")
 }
+
+# An override that answers every tool call with `payload`.
+answer_with <- function(payload) {
+  function(request) {
+    body <- sent_body(request)
+    if (!identical(body$method, "tools/call")) {
+      return(NULL)
+    }
+    reply <- list(
+      jsonrpc = "2.0",
+      id = body$id,
+      result = list(structuredContent = payload)
+    )
+    json <- jsonlite::toJSON(reply, auto_unbox = TRUE, null = "null")
+    sse_response(paste0("data: ", json, "\n\n"))
+  }
+}
+
+# An empty JSON object as the plain empty list left_out gives.
+unname_empty <- function(x) {
+  if (length(x) == 0) list() else x
+}

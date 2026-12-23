@@ -48,15 +48,55 @@ without_provenance <- function(x) {
   x[names(x) != "provenance"]
 }
 
+# Fields that describe the result, never its rows: the search does not enter
+# them.
+not_searched <- c("provenance", "context", "failed")
+
+is_cell_row <- function(row, size) {
+  is.list(row) && is.null(names(row)) && length(row) == size
+}
+
+# Whether an object holds a query result: its column names once, and each row
+# as a list of cells.
+is_keyed_table <- function(node) {
+  columns <- node[["columns"]]
+  rows <- node[["rows"]]
+  is.list(columns) && is.null(names(columns)) && length(columns) > 0 &&
+    all(purrr::map_lgl(columns, is.character)) &&
+    is.list(rows) && is.null(names(rows)) && length(rows) > 0 &&
+    all(purrr::map_lgl(rows, is_cell_row, size = length(columns)))
+}
+
+# The payload with each `columns` and `rows` pair (wds_query_series,
+# eurostat_query_dataset) as rows keyed by column name. `columns` is dropped,
+# since the rows then hold it. Only objects whose fields record_lists() reads
+# are changed.
+keyed_rows <- function(node, depth = 3) {
+  if (!is_object(node) || depth == 0) {
+    return(node)
+  }
+
+  # A query result is reshaped as a whole; this is not row-level recoding.
+  if (is_keyed_table(node)) {
+    columns <- number_repeats(unlist(node[["columns"]]))
+    node[["rows"]] <- purrr::map(node[["rows"]], rlang::set_names, nm = columns)
+    node <- node[names(node) != "columns"]
+  }
+  purrr::imap(node, \(value, key) {
+    if (key %in% not_searched) value else keyed_rows(value, depth - 1)
+  })
+}
+
 # The values one level down from every object in the frontier.
 next_frontier <- function(frontier) {
   frontier |>
     purrr::keep(is_object) |>
-    purrr::map(\(node) unname(without_provenance(node))) |>
+    purrr::map(\(node) unname(node[!names(node) %in% not_searched])) |>
     purrr::list_flatten()
 }
 
-# Every list of objects in the payload, three levels deep, provenance aside.
+# Every list of objects in the payload, three levels deep, the fields in
+# `not_searched` aside.
 record_lists <- function(payload) {
   levels <- purrr::accumulate(
     1:3,
@@ -109,7 +149,9 @@ holds <- function(node, best) {
     any(purrr::map_lgl(without_provenance(node), \(v) holds(v, best)))
 }
 
-# The result's fields outside the rows, by dotted name.
+# The result's fields outside the rows, by dotted name. `failed` (the series
+# the source refused, with the reasons) is kept whole; any other list or object
+# is named only.
 left_out <- function(node, best, prefix = "") {
   if (!is_object(node)) {
     return(list())
@@ -120,6 +162,10 @@ left_out <- function(node, best, prefix = "") {
     purrr::discard(\(value) identical(value, best)) |>
     purrr::imap(\(value, key) {
       name <- paste0(prefix, key)
+
+      if (key == "failed") {
+        return(rlang::set_names(list(value %||% NA), name))
+      }
 
       # Same JSON-type dispatch as flatten_record().
       if (is_object(value) && holds(value, best)) {
@@ -139,19 +185,17 @@ left_out <- function(node, best, prefix = "") {
 }
 
 unwrap_result <- function(payload) {
-  wrapped <- is_object(payload) && is.list(payload$result) &&
-    is.null(names(payload$result))
-  if (wrapped) {
-    return(payload$result)
-  }
-  payload
+  result <- if (is_object(payload)) payload[["result"]] else NULL
+  if (is.list(result) && is.null(names(result))) result else payload
 }
 
 # The table a result holds (its largest list of objects) and what it leaves
 # out. When each object holds its own list of objects (a series and its
-# observations), every inner object is one row carrying the outer fields.
+# observations), every inner object is one row carrying the outer fields; an
+# outer object without any keeps one row. A `columns` list with `rows` as lists
+# of cells is read as objects first.
 rows_and_left_out <- function(payload) {
-  payload <- unwrap_result(payload)
+  payload <- keyed_rows(unwrap_result(payload))
   lists <- record_lists(payload)
 
   # A result with no list of objects is one row, or none.
@@ -163,25 +207,38 @@ rows_and_left_out <- function(payload) {
 
   best <- lists[[which.max(purrr::map_int(lists, length))]]
   left <- left_out(payload, best)
-  first <- best[[1]]
-  child_keys <- names(first)[purrr::map_lgl(first, is_record_list)]
+
+  # Any object may hold the inner list: the first series can be the empty one.
+  child_keys <- best |>
+    purrr::map(\(row) names(row)[purrr::map_lgl(row, is_record_list)]) |>
+    unlist() |>
+    unique()
 
   # Rows without inner lists of objects are flattened as they are.
   if (length(child_keys) == 0) {
     return(list(rows = purrr::map(best, flatten_record), left_out = left))
   }
 
+  children <- function(row, key) {
+    if (is_record_list(row[[key]])) row[[key]] else list()
+  }
   child_sizes <- purrr::map_int(
     child_keys,
-    \(key) sum(purrr::map_int(best, \(row) length(row[[key]])))
+    \(key) sum(purrr::map_int(best, \(row) length(children(row, key))))
   )
   key <- child_keys[[which.max(child_sizes)]]
 
   rows <- best |>
     purrr::map(\(parent) {
       outer <- flatten_record(parent[names(parent) != key])
+      inner <- children(parent, key)
+
+      # An object with no inner rows keeps one row, so the series stays visible.
+      if (length(inner) == 0) {
+        return(list(outer))
+      }
       purrr::map(
-        parent[[key]],
+        inner,
         \(child) utils::modifyList(outer, flatten_record(child))
       )
     }) |>
@@ -203,14 +260,35 @@ clean_name <- function(name) {
   replace(cleaned, is.na(cleaned) | cleaned == "", "x")
 }
 
+# The names, with a repeated one given the first free number from 2.
+number_repeats <- function(names) {
+  purrr::reduce(names, \(taken, name) {
+    numbered <- paste0(name, "_", seq_len(length(taken) + 1) + 1)
+    c(taken, setdiff(c(name, numbered), taken)[[1]])
+  }, .init = character())
+}
+
 # clean_name() for each, with names that clean alike numbered from 2
 # (a, a_2, a_3), as janitor does.
 clean_names <- function(names) {
-  cleaned <- clean_name(names)
-  repeat_number <- stats::ave(seq_along(cleaned), cleaned, FUN = seq_along)
-  repeated <- repeat_number > 1
-  cleaned[repeated] <- paste0(cleaned[repeated], "_", repeat_number[repeated])
-  cleaned
+  number_repeats(clean_name(names))
+}
+
+# A number as the JSON text wrote it, not as 1e+05.
+cell_text <- function(value) {
+  if (is.numeric(value) && !is.na(value)) {
+    return(format(value, digits = 15, scientific = FALSE))
+  }
+  as.character(value)
+}
+
+# One column's cells as a vector. Text mixed with numbers becomes text, as in
+# the Python client.
+column_vector <- function(cells) {
+  if (any(purrr::map_lgl(cells, is.character))) {
+    return(purrr::map_chr(cells, cell_text))
+  }
+  purrr::list_simplify(cells, strict = FALSE)
 }
 
 # A list of flat records as a tibble, one column per name in first-seen order.
@@ -223,7 +301,7 @@ rows_to_tibble <- function(rows) {
   values <- columns |>
     purrr::map(\(column) {
       purrr::map(rows, \(row) row[[column]] %||% NA) |>
-        purrr::list_simplify(strict = FALSE)
+        column_vector()
     }) |>
     rlang::set_names(clean_names(columns))
 
@@ -236,8 +314,31 @@ result_provenance <- function(payload) {
   if (is_record_list(payload)) {
     payload <- payload[[1]]
   }
-  found <- if (is_object(payload)) payload$provenance else NULL
+  found <- if (is_object(payload)) payload[["provenance"]] else NULL
   if (is_object(found)) found else list()
+}
+
+# What the caller must know of a partial result: the series the server could not
+# return, with the reasons, and the limits it applied. NULL when there are none.
+warning_text <- function(payload) {
+  failed <- if (is_object(payload)) payload[["failed"]] else NULL
+  limits <- result_provenance(payload)[["limits"]]
+
+  refused <- if (is_record_list(failed)) {
+    named <- purrr::map_chr(utils::head(failed, 5), \(item) {
+      fields <- item[names(item) != "reason"]
+      reason <- item[["reason"]] %||% "no reason given"
+      which <- paste(names(fields), purrr::map_chr(fields, scalar_text))
+      paste0(paste(which, collapse = " "), ": ", reason)
+    })
+    more <- length(failed) - length(named)
+    paste0(
+      length(failed), " series not returned (", paste(named, collapse = "; "),
+      if (more > 0) paste0("; and ", more, " more"), ")."
+    )
+  }
+  parts <- c(refused, if (length(limits) > 0) paste("Limits:", limits))
+  if (length(parts) > 0) paste(parts, collapse = " ") else NULL
 }
 
 # Every `citation` string anywhere in the result.
@@ -245,8 +346,8 @@ find_citations <- function(node) {
   if (!is.list(node)) {
     return(character())
   }
-  own <- if (is_object(node) && is.character(node$citation)) {
-    node$citation
+  own <- if (is_object(node) && is.character(node[["citation"]])) {
+    node[["citation"]]
   } else {
     character()
   }
@@ -265,9 +366,11 @@ result_citation <- function(payload) {
     return(character())
   }
   parts <- c(
-    paste0("Source: ", source$source %||% "unknown", "."),
-    source$url,
-    if (!is.null(source$queried_at)) paste0("(queried ", source$queried_at, ")")
+    paste0("Source: ", source[["source"]] %||% "unknown", "."),
+    source[["url"]],
+    if (!is.null(source[["queried_at"]])) {
+      paste0("(queried ", source[["queried_at"]], ")")
+    }
   )
   paste(parts, collapse = " ")
 }

@@ -87,7 +87,7 @@ post_message <- function(client, body) {
   response <- httr2::req_perform(request)
   status <- httr2::resp_status(response)
 
-  # The hosted server allows 120 requests a minute per client.
+  # The hosted server allows 180 requests a minute per client.
   if (status == 429) {
     retry <- httr2::resp_header(response, "retry-after")
     maplestats_abort(
@@ -133,7 +133,7 @@ parse_message <- function(response, request_id) {
       jsonlite::fromJSON(paste(part, collapse = "\n"), simplifyVector = FALSE)
     })
 
-  answer <- purrr::detect(messages, \(m) identical(m$id, request_id))
+  answer <- purrr::detect(messages, \(m) identical(m[["id"]], request_id))
   if (is.null(answer)) {
     maplestats_abort(
       paste0("No response to request ", request_id, " in the server's reply.")
@@ -157,8 +157,8 @@ open_session <- function(client) {
   ))
   check_status(client, response)
   message <- parse_message(response, id)
-  if (!is.null(message$error)) {
-    maplestats_abort(message$error$message %||% "initialize failed")
+  if (!is.null(message[["error"]])) {
+    maplestats_abort(message[["error"]][["message"]] %||% "initialize failed")
   }
   client$session <- httr2::resp_header(response, "mcp-session-id")
 
@@ -186,28 +186,30 @@ rpc_request <- function(client, method, params) {
 
   check_status(client, response)
   message <- parse_message(response, body$id)
-  if (!is.null(message$error)) {
-    maplestats_abort(message$error$message %||% paste(method, "failed"))
+  if (!is.null(message[["error"]])) {
+    maplestats_abort(
+      message[["error"]][["message"]] %||% paste(method, "failed")
+    )
   }
-  message$result
+  message[["result"]]
 }
 
 # A tools/call result's value: structuredContent, unwrapped, or its text.
 decode_result <- function(result) {
   text <- paste(purrr::map_chr(
-    result$content %||% list(),
-    \(block) block$text %||% ""
+    result[["content"]] %||% list(),
+    \(block) block[["text"]] %||% ""
   ), collapse = " ")
-  if (isTRUE(result$isError)) {
+  if (isTRUE(result[["isError"]])) {
     maplestats_abort(if (nzchar(text)) text else "The tool returned an error.")
   }
 
-  structured <- result$structuredContent
-  wrapped <- isTRUE(result$`_meta`$fastmcp$wrap_result)
+  structured <- result[["structuredContent"]]
+  wrapped <- isTRUE(result[["_meta"]][["fastmcp"]][["wrap_result"]])
   only_result <- is_object(structured) &&
     identical(names(structured), "result")
   if (wrapped && only_result) {
-    return(structured$result)
+    return(structured[["result"]])
   }
   if (!is.null(structured)) {
     return(structured)
@@ -320,14 +322,14 @@ ms_search_tools <- function(query,
   tools <- if (is_record_list(found)) found else list()
 
   tibble::tibble(
-    name = purrr::map_chr(tools, \(t) t$name %||% ""),
-    description = purrr::map_chr(tools, \(t) t$description %||% ""),
-    arguments = purrr::map_chr(tools, \(t) t$arguments %||% NA_character_),
+    name = purrr::map_chr(tools, \(t) t[["name"]] %||% ""),
+    description = purrr::map_chr(tools, \(t) t[["description"]] %||% ""),
+    arguments = purrr::map_chr(tools, \(t) t[["arguments"]] %||% NA_character_),
     input_schema = purrr::map_chr(tools, \(t) {
-      if (is.null(t$inputSchema)) {
+      if (is.null(t[["inputSchema"]])) {
         return(NA_character_)
       }
-      as.character(jsonlite::toJSON(t$inputSchema, auto_unbox = TRUE))
+      as.character(jsonlite::toJSON(t[["inputSchema"]], auto_unbox = TRUE))
     })
   )
 }
@@ -343,13 +345,31 @@ ms_plan_query <- function(question, lang = "en", client = ms_default_client()) {
   call_server_tool(client, "plan_query", list(question = question, lang = lang))
 }
 
+# The tool's name and its arguments. R gives `tool = ` to the parameter of that
+# name, so for a tool with an argument called `tool` the name, written first,
+# arrives among the arguments, as the only unnamed one.
+split_call <- function(tool, arguments) {
+  unnamed <- which(rlang::names2(arguments) == "")
+  named_first <- length(unnamed) == 1 &&
+    rlang::is_string(arguments[[unnamed[1]]])
+  if (!named_first) {
+    return(list(tool = tool, arguments = arguments))
+  }
+  list(
+    tool = arguments[[unnamed]],
+    arguments = c(list(tool = tool), arguments[-unnamed])
+  )
+}
+
 #' Call a tool and return its raw result
 #'
 #' Arguments are sent as JSON. A vector of length one becomes a JSON scalar;
 #' wrap it in `I()` when the tool expects an array, e.g.
 #' `series_names = I("FXUSDCAD")`.
 #'
-#' @param tool Tool name, as [ms_search_tools()] returns it.
+#' @param tool Tool name, as [ms_search_tools()] returns it. Give it first and
+#'   unnamed when the tool has an argument called `tool` itself:
+#'   `ms_call_tool("feedback_draft_issue", tool = "boc_get_observations")`.
 #' @param ... The tool's arguments, by name.
 #' @param detail `NULL` (the default) or `"full"` for every field, the whole
 #'   provenance and each list of rows as objects, or `"brief"` for the server's
@@ -365,7 +385,8 @@ ms_call_tool <- function(tool,
                          ...,
                          detail = NULL,
                          client = ms_default_client()) {
-  call_server_tool(client, tool, list(...), detail)
+  call <- split_call(tool, list(...))
+  call_server_tool(client, call$tool, call$arguments, detail)
 }
 
 #' Call a tool and return its rows as a tibble
@@ -376,6 +397,8 @@ ms_call_tool <- function(tool,
 #' their JSON types: dates stay text. The server is always asked for
 #' `detail = "full"`: a brief result writes six or more rows as CSV text, which
 #' cannot be read as rows, so the tibble has every field the server sends.
+#' Warns once (class `maplestats_warning`) when the server could not return some
+#' of the series or applied a limit.
 #'
 #' @inheritParams ms_call_tool
 #' @return A tibble with attributes `citation` (character), `provenance`,
@@ -383,18 +406,23 @@ ms_call_tool <- function(tool,
 #'   `arguments`.
 #' @export
 ms_get_data <- function(tool, ..., client = ms_default_client()) {
-  arguments <- list(...)
+  call <- split_call(tool, list(...))
+
   # Notes the server states once for several items are written back in.
-  payload <- call_server_tool(client, tool, arguments, "full") |>
+  payload <- call_server_tool(client, call$tool, call$arguments, "full") |>
     resolve_shared_notes()
+  warning <- warning_text(payload)
+  if (!is.null(warning)) {
+    rlang::warn(paste0(call$tool, ": ", warning), class = "maplestats_warning")
+  }
   tidy <- rows_and_left_out(payload)
 
   data <- rows_to_tibble(tidy$rows)
   attr(data, "citation") <- result_citation(payload)
   attr(data, "provenance") <- result_provenance(payload)
   attr(data, "left_out") <- tidy$left_out
-  attr(data, "tool") <- tool
-  attr(data, "arguments") <- arguments
+  attr(data, "tool") <- call$tool
+  attr(data, "arguments") <- call$arguments
   data
 }
 
