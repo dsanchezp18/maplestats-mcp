@@ -15,6 +15,26 @@ from maplestats_mcp.modules.planner import topics as _en
 from maplestats_mcp.shared.i18n import french_text
 
 FR: dict[str, str] = {
+    # US Federal Register, 2026-12-23
+    "US measures on trade with Canada": ("Mesures américaines touchant le commerce avec le Canada"),
+    "US proclamations, executive orders and notices: query in English with phrases in double "
+    "quotes ('\"products of Canada\" duties'), document_type='presidential_document' or "
+    "'notice'": (
+        "proclamations, décrets présidentiels et avis américains : query en anglais, avec les "
+        "expressions entre guillemets droits ('\"products of Canada\" duties'), "
+        "document_type='presidential_document' ou 'notice'"
+    ),
+    "one document's abstract, dates, amendment notes and official PDF link: document_number "
+    "from the search": (
+        "résumé, dates, notes de modification et lien vers le PDF officiel d'un document : "
+        "document_number tiré de la recherche"
+    ),
+    "Federal Register results are documents, not duty rates: a later document may amend, "
+    "suspend or revoke an earlier one, so none of them proves what duty applies today.": (
+        "Les résultats du Federal Register sont des documents, et non des taux de droits : un "
+        "document ultérieur peut en modifier, en suspendre ou en révoquer un autre, et aucun ne "
+        "prouve quel droit s'applique aujourd'hui."
+    ),
     # New sources, 2026-11-29
     "Research grants and awards": "Subventions et bourses de recherche",
     # Provincial salary disclosures, 2026-12-11
