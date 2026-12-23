@@ -481,7 +481,7 @@ def payload_provenance(payload: Any) -> dict[str, Any]:
 
 def failed_series(payload: Any) -> list[str]:
     """Each series the source refused, with its reason ("vector_id 1: no data")."""
-    failed = payload.get("failed") if isinstance(payload, dict) else None
+    failed = (payload.get("failed") or []) if isinstance(payload, dict) else []
     if not _is_record_list(failed):
         return []
     return [
