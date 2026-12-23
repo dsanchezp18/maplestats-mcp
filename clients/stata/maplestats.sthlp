@@ -1,9 +1,11 @@
 {smcl}
-{* *! maplestats 0.1.0}{...}
+{* *! maplestats 0.3.0}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Syntax" "maplestats##syntax"}{...}
 {viewerjumpto "Description" "maplestats##description"}{...}
+{vieweralsosee "" "--"}{...}
+{vieweralsosee "Aide en français" "help maplestats_fr"}{...}
 {viewerjumpto "Options" "maplestats##options"}{...}
 {viewerjumpto "Remarks" "maplestats##remarks"}{...}
 {viewerjumpto "Examples" "maplestats##examples"}{...}
@@ -30,7 +32,23 @@
 {pstd}Load a tool's rows as the dataset in memory
 
 {p 8 16 2}
-{cmd:maplestats get} {it:tool} [{cmd:,} {opt clear} {it:tool_options}]
+{cmd:maplestats get} {it:tool} [{cmd:,} {it:get_options} {it:tool_options}]
+
+{pstd}Load Statistics Canada vectors or Bank of Canada series as time series
+
+{p 8 16 2}
+{cmd:maplestats vector} [{it:newvar}{cmd:=}]{it:vector} [[{it:newvar}{cmd:=}]{it:vector} ...]
+[{cmd:,} {it:series_options} {it:get_options} {it:tool_options}]
+
+{p 8 16 2}
+{cmd:maplestats boc} [{it:newvar}{cmd:=}]{it:series} [[{it:newvar}{cmd:=}]{it:series} ...]
+[{cmd:,} {it:series_options} {it:get_options} {it:tool_options}]
+
+{pstd}Cite the sources of the data in memory
+
+{p 8 16 2}
+{cmd:maplestats cite} [{cmd:,} {opt bibtex}
+{cmd:saving(}{it:filename}[{cmd:, replace}]{cmd:)}]
 
 {pstd}List the tools for a question that spans sources
 
@@ -48,6 +66,35 @@
 {p 8 16 2}
 {cmd:maplestats raw} {it:tool} [{cmd:,}
 {cmd:saving(}{it:filename}[{cmd:, replace}]{cmd:)} {it:tool_options}]
+
+{synoptset 28 tabbed}{...}
+{synopthdr:series_options}
+{synoptline}
+{synopt:{opt last(#)}}the latest {it:#} periods{p_end}
+{synopt:{opt from(date)}}the first period: {cmd:2020}, {cmd:2020q1}, {cmd:2020m1} or {cmd:2020-01-31}{p_end}
+{synopt:{opt to(date)}}the last period; today when left out{p_end}
+{synopt:{opt long}}one row per series and period ({cmd:vector} only){p_end}
+{synoptline}
+
+{synopthdr:get_options}
+{synoptline}
+{syntab:Where the rows go (choose one)}
+{synopt:{opt clear}}replace the data in memory{p_end}
+{synopt:{opt append}}add the rows to the data in memory{p_end}
+{synopt:{opt merge}}add them to the observations in memory, by date{p_end}
+{synopt:{cmd:merge(}{it:type vars}[{cmd:,} {it:opts}]{cmd:)}}merge them as {helpb merge} does{p_end}
+{synopt:{cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)}}put them in another frame{p_end}
+
+{syntab:How they look}
+{synopt:{opt wide}}one variable per series, one observation per period; {cmd:vector} and {cmd:boc} do this{p_end}
+{synopt:{opt tsset}}declare the time variable, and the panel when there are several series; {cmd:vector} and {cmd:boc} do this{p_end}
+{synopt:{opt timevar(name)}}name the time variable{p_end}
+{synopt:{opt allvars}}keep every field, not only the main ones; with {cmd:vector}, add {opt long}{p_end}
+{synopt:{opt rawdates}}keep dates as text{p_end}
+
+{syntab:Running again}
+{synopt:{cmd:cache(}{it:folder}[{cmd:, replace}]{cmd:)}}keep the result in a file and reuse it{p_end}
+{synoptline}
 
 
 {marker description}{...}
@@ -87,6 +134,66 @@ tools take a JSON object or list, which you type as JSON.
 the data in memory are kept.
 
 {phang}
+{it:newvar}{cmd:=} names a series' variable: {cmd:unrate=v2062815}. Without a name it
+is called {cmd:v2062815}, or {cmd:fxusdcad} for a Bank of Canada series.
+
+{phang}
+{opt last(#)}, {opt from(date)} and {opt to(date)} choose the periods. A year, quarter
+or month in {opt from()} starts on its first day, and in {opt to()} ends on its last.
+Without them the source's default applies: 12 periods for vectors, 30 dates for Bank of
+Canada series. With {cmd:frequency()}, {cmd:maplestats boc} counts whole months, quarters
+or years, up to the last one that is over.
+
+{phang}
+{opt merge} gives each observation in memory the value of its period, and adds no
+observations; it works for a time series and for a panel. Without {opt last()} or
+{opt from()} it asks for the periods the data in memory cover. It matches on the time
+variable {helpb tsset} declared, else on one called {cmd:date}, {cmd:day}, {cmd:week},
+{cmd:month}, {cmd:quarter} or {cmd:year}, if it counts the same periods as the new rows;
+{opt timevar(name)} chooses another, such as the month variable of daily data. The command
+says which variable it used and how many observations have their period.
+
+{phang}
+{cmd:merge(}{it:type varlist}[{cmd:,} {it:options}]{cmd:)} merges as
+{helpb merge} does, without the {cmd:using} part:
+{cmd:merge(1:1 month, keep(match) nogenerate)}. The new rows' time variable takes the
+name you type there. A numeric {cmd:year} need not have a date format. Both forms stop when one side counts months and the other quarters
+or days: load both with the same frequency, for example with {cmd:frequency(monthly)}.
+They keep the values in memory for a variable both have.
+
+{phang}
+{opt append} adds the rows below the data in memory, as {helpb append} does. With
+{cmd:maplestats vector} the new rows are in long form, unless you add {opt wide}.
+
+{phang}
+{cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)} puts the rows in a new
+{help frames:frame} and leaves the current one as it is.
+
+{phang}
+{opt wide} gives one variable per series ({cmd:v2062810}) and one observation per
+period. The label says what sets each series apart, and the full title is in the
+variable's {help notes}. Values with a quality flag, such as use with caution, are
+listed and kept in the notes.
+
+{phang}
+{opt long} keeps one observation per series and period, with the series' title, unit
+and quality flags as variables.
+
+{phang}
+{opt tsset} types {helpb tsset} for you. A panel variable that is text is encoded
+first, as {it:name}{cmd:_no}.
+
+{phang}
+{cmd:cache(}{it:folder}[{cmd:, replace}]{cmd:)} saves the result in {it:folder} and
+reads it from there the next time you type the same tool with the same options, so
+the do-file runs without a connection and gives the same numbers. {cmd:replace}
+fetches it again. {cmd:global MAPLESTATS_CACHE} {it:folder} does this for every
+{cmd:get}. Each server has its own results. A saved result does not change when the publisher revises the data.
+
+{phang}
+{opt bibtex} writes {cmd:maplestats cite} as BibTeX entries.
+
+{phang}
 {opt language(name)} is the script's language: {cmd:stata} (the default),
 {cmd:r}, {cmd:python}, {cmd:julia}, {cmd:sas} or {cmd:excel}.
 
@@ -95,7 +202,9 @@ the data in memory are kept.
 to a file instead of the Results window.
 
 {phang}
-{cmd:lang(en}|{cmd:fr)} asks for English or French text. Every tool takes it.
+{cmd:lang(en}|{cmd:fr)} asks for English or French text, from the data and from the
+command. Every tool takes it. {cmd:global MAPLESTATS_LANG fr} makes French the
+default.
 
 
 {marker remarks}{...}
@@ -104,33 +213,45 @@ to a file instead of the Results window.
 {pstd}
 {bf:Rows.} The longest list in the result becomes the observations. When a tool
 returns several series, each observation of each series is one row and carries
-the series' own fields. A series the server could not return is named in red and
+the series' own fields. For Statistics Canada series, only the main ones are kept;
+{cmd:r(dropped)} names the others and {opt allvars} keeps them. A series the server could not return is named in red and
 in the {help notes}; {cmd:r(n_failed)} counts them. Variable names are cleaned to lower case with
-underscores, and the variable label holds the server's name for the field.
+underscores. Labels give the series' title and unit where the server has them, and
+otherwise the server's name for the field.
+
+{pstd}
+{bf:Computed values.} With {cmd:transform()} or {cmd:frequency()}, {cmd:value} holds
+what MapleStats computed and {cmd:level} the level it came from. The notes give the
+formula. {cmd:maplestats raw} also has the published values.
 
 {pstd}
 {bf:Types.} Numbers are numeric, true and false are 1 and 0, and everything else
-is a string. Dates stay strings; convert them with {helpb datetime_conversion:daily()}
-or {helpb datetime_conversion:monthly()}, as in the examples. A variable with no value on any row is
+is a string. Days, months, quarters and years become Stata dates ({cmd:%td},
+{cmd:%tm}, {cmd:%tq}, {cmd:%ty}) when every value of a variable is one. Fiscal years
+such as 2025-26 and times of day stay strings. {cmd:maplestats vector} and
+{cmd:maplestats boc} call the time variable {cmd:date}, whatever it counts, unless
+{opt timevar()} names it. A variable with no value on any row is
 numeric missing.
 
 {pstd}
 {bf:Citations.} The source is in {cmd:r(citation)} and in the dataset's
 {help notes}, which {cmd:save} keeps in the {cmd:.dta} file. Read them with
-{cmd:notes}.
+{cmd:notes}, or as a list for a paper with {cmd:maplestats cite}, which also covers
+rows you appended or merged.
 
 {pstd}
 {bf:Replication packages.} {cmd:maplestats get} needs the MapleStats server to be
-up. For a replication package, use {cmd:maplestats code}, which writes a do-file
-that goes straight to the publisher. Many of these do-files read the data with
+up. For a replication package, either include the folder of {cmd:cache()}, or use
+{cmd:maplestats code}, which writes a do-file that goes straight to the publisher. Many of these do-files read the data with
 Stata's Python integration, and need Python with the packages the command lists
 ({cmd:r(packages)}); see {helpb python}. They start with {cmd:clear all}, and some
 variable names differ from those of {cmd:maplestats get}.
 
 {pstd}
 {bf:Limits.} Tools return a limited number of rows or periods unless you ask for
-more; when a result was cut, the command says so and stores it in
-{cmd:r(limits)}. The server also refuses a caller that sends too many requests in a
+more; when a result was cut, the command says so in red and stores it in
+{cmd:r(limits)}. The oldest periods are the ones left out, so ask for fewer series in
+a call and {opt merge} them. The server also refuses a caller that sends too many requests in a
 minute. Ask for many series in one call instead of looping over them.
 
 {pstd}
@@ -152,12 +273,13 @@ options are also saved in the dataset's notes and characteristics, so check
 need no update: the command reads them from the server.
 
 {pstd}
-{bf:Return codes.} 4: unsaved data in memory, and no {cmd:clear}. 198: an option is
-wrong or missing. 602: the file exists, and no {cmd:replace}. 603: the file could
-not be written. 900: the result has more variables than {helpb maxvar} allows. 498: the tool reported an
-error, and the message says how to fix the call. 677: the server could not be
-reached or refused the request. 2000: the tool found nothing, and the data in
-memory are kept.
+{bf:Return codes.} 4: unsaved data in memory, and no {cmd:clear}. 110: the frame
+exists, and no {cmd:replace}. 111: {opt merge} found no time variable in memory that counts the
+same periods. 198: an option is wrong or missing. 459: several rows share a date. 498: the tool
+reported an error, and the message says how to fix the call. 602: the file exists,
+and no {cmd:replace}. 603: the file could not be read or written. 677: the server
+could not be reached or refused the request. 900: the result has more variables than
+{helpb maxvar} allows. 2000: the tool found nothing, and the data in memory are kept.
 
 
 {marker examples}{...}
@@ -168,19 +290,19 @@ memory are kept.
 
 {pstd}The last 12 daily US dollar rates{p_end}
 {phang}{cmd:. maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) clear}{p_end}
-{phang}{cmd:. generate date = daily(ref_date, "YMD")}{p_end}
-{phang}{cmd:. format date %td}{p_end}
 {phang}{cmd:. notes}{p_end}
 
-{pstd}Two Statistics Canada series{p_end}
-{phang}{cmd:. maplestats get wds_get_data_from_vectors, vector_ids(2062810 2062811) latest_n(24) clear}{p_end}
+{pstd}Unemployment since 2020, then the monthly average US dollar rate beside it{p_end}
+{phang}{cmd:. maplestats vector unrate=v2062815, from(2020m1) clear}{p_end}
+{phang}{cmd:. maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) merge}{p_end}
+{phang}{cmd:. tsline unrate}{p_end}
+{phang}{cmd:. maplestats cite, bibtex saving(sources)}{p_end}
 
-{pstd}The same as a monthly panel, then one column per series{p_end}
-{phang}{cmd:. generate month = mofd(daily(ref_period, "YMD"))}{p_end}
-{phang}{cmd:. format month %tm}{p_end}
-{phang}{cmd:. tsset vector_id month}{p_end}
-{phang}{cmd:. keep vector_id month value}{p_end}
-{phang}{cmd:. reshape wide value, i(month) j(vector_id)}{p_end}
+{pstd}Two Statistics Canada series as a monthly panel{p_end}
+{phang}{cmd:. maplestats vector v2062810 v2062811, last(24) long clear}{p_end}
+
+{pstd}Rates in a frame of their own, kept in a folder for the next run{p_end}
+{phang}{cmd:. maplestats boc FXUSDCAD, last(250) frame(rates) cache(data)}{p_end}
 
 {pstd}A do-file that fetches the same rates from the Bank of Canada{p_end}
 {phang}{cmd:. maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) saving(download_boc.do)}{p_end}
@@ -189,11 +311,11 @@ memory are kept.
 {marker results}{...}
 {title:Stored results}
 
-{pstd}{cmd:maplestats get} stores the following in {cmd:r()}:
+{pstd}{cmd:maplestats get}, {cmd:vector} and {cmd:boc} store the following in {cmd:r()}:
 
 {synoptset 20 tabbed}{...}
 {p2col 5 20 24 2: Scalars}{p_end}
-{synopt:{cmd:r(N)}}number of observations{p_end}
+{synopt:{cmd:r(N)}}number of observations loaded, before any merge{p_end}
 {synopt:{cmd:r(k)}}number of variables{p_end}
 {synopt:{cmd:r(n_citations)}}number of citations{p_end}
 {synopt:{cmd:r(n_failed)}}number of series the server could not return{p_end}
@@ -202,6 +324,10 @@ memory are kept.
 {synopt:{cmd:r(tool)}}the tool{p_end}
 {synopt:{cmd:r(arguments)}}its arguments, as JSON{p_end}
 {synopt:{cmd:r(citation)}}the citations, separated by semicolons (the first 100){p_end}
+{synopt:{cmd:r(timevar)}}the time variable, when there is one{p_end}
+{synopt:{cmd:r(panelvar)}}the variable that names the series, when there are several{p_end}
+{synopt:{cmd:r(dropped)}}fields left out without {opt allvars}{p_end}
+{synopt:{cmd:r(cache_file)}}the file {opt cache()} uses{p_end}
 {synopt:{cmd:r(limits)}}how the result was cut, when it was{p_end}
 {synopt:{cmd:r(licence)}}the data licence, when the source states one{p_end}
 {synopt:{cmd:r(left_out)}}fields of the result beside the rows, as JSON{p_end}

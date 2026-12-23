@@ -27,6 +27,7 @@ TOOLS = {
 # Results no recording has, by path: nothing found, more variables than maxvar allows, more
 # series refused than returned, and none returned.
 REFUSED = [{"vector_id": i, "reason": "unknown {vector}"} for i in (7, 8)]
+RANGE = ("2026-07-01", "2026-09-30")
 PROVENANCE = {"source": "x", "limits": "cut at 1 row, see `failed`", "caveats": ["use with care"]}
 SHAPES = {
     "empty": {"result": []},
@@ -39,6 +40,39 @@ SHAPES = {
 def recorded(name: str) -> dict:
     text = (FIXTURES / f"{name}.sse").read_text(encoding="utf-8")
     return json.loads(next(line[5:] for line in text.split("\n") if line.startswith("data:")))
+
+
+def made_up(tool: str, arguments: dict) -> dict:
+    """Vectors 1xxx (monthly), 2xxx (quarterly) and 3xxx (annual) from 2020 to 2023, and the
+    Bank's MADE series, daily in January to March 2020. The value is the period's date.
+    With a frequency, the Bank's rows are the first and last day asked for."""
+    start = arguments.get("start_ref_period") or arguments.get("start_date") or ""
+    end = arguments.get("end_ref_period") or arguments.get("end_date") or "9999"
+    if tool == "boc_get_observations":
+        days = [f"2020-{m:02d}-{d:02d}" for m in (1, 2, 3) for d in range(1, 29)]
+        days = [start, end] if "frequency" in arguments else days
+        names = arguments["series_names"]
+        observations = [
+            {"ref_date": day, "values": dict.fromkeys(names, int(day.replace("-", "")))}
+            for day in days
+            if start <= day <= end
+        ]
+        about = {name: {"label": name, "unit": ""} for name in names}
+        return {"structuredContent": {"series": about, "observations": observations}}
+    series = []
+    for vector in arguments["vector_ids"]:
+        step, frequency = {"1": (1, "Monthly"), "2": (3, "Quarterly"), "3": (12, "Annual")}[
+            str(vector)[0]
+        ]
+        periods = [f"{y}-{m:02d}-01" for y in range(2020, 2024) for m in range(1, 13, step)]
+        context = {"series_title": f"T{vector}", "unit": "Percent", "frequency": frequency}
+        rows = [
+            {"ref_period": day, "value": int(day.replace("-", ""))}
+            for day in periods
+            if start <= day <= end
+        ]
+        series.append({"vector_id": vector, "context": context, "observations": rows})
+    return {"structuredContent": {"series": series, "failed": []}}
 
 
 def tool_result(params: dict) -> dict:
@@ -59,6 +93,14 @@ def tool_result(params: dict) -> dict:
             "structuredContent": {"result": [listing]},
         }
     sent = {k: v for k, v in arguments.items() if (k, v) != ("lang", "en")}
+    if re.match(r"\[(\d{4}\D|'MADE)", str(sent.get("vector_ids") or sent.get("series_names"))):
+        return made_up(tool, sent)
+
+    # The periods from() and to() stand for, answered with the latest three.
+    if (sent.pop("start_ref_period", ""), sent.pop("end_ref_period", "")) == RANGE:
+        tool, sent["latest_n"] = "wds_get_data_from_vectors", 3
+    if (sent.get("start_date"), sent.get("end_date")) == RANGE:
+        sent = {"series_names": sent["series_names"], "recent": 3}
     if sent.get("language") == "stata":
         sent["language"] = "python"
     for name, request in REQUESTS.items():
