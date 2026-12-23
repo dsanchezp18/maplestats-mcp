@@ -83,23 +83,22 @@ async def gleif_get_ownership(
     limit: Annotated[int, Field(ge=1, le=constants.MAX_CHILDREN_LIMIT)] = 25,
     lang: Lang = "en",
 ) -> OwnershipResult:
-    """List a company's parent companies or its subsidiaries, by LEI.
+    """List the parent companies or the subsidiaries of a firm, by LEI.
 
-    Use for: which company a Canadian firm belongs to (direction="parents": the direct
-    and the ultimate parent, foreign ones included) and which companies it holds
+    Use for: which group a Canadian firm belongs to (direction="parents": the direct and
+    the ultimate parent, foreign ones included) and what it holds in turn
     (direction="children": direct subsidiaries, up to `limit`, with the total). Find the
     LEI with gleif_search_entities first.
 
-    "Parent" means the company that consolidates the entity in its financial statements,
+    "Parent" means the entity that consolidates this one in its financial statements,
     not share ownership: no shareholders or percentages. An entity that names no parent
     gives a reason, returned as exception_code with its meaning (NO_KNOWN_PERSON: no
-    known person controls it, such as a widely held company); never read it as "no
+    known person controls it, such as a widely held firm); never read it as "no
     owner". Only entities with an LEI appear, so a list of subsidiaries is partial.
     Individuals are never named. Public GLEIF data (CC0); MapleStats is independent of
     GLEIF.
     Keywords: parent company, subsidiaries, ultimate parent, corporate ownership, who
-    owns this company, corporate group, corporate structure, foreign parent, holding
-    company.
+    owns this company, corporate group, corporate structure, foreign parent.
     Mots-clés : société mère, filiales, société mère ultime, propriété des entreprises, à
     qui appartient cette entreprise, groupe de sociétés, structure du groupe, société mère
     étrangère, société de portefeuille.

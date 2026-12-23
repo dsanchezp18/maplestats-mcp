@@ -178,6 +178,16 @@ def _notes(lang: str, *entities: LeiEntity) -> list[str]:
             "ne contiennent ni actionnaires ni pourcentages.",
         ),
     ]
+    # A brief result cuts the licence to its first line, so independence is said here too.
+    notes.append(
+        pick(
+            lang,
+            "The data are GLEIF's; MapleStats is independent of GLEIF, and these notes are its "
+            "own.",
+            "Les données sont celles de la GLEIF ; MapleStats est indépendant de la GLEIF, et "
+            "ces notes sont les siennes.",
+        )
+    )
     lapsed = sum(entity.lapsed for entity in entities)
     if lapsed:
         notes.append(

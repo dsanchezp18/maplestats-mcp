@@ -120,6 +120,8 @@ async def test_every_result_states_what_the_data_cover(serve):
     french = await client.search_entities("Loblaw", lang="fr")
     assert "Only entities that hold" in english.notes[0]
     assert "not share ownership" in english.notes[1]
+    assert "independent of GLEIF" in english.notes[2]
+    assert "indépendant de la GLEIF" in french.notes[2]
     assert "Seules les entités qui détiennent" in french.notes[0]
     assert "pas la propriété des actions" in french.notes[1]
     assert french.entities[0].registry == "Corporations Canada (fédéral)"

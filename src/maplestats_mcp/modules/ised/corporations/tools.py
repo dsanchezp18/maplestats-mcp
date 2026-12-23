@@ -28,7 +28,8 @@ async def ised_corporations_get_corporation(
     (Corporations Canada has no documented endpoint for one). For a
     name, gleif_search_entities finds the id of companies that hold an
     LEI. Keywords: Corporations
-    Canada, ISED, ISDE, federal corporation, business number, BN,
+    Canada, ISED, ISDE, federal corporation, federally incorporated
+    company, business number, BN,
     corporate registry, director, annual return, incorporation,
     by-laws, company status.
     Mots-clés : Corporations Canada, Innovation, Sciences et
