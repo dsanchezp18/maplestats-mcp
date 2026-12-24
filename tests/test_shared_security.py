@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from typing import Any, cast
 
@@ -692,3 +693,71 @@ async def test_admin_header_still_needs_the_bearer_token_when_auth_is_on():
     assert await _call(app, _scope(headers=admin)) == 401
     both = [*admin, (b"authorization", b"Bearer secret")]
     assert await _call(app, _scope(headers=both)) == 200
+
+
+async def _send_method(app, method: str, sent: list[dict]) -> None:
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method}).encode()
+
+    async def receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    await app(_scope(), receive, send)
+
+
+def _sent_status(sent: list[dict]) -> int:
+    return next(m["status"] for m in sent if m["type"] == "http.response.start")
+
+
+async def test_listening_streams_do_not_take_the_slots(monkeypatch):
+    # Production, 2026-12-24: clients listening for tool-list changes held 11 of 12 slots
+    # until the hold limit, and tool calls were refused as "server_busy".
+    monkeypatch.setattr(security, "_QUEUE_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(security, "MAX_LISTEN_STREAMS", 3)
+    stop = asyncio.Event()
+
+    async def inner(scope, receive, send):
+        request = json.loads((await receive())["body"])
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        if request["method"] == "subscriptions/listen":
+            await stop.wait()
+        await send({"type": "http.response.body", "body": b""})
+
+    reasons: list[str] = []
+    held = security.HeldRequests()
+    app = with_http_security(
+        inner,
+        max_concurrent_requests=1,
+        max_request_seconds=0.1,
+        on_refusal=reasons.append,
+        held_requests=held,
+    )
+    streams: list[list[dict]] = [[], [], []]
+    tasks = [
+        asyncio.create_task(_send_method(app, "subscriptions/listen", sent)) for sent in streams
+    ]
+    await asyncio.sleep(0.2)
+
+    # Past the hold limit they are still open, and a tool call gets the one slot.
+    assert not any(task.done() for task in tasks)
+    assert held.snapshot()["listening"]["count"] == 3
+    assert held.snapshot()["running"]["count"] == 0
+    call: list[dict] = []
+    await _send_method(app, "tools/call", call)
+    assert _sent_status(call) == 200
+    assert reasons == []
+
+    # Their number is bounded.
+    extra: list[dict] = []
+    await _send_method(app, "subscriptions/listen", extra)
+    assert _sent_status(extra) == 503
+    assert reasons == ["server_busy"]
+
+    stop.set()
+    await asyncio.gather(*tasks)
+    again: list[dict] = []
+    await _send_method(app, "subscriptions/listen", again)
+    assert _sent_status(again) == 200
+    assert held.snapshot()["listening"]["count"] == 0
