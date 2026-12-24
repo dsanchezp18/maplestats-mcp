@@ -237,7 +237,8 @@ says which variable it used and how many observations have their period.
 
 {phang}
 {opt long merge}, with {cmd:maplestats table}, adds a panel to a panel: it matches on the
-date and on the dimensions with several members, such as {cmd:geography}. The data in
+date and on the dimensions with several members, such as {cmd:geography}, or with one that
+the data in memory have among others. The data in
 memory need a text variable of the same name, with the names the table uses; the command
 lists the ones it has no rows for. The new variable is called what {opt names()} says, or
 after the member typed.
@@ -288,7 +289,9 @@ divided by the average of its own period; a day takes the index of its month. Th
 variables are called {it:varname}{cmd:_real}, or what {opt generate()} says. The index is
 Canada's, unless {opt geography()} names another place of the table or {opt by()} gives a
 text variable with the place of each observation. A period without a whole index, such as
-the current year, is missing.
+the current year, is missing. The date is the variable {helpb tsset} declared, else the
+first of {cmd:date}, {cmd:day}, {cmd:month}, {cmd:quarter} and {cmd:year} with a date
+format; {opt timevar(name)} chooses another, and the command says which one it used.
 
 {phang}
 {opt bibtex} writes {cmd:maplestats cite} as BibTeX entries.

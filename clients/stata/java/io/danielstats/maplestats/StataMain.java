@@ -429,9 +429,10 @@ public final class StataMain {
                     "option names(): " + given.size() + " names for " + series.size() + " series",
                     "option names() : " + given.size() + " noms pour " + series.size() + " séries"));
         }
+        List<Integer> keyed = keys(table, series.get(0), varying, named, rows);
         CHOSEN.clear();
         CHOSEN_LABELS.clear();
-        varying.forEach(i -> CHOSEN_LABELS.put(table.dimensions.get(i).option, table.dimensions.get(i).name));
+        keyed.forEach(i -> CHOSEN_LABELS.put(table.dimensions.get(i).option, table.dimensions.get(i).name));
         List<String> ids = new ArrayList<>();
         List<String> pairs = new ArrayList<>();
         List<String> missing = new ArrayList<>();
@@ -445,7 +446,7 @@ public final class StataMain {
             }
             ids.add("v" + vector);
             pairs.add((given.isEmpty() || rows ? names.get(i) : given.get(i)) + "=v" + vector);
-            CHOSEN.put(vector, table.describe(series.get(i), varying));
+            CHOSEN.put(vector, table.describe(series.get(i), keyed));
         }
         if (ids.isEmpty()) {
             throw new MapleStatsException(MapleStatsException.TOOL, Text.of(
@@ -463,15 +464,53 @@ public final class StataMain {
             paragraph(0, "{err:(" + (missing.size() - 5) + Text.of(" more)", " de plus)") + "}");
         }
         List<String> keys = new ArrayList<>();
-        varying.forEach(i -> keys.add(table.dimensions.get(i).option));
+        keyed.forEach(i -> keys.add(table.dimensions.get(i).option));
         Macro.setLocal("ms_varying", String.join(" ", keys));
-        int shared = Table.shared(varying, named);
+        int shared = Table.shared(keyed, named);
         sharedName = shared < 0 ? "" : series.get(0).get(shared).name;
         Macro.setLocal("ms_shared", !given.isEmpty() ? given.get(0) : shared < 0 ? ""
                 : Table.names(series.subList(0, 1), List.of(shared), named).get(0));
+        Macro.setLocal("ms_place", series.get(0).get(0).name);
         Macro.setLocal("ms_vectors", String.join(" ", ids));
         Macro.setLocal("ms_pairs", String.join(" ", pairs));
         Macro.setLocal("ms_n_missing", String.valueOf(missing.size()));
+    }
+
+    /**
+     * The dimensions that tell the rows apart. With merge, also one typed with a single member
+     * when the data in memory have it among others: Alberta's values are not Ontario's.
+     */
+    private static List<Integer> keys(Table table, List<Table.Member> first, List<Integer> varying,
+            List<Integer> named, boolean rows) {
+        List<Integer> out = new ArrayList<>(varying);
+        if (local("merge").isEmpty()) {
+            return out;
+        }
+        for (int i : named) {
+            String option = table.dimensions.get(i).option;
+            int variable = varying.contains(i) ? 0 : Data.getVarIndex(option);
+            if (variable < 1 || !Data.isVarTypeStr(variable)) {
+                continue;
+            }
+            String member = first.get(i).name;
+            boolean held = false;
+            boolean others = false;
+            for (long row = 1; row <= Data.getObsTotal() && !(held && others); row++) {
+                boolean same = member.equals(Data.getStr(variable, row));
+                held |= same;
+                others |= !same;
+            }
+            if (held && rows) {
+                out.add(i);
+            } else if (others) {
+                String every = Text.of("every " + option + " in memory gets the values of ",
+                        "chaque " + option + " en mémoire reçoit les valeurs de ") + plain(member);
+                paragraph(0, held ? "{err:(" + every + Text.of("; add long to match on " + option,
+                        "; ajoutez long pour apparier selon " + option) + ")}" : "(" + every + ")");
+            }
+        }
+        out.sort(null);
+        return out;
     }
 
     /** One row per period loses which member each series is: puts it back as variables. */
@@ -898,7 +937,8 @@ public final class StataMain {
         if (observations.isEmpty()) {
             return answer;
         }
-        LocalDate start = LocalDate.parse(Json.text(arguments.getOrDefault("start_ref_period", "1800-01-01")));
+        String from = Json.text(arguments.getOrDefault("start_ref_period", "1800-01-01"));
+        LocalDate start = LocalDate.parse(from + "-01-01".substring(Math.min(6, Math.max(0, from.length() - 4))));
         LocalDate end = LocalDate.parse(Json.text(Json.object(observations.get(0)).get("ref_period"))).minusDays(1);
         if (end.isBefore(start)) {
             return answer;

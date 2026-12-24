@@ -83,7 +83,7 @@ program define maplestats_table, rclass
         if `rows' {
             local value "`names'"
             if "`merge'" != "" {
-                local value "`ms_shared'"
+                local value = cond("`ms_shared'" == "", "value", "`ms_shared'")
                 local keys "ms_keys(`ms_varying')"
             }
             local value "ms_value(`value')"
@@ -93,6 +93,7 @@ program define maplestats_table, rclass
         return add
         return scalar n_missing = `missing'
         return local vectors "`vectors'"
+        return local place "`ms_place'"
     }
     else if "`ms_n'" != "" {
         return scalar N = `ms_n'
@@ -178,11 +179,17 @@ program define maplestats_get, rclass
             local rc = _rc
             local ms_found "`s(found)'"
         }
-        if `rc' == 0 & "`ms_value'" != "" {
+        if `rc' == 0 & !inlist("`ms_value'", "", "value") {
             capture noisily rename value `ms_value'
             local rc = _rc
         }
         if `rc' == 0 & "`append'" != "" {
+
+            * append keeps the labels in memory: the new ones are added to them below.
+
+            tempfile labels
+            capture quietly label save vector_id using "`labels'", replace
+            local relabel = _rc == 0
             capture label drop vector_id
         }
         if `rc' == 0 & "`ms_found'" != "" {
@@ -230,8 +237,8 @@ program define maplestats_get, rclass
         local rc = _rc
     }
     if `rc' == 0 & "`merge'" != "" {
-        if "`ms_keys'" != "" & "`allvars'" == "" {
-            keep `ms_time' `ms_keys' `=cond("`ms_value'" == "", "value", "`ms_value'")'
+        if "`ms_value'" != "" & "`allvars'" == "" {
+            keep `ms_time' `ms_keys' `ms_value'
         }
         capture noisily maplestats_one_a_period "`ms_time'" "`ms_keys'"
         local rc = _rc
@@ -274,13 +281,22 @@ program define maplestats_get, rclass
         local ms_before `"`macval(ms_sources)'"'
         if "`append'" != "" {
             append using "`rows'"
+            capture confirm numeric variable vector_id, exact
+            if _rc == 0 & `relabel' {
+                if inlist("`: value label vector_id'", "", "vector_id") {
+                    quietly run "`labels'"
+                    label values vector_id vector_id
+                }
+            }
         }
         else if "`merge'" != "" {
 
-            * Each observation in memory gets the values of its period.
+            * Each observation in memory gets the values of its period, and keeps its place.
 
             maplestats_shared "`ms_time' `ms_keys'" "`new_variables'"
-            tempvar found
+            tempvar found place
+            local sorted : sortedby
+            quietly generate double `place' = _n
             merge m:1 `ms_time' `ms_keys' using "`rows'", ///
                 keep(master match) generate(`found') noreport
             quietly count if `found' == 3
@@ -290,7 +306,11 @@ program define maplestats_get, rclass
                 local by "`ms_time' and `ms_keys'"
                 maplestats_unmatched `found' `ms_keys'
             }
-            drop `found'
+            sort `place'
+            drop `found' `place'
+            if "`sorted'" != "" {
+                sort `sorted', stable
+            }
             local shown = cond(`matched' == 0, "error", "text")
             display as `shown' "(merged by `by': `matched' of " _N ///
                 " observations have their period in the new rows)"
@@ -859,7 +879,12 @@ program define maplestats_deflate, rclass
 
     local candidates "`timevar'"
     if "`timevar'" == "" {
-        local candidates `: char _dta[_TStvar]' date day month quarter year
+        local candidates date day month quarter year
+        local declared : char _dta[_TStvar]
+        capture confirm variable `declared', exact
+        if _rc == 0 & "`declared'" != "" {
+            local candidates "`declared'"
+        }
     }
     local time
     foreach name of local candidates {
@@ -870,6 +895,11 @@ program define maplestats_deflate, rclass
         }
     }
     if "`time'" == "" {
+        if "`timevar'`declared'" != "" {
+            display as error "variable `candidates' does not count days, months, quarters or " ///
+                "years; name one that does with timevar()"
+            exit 111
+        }
         display as error "the data in memory have no variable of days, months, quarters or " ///
             "years; name it with timevar()"
         exit 111
@@ -890,39 +920,52 @@ program define maplestats_deflate, rclass
         from(`=string(`first', "%tdCCYY-NN-DD")') to(`=string(`last', "%tdCCYY-NN-DD")') ///
         frame(`cpi') `cache' `lang'
     local places : word 1 of `r(dimensions)'
+    local place "`r(place)'"
+    if "`by'" == "" & `: word count `r(vectors)'' > 1 {
+        display as error "option geography(): type one place, or by() for the place of each " ///
+            "observation"
+        exit 198
+    }
 
     * The average index of each whole period and of the base.
 
-    tempvar period link
+    tempvar period link ratio index at_base index_base known known_base
     local months = cond("`letter'" == "y", 12, cond("`letter'" == "q", 3, 1))
     local base_months = mofd(`base_last') - mofd(`base_first') + 1
     frame `cpi' {
         javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_5_0.jar)
         local ms_after `"`macval(ms_sources)'"'
+
+        * Only these names of ours, so that by() can have any name.
+
+        tempvar month cpi_value
+        rename (date value) (`month' `cpi_value')
+        keep `month' `cpi_value' `=cond("`by'" == "", "", "`places'")'
         if !inlist("`by'", "", "`places'") {
             rename `places' `by'
         }
         quietly {
-            generate `period' = date
+            generate `period' = `month'
             if inlist("`letter'", "q", "y") {
-                replace `period' = `letter'ofd(dofm(date))
+                replace `period' = `letter'ofd(dofm(`month'))
             }
-            generate double at_base = value if inrange(dofm(date), `base_first', `base_last')
-            bysort `by' `period' (date): egen double index = mean(value)
-            by `by' `period': egen known = count(value)
-            sort `by' date
+            generate double `at_base' = `cpi_value' ///
+                if inrange(dofm(`month'), `base_first', `base_last')
+            bysort `by' `period' (`month'): egen double `index' = mean(`cpi_value')
+            by `by' `period': egen `known' = count(`cpi_value')
+            sort `by' `month'
             if "`by'" == "" {
-                egen double index_base = mean(at_base)
-                egen known_base = count(at_base)
+                egen double `index_base' = mean(`at_base')
+                egen `known_base' = count(`at_base')
             }
             else {
-                by `by': egen double index_base = mean(at_base)
-                by `by': egen known_base = count(at_base)
+                by `by': egen double `index_base' = mean(`at_base')
+                by `by': egen `known_base' = count(`at_base')
             }
-            summarize known_base, meanonly
+            summarize `known_base', meanonly
             local found = r(max)
-            keep if known == `months' & known_base == `base_months'
-            generate double ratio = index_base / index
+            keep if `known' == `months' & `known_base' == `base_months'
+            generate double `ratio' = `index_base' / `index'
             bysort `by' `period': keep if _n == 1
         }
     }
@@ -937,14 +980,14 @@ program define maplestats_deflate, rclass
             replace `period' = mofd(`time')
         }
         frlink m:1 `by' `period', frame(`cpi') generate(`link')
-        tempvar ratio
-        frget `ratio' = ratio, from(`link')
+        tempvar factor
+        frget `factor' = `ratio', from(`link')
     }
     local where = cond("`by'" == "", "`place'", "by `by'")
     local i 0
     foreach variable of local varlist {
         local new : word `++i' of `generate'
-        quietly generate double `new' = `variable' * `ratio'
+        quietly generate double `new' = `variable' * `factor'
         format `: format `variable'' `new'
         local label : variable label `variable'
         if `"`macval(label)'"' == "" {
@@ -962,7 +1005,7 @@ program define maplestats_deflate, rclass
         quietly count if !missing(`new')
         local shown = cond(r(N) < `known', "error", "text")
         display as `shown' "(`new': `variable' in `base' dollars, by the all-items CPI, " ///
-            "`where'; " r(N) " of `known' values)"
+            "`where', matched on `time'; " r(N) " of `known' values)"
     }
     if "`by'" != "" {
         quietly levelsof `by' if missing(`link'), local(lacking) clean separate(", ")
@@ -970,7 +1013,7 @@ program define maplestats_deflate, rclass
             display as error `"(some periods without an index for `by': `lacking')"'
         }
     }
-    drop `period' `link' `ratio'
+    drop `period' `link' `factor'
     javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_5_0.jar)
     local ms_before `"`macval(ms_sources)'"'
     javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_5_0.jar)

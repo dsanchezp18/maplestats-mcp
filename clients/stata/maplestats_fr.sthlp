@@ -245,7 +245,8 @@ elle a utilisée et combien d'observations ont leur période.
 
 {phang}
 {opt long merge}, avec {cmd:maplestats table}, joint un panel à un panel : la jointure se
-fait sur la date et sur les dimensions à plusieurs membres, comme {cmd:geographie}. Les
+fait sur la date et sur les dimensions à plusieurs membres, comme {cmd:geographie}, ou dont
+le membre tapé figure parmi d'autres dans les données en mémoire. Les
 données en mémoire doivent avoir une variable texte du même nom, avec les noms du tableau;
 la commande énumère ceux pour lesquels elle n'a pas de lignes. La nouvelle variable porte le
 nom donné dans {opt names()}, sinon celui du membre tapé.
@@ -300,7 +301,10 @@ désaisonnalisé) et divisée par la moyenne de sa propre période; un jour pren
 son mois. Les nouvelles variables s'appellent {it:var}{cmd:_real}, ou ce que dit
 {opt generate()}. L'indice est celui du Canada, à moins que {opt geography()} ne nomme un
 autre lieu du tableau ou que {opt by()} ne donne une variable texte avec le lieu de chaque
-observation. Une période sans indice complet, comme l'année en cours, est manquante.
+observation. Une période sans indice complet, comme l'année en cours, est manquante. La date est la variable déclarée par {helpb tsset},
+sinon la première de {cmd:date}, {cmd:day}, {cmd:month}, {cmd:quarter} et {cmd:year} qui a
+un format de date; {opt timevar(nom)} en choisit une autre, et la commande dit laquelle elle
+a utilisée.
 
 {phang}
 {opt bibtex} écrit la sortie de {cmd:maplestats cite} sous forme d'entrées BibTeX.
