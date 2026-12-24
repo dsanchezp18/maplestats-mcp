@@ -373,9 +373,65 @@ assert r(n_missing) == 1 & r(vectors) == "v1112 v1212" & c(k) == 3
 maplestats table 99-10-0001, geo(_all) products(1) from(2020m1) to(2023m12) long clear
 assert _N == 144 & "`r(limits)'" == "" & geography[1] == "Canada"
 bysort geography: assert _N == 48
+maplestats vector whole=v1901, from(2020) to(2023) clear
+assert _N == 48 & whole[1] == 20200101 & whole[48] == 20231201 & r(limits) == "Newer data exist."
+maplestats vector whole=v1901, last(30) clear
+assert _N == 30 & whole[30] == 20231201 & whole[1] == 20210701
 maplestats vector unit=v1111, clear
 maplestats table 99-10-0001, geo(Ontario) products(Food) merge
 assert _N == 48 & !missing(food)
+
+* A panel: the series have names, and merge matches on them as well as on the date
+
+maplestats table 99-10-0001, geo(Alberta "Ontario") products(1) last(3) long names(cpi) clear
+assert _N == 96 & !missing(cpi) & "`: label (vector_id) 1211'" == "Alberta"
+maplestats table 99-10-0001, geo(_all) products(Food) long merge
+assert _N == 96 & !missing(food) & c(k) == 8
+replace geography = "Nowhere" if geography == "Alberta"
+maplestats table 99-10-0001, geo(_all) products(Food) long names(food2) merge
+assert _N == 96 & missing(food2) == (geography == "Nowhere")
+rename geography place
+capture noisily maplestats table 99-10-0001, geo(_all) products(Food) long names(x) merge
+assert _rc == 111 & _N == 96
+
+* Constant dollars: the made-up index is each month's date
+
+clear
+set obs 24
+generate month = tm(2021m1) + _n - 1
+format month %tm
+generate wage = 100
+maplestats deflate wage, base(2021m1)
+assert wage_real[1] == 100 & reldif(wage_real[24], 100 * 20210101 / 20221201) < 1e-12
+assert r(varlist) == "wage_real" & "`: variable label wage_real'" == "wage (2021m1 dollars)"
+label variable wage `"Pay, "gross""'
+maplestats deflate wage, base(2021m1) generate(pay)
+assert `"`: variable label pay'"' == `"Pay, "gross" (2021m1 dollars)"'
+drop pay
+generate geography = cond(_n > 12, "Alberta", "Nowhere")
+maplestats deflate wage, base(2020) by(geography) generate(real)
+assert missing(real) == (geography == "Nowhere") & _N == 24 & c(k) == 5
+rename geography lieu
+replace lieu = "Alberta (fr)" if lieu == "Alberta"
+maplestats deflate wage, base(2020) by(lieu) generate(vrai) lang(fr)
+assert vrai == real
+rename lieu geography
+generate quarter = qofd(dofm(month))
+format quarter %tq
+maplestats deflate wage, base(2021q1) timevar(quarter) generate(q)
+assert reldif(q[1], 100) < 1e-12 & q[1] == q[3]
+generate year = 2021
+maplestats deflate wage, base(2021) timevar(year) generate(y)
+assert reldif(y[1], 100) < 1e-12
+foreach options in "base(2019)" "base(2020-01-31)" "base(2020) generate(wage)" ///
+    "base(2020) geography(Canada) by(geography)" "base(2020) generate(a b)" {
+    capture noisily maplestats deflate wage, `options'
+    assert _rc & _N == 24
+}
+quietly frame dir
+assert wordcount("`r(frames)'") == 1
+maplestats vector unit=v1111, clear
+maplestats table 99-10-0001, geo(Ontario) products(Food) merge
 
 * Data are kept when an option is wrong
 

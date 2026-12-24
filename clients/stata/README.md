@@ -39,6 +39,13 @@ maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) merge
 maplestats vector v2062810 v2062811, last(24) long clear
 maplestats boc FXUSDCAD, last(250) frame(rates)
 
+* A panel of provinces, with each province's consumer prices beside it
+maplestats table 14-10-0287, geography(_all) labour(Unemployment rate) data(Seasonally adjusted) from(2015m1) long names(unrate) clear
+maplestats table 18-10-0004, geography(_all) products(All-items) long names(cpi) merge
+
+* A variable in dollars, in the dollars of 2020, by each province's price index
+maplestats deflate wage, base(2020) by(geography)
+
 * The sources, for a paper
 maplestats cite, bibtex saving(sources)
 

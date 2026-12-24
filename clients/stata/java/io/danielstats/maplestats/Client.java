@@ -20,7 +20,7 @@ import java.util.function.BooleanSupplier;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.4.0";
+    public static final String VERSION = "0.5.0";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 

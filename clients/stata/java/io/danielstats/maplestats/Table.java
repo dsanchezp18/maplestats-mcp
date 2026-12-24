@@ -173,8 +173,7 @@ public final class Table {
 
     /** The members typed for a dimension: names, parts of names, member numbers, or _all. */
     public List<Member> pick(Dimension dimension, String text) {
-        List<String> typed = text.trim().startsWith("\"") || text.trim().startsWith("`\"")
-                ? Options.words(text) : List.of(text.trim());
+        List<String> typed = text.contains("\"") ? Options.words(text) : List.of(text.trim());
         if (text.isBlank()) {
             throw wrong("option " + dimension.option + Text.of("() is empty", "() est vide"));
         }
@@ -316,6 +315,11 @@ public final class Table {
         // date is what vector calls the time variable.
         names.replaceAll(name -> name.equals("date") ? "date_" : name);
         return Frame.variableNames(names);
+    }
+
+    /** The first dimension typed, after the place, where all the series are the same, or -1. */
+    public static int shared(List<Integer> varying, List<Integer> typed) {
+        return typed.stream().filter(i -> i > 0 && !varying.contains(i)).findFirst().orElse(-1);
     }
 
     /** What the varying dimensions say of one series, for a dataset with one row per period. */

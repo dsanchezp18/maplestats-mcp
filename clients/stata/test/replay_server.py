@@ -93,6 +93,8 @@ FOUND = {
         ]
     },
 }
+# deflate reads the Consumer Price Index, which here is the made-up table.
+PRODUCTS = ("99-10-0001-01", "18-10-0004-01")
 TRIMMED = "Trimmed to fit MapleStats' 200,000-byte response budget: kept the most recent 2 of 9"
 
 
@@ -132,6 +134,12 @@ def made_up(tool: str, arguments: dict) -> dict:
         ]
         series.append({"vector_id": vector, "context": context, "observations": rows})
     answer = {"series": series, "failed": []}
+
+    # Vector 19xx is longer than one answer holds.
+    for item in series if len(series) == 1 else []:
+        if str(item["vector_id"])[1] == "9" and len(item["observations"]) > 20:
+            item["observations"] = item["observations"][-20:]
+            answer["provenance"] = {"source": "x", "limits": f"Newer data exist. {TRIMMED}"}
 
     # Three of the made-up table's series are more than one answer holds.
     if len(series) > 2 and str(series[0]["vector_id"])[1] in "123":
@@ -176,7 +184,7 @@ def tool_result(params: dict) -> dict:
     if tool in FOUND:
         nothing = arguments["query"] == "nothing"
         return {"structuredContent": {} if nothing else FOUND[tool]}
-    if tool == "wds_get_cube_metadata" and arguments["product_id"] == "99-10-0001-01":
+    if tool == "wds_get_cube_metadata" and arguments["product_id"] in PRODUCTS:
         return {"structuredContent": TABLE}
     if tool == "wds_get_data_from_cube_coord":
         return coordinates(arguments)
