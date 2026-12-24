@@ -63,12 +63,20 @@ _KNOWN_METHODS = frozenset(
         "prompts/get",
         "completion/complete",
         "logging/setLevel",
+        "server/discover",
+        "subscriptions/listen",
         "notifications/initialized",
         "notifications/cancelled",
         "notifications/progress",
         "notifications/roots/list_changed",
     }
 )
+# MCP 2026-07-28 replaced the GET stream with this request: a POST whose response stays
+# open for as long as the client listens for changes to the tool list.
+_LISTEN = ("subscriptions/listen",)
+# Listening streams held at once, apart from the slots for requests that do work: each is
+# an idle connection, but their number must still have a bound.
+MAX_LISTEN_STREAMS = 200
 # A body larger than this is not parsed to read its method: counted as "unparsed".
 _METHOD_PARSE_LIMIT_BYTES = 64 * 1024
 
@@ -306,9 +314,10 @@ class HeldRequests:
     there; this is what shows it. Counts, ages and method names from `_KNOWN_METHODS`
     only: never an address, a header or what a request asked for. The maintainer's
     own lane (X-Maple-Internal) is not counted, so "running" is the public pool.
+    "listening" is an open subscriptions/listen stream, which holds no slot.
     """
 
-    PHASES = ("reading_body", "waiting_for_slot", "running")
+    PHASES = ("reading_body", "waiting_for_slot", "running", "listening")
 
     def __init__(self) -> None:
         self._held: dict[int, tuple[str, float, tuple[str, ...]]] = {}
@@ -377,7 +386,9 @@ def with_http_security(
     `max_request_seconds` (0 is no limit; 504 if its response has not started, else the
     response is cut). Reading the body first keeps a request that never finishes sending
     one from holding a slot, and the last bound keeps a handler that never returns from
-    holding one for good. `held_requests`, when given, is told which step each request
+    holding one for good. A subscriptions/listen request is the exception: its response is a
+    stream meant to stay open, so it takes no slot and has no time limit, only a bound on
+    how many are open (`MAX_LISTEN_STREAMS`). `held_requests`, when given, is told which step each request
     is in, for /stats.
 
     `on_request` is told, for each MCP request, the shape of its X-Forwarded-For (how
@@ -398,6 +409,7 @@ def with_http_security(
 
     slots = asyncio.Semaphore(max(1, max_concurrent_requests))
     admin_slots = asyncio.Semaphore(max(1, admin_concurrent_requests))
+    listen_slots = asyncio.Semaphore(MAX_LISTEN_STREAMS)
     admin_secret = (admin_token or "").encode("utf-8")
     rate_limit_requests = max(0, rate_limit_requests)
     rate_limit_window_seconds = max(1.0, rate_limit_window_seconds)
@@ -435,6 +447,29 @@ def with_http_security(
             if not response_started:
                 await _json_response(send, 504, {"error": "The request took too long."})
 
+    async def _listen(
+        scope: dict, receive: Callable, send: Callable, key: int, held: HeldRequests | None
+    ) -> None:
+        """Serve a subscriptions/listen stream without a slot, as a GET stream is.
+
+        Under a slot, each connected client held one until the hold limit cut it: on
+        2026-12-24 such streams held 11 of the hosted server's 12 slots, and 353
+        requests had been refused as "server_busy" since its last start.
+        """
+        if listen_slots.locked():
+            refused("server_busy")
+            await _json_response(
+                send,
+                503,
+                {"error": "Too many open listening streams; tools still work without one."},
+                [(b"retry-after", b"60")],
+            )
+            return
+        async with listen_slots:
+            if held is not None:
+                held.move(key, "listening", _LISTEN)
+            await inner_app(scope, receive, send)
+
     async def _serve(
         scope: dict,
         receive: Callable,
@@ -460,6 +495,10 @@ def with_http_security(
                     [(b"connection", b"close")],
                 )
                 return
+            methods = _method_names(body)
+            if methods == _LISTEN:
+                await _listen(scope, _replay(body, receive), send, key, held)
+                return
             if held is not None:
                 held.move(key, "waiting_for_slot")
             try:
@@ -474,7 +513,6 @@ def with_http_security(
                 )
                 return
             try:
-                methods = _method_names(body)
                 if held is not None:
                     held.move(key, "running", methods)
                 await _run_within_limit(scope, _replay(body, receive), send, methods)
