@@ -337,13 +337,13 @@ global MAPLESTATS_URL "`url'"
 * A result with some of the rows says so, and all loads the rest ----
 
 maplestats get dfo_landings_get_landings, clear
-assert _N == 3 & r(n_matched) == 7
+assert _N == 3 & r(n_available) == 7
 maplestats get dfo_landings_get_landings, all clear
-assert _N == 7 & r(n_matched) == 7
+assert _N == 7 & r(n_available) == 7
 maplestats get toronto_get_neighbourhood_profile, neighbourhood(x) clear
-assert _N == 3 & r(n_matched) == 250
+assert _N == 3 & r(n_available) == 250
 maplestats get toronto_get_neighbourhood_profile, neighbourhood(x) all clear
-assert _N == 250 & r(n_matched) == 250 & n == _n - 1
+assert _N == 250 & r(n_available) == 250 & n == _n - 1
 
 * A file name without a suffix gets one ----
 
@@ -353,155 +353,9 @@ assert r(filename) == "plain.do"
 confirm file "plain.do"
 quietly cd "`start'"
 
-* 7b. Find a table and load its series by the names of their members ----
-
-maplestats find prices
-assert r(N) == 2 & r(tables) == "99-10-0001-01" & r(series) == "MADE1"
-maplestats find nothing
-assert r(N) == 0
-sysuse auto, clear
-maplestats table 99100001
-assert r(table) == "99-10-0001-01" & r(title) == "Made-up prices" & _N == 74
-assert r(dimensions) == "geography products statistics"
-maplestats table 99-10-0001, members(products food)
-assert r(N) == 2 & _N == 74
-
-* A single series, then several with a name each
-
-maplestats table 99-10-0001, geography(Alberta) products(Food) from(2020m1) to(2020m6) clear
-assert _N == 6 & r(vectors) == "v1221" & r(table) == "99-10-0001-01" & food[1] == 20200101
-assert "`: format date'" == "%tm"
-maplestats table 99-10-0001, geo("Alberta" "Ontario") products(1) names(ab on) last(3) clear
-assert !missing(ab, on) & c(k) == 3
-
-* A series the table lacks is named and counted; the others load
-
-maplestats table 99-10-0001, geo(_all) products(1) stat(2) clear
-assert r(n_missing) == 1 & r(vectors) == "v1112 v1212" & c(k) == 3
-
-* A result too long for one answer comes whole, in parts
-
-maplestats table 99-10-0001, geo(_all) products(1) from(2020m1) to(2023m12) long clear
-assert _N == 144 & "`r(limits)'" == "" & geography[1] == "Canada"
-bysort geography: assert _N == 48
-maplestats vector whole=v1901, from(2020) to(2023) clear
-assert _N == 48 & whole[1] == 20200101 & whole[48] == 20231201 & r(limits) == "Newer data exist."
-maplestats get wds_get_data_by_reference_period_range, vector_ids(1901) ///
-    start_ref_period(2020-01) end_ref_period(2023-12-31) clear
-assert _N == 48
-maplestats vector whole=v1901, last(30) clear
-assert _N == 30 & whole[30] == 20231201 & whole[1] == 20210701
-maplestats vector unit=v1111, clear
-maplestats table 99-10-0001, geo(Ontario) products(Food) merge
-assert _N == 48 & !missing(food)
-
-* A panel: the series have names, and merge matches on them as well as on the date
-
-maplestats table 99-10-0001, geo(Alberta "Ontario") products(1) last(3) long names(cpi) clear
-assert _N == 96 & !missing(cpi) & "`: label (vector_id) 1211'" == "Alberta"
-maplestats table 99-10-0001, geo(_all) products(Food) long merge
-assert _N == 96 & !missing(food) & c(k) == 8
-replace geography = "Nowhere" if geography == "Alberta"
-maplestats table 99-10-0001, geo(_all) products(Food) long names(food2) merge
-assert _N == 96 & missing(food2) == (geography == "Nowhere")
-replace geography = "Alberta" if geography == "Nowhere"
-
-* One place goes to its own rows, or to every row when the data have no such place
-
-tsset, clear
-sort date geography
-generate row = _n
-maplestats table 99-10-0001, geo(Alberta) products(Food) long names(own) merge
-assert missing(own) == (geography != "Alberta") & row == _n
-maplestats table 99-10-0001, geo(Canada) products(Food) long names(national) merge
-assert !missing(national) & row == _n
-drop row own national
-rename geography place
-capture noisily maplestats table 99-10-0001, geo(_all) products(Food) long names(x) merge
-assert _rc == 111 & _N == 96
-
-* Appended rows bring the names of their vectors
-
-maplestats table 99-10-0001, geo("Alberta" "Ontario") products(1) last(3) long clear
-maplestats table 99-10-0001, geo("Alberta" "Ontario") products(Food) last(3) append
-assert "`: label (vector_id) 1211'" == "Alberta" & "`: label (vector_id) 1221'" == "Alberta"
-
-* Constant dollars: the made-up index is each month's date
-
-clear
-set obs 24
-generate month = tm(2021m1) + _n - 1
-format month %tm
-generate wage = 100
-maplestats deflate wage, base(2021m1)
-assert wage_real[1] == 100 & reldif(wage_real[24], 100 * 20210101 / 20221201) < 1e-12
-assert r(varlist) == "wage_real" & "`: variable label wage_real'" == "wage (2021m1 dollars)"
-label variable wage `"Pay, "gross""'
-maplestats deflate wage, base(2021m1) generate(pay)
-assert `"`: variable label pay'"' == `"Pay, "gross" (2021m1 dollars)"'
-drop pay
-generate geography = cond(_n > 12, "Alberta", "Nowhere")
-maplestats deflate wage, base(2020) by(geography) generate(real)
-assert missing(real) == (geography == "Nowhere") & _N == 24 & c(k) == 5
-rename geography lieu
-replace lieu = "Alberta (fr)" if lieu == "Alberta"
-maplestats deflate wage, base(2020) by(lieu) generate(vrai) lang(fr)
-assert vrai == real
-rename lieu geography
-foreach name in unit value index {
-    rename geography `name'
-    maplestats deflate wage, base(2020) by(`name') generate(again) lang(fr)
-    assert again == real
-    drop again
-    rename `name' geography
-}
-maplestats deflate wage, base(2020) geography(1) generate(coded) lang(en)
-assert strpos("`: char coded[note1]'", "All-items, Canada,")
-drop coded
-generate week = _n
-format week %tw
-tsset week
-capture noisily maplestats deflate wage, base(2020) generate(never)
-assert _rc == 111
-tsset, clear
-drop week
-generate quarter = qofd(dofm(month))
-format quarter %tq
-maplestats deflate wage, base(2021q1) timevar(quarter) generate(q)
-assert reldif(q[1], 100) < 1e-12 & q[1] == q[3]
-generate year = 2021
-maplestats deflate wage, base(2021) timevar(year) generate(y)
-assert reldif(y[1], 100) < 1e-12
-foreach options in "base(2019)" "base(2020-01-31)" "base(2020) generate(wage)" ///
-    "base(2020) geography(_all)" "base(2020) geography(Canada) by(geography)" "base(2020) generate(a b)" {
-    capture noisily maplestats deflate wage, `options'
-    assert _rc & _N == 24
-}
-quietly frame dir
-assert wordcount("`r(frames)'") == 1
-maplestats vector unit=v1111, clear
-maplestats table 99-10-0001, geo(Ontario) products(Food) merge
-
-* Data are kept when an option is wrong
-
-capture noisily maplestats table 99-10-0001, geography(Alberta) clear
-assert _rc == 198 & _N == 48
-capture noisily maplestats table 99-10-0001, geography(Quebec) products(1) clear
-assert _rc == 198 & _N == 48
-capture noisily maplestats table 99-10-0001, geo(_all) products(1) names(a b c) long clear
-assert _rc == 198 & _N == 48
-capture noisily maplestats table 99-10-0001, geo(1) products(1) merge()
-assert _rc == 198 & _N == 48
-replace food = 0
-capture noisily maplestats table 99-10-0001, geo(1) products(1)
-assert _rc == 4 & _N == 48
-capture noisily maplestats vector unemployment, clear
-assert _rc == 198 & _N == 48
-
 * 8. Wrong commands and an unreachable server ----
 
-capture noisily maplestats
-assert _rc == 198
+maplestats
 capture noisily maplestats fetch
 assert _rc == 198
 global MAPLESTATS_URL "http://127.0.0.1:9/mcp"

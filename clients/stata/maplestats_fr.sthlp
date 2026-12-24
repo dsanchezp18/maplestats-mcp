@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.5.0}{...}
+{* *! maplestats 0.6.0}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -78,7 +78,7 @@ dimension
 {cmd:maplestats search} {it:ce qu'il vous faut} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
 
 {p 8 16 2}
-{cmd:maplestats describe} {it:outil}
+{cmd:maplestats describe} {it:outil} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
 
 {p 8 16 2}
 {cmd:maplestats get} {it:outil} [{cmd:,} {it:options_get} {it:options_outil}]
@@ -93,7 +93,7 @@ dimension
 {pstd}Retirer l'inflation de variables en mémoire
 
 {p 8 16 2}
-{cmd:maplestats deflate} {it:vars}{cmd:,} {opt base(date)}
+{cmd:maplestats deflate} {it:vars} {ifin}{cmd:,} {opt base(date)}
 [{opt gen:erate(nouvelles_vars)} {opt geography(nom)} {opt by(var)}
 {opt timevar(var)} {opt cache(dossier)} {cmd:lang(en}|{cmd:fr)}]
 
@@ -108,7 +108,7 @@ dimension
 {pstd}Obtenir un script qui télécharge les mêmes données auprès de l'éditeur
 
 {p 8 16 2}
-{cmd:maplestats code} {it:outil} [{cmd:,} {opt language(nom)}
+{cmd:maplestats code} [{it:outil}] [{cmd:,} {opt script(nom)}
 {cmd:saving(}{it:fichier}[{cmd:, replace}]{cmd:)} {it:options_outil}]
 
 {pstd}Obtenir le résultat complet d'un outil en JSON
@@ -122,7 +122,8 @@ dimension
 {synoptline}
 {synopt:{opt last(#)}}les {it:#} dernières périodes{p_end}
 {synopt:{opt from(date)}}la première période : {cmd:2020}, {cmd:2020q1}, {cmd:2020m1} ou {cmd:2020-01-31}{p_end}
-{synopt:{opt to(date)}}la dernière période; aujourd'hui par défaut{p_end}
+{synopt:{opt to(date)}}la dernière période; la plus récente par défaut{p_end}
+{synopt:{opt freq:uency(nom)}}{cmd:monthly}, {cmd:quarterly} ou {cmd:annual}, ou {cmd:m}, {cmd:q}, {cmd:a}{p_end}
 {synopt:{opt long}}une ligne par série et par période ({cmd:table} et {cmd:vector}){p_end}
 {synoptline}
 
@@ -183,18 +184,20 @@ installer.
 
 {phang}
 {it:dimension}{cmd:(}{it:membre}{cmd:)} choisit les membres d'une dimension du tableau.
-{cmd:maplestats table} {it:numéro} affiche les deux. Tapez le nom d'un membre, une partie de
-ce nom qu'aucun autre membre ne contient, ou son numéro : {cmd:geographie(Québec)},
-{cmd:geographie(6)}. Pour en choisir plusieurs, mettez chacun entre guillemets :
-{cmd:geographie("Québec" "Ontario")}. {cmd:_all} les prend tous. Le nom d'une dimension
+{cmd:maplestats table} {it:numéro} affiche les deux. Tapez le nom d'un membre, le début
+d'un de ses mots si aucun autre membre ne l'a, son numéro ou l'abréviation postale d'une
+province : {cmd:geographie(Québec)}, {cmd:geographie(6)}, {cmd:geographie(QC)}. Pour en choisir
+plusieurs, mettez chacun entre guillemets ou tapez leurs numéros :
+{cmd:geographie("Québec" "Ontario")}, {cmd:geographie(6 7)}. {cmd:_all} les prend tous. Le nom d'une dimension
 s'abrège aussi, comme dans {cmd:geo(Québec)}, et s'écrit en français ou en anglais. Une
 dimension omise prend son total, et la commande dit de quel membre il s'agit; s'il n'y a pas
 de total, elle vous demande de choisir. Un appel charge jusqu'à 300 séries.
 
 {phang}
-{cmd:names(}{it:nouvelles_vars}{cmd:)} nomme les variables de {cmd:maplestats table}, une par
-série. Sans cette option, elles portent le nom des membres qui les distinguent. Avec
-{opt long}, tapez un seul nom, celui de la variable qui contient les valeurs.
+{cmd:names(}{it:nouvelles_vars}{cmd:)} nomme les variables de {cmd:maplestats table},
+{cmd:vector} et {cmd:boc}, une par série : {cmd:names(qc on)} ou {cmd:names(taux1-taux3)}.
+Sans cette option, celles d'un tableau portent le nom des membres qui les distinguent. Avec
+{opt long}, {cmd:maplestats table} prend un seul nom, celui de la variable qui contient les valeurs.
 
 {phang}
 {cmd:members(}{it:dimension} [{it:mots}]{cmd:)} affiche tous les membres d'une dimension, ou
@@ -228,8 +231,10 @@ s'appelle {cmd:v2062815}, ou {cmd:fxusdcad} pour une série de la Banque du Cana
 {phang}
 {opt last(#)}, {opt from(date)} et {opt to(date)} choisissent les périodes. Une année, un
 trimestre ou un mois commence à son premier jour dans {opt from()} et finit à son dernier
-dans {opt to()}. Sans ces options, la valeur par défaut de la source s'applique : 12
-périodes pour les vecteurs, 30 dates pour la Banque du Canada. Avec {cmd:frequency()},
+dans {opt to()}. Un point laisse un côté ouvert : {cmd:from(.)} charge toutes
+les périodes. {cmd:tm(2020m1)} et {cmd:2020/01/31} conviennent aussi. Sans ces options, la
+série se charge en entier ou, avec {opt merge}, sur les périodes des données en mémoire.
+Beaucoup de séries entières peuvent prendre une minute ou plus. Avec {cmd:frequency()},
 {cmd:maplestats boc} compte des mois, des trimestres ou des années entiers, jusqu'au dernier
 qui est terminé.
 
@@ -263,7 +268,9 @@ aux deux.
 
 {phang}
 {opt append} ajoute les lignes sous les données en mémoire, comme le fait {helpb append}.
-Avec {cmd:maplestats vector}, elles sont en format long, à moins d'ajouter {opt wide}.
+Elles prennent la forme des données en mémoire, une variable par série ou une ligne par série
+et par période; {opt wide} et {opt long} choisissent. Redonnez son nom à une série pour la
+continuer.
 
 {phang}
 {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} met les lignes dans un nouveau
@@ -310,7 +317,8 @@ a utilisée.
 {opt bibtex} écrit la sortie de {cmd:maplestats cite} sous forme d'entrées BibTeX.
 
 {phang}
-{opt language(nom)} est le langage du script : {cmd:stata} (par défaut), {cmd:r},
+{opt script(nom)} est le langage du script de {cmd:maplestats code}, qui sans nom d'outil
+télécharge de nouveau les données en mémoire, si un seul appel les a chargées : {cmd:stata} (par défaut), {cmd:r},
 {cmd:python}, {cmd:julia}, {cmd:sas} ou {cmd:excel}.
 
 {phang}
@@ -452,7 +460,9 @@ dans {cmd:r()} :
 {synopt:{cmd:r(N)}}nombre d'observations chargées, avant toute fusion{p_end}
 {synopt:{cmd:r(k)}}nombre de variables{p_end}
 {synopt:{cmd:r(n_citations)}}nombre de citations{p_end}
-{synopt:{cmd:r(n_matched)}}nombre de lignes qui correspondent; plus que de lignes chargées quand il en manque{p_end}
+{synopt:{cmd:r(n_available)}}nombre de lignes que la source a pour l'appel; plus que de lignes chargées quand il en manque{p_end}
+{synopt:{cmd:r(n_merged)}}avec {opt merge}, observations qui ont trouvé leur période{p_end}
+{synopt:{cmd:r(n_unmatched)}}avec {opt merge}, observations qui ne l'ont pas trouvée{p_end}
 {synopt:{cmd:r(n_failed)}}nombre de séries que le serveur n'a pas pu renvoyer{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}

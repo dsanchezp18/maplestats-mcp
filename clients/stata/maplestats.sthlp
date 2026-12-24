@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.5.0}{...}
+{* *! maplestats 0.6.0}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -77,7 +77,7 @@
 {cmd:maplestats search} {it:what you need} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
 
 {p 8 16 2}
-{cmd:maplestats describe} {it:tool}
+{cmd:maplestats describe} {it:tool} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
 
 {p 8 16 2}
 {cmd:maplestats get} {it:tool} [{cmd:,} {it:get_options} {it:tool_options}]
@@ -92,7 +92,7 @@
 {pstd}Take inflation out of variables in memory
 
 {p 8 16 2}
-{cmd:maplestats deflate} {it:varlist}{cmd:,} {opt base(date)}
+{cmd:maplestats deflate} {it:varlist} {ifin}{cmd:,} {opt base(date)}
 [{opt gen:erate(newvarlist)} {opt geography(name)} {opt by(varname)}
 {opt timevar(varname)} {opt cache(folder)} {cmd:lang(en}|{cmd:fr)}]
 
@@ -107,7 +107,7 @@
 {pstd}Get a script that fetches the same data from the publisher
 
 {p 8 16 2}
-{cmd:maplestats code} {it:tool} [{cmd:,} {opt language(name)}
+{cmd:maplestats code} [{it:tool}] [{cmd:,} {opt script(name)}
 {cmd:saving(}{it:filename}[{cmd:, replace}]{cmd:)} {it:tool_options}]
 
 {pstd}Get a tool's whole result as JSON
@@ -121,7 +121,8 @@
 {synoptline}
 {synopt:{opt last(#)}}the latest {it:#} periods{p_end}
 {synopt:{opt from(date)}}the first period: {cmd:2020}, {cmd:2020q1}, {cmd:2020m1} or {cmd:2020-01-31}{p_end}
-{synopt:{opt to(date)}}the last period; today when left out{p_end}
+{synopt:{opt to(date)}}the last period; the latest when left out{p_end}
+{synopt:{opt freq:uency(name)}}{cmd:monthly}, {cmd:quarterly} or {cmd:annual}, or {cmd:m}, {cmd:q}, {cmd:a}{p_end}
 {synopt:{opt long}}one row per series and period ({cmd:table} and {cmd:vector}){p_end}
 {synoptline}
 
@@ -179,17 +180,19 @@ Java that comes with Stata, so there is nothing else to install.
 {phang}
 {it:dimension}{cmd:(}{it:member}{cmd:)} chooses the members of a table's dimension.
 {cmd:maplestats table} {it:number} shows both. Type a member's name, a part of it that no
-other member has, or its number: {cmd:geography(Alberta)}, {cmd:data(Seasonally)},
-{cmd:geography(10)}. For several, put quotes around each:
-{cmd:geography("Alberta" "Ontario")}. {cmd:_all} takes every member. A dimension can be
+other member has, starting at a word, its number, or a province's postal abbreviation:
+{cmd:geography(Alberta)}, {cmd:data(Seasonally)}, {cmd:geography(10)}, {cmd:geography(AB)}.
+For several, put quotes around each, or type their numbers:
+{cmd:geography("Alberta" "Ontario")}, {cmd:geography(10 7)}. {cmd:_all} takes every member. A dimension can be
 shortened too, as in {cmd:geo(Alberta)}. A dimension you leave out takes its total, and
 the command says which member that is; if it has no total, the command asks you to choose.
 One call loads up to 300 series.
 
 {phang}
-{cmd:names(}{it:newvarlist}{cmd:)} names the variables of {cmd:maplestats table}, one for
-each series. Without it they are named after the members that differ. With {opt long},
-type one name, for the variable that holds the values.
+{cmd:names(}{it:newvarlist}{cmd:)} names the variables of {cmd:maplestats table},
+{cmd:vector} and {cmd:boc}, one for each series: {cmd:names(ab on)} or {cmd:names(rate1-rate3)}.
+Without it those of a table are named after the members that differ. With {opt long},
+{cmd:maplestats table} takes one name, for the variable that holds the values.
 
 {phang}
 {cmd:members(}{it:dimension} [{it:words}]{cmd:)} lists every member of a dimension, or
@@ -222,8 +225,10 @@ is called {cmd:v2062815}, or {cmd:fxusdcad} for a Bank of Canada series.
 {phang}
 {opt last(#)}, {opt from(date)} and {opt to(date)} choose the periods. A year, quarter
 or month in {opt from()} starts on its first day, and in {opt to()} ends on its last.
-Without them the source's default applies: 12 periods for vectors, 30 dates for Bank of
-Canada series. With {cmd:frequency()}, {cmd:maplestats boc} counts whole months, quarters
+A dot leaves a side open: {cmd:from(.)} loads every period there is. {cmd:tm(2020m1)} and
+{cmd:2020/01/31} work too.
+Without them the whole series loads, or with {opt merge} the periods of the data in
+memory. Many whole series can take a minute or more. With {cmd:frequency()}, {cmd:maplestats boc} counts whole months, quarters
 or years, up to the last one that is over.
 
 {phang}
@@ -252,8 +257,9 @@ or days: load both with the same frequency, for example with {cmd:frequency(mont
 They keep the values in memory for a variable both have.
 
 {phang}
-{opt append} adds the rows below the data in memory, as {helpb append} does. With
-{cmd:maplestats vector} the new rows are in long form, unless you add {opt wide}.
+{opt append} adds the rows below the data in memory, as {helpb append} does.
+They take the shape of the data in memory, one variable per series or one row per series and
+period; {opt wide} and {opt long} choose. Give a series the same name to continue it.
 
 {phang}
 {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)} puts the rows in a new
@@ -297,7 +303,8 @@ format; {opt timevar(name)} chooses another, and the command says which one it u
 {opt bibtex} writes {cmd:maplestats cite} as BibTeX entries.
 
 {phang}
-{opt language(name)} is the script's language: {cmd:stata} (the default),
+{opt script(name)} is the language of the script of {cmd:maplestats code}, which without a
+tool's name fetches the data in memory again, if one call loaded them: {cmd:stata} (the default),
 {cmd:r}, {cmd:python}, {cmd:julia}, {cmd:sas} or {cmd:excel}.
 
 {phang}
@@ -432,7 +439,9 @@ could not be reached or refused the request. 900: the result has more variables 
 {synopt:{cmd:r(N)}}number of observations loaded, before any merge{p_end}
 {synopt:{cmd:r(k)}}number of variables{p_end}
 {synopt:{cmd:r(n_citations)}}number of citations{p_end}
-{synopt:{cmd:r(n_matched)}}number of rows that matched; more than were loaded when some are missing{p_end}
+{synopt:{cmd:r(n_available)}}number of rows the source has for the call; more than were loaded when some are missing{p_end}
+{synopt:{cmd:r(n_merged)}}with {opt merge}, observations that found their period{p_end}
+{synopt:{cmd:r(n_unmatched)}}with {opt merge}, observations that did not{p_end}
 {synopt:{cmd:r(n_failed)}}number of series the server could not return{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}

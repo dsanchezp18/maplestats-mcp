@@ -23,7 +23,14 @@ public final class Table {
     private static final Set<String> TAKEN = new HashSet<>(Arrays.asList(
             "clear", "append", "merge", "merge2", "frame", "wide", "long", "allvars", "rawdates", "tsset", "timevar",
             "cache", "last", "from", "to", "transform", "frequency", "aggregation", "index_base", "window", "lang",
-            "names", "members"));
+            "names", "members",
+
+            // Not options today: kept free, so that one added later renames no dimension.
+            "all", "replace", "generate", "daterange", "if", "in", "by", "base", "keep", "force", "saving", "using",
+            "language", "script",
+
+            // The variables of a panel, which a dimension of the same name would overwrite.
+            "date", "value", "unit", "scale", "status", "symbol", "vector_id", "series_title"));
     private static final Pattern ACRONYM = Pattern.compile("\\(([A-Z]{3,})\\)");
     private static final int SHOWN = 12;
 
@@ -168,7 +175,9 @@ public final class Table {
         throw wrong(Text.of(
                 "option " + typed + "() is not a dimension of table " + number + "; its dimensions are ",
                 "l'option " + typed + "() n'est pas une dimension du tableau " + number + " ; ses dimensions sont ")
-                + String.join(", ", options));
+                + String.join(", ", options)
+                + (key.matches("start.*|end.*|since|until|date.*|year.*|period.*|time.*|debut|fin|annee")
+                        ? Text.of("\nFor dates, type from(), to() or last()", "\nPour les dates, tapez from(), to() ou last()") : ""));
     }
 
     /** The members typed for a dimension: names, parts of names, member numbers, or _all. */
@@ -177,9 +186,32 @@ public final class Table {
         if (text.isBlank()) {
             throw wrong("option " + dimension.option + Text.of("() is empty", "() est vide"));
         }
+        if (!text.contains("\"") && named(dimension, fold(text)).isEmpty()) {
+            typed = numbers(text.trim());
+        }
+
+        // "100" is a number in the list, and may also be how "100 years and older" starts.
+        if (typed.size() == 1 && typed.get(0).matches("[0-9]+")) {
+            String number = typed.get(0);
+            List<Member> either = new ArrayList<>();
+            for (Member member : dimension.members) {
+                if (String.valueOf(member.id).equals(number) || starts(member, number)) {
+                    either.add(member);
+                }
+            }
+            boolean listed = either.stream().anyMatch(member -> String.valueOf(member.id).equals(number)
+                    && !starts(member, number));
+            if (listed && either.size() == 2 && named(dimension, number).isEmpty()) {
+                throw wrong(Text.of(dimension.option + "(" + number + ") is the number of one member and starts the name of"
+                        + " another; type more of the name. ", dimension.option + "(" + number + ") est le numéro d'un membre et"
+                        + " le début du nom d'un autre ; tapez une plus longue partie du nom. ") + choices(dimension, either));
+            }
+        }
         List<Member> out = new ArrayList<>();
         for (String one : typed) {
-            for (Member member : one.equals("_all") || one.equals("*") ? dimension.members : List.of(member(dimension, one))) {
+            boolean all = one.equals("_all") || one.equals("*") || Set.of("all", "tous", "toutes").contains(fold(one))
+                    && dimension.members.stream().noneMatch(member -> starts(member, fold(one)));
+            for (Member member : all ? dimension.members : List.of(member(dimension, one))) {
                 if (!out.contains(member)) {
                     out.add(member);
                 }
@@ -188,36 +220,98 @@ public final class Table {
         return out;
     }
 
-    private Member member(Dimension dimension, String typed) {
-        String wanted = fold(typed);
+    /** "10 7" and "1/3" as member numbers, as in a numlist; any other text as it is. */
+    private static List<String> numbers(String text) {
+        if (!text.matches("[0-9]+(/[0-9]+)?([\\s,]+[0-9]+(/[0-9]+)?)*")) {
+            return List.of(text);
+        }
+        List<String> out = new ArrayList<>();
+        for (String part : text.split("[\\s,]+")) {
+            String[] ends = part.split("/");
+            if (part.length() > 12 || Long.parseLong(ends[ends.length - 1]) - Long.parseLong(ends[0]) > 5000) {
+                return List.of(text);
+            }
+            if (Long.parseLong(ends[0]) > Long.parseLong(ends[ends.length - 1])) {
+                return List.of(text);
+            }
+            for (long id = Long.parseLong(ends[0]); id <= Long.parseLong(ends[ends.length - 1]); id++) {
+                out.add(String.valueOf(id));
+            }
+        }
+        return out;
+    }
+
+    // The postal abbreviations, which are no part of the names: "ab" is inside Labrador.
+    private static final Map<String, String> PLACES = Map.ofEntries(Map.entry("ab", "alberta"),
+            Map.entry("bc", "british columbia"), Map.entry("mb", "manitoba"), Map.entry("nb", "new brunswick"),
+            Map.entry("nl", "newfoundland and labrador"), Map.entry("ns", "nova scotia"),
+            Map.entry("nt", "northwest territories"), Map.entry("nu", "nunavut"), Map.entry("on", "ontario"),
+            Map.entry("pe", "prince edward island"), Map.entry("qc", "quebec"), Map.entry("sk", "saskatchewan"),
+            Map.entry("yt", "yukon"));
+
+    private static List<Member> named(Dimension dimension, String wanted) {
         List<Member> same = new ArrayList<>();
-        List<Member> close = new ArrayList<>();
         for (Member member : dimension.members) {
             if (wanted.equals(fold(member.name)) || wanted.equals(fold(member.otherName))) {
                 same.add(member);
-            } else if (contains(member, wanted)) {
+            }
+        }
+        return same;
+    }
+
+    /** `geography("Alberta" "Ontario")` for `geography(Alberta Ontario)`, when each part names a member. */
+    private static String several(Dimension dimension, String typed) {
+        for (String separator : List.of("\\s*[,;]\\s*", "\\s+")) {
+            String[] parts = typed.split(separator);
+            boolean all = parts.length > 1;
+            for (String part : parts) {
+                String wanted = fold(part);
+                all &= !wanted.isEmpty() && (!named(dimension, wanted).isEmpty()
+                        || PLACES.containsKey(wanted) || dimension.members.stream().filter(member -> starts(member, wanted)).count() == 1);
+            }
+            if (all) {
+                return Text.of("For several members, put quotes around each: ", "Pour plusieurs membres, mettez chacun entre guillemets : ")
+                        + dimension.option + "(\"" + String.join("\" \"", parts) + "\")\n";
+            }
+        }
+        return "";
+    }
+
+    /** An exact name first, then the number that the list shows, then a part of a name. */
+    private Member member(Dimension dimension, String typed) {
+        String wanted = fold(typed);
+        List<Member> same = named(dimension, wanted);
+        if (same.isEmpty() && PLACES.containsKey(wanted)) {
+            same = named(dimension, PLACES.get(wanted));
+        }
+        List<Member> close = new ArrayList<>();
+        for (Member member : dimension.members) {
+            if (same.isEmpty() && String.valueOf(member.id).equals(wanted)) {
+                return member;
+            }
+            if (starts(member, wanted)) {
                 close.add(member);
             }
         }
         if (same.size() > 1) {
-            same.removeIf(member -> member.ended && same.stream().anyMatch(other -> !other.ended));
+            boolean current = same.stream().anyMatch(other -> !other.ended);
+            same.removeIf(member -> member.ended && current);
         }
         List<Member> found = same.isEmpty() ? close : same;
         if (found.size() == 1) {
             return found.get(0);
         }
-        if (same.isEmpty() && wanted.matches("[0-9]+")) {
-            for (Member member : dimension.members) {
-                if (String.valueOf(member.id).equals(wanted)) {
-                    return member;
-                }
-            }
-        }
         String option = dimension.option + "(" + typed + ")";
         throw wrong(found.isEmpty()
-                ? Text.of(option + ": no such member. ", option + " : aucun membre de ce nom. ") + choices(dimension, dimension.members)
+                ? several(dimension, typed) + Text.of(option + ": no such member. ", option + " : aucun membre de ce nom. ") + choices(dimension, dimension.members)
                 : Text.of(option + " fits several members; type the whole name or its number. ",
                         option + " convient à plusieurs membres ; tapez le nom complet ou son numéro. ") + choices(dimension, found));
+    }
+
+    /** Whether a word of the name starts with the text: "seasonally" but not the "ab" of Labrador. */
+    private static boolean starts(Member member, String wanted) {
+        Pattern start = Pattern.compile("(^|[^a-z0-9])" + Pattern.quote(wanted));
+        return start.matcher(fold(member.name)).find() || start.matcher(fold(member.otherName)).find();
     }
 
     static boolean contains(Member member, String words) {
@@ -232,7 +326,8 @@ public final class Table {
         }
         String more = members.size() > SHOWN ? Text.of("\n  and more: see members(", "\n  et d'autres : voir members(")
                 + dimension.option + ")" : "";
-        return Text.of("Choose from:", "Choix :") + String.join("", names) + more;
+        return Text.of("Choose from:", "Choix :") + String.join("", names) + more
+                + (members == dimension.members ? Text.of("\n  or _all for every one", "\n  ou _all pour tous") : "");
     }
 
     /**
