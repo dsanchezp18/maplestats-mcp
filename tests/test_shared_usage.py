@@ -384,7 +384,7 @@ async def test_real_server_failures_get_the_code_the_client_reads() -> None:
         # Arguments that fail the tool's schema, and a name that is no tool.
         await client.call_tool(
             "call_tool",
-            {"name": "boc_get_observations", "arguments": {"series_names": "not a list"}},
+            {"name": "boc_get_observations", "arguments": {"series_names": {"not": "a list"}}},
             raise_on_error=False,
         )
         await client.call_tool(
