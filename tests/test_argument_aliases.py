@@ -140,11 +140,26 @@ async def test_the_table_matches_the_tools_it_names():
         for alias, spec in aliases.items():
             assert alias not in properties, f"{tool} has its own `{alias}` parameter"
             assert spec.real in properties, f"{tool} has no `{spec.real}` parameter"
-    # The table is the three guesses issue #273 measured, nothing wider.
+    # The three guesses issue #273 measured, and the names this server's own results use for
+    # the value (2026-12-24), nothing wider.
     assert ARGUMENT_ALIASES == {
         "boc_get_observations": {"series": Alias("series_names", as_list=True)},
         "jobbank_get_wages": {"noc_code": Alias("noc")},
         "ckan_search_datasets": {"limit": Alias("rows")},
+        **{
+            tool: {"table_id": Alias("product_id")}
+            for tool in (
+                "wds_get_cube_metadata",
+                "wds_get_data_from_cube_coord",
+                "wds_get_series_info",
+                "wds_query_table",
+            )
+        },
+        "wds_get_data_from_vectors": {"vector_id": Alias("vector_ids", as_list=True)},
+        "statcan_census_profile_get_data": {
+            "geography_code": Alias("geography_codes", as_list=True),
+            "characteristic_code": Alias("characteristic_codes", as_list=True),
+        },
     }
 
 

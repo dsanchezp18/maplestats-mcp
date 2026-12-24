@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
+from maplestats_mcp.shared.argument_forms import vector_number
 from maplestats_mcp.shared.models import Provenance
 
 
@@ -27,6 +28,30 @@ class SeriesRef(BaseModel):
     boc_series: str | None = Field(
         default=None, description="Bank of Canada Valet series name, e.g. 'V39079' or 'FXUSDCAD'."
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _read_forms(cls, data: Any) -> Any:
+        # The forms the wds_ tools and the citations use: "v41690973", a table number as a
+        # whole number. An unknown key was dropped in silence, and the call then failed for
+        # having no series at all, which named neither the key nor the accepted ones.
+        if not isinstance(data, dict):
+            return data
+        read = dict(data)
+        for guess, real in (("vector", "vector_id"), ("table_id", "product_id")):
+            if guess in read and real not in read:
+                read[real] = read.pop(guess)
+        unknown = sorted(str(key) for key in read if key not in cls.model_fields)
+        if unknown:
+            raise ValueError(
+                f"unknown key {', '.join(unknown)}; a series is vector_id, or product_id with "
+                "coordinate, or boc_series"
+            )
+        if "vector_id" in read:
+            read["vector_id"] = vector_number(read["vector_id"])
+        if isinstance(read.get("product_id"), int):
+            read["product_id"] = str(read["product_id"])
+        return read
 
 
 class SeriesValue(BaseModel):

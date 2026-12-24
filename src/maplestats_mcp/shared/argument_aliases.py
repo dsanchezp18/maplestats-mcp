@@ -63,13 +63,24 @@ class Mapped:
 
 
 # Tool name -> guessed argument name -> the real one. Each entry was a real first-call
-# failure (issue #273); add one only for a guess that means exactly the real argument.
+# failure (issue #273), or is the name this server's own results give the value; add one only for a guess that means exactly the real argument.
 # `series` is the name of boc_get_observations' output field, `noc_code` of
 # jobbank_get_wages', and `limit` is the row count on most other tools.
 ARGUMENT_ALIASES: dict[str, dict[str, Alias]] = {
     "boc_get_observations": {"series": Alias("series_names", as_list=True)},
     "jobbank_get_wages": {"noc_code": Alias("noc")},
     "ckan_search_datasets": {"limit": Alias("rows")},
+    # Not measured guesses: `table_id` and `vector_id` are what results call the value a
+    # caller passes on, and the census search tools return one code each.
+    "wds_get_cube_metadata": {"table_id": Alias("product_id")},
+    "wds_get_data_from_cube_coord": {"table_id": Alias("product_id")},
+    "wds_get_series_info": {"table_id": Alias("product_id")},
+    "wds_get_data_from_vectors": {"vector_id": Alias("vector_ids", as_list=True)},
+    "wds_query_table": {"table_id": Alias("product_id")},
+    "statcan_census_profile_get_data": {
+        "geography_code": Alias("geography_codes", as_list=True),
+        "characteristic_code": Alias("characteristic_codes", as_list=True),
+    },
 }
 
 

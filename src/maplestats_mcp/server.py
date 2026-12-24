@@ -67,6 +67,7 @@ from maplestats_mcp.catalogue import (
 )
 from maplestats_mcp.shared import path_health, search, semantic
 from maplestats_mcp.shared.argument_aliases import apply_aliases
+from maplestats_mcp.shared.argument_forms import ArgumentFormMiddleware
 from maplestats_mcp.shared.breaker import render_status
 from maplestats_mcp.shared.dereference import CachedDereferenceMiddleware
 from maplestats_mcp.shared.duck_worker import clean_error
@@ -1097,6 +1098,7 @@ def build_server() -> FastMCP:
     mcp.add_middleware(ErrorHintMiddleware())
     mcp.add_middleware(ValidationErrorMiddleware())
     mcp.add_middleware(CallLanguageMiddleware())
+    mcp.add_middleware(ArgumentFormMiddleware())
     # Usage counting goes outside the timeout: a timeout cancels the call
     # beneath it, which an inner counter never sees as an error, so a call
     # that timed out would be missing from /stats. It goes outside the budget
