@@ -67,6 +67,8 @@ EVERYDAY: dict[str, tuple[str, ...]] = {
     "daycare": _CHILD_CARE,
     "garderie": _CHILD_CARE,
     "kid": ("children",),
+    "car": ("motor vehicle",),
+    "voiture": ("motor vehicle",),
     "suicide": _CAUSES,
     "flu": ("influenza",),
     "grippe": ("influenza",),
@@ -91,6 +93,9 @@ _LONGEST_PHRASE = max(len(phrase.split()) for phrase in EVERYDAY)
 _CLOSE = 0.75
 
 CURRENT, ENDED, ARCHIVED = range(3)
+
+# A title whose word only starts like the question's counts less: "rent" is not "rentabilité".
+_PART = 0.6
 
 _SEPARATORS = re.compile(r"[\W_]+")
 
@@ -123,6 +128,22 @@ def _needles(word: str) -> tuple[str, ...]:
     if word.endswith("y"):
         return (f" {word}", f" {word[:-1]}ies")
     return (f" {word}",)
+
+
+def _plural(word: str) -> str:
+    # Not "es" for every word: French "rentes" is not the plural of "rent".
+    return "es" if word.endswith(("x", "ch", "sh", "z")) else "s"
+
+
+def _whole(needles: Sequence[str]) -> tuple[str, ...]:
+    """The same words with nothing after them but a plural ending."""
+    return tuple(
+        dict.fromkeys(
+            f"{needle.rstrip()}{ending} "
+            for needle in needles
+            for ending in (("",) if needle.endswith((" ", "s")) else ("", _plural(needle)))
+        )
+    )
 
 
 def _question_terms(tokens: Sequence[str], skip: frozenset[str]) -> list[tuple[str, ...]]:
@@ -178,12 +199,13 @@ def match_titles(
     found = [_titles_with(needles, haystacks) for needles in terms]
     counts: dict[int, int] = {}
     scores: dict[int, float] = {}
-    for titles in found:
+    for needles, titles in zip(terms, found, strict=True):
+        whole = _titles_with(_whole(needles), haystacks)
         # BM25's rarity weight: "homicide" says more about a title than "rate" does.
         weight = math.log((len(haystacks) - len(titles) + 0.5) / (len(titles) + 0.5) + 1.0)
         for i in titles:
             counts[i] = counts.get(i, 0) + 1
-            scores[i] = scores.get(i, 0.0) + weight
+            scores[i] = scores.get(i, 0.0) + (weight if i in whole else _PART * weight)
     if not counts:
         return TitleMatches([], len(terms), 0)
     floor = _CLOSE * max(scores.values())
