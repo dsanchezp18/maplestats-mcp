@@ -40,6 +40,16 @@ CASES = [
     ("latest CPI inflation Canada", "wds_get_data_from_vectors"),
     ("Find a StatCan table on GDP by industry", "wds_search_cubes"),
     ("get data for a StatCan vector", "wds_get_data_from_vectors"),
+    # Everyday topics whose tables only the StatCan search finds: until 2026-12-23 these
+    # led to police logs, bank accounts and interest rates.
+    ("homicide rate Winnipeg", "wds_search_cubes"),
+    ("poverty rate children", "wds_search_cubes"),
+    ("divorce rate", "wds_search_cubes"),
+    ("grocery prices", "wds_search_cubes"),
+    ("cost of eggs", "wds_search_cubes"),
+    ("food insecurity by province", "wds_search_cubes"),
+    ("suicide rate youth", "wds_search_cubes"),
+    ("flu cases this week", "phac_infobase_list_datasets"),
     ("Bank of Canada policy interest rate history", "boc_search_series"),
     ("USD to CAD exchange rate daily", "boc_get_series"),
     ("Bank of Canada observations for several series at once", "boc_get_observations"),

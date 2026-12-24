@@ -11,3 +11,8 @@
   CREA's new file name.
 - `arcgis_hub_query_feature_layer` on an app, a map or a dashboard says that it is a web page and
   how to find the layer behind it, instead of pointing to download links it does not have.
+- `wds_search_cubes` understands plain questions. "Cost of eggs", "poverty rate", "food bank use" or
+  "work from home" find the tables StatCan titles with other words, a word no longer matches inside
+  another ("rate" in "operating"), and tables that are still updated come before those that ended.
+- `search_tools` leads everyday topics (crime, poverty, divorce, grocery prices, flu) to the
+  Statistics Canada and Public Health Agency tools that hold them.

@@ -30,7 +30,7 @@ import httpx
 from maplestats_mcp.modules.reproduce import wds_table
 from maplestats_mcp.modules.reproduce.schemas import Script
 from maplestats_mcp.modules.statcan.lang import say
-from maplestats_mcp.modules.statcan.wds import constants, fallback_book
+from maplestats_mcp.modules.statcan.wds import constants, fallback_book, title_search
 from maplestats_mcp.modules.statcan.wds.schemas import (
     ChangedCubeEntry,
     ChangedCubeList,
@@ -67,8 +67,10 @@ from maplestats_mcp.shared.errors import (
 )
 from maplestats_mcp.shared.http import api_get, api_post, get_raw
 from maplestats_mcp.shared.json_utils import list_or_empty
+from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.models import Provenance
 from maplestats_mcp.shared.rate_limiter import get_limiter
+from maplestats_mcp.shared.search_places import normalize, places_in
 
 CodeSetCategory = Literal[
     "scalar",
@@ -347,10 +349,12 @@ def _cube_summary_from_json(obj: dict[str, Any]) -> CubeSummary:
 # so both are rebuilt only when a different list object comes back. The memo
 # holds the raw list itself, so its identity cannot be reused by another object.
 _parsed_inventory: dict[str, tuple[Any, list[CubeSummary], list[str]]] = {}
+# A table whose data stopped more than this many years ago lists after the current ones.
+_ENDED_AFTER_YEARS = 3
 
 
 async def _inventory(lite: bool) -> tuple[str, bool, list[CubeSummary], list[str]]:
-    """(method, was_cached, parsed cubes, folded "English French" title per cube)."""
+    """(method, was_cached, parsed cubes, title_search haystack per cube)."""
     method = "getAllCubesListLite" if lite else "getAllCubesList"
     cache_key = f"wds:{method}"
 
@@ -361,7 +365,9 @@ async def _inventory(lite: bool) -> tuple[str, bool, list[CubeSummary], list[str
     memo = _parsed_inventory.get(method)
     if memo is None or memo[0] is not data:
         cubes = [_cube_summary_from_json(obj) for obj in data]
-        titles = [f"{_fold(c.cube_title_en)} {_fold(c.cube_title_fr)}" for c in cubes]
+        titles = [
+            title_search.haystack(_fold(c.cube_title_en), _fold(c.cube_title_fr)) for c in cubes
+        ]
         memo = (data, cubes, titles)
         _parsed_inventory[method] = memo
     return method, was_cached, memo[1], memo[2]
@@ -427,6 +433,14 @@ _STOPWORDS = frozenset(
 )
 
 
+def _tier(cube: CubeSummary, oldest: int) -> int:
+    """Where a table lists among equals: `oldest` is the first year that counts as current."""
+    if cube.archived:
+        return title_search.ARCHIVED
+    ended = str(cube.cube_end_date)[:4]
+    return title_search.ENDED if ended.isdigit() and int(ended) < oldest else title_search.CURRENT
+
+
 def _table_number_key(query: str) -> str | None:
     """The digits of a table number or PID if `query` is one, else None."""
     text = query.strip()
@@ -446,9 +460,9 @@ async def search_cubes(
 
     A query that is a table number (18-10-0004, 18-10-0004-01), an 8- or
     10-digit PID or an old CANSIM number (326-0020) finds that table. Any
-    other query must match every word in the English or French title; when no
-    title holds every word, the tables matching the most words are returned
-    and the shortfall is stated in provenance.coverage.
+    other query is matched with the English and French titles (title_search);
+    when no title holds every word, the closest ones are returned and the
+    shortfall is stated in provenance.coverage.
     """
     if limit < 1 or limit > constants.SEARCH_LIMIT_MAX:
         raise InvalidInput(
@@ -469,27 +483,35 @@ async def search_cubes(
         elif re.fullmatch(r"\d{3}-\d{4}", query.strip()):
             matches = [c for c in cubes if c.cansim_id and re.sub(r"\D", "", c.cansim_id) == cansim]
         else:
-            all_words = [w for w in _fold(query).split() if w]
-            words = [w for w in all_words if w not in _STOPWORDS] or all_words
-            scores = [sum(w in h for w in words) for h in haystacks]
-            best = max(scores, default=0)
-            wanted = len(words) if best == len(words) else best
-            matches = [c for c, s in zip(cubes, scores, strict=True) if wanted and s >= wanted]
-            # Active tables first, then archived ones, each in product-id order. The
-            # inventory is in product-id order, so "job vacancy" listed four inactive
-            # tables (14-10-0224 to 14-10-0326) ahead of the current monthly ones,
-            # and the seasonally adjusted 14-10-0432 ninth of 13 (live, 2026-11-10).
-            matches.sort(key=lambda cube: cube.archived)
-            if wanted and wanted < len(words):
+            cities, provinces = places_in(query)
+            oldest = datetime.now(UTC).year - _ENDED_AFTER_YEARS
+            found = title_search.match_titles(
+                _fold(query),
+                haystacks,
+                [_tier(cube, oldest) for cube in cubes],
+                stopwords=_STOPWORDS,
+                place_names=[normalize(place) for place in cities | provinces],
+            )
+            matches = [cubes[i] for i in found.order]
+            if found.matched < found.words and matches:
                 note = _m(
-                    f"no table title contains all {len(words)} words; showing the tables "
-                    f"whose titles match {wanted} of them. Words such as a province are often "
-                    "dimension members, not title words: open the table with "
-                    "wds_get_cube_metadata.",
-                    f"aucun titre de tableau ne contient les {len(words)} mots ; voici les "
-                    f"tableaux dont le titre en contient {wanted}. Des mots comme une province "
-                    "sont souvent des membres de dimension, pas des mots du titre : ouvrez le "
-                    "tableau avec wds_get_cube_metadata.",
+                    f"no table title contains all {found.words} words; showing the closest "
+                    f"titles first, and the first one matches {found.matched} of them.",
+                    f"aucun titre de tableau ne contient les {found.words} mots ; voici d'abord "
+                    f"les titres les plus proches, et le premier en contient {found.matched}.",
+                )
+            if found.places and matches:
+                named = ", ".join(found.places)
+                note = join_limits(
+                    note,
+                    _m(
+                        f"titles were not required to name the place ({named}): it is usually a "
+                        "member of the geography dimension. Open the table with "
+                        "wds_get_cube_metadata to check that it is there.",
+                        f"le lieu ({named}) n'était pas exigé dans les titres : c'est en général "
+                        "un membre de la dimension géographique. Ouvrez le tableau avec "
+                        "wds_get_cube_metadata pour vérifier qu'il y est.",
+                    ),
                 )
     else:
         matches = cubes
