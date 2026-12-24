@@ -197,7 +197,7 @@ de total, elle vous demande de choisir. Un appel charge jusqu'à 300 séries.
 {cmd:names(}{it:nouvelles_vars}{cmd:)} nomme les variables de {cmd:maplestats table},
 {cmd:vector} et {cmd:boc}, une par série : {cmd:names(qc on)} ou {cmd:names(taux1-taux3)}.
 Sans cette option, celles d'un tableau portent le nom des membres qui les distinguent. Avec
-{opt long}, tapez un seul nom, celui de la variable qui contient les valeurs.
+{opt long}, {cmd:maplestats table} prend un seul nom, celui de la variable qui contient les valeurs.
 
 {phang}
 {cmd:members(}{it:dimension} [{it:mots}]{cmd:)} affiche tous les membres d'une dimension, ou
@@ -318,7 +318,7 @@ a utilisée.
 
 {phang}
 {opt script(nom)} est le langage du script de {cmd:maplestats code}, qui sans nom d'outil
-télécharge de nouveau les données en mémoire : {cmd:stata} (par défaut), {cmd:r},
+télécharge de nouveau les données en mémoire, si un seul appel les a chargées : {cmd:stata} (par défaut), {cmd:r},
 {cmd:python}, {cmd:julia}, {cmd:sas} ou {cmd:excel}.
 
 {phang}

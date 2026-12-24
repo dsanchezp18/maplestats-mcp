@@ -112,7 +112,7 @@ maplestats vector v1211 v1311, names(q1-q2) freq(m) last(3) allvars clear
 assert !missing(q1, q2) & c(k) == 3
 capture noisily maplestats vector v1211, names(a b) clear
 assert _rc == 198
-capture noisily maplestats vector v1211, from(1827) clear
+capture noisily maplestats vector v1211, from(1750) clear
 assert _rc == 198
 capture noisily maplestats vector v1211, lang(francais) clear
 assert _rc == 198
@@ -128,6 +128,36 @@ assert r(n_merged) == 48 & r(n_unmatched) == 0
 maplestats
 maplestats describe 99-10-0001
 assert r(table) == "99-10-0001-01"
+
+* A second place is never stacked under the first without a word
+
+maplestats table 99-10-0001, geo(Alberta) products(Food) last(3) clear
+local n = _N
+capture noisily maplestats table 99-10-0001, geo(Ontario) products(Food) last(3) append
+assert _rc == 198 & _N == `n'
+capture noisily maplestats code
+assert _rc == 0 | _rc == 498
+maplestats table 99-10-0001, geo(Ontario) products(Food) last(3) names(on) append
+assert _N == 2 * `n' & missing(on[1]) & !missing(on[_N])
+capture noisily maplestats code
+assert _rc == 198
+maplestats table 99-10-0001, geo(1 2) products(Food) last(2) long names(cpi) clear
+local n = _N
+keep date geography cpi
+maplestats table 99-10-0001, geo(3) products(Food) last(2) names(cpi) append
+assert _N > `n' & !missing(geography) & !missing(cpi)
+clear
+quietly set obs 1
+generate date = tm(2020m1)
+format date %tm
+maplestats vector v1211, merge
+assert "`: char _dta[maplestats_shape]'" == ""
+maplestats table 99-10-0001, geo(1/3) products(Food) last(2) names(u01-u03) clear
+assert !missing(u01, u02, u03)
+foreach options in "geo(3/1) products(Food)" "geo(1 2) products(Food) names(a a)" {
+    capture noisily maplestats table 99-10-0001, `options' last(2) clear
+    assert _rc == 198
+}
 
 * Without a tool, code writes a script for the data in memory
 

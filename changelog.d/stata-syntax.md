@@ -10,8 +10,10 @@
 
 - Stata client: `append` keeps the shape of the data in memory. It added long rows under data with
   one variable per series, in other variables.
+- Stata client: `append` stops when a variable it would continue holds another series, unless you
+  named it.
 - Stata client: a load without a period says in red that it holds only the latest ones.
-- Stata client: `r(n_matched)` is now `r(n_available)`.
+- Stata client: `r(n_matched)` is now `r(n_available)`; the old name still works.
 - Stata client: error messages say what to type, without the notes meant for AI agents.
 
 ### Fixed

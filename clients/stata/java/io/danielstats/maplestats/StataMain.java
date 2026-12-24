@@ -499,11 +499,23 @@ public final class StataMain {
 
     /**
      * The dimensions that tell the rows apart. With merge, also one typed with a single member
-     * when the data in memory have it among others: Alberta's values are not Ontario's.
+     * when the data in memory have it among others: Alberta's values are not Ontario's. With
+     * append, also those the data in memory hold.
      */
     private static List<Integer> keys(Table table, List<Table.Member> first, List<Integer> varying,
             List<Integer> named, boolean rows) {
         List<Integer> out = new ArrayList<>(varying);
+        if (!local("append").isEmpty() && rows) {
+
+            // A panel in memory names its places: the new rows name theirs, even when there is one.
+            for (int i = 0; i < table.dimensions.size(); i++) {
+                int variable = Data.getVarIndex(table.dimensions.get(i).option);
+                if (!out.contains(i) && variable > 0 && Data.isVarTypeStr(variable)) {
+                    out.add(i);
+                }
+            }
+            out.sort(null);
+        }
         if (local("merge").isEmpty()) {
             return out;
         }
@@ -1223,6 +1235,13 @@ public final class StataMain {
                     throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
                             "the data in memory were not loaded by maplestats; type maplestats code and a tool's name",
                             "les données en mémoire n'ont pas été chargées par maplestats ; tapez maplestats code et le nom d'un outil"));
+                }
+                if (!Json.text(Characteristic.getDtaChar("maplestats_joined")).isEmpty()) {
+                    throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
+                            "the data in memory come from more than one call (append, merge or all), and a script fetches"
+                                    + " one; type maplestats code, a tool's name and its options for each",
+                            "les données en mémoire viennent de plus d'un appel (append, merge ou all), et un script n'en"
+                                    + " fait qu'un ; tapez maplestats code, le nom d'un outil et ses options pour chacun"));
                 }
                 arguments = Json.object(Json.parse(Characteristic.getDtaChar("maplestats_arguments")));
                 Macro.setLocal("tool", tool);

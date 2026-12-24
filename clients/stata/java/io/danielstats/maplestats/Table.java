@@ -189,6 +189,24 @@ public final class Table {
         if (!text.contains("\"") && named(dimension, fold(text)).isEmpty()) {
             typed = numbers(text.trim());
         }
+
+        // "100" is a number in the list, and may also be how "100 years and older" starts.
+        if (typed.size() == 1 && typed.get(0).matches("[0-9]+")) {
+            String number = typed.get(0);
+            List<Member> either = new ArrayList<>();
+            for (Member member : dimension.members) {
+                if (String.valueOf(member.id).equals(number) || starts(member, number)) {
+                    either.add(member);
+                }
+            }
+            boolean listed = either.stream().anyMatch(member -> String.valueOf(member.id).equals(number)
+                    && !starts(member, number));
+            if (listed && either.size() == 2 && named(dimension, number).isEmpty()) {
+                throw wrong(Text.of(dimension.option + "(" + number + ") is the number of one member and starts the name of"
+                        + " another; type more of the name. ", dimension.option + "(" + number + ") est le numéro d'un membre et"
+                        + " le début du nom d'un autre ; tapez une plus longue partie du nom. ") + choices(dimension, either));
+            }
+        }
         List<Member> out = new ArrayList<>();
         for (String one : typed) {
             boolean all = one.equals("_all") || one.equals("*") || Set.of("all", "tous", "toutes").contains(fold(one))
@@ -211,6 +229,9 @@ public final class Table {
         for (String part : text.split("[\\s,]+")) {
             String[] ends = part.split("/");
             if (part.length() > 12 || Long.parseLong(ends[ends.length - 1]) - Long.parseLong(ends[0]) > 5000) {
+                return List.of(text);
+            }
+            if (Long.parseLong(ends[0]) > Long.parseLong(ends[ends.length - 1])) {
                 return List.of(text);
             }
             for (long id = Long.parseLong(ends[0]); id <= Long.parseLong(ends[ends.length - 1]); id++) {

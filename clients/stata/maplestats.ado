@@ -128,7 +128,8 @@ program define maplestats_table, rclass
             }
             local value "ms_value(`value')"
         }
-        maplestats_vector `series', `load' `merge2' `frame' `cache' `lang' ms_table(1) ///
+        maplestats_vector `series', `load' `merge2' `frame' `cache' `lang' ///
+            ms_table(`=cond("`names'" == "", "unnamed", "named")') ///
             `value' `keys'
         return add
         return scalar n_missing = `missing'
@@ -248,6 +249,18 @@ program define maplestats_get, rclass
             local loaded : subinstr local ms_found "." "", word all
             order `ms_time' `loaded'
         }
+
+        * What a later append and code need to know. A series dataset is wide or long.
+
+        if `rc' == 0 & !`joined' {
+            if `"`ms_ids'"' != "" {
+                char _dta[maplestats_shape] ///
+                    `=cond("`wide'" != "" | "`tool'" == "boc_get_observations", "wide", "long")'
+            }
+            if "`all'" != "" {
+                char _dta[maplestats_joined] all
+            }
+        }
     }
 
     * Rows that join the data in memory take the name of its time variable.
@@ -329,6 +342,12 @@ program define maplestats_get, rclass
         capture noisily maplestats_same_unit `ms_time' `new_unit' `append'
         local rc = _rc
     }
+    if `rc' == 0 & "`append'" != "" {
+        local stop = cond("`ms_table'" == "unnamed", "stop", "")
+        capture noisily maplestats_same_series `work' "`stop'" ///
+            `new_variables'
+        local rc = _rc
+    }
     if `rc' == 0 & "`frame'" != "" {
         capture frame drop `frame'
         frame rename `work' `frame'
@@ -345,6 +364,7 @@ program define maplestats_get, rclass
     if `joined' {
         javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_0.jar)
         local ms_before `"`macval(ms_sources)'"'
+        char _dta[maplestats_joined] `=cond("`append'" != "", "append", "merge")'
         if "`append'" != "" {
             append using "`rows'"
             capture confirm numeric variable vector_id, exact
@@ -416,6 +436,10 @@ program define maplestats_get, rclass
     return scalar n_citations = `ms_n_citations'
     return scalar n_failed = `ms_n_failed'
     return scalar n_available = `ms_matched'
+
+    * The name in version 0.5.0.
+
+    return scalar n_matched = `ms_matched'
     return scalar k = `ms_k'
     return scalar N = `ms_n'
 end
@@ -573,8 +597,9 @@ program define maplestats_boc, rclass
     if _rc {
         local rc = _rc
         if `rc' == 498 {
+            local first : word 1 of `ids'
             display as error "to look for a Bank of Canada series by its name, type " ///
-                "{stata maplestats find `ids'}"
+                "{stata maplestats find `first'}"
         }
         exit `rc'
     }
@@ -589,11 +614,38 @@ end
 
 program define maplestats_layout
     local layout "long"
-    capture confirm variable vector_id, exact
-    if _rc & c(k) > 0 & "`: char _dta[maplestats_tool]'" != "" {
+    if c(k) > 0 & "`: char _dta[maplestats_shape]'" == "wide" {
         local layout "wide"
     }
     c_local layout "`layout'"
+end
+
+* Appended values go under a variable of the same name: says so when that is another series.
+
+program define maplestats_same_series
+    args work stop
+    macro shift 2
+    foreach variable in `*' {
+        capture confirm variable `variable', exact
+        if _rc {
+            continue
+        }
+        local here : char `variable'[note1]
+        frame `work': local new : char `variable'[note1]
+        if `"`macval(here)'"' == "" | `"`macval(new)'"' == "" ///
+            | `"`macval(here)'"' == `"`macval(new)'"' {
+            continue
+        }
+        display as error "`variable' in memory is another series:"
+        display as error `"  in memory: `macval(here)'"'
+        display as error `"  new rows:  `macval(new)'"'
+        if "`stop'" != "" {
+            display as error "add names() to name the new one, merge to put it beside, or load " ///
+                "both with long to keep the place in a variable"
+            exit 198
+        }
+        display as error "(added to `variable', as its name says; nothing marks which is which)"
+    }
 end
 
 * m, month and monthly are one frequency; the option to pass on goes in c_local.
@@ -641,13 +693,19 @@ program define maplestats_names, sclass
                 display as error "`name' is not a range of names such as rate1-rate3"
                 exit 198
             }
+            local width = strlen(ustrregexs(2))
             forvalues i = `first'/`last' {
-                local names `names' `stem'`i'
+                local names `names' `stem'`=substr("0000000000", 1, `width' - strlen("`i'"))'`i'
             }
         }
         else {
             local names `names' `name'
         }
+    }
+    local twice : list dups names
+    if "`twice'" != "" {
+        display as error "`twice' is given twice; each series needs a name of its own"
+        exit 198
     }
     sreturn local names "`names'"
 end
@@ -768,9 +826,9 @@ program define maplestats_period, sclass
                 "type 2020, 2020q1, 2020m1 or 2020-01-31"
             exit 198
         }
-        if ustrregexm("`text'", "^[0-9]{4}$") & `day' < td(01jan1850) {
+        if ustrregexm("`text'", "^[0-9]{4}$") & `day' < td(01jan1800) {
             display as error "option `side'(): `text' is read as a year; a Stata date goes " ///
-                "in as text, such as 2020m1 or 2020-01-31"
+                "in as text, such as 2020m1 or 2020-01-31, and from(.) loads every period"
             exit 198
         }
         local `side'_day = `day'
@@ -1277,6 +1335,10 @@ program define maplestats_code, rclass
     * Without a tool, the script fetches the data in memory. language() is the older name
     * of script().
 
+    if "`tool'" == "" & ustrregexm(`"`macval(options)'"', "^ *lang\(([A-Za-z]*)\) *$") {
+        local lang = ustrregexs(1)
+        local options
+    }
     if "`tool'" == "" & `"`macval(options)'"' != "" {
         display as error "type the tool's name before its options, or no options for a script " ///
             "that fetches the data in memory"

@@ -192,7 +192,7 @@ One call loads up to 300 series.
 {cmd:names(}{it:newvarlist}{cmd:)} names the variables of {cmd:maplestats table},
 {cmd:vector} and {cmd:boc}, one for each series: {cmd:names(ab on)} or {cmd:names(rate1-rate3)}.
 Without it those of a table are named after the members that differ. With {opt long},
-type one name, for the variable that holds the values.
+{cmd:maplestats table} takes one name, for the variable that holds the values.
 
 {phang}
 {cmd:members(}{it:dimension} [{it:words}]{cmd:)} lists every member of a dimension, or
@@ -304,7 +304,7 @@ format; {opt timevar(name)} chooses another, and the command says which one it u
 
 {phang}
 {opt script(name)} is the language of the script of {cmd:maplestats code}, which without a
-tool's name fetches the data in memory again: {cmd:stata} (the default),
+tool's name fetches the data in memory again, if one call loaded them: {cmd:stata} (the default),
 {cmd:r}, {cmd:python}, {cmd:julia}, {cmd:sas} or {cmd:excel}.
 
 {phang}
