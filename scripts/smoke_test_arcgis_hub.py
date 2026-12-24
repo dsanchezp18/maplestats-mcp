@@ -85,7 +85,8 @@ async def check_ottawa_files() -> None:
         "Ottawa Excel search",
         client.search_datasets("ottawa", include_all=True, item_type="Microsoft Excel", limit=1),
     )
-    if not datasets.items or catalogue.total_count <= datasets.total_count or not excel.items:
+    # Equal since 2026-12: Ottawa's dataset collection now holds its Excel files too.
+    if not datasets.items or catalogue.total_count < datasets.total_count or not excel.items:
         raise AssertionError("Ottawa catalogue did not include the expected Excel entries")
     for item_id, member in (
         ("b60d39e570114311b69a76bb94206050", None),
@@ -268,9 +269,11 @@ async def check_portal(portal: str) -> int:
         candidate_detail = (
             detail if candidate is item else await client.get_dataset(portal, candidate.id)
         )
-        if not candidate_detail.service_url:
+        # An app or a dashboard has a web page as its service_url, not a layer.
+        service_url = candidate_detail.service_url or ""
+        if "/rest/services/" not in service_url:
             continue
-        host = candidate_detail.service_url.split("/")[2]
+        host = service_url.split("/")[2]
         if host in constants.PORTALS[portal].unreliable_hosts:
             print(f"OK (skip): {candidate.id} is served from {host}, noted as unreliable")
             continue

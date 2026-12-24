@@ -273,6 +273,26 @@ async def test_query_feature_layer_without_service_url_raises_invalid_input(http
         await client.query_feature_layer(PORTAL, "abc1230000000000000000000000abcd")
 
 
+@pytest.mark.parametrize(("lang", "words"), [("en", "web page or an app"), ("fr", "page web")])
+async def test_querying_an_app_names_its_page(httpx_mock, lang, words):
+    # Red Deer and Fredericton list web maps first (live 2026-12-23); the old message
+    # sent callers to download links that an app does not have.
+    item_id = "e9e6f231c0da4f2f876199bf0c3d9963"
+    page = "https://example.com/apps/viewer"
+    httpx_mock.add_response(
+        url=f"{_COLLECTION_URL}/items/{item_id}",
+        json={
+            "id": item_id,
+            "type": "Feature",
+            "geometry": None,
+            "properties": {"id": item_id, "type": "Web Mapping Application", "url": page},
+        },
+    )
+    with pytest.raises(InvalidInput, match=words) as caught:
+        await client.query_feature_layer(PORTAL, item_id, lang=lang)
+    assert page in str(caught.value) and "download_urls" not in str(caught.value)
+
+
 async def test_feature_service_embedded_error_becomes_invalid_input(httpx_mock):
     httpx_mock.add_response(
         url=f"{_COLLECTION_URL}/items/14cca5b087f74d2d9eadc018c261d1b3",

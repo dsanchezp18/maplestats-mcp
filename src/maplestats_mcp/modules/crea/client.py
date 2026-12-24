@@ -1,14 +1,15 @@
 """Client for CREA's MLS® Home Price Index links. See the module docstring
 for why no CREA value is read and for the file naming confirmed live.
 
-The only request this module makes is a HEAD on the monthly zip URL (a
-second one when the short month spelling misses). It never downloads the
+The only request this module makes is a HEAD on the monthly zip URL (more
+when CREA's first known file name misses). It never downloads the
 zip and never calls the statistics site's pages or data endpoints.
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime
+from email.utils import parsedate_to_datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -193,7 +194,7 @@ def candidate_urls(year: int, month: int) -> list[str]:
 
     The November 2026 file is MLS_HPI-Nov-2026.zip, with hyphens (the HPI tool
     page's link, checked 2026-11-24); every earlier month used underscores. Both
-    separators are tried, underscores first.
+    separators are tried, underscores first. `day_url` is December 2026's form.
     """
     spellings = [constants.SHORT_MONTHS[month], constants.FULL_MONTHS[month]]
     urls = [
@@ -202,6 +203,20 @@ def candidate_urls(year: int, month: int) -> list[str]:
         for name in spellings
     ]
     return list(dict.fromkeys(urls))
+
+
+def day_url(month: int, lang: str) -> str:
+    """The name with the 15th and no year (MLS_HPI_DEC15-EN.zip), one file per language."""
+    return constants.ZIP_URLS_DAY[lang].format(month=constants.SHORT_MONTHS[month].upper())
+
+
+def _posted_in(last_modified: str | None, year: int, month: int) -> bool:
+    """Whether a Last-Modified header falls in the release month."""
+    try:
+        posted = parsedate_to_datetime(last_modified or "")
+    except ValueError:
+        return False
+    return (posted.year, posted.month) == (year, month)
 
 
 async def _head(url: str) -> httpx.Response | None:
@@ -228,14 +243,18 @@ class _ZipUnchecked(Exception):
         self.found = found
 
 
-async def _find_zip(year: int, month: int) -> dict[str, str | int | None]:
+async def _find_zip(year: int, month: int, lang: str) -> dict[str, str | int | None]:
     """The zip's details, with `check` "found", "not_found" (every spelling 404) or
     "failed" (no answer, or another status such as 403 or 503, in `problem`)."""
-    for url in candidate_urls(year, month):
+    dated = day_url(month, lang)
+    for url in [*candidate_urls(year, month), dated]:
         response = await _head(url)
         if response is None:
             return {"url": None, "check": "failed", "problem": "no answer"}
         if response.status_code == 200:
+            # A name without a year may still hold an earlier year's file.
+            if url == dated and not _posted_in(response.headers.get("last-modified"), year, month):
+                continue
             size = response.headers.get("content-length", "")
             return {
                 "url": url,
@@ -256,14 +275,14 @@ async def get_hpi_links(*, lang: str = "en", today: date | None = None) -> CreaH
     year, month = release_month(today)
 
     async def fetch() -> dict[str, str | int | None]:
-        found = await _find_zip(year, month)
+        found = await _find_zip(year, month, lang)
         if found["check"] == "failed":
             raise _ZipUnchecked(found)
         return found
 
     try:
         found, was_cached = await cached_fetch(
-            f"crea:hpi-zip:{year}-{month:02d}", constants.CACHE_TTL_LINK_SECONDS, fetch
+            f"crea:hpi-zip:{lang}:{year}-{month:02d}", constants.CACHE_TTL_LINK_SECONDS, fetch
         )
     except _ZipUnchecked as failed:
         # Returned, since the pages and terms are still right, but not cached.
@@ -289,9 +308,9 @@ async def get_hpi_links(*, lang: str = "en", today: date | None = None) -> CreaH
     if check == "not_found":
         check_note = _text(
             lang,
-            f"No MLS® HPI zip for {release} under either file name (HTTP 404): the release "
+            f"No MLS® HPI zip for {release} under any known file name (HTTP 404): the release "
             "may not be out yet, so download_from is the HPI tool page.",
-            f"Aucun fichier zip de l'IPP MLS® pour {release} sous l'un ou l'autre nom (HTTP "
+            f"Aucun fichier zip de l'IPP MLS® pour {release} sous aucun des noms connus (HTTP "
             "404) : la diffusion n'est peut-être pas encore sortie ; download_from est donc la "
             "page de l'outil IPP.",
         )

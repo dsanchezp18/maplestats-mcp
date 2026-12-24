@@ -62,6 +62,11 @@ def datastore(httpx_mock):
         fields = table["fields"]
         if "fields" in params:
             wanted = params["fields"].split(",")
+            unknown = [name for name in wanted if name not in {f["id"] for f in fields}]
+            if unknown:
+                # CKAN refuses the whole request for one unknown column.
+                error = {"__type": "Validation Error", "fields": [f'invalid value "{unknown[0]}"']}
+                return httpx.Response(409, json={"success": False, "error": error})
             fields = [f for f in fields if f["id"] in wanted]
             rows = [{k: r.get(k) for k in wanted} for r in rows]
         offset, limit = int(params.get("offset", 0)), int(params.get("limit", 100))

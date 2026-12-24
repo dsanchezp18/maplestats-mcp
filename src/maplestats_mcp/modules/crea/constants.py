@@ -5,6 +5,13 @@ TIMEZONE = "America/Toronto"
 ZIP_URL = "https://www.crea.ca/files/mls-hpi-data/MLS_HPI_{month}_{year}.zip"
 # From November 2026 (MLS_HPI-Nov-2026.zip, linked on the HPI tool page 2026-11-24).
 ZIP_URL_HYPHENS = "https://www.crea.ca/files/mls-hpi-data/MLS_HPI-{month}-{year}.zip"
+# The December 2026 file is MLS_HPI_DEC15-EN.zip, IPP_MLS_DEC15-FR.zip in French
+# (both linked on the HPI tool pages 2026-12-23): the 15th of the release month and
+# no year, so its Last-Modified date must fall in that month.
+ZIP_URLS_DAY = {
+    "en": "https://www.crea.ca/files/mls-hpi-data/MLS_HPI_{month}15-EN.zip",
+    "fr": "https://www.crea.ca/files/mls-hpi-data/IPP_MLS_{month}15-FR.zip",
+}
 SHORT_MONTHS = {
     1: "Jan",
     2: "Feb",

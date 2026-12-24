@@ -16,7 +16,9 @@ was the file on the HPI tool page on 3 Oct). The month spelling varies
 from file to file: Aug and Sept in 2026, January to May spelled in full,
 June and July 2026 under neither spelling. The client tries the short
 spelling, then the full one, with HEAD requests only, and falls back to
-the HPI tool page when neither answers.
+the HPI tool page when no known name answers. November 2026 came with
+hyphens and December 2026 as MLS_HPI_DEC15-EN.zip (IPP_MLS_DEC15-FR.zip in
+French), so those forms are tried too.
 """
 
 MODULE_NAME = "crea"

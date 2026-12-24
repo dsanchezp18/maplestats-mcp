@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import date
 
 import httpx
+import pytest
 
 from maplestats_mcp.modules.crea import client
 
@@ -17,6 +18,7 @@ _APR = "https://www.crea.ca/files/mls-hpi-data/MLS_HPI_Apr_2026.zip"
 _APRIL = "https://www.crea.ca/files/mls-hpi-data/MLS_HPI_April_2026.zip"
 _SEPT_HYPHENS = "https://www.crea.ca/files/mls-hpi-data/MLS_HPI-Sept-2026.zip"
 _SEPTEMBER_HYPHENS = "https://www.crea.ca/files/mls-hpi-data/MLS_HPI-September-2026.zip"
+_SEPT_DAY_FR = "https://www.crea.ca/files/mls-hpi-data/IPP_MLS_SEPT15-FR.zip"
 _NOV_HYPHENS = "https://www.crea.ca/files/mls-hpi-data/MLS_HPI-Nov-2026.zip"
 
 
@@ -81,6 +83,7 @@ async def test_missing_zip_falls_back_to_the_hpi_tool_page(httpx_mock):
     httpx_mock.add_response(method="HEAD", url=_SEPTEMBER, status_code=404)
     httpx_mock.add_response(method="HEAD", url=_SEPT_HYPHENS, status_code=404)
     httpx_mock.add_response(method="HEAD", url=_SEPTEMBER_HYPHENS, status_code=404)
+    httpx_mock.add_response(method="HEAD", url=_SEPT_DAY_FR, status_code=404)
     result = await client.get_hpi_links(today=date(2026, 10, 3), lang="fr")
     assert result.zip_url is None
     assert result.zip_confirmed is False and result.zip_check == "not_found"
@@ -131,3 +134,20 @@ async def test_hyphenated_name_from_november_2026(httpx_mock):
     httpx_mock.add_response(method="HEAD", url=_NOV_HYPHENS, headers={"Content-Length": "10"})
     result = await client.get_hpi_links(today=date(2026, 11, 24))
     assert result.zip_url == _NOV_HYPHENS and result.zip_confirmed
+
+
+@pytest.mark.parametrize(
+    ("lang", "name"), [("en", "MLS_HPI_DEC15-EN.zip"), ("fr", "IPP_MLS_DEC15-FR.zip")]
+)
+@pytest.mark.parametrize(("year", "found"), [(2026, True), (2027, False)])
+async def test_december_2026_name_has_no_year(httpx_mock, lang, name, year, found):
+    # Without a year in the name, next December's check must not take this file.
+    for url in client.candidate_urls(year, 12):
+        httpx_mock.add_response(method="HEAD", url=url, status_code=404)
+    dated = f"https://www.crea.ca/files/mls-hpi-data/{name}"
+    httpx_mock.add_response(
+        method="HEAD", url=dated, headers={"Last-Modified": "Mon, 14 Dec 2026 21:28:07 GMT"}
+    )
+    result = await client.get_hpi_links(today=date(year, 12, 23), lang=lang)
+    assert result.zip_url == (dated if found else None)
+    assert result.zip_check == ("found" if found else "not_found")

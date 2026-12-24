@@ -465,7 +465,20 @@ async def query_feature_layer(
             "élément.",
             lang,
         )
-    if not service_url or "/rest/services/" not in service_url:
+    if service_url and "/rest/services/" not in service_url:
+        # An app, map or dashboard: its url is a web page, and it has no file either.
+        raise_localized(
+            InvalidInput,
+            f"item {item_id!r} ({item_type}) is a web page or an app, not data: it has no rows "
+            f"to query. Open it at {service_url}, or look for the layer behind it with "
+            "arcgis_hub_search_datasets(item_type='Feature Service').",
+            f"l'élément {item_id!r} ({item_type}) est une page web ou une application, pas des "
+            f"données : il n'a pas de lignes à interroger. Ouvrez-le à {service_url}, ou cherchez "
+            "la couche dont il se sert avec "
+            "arcgis_hub_search_datasets(item_type='Feature Service').",
+            lang,
+        )
+    if not service_url:
         raise_localized(
             InvalidInput,
             f"item {item_id!r} ({item_type}) has no queryable FeatureServer/MapServer "
