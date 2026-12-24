@@ -11,6 +11,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -20,7 +21,7 @@ import java.util.function.BooleanSupplier;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.5.0";
+    public static final String VERSION = "0.6.0";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 
@@ -206,13 +207,20 @@ public final class Client {
                 : parts[0] + Text.of("\nSee: maplestats describe ", "\nVoir : maplestats describe ") + parts[1].split("[: ]", 2)[0];
     }
 
+    /** The server also speaks to AI agents: leaves out its codes and what only they need to be told. */
+    static String forPeople(String text) {
+        return text.replaceFirst("^\\[[a-z_]+\\] ", "").replaceFirst("^Error calling tool '[^']*': ", "")
+                .replaceAll(" (If the data do not exist, say so; do not estimate them|Do not estimate it)\\.", "")
+                .replaceAll(" (Today is|Nous sommes le) [0-9-]+ ?; [^.]*(date range|plage de dates)\\.", "").trim();
+    }
+
     /** A tools/call result's value: structuredContent, unwrapped, or its text. */
     private static Object decode(Map<String, Object> result) {
         StringBuilder text = new StringBuilder();
         Json.array(result.get("content")).forEach(block -> text.append(Json.text(Json.object(block).get("text"))));
         if (Boolean.TRUE.equals(result.get("isError"))) {
             throw new MapleStatsException(MapleStatsException.TOOL,
-                    text.length() == 0 ? "The tool returned an error." : withoutSchema(text.toString()));
+                    text.length() == 0 ? "The tool returned an error." : forPeople(withoutSchema(text.toString())));
         }
         Object structured = result.get("structuredContent");
         Map<String, Object> meta = Json.object(Json.object(result.get("_meta")).get("fastmcp"));
@@ -264,6 +272,9 @@ public final class Client {
     public Map<String, Object> arguments(String tool, String options) {
         Map<String, Object> schema = Json.object(describe(tool).get("inputSchema"));
         Map<String, Object> out = Options.arguments(Options.parse(options), schema);
+        if (Json.object(schema.get("properties")).containsKey("lang")) {
+            out.computeIfPresent("lang", (name, value) -> Json.text(value).toLowerCase(Locale.ROOT));
+        }
         if (Text.french && !out.containsKey("lang") && Json.object(schema.get("properties")).containsKey("lang")) {
             out.put("lang", "fr");
         }

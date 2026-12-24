@@ -316,6 +316,9 @@ What differs from the other clients:
   their own first, so a failed call changes nothing. `append` and `merge()` stop when
   the time variable counts months in one dataset and quarters in the other. `wide`
   has no variable for quality flags, so it prints them and keeps them in the notes.
+- **What is typed means what the screen shows.** A member is found by its exact name, a postal
+  abbreviation, the number in the list, and last the start of a word in its name. `append` takes
+  the shape of the data in memory. An option without effect gets a note, never silence.
 - **`all` reads every page.** A result that says it holds 50 of 2,383 rows is announced in
   red. With `all`, `get` raises `limit` to what the tool accepts and moves `offset` until
   every row is in, at most 60 calls. No server cap changes.
@@ -335,7 +338,7 @@ What differs from the other clients:
 The jar is committed, because `net install` copies files and cannot
 compile. `clients/stata/build.py` rebuilds it (it needs Stata's `sfi-api.jar`,
 which cannot be redistributed), and its manifest holds a hash of the sources that
-CI checks. Its name holds the version (`maplestats_0_5_0.jar`): Stata keeps a jar
+CI checks. Its name holds the version (`maplestats_0_6_0.jar`): Stata keeps a jar
 open once used, so an update under the same name fails on Windows until Stata
 restarts. CI has no Stata: it tests the jar's Java classes on Windows, macOS and
 Linux, with Java 11, 17 and 21, and

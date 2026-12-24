@@ -146,7 +146,7 @@ public final class Options {
             if (!properties.isEmpty() && !properties.containsKey(name)) {
                 throw syntax("option " + name + Text.of("() is not an argument of this tool; it takes: ",
                         "() n'est pas un argument de cet outil, qui accepte : ")
-                        + String.join(", ", properties.keySet()));
+                        + String.join(", ", properties.keySet()) + periods(name, properties.keySet()));
             }
             out.put(name, convert(name, text, variants(properties.get(name), schema)));
         });
@@ -156,6 +156,18 @@ public final class Options {
             }
         }
         return out;
+    }
+
+    /** last(), from() and to() belong to table, vector and boc: what this tool calls them. */
+    private static String periods(String name, Set<String> properties) {
+        if (!Set.of("last", "from", "to").contains(name)) {
+            return "";
+        }
+        List<String> own = new ArrayList<>();
+        properties.stream().filter(property -> property.matches(".*(latest|recent|last|start|end|since|from|until|year|date).*"))
+                .forEach(property -> own.add(property + "()"));
+        return own.isEmpty() ? "" : Text.of("\nIts periods are chosen with: ", "\nSes périodes se choisissent avec : ")
+                + String.join(", ", own);
     }
 
     /** The forms a property may take: itself, or each one of its anyOf, references followed. */

@@ -79,11 +79,16 @@ public final class StataMain {
 
     /** lang() of this command, else the MAPLESTATS_LANG setting, else English. */
     private static String language() {
-        String given = local("lang");
+        String given = local("lang").replaceAll("^lang\\((.*)\\)$", "$1");
         if (given.isEmpty()) {
             given = Options.unquote(Json.text(Options.parse(local("options")).get("lang")));
         }
-        return given.isEmpty() ? setting("MAPLESTATS_LANG", "en") : given;
+        String lang = (given.isEmpty() ? setting("MAPLESTATS_LANG", "en") : given).toLowerCase(java.util.Locale.ROOT);
+        if (!lang.equals("en") && !lang.equals("fr") && !lang.equals("all")) {
+            throw new MapleStatsException(MapleStatsException.SYNTAX, (given.isEmpty() ? "MAPLESTATS_LANG" : "option lang()") + ": "
+                    + lang + " is not en or fr" + (local("ms_script").isEmpty() ? "" : "; the script's language goes in script()"));
+        }
+        return lang;
     }
 
     private static String local(String name) {
@@ -138,6 +143,13 @@ public final class StataMain {
             }
             if (found.isEmpty()) {
                 SFIToolkit.displayln(Text.of("(no tool matches)", "(aucun outil trouvé)"));
+            }
+            String words = Options.unquote(local("query"));
+            if (words.matches("[\\p{L}0-9 .'-]+")) {
+                SFIToolkit.displayln("");
+                paragraph(0, Text.of("(these are tools; for tables and series: ",
+                        "(ce sont des outils ; pour des tableaux et des séries : ")
+                        + "{stata maplestats find " + words + ":maplestats find " + words + "})");
             }
             Macro.setLocal("ms_tools", String.join(" ", names));
             Macro.setLocal("ms_n", String.valueOf(found.size()));
@@ -194,7 +206,9 @@ public final class StataMain {
                 String name = Json.text(one.get("name"));
                 series.add(name);
                 paragraph(4, (name.matches("[A-Za-z0-9_.]+") ? "{stata maplestats boc " + name + ":" + name + "}" : plain(name))
-                        + "  " + plain(one.get("label")));
+                        + "  " + plain(one.get("label")) + (name.matches("FXA[A-Z]{6}") ? Text.of(", annual", ", annuel")
+                                : name.matches("FXM[A-Z]{6}") ? Text.of(", monthly", ", mensuel")
+                                : name.matches("FX[A-Z]{6}") ? Text.of(", daily", ", quotidien") : ""));
             }
             SFIToolkit.displayln("");
             if (tables.isEmpty() && series.isEmpty()) {
@@ -289,7 +303,14 @@ public final class StataMain {
     /** Shows a table's dimensions, or turns the members typed into vectors. */
     public static int table(String[] args) {
         return guarded(() -> {
-            String number = Table.number(Options.unquote(local("table")));
+            String typed = Options.unquote(local("table"));
+            Matcher early = Pattern.compile("^([0-9-]+)\\s+(.*\\(.*)$").matcher(typed);
+            if (early.find()) {
+                throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
+                        "options go after a comma: maplestats table " + early.group(1) + ", " + early.group(2),
+                        "les options viennent après une virgule : maplestats table " + early.group(1) + ", " + early.group(2)));
+            }
+            String number = typed.matches("[0-9 -]+") ? Table.number(typed) : typed;
             if (!number.matches("[0-9-]{13}")) {
                 throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
                         number + " is not a table number such as 14-10-0287; to look for one, type maplestats find",
@@ -596,11 +617,30 @@ public final class StataMain {
         return out;
     }
 
+    /** maplestats vector and boc have options of their own, which the tool's error would not name. */
+    private static void shortForms(String tool) {
+        if (local("ms_ids").isEmpty()) {
+            return;
+        }
+        Set<String> known = Json.object(Json.object(client().describe(tool).get("inputSchema")).get("properties")).keySet();
+        for (String name : Options.parse(local("options")).keySet()) {
+            if (!known.contains(name)) {
+                throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of("option " + name + "() not allowed; type ",
+                        "option " + name + "() non permise ; tapez ")
+                        + "last(), from(), to(), names(), frequency(), transform(), aggregation(), clear, append, merge, frame()"
+                        + Text.of("; see help maplestats", " ; voir help maplestats_fr"));
+            }
+        }
+    }
+
     public static int get(String[] args) {
         return guarded(() -> {
             String tool = local("tool");
             Cache cache = cache(tool);
             Map<String, Object> saved = cache == null || !local("ms_cache_replace").isEmpty() ? null : cache.read();
+            if (saved == null) {
+                shortForms(tool);
+            }
             Map<String, Object> arguments = saved != null ? Json.object(saved.get("arguments"))
                     : client().arguments(tool, local("options"));
             Object answer = saved != null ? saved.get("payload") : fetch(tool, arguments);
@@ -704,7 +744,7 @@ public final class StataMain {
                                 " : l'outil n'en donne pas plus en un appel; précisez ses options, comme les dates")) + ")}");
             }
             if (provenance.get("limits") != null) {
-                String limits = Text.of("Limits: ", "Limites : ") + plain(provenance.get("limits"));
+                String limits = Text.of("Limits: ", "Limites : ") + plain(Client.forPeople(Json.text(provenance.get("limits"))));
                 paragraph(0, isCut(provenance.get("limits")) ? "{err:" + limits + "}" : limits);
             }
             if (!Json.array(provenance.get("caveats")).isEmpty()) {
@@ -1006,6 +1046,12 @@ public final class StataMain {
         if (!local("all").isEmpty()) {
             options.put("all", "");
         }
+
+        // Dates worked out from today's would name another file tomorrow: what was typed does not.
+        if (!local("ms_period").isEmpty()) {
+            options.keySet().removeAll(Set.of("start_ref_period", "end_ref_period", "start_date", "end_date"));
+            options.put("period", local("ms_period"));
+        }
         return cache(tool, options);
     }
 
@@ -1170,7 +1216,19 @@ public final class StataMain {
     public static int code(String[] args) {
         return guarded(() -> {
             String tool = local("tool");
-            Map<String, Object> arguments = client().arguments(tool, local("options"));
+            Map<String, Object> arguments;
+            if (tool.isEmpty()) {
+                tool = Json.text(Characteristic.getDtaChar("maplestats_tool"));
+                if (tool.isEmpty()) {
+                    throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
+                            "the data in memory were not loaded by maplestats; type maplestats code and a tool's name",
+                            "les données en mémoire n'ont pas été chargées par maplestats ; tapez maplestats code et le nom d'un outil"));
+                }
+                arguments = Json.object(Json.parse(Characteristic.getDtaChar("maplestats_arguments")));
+                Macro.setLocal("tool", tool);
+            } else {
+                arguments = client().arguments(tool, local("options"));
+            }
             Map<String, Object> result = client().code(tool, arguments, local("language"));
             List<Object> scripts = Json.array(result.get("scripts"));
             if (scripts.isEmpty()) {
