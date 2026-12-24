@@ -26,7 +26,7 @@ maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12)
 return list
 assert r(N) == 12 & _N == 12 & r(k) == 2 & c(k) == 2
 assert r(tool) == "boc_get_observations"
-assert strpos(r(citation), "Source: boc.") == 1
+assert strpos(r(citation), "Bank of Canada. ") == 1
 assert `"`r(arguments)'"' == `"{"series_names": ["FXUSDCAD"], "recent": 12}"'
 assert r(timevar) == "ref_date" & "`r(panelvar)'" == "" & r(dropped) == "non_numeric"
 assert "`: format ref_date'" == "%td" & !missing(fxusdcad)
@@ -42,7 +42,7 @@ tempfile saved
 save "`saved'"
 use "`saved'", clear
 notes
-assert strpos("`: char _dta[note1]'", "Source: boc.") == 1
+assert strpos("`: char _dta[note1]'", "Bank of Canada. ") == 1
 assert "`: char _dta[maplestats_tool]'" == "boc_get_observations"
 
 * 3. Unsaved data are kept without clear, and when a call fails ----
@@ -111,6 +111,13 @@ frame rates: assert _N == 3
 maplestats boc FXUSDCAD, recent(12) frame(rates, replace)
 frame rates: assert _N == 12
 frame drop rates
+
+* A daily series longer than one answer holds comes whole
+
+maplestats boc whole=MADELONG, clear
+assert _N == 84 & "`r(limits)'" == "" & date[1] == td(01jan2020)
+maplestats boc whole=MADELONG, last(70) clear
+assert _N == 70 & "`r(limits)'" == "" & date[_N] == td(28mar2020) & whole[1] == 20200115
 
 * Names, periods, and merge by the time variable of the data in memory ----
 

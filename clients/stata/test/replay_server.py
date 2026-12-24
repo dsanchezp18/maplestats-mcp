@@ -119,7 +119,16 @@ def made_up(tool: str, arguments: dict) -> dict:
             if start <= day <= end
         ]
         about = {name: {"label": name, "unit": ""} for name in names}
-        return {"structuredContent": {"series": about, "observations": observations}}
+        answer = {"series": about, "observations": observations}
+
+        # MADELONG is longer than one answer holds, and comes backwards with recent.
+        if names == ["MADELONG"]:
+            asked = observations[-arguments.get("recent", 9999) :]
+            answer["observations"] = asked[-30:][:: -1 if "recent" in arguments else 1]
+            if len(asked) > 30:
+                cut = f"Returned the most recent 30 of {len(asked)} observation dates; pass x."
+                answer["provenance"] = {"source": "boc", "limits": f"{cut} {TRIMMED}"}
+        return {"structuredContent": answer}
     series = []
     for vector in arguments["vector_ids"]:
         step, frequency = {"1": (1, "Monthly"), "2": (3, "Quarterly"), "3": (12, "Annual")}[
@@ -260,6 +269,8 @@ class Handler(BaseHTTPRequestHandler):
         )
         if fault == "limited":
             return self.reply(429, retry_after="7")
+        if fault == "busy" and sum(s["path"] == fault for s in self.seen) == 1:
+            return self.reply(503, '{"error": "Server is busy; please try again."}')
         if fault == "broken":
             return self.reply(500, "it broke")
         if message["method"] == "initialize":

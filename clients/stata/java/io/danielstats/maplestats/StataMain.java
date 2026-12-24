@@ -164,13 +164,13 @@ public final class StataMain {
             List<String> tables = new ArrayList<>();
             List<String> series = new ArrayList<>();
 
-            // A headline names the table most people want, which a search of titles can miss.
+            // A headline names the table most people want, which a search of titles can miss. One a table.
             Map<String, String> headlines = new LinkedHashMap<>();
             for (Object item : listed("statcan_indicators_get_indicators", "indicators", Map.of("query", words, "lang", lang))) {
                 Map<String, Object> indicator = Json.object(item);
                 String table = Table.number(Json.text(indicator.get("source_table")));
                 if (table.matches("[0-9-]{13}")) {
-                    headlines.putIfAbsent(table + " " + Json.text(indicator.get("title")),
+                    headlines.putIfAbsent(table,
                             Json.text(indicator.get("title")) + ", " + Json.text(indicator.get("geo_name")) + ", "
                                     + Json.text(indicator.get("reference_period"))
                                     + (Json.text(indicator.get("value")).isEmpty() ? ""
@@ -179,7 +179,7 @@ public final class StataMain {
             }
             heading(headlines.isEmpty(), Text.of("Headline figures and their tables", "Principaux chiffres et leurs tableaux"));
             headlines.entrySet().stream().limit(5).forEach(entry -> {
-                String table = entry.getKey().substring(0, 13);
+                String table = entry.getKey();
                 tables.add(table);
                 paragraph(4, tableLink(table) + "  " + plain(entry.getValue()));
             });
@@ -258,6 +258,10 @@ public final class StataMain {
     private static final long PAGE = 2000;
     private static final int COORDINATES = 100;
     private static final Pattern TRIMMED = Pattern.compile("^(Trimmed to fit|Réponse réduite)|\\s(Trimmed to fit|Réponse réduite)");
+
+    // The Bank's tool says it left out dates in a sentence of its own, before or without the one above.
+    private static final Pattern BANK_CUT = Pattern.compile("Returned the most recent [0-9,]+ of [0-9,]+ observation dates;[^.]*\\."
+            + "|Seules les [^.]* dates d'observation [^.]*\\.|(Trimmed to fit|Réponse réduite).*");
 
     /** The result of a call that has no options of its own, from the folder in cache() when it has it. */
     private static Object cached(String tool, Map<String, Object> arguments) throws IOException {
@@ -666,7 +670,7 @@ public final class StataMain {
             List<String> failed = failed(payload);
             List<String> computed = new Computed(payload).notes;
             Tidy.Rows result = Tidy.rows(oneSeries(payload));
-            List<String> citations = Tidy.citations(payload);
+            List<String> citations = Cite.named(payload, Tidy.citations(payload));
 
             Shape shape = new Shape(payload, result.rows, !local("allvars").isEmpty(), !local("wide").isEmpty());
             addMembers(shape);
@@ -888,6 +892,9 @@ public final class StataMain {
     private static Object fetch(String tool, Map<String, Object> arguments) throws IOException {
         Object answer = Tidy.resolveSharedNotes(client().run(tool, arguments));
         List<Object> ids = arguments.get("vector_ids") instanceof List ? Json.array(arguments.get("vector_ids")) : List.of();
+        if (tool.equals("boc_get_observations") && BANK_CUT.matcher(limits(answer)).find()) {
+            return withOlderDates(arguments, answer);
+        }
         if (ids.isEmpty() || !TRIMMED.matcher(limits(answer)).find()) {
             return answer;
         }
@@ -972,6 +979,48 @@ public final class StataMain {
             }
         }
         return first;
+    }
+
+    /** The Bank's series with the dates before the ones the server had room for. */
+    private static Object withOlderDates(Map<String, Object> arguments, Object answer) throws IOException {
+        Map<String, Object> whole = Json.object(answer);
+        Map<String, Object> provenance = Json.object(whole.get("provenance"));
+        String limits = limits(answer);
+        String kept = BANK_CUT.matcher(limits).replaceAll("").replaceAll(" +", " ").trim();
+        if (whole.get("transformed") != null) {
+
+            // The rows to load are the computed ones: the published ones left out are not missed.
+            if (!limits.contains("`transformed")) {
+                provenance.put("limits", kept.isEmpty() ? null : kept);
+            }
+            return answer;
+        }
+        List<Object> observations = Json.array(whole.get("observations"));
+        if (observations.size() < 2 || arguments.keySet().stream().anyMatch(name -> name.startsWith("recent_"))) {
+            return answer;
+        }
+
+        // The Bank lists its dates forwards, and backwards when asked for the latest ones.
+        Comparator<Object> byDate = Comparator.comparing(row -> Json.text(Json.object(row).get("ref_date")));
+        String first = Json.text(Json.object(observations.stream().min(byDate).get()).get("ref_date"));
+        Map<String, Object> before = new LinkedHashMap<>(arguments);
+        before.remove("recent");
+        before.putIfAbsent("start_date", "1800-01-01");
+        before.put("end_date", LocalDate.parse(first).minusDays(1).toString());
+        Object older = fetch("boc_get_observations", before);
+        List<Object> all = new ArrayList<>(Json.array(Json.object(older).get("observations")));
+        all.addAll(observations);
+        all.sort(byDate);
+        if (arguments.get("recent") instanceof Long && all.size() > (Long) arguments.get("recent")) {
+            all = new ArrayList<>(all.subList(all.size() - ((Long) arguments.get("recent")).intValue(), all.size()));
+        }
+        whole.put("observations", all);
+        Matcher still = BANK_CUT.matcher(limits(older));
+        if (still.find()) {
+            kept = (kept + " " + limits(older).substring(still.start()).trim()).trim();
+        }
+        provenance.put("limits", kept.isEmpty() ? null : kept);
+        return whole;
     }
 
     /** One vector with the periods before the ones the server had room for. */

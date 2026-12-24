@@ -367,7 +367,8 @@ class ClientTest(unittest.TestCase):
         self.assertIn("pid=1410028701 (read 20", text["value"])
         self.assertIn("@misc{statcan_v2062810,\n  author = {{Statistics Canada}},", bib["value"])
         self.assertIn("  year = {2026},", bib["value"])
-        self.assertIn("title = {{Data read with a\\_tool}}", other["value"])
+        self.assertIn("title = {{USD/CAD (FXUSDCAD)}}", other["value"])
+        self.assertIn("author = {{Bank of Canada}}", other["value"])
         self.assertEqual(bib["value"].count("{"), bib["value"].count("}"))
 
     def test_a_cached_result_comes_back_the_same(self) -> None:
@@ -475,6 +476,11 @@ class ClientTest(unittest.TestCase):
     def test_an_expired_session_is_opened_again(self) -> None:
         answers, seen = self.run_tool("expired")
         self.assertEqual(answers[0]["value"], payload("boc"))
+        self.assertEqual([s["method"] for s in seen].count("initialize"), 2)
+
+    def test_a_busy_server_is_asked_again(self) -> None:
+        answers, seen = self.run_tool("busy")
+        self.assertEqual(answers[0].get("value"), payload("boc"), answers[0])
         self.assertEqual([s["method"] for s in seen].count("initialize"), 2)
 
     def test_plain_http_offers_no_upgrade(self) -> None:

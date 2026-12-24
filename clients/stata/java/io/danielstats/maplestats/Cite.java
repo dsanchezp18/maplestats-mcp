@@ -12,6 +12,7 @@ import java.util.regex.Pattern;
 /** The sources of the data in memory, as text or BibTeX. */
 public final class Cite {
     private static final Pattern DATE = Pattern.compile("\\b((?:19|20)\\d{2})-\\d{2}-\\d{2}\\b");
+    private static final Pattern BANK = Pattern.compile("^(?:Bank of Canada|Banque du Canada)\\. (.*?)\\. https?://");
     private static final Pattern VECTOR = Pattern.compile("\\bv(\\d+)\\b");
 
     private static final Pattern NAMED = Pattern.compile("^(.*Tabl(?:e|eau) (\\d{2}-\\d{2}-\\d{4})\\b.*?) (?:Vector|Vecteur) (v\\d+)\\.(.*)$");
@@ -21,6 +22,21 @@ public final class Cite {
     private static final int MOST_NAMED = 10;
 
     private Cite() {}
+
+    /** "Bank of Canada. USD/CAD (FXUSDCAD). https..." for the Bank's results, which carry no citation. */
+    public static List<String> named(Object payload, List<String> citations) {
+        Map<String, Object> series = Json.object(Json.object(payload).get("series"));
+        if (series.isEmpty() || citations.size() != 1 || !"boc".equals(Tidy.provenance(payload).get("source"))) {
+            return citations;
+        }
+        List<String> names = new ArrayList<>();
+        series.forEach((name, about) -> {
+            String label = Json.text(Json.object(about).get("label")).trim();
+            names.add(label.isEmpty() || label.equals(name) ? name : label + " (" + name + ")");
+        });
+        return List.of(citations.get(0).replaceFirst("^Source ?: boc\\.",
+                Matcher.quoteReplacement(Text.of("Bank of Canada. ", "Banque du Canada. ") + String.join("; ", names) + ".")));
+    }
 
     /** The sources to cite: many vectors of one table's release are one source. */
     public static List<Object> grouped(List<Object> sources) {
@@ -118,7 +134,8 @@ public final class Cite {
             boolean known = statcan.matches();
             String author = known ? statcan.group(1)
                     : Json.text(source.get("source")).equals("boc") ? Text.of("Bank of Canada", "Banque du Canada") : "";
-            String title = known ? statcan.group(2)
+            Matcher bank = BANK.matcher(citation);
+            String title = known ? statcan.group(2) : bank.find() ? bank.group(1)
                     : citation.startsWith("Source")
                             ? Text.of("Data read with ", "Données lues avec ") + source.get("tool") : citation;
             // A web address may hold the dates of the call, which are not the release's.

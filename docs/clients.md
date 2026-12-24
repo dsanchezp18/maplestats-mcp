@@ -338,7 +338,7 @@ What differs from the other clients:
 The jar is committed, because `net install` copies files and cannot
 compile. `clients/stata/build.py` rebuilds it (it needs Stata's `sfi-api.jar`,
 which cannot be redistributed), and its manifest holds a hash of the sources that
-CI checks. Its name holds the version (`maplestats_0_6_0.jar`): Stata keeps a jar
+CI checks. Its name holds the version (`maplestats_0_6_1.jar`): Stata keeps a jar
 open once used, so an update under the same name fails on Windows until Stata
 restarts. CI has no Stata: it tests the jar's Java classes on Windows, macOS and
 Linux, with Java 11, 17 and 21, and
