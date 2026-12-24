@@ -18,6 +18,8 @@ from typing import NoReturn
 
 import httpx
 
+from tests.maple_test.build_key import is_outage
+
 ECCC = "https://api.weather.gc.ca/collections"
 WB = "https://api.worldbank.org/v2/country/CAN/indicator"
 BIS = "https://stats.bis.org/api/v1/data"
@@ -36,19 +38,23 @@ def fail(msg: str) -> NoReturn:
 
 
 def get(url: str, params: dict | None = None, tries: int = 4) -> httpx.Response:
-    last = None
+    last: httpx.HTTPError | None = None
     for i in range(tries):
         try:
             r = _client.get(url, params=params)
             if r.status_code == 200:
                 return r
-            last = f"HTTP {r.status_code}: {r.text[:200]}"
+            last = httpx.HTTPStatusError(
+                f"HTTP {r.status_code}: {r.text[:200]}", request=r.request, response=r
+            )
             if r.status_code in (400, 404):
                 break
         except httpx.HTTPError as e:
-            last = repr(e)
+            last = e
         time.sleep(2 * (i + 1))
-    fail(f"request failed for {url} {params or ''}: {last}")
+    if last is not None and is_outage(last):
+        raise last  # build_or_skip reports a source that is down as skipped, not as drift
+    fail(f"request failed for {url} {params or ''}: {last!r}")
 
 
 def full_url(url: str, params: dict) -> str:

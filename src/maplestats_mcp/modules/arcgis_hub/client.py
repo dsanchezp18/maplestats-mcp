@@ -246,9 +246,28 @@ async def search_datasets(
 
 async def _item_feature(
     config: ArcGISHubConfig, item_id: str, lang: str = "en"
-) -> tuple[dict[str, Any], bool]:
-    async def fetch() -> dict[str, Any]:
-        return await get_item(config, item_id, lang)
+) -> tuple[tuple[dict[str, Any], str], bool]:
+    """The item's feature with the address it was read from, and whether it was cached.
+
+    A search over the whole catalogue also lists apps and dashboards, whose detail
+    answers 404 in the "dataset" collection: those are read from "all".
+    """
+
+    async def fetch() -> tuple[dict[str, Any], str]:
+        try:
+            feature = await get_item(config, item_id, lang)
+            return feature, f"{collection_url(config)}/items/{item_id}"
+        except NotFound:
+            if config.collection == "all":
+                raise
+            whole = replace(config, collection="all")
+            try:
+                feature = await get_item(whole, item_id, lang)
+            except (NotFound, UpstreamError, UpstreamUnavailable):
+                feature = None
+            if feature is None:
+                raise
+            return feature, f"{collection_url(whole)}/items/{item_id}"
 
     return await cached_fetch(
         f"{config.source}:get_item:{item_id}", constants.CACHE_TTL_ITEM_SECONDS, fetch
@@ -327,7 +346,7 @@ async def get_dataset(portal: str, item_id: str, lang: str = "en") -> ItemDetail
     """Get one dataset item's metadata and download links in the language ``lang``."""
     config = _config(portal, lang)
     item_id = _item_id(item_id, lang)
-    feature, was_cached = await _item_feature(config, item_id, lang)
+    (feature, item_url), was_cached = await _item_feature(config, item_id, lang)
     props = feature.get("properties") or {}
     canonical_id = props.get("id") or item_id
     service_url = props.get("url") or None
@@ -370,7 +389,7 @@ async def get_dataset(portal: str, item_id: str, lang: str = "en") -> ItemDetail
         download_urls=download_urls,
         provenance=make_provenance(
             source=config.source,
-            url=f"{collection_url(config)}/items/{item_id}",
+            url=item_url,
             cached=was_cached,
             schema_name="arcgis_hub.ItemDetail",
             limits=join_limits(links_failed, pick(lang, "", _SOURCE_TEXT_FR)),
@@ -427,7 +446,7 @@ async def query_feature_layer(
         )
     where_clause = where or "1=1"
 
-    feature, _ = await _item_feature(config, item_id, lang)
+    (feature, _), _ = await _item_feature(config, item_id, lang)
     props = feature.get("properties") or {}
     canonical_id = props.get("id") or item_id
     item_type = props.get("type") or "unknown"
@@ -446,7 +465,20 @@ async def query_feature_layer(
             "élément.",
             lang,
         )
-    if not service_url or "/rest/services/" not in service_url:
+    if service_url and "/rest/services/" not in service_url:
+        # An app, map or dashboard: its url is a web page, and it has no file either.
+        raise_localized(
+            InvalidInput,
+            f"item {item_id!r} ({item_type}) is a web page or an app, not data: it has no rows "
+            f"to query. Open it at {service_url}, or look for the layer behind it with "
+            "arcgis_hub_search_datasets(item_type='Feature Service').",
+            f"l'élément {item_id!r} ({item_type}) est une page web ou une application, pas des "
+            f"données : il n'a pas de lignes à interroger. Ouvrez-le à {service_url}, ou cherchez "
+            "la couche dont il se sert avec "
+            "arcgis_hub_search_datasets(item_type='Feature Service').",
+            lang,
+        )
+    if not service_url:
         raise_localized(
             InvalidInput,
             f"item {item_id!r} ({item_type}) has no queryable FeatureServer/MapServer "

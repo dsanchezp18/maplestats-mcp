@@ -856,7 +856,7 @@ async def _wards(lang: str) -> tuple[dict[str, tuple[str, geometry.Shape]], bool
     rows, cached = await _all_rows(c.WARD_RESOURCE, c.WARD_FIELDS, lang)
     wards: dict[str, tuple[str, geometry.Shape]] = {}
     for row in rows:
-        code, shape = _text(row.get("AREA_SHORT_CODE")), geometry.parse(row.get("geometry"))
+        code, shape = _text(row.get("AREA_LONG_CODE")), geometry.parse(row.get("geometry"))
         if code and code.isdigit() and shape is not None:
             wards[code.zfill(2)] = (_text(row.get("AREA_NAME")) or code, shape)
     return wards, cached
@@ -874,7 +874,7 @@ async def _neighbourhoods(model: int, lang: str) -> tuple[list[_Area], bool]:
     rows, cached = await _all_rows(c.NEIGHBOURHOOD_RESOURCES[model], c.NEIGHBOURHOOD_FIELDS, lang)
     areas = []
     for row in rows:
-        code, shape = _text(row.get("AREA_SHORT_CODE")), geometry.parse(row.get("geometry"))
+        code, shape = _text(row.get("AREA_LONG_CODE")), geometry.parse(row.get("geometry"))
         if not code or not code.isdigit() or shape is None:
             continue
         # The 140 model's names end in their number: "Brookhaven-Amesbury (30)".

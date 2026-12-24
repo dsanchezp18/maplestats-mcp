@@ -22,6 +22,8 @@ from typing import Any, NoReturn
 
 import httpx
 
+from tests.maple_test.build_key import is_outage
+
 TODAY = "2026-11-03"
 UA = {
     "User-Agent": "MapleStats Maple Test answer key (https://github.com/dsanchezp18/maplestats-mcp)"
@@ -64,6 +66,8 @@ def _request(method: str, url: str, **kw: Any) -> httpx.Response:
         except (httpx.HTTPError, httpx.StreamError) as e:
             last = e
             time.sleep(2 * (attempt + 1))
+    if last is not None and is_outage(last):
+        raise last  # build_or_skip reports a source that is down as skipped, not as drift
     fail(f"{method} {url} failed after retries: {last!r}")
     raise AssertionError  # unreachable
 

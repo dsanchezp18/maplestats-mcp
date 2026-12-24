@@ -21,6 +21,9 @@ from tests.gis_profiles import PROFILES, hides, profile_env, server_for
 TOP_N = 3
 
 CASES = [
+    ("taux d'homicides par ville", "wds_search_cubes"),
+    ("insécurité alimentaire", "wds_search_cubes"),
+    ("cas de grippe cette semaine", "phac_infobase_list_datasets"),
     ("taux de chômage", "statcan_indicators_get_indicators"),
     ("indice des prix à la consommation", "statcan_indicators_get_indicators"),
     ("PIB par industrie", "wds_search_cubes"),

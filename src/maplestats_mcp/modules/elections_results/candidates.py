@@ -15,6 +15,7 @@ from __future__ import annotations
 import csv
 import io
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
@@ -22,7 +23,7 @@ from maplestats_mcp.modules.elections_results.historical import _fold, province_
 from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.fr_typography import fr_or_en, lang_error
 from maplestats_mcp.shared.limits import join_limits
@@ -31,6 +32,7 @@ from maplestats_mcp.shared.rate_limiter import get_limiter
 
 DATASET_DOI = "https://doi.org/10.7910/DVN/ABFNSQ"
 DATASET_FILE_URL = "https://dataverse.harvard.edu/api/access/datafile/10100743"
+STATUS_URL = "https://support.dataverse.harvard.edu/status"
 CACHE_TTL_SECONDS = 24 * 60 * 60
 MAX_FILE_BYTES = 40 * 1024 * 1024
 # Dataverse answers 303 with a signed link to the bucket that holds the file
@@ -103,14 +105,30 @@ async def _dataset(lang: str = "en") -> tuple[list[dict[str, str]], bool]:
     async def fetch() -> list[dict[str, str]]:
         # Streamed under MAX_FILE_BYTES; the 303 to signed storage is followed
         # only to the hosts in DOWNLOAD_HOSTS, over https.
-        downloaded = await file_download.download(
-            DATASET_FILE_URL,
-            allow_host=lambda host: host in DOWNLOAD_HOSTS,
-            limiter_for=lambda _host: _LIMITER,
-            max_bytes=MAX_FILE_BYTES,
-            context="elections_results",
-            timeout=180.0,
-        )
+        try:
+            downloaded = await file_download.download(
+                DATASET_FILE_URL,
+                allow_host=lambda host: host in DOWNLOAD_HOSTS,
+                limiter_for=lambda _host: _LIMITER,
+                max_bytes=MAX_FILE_BYTES,
+                context="elections_results",
+                timeout=180.0,
+            )
+        except UpstreamError as exc:
+            # While Harvard Dataverse is down, every address answers 403 or redirects to its
+            # status page, a host we do not follow (live 2026-12-23).
+            answer = getattr(exc.__cause__, "response", None)
+            refused = answer is not None and (answer.status_code == 403 or answer.is_server_error)
+            if not refused and urlsplit(STATUS_URL).netloc not in str(exc):
+                raise
+            raise lang_error(
+                UpstreamUnavailable,
+                lang,
+                "elections_results: Harvard Dataverse, which holds the candidate file, is not "
+                f"serving it now. Its status is at {STATUS_URL}. Try again later.",
+                "elections_results : Harvard Dataverse, qui conserve le fichier des candidats, ne "
+                f"le fournit pas en ce moment. Son état : {STATUS_URL}. Réessayez plus tard.",
+            ) from exc
         rows = await run_parse(_parse, downloaded.body)
         if rows is None:
             raise lang_error(

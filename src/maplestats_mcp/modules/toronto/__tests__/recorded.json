@@ -929,19 +929,11 @@
     "type": "int4"
    },
    {
-    "id": "AREA_SHORT_CODE",
-    "type": "text"
-   },
-   {
     "id": "AREA_LONG_CODE",
     "type": "text"
    },
    {
     "id": "AREA_NAME",
-    "type": "text"
-   },
-   {
-    "id": "AREA_DESC",
     "type": "text"
    },
    {
@@ -961,10 +953,8 @@
    {
     "_id": 1,
     "AREA_ID": null,
-    "AREA_SHORT_CODE": "174",
     "AREA_LONG_CODE": "174",
     "AREA_NAME": "South Eglinton-Davisville",
-    "AREA_DESC": "South Eglinton-Davisville (174)",
     "CLASSIFICATION": "Not an NIA or Emerging Neighbourhood",
     "CLASSIFICATION_CODE": "NA",
     "geometry": "{\"type\": \"Polygon\", \"coordinates\": [[[-79.52, 43.69], [-79.46, 43.69], [-79.46, 43.71], [-79.52, 43.71], [-79.52, 43.69]]]}"

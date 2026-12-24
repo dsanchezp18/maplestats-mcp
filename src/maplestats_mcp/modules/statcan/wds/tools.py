@@ -88,15 +88,16 @@ async def wds_search_cubes(
     occupation, population estimates by province) or a number such as
     "18-10-0004",
     discovering which StatCan tables cover a subject before requesting
-    metadata or data. Every word must
-    be in a title, else the best partial matches come back; active tables
-    come before archived ones. `limit`
+    metadata or data. Titles holding
+    every word come back, else the closest ones; everyday words ("cost of
+    eggs", "poverty") find StatCan's own wording. Archived tables come last. `limit`
     (default 25, max 500) and `offset` page the tables; total_count is
     the number matching. `real_time` marks real-time (revision-history)
     tables; statcan_delta_list_real_time_tables pairs the 19 with their regular tables.
-    Keywords: statcan, find a StatCan table, statistics canada, table, cube, search, productId,
-    discover, wds, catalogue, browse, list, inventory, all cubes, full
-    list, tables, labour force, Labour Force Survey, monthly
+    Keywords: statcan, find a StatCan table, statistics canada, table, cube, productId,
+    catalogue, crime, homicide, poverty, divorce, suicide, obesity, food insecurity,
+    food bank, grocery, eggs, student debt, telework, work from home, bankruptcies,
+    children, youth, adults, population of a city, labour force, Labour Force Survey, monthly
     unemployment rate, employment,
     GDP by industry monthly, CPI, consumer price index monthly, population estimates
     quarterly, retail trade, wages, trade, interprovincial migration,
@@ -104,8 +105,9 @@ async def wds_search_cubes(
     LFS, SEPH, MBM, low income, CMA, Toronto, monthly GDP, wages by
     occupation, nurses.
     Mots-clés : Statistique Canada, StatCan, chercher un tableau, trouver un
-    tableau, quel tableau, tableau de données, recherche, tableaux,
-    numéro de tableau, découverte, catalogue, parcourir, liste, inventaire,
+    tableau, quel tableau, tableau de données,
+    numéro de tableau, catalogue, criminalité, homicides, pauvreté, divorce, suicide,
+    obésité, insécurité alimentaire, banque alimentaire, épicerie, télétravail,
     Enquête sur la population active, EPA, taux de chômage mensuel, emploi, PIB par industrie,
     PIB industrie, produit intérieur brut, IPC, indice des prix à la consommation, permis
     de bâtir, permis de construire, estimations de population

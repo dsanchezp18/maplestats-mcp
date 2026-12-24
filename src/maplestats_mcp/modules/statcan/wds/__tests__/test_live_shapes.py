@@ -516,8 +516,11 @@ async def test_search_falls_back_to_the_best_partial_match_and_says_so(httpx_moc
     _mock_cubes(httpx_mock)
     found = await client.search_cubes("consumer price index alberta")
     assert [c.product_id for c in found.cubes] == [18100004, 18100259]
-    assert found.provenance.coverage is not None
-    assert "3 of them" in found.provenance.coverage
+    assert "(alberta)" in (found.provenance.coverage or "")
+    # A word no title holds, and that is not a place, is still counted as missing.
+    partial = await client.search_cubes("consumer price index zebras")
+    assert [c.product_id for c in partial.cubes] == [18100004, 18100259]
+    assert "matches 3 of them" in (partial.provenance.coverage or "")
 
 
 async def test_search_lists_active_tables_before_archived_ones(httpx_mock):

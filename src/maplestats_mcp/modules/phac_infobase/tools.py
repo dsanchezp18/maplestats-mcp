@@ -43,11 +43,11 @@ async def phac_infobase_list_datasets(
     phac_infobase_query. The Chronic Disease Surveillance System (CCDSS)
     data tool has no downloadable file.
     Keywords: PHAC, Health Infobase, public health surveillance, FluWatch,
-    influenza, COVID-19, RSV, opioid overdose, wastewater, measles,
+    flu cases this week, flu season, influenza, COVID-19, RSV, opioid overdose, wastewater, measles,
     tuberculosis, notifiable diseases, antimicrobial resistance, perinatal.
     Mots-clés : ASPC, Agence de la santé publique du Canada, Infobase
     santé, surveillance de la santé publique,
-    ÉpiGrippe, grippe, influenza, COVID-19, VRS, virus respiratoires,
+    ÉpiGrippe, cas de grippe cette semaine, influenza, COVID-19, VRS, virus respiratoires,
     surdoses d'opioïdes, eaux usées, rougeole, tuberculose, maladies à
     déclaration obligatoire, vaccination, résistance aux antimicrobiens,
     santé périnatale.
