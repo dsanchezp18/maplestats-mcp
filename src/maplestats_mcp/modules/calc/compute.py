@@ -43,6 +43,7 @@ from maplestats_mcp.shared.transform import (
     Aggregation,
     Frequency,
     aggregate,
+    check_sum,
     frequency_name,
     parse_period,
     period_end,
@@ -153,6 +154,8 @@ def periods(
         target = PERIODS_PER_YEAR[frequency]
         if source_ppy == target:
             return target, {period_start(d, target): v for d, v in series.points}
+        if aggregation == "sum":
+            check_sum(series.rate, series.info.unit, series.info.label, lang)
         levels, _ = aggregate(series.points, source_ppy, target, aggregation, lang)
         return target, dict(levels)
     if source_ppy is None:

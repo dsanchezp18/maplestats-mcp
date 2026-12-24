@@ -984,6 +984,7 @@ async def _transform(
         latest_n=latest_n,
         window_start=window_start,
         window_end=window_end,
+        title=series.context.series_title if series.context else None,
     )
     out_ppy = PERIODS_PER_YEAR[request.frequency] if request.frequency else source_ppy
     keep = set(

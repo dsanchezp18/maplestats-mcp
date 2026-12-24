@@ -77,7 +77,7 @@ OBS_COLUMN_NAMES = ", ".join(name for name, _, _ in OBS_COLUMNS)
 query_checks.set_obs_columns(name for name, _, _ in OBS_COLUMNS)
 
 _EXAMPLE = (
-    "SELECT vector_id, year(ref_period) AS year, avg(value) AS annual_average "
+    "SELECT vector_id, year(ref_period) AS year, avg(value) AS average, count(value) AS n "
     "FROM obs GROUP BY ALL ORDER BY vector_id, year"
 )
 
