@@ -41,6 +41,9 @@ public final class StataMain {
     private static final Pattern CUT = Pattern.compile(
             "Trimmed to fit|Returned the most recent|cut at|Réponse réduite|Seules les", Pattern.CASE_INSENSITIVE);
 
+    // The sentence that says a page was full, which is no longer so once every page is read.
+    private static final Pattern CAPPED = Pattern.compile("^[^.]*(capped at|plafonnées? à|limitées? à)[^.]*(\\.|$)", Pattern.CASE_INSENSITIVE);
+
     // Kept between commands, so that a do-file opens one session and reads each schema once.
     private static Client client = null;
 
@@ -562,8 +565,13 @@ public final class StataMain {
             Map<String, Object> arguments = saved != null ? Json.object(saved.get("arguments"))
                     : client().arguments(tool, local("options"));
             Object answer = saved != null ? saved.get("payload") : fetch(tool, arguments);
+            if (saved == null && !local("all").isEmpty()) {
+                answer = everyRow(tool, arguments, answer);
+            }
             String keep = cache != null && saved == null ? Json.write(answer) : null;
             Object payload = Tidy.resolveSharedNotes(answer);
+            long matched = Tidy.matched(payload);
+            int listed = matched == 0 ? 0 : Tidy.listed(payload).size();
             List<String> failed = failed(payload);
             List<String> computed = new Computed(payload).notes;
             Tidy.Rows result = Tidy.rows(oneSeries(payload));
@@ -612,6 +620,7 @@ public final class StataMain {
             Macro.setLocal("ms_left_out", Json.write(result.leftOut));
             Macro.setLocal("ms_licence", Json.text(provenance.get("licence")));
             Macro.setLocal("ms_limits", Json.text(provenance.get("limits")));
+            Macro.setLocal("ms_matched", String.valueOf(matched == 0 ? frame.rows : matched));
             Macro.setLocal("ms_n_failed", String.valueOf(failed.size()));
             SFIToolkit.displayln("(" + frame.rows + " observations, " + frame.columns.size()
                     + Text.of(" variables from ", " variables de ") + plain(tool) + ")");
@@ -647,6 +656,13 @@ public final class StataMain {
                     flag -> paragraph(0, Text.of("Quality flag, ", "Indicateur de qualité, ") + plain(flag)));
             for (String refused : failed) {
                 paragraph(0, "{err:" + Text.of("Not returned: ", "Série non obtenue : ") + plain(refused) + "}");
+            }
+            if (matched > 0) {
+                paragraph(0, "{err:(" + listed + Text.of(" of the ", " des ") + matched + Text.of(" rows that match",
+                        " lignes qui correspondent") + (local("all").isEmpty()
+                        ? Text.of(": add the option all to load every row", " : ajoutez l'option all pour toutes les charger")
+                        : Text.of(": the tool gives no more in one call; narrow its options, such as the dates",
+                                " : l'outil n'en donne pas plus en un appel; précisez ses options, comme les dates")) + ")}");
             }
             if (provenance.get("limits") != null) {
                 String limits = Text.of("Limits: ", "Limites : ") + plain(provenance.get("limits"));
@@ -794,6 +810,79 @@ public final class StataMain {
         return joined(first, fetch(tool, half));
     }
 
+    // The largest pages to ask for, best first: each tool has its own limit, and refuses more.
+    private static final List<Long> SIZES = List.of(5000L, 1000L, 500L, 200L, 100L);
+    private static final int MOST_PAGES = 60;
+
+    /** The result with all the rows that match: from larger answers, then page by page. */
+    private static Object everyRow(String tool, Map<String, Object> arguments, Object first) {
+        long total = Tidy.matched(first);
+        Map<String, Object> options = Json.object(Json.object(client().describe(tool).get("inputSchema")).get("properties"));
+        if (total == 0 || !options.containsKey("limit")) {
+            return first;
+        }
+        boolean pages = options.containsKey("offset");
+        List<Object> rows = Tidy.listed(first);
+        Map<String, Object> next = new LinkedHashMap<>(arguments);
+        long start = arguments.get("offset") instanceof Long ? (Long) arguments.get("offset") : 0;
+        long size = Math.min(SIZES.get(0), total);
+        boolean accepted = false;
+        for (int page = 0; page < MOST_PAGES && start + rows.size() < total; page++) {
+            next.put("limit", size);
+            if (pages) {
+                next.put("offset", start + rows.size());
+            }
+            Object answer;
+            try {
+                answer = client().run(tool, next);
+            } catch (MapleStatsException refused) {
+                long asked = size;
+                size = SIZES.stream().filter(smaller -> smaller < asked).findFirst().orElse(0L);
+                if (refused.rc != MapleStatsException.TOOL || accepted) {
+                    throw refused;
+                }
+                if (size == 0) {
+                    break;
+                }
+                continue;
+            }
+            List<Object> more = Tidy.listed(answer);
+
+            // Cut to the server's budget, a page may have lost its first rows rather than its last.
+            if (TRIMMED.matcher(limits(answer)).find()) {
+                if (!pages) {
+                    return more != null && more.size() > rows.size() ? answer : first;
+                }
+                if (size <= 1) {
+                    break;
+                }
+                size /= 2;
+                accepted = true;
+                continue;
+            }
+            if (more == null || more.isEmpty()) {
+                break;
+            }
+            accepted = true;
+            if (!pages) {
+                return more.size() > rows.size() ? answer : first;
+            }
+            rows.addAll(more);
+        }
+        Map<String, Object> fields = Json.object(first);
+        for (String count : List.of("returned_count", "returned", "row_count", "count")) {
+            fields.computeIfPresent(count, (name, value) -> (long) rows.size());
+        }
+        if (rows.size() >= total - start) {
+            Map<String, Object> provenance = Json.object(fields.get("provenance"));
+            String left = CAPPED.matcher(limits(first)).replaceFirst("").trim();
+            if (provenance.containsKey("limits")) {
+                provenance.put("limits", left.isEmpty() ? null : left);
+            }
+        }
+        return first;
+    }
+
     /** One vector with the periods before the ones the server had room for. */
     private static Object withOlder(Map<String, Object> arguments, Object answer) throws IOException {
         Map<String, Object> whole = joined(answer, Map.of());
@@ -873,7 +962,11 @@ public final class StataMain {
 
     /** The file that keeps this call's result, or null without cache() or MAPLESTATS_CACHE. */
     private static Cache cache(String tool) {
-        return cache(tool, Options.parse(local("options")));
+        Map<String, String> options = new LinkedHashMap<>(Options.parse(local("options")));
+        if (!local("all").isEmpty()) {
+            options.put("all", "");
+        }
+        return cache(tool, options);
     }
 
     private static Cache cache(String tool, Map<String, String> given) {

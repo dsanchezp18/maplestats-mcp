@@ -164,6 +164,24 @@ def coordinates(arguments: dict) -> dict:
     return {"structuredContent": answer | {"failed": failed}}
 
 
+def paged(tool: str, arguments: dict) -> dict:
+    """Made-up rows, at most 100 a call; Toronto's tool has pages, the fisheries' only a
+    limit. Like the real ones, they say how many rows match."""
+    limit, start = arguments.get("limit", 3), arguments.get("offset", 0)
+    if limit > 100:
+        text = "[invalid_input] limit must be at most 100"
+        return {"isError": True, "content": [{"type": "text", "text": text}]}
+    if tool.startswith("toronto"):
+        rows = [{"n": n} for n in range(250)][start : start + limit]
+        return {
+            "structuredContent": {"total_matched": 250, "returned_count": len(rows), "rows": rows}
+        }
+    rows = [{"n": n} for n in range(7)][:limit]
+    limits = f"Rows capped at {limit}; 7 rows matched. Kilograms."
+    provenance = {"source": "x", "limits": limits}
+    return {"structuredContent": {"rows": rows, "rows_matched": 7, "provenance": provenance}}
+
+
 def tool_result(params: dict) -> dict:
     """The result of a tools/call: a tool's listing, a recording or a tool error."""
     tool, arguments, full = params["name"], params["arguments"], True
@@ -181,6 +199,8 @@ def tool_result(params: dict) -> dict:
             "_meta": {"fastmcp": {"wrap_result": True}},
             "structuredContent": {"result": [listing]},
         }
+    if tool in ("toronto_get_neighbourhood_profile", "dfo_landings_get_landings"):
+        return paged(tool, arguments)
     if tool in FOUND:
         nothing = arguments["query"] == "nothing"
         return {"structuredContent": {} if nothing else FOUND[tool]}

@@ -135,6 +135,9 @@ dimension
 {synopt:{cmd:merge(}{it:type vars}[{cmd:,} {it:opts}]{cmd:)}}les fusionner comme le fait {helpb merge}{p_end}
 {synopt:{cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)}}les mettre dans un autre cadre (frame){p_end}
 
+{syntab:Quelles lignes}
+{synopt:{opt all}}toutes les lignes qui correspondent, quand l'outil n'en renvoie qu'une partie ({cmd:get} seulement){p_end}
+
 {syntab:Leur présentation}
 {synopt:{opt wide}}une variable par série, une observation par période; {cmd:vector} et {cmd:boc} le font{p_end}
 {synopt:{opt tsset}}déclarer la variable de temps, et celle de panel s'il y a plusieurs
@@ -211,6 +214,12 @@ outils acceptent un objet ou une liste JSON, à saisir en JSON.
 {phang}
 {opt clear} permet aux nouvelles lignes de remplacer des données non enregistrées en
 mémoire. Si l'appel échoue, les données en mémoire sont conservées.
+
+{phang}
+{opt all} charge toutes les lignes qui correspondent. Beaucoup d'outils renvoient une
+première page, par exemple 50 lignes sur 2 383, et la commande le dit en rouge. Avec
+{opt all}, elle demande des pages plus grandes, l'une après l'autre, jusqu'à 60. Un outil
+sans pages donne ce qui tient dans une réponse, et la commande dit combien de lignes manquent.
 
 {phang}
 {it:nouvar}{cmd:=} nomme la variable d'une série : {cmd:chomage=v2062815}. Sans nom, elle
@@ -439,6 +448,7 @@ dans {cmd:r()} :
 {synopt:{cmd:r(N)}}nombre d'observations chargées, avant toute fusion{p_end}
 {synopt:{cmd:r(k)}}nombre de variables{p_end}
 {synopt:{cmd:r(n_citations)}}nombre de citations{p_end}
+{synopt:{cmd:r(n_matched)}}nombre de lignes qui correspondent; plus que de lignes chargées quand il en manque{p_end}
 {synopt:{cmd:r(n_failed)}}nombre de séries que le serveur n'a pas pu renvoyer{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}

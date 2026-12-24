@@ -113,7 +113,7 @@ end
 
 program define maplestats_get, rclass
     syntax anything(name=tool id="tool name") [, clear append merge MERGE2(string asis) ///
-        frame(string) wide allvars rawdates tsset timevar(name) cache(string asis) ///
+        frame(string) wide all allvars rawdates tsset timevar(name) cache(string asis) ///
         ms_ids(string asis) ms_names(string asis) ms_table(string) ///
         ms_value(string) ms_keys(string) *]
 
@@ -320,6 +320,7 @@ program define maplestats_get, rclass
     return local tool "`tool'"
     return scalar n_citations = `ms_n_citations'
     return scalar n_failed = `ms_n_failed'
+    return scalar n_matched = `ms_matched'
     return scalar k = `ms_k'
     return scalar N = `ms_n'
 end

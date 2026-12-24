@@ -316,6 +316,9 @@ What differs from the other clients:
   their own first, so a failed call changes nothing. `append` and `merge()` stop when
   the time variable counts months in one dataset and quarters in the other. `wide`
   has no variable for quality flags, so it prints them and keeps them in the notes.
+- **`all` reads every page.** A result that says it holds 50 of 2,383 rows is announced in
+  red. With `all`, `get` raises `limit` to what the tool accepts and moves `offset` until
+  every row is in, at most 60 calls. No server cap changes.
 - **`cache(folder)`** saves the result under a name made from the server, the
   tool and its options, and a later run reads it without the server. It never expires; `replace`
   fetches again.

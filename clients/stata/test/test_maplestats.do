@@ -334,6 +334,17 @@ assert strpos("`: char _dta[note3]'", "Not returned: vector_id 7") == 1
 assert "`: char _dta[note6]'" == "Caution: use with care"
 global MAPLESTATS_URL "`url'"
 
+* A result with some of the rows says so, and all loads the rest ----
+
+maplestats get dfo_landings_get_landings, clear
+assert _N == 3 & r(n_matched) == 7
+maplestats get dfo_landings_get_landings, all clear
+assert _N == 7 & r(n_matched) == 7
+maplestats get toronto_get_neighbourhood_profile, neighbourhood(x) clear
+assert _N == 3 & r(n_matched) == 250
+maplestats get toronto_get_neighbourhood_profile, neighbourhood(x) all clear
+assert _N == 250 & r(n_matched) == 250 & n == _n - 1
+
 * A file name without a suffix gets one ----
 
 quietly cd "`plus'"

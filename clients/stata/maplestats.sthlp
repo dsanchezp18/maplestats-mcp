@@ -134,6 +134,9 @@
 {synopt:{cmd:merge(}{it:type vars}[{cmd:,} {it:opts}]{cmd:)}}merge them as {helpb merge} does{p_end}
 {synopt:{cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)}}put them in another frame{p_end}
 
+{syntab:Which rows}
+{synopt:{opt all}}every row that matches, when the tool returned only some ({cmd:get} only){p_end}
+
 {syntab:How they look}
 {synopt:{opt wide}}one variable per series, one observation per period; {cmd:vector} and {cmd:boc} do this{p_end}
 {synopt:{opt tsset}}declare the time variable, and the panel when there are several series; {cmd:vector} and {cmd:boc} do this{p_end}
@@ -205,6 +208,12 @@ tools take a JSON object or list, which you type as JSON.
 {phang}
 {opt clear} lets the new rows replace unsaved data in memory. If the call fails,
 the data in memory are kept.
+
+{phang}
+{opt all} loads every row that matches. Many tools return a first page, such as 50 rows of
+2,383, and the command says so in red. With {opt all} it asks for larger pages, one after
+another, up to 60. A tool without pages gives what fits in one answer, and the command says
+how many rows are missing.
 
 {phang}
 {it:newvar}{cmd:=} names a series' variable: {cmd:unrate=v2062815}. Without a name it
@@ -420,6 +429,7 @@ could not be reached or refused the request. 900: the result has more variables 
 {synopt:{cmd:r(N)}}number of observations loaded, before any merge{p_end}
 {synopt:{cmd:r(k)}}number of variables{p_end}
 {synopt:{cmd:r(n_citations)}}number of citations{p_end}
+{synopt:{cmd:r(n_matched)}}number of rows that matched; more than were loaded when some are missing{p_end}
 {synopt:{cmd:r(n_failed)}}number of series the server could not return{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}

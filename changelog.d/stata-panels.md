@@ -4,9 +4,12 @@
   with the Consumer Price Index, for Canada, one place, or each row's own province.
 - Stata client: `maplestats table ..., long merge` adds a panel to a panel by date and
   geography, and `names()` names the values of a panel.
+- Stata client: `maplestats get tool, all` loads every row that matches, page by page.
 
 ### Changed
 
+- Stata client: a result with only some of the matching rows says so in red, for example 50 of
+  2,383, and stores the total in `r(n_matched)`.
 - Stata client: panels show the members' names instead of vector numbers, the main variables have
   readable labels, and many vectors of one table are cited as one source.
 

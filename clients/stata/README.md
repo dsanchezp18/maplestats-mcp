@@ -46,6 +46,9 @@ maplestats table 18-10-0004, geography(_all) products(All-items) long names(cpi)
 * A variable in dollars, in the dollars of 2020, by each province's price index
 maplestats deflate wage, base(2020) by(geography)
 
+* Every row, when a tool returns only the first ones
+maplestats get toronto_get_neighbourhood_profile, neighbourhood(Regent Park) all clear
+
 * The sources, for a paper
 maplestats cite, bibtex saving(sources)
 
