@@ -24,9 +24,8 @@ GATEWAY = {"search_tools", "call_tool", "plan_query"}
 
 @pytest.fixture(scope="module")
 def server():
-    # Settings the hosted server turns on (.github/workflows/docker.yml).
+    # A setting the hosted server turns on (.github/workflows/docker.yml).
     with pytest.MonkeyPatch.context() as patch:
-        patch.setenv("MAPLE_PUMF_TABULATE", "1")
         patch.setenv("MAPLE_QUERY_SERIES", "1")
         yield chatgpt.build_chatgpt_server()
 

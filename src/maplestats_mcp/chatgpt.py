@@ -60,14 +60,11 @@ TOOLS: tuple[str, ...] = (
     "statcan_concepts_get_definition",
     "statcan_surveys_search_surveys",
     "statcan_surveys_get_survey_metadata",
-    # 2021 Census Profile and public use microdata.
+    # 2021 Census Profile. No public use microdata: the tools that find a file's address
+    # are blocked by StatCan's bot check (0 of 129 searches had succeeded by 2026-12-24).
     "statcan_census_profile_search_geography",
     "statcan_census_profile_search_characteristic",
     "statcan_census_profile_get_data",
-    "statcan_pumf_search",
-    "statcan_pumf_list_files",
-    "statcan_pumf_get_codebook",
-    "statcan_pumf_tabulate",
     # Bank of Canada and CMHC.
     "boc_search_series",
     "boc_get_series",
