@@ -107,7 +107,7 @@ public final class Driver {
                 return outcome;
             case "cite":
                 Object cited = request.get("payload");
-                List<Object> sources = Cite.grouped(Cite.sources("a_tool", cited, Tidy.citations(cited)));
+                List<Object> sources = Cite.grouped(Cite.sources("a_tool", cited, Cite.named(cited, Tidy.citations(cited))));
                 return Boolean.TRUE.equals(request.get("bibtex")) ? Cite.bibtex(sources) : Cite.text(sources);
             case "table":
                 Table table = new Table(Json.object(request.get("metadata")));

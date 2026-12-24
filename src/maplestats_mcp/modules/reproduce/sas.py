@@ -35,7 +35,7 @@ from maplestats_mcp.modules.reproduce.render import (
     _safe_spec,
     comment_text,
 )
-from maplestats_mcp.modules.reproduce.spec import Filter, Spec, term_groups
+from maplestats_mcp.modules.reproduce.spec import WORD_BREAKS, Filter, Spec, term_groups
 
 DATA = "work.maple_data"
 # What may not sit inside a double-quoted SAS string: "&name" and "%name" start
@@ -464,10 +464,16 @@ def _filter(item: Filter, spec: Spec) -> list[str]:
     first = cells[0]
     if item.op == "contains":
         return [f"index(klowcase({first}), {_text_expr(str(item.value).lower())}) > 0"]
-    if item.op == "terms":
+    if item.op in ("terms", "words"):
         haystack = "klowcase(catx(' ', " + ", ".join(cells) + "))"
+        before = ""
+        if item.op == "words":
+            before = " "
+            haystack = (
+                f"' ' || translate({haystack}, {_sq(' ' * len(WORD_BREAKS))}, {_sq(WORD_BREAKS)})"
+            )
         return [
-            _either([f"index({haystack}, {_text_expr(t)}) > 0" for t in group], " or ")
+            _either([f"index({haystack}, {_text_expr(before + t)}) > 0" for t in group], " or ")
             for group in term_groups(item.value)
         ]
     if item.op == "is":

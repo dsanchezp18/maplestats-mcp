@@ -30,7 +30,7 @@ import json
 from typing import Any
 
 from maplestats_mcp.modules.reproduce.render import _safe_spec, _trim_comment, comment_text
-from maplestats_mcp.modules.reproduce.spec import Filter, Spec, term_groups
+from maplestats_mcp.modules.reproduce.spec import WORD_BREAKS, Filter, Spec, term_groups
 
 PACKAGES = ["Power Query (built into Excel 2016 or later and Microsoft 365)"]
 
@@ -85,11 +85,16 @@ def _filter(item: Filter, nested: bool = False) -> str:
     cell = _field(item.columns[0], nested)
     if item.op == "contains":
         return f"Text.Contains(Text.Lower(AsText({cell})), {m_text(str(item.value).lower())})"
-    if item.op == "terms":
+    if item.op in ("terms", "words"):
         cells = ", ".join(f"AsText({_field(c, nested)})" for c in item.columns)
         haystack = f'Text.Lower(Text.Combine({{{cells}}}, " "))'
+        before = ""
+        if item.op == "words":
+            before = " "
+            split = f"Text.SplitAny({haystack}, {m_text(WORD_BREAKS)})"
+            haystack = f'(" " & Text.Combine({split}, " "))'
         tests = [
-            [f"Text.Contains({haystack}, {m_text(t)})" for t in group]
+            [f"Text.Contains({haystack}, {m_text(before + t)})" for t in group]
             for group in term_groups(item.value)
         ]
         return " and ".join(t[0] if len(t) == 1 else "(" + " or ".join(t) + ")" for t in tests)

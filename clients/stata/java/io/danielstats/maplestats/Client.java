@@ -21,7 +21,7 @@ import java.util.function.BooleanSupplier;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.6.0";
+    public static final String VERSION = "0.6.1";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 
@@ -81,15 +81,38 @@ public final class Client {
         if (session != null) {
             request.header("mcp-session-id", session).header("mcp-protocol-version", PROTOCOL);
         }
-        HttpResponse<String> response = await(
-                http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                        .orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS));
+        HttpResponse<String> response = null;
+
+        // A busy server refuses the call before it starts, so asking again is safe.
+        for (int wait : new int[] {2, 5, 10, 0}) {
+            response = await(
+                    http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+                            .orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS));
+            if (response.statusCode() != 503 || wait == 0) {
+                break;
+            }
+            pause(wait);
+        }
         if (response.statusCode() == 429) {
             String wait = response.headers().firstValue("retry-after").map(s -> s + Text.of(" seconds", " secondes")).orElse(Text.of("a minute", "une minute"));
             throw connection(Text.of("Too many requests to " + url + "; try again in " + wait + ".",
                     "Trop de requêtes envoyées à " + url + "; réessayez dans " + wait + "."));
         }
         return response;
+    }
+
+    private void pause(int seconds) {
+        for (int i = 0; i < seconds * 5; i++) {
+            if (stop.getAsBoolean()) {
+                throw new MapleStatsException(MapleStatsException.BREAK, "--Break--");
+            }
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new MapleStatsException(MapleStatsException.BREAK, "--Break--");
+            }
+        }
     }
 
     private HttpResponse<String> await(CompletableFuture<HttpResponse<String>> reply) {
@@ -209,9 +232,13 @@ public final class Client {
 
     /** The server also speaks to AI agents: leaves out its codes and what only they need to be told. */
     static String forPeople(String text) {
+        String find = text.matches("(?s)\\[not_found\\].*'boc_get_observations'.*") ? Text.of(
+                "\nTo look for a Bank of Canada series by its name, type maplestats find and its words.",
+                "\nPour chercher une série de la Banque du Canada par son nom, tapez maplestats find et ses mots.") : "";
         return text.replaceFirst("^\\[[a-z_]+\\] ", "").replaceFirst("^Error calling tool '[^']*': ", "")
+                .replaceAll(" search_tools (with|avec) detail='full'[^.]*\\.", "")
                 .replaceAll(" (If the data do not exist, say so; do not estimate them|Do not estimate it)\\.", "")
-                .replaceAll(" (Today is|Nous sommes le) [0-9-]+ ?; [^.]*(date range|plage de dates)\\.", "").trim();
+                .replaceAll(" (Today is|Nous sommes le) [0-9-]+ ?; [^.]*(date range|plage de dates)\\.", "").trim() + find;
     }
 
     /** A tools/call result's value: structuredContent, unwrapped, or its text. */

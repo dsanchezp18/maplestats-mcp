@@ -163,3 +163,16 @@ async def test_canada_comes_before_the_provinces(httpx_mock):
     assert [i.geo_code for i in unfiltered.indicators] == [0, 0, 2, 9, 3]
     rate = await client.get_indicators(query="unemployment rate")
     assert [i.geo_code for i in rate.indicators] == [0, 2, 3]
+
+
+@pytest.mark.parametrize(
+    ("query", "title", "found"),
+    [
+        ("rent", "Current account balance", False),
+        ("rent", "Operating revenue, consumer goods rental", True),
+        ("jobs", "Unemployment rate", False),
+        ("emploi", "Variation de l'emploi", True),
+    ],
+)
+def test_a_word_is_matched_from_its_start(query, title, found):
+    assert client._matches(title, client._query_terms(query)) is found

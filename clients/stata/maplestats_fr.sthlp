@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.0}{...}
+{* *! maplestats 0.6.1}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}

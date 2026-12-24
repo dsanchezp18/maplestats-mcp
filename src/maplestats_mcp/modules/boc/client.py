@@ -890,13 +890,16 @@ def _filter_inventory[Entry: _NamedEntry](
     because no Valet entry for CPI-trim says "inflation" (checked live
     2026-11-09). The flag says the result is that ranked partial match.
     """
+    # At the start of a word: "rent" is not in "currently". A name has no words to tell
+    # apart, and "usdcad" should still find FXUSDCAD.
     needle = query.lower()
+    typed = re.compile(rf"(?<!\w){re.escape(needle)}")
     exact = [
         item
         for item in items
         if needle in item.name.lower()
-        or needle in item.label.lower()
-        or needle in item.description.lower()
+        or typed.search(item.label.lower())
+        or typed.search(item.description.lower())
     ]
     words = _words(query)
     if not words:
@@ -960,10 +963,14 @@ def _url(path: str, params: dict[str, Any] | None = None, lang: str = "en") -> s
 
 
 def _keep_latest(observations: list[Observation], windowless: bool = False) -> list[Observation]:
-    """Valet lists oldest first; when the byte budget cuts, keep the newest dates.
+    """When the byte budget cuts, keep the newest dates, in Valet's own order.
 
-    A call with no window keeps at most NO_WINDOW_DATES of them.
+    Valet lists oldest first, but newest first with recent=N: read as oldest first,
+    recent=5000 kept the dates from 2007 to 2016 (live, 2026-12-24). A call with no
+    window keeps at most NO_WINDOW_DATES of them.
     """
+    if observations and observations[0].ref_date > observations[-1].ref_date:
+        return _keep_latest(observations[::-1], windowless)[::-1]
     newest = observations[::-1]
     if windowless:
         newest = newest[: constants.NO_WINDOW_DATES]

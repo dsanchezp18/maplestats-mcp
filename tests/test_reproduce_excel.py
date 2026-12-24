@@ -50,7 +50,7 @@ KNOWN_FUNCTIONS = {
     "Table.IsEmpty", "Table.PromoteHeaders", "Table.RenameColumns", "Table.SelectColumns",
     "Table.SelectRows", "Table.Skip", "Table.Sort", "Table.TransformColumnNames",
     "Table.TransformColumnTypes", "Table.TransformColumns", "Table.UnpivotOtherColumns",
-    "Text.Combine", "Text.Contains", "Text.EndsWith", "Text.From", "Text.FromBinary",
+    "Text.Combine", "Text.Contains", "Text.EndsWith", "Text.From", "Text.FromBinary", "Text.SplitAny",
     "Text.Length", "Text.Lower", "Text.Middle", "Text.Split", "Text.Start", "Text.StartsWith",
     "Text.ToBinary", "List.AnyTrue", "List.Difference", "List.Skip", "Lines.FromBinary",
     "Number.ToText",
@@ -188,6 +188,7 @@ def test_filters_and_sort_repeat_the_tool():
         title="Contract history",
         filters=[
             Filter("terms", ["title-titre-eng", "description-eng"], "snow removal"),
+            Filter("words", ["description-eng"], ["rent"]),
             Filter("ge", ["totalContractValue-valeurTotaleContrat"], 10000.0),
         ],
         sort_by="totalContractValue-valeurTotaleContrat",
@@ -198,6 +199,7 @@ def test_filters_and_sort_repeat_the_tool():
     code = rendered[0]
     check_m(code)
     assert "Text.Contains(Text.Lower(Text.Combine({" in code and '"snow")' in code
+    assert 'Text.Contains((" " & Text.Combine(Text.SplitAny(' in code and '" rent")' in code
     assert "n >= 10000.0" in code
     assert '{{"totalContractValue-valeurTotaleContrat", Order.Descending}}' in code
 

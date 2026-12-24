@@ -143,6 +143,7 @@ def test_every_filter_operator():
     spec = _csv(
         filters=[
             Filter("terms", ["Title", "Body"], ["water", ["plan", "plans"]]),
+            Filter("words", ["Title"], ["rent"]),
             Filter("is", ["Place"], " Alberta "),
             Filter("in", ["Place"], ["AB", "BC"]),
             Filter("starts", ["Year"], "20"),
@@ -153,6 +154,9 @@ def test_every_filter_operator():
     code = _render(spec)
     assert "index(klowcase(catx(' ', title, body)), 'water') > 0" in code
     assert "(index(klowcase(catx(' ', title, body)), 'plan') > 0 or" in code
+    assert (
+        "index(' ' || translate(klowcase(catx(' ', title)), ' " in code and "' rent') > 0" in code
+    )
     assert "klowcase(strip(place)) = 'alberta'" in code
     assert "klowcase(strip(place)) in ('ab', 'bc')" in code
     assert "year =: '20'" in code
