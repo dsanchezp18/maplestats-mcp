@@ -22,7 +22,7 @@ questions without writing a new set to check the fix on.**
 | M-05 | numeric | Non-permanent residents, July 1, 2026 vs 2025 |
 | M-06 | numeric | Canada's inflation for 2025 (annual average, not December) |
 | M-07 | numeric | CPI-trim and CPI-median, September 2026 |
-| M-08 | numeric | Real GDP change, August 2026 (essentially flat) |
+| M-08 | numeric | Real GDP change, August 2026 (0.1% after the December 23, 2026 revision; first read as flat) |
 | M-09 | numeric | Merchandise trade balance, August 2026 |
 | M-10 | numeric | Average weekly earnings (SEPH), August 2026, and the year's rise |
 | M-11 | numeric | Bank of Canada USD/CAD rate, October 30, 2026 |
