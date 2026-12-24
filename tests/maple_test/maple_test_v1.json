@@ -320,9 +320,9 @@
       "eval_type": "numeric",
       "question": "By how much did Canada's real GDP change in August 2026, from July?",
       "expected": {
-        "change_pct": 0.0,
-        "gdp_aug_2026": 2390036.0,
-        "gdp_jul_2026": 2389336.0
+        "change_pct": 0.1,
+        "gdp_aug_2026": 2392608.0,
+        "gdp_jul_2026": 2390201.0
       },
       "headline": [
         "change_pct"
@@ -335,8 +335,8 @@
           "series_title": "Canada;Seasonally adjusted at annual rates;Chained (2017) dollars;All industries",
           "reference_period": "2026-08",
           "coordinate": "1.1.1.1",
-          "value": 2390036.0,
-          "release_or_revision_date": "2026-11-30T08:30",
+          "value": 2392608.0,
+          "release_or_revision_date": "2026-12-23T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610043401"
         },
         {
@@ -345,8 +345,8 @@
           "series_title": "Canada;Seasonally adjusted at annual rates;Chained (2017) dollars;All industries",
           "reference_period": "2026-07",
           "coordinate": "1.1.1.1",
-          "value": 2389336.0,
-          "release_or_revision_date": "2026-11-30T08:30",
+          "value": 2390201.0,
+          "release_or_revision_date": "2026-12-23T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610043401"
         }
       ],
