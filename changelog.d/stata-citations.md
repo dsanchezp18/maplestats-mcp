@@ -14,3 +14,4 @@
   latest dates, with a note in red.
 - `boc_search_series`, `boc_search_groups` and `statcan_indicators_get_indicators` match a word
   from its start. "rent" listed "currently operating beyond capacity" and "Current account balance".
+  The scripts of `reproduce_code` for the indicators keep the same rows.

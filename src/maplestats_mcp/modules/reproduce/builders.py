@@ -1618,15 +1618,15 @@ async def _statcan_indicators(args: dict[str, Any], result: dict[str, Any]) -> S
         geo_code = indicators_constants.SGC_TO_FEED_GEO_CODE.get(geo_code, geo_code)
     # Every meaningful word, in any order, each with the forms the tool accepts
     # for it ("inflation" finds "consumer price index"). A form holding another
-    # ("prices" holds "price") adds nothing to a substring test.
+    # ("prices" starts with "price") adds nothing to a test of how words start.
     terms = [
-        [form for form in forms if not any(other != form and other in form for other in forms)]
+        [f for f in forms if not any(other != f and f.startswith(other) for other in forms)]
         for forms in indicators._query_terms(query)
     ]
     filters = []
     notes = []
     if terms:
-        filters.append(Filter("terms", [f"title.{lang}"], terms))
+        filters.append(Filter("words", [f"title.{lang}"], terms))
         notes.append(
             "The tool ignores accents when it compares titles (an accented e matches "
             "a plain e); this script compares them as written, so a title or query "

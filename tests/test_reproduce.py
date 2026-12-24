@@ -15,6 +15,7 @@ import json
 import re
 
 import httpx
+import polars as pl
 import pytest
 
 from maplestats_mcp.modules.reproduce import client, probe
@@ -1752,14 +1753,29 @@ async def _indicators_spec(args):
     return await builders._statcan_indicators(args, _INDICATORS)
 
 
+def _in_scripts(frame, text: str) -> bool:
+    """Whether the generated Python filter keeps the title, run in polars; the plain
+    text test of the Excel and SAS scripts has to agree."""
+    from maplestats_mcp.modules.reproduce.render import _py_filter
+    from maplestats_mcp.modules.reproduce.spec import WORD_BREAKS
+
+    code = _py_filter(Filter("words", ["title"], [text]))
+    kept = frame.filter(eval(code, {"pl": pl})).height == 1
+    spaced = frame["title"][0].lower().translate(str.maketrans(dict.fromkeys(WORD_BREAKS, " ")))
+    assert (f" {text}" in f" {spaced}") == kept
+    return kept
+
+
 def _keeps(spec: Spec, title: str, geo_code: int) -> bool:
     """What the generated filters keep, evaluated in Python on one feed row."""
     from maplestats_mcp.modules.reproduce.spec import term_groups
 
     kept = True
     for item in spec.filters:
-        if item.op == "terms":
-            kept &= all(any(t in title.lower() for t in g) for g in term_groups(item.value))
+        if item.op == "words":
+            groups = term_groups(item.value)
+            frame = pl.DataFrame({"title": [title]})
+            kept &= all(any(_in_scripts(frame, t) for t in group) for group in groups)
         else:
             assert (item.op, item.columns) == ("eq", ["geo_code"])
             kept &= geo_code == item.value
@@ -1772,6 +1788,8 @@ def _keeps(spec: Spec, title: str, geo_code: int) -> bool:
         {"query": "unemployment rate Alberta"},
         {"query": "inflation", "geo_code": "AB"},
         {"query": "jobs"},
+        {"query": "rent"},
+        {"query": "goods"},
         {"query": "consumer prices"},
         {"geo_code": 48},
         {"geo_code": 10},
@@ -1788,6 +1806,9 @@ async def test_indicators_script_keeps_the_rows_the_tool_keeps(args):
         ("Consumer Price Index", 10),
         ("Employment", 0),
         ("Gross domestic product", 9),
+        ("Current account balance", 9),
+        ("New (rent) price index", 9),
+        ("Consumer-goods rental", 9),
     ]
     spec = await _indicators_spec(args)
     # The tool's own resolution of the same arguments (indicators.client).
@@ -1813,7 +1834,7 @@ async def test_indicators_script_reads_nested_titles_in_julia_and_m():
     excel = render_excel(spec, "statcan_indicators_get_indicators")
     assert excel is not None
     code["excel"] = excel[0]
-    assert "contains('cpi', literal=True)" in code["python"]
+    assert r"contains('(^|[^\\p{L}_])cpi')" in code["python"]
     assert "pl.col('geo_code').cast(pl.Float64, strict=False) == 9" in code["python"]
     ast.parse(code["python"])
     # JSON3 keeps title as an object; R and Python flatten it to title.en.

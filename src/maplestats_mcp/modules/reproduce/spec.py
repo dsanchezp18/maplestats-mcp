@@ -8,6 +8,7 @@ language whatever each one's name cleaning produces.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -24,7 +25,7 @@ Kind = Literal[
     "none",  # nothing a script can fetch; notes say why
 ]
 
-Op = Literal["contains", "terms", "is", "in", "starts", "eq", "ge", "le"]
+Op = Literal["contains", "terms", "words", "is", "in", "starts", "eq", "ge", "le"]
 
 
 @dataclass
@@ -35,6 +36,7 @@ class Filter:
     terms: every word of the text appears somewhere in the columns. The value
       may instead be a list of terms, each a text or a list of alternative
       texts (any one appearing satisfies the term).
+    words: like terms, but a text must start a word ("rent" is not in "current").
     is: the first column equals the text, ignoring case and outer spaces.
     in: the same, for any of a list of texts (a table's members, say).
     starts: the first column starts with the text.
@@ -57,6 +59,16 @@ def term_groups(value: Any) -> list[list[str]]:
         if kept:
             groups.append(kept)
     return groups
+
+
+def word_start(text: str) -> str:
+    """A regular expression for the text at the start of a word, in the syntax that
+    ICU (R), PCRE (Julia) and Rust (polars) share."""
+    return r"(^|[^\p{L}_])" + re.sub(r"([\\.^$*+?()\[\]{}|])", r"\\\1", text)
+
+
+# What stands between words, for the languages whose filter has no such expression.
+WORD_BREAKS = "-/()[],.;:'"
 
 
 @dataclass

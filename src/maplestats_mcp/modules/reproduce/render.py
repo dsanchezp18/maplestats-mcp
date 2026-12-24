@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import quote, urlencode, urlparse
 
 from maplestats_mcp.modules.reproduce import cleaning
-from maplestats_mcp.modules.reproduce.spec import Filter, Spec, term_groups
+from maplestats_mcp.modules.reproduce.spec import Filter, Spec, term_groups, word_start
 
 _STDLIB = {
     "csv",
@@ -222,12 +222,18 @@ def _r_filter(item: Filter) -> str:
     columns = [_r_column(c) for c in item.columns]
     if item.op == "contains":
         return f"str_detect({columns[0]}, fixed({_quote(str(item.value))}, ignore_case = TRUE))"
-    if item.op == "terms":
+    if item.op in ("terms", "words"):
         cells = ", ".join(f'coalesce(as.character({c}), "")' for c in columns)
         haystack = f'str_c({cells}, sep = " ")'
+        words = item.op == "words"
         return ",\n    ".join(
             _either(
-                [f"str_detect({haystack}, fixed({_quote(t)}, ignore_case = TRUE))" for t in group],
+                [
+                    f"str_detect({haystack}, regex({_quote(word_start(t))}, ignore_case = TRUE))"
+                    if words
+                    else f"str_detect({haystack}, fixed({_quote(t)}, ignore_case = TRUE))"
+                    for t in group
+                ],
                 " | ",
             )
             for group in term_groups(item.value)
@@ -594,11 +600,20 @@ def _py_filter(item: Filter) -> str:
             f"pl.col({item.columns[0]!r}).cast(pl.Utf8).str.to_lowercase()"
             f".str.contains({str(item.value).lower()!r}, literal=True)"
         )
-    if item.op == "terms":
+    if item.op in ("terms", "words"):
         parts = ", ".join(f'pl.col({c!r}).cast(pl.Utf8).fill_null("")' for c in item.columns)
         haystack = f'pl.concat_str([{parts}], separator=" ").str.to_lowercase()'
+        words = item.op == "words"
         return ",\n    ".join(
-            _either([f"{haystack}.str.contains({t!r}, literal=True)" for t in group], " | ")
+            _either(
+                [
+                    f"{haystack}.str.contains({word_start(t)!r})"
+                    if words
+                    else f"{haystack}.str.contains({t!r}, literal=True)"
+                    for t in group
+                ],
+                " | ",
+            )
             for group in term_groups(item.value)
         )
     if item.op == "is":
@@ -1233,10 +1248,18 @@ def _jl_filter(item: Filter, nested: bool = False) -> str:
     if item.op == "contains":
         needle = jl_quote(str(item.value).lower())
         return f"occursin({needle}, lowercase({cell(item.columns[0])}))"
-    if item.op == "terms":
+    if item.op in ("terms", "words"):
         haystack = f'lowercase(join([{", ".join(cell(c) for c in item.columns)}], " "))'
         return " &&\n        ".join(
-            _either([f"occursin({jl_quote(t)}, {haystack})" for t in group], " || ")
+            _either(
+                [
+                    f"occursin(Regex({jl_quote(word_start(t))}), {haystack})"
+                    if item.op == "words"
+                    else f"occursin({jl_quote(t)}, {haystack})"
+                    for t in group
+                ],
+                " || ",
+            )
             for group in term_groups(item.value)
         )
     if item.op == "is":
