@@ -11,6 +11,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from maplestats_mcp import __version__, config
@@ -20,6 +21,7 @@ from maplestats_mcp import __version__, config
 # with uvicorn sets no MAPLE_TRANSPORT.
 config.mark_serving_http()
 
+from maplestats_mcp import chatgpt
 from maplestats_mcp.server import mcp, preload
 from maplestats_mcp.shared.security import (
     HeldRequests,
@@ -158,6 +160,31 @@ def with_startup_preload(app, preload, after: Callable[[], None] | None = None):
     return wrapped
 
 
+def with_profile(app, profile_app, path: str):
+    """Serve `profile_app` at `path` and `app` everywhere else, starting both.
+
+    Each FastMCP app starts its session manager in its own lifespan, and a server
+    gets one lifespan call, so the profile's runs inside the main app's.
+    """
+    main_lifespan = app.router.lifespan_context
+    profile_lifespan = profile_app.router.lifespan_context
+
+    @asynccontextmanager
+    async def both(starlette):
+        async with main_lifespan(starlette) as state, profile_lifespan(profile_app):
+            yield state
+
+    app.router.lifespan_context = both
+
+    async def wrapped(scope, receive, send):
+        if scope["type"] == "http" and scope["path"].rstrip("/") == path:
+            await profile_app({**scope, "path": path}, receive, send)
+            return
+        await app(scope, receive, send)
+
+    return wrapped
+
+
 # Warm-up tasks that are running; the loop keeps only weak references to its tasks.
 _warmups: set[asyncio.Task[None]] = set()
 
@@ -181,9 +208,19 @@ def build_asgi_app():
     check_hosting_config()
     # Idle sessions are dropped after 5 minutes (the default is 30): a small instance
     # cannot hold the 10,000 sessions one busy caller could otherwise open.
-    inner = mcp.http_app(session_idle_timeout=300)
+    profile = chatgpt.build_chatgpt_server()
+    inner = with_profile(
+        mcp.http_app(session_idle_timeout=300),
+        profile.http_app(path=chatgpt.PATH, session_idle_timeout=300),
+        chatgpt.PATH,
+    )
     if config.get_preload_enabled():
-        inner = with_startup_preload(inner, lambda: preload(mcp), after=start_background_warmups)
+
+        async def preload_both() -> None:
+            await preload(mcp)
+            await preload(profile)
+
+        inner = with_startup_preload(inner, preload_both, after=start_background_warmups)
     held_requests = HeldRequests()
     secured = with_http_security(
         inner,

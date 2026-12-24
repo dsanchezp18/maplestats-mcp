@@ -101,6 +101,13 @@ instructions, a module description, a docs page, a plan): add a cut for it in
 `gis_profile.py`. The default profile never changes: keep every cut to the words that name
 the hidden tool.
 
+The hosted server has a second, short server at `/chatgpt/mcp` (`chatgpt.py`), for
+ChatGPT's directory: OpenAI wants every operation listed as its own tool and refuses a
+search tool with a generic executor. It lists `chatgpt.TOOLS` and can run nothing else. A
+change to one of those tools' descriptions that names an unlisted tool fails
+`tests/test_chatgpt_profile.py`: add an edit in `_DESCRIPTION_EDITS`. A tool added to the
+list needs a new review by OpenAI.
+
 ### Response contract
 
 Every tool's return type annotation is a Pydantic `BaseModel` (never

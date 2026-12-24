@@ -1,0 +1,40 @@
+name: ChatGPT review cases
+
+# The test cases OpenAI's reviewers run, against this commit's own server and the real
+# publishers (distribution/chatgpt/check_test_cases.py). A pull request that changes the
+# ChatGPT profile runs it; run it by hand before a submission.
+on:
+  pull_request:
+    paths:
+      - src/maplestats_mcp/chatgpt.py
+      - distribution/chatgpt/**
+      - .github/workflows/chatgpt.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MAPLE_REQUIRE_AUTH: "0"
+      MAPLE_QUERY_SERIES: "1"
+      MAPLE_TRANSPORT: http
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+          version: "0.11.7"
+      - run: uv sync --locked
+      - name: Start the server
+        run: |
+          uv run uvicorn maplestats_mcp.asgi:app --host 127.0.0.1 --port 8000 > server.log 2>&1 &
+          curl --silent --fail --retry 60 --retry-delay 2 --retry-connrefused http://127.0.0.1:8000/health
+      - name: The five positive and three negative cases
+        run: uv run python distribution/chatgpt/check_test_cases.py --url http://127.0.0.1:8000/chatgpt/mcp
+      - name: Server log
+        if: failure()
+        run: tail -n 60 server.log

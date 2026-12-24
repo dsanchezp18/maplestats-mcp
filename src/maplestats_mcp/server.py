@@ -37,6 +37,7 @@ from fastmcp.prompts.base import Prompt
 from fastmcp.resources.base import Resource
 from fastmcp.resources.template import ResourceTemplate
 from fastmcp.server.context import Context
+from fastmcp.server.middleware import Middleware
 from fastmcp.server.providers.local_provider import LocalProvider
 from fastmcp.server.transforms import GetToolNext
 from fastmcp.server.transforms.search import (
@@ -1029,7 +1030,12 @@ async def preload(server: FastMCP) -> None:
                 _logger.warning("preload: skipped %r, which failed to load", provider)
     # A search builds the BM25 index over the catalogue, which later searches
     # reuse while the catalogue is unchanged; the query itself does not matter.
-    transform = next(t for t in server.transforms if isinstance(t, AnnotatedBM25SearchTransform))
+    # The ChatGPT profile (chatgpt.py) has no search.
+    transform = next(
+        (t for t in server.transforms if isinstance(t, AnnotatedBM25SearchTransform)), None
+    )
+    if transform is None:
+        return
     await transform._search(await searchable_tools(server), "preload")
 
 
@@ -1064,9 +1070,9 @@ def _build_module_catalogue() -> str:
     return "\n".join(lines)
 
 
-def build_server() -> FastMCP:
+def new_server(name: str, instructions: str) -> FastMCP:
+    """An empty server with this project's version, icon and schema handling."""
     configure_private_logs()
-    STATS.register_tools(("search_tools", "call_tool", "plan_query"))
     icon_png = (Path(__file__).parent / "assets" / "favicon.png").read_bytes()
     icon = Icon(
         src="data:image/png;base64," + base64.b64encode(icon_png).decode("ascii"),
@@ -1074,9 +1080,9 @@ def build_server() -> FastMCP:
         sizes=["256x256"],
     )
     mcp = FastMCP(
-        "maplestats-mcp",
+        name,
         version=__version__,
-        instructions=gis_profile.cut_text(SERVER_INSTRUCTIONS, gis_profile.INSTRUCTION_CUTS),
+        instructions=instructions,
         website_url="https://maplestats.danielstats.io/",
         icons=[icon],
         # Replaced by CachedDereferenceMiddleware below: same output, but each
@@ -1084,21 +1090,33 @@ def build_server() -> FastMCP:
         dereference_schemas=False,
     )
     mcp.add_middleware(CachedDereferenceMiddleware())
-    catalogue = read_catalogue() or {}
-    for module_dir in module_dirs():
-        entry = catalogue.get(module_dir.name)
-        # A module the catalogue does not list yet (a new one) loads eagerly.
-        if entry is None:
-            mcp.add_provider(ModuleProvider(root=module_dir))
-        # MAPLE_GIS=0 hides bcgw and nrcan_geo whole: no provider, so no
-        # tools, and preload has nothing of theirs to import.
-        elif not module_hidden(entry):
-            mcp.add_provider(LazyModuleProvider(module_dir, entry))
+    return mcp
+
+
+def add_module(mcp: FastMCP, module_dir: Path, entry: dict[str, Any] | None) -> None:
+    """Register one modules/* folder, from its catalogue entry when it has one."""
+    # A module the catalogue does not list yet (a new one) loads eagerly.
+    if entry is None:
+        mcp.add_provider(ModuleProvider(root=module_dir))
+    # MAPLE_GIS=0 hides bcgw and nrcan_geo whole: no provider, so no
+    # tools, and preload has nothing of theirs to import.
+    elif not module_hidden(entry):
+        mcp.add_provider(LazyModuleProvider(module_dir, entry))
+
+
+def add_middleware(mcp: FastMCP, *profile: Middleware) -> None:
+    """The middleware every server runs its tools through, outermost first.
+
+    `profile` goes inside the error hints, so a refusal of its own gets a code, and
+    outside usage counting, so /stats sees the arguments it sets.
+    """
     # Outside the validation middleware, so its one-line argument errors get a fix too.
     mcp.add_middleware(ErrorHintMiddleware())
     mcp.add_middleware(ValidationErrorMiddleware())
     mcp.add_middleware(CallLanguageMiddleware())
     mcp.add_middleware(ArgumentFormMiddleware())
+    for middleware in profile:
+        mcp.add_middleware(middleware)
     # Usage counting goes outside the timeout: a timeout cancels the call
     # beneath it, which an inner counter never sees as an error, so a call
     # that timed out would be missing from /stats. It goes outside the budget
@@ -1110,6 +1128,18 @@ def build_server() -> FastMCP:
     # middleware so its notes follow lang.
     mcp.add_middleware(ResponseBudgetMiddleware())
     mcp.add_middleware(ToolTimeoutMiddleware(config.get_tool_timeout_seconds()))
+
+
+def build_server() -> FastMCP:
+    STATS.register_tools(("search_tools", "call_tool", "plan_query"))
+    mcp = new_server(
+        "maplestats-mcp",
+        gis_profile.cut_text(SERVER_INSTRUCTIONS, gis_profile.INSTRUCTION_CUTS),
+    )
+    catalogue = read_catalogue() or {}
+    for module_dir in module_dirs():
+        add_module(mcp, module_dir, catalogue.get(module_dir.name))
+    add_middleware(mcp)
     mcp.add_transform(
         AnnotatedBM25SearchTransform(
             max_results=5,

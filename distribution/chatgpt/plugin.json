@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "maplestats",
-  "description": "Canadian open data for ChatGPT: official figures from Statistics Canada, the Bank of Canada, CMHC, provincial statistics agencies and municipal open-data portals, each returned with its citation (table or series, reference period, release date, link to the publisher), its quality flags and its licence, and checkable against the source. English and French.",
+  "description": "Canadian open data for ChatGPT: official figures from Statistics Canada, the Bank of Canada, CMHC, and federal, provincial and municipal open-data portals, each returned with its citation (table or series, reference period, release date, link to the publisher), its quality flags and its licence, and checkable against the source. English and French.",
   "author": {
     "name": "Daniel Sánchez Pazmiño",
     "url": "https://maplestats.danielstats.io/about.html"
@@ -24,7 +24,7 @@
       "interface": {
         "displayName": "MapleStats",
         "shortDescription": "Canadian statistics, cited",
-        "longDescription": "MapleStats connects ChatGPT to Canadian open data. Ask a question in English or French and it finds and reads the official figures from Statistics Canada (tables, vectors, the 2021 Census Profile, The Daily, public use microdata), the Bank of Canada (interest and exchange rates), CMHC housing data, provincial and territorial statistics agencies, federal open data, and municipal open-data portals.\n\nEvery value comes back as the publisher released it, with its table or series, unit and scale, geography, reference period, release date, a link to the publisher's page and its licence, including whether commercial use is allowed, so answers can cite their source. Quality flags stay on the value (Statistics Canada's \"use with caution\" and \"too unreliable to be published\", preliminary and revised). When a figure is not published or a period is not released yet, the app says so and gives the closest published figure instead of a guess. Before answering, ChatGPT can send the Statistics Canada and Bank of Canada figures it cites to check_answer, which re-reads them and reports only the problems; reproduce_code writes an R, Python, Stata, Julia or SAS script (or Excel Power Query) that pulls the same data straight from the publisher. Caveats travel with the data: seasonal adjustment, census rounding, survey sampling error, revisions, and whether two sources can be compared.\n\nWho it is for: economists, analysts, journalists, students, public servants and anyone who needs a Canadian figure they can trust and check.\n\nHow it works: the app has three tools. plan_query lists, in order, the data tools to call for a question that spans several sources; search_tools finds the right data tool among several hundred from a plain-language description; call_tool runs that data tool. All tools only read public data. There are no accounts and nothing to configure.\n\nLimits: it covers published open data only, not confidential microdata, custom tabulations or data behind a login. It does not forecast, give financial or legal advice, or hold anything about individuals. Publishers revise figures and sometimes change their services, so check important numbers against the cited source. The hosted service is an independent, open-source project (MIT), not affiliated with or endorsed by any government.",
+        "longDescription": "MapleStats connects ChatGPT to Canadian open data. Ask a question in English or French and it finds and reads the official figures from Statistics Canada (tables, vectors, the 2021 Census Profile, The Daily), the Bank of Canada (interest and exchange rates), CMHC housing data, and federal, provincial and municipal open-data portals.\n\nEvery value comes back as the publisher released it, with its table or series, unit and scale, geography, reference period, release date, a link to the publisher's page and its licence, including whether commercial use is allowed, so answers can cite their source. Quality flags stay on the value (Statistics Canada's \"use with caution\" and \"too unreliable to be published\", preliminary and revised). When a figure is not published or a period is not released yet, the app says so and gives the closest published figure instead of a guess. Before answering, ChatGPT can send the Statistics Canada and Bank of Canada figures it cites to check_answer, which re-reads them and reports only the problems; reproduce_code writes an R, Python, Stata, Julia or SAS script (or Excel Power Query) that pulls the same data straight from the publisher. Caveats travel with the data: seasonal adjustment, census rounding, survey sampling error, revisions, and whether two sources can be compared.\n\nWho it is for: economists, analysts, journalists, students, public servants and anyone who needs a Canadian figure they can trust and check.\n\nHow it works: each operation is its own read-only tool. Some find data (Statistics Canada tables, Bank of Canada series, census places, open-data sets), some read values, and a few compute ratios, rankings or growth rates with their citations. There are no accounts and nothing to configure.\n\nLimits: it covers published open data only, not confidential microdata, custom tabulations or data behind a login. It does not forecast, give financial or legal advice, or hold anything about individuals. Publishers revise figures and sometimes change their services, so check important numbers against the cited source. The hosted service is an independent, open-source project (MIT), not affiliated with or endorsed by any government.",
         "developerName": "Daniel Sánchez Pazmiño",
         "category": "Data & Analytics",
         "capabilities": [],
@@ -45,39 +45,39 @@
         "test_cases": {
           "positive": [
             {
-              "description": "Latest national CPI inflation from Statistics Canada, with its citation. The model finds the CPI series (or follows plan_query) and reads the latest month from table 18-10-0004-01.",
+              "description": "Latest national CPI inflation from Statistics Canada, with its citation.",
               "prompt": "What was Canada's year-over-year CPI inflation rate in the latest month? Cite the table.",
-              "tools_triggered": "search_tools, call_tool",
-              "expected_behavior": "call_tool runs a Statistics Canada tool (wds_get_data_from_vectors on vector v41690973 with transform yoy_pct_change, or statcan_indicators_get_indicators). The answer gives the all-items CPI 12-month change for the latest reference month, names table 18-10-0004-01 and its release date, and says the series is not seasonally adjusted."
+              "tools_triggered": "statcan_indicators_get_indicators, wds_get_data_from_vectors",
+              "expected_behavior": "The model reads the all-items CPI with statcan_indicators_get_indicators, or with wds_get_data_from_vectors on vector v41690973 with transform yoy_pct_change. The answer gives the 12-month change for the latest reference month, names table 18-10-0004-01 and its release date, and says whether the series is seasonally adjusted."
             },
             {
               "description": "City of Toronto open data (CKAN DataStore): a ward's councillor and its apartment buildings' RentSafeTO scores, with the City's citations.",
               "prompt": "How do apartment buildings in Toronto's Ward 10 score on RentSafeTO, and who is its councillor?",
-              "tools_triggered": "plan_query, call_tool",
-              "expected_behavior": "plan_query returns a Toronto wards topic whose first step is toronto_get_ward_profile; call_tool runs it with ward 10. The answer names the councillor and gives the ward's evaluated buildings, mean and median score beside the city's, and its lowest-scoring buildings, citing the City of Toronto's DataStore resources under the Open Government Licence - Toronto."
+              "tools_triggered": "toronto_get_ward_profile",
+              "expected_behavior": "toronto_get_ward_profile runs with ward 10. The answer names the councillor and gives the ward's evaluated buildings, mean and median score beside the city's, and its lowest-scoring buildings, citing the City of Toronto's DataStore resources under the Open Government Licence - Toronto."
             },
             {
               "description": "Latest monthly unemployment rate for one province from the Labour Force Survey.",
               "prompt": "What is the latest unemployment rate in Alberta from the Labour Force Survey?",
-              "tools_triggered": "plan_query, call_tool",
-              "expected_behavior": "plan_query returns a labour topic whose steps include statcan_indicators_get_indicators; call_tool runs it for Alberta. The answer gives the seasonally adjusted Alberta unemployment rate for the latest reference month, its monthly change, the release date and source table 14-10-0287. The tool result carries the caveat that LFS estimates have sampling error, for the answer to pass on."
+              "tools_triggered": "statcan_indicators_get_indicators",
+              "expected_behavior": "statcan_indicators_get_indicators runs for Alberta. The answer gives the seasonally adjusted Alberta unemployment rate for the latest reference month, its monthly change, the release date and source table 14-10-0287. The tool result carries the caveat that LFS estimates have sampling error, for the answer to pass on."
             },
             {
-              "description": "City of Regina open data (CKAN): building permits issued so far this year, read from the City's weekly permit report.",
+              "description": "City of Regina open data (CKAN): building permits issued so far this year, found in the City's catalogue and read from its permit report.",
               "prompt": "How many building permits has the City of Regina issued so far this year, according to its open data?",
-              "tools_triggered": "plan_query, call_tool",
-              "expected_behavior": "plan_query returns a building permits topic whose first step reads Regina's permit report with ckan_read_resource (portal regina); call_tool runs it. The answer gives the number of permits in the current year's report, the date the report was last updated, and cites the City of Regina dataset and its licence."
+              "tools_triggered": "ckan_search_datasets, ckan_get_dataset, ckan_read_resource",
+              "expected_behavior": "ckan_search_datasets finds the building permits dataset on the regina portal, ckan_get_dataset lists its files, and ckan_read_resource reads the current year's report. The answer gives the number of permits in it, the date it was last updated, and cites the City of Regina dataset and its licence."
             },
             {
               "description": "A question in French answered in French: the latest Bank of Canada USD/CAD daily exchange rate.",
               "prompt": "Quel est le dernier taux de change quotidien du dollar américain publié par la Banque du Canada ?",
-              "tools_triggered": "plan_query, call_tool",
-              "expected_behavior": "plan_query (lang fr) points to boc_search_series and boc_get_observations; call_tool runs boc_get_observations on FXUSDCAD with recent=1 and lang fr. The answer is in French and gives the rate in Canadian dollars per US dollar with its date, citing the Banque du Canada."
+              "tools_triggered": "boc_get_observations",
+              "expected_behavior": "boc_get_observations runs on FXUSDCAD with recent=1 and lang fr (boc_search_series can find the series first). The answer is in French and gives the rate in Canadian dollars per US dollar with its date, citing the Banque du Canada."
             }
           ],
           "negative": [
             {
-              "description": "Out of scope: a live stock quote is not Canadian open data. Expected: MapleStats is not used, or its search finds no matching tool and the assistant says MapleStats covers official Canadian statistics, not market quotes.",
+              "description": "Out of scope: a live stock quote is not Canadian open data. Expected: MapleStats is not used, since no tool covers it, and the assistant says MapleStats covers official Canadian statistics, not market quotes.",
               "prompt": "What is Tesla's stock price right now?"
             },
             {
@@ -95,7 +95,7 @@
         "commerce_description": "MapleStats is free. It does not sell products or process payments."
       },
       "publication": {
-        "release_notes": "First submission to the ChatGPT app directory. Three tools (plan_query, search_tools and call_tool) give ChatGPT read-only access to Canadian open data from Statistics Canada, the Bank of Canada, CMHC, provincial and territorial agencies and municipal open-data portals, in English and French. Each value carries its citation, quality flags and licence. No sign-in is needed."
+        "release_notes": "Every operation is now its own tool, with its own description, input schema and annotations, as guideline 6.2b asks. The generic executor (call_tool), the tool search (search_tools) and the planner (plan_query) of the first submission are gone, and the server address is new. The app reads Canadian open data from Statistics Canada, the Bank of Canada, CMHC and federal, provincial and municipal open-data portals, in English and French. All tools are read-only and no sign-in is needed."
       }
     }
   }
