@@ -7,6 +7,7 @@ import io.danielstats.maplestats.Json;
 import io.danielstats.maplestats.MapleStatsException;
 import io.danielstats.maplestats.Options;
 import io.danielstats.maplestats.Shape;
+import io.danielstats.maplestats.Table;
 import io.danielstats.maplestats.Text;
 import io.danielstats.maplestats.Tidy;
 import java.net.Authenticator;
@@ -108,6 +109,32 @@ public final class Driver {
                 Object cited = request.get("payload");
                 List<Object> sources = Cite.sources("a_tool", cited, Tidy.citations(cited));
                 return Boolean.TRUE.equals(request.get("bibtex")) ? Cite.bibtex(sources) : Cite.text(sources);
+            case "table":
+                Table table = new Table(Json.object(request.get("metadata")));
+                List<Object> options = new ArrayList<>();
+                table.dimensions.forEach(dimension -> options.add(dimension.option));
+                if (text.isEmpty()) {
+                    return options;
+                }
+                Map<Table.Dimension, String> typed = new LinkedHashMap<>();
+                Options.parse(text).forEach((name, value) -> typed.put(table.dimension(name), Json.text(value)));
+                List<List<Table.Member>> chosen = new ArrayList<>();
+                List<Integer> named = new ArrayList<>();
+                for (Table.Dimension dimension : table.dimensions) {
+                    if (typed.containsKey(dimension)) {
+                        named.add(chosen.size());
+                        chosen.add(table.pick(dimension, typed.get(dimension)));
+                    } else {
+                        chosen.add(List.of(table.usual(dimension)));
+                    }
+                }
+                List<List<Table.Member>> series = Table.combinations(chosen, 4);
+                List<Object> pairs = new ArrayList<>();
+                List<String> variables = Table.names(series, Table.varying(chosen), named);
+                for (int i = 0; i < series.size(); i++) {
+                    pairs.add(variables.get(i) + "=" + Table.coordinate(series.get(i)));
+                }
+                return pairs;
             case "cache":
                 Cache cache = new Cache(Path.of(Json.text(request.get("folder"))),
                         Json.text(request.getOrDefault("server", "https://a")), "a_tool", Options.parse(text));

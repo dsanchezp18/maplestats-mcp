@@ -20,7 +20,6 @@ Imports:
     jsonlite,
     purrr (>= 1.0.0),
     rlang,
-    stats,
     stringr (>= 1.5.0),
     tibble,
     utils

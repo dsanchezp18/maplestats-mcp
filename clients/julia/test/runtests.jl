@@ -2,11 +2,12 @@
 # plus one live call when MAPLESTATS_LIVE=1.
 
 using MapleStats
-using MapleStats: clean_names, resolve_shared_notes, rows_and_left_out
+using MapleStats: clean_names, resolve_shared_notes, rows_and_left_out, rows_to_frame
 using JSON3
 using Test
 
 const FIXTURES = joinpath(@__DIR__, "fixtures")
+const ROW_RULES = JSON3.read(read(joinpath(FIXTURES, "row_rules.json"), String))
 const SESSION = "test-session"
 const REQUESTS = JSON3.read(read(joinpath(FIXTURES, "requests.json"), String))
 
@@ -111,6 +112,16 @@ function error_reply(id, text)
     result = Dict("content" => [block], "isError" => true)
     reply = Dict("jsonrpc" => "2.0", "id" => id, "result" => result)
     return (200, SSE, "data: $(JSON3.write(reply))\n\n")
+end
+
+"""An override that answers every tool call with `payload`."""
+function answer_with(payload)
+    return function (message)
+        message.method == "tools/call" || return nothing
+        result = Dict("structuredContent" => payload, "content" => [])
+        reply = Dict("jsonrpc" => "2.0", "id" => message.id, "result" => result)
+        return (200, SSE, "data: $(JSON3.write(reply))\n\n")
+    end
 end
 
 # What a server that does not know `detail` says, word for word: the project's own
@@ -454,7 +465,7 @@ end
         @test provenance.source == "statcan-wds"
         @test haskey(provenance, :queried_at)
         @test length(provenance.caveats) == 2
-        @test metadata(df, "left_out") == Dict("failed" => "[list]")
+        @test metadata(df, "left_out") == Dict("failed" => [])
     end
 
     @testset "a long Bank of Canada result becomes one row per date" begin
@@ -500,7 +511,7 @@ end
             [fill("$(SCALE_NOTE); $(LATEST_NOTE)", 3); fill(SCALE_NOTE, 3)]
         cells = [string(cell) for column in eachcol(df) for cell in column]
         @test !any(occursin("shared_notes", cell) for cell in cells)
-        @test metadata(df, "left_out") == Dict("failed" => "[list]")
+        @test metadata(df, "left_out") == Dict("failed" => [])
         @test metadata(df, "citation") == [df.context_citation[1], df.context_citation[4]]
     end
 
@@ -586,6 +597,19 @@ end
         @test_throws MapleStatsError search_tools("anything"; client=fake_client(server))
     end
 
+    @testset "a status that is not 2xx raises" begin
+        server = FakeServer()
+        server.override = _ -> (304, Pair{String,String}[], "")
+        error = try
+            search_tools("anything"; client=fake_client(server))
+            nothing
+        catch caught
+            caught
+        end
+        @test error isa MapleStatsError
+        @test occursin("HTTP 304", error.message)
+    end
+
     @testset "url and token come from the environment" begin
         server = FakeServer()
         withenv(
@@ -601,6 +625,111 @@ end
         @test clean_names([
             "context.citation", "values.FXUSDCAD", "refPer", "Année", "a.b", "a_b"
         ]) == ["context_citation", "values_fxusdcad", "ref_per", "annee", "a_b", "a_b_2"]
+        @test clean_names(["a", "A", "a_2"]) == ["a", "a_2", "a_2_2"]
+    end
+
+    for (name, case) in pairs(ROW_RULES)
+        @testset "row rule: $(name)" begin
+            # The same cases run in the Python and R clients and on the server's
+            # workbook.
+            rows, left = rows_and_left_out(case.payload)
+            if haskey(case, :rows)
+                expected = [[string(k) => v for (k, v) in pairs(row)] for row in case.rows]
+                @test rows == expected
+            else
+                @test unique(first(p) for row in rows for p in row) == case.columns
+            end
+            @test Dict(left) == Dict(string(k) => v for (k, v) in pairs(case.left_out))
+        end
+    end
+
+    @testset "refused series warn once" begin
+        server = FakeServer()
+        failed = ROW_RULES.failed_is_never_the_rows.payload
+        payload = Dict(
+            "series" => failed.series,
+            "failed" => failed.failed,
+            "provenance" =>
+                Dict("source" => "wds", "limits" => "At most 300 series a call."),
+        )
+        server.override = answer_with(payload)
+        text = string(
+            "wds_get_data_from_vectors: 2 series not returned (vector_id 2: No such ",
+            "vector.; vector_id 3: No such vector.).",
+        )
+        @test_logs (:warn, text) get_data(
+            "wds_get_data_from_vectors"; client=fake_client(server), vector_ids=[1, 2, 3]
+        )
+    end
+
+    @testset "a call with only refused series warns" begin
+        server = FakeServer()
+        server.override = answer_with(ROW_RULES.only_refused_series_give_no_rows.payload)
+        frame = @test_logs (:warn, r"1 series not returned") get_data(
+            "wds_get_data_from_vectors"; client=fake_client(server), vector_ids=[3]
+        )
+        @test size(frame, 1) == 0
+        @test metadata(frame, "left_out")["failed"][1].reason == "No such vector."
+    end
+
+    @testset "an empty query keeps its column names" begin
+        server = FakeServer()
+        server.override = answer_with(ROW_RULES.an_empty_query_has_no_rows.payload)
+        frame = get_data("wds_query_series"; client=fake_client(server))
+        @test size(frame, 1) == 0
+        @test names(frame) == ["year", "avg", "avg_2"]
+    end
+
+    @testset "only cut rows quote the limits" begin
+        cases = [
+            Dict() => nothing,
+            Dict("truncated" => true) => "The server cut the result (truncated is true).",
+            Dict("has_more" => true) => "The server cut the result (has_more is true).",
+            Dict("returned_count" => 2, "total_matched" => 5) => "2 of 5 rows returned.",
+            Dict("rows_matched" => 5) => "2 of 5 rows returned.",
+            Dict("returned_count" => 2, "total_matched" => 2) => nothing,
+            # A flag decides alone: this is the last page of five rows.
+            Dict("truncated" => false, "returned_count" => 2, "total_matched" => 5) =>
+                nothing,
+            # `total_rows` is the whole file here; `matching_rows` is what matched.
+            Dict("returned_count" => 2, "matching_rows" => 2, "total_rows" => 9) => nothing,
+        ]
+        for (fields, said) in cases
+            server = FakeServer()
+            base = Dict(
+                "rows" => [Dict("a" => 1), Dict("a" => 2)],
+                "provenance" => Dict("source" => "wds", "limits" => "At most 2 rows."),
+            )
+            server.override = answer_with(merge(base, fields))
+            logs = if said === nothing
+                ()
+            else
+                ((:warn, "a_tool: $(said) Limits: At most 2 rows."),)
+            end
+            frame = @test_logs logs... get_data("a_tool"; client=fake_client(server))
+            @test metadata(frame, "provenance").limits == "At most 2 rows."
+        end
+    end
+
+    @testset "a complete result does not warn" begin
+        @test_logs get_data(
+            "wds_get_data_from_vectors";
+            client=fake_client(FakeServer()),
+            vector_ids=[2062815],
+            latest_n=3,
+        )
+    end
+
+    @testset "a column of whole and decimal numbers is Float64" begin
+        records = JSON3.read(
+            """{"rows":[{"v":1,"b":true,"n":1},{"v":2.5,"b":false,"n":null},""" *
+            """{"v":3,"b":true,"n":2.5}]}""",
+        )
+        frame = rows_to_frame(rows_and_left_out(records)[1])
+        @test eltype(frame.v) == Float64
+        @test frame.v == [1.0, 2.5, 3.0]
+        @test eltype(frame.b) == Bool
+        @test eltype(frame.n) == Union{Missing,Float64}
     end
 
     if get(ENV, "MAPLESTATS_LIVE", "") == "1"

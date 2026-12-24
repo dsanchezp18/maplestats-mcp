@@ -1,4 +1,4 @@
-*! maplestats 0.3.0  Canadian open data from the MapleStats server
+*! maplestats 0.4.0  Canadian open data from the MapleStats server
 *! Author: Daniel Sanchez
 
 program define maplestats
@@ -9,26 +9,95 @@ program define maplestats
         local subcommand "describe"
     }
     if !inlist("`subcommand'", "search", "describe", "get", "plan", "code", "raw") ///
-        & !inlist("`subcommand'", "vector", "boc", "cite") {
-        display as error "maplestats must be followed by search, describe, get, vector, " ///
-            "boc, plan, cite, code or raw; see {help maplestats}"
+        & !inlist("`subcommand'", "find", "table", "vector", "boc", "cite") {
+        display as error "maplestats must be followed by find, table, vector, boc, search, " ///
+            "describe, get, plan, cite, code or raw; see {help maplestats}"
         exit 198
     }
     maplestats_`subcommand' `macval(rest)'
 end
 
 program define maplestats_search, rclass
-    syntax anything(name=query id="search text" everything)
+    syntax anything(name=query id="search text" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_3_0.jar)
+    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_4_0.jar)
     return local tools "`ms_tools'"
     return scalar N = `ms_n'
+end
+
+* Statistics Canada tables and Bank of Canada series with these words.
+
+program define maplestats_find, rclass
+    syntax anything(name=query id="search text" everything) [, lang(string)]
+
+    javacall io.danielstats.maplestats.StataMain find, jars(maplestats_0_4_0.jar)
+    return local series "`ms_series'"
+    return local tables "`ms_tables'"
+    return scalar N = `ms_n'
+end
+
+* A Statistics Canada table: shows its dimensions, or loads the series of the members
+* typed as options, such as geography(Alberta), through maplestats vector.
+
+program define maplestats_table, rclass
+    syntax anything(name=table id="table number") [, members(string asis) names(string) ///
+        clear append merge MERGE2(passthru) frame(passthru) wide long allvars rawdates ///
+        tsset timevar(passthru) cache(string asis) last(passthru) from(passthru) ///
+        to(passthru) transform(passthru) frequency(passthru) aggregation(passthru) ///
+        index_base(passthru) window(passthru) lang(string) *]
+
+    maplestats_no_empty_merge `macval(0)'
+    maplestats_cache `cache'
+    local ms_cache `"`s(folder)'"'
+    local ms_cache_replace "`s(replace)'"
+
+    local load `clear' `append' `merge' `wide' `long' `allvars' `rawdates' `tsset' ///
+        `timevar' `last' `from' `to' `transform' `frequency' `aggregation' `index_base' `window'
+    if `"`load'`merge2'`frame'`names'`cache'"' == "" & `"`macval(options)'"' == "" {
+        local ms_show "show"
+    }
+    local rows = "`long'" != "" | ("`append'" != "" & "`wide'" == "")
+    if `rows' & "`names'" != "" {
+        display as error "option names() needs one variable per series: leave out long, " ///
+            "or add wide to append"
+        exit 198
+    }
+
+    * The same rule as get, before asking the server for anything.
+
+    if c(changed) & "`ms_show'" == "" & `"`macval(members)'"' == "" ///
+        & "`clear'`append'`merge'" == "" & `"`merge2'`frame'"' == "" {
+        error 4
+    }
+    javacall io.danielstats.maplestats.StataMain table, jars(maplestats_0_4_0.jar)
+    local number "`ms_table_number'"
+    if "`ms_vectors'" != "" {
+        local vectors "`ms_vectors'"
+        local missing = `ms_n_missing'
+        local series = cond(`rows', "`ms_vectors'", "`ms_pairs'")
+        if `"`cache'"' != "" {
+            local cache `"cache(`cache')"'
+        }
+        if "`lang'" != "" {
+            local lang "lang(`lang')"
+        }
+        maplestats_vector `series', `load' `merge2' `frame' `cache' `lang' ms_table(1)
+        return add
+        return scalar n_missing = `missing'
+        return local vectors "`vectors'"
+    }
+    else if "`ms_n'" != "" {
+        return scalar N = `ms_n'
+    }
+    return local dimensions "`ms_dimensions'"
+    return local title `"`macval(ms_table_title)'"'
+    return local table "`number'"
 end
 
 program define maplestats_describe, rclass
     syntax anything(name=tool id="tool name")
 
-    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_3_0.jar)
+    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_4_0.jar)
     return local required "`ms_required'"
     return local options "`ms_options'"
     return local tool "`tool'"
@@ -37,12 +106,9 @@ end
 program define maplestats_get, rclass
     syntax anything(name=tool id="tool name") [, clear append merge MERGE2(string asis) ///
         frame(string) wide allvars rawdates tsset timevar(name) cache(string asis) ///
-        ms_ids(string asis) ms_names(string asis) *]
+        ms_ids(string asis) ms_names(string asis) ms_table(string) *]
 
-    if ustrregexm(`"`macval(0)'"', "[ ,]merge\( *\)") {
-        display as error "option merge(): type the variables, or merge without parentheses"
-        exit 198
-    }
+    maplestats_no_empty_merge `macval(0)'
 
     * The rows go to one place: the data in memory, or beside them.
 
@@ -82,17 +148,9 @@ program define maplestats_get, rclass
             exit 110
         }
     }
-    gettoken ms_cache ms_cache_replace : cache, parse(",")
-    local ms_cache `ms_cache'
-    if "`ms_cache'" == "," {
-        display as error "option cache(): type a folder before the comma"
-        exit 198
-    }
-    local ms_cache_replace = strtrim(subinstr("`ms_cache_replace'", ",", "", 1))
-    if !inlist("`ms_cache_replace'", "", "replace") {
-        display as error "option cache(): `ms_cache_replace' not allowed"
-        exit 198
-    }
+    maplestats_cache `cache'
+    local ms_cache `"`s(folder)'"'
+    local ms_cache_replace "`s(replace)'"
 
     * A frame of its own holds the rows until they are complete, so that a call
     * that fails changes nothing.
@@ -102,7 +160,7 @@ program define maplestats_get, rclass
     frame create `work'
     frame change `work'
     capture noisily javacall io.danielstats.maplestats.StataMain get, ///
-        jars(maplestats_0_3_0.jar)
+        jars(maplestats_0_4_0.jar)
     local rc = _rc
     if `rc' == 0 {
         quietly compress
@@ -167,7 +225,7 @@ program define maplestats_get, rclass
         if "`ms_time'" != "" {
             maplestats_unit `ms_time' new_unit
         }
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_3_0.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_4_0.jar)
         local ms_after `"`macval(ms_sources)'"'
     }
     frame change `home'
@@ -189,7 +247,7 @@ program define maplestats_get, rclass
         exit `rc'
     }
     if `joined' {
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_3_0.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_4_0.jar)
         local ms_before `"`macval(ms_sources)'"'
         if "`append'" != "" {
             append using "`rows'"
@@ -218,7 +276,7 @@ program define maplestats_get, rclass
         if "`append'" == "" & "`: char _dta[_TStvar]'" != "" {
             capture quietly tsset
         }
-        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_3_0.jar)
+        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_4_0.jar)
     }
 
     return local cache_file `"`macval(ms_cache_file)'"'
@@ -237,6 +295,34 @@ program define maplestats_get, rclass
     return scalar N = `ms_n'
 end
 
+* Stata reads merge() as merge; the parentheses mean something was left out.
+
+program define maplestats_no_empty_merge
+    if ustrregexm(`"`macval(0)'"', "[ ,]merge\( *\)") {
+        display as error "option merge(): type the variables, or merge without parentheses"
+        exit 198
+    }
+end
+
+* Splits cache(folder) or cache(folder, replace) into s(folder) and s(replace).
+
+program define maplestats_cache, sclass
+    sreturn clear
+    gettoken folder replace : 0, parse(",")
+    local folder `folder'
+    if "`folder'" == "," {
+        display as error "option cache(): type a folder before the comma"
+        exit 198
+    }
+    local replace = strtrim(subinstr("`replace'", ",", "", 1))
+    if !inlist("`replace'", "", "replace") {
+        display as error "option cache(): `replace' not allowed"
+        exit 198
+    }
+    sreturn local folder `"`folder'"'
+    sreturn local replace "`replace'"
+end
+
 * Statistics Canada vectors and Bank of Canada series, without the tool's name: one
 * variable per series, dated by the variable date, and declared as time series.
 
@@ -247,6 +333,13 @@ program define maplestats_vector, rclass
     maplestats_series `series'
     local ids "`s(ids)'"
     local names "`s(names)'"
+    foreach id of local ids {
+        if !ustrregexm("`id'", "^[vV]?[0-9]+$") {
+            display as error "`id' is not a vector number such as v2062815; to look for a " ///
+                "series by its name, type {stata maplestats find `id'}"
+            exit 198
+        }
+    }
     maplestats_period, last(`last') from(`from') to(`to')
     local first "`s(from)'"
     local end "`s(to)'"
@@ -676,7 +769,7 @@ end
 program define maplestats_plan, rclass
     syntax anything(name=query id="question" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_3_0.jar)
+    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_4_0.jar)
     return local tools "`ms_tools'"
 end
 
@@ -700,7 +793,7 @@ program define maplestats_code, rclass
     maplestats_filename, saving(`saving') `replace' suffix(``language'')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_3_0.jar)
+    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_4_0.jar)
     return local filename `"`filename'"'
     return local packages `"`macval(ms_packages)'"'
     return local method `"`macval(ms_method)'"'
@@ -718,7 +811,7 @@ program define maplestats_cite, rclass
     maplestats_filename, saving(`saving') `replace' suffix(`suffix')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_3_0.jar)
+    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_4_0.jar)
     return local filename `"`filename'"'
     return scalar N = `ms_n'
 end
@@ -729,7 +822,7 @@ program define maplestats_raw, rclass
     maplestats_filename, saving(`saving') `replace' suffix(json)
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_3_0.jar)
+    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_4_0.jar)
     return local filename `"`filename'"'
     return local tool "`tool'"
 end

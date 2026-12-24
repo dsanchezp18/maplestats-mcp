@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
+import time
+import warnings
 from dataclasses import dataclass, field
 from typing import Any, Self
 
@@ -15,9 +18,11 @@ from maplestats._version import __version__
 from maplestats.tidy import (
     citations,
     clean_names,
+    column_names,
     provenance,
     resolve_shared_notes,
     rows_and_left_out,
+    warning_text,
 )
 
 DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp"
@@ -25,6 +30,10 @@ PROTOCOL_VERSION = "2025-06-18"
 
 # The hosted server lets a tool call run 230 s; this leaves room for the reply.
 DEFAULT_TIMEOUT = 240.0
+
+# The redirects that may repeat a POST, body included, and how many in a row.
+_REDIRECTS = {301, 302, 307, 308}
+_MAX_REDIRECTS = 5
 
 # The server's own tools, called by name; every other tool goes through call_tool.
 _DIRECT_TOOLS = {"search_tools", "plan_query", "call_tool"}
@@ -35,7 +44,7 @@ class MapleStatsError(Exception):
 
 
 class RateLimited(MapleStatsError):
-    """HTTP 429: the hosted server allows 120 requests a minute per client."""
+    """HTTP 429: the hosted server allows 180 requests a minute per client."""
 
     def __init__(self, message: str, retry_after: float | None) -> None:
         super().__init__(message)
@@ -128,7 +137,8 @@ class Client:
 
     url defaults to MAPLESTATS_URL, else the hosted server; token to
     MAPLESTATS_TOKEN (only a self-hosted server started with
-    MAPLE_AUTH_TOKEN needs one).
+    MAPLE_AUTH_TOKEN needs one). timeout is the seconds a whole reply may take,
+    keep-alive messages included; past it, httpx.ReadTimeout is raised.
     """
 
     def __init__(
@@ -147,6 +157,7 @@ class Client:
         if token:
             headers["authorization"] = f"Bearer {token}"
         self._http = httpx.Client(timeout=timeout, headers=headers, transport=transport)
+        self._timeout = timeout
         self._session: str | None = None
         self._last_id = 0
 
@@ -161,12 +172,58 @@ class Client:
 
     # Transport ---------------------------------------------------------------
 
+    def _send(self, request: httpx.Request, deadline: float) -> httpx.Response:
+        """The whole reply to `request`, or httpx.ReadTimeout at `deadline`.
+
+        httpx's own timeout covers one read, and the server's keep-alive messages
+        restart it, so the body is read in a thread that is waited for only until
+        the deadline; closing the reply then ends the thread's read.
+        """
+        response = self._http.send(request, stream=True)
+        failure: list[Exception] = []
+
+        def read() -> None:
+            try:
+                response.read()
+            except Exception as error:  # noqa: BLE001 - raised below, in the caller
+                failure.append(error)
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        reader.join(max(0.0, deadline - time.monotonic()))
+        late = reader.is_alive()
+        response.close()
+        if late:
+            raise httpx.ReadTimeout(
+                f"No complete reply from {request.url} within {self._timeout:g} s.",
+                request=request,
+            )
+        if failure:
+            raise failure[0]
+        return response
+
     def _post(self, body: dict[str, Any]) -> httpx.Response:
         headers = {}
         if self._session:
             headers["mcp-session-id"] = self._session
             headers["mcp-protocol-version"] = PROTOCOL_VERSION
-        response = self._http.post(self.url, json=body, headers=headers)
+        deadline = time.monotonic() + self._timeout
+        url, send_token, hops = httpx.URL(self.url), True, 0
+        while True:
+            left = max(0.001, deadline - time.monotonic())
+            request = self._http.build_request(
+                "POST", url, json=body, headers=headers, timeout=left
+            )
+            if not send_token:
+                request.headers.pop("authorization", None)
+            response = self._send(request, deadline)
+            following = response.next_request
+            followed = response.status_code in _REDIRECTS and hops < _MAX_REDIRECTS
+            if following is None or not followed:
+                break
+            hops += 1
+            # httpx leaves the token out of `following` when it goes to another host.
+            url, send_token = following.url, "authorization" in following.headers
         if response.status_code == 429:
             retry = response.headers.get("retry-after")
             raise RateLimited(
@@ -176,7 +233,7 @@ class Client:
         return response
 
     def _check(self, response: httpx.Response) -> None:
-        if response.status_code >= 400:
+        if not response.is_success:
             raise MapleStatsError(
                 f"HTTP {response.status_code} from {self.url}: {response.text[:300]}"
             )
@@ -306,13 +363,18 @@ class Client:
         """Run a tool and return its rows as a polars frame, with citation and provenance.
 
         Always asks the server for detail="full": a brief result writes six or
-        more rows as CSV text, which cannot be read as rows.
+        more rows as CSV text, which cannot be read as rows. Warns once when the
+        server could not return some of the series or cut the rows. A tool's standing
+        limits do not warn: read them in `provenance["limits"]`.
         """
         raw = self._tool(tool, arguments, "full")
         # Notes the server states once for several items are written back in.
         payload = resolve_shared_notes(raw)
+        warning = warning_text(payload)
+        if warning:
+            warnings.warn(f"{tool}: {warning}", stacklevel=2)
         rows, left_out = rows_and_left_out(payload)
-        columns = list(dict.fromkeys(name for row in rows for name in row))
+        columns = column_names(payload, rows)
         names = clean_names(columns)
         data = pl.DataFrame(
             {

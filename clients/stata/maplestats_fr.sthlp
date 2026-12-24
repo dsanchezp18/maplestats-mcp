@@ -1,7 +1,8 @@
 {smcl}
-{* *! maplestats 0.3.0}{...}
+{* *! maplestats 0.4.0}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
+{viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
 {viewerjumpto "Syntaxe" "maplestats_fr##syntax"}{...}
 {viewerjumpto "Description" "maplestats_fr##description"}{...}
 {vieweralsosee "" "--"}{...}
@@ -16,26 +17,50 @@
 {bf:maplestats} {hline 2} Données ouvertes canadiennes tirées du serveur MapleStats
 
 
+{marker quick}{...}
+{title:Pour commencer}
+
+{pstd}Chercher des données par leur nom{p_end}
+{phang}{stata `"maplestats find taux de chômage, lang(fr)"':. maplestats find taux de chômage, lang(fr)}{p_end}
+
+{pstd}Voir de quoi se compose le tableau 14-10-0287{p_end}
+{phang}{stata `"maplestats table 14-10-0287, lang(fr)"':. maplestats table 14-10-0287, lang(fr)}{p_end}
+
+{pstd}En charger une série par le nom de ses membres{p_end}
+{phang}{cmd:. maplestats table 14-10-0287, geographie(Québec) caract(Taux de chômage) type(Désaisonnalisées) from(2020m1) lang(fr) clear}{p_end}
+
+{pstd}Mettre à côté le taux de change mensuel moyen{p_end}
+{phang}{cmd:. maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) lang(fr) merge}{p_end}
+
+{pstd}Citer les deux{p_end}
+{phang}{cmd:. maplestats cite}{p_end}
+
+
 {marker syntax}{...}
 {title:Syntaxe}
 
-{pstd}Trouver un outil
+{pstd}{bf:Trouver des données}
+
+{pstd}Chercher des tableaux de Statistique Canada et des séries de la Banque du Canada
 
 {p 8 16 2}
-{cmd:maplestats search} {cmd:"}{it:ce qu'il vous faut}{cmd:"}
+{cmd:maplestats find} {it:mots} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
 
-{pstd}Afficher les options d'un outil
-
-{p 8 16 2}
-{cmd:maplestats describe} {it:outil}
-
-{pstd}Charger les lignes d'un outil comme jeu de données en mémoire
+{pstd}Afficher les dimensions d'un tableau de Statistique Canada, ou tous les membres d'une
+dimension
 
 {p 8 16 2}
-{cmd:maplestats get} {it:outil} [{cmd:,} {it:options_get} {it:options_outil}]
+{cmd:maplestats table} {it:numéro} [{cmd:,} {cmd:members(}{it:dimension} [{it:mots}]{cmd:)}]
 
-{pstd}Charger des vecteurs de Statistique Canada ou des séries de la Banque du Canada
-comme séries chronologiques
+{pstd}{bf:Charger des séries chronologiques}
+
+{pstd}D'un tableau de Statistique Canada, par le nom de ses membres
+
+{p 8 16 2}
+{cmd:maplestats table} {it:numéro}{cmd:,} {it:dimension}{cmd:(}{it:membre}{cmd:)} [...]
+[{cmd:names(}{it:nouvelles_vars}{cmd:)} {it:options_séries} {it:options_get}]
+
+{pstd}Des vecteurs de Statistique Canada ou des séries de la Banque du Canada, par leur code
 
 {p 8 16 2}
 {cmd:maplestats vector} [{it:nouvar}{cmd:=}]{it:vecteur} [[{it:nouvar}{cmd:=}]{it:vecteur} ...]
@@ -45,16 +70,31 @@ comme séries chronologiques
 {cmd:maplestats boc} [{it:nouvar}{cmd:=}]{it:série} [[{it:nouvar}{cmd:=}]{it:série} ...]
 [{cmd:,} {it:options_séries} {it:options_get} {it:options_outil}]
 
-{pstd}Citer les sources des données en mémoire
+{pstd}{bf:Charger des données de toute autre source}
+
+{pstd}Trouver un outil, afficher ses options et charger ses lignes
 
 {p 8 16 2}
-{cmd:maplestats cite} [{cmd:,} {opt bibtex}
-{cmd:saving(}{it:fichier}[{cmd:, replace}]{cmd:)}]
+{cmd:maplestats search} {it:ce qu'il vous faut} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
+
+{p 8 16 2}
+{cmd:maplestats describe} {it:outil}
+
+{p 8 16 2}
+{cmd:maplestats get} {it:outil} [{cmd:,} {it:options_get} {it:options_outil}]
 
 {pstd}Dresser la liste des outils pour une question qui touche plusieurs sources
 
 {p 8 16 2}
 {cmd:maplestats plan} {cmd:"}{it:question}{cmd:"} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
+
+{pstd}{bf:Citer et reproduire}
+
+{pstd}Citer les sources des données en mémoire
+
+{p 8 16 2}
+{cmd:maplestats cite} [{cmd:,} {opt bibtex}
+{cmd:saving(}{it:fichier}[{cmd:, replace}]{cmd:)}]
 
 {pstd}Obtenir un script qui télécharge les mêmes données auprès de l'éditeur
 
@@ -110,8 +150,14 @@ la SCHL, d'organismes provinciaux et de portails municipaux, par l'intermédiair
 serveur public MapleStats ({browse "https://maplestats.danielstats.io/fr/"}).
 
 {pstd}
-Un ou plusieurs {it:outils} lisent chaque source, et chaque outil a ses propres options. Trouvez
-un outil avec {cmd:maplestats search}, affichez ses options avec
+Pour Statistique Canada et la Banque du Canada, {cmd:maplestats find} cherche des données
+par leur nom, {cmd:maplestats table} charge les séries d'un tableau par le nom de ses
+membres, et {cmd:maplestats vector} et {cmd:maplestats boc} chargent des séries par leur
+code.
+
+{pstd}
+Un ou plusieurs {it:outils} lisent chacune des autres sources, et chaque outil a ses propres
+options. Trouvez un outil avec {cmd:maplestats search}, affichez ses options avec
 {cmd:maplestats describe} et chargez ses lignes avec {cmd:maplestats get}.
 
 {pstd}
@@ -122,6 +168,24 @@ installer.
 
 {marker options}{...}
 {title:Options}
+
+{phang}
+{it:dimension}{cmd:(}{it:membre}{cmd:)} choisit les membres d'une dimension du tableau.
+{cmd:maplestats table} {it:numéro} affiche les deux. Tapez le nom d'un membre, une partie de
+ce nom qu'aucun autre membre ne contient, ou son numéro : {cmd:geographie(Québec)},
+{cmd:geographie(6)}. Pour en choisir plusieurs, mettez chacun entre guillemets :
+{cmd:geographie("Québec" "Ontario")}. {cmd:_all} les prend tous. Le nom d'une dimension
+s'abrège aussi, comme dans {cmd:geo(Québec)}, et s'écrit en français ou en anglais. Une
+dimension omise prend son total, et la commande dit de quel membre il s'agit; s'il n'y a pas
+de total, elle vous demande de choisir. Un appel charge jusqu'à 300 séries.
+
+{phang}
+{cmd:names(}{it:nouvelles_vars}{cmd:)} nomme les variables de {cmd:maplestats table}, une par
+série. Sans cette option, elles portent le nom des membres qui les distinguent.
+
+{phang}
+{cmd:members(}{it:dimension} [{it:mots}]{cmd:)} affiche tous les membres d'une dimension, ou
+ceux qui contiennent les mots : {cmd:members(produits gaz)}.
 
 {phang}
 {it:options_outil} désigne les arguments propres à l'outil, écrits comme des options de
@@ -261,11 +325,11 @@ noms de variables diffèrent de ceux de {cmd:maplestats get}.
 
 {pstd}
 {bf:Limites.} Les outils renvoient un nombre limité de lignes ou de périodes, à moins que
-vous n'en demandiez plus; quand un résultat est tronqué, la commande le dit en rouge et
-l'enregistre dans {cmd:r(limits)}. Ce sont les périodes les plus anciennes qui manquent :
-demandez moins de séries par appel, puis joignez-les avec {opt merge}. Le serveur refuse aussi un client qui envoie trop de
-requêtes en une minute. Demandez plusieurs séries en un seul appel plutôt que de faire une
-boucle.
+vous n'en demandiez plus. Quand un résultat est tronqué, la commande le dit en rouge et
+l'enregistre dans {cmd:r(limits)}; ce sont les périodes les plus anciennes qui manquent.
+{cmd:maplestats table} et {cmd:maplestats vector} demandent un long résultat en plusieurs
+parties : le leur arrive entier. Le serveur refuse un client qui envoie trop de requêtes en
+une minute : demandez plusieurs séries en un seul appel plutôt que de faire une boucle.
 
 {pstd}
 {bf:Réglages.} Pour utiliser votre propre serveur MapleStats, donnez son adresse à
@@ -302,21 +366,24 @@ sont conservées.
 {marker examples}{...}
 {title:Exemples}
 
-{phang}{cmd:. maplestats search "bank of canada exchange rate"}{p_end}
-{phang}{cmd:. maplestats describe boc_get_observations}{p_end}
+{pstd}Les prix à la consommation : trouver le produit, puis le charger à côté de l'ensemble{p_end}
+{phang}{stata `"maplestats find indice des prix à la consommation, lang(fr)"':. maplestats find indice des prix à la consommation, lang(fr)}{p_end}
+{phang}{stata `"maplestats table 18-10-0004, members(produits essence) lang(fr)"':. maplestats table 18-10-0004, members(produits essence) lang(fr)}{p_end}
+{phang}{cmd:. maplestats table 18-10-0004, geo(Canada) produits("Ensemble" "Essence") names(ipc essence) from(2015m1) lang(fr) clear}{p_end}
 
-{pstd}Les 12 derniers taux quotidiens du dollar américain{p_end}
-{phang}{cmd:. maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) lang(fr) clear}{p_end}
-{phang}{cmd:. notes}{p_end}
+{pstd}Le chômage dans toutes les provinces, en panel{p_end}
+{phang}{cmd:. maplestats table 14-10-0287, geo(_all) caract(Taux de chômage) type(Désaisonnalisées) from(2015m1) long lang(fr) clear}{p_end}
 
-{pstd}Le chômage depuis 2020, puis à côté le taux mensuel moyen du dollar américain{p_end}
+{pstd}La même chose avec des codes : le chômage, puis à côté le taux mensuel moyen du dollar
+américain{p_end}
 {phang}{cmd:. maplestats vector chomage=v2062815, from(2020m1) lang(fr) clear}{p_end}
 {phang}{cmd:. maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) lang(fr) merge}{p_end}
 {phang}{cmd:. tsline chomage}{p_end}
 {phang}{cmd:. maplestats cite, bibtex saving(sources)}{p_end}
 
-{pstd}Deux séries de Statistique Canada en panel mensuel{p_end}
-{phang}{cmd:. maplestats vector v2062810 v2062811, last(24) long lang(fr) clear}{p_end}
+{pstd}Une autre source : trouver son outil et voir ses options{p_end}
+{phang}{stata `"maplestats search loyer moyen à Calgary, lang(fr)"':. maplestats search loyer moyen à Calgary, lang(fr)}{p_end}
+{phang}{stata `"maplestats describe boc_get_observations"':. maplestats describe boc_get_observations}{p_end}
 
 {pstd}Des taux dans leur propre cadre, gardés dans un dossier pour la prochaine exécution{p_end}
 {phang}{cmd:. maplestats boc FXUSDCAD, last(250) frame(rates) cache(data)}{p_end}
@@ -352,12 +419,24 @@ premières){p_end}
 {synopt:{cmd:r(left_out)}}les champs du résultat hors des lignes, en JSON{p_end}
 
 {pstd}
+{cmd:maplestats table} y ajoute {cmd:r(table)}, {cmd:r(title)}, {cmd:r(dimensions)},
+{cmd:r(vectors)} et {cmd:r(n_missing)}, le nombre de combinaisons de membres pour lesquelles
+le tableau n'a pas de série. {cmd:maplestats find} enregistre {cmd:r(N)}, {cmd:r(tables)} et
+{cmd:r(series)}.
+
+{pstd}
 {cmd:maplestats search} enregistre {cmd:r(N)} et {cmd:r(tools)}, et
 {cmd:maplestats plan} enregistre {cmd:r(tools)}. {cmd:maplestats describe} enregistre
 {cmd:r(tool)}, {cmd:r(options)} et {cmd:r(required)}. {cmd:maplestats code} enregistre
 {cmd:r(tool)}, {cmd:r(language)}, {cmd:r(source_url)}, {cmd:r(method)},
 {cmd:r(packages)} et {cmd:r(filename)}. {cmd:maplestats raw} enregistre {cmd:r(tool)} et
 {cmd:r(filename)}.
+
+
+{title:Site Web}
+
+{pstd}
+{browse "https://maplestats.danielstats.io/fr/stata.html"}
 
 
 {title:Auteur}

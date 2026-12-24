@@ -524,3 +524,54 @@ async def test_bank_of_canada_and_cc_by_data_flag_the_changes(hosted, fake_call)
     assert "Changes were made" not in _source(_open(unchanged))["Attribution"]
     assert workbook._attribution("CC BY 4.0", {}, True, None, "en").endswith("Changes made.")
     assert workbook._attribution("CC0 1.0", {}, True, None, "en") == workbook.LABELS["en"]["cite"]
+
+
+def _refused(count: int) -> dict[str, Any]:
+    return {
+        "series": [
+            {"vector_id": 1, "observations": [{"ref_period": "2026-01-01", "value": 1.5}]},
+            {"vector_id": 2, "observations": []},
+        ],
+        "failed": [{"vector_id": 90 + i, "reason": "No such vector."} for i in range(count)],
+        "provenance": {"source": "statcan-wds", "url": "https://www150.statcan.gc.ca/t1/wds/"},
+    }
+
+
+async def test_refused_series_are_stated_and_never_the_rows(hosted, fake_call):
+    fake_call(_refused(6))
+    result = await workbook.export(
+        "wds_get_data_from_vectors", {"vector_ids": [1, 2]}, None, "Two", "en", 2000, "auto"
+    )
+    book = _open(result)
+    rows = list(book["Two"].iter_rows(values_only=True))
+    assert rows[0] == ("vector_id", "ref_period", "value")
+    # A series without observations keeps one row.
+    assert [row[0] for row in rows[1:]] == [1, 2]
+    note = next(n for n in result.notes if n.startswith("Series the source did not return (6)"))
+    assert "vector_id 90: No such vector." in note and "and 1 more" in note
+    assert "vector_id 95: No such vector." in _source(book)["Series not returned"]
+
+
+async def test_refused_series_are_stated_in_french(hosted, fake_call):
+    fake_call(_refused(1))
+    result = await workbook.export(
+        "wds_get_data_from_vectors", {"vector_ids": [1, 2]}, None, "Deux", "fr", 2000, "auto"
+    )
+    assert any("Séries que la source n'a pas renvoyées" in note for note in result.notes)
+
+
+async def test_a_call_with_only_refused_series_says_so(hosted, fake_call):
+    fake_call({**_refused(6), "series": []})
+    with pytest.raises(NotFound, match=r"returned no rows.*\(6\): vector_id 90: No such vector"):
+        await workbook.export(
+            "wds_get_data_from_vectors", {"vector_ids": [90]}, None, "None", "en", 2000, "auto"
+        )
+
+
+async def test_a_complete_result_names_no_refused_series(hosted, fake_call):
+    fake_call(_refused(0))
+    result = await workbook.export(
+        "wds_get_data_from_vectors", {"vector_ids": [1, 2]}, None, "Two", "en", 2000, "auto"
+    )
+    assert "Series not returned" not in _source(_open(result))
+    assert not any("did not return" in note for note in result.notes)
