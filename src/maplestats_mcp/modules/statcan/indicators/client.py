@@ -105,8 +105,12 @@ def _query_terms(query: str) -> list[tuple[str, ...]]:
 
 
 def _matches(title: str, terms: list[tuple[str, ...]]) -> bool:
+    # At the start of a word: "rent" is not in "current account balance".
     folded = _fold(title)
-    return all(any(form in folded for form in forms) for forms in terms)
+    return all(
+        any(re.search(rf"(?<![^\W\d]){re.escape(form)}", folded) for form in forms)
+        for forms in terms
+    )
 
 
 async def get_indicators(

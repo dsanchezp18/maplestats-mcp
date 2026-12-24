@@ -579,6 +579,29 @@ def test_no_word_in_common_finds_nothing():
     assert client._filter_inventory(_core_inventory(), "zzzqqq") == ([], True)
 
 
+@pytest.mark.parametrize("backwards", [False, True])
+def test_the_budget_keeps_the_newest_dates_in_either_order(monkeypatch, backwards):
+    # Valet lists newest first with recent=N: recent=5000 returned 2007 to 2016, live 2026-12-24.
+    monkeypatch.setattr(client, "fit_to_budget", lambda items, _: items[:2])
+    dates = ["2026-01-01", "2026-01-02", "2026-01-03", "2026-01-04"]
+    rows = [client.Observation(ref_date=day, values={}) for day in dates]
+    kept = client._keep_latest(rows[::-1] if backwards else rows)
+    assert sorted(str(row.ref_date) for row in kept) == dates[2:]
+    assert (kept[0].ref_date > kept[-1].ref_date) is backwards
+
+
+def test_a_word_inside_another_is_no_match():
+    # "rent" listed "Significant difficulty, currently operating beyond capacity" first,
+    # live 2026-12-24.
+    items = [
+        SeriesSummary(name="BOS_1", label="Some difficulty, currently at capacity", description=""),
+        SeriesSummary(name="CPI_R", label="Owned housing and rent", description=""),
+        SeriesSummary(name="FXUSDCAD", label="USD/CAD", description=""),
+    ]
+    assert [m.name for m in client._filter_inventory(items, "rent")[0]] == ["CPI_R"]
+    assert [m.name for m in client._filter_inventory(items, "usdcad")[0]] == ["FXUSDCAD"]
+
+
 async def test_partial_match_is_said_in_coverage(httpx_mock):
     httpx_mock.add_response(
         url=f"{constants.BASE_URL}lists/groups/json",
