@@ -70,6 +70,14 @@ def test_a_word_matches_only_where_a_title_word_starts() -> None:
     assert _search("men")[0] == [33100490]  # not "supplementary mental"
 
 
+def test_a_whole_word_comes_before_a_longer_one() -> None:
+    titles = ["Pension plans | Régimes de rentes", "Average rents for areas"]
+    found = match_titles(
+        "rent", [haystack(_fold(t), "") for t in titles], [CURRENT] * 2, stopwords=_STOPWORDS
+    )
+    assert found.order == [1, 0]
+
+
 def test_a_place_is_reported_and_never_keeps_a_table_out() -> None:
     order, found = _search("homicide rate Winnipeg", ("winnipeg", "manitoba"))
     assert order == [35100068]
