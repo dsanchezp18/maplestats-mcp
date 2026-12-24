@@ -257,6 +257,7 @@ What differs from the other clients:
 | Call a tool, tidy rows | `maplestats get tool, options clear` |
 | Script that re-fetches it | `maplestats code tool, options saving(file.do)` |
 | StatCan vectors, Bank of Canada series | `maplestats vector unrate=v2062815, from(2020m1)`, `maplestats boc usd=FXUSDCAD, last(24) merge` |
+| Constant dollars | `maplestats deflate wage, base(2020) by(geography)` |
 | Cite the data in memory | `maplestats cite`, or `maplestats cite, bibtex` |
 
 - **Arguments are Stata options**, and option text has no types. The command reads
@@ -293,26 +294,38 @@ What differs from the other clients:
   so no series is picked silently. The members become a coordinate, the coordinate a
   vector, and `vector` loads it, so `r(vectors)` can pin the same series later.
 - **A long result comes in parts.** When the server trims an answer to its response
-  budget, `get`, `vector` and `table` ask again for half the vectors at a time. No cap
-  changes; one series too long by itself is still trimmed, and the command says so.
+  budget, `get`, `vector` and `table` ask again for half the vectors at a time, and for one
+  vector's older periods by their dates. No cap changes. With `transform` or `frequency` one
+  long series is still trimmed, and the command says so: a change computed in two parts
+  would be wrong where they meet.
 - **`merge` alone joins by date**: `merge m:1` on the time variable in memory, keeping
   its observations, so it serves a time series and a panel. That variable is the one
   `tsset` declared or one with a plain name (`date`, `month`, `year`); never any other
   that happens to hold dates, since a hiring date would match too. Without a period it
   asks for the span of the data in memory. `merge(type vars, options)`
   is Stata's own `merge`.
+- **A panel joins a panel.** `table ..., long merge` matches on the date and on the
+  dimensions with several members (`geography`), brings only the values, and lists the
+  names in memory that the table does not have. In long form `vector_id` keeps the vector
+  number, with the members' names as its value labels.
+- **`deflate`** puts variables in constant dollars with the all-items CPI (18-10-0004), for
+  Canada, one place, or the place of each row. It averages the months of a quarter or year
+  itself, uses only whole periods, and adds the index to the data's sources.
 - **Shape and place are options**: `wide` (one variable per series), `tsset`,
   `append`, `merge()`, `frame()`. Rows load in a frame of
   their own first, so a failed call changes nothing. `append` and `merge()` stop when
   the time variable counts months in one dataset and quarters in the other. `wide`
   has no variable for quality flags, so it prints them and keeps them in the notes.
+- **`all` reads every page.** A result that says it holds 50 of 2,383 rows is announced in
+  red. With `all`, `get` raises `limit` to what the tool accepts and moves `offset` until
+  every row is in, at most 60 calls. No server cap changes.
 - **`cache(folder)`** saves the result under a name made from the server, the
   tool and its options, and a later run reads it without the server. It never expires; `replace`
   fetches again.
 - **French**: `lang(fr)` or `global MAPLESTATS_LANG fr` also changes the command's
   own messages, except the option errors in the ado file, English like Stata's. The help is in both languages, and `db maplestats` opens a dialog.
 - **Citations** go to `r(citation)` and to the dataset's notes, so they stay in the
-  saved `.dta`; the tool, arguments and provenance are dataset characteristics.
+  saved `.dta`. `cite` gives more than three vectors of one table as one source; the tool, arguments and provenance are dataset characteristics.
 - **What is missing is said.** Series the server could not return and the limits it
   applied are printed and kept in the notes, with its cautions.
 - **Errors** set a return code: 198 for a wrong option, 498 for a tool's error, 677
@@ -322,7 +335,7 @@ What differs from the other clients:
 The jar is committed, because `net install` copies files and cannot
 compile. `clients/stata/build.py` rebuilds it (it needs Stata's `sfi-api.jar`,
 which cannot be redistributed), and its manifest holds a hash of the sources that
-CI checks. Its name holds the version (`maplestats_0_4_0.jar`): Stata keeps a jar
+CI checks. Its name holds the version (`maplestats_0_5_0.jar`): Stata keeps a jar
 open once used, so an update under the same name fails on Windows until Stata
 restarts. CI has no Stata: it tests the jar's Java classes on Windows, macOS and
 Linux, with Java 11, 17 and 21, and

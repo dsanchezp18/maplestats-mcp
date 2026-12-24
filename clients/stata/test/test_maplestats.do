@@ -334,6 +334,17 @@ assert strpos("`: char _dta[note3]'", "Not returned: vector_id 7") == 1
 assert "`: char _dta[note6]'" == "Caution: use with care"
 global MAPLESTATS_URL "`url'"
 
+* A result with some of the rows says so, and all loads the rest ----
+
+maplestats get dfo_landings_get_landings, clear
+assert _N == 3 & r(n_matched) == 7
+maplestats get dfo_landings_get_landings, all clear
+assert _N == 7 & r(n_matched) == 7
+maplestats get toronto_get_neighbourhood_profile, neighbourhood(x) clear
+assert _N == 3 & r(n_matched) == 250
+maplestats get toronto_get_neighbourhood_profile, neighbourhood(x) all clear
+assert _N == 250 & r(n_matched) == 250 & n == _n - 1
+
 * A file name without a suffix gets one ----
 
 quietly cd "`plus'"
@@ -373,9 +384,103 @@ assert r(n_missing) == 1 & r(vectors) == "v1112 v1212" & c(k) == 3
 maplestats table 99-10-0001, geo(_all) products(1) from(2020m1) to(2023m12) long clear
 assert _N == 144 & "`r(limits)'" == "" & geography[1] == "Canada"
 bysort geography: assert _N == 48
+maplestats vector whole=v1901, from(2020) to(2023) clear
+assert _N == 48 & whole[1] == 20200101 & whole[48] == 20231201 & r(limits) == "Newer data exist."
+maplestats get wds_get_data_by_reference_period_range, vector_ids(1901) ///
+    start_ref_period(2020-01) end_ref_period(2023-12-31) clear
+assert _N == 48
+maplestats vector whole=v1901, last(30) clear
+assert _N == 30 & whole[30] == 20231201 & whole[1] == 20210701
 maplestats vector unit=v1111, clear
 maplestats table 99-10-0001, geo(Ontario) products(Food) merge
 assert _N == 48 & !missing(food)
+
+* A panel: the series have names, and merge matches on them as well as on the date
+
+maplestats table 99-10-0001, geo(Alberta "Ontario") products(1) last(3) long names(cpi) clear
+assert _N == 96 & !missing(cpi) & "`: label (vector_id) 1211'" == "Alberta"
+maplestats table 99-10-0001, geo(_all) products(Food) long merge
+assert _N == 96 & !missing(food) & c(k) == 8
+replace geography = "Nowhere" if geography == "Alberta"
+maplestats table 99-10-0001, geo(_all) products(Food) long names(food2) merge
+assert _N == 96 & missing(food2) == (geography == "Nowhere")
+replace geography = "Alberta" if geography == "Nowhere"
+
+* One place goes to its own rows, or to every row when the data have no such place
+
+tsset, clear
+sort date geography
+generate row = _n
+maplestats table 99-10-0001, geo(Alberta) products(Food) long names(own) merge
+assert missing(own) == (geography != "Alberta") & row == _n
+maplestats table 99-10-0001, geo(Canada) products(Food) long names(national) merge
+assert !missing(national) & row == _n
+drop row own national
+rename geography place
+capture noisily maplestats table 99-10-0001, geo(_all) products(Food) long names(x) merge
+assert _rc == 111 & _N == 96
+
+* Appended rows bring the names of their vectors
+
+maplestats table 99-10-0001, geo("Alberta" "Ontario") products(1) last(3) long clear
+maplestats table 99-10-0001, geo("Alberta" "Ontario") products(Food) last(3) append
+assert "`: label (vector_id) 1211'" == "Alberta" & "`: label (vector_id) 1221'" == "Alberta"
+
+* Constant dollars: the made-up index is each month's date
+
+clear
+set obs 24
+generate month = tm(2021m1) + _n - 1
+format month %tm
+generate wage = 100
+maplestats deflate wage, base(2021m1)
+assert wage_real[1] == 100 & reldif(wage_real[24], 100 * 20210101 / 20221201) < 1e-12
+assert r(varlist) == "wage_real" & "`: variable label wage_real'" == "wage (2021m1 dollars)"
+label variable wage `"Pay, "gross""'
+maplestats deflate wage, base(2021m1) generate(pay)
+assert `"`: variable label pay'"' == `"Pay, "gross" (2021m1 dollars)"'
+drop pay
+generate geography = cond(_n > 12, "Alberta", "Nowhere")
+maplestats deflate wage, base(2020) by(geography) generate(real)
+assert missing(real) == (geography == "Nowhere") & _N == 24 & c(k) == 5
+rename geography lieu
+replace lieu = "Alberta (fr)" if lieu == "Alberta"
+maplestats deflate wage, base(2020) by(lieu) generate(vrai) lang(fr)
+assert vrai == real
+rename lieu geography
+foreach name in unit value index {
+    rename geography `name'
+    maplestats deflate wage, base(2020) by(`name') generate(again) lang(fr)
+    assert again == real
+    drop again
+    rename `name' geography
+}
+maplestats deflate wage, base(2020) geography(1) generate(coded) lang(en)
+assert strpos("`: char coded[note1]'", "All-items, Canada,")
+drop coded
+generate week = _n
+format week %tw
+tsset week
+capture noisily maplestats deflate wage, base(2020) generate(never)
+assert _rc == 111
+tsset, clear
+drop week
+generate quarter = qofd(dofm(month))
+format quarter %tq
+maplestats deflate wage, base(2021q1) timevar(quarter) generate(q)
+assert reldif(q[1], 100) < 1e-12 & q[1] == q[3]
+generate year = 2021
+maplestats deflate wage, base(2021) timevar(year) generate(y)
+assert reldif(y[1], 100) < 1e-12
+foreach options in "base(2019)" "base(2020-01-31)" "base(2020) generate(wage)" ///
+    "base(2020) geography(_all)" "base(2020) geography(Canada) by(geography)" "base(2020) generate(a b)" {
+    capture noisily maplestats deflate wage, `options'
+    assert _rc & _N == 24
+}
+quietly frame dir
+assert wordcount("`r(frames)'") == 1
+maplestats vector unit=v1111, clear
+maplestats table 99-10-0001, geo(Ontario) products(Food) merge
 
 * Data are kept when an option is wrong
 

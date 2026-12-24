@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.4.0}{...}
+{* *! maplestats 0.5.0}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -88,6 +88,15 @@ dimension
 {p 8 16 2}
 {cmd:maplestats plan} {cmd:"}{it:question}{cmd:"} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
 
+{pstd}{bf:Dollars constants}
+
+{pstd}Retirer l'inflation de variables en mémoire
+
+{p 8 16 2}
+{cmd:maplestats deflate} {it:vars}{cmd:,} {opt base(date)}
+[{opt gen:erate(nouvelles_vars)} {opt geography(nom)} {opt by(var)}
+{opt timevar(var)} {opt cache(dossier)} {cmd:lang(en}|{cmd:fr)}]
+
 {pstd}{bf:Citer et reproduire}
 
 {pstd}Citer les sources des données en mémoire
@@ -114,7 +123,7 @@ dimension
 {synopt:{opt last(#)}}les {it:#} dernières périodes{p_end}
 {synopt:{opt from(date)}}la première période : {cmd:2020}, {cmd:2020q1}, {cmd:2020m1} ou {cmd:2020-01-31}{p_end}
 {synopt:{opt to(date)}}la dernière période; aujourd'hui par défaut{p_end}
-{synopt:{opt long}}une ligne par série et par période ({cmd:vector} seulement){p_end}
+{synopt:{opt long}}une ligne par série et par période ({cmd:table} et {cmd:vector}){p_end}
 {synoptline}
 
 {synopthdr:options_get}
@@ -125,6 +134,9 @@ dimension
 {synopt:{opt merge}}les joindre aux observations en mémoire, selon la date{p_end}
 {synopt:{cmd:merge(}{it:type vars}[{cmd:,} {it:opts}]{cmd:)}}les fusionner comme le fait {helpb merge}{p_end}
 {synopt:{cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)}}les mettre dans un autre cadre (frame){p_end}
+
+{syntab:Quelles lignes}
+{synopt:{opt all}}toutes les lignes qui correspondent, quand l'outil n'en renvoie qu'une partie ({cmd:get} seulement){p_end}
 
 {syntab:Leur présentation}
 {synopt:{opt wide}}une variable par série, une observation par période; {cmd:vector} et {cmd:boc} le font{p_end}
@@ -181,7 +193,8 @@ de total, elle vous demande de choisir. Un appel charge jusqu'à 300 séries.
 
 {phang}
 {cmd:names(}{it:nouvelles_vars}{cmd:)} nomme les variables de {cmd:maplestats table}, une par
-série. Sans cette option, elles portent le nom des membres qui les distinguent.
+série. Sans cette option, elles portent le nom des membres qui les distinguent. Avec
+{opt long}, tapez un seul nom, celui de la variable qui contient les valeurs.
 
 {phang}
 {cmd:members(}{it:dimension} [{it:mots}]{cmd:)} affiche tous les membres d'une dimension, ou
@@ -201,6 +214,12 @@ outils acceptent un objet ou une liste JSON, à saisir en JSON.
 {phang}
 {opt clear} permet aux nouvelles lignes de remplacer des données non enregistrées en
 mémoire. Si l'appel échoue, les données en mémoire sont conservées.
+
+{phang}
+{opt all} charge toutes les lignes qui correspondent. Beaucoup d'outils renvoient une
+première page, par exemple 50 lignes sur 2 383, et la commande le dit en rouge. Avec
+{opt all}, elle demande des pages plus grandes, l'une après l'autre, jusqu'à 60. Un outil
+sans pages donne ce qui tient dans une réponse, et la commande dit combien de lignes manquent.
 
 {phang}
 {it:nouvar}{cmd:=} nomme la variable d'une série : {cmd:chomage=v2062815}. Sans nom, elle
@@ -223,6 +242,14 @@ variable appelée {cmd:date}, {cmd:day}, {cmd:week}, {cmd:month}, {cmd:quarter} 
 si elle compte les mêmes périodes que les nouvelles lignes; {opt timevar(nom)} en choisit une
 autre, comme la variable de mois de données quotidiennes. La commande dit quelle variable
 elle a utilisée et combien d'observations ont leur période.
+
+{phang}
+{opt long merge}, avec {cmd:maplestats table}, joint un panel à un panel : la jointure se
+fait sur la date et sur les dimensions à plusieurs membres, comme {cmd:geographie}, ou dont
+le membre tapé figure parmi d'autres dans les données en mémoire. Les
+données en mémoire doivent avoir une variable texte du même nom, avec les noms du tableau;
+la commande énumère ceux pour lesquels elle n'a pas de lignes. La nouvelle variable porte le
+nom donné dans {opt names()}, sinon celui du membre tapé.
 
 {phang}
 {cmd:merge(}{it:type vars}[{cmd:,} {it:options}]{cmd:)} fusionne comme le fait
@@ -250,7 +277,9 @@ indique ce qui distingue chaque série, et le titre complet se trouve dans les
 
 {phang}
 {opt long} garde une observation par série et par période, avec le titre, l'unité et les
-indicateurs de qualité de la série comme variables.
+indicateurs de qualité de la série comme variables. Avec {cmd:maplestats table}, les
+numéros de vecteur ont pour étiquettes de valeurs les noms des membres, que montrent les
+graphiques et les tableaux.
 
 {phang}
 {opt tsset} exécute {helpb tsset} pour vous. Une variable de panel de type texte est
@@ -263,6 +292,19 @@ options : le fichier do s'exécute alors sans connexion et donne les mêmes chi
 télécharge le résultat de nouveau. {cmd:global MAPLESTATS_CACHE}
 {it:dossier} fait de même pour chaque {cmd:get}. Chaque serveur a ses propres résultats. Un résultat enregistré ne change pas
 quand l'éditeur révise ses données.
+
+{phang}
+{opt base(date)} est l'année, le trimestre ou le mois dont {cmd:maplestats deflate} donne
+les dollars : {cmd:2020}, {cmd:2020q1} ou {cmd:2020m1}. Chaque valeur est multipliée par
+l'Indice des prix à la consommation d'ensemble moyen de la base (tableau 18-10-0004, non
+désaisonnalisé) et divisée par la moyenne de sa propre période; un jour prend l'indice de
+son mois. Les nouvelles variables s'appellent {it:var}{cmd:_real}, ou ce que dit
+{opt generate()}. L'indice est celui du Canada, à moins que {opt geography()} ne nomme un
+autre lieu du tableau ou que {opt by()} ne donne une variable texte avec le lieu de chaque
+observation. Une période sans indice complet, comme l'année en cours, est manquante. La date est la variable déclarée par {helpb tsset},
+sinon la première de {cmd:date}, {cmd:day}, {cmd:month}, {cmd:quarter} et {cmd:year} qui a
+un format de date; {opt timevar(nom)} en choisit une autre, et la commande dit laquelle elle
+a utilisée.
 
 {phang}
 {opt bibtex} écrit la sortie de {cmd:maplestats cite} sous forme d'entrées BibTeX.
@@ -328,7 +370,8 @@ noms de variables diffèrent de ceux de {cmd:maplestats get}.
 vous n'en demandiez plus. Quand un résultat est tronqué, la commande le dit en rouge et
 l'enregistre dans {cmd:r(limits)}; ce sont les périodes les plus anciennes qui manquent.
 {cmd:maplestats table} et {cmd:maplestats vector} demandent un long résultat en plusieurs
-parties : le leur arrive entier. Le serveur refuse un client qui envoie trop de requêtes en
+parties : le leur arrive entier; avec {cmd:transform()} ou {cmd:frequency()}, une seule série
+très longue peut encore être tronquée. Le serveur refuse un client qui envoie trop de requêtes en
 une minute : demandez plusieurs séries en un seul appel plutôt que de faire une boucle.
 
 {pstd}
@@ -374,6 +417,12 @@ sont conservées.
 {pstd}Le chômage dans toutes les provinces, en panel{p_end}
 {phang}{cmd:. maplestats table 14-10-0287, geo(_all) caract(Taux de chômage) type(Désaisonnalisées) from(2015m1) long lang(fr) clear}{p_end}
 
+{pstd}Joindre à ce panel les prix à la consommation de chaque province{p_end}
+{phang}{cmd:. maplestats table 18-10-0004, geo(_all) produits(Ensemble) long names(ipc) lang(fr) merge}{p_end}
+
+{pstd}Mettre en dollars de 2020 une variable en dollars, ici {cmd:salaire}{p_end}
+{phang}{cmd:. maplestats deflate salaire, base(2020) by(geographie) lang(fr)}{p_end}
+
 {pstd}La même chose avec des codes : le chômage, puis à côté le taux mensuel moyen du dollar
 américain{p_end}
 {phang}{cmd:. maplestats vector chomage=v2062815, from(2020m1) lang(fr) clear}{p_end}
@@ -403,6 +452,7 @@ dans {cmd:r()} :
 {synopt:{cmd:r(N)}}nombre d'observations chargées, avant toute fusion{p_end}
 {synopt:{cmd:r(k)}}nombre de variables{p_end}
 {synopt:{cmd:r(n_citations)}}nombre de citations{p_end}
+{synopt:{cmd:r(n_matched)}}nombre de lignes qui correspondent; plus que de lignes chargées quand il en manque{p_end}
 {synopt:{cmd:r(n_failed)}}nombre de séries que le serveur n'a pas pu renvoyer{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}
@@ -422,7 +472,8 @@ premières){p_end}
 {cmd:maplestats table} y ajoute {cmd:r(table)}, {cmd:r(title)}, {cmd:r(dimensions)},
 {cmd:r(vectors)} et {cmd:r(n_missing)}, le nombre de combinaisons de membres pour lesquelles
 le tableau n'a pas de série. {cmd:maplestats find} enregistre {cmd:r(N)}, {cmd:r(tables)} et
-{cmd:r(series)}.
+{cmd:r(series)}. {cmd:maplestats deflate} enregistre {cmd:r(varlist)}, {cmd:r(base)},
+{cmd:r(geography)} et {cmd:r(timevar)}.
 
 {pstd}
 {cmd:maplestats search} enregistre {cmd:r(N)} et {cmd:r(tools)}, et

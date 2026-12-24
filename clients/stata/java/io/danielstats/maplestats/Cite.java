@@ -14,7 +14,45 @@ public final class Cite {
     private static final Pattern DATE = Pattern.compile("\\b((?:19|20)\\d{2})-\\d{2}-\\d{2}\\b");
     private static final Pattern VECTOR = Pattern.compile("\\bv(\\d+)\\b");
 
+    private static final Pattern NAMED = Pattern.compile("^(.*Tabl(?:e|eau) (\\d{2}-\\d{2}-\\d{4})\\b.*?) (?:Vector|Vecteur) (v\\d+)\\.(.*)$");
+
+    // More vectors of one table than this share a citation, which names up to MOST_NAMED of them.
+    private static final int APART = 3;
+    private static final int MOST_NAMED = 10;
+
     private Cite() {}
+
+    /** The sources to cite: many vectors of one table's release are one source. */
+    public static List<Object> grouped(List<Object> sources) {
+        Map<Object, List<Map<String, Object>>> groups = new LinkedHashMap<>();
+        for (Object item : sources) {
+            Map<String, Object> source = Json.object(item);
+            Matcher named = NAMED.matcher(Json.text(source.get("citation")));
+            Object key = named.matches() ? List.of(named.group(1), named.group(4), Json.text(source.get("read"))) : source;
+            groups.computeIfAbsent(key, fresh -> new ArrayList<>()).add(source);
+        }
+        List<Object> out = new ArrayList<>();
+        for (List<Map<String, Object>> group : groups.values()) {
+            if (group.size() <= APART) {
+                out.addAll(group);
+                continue;
+            }
+            List<String> vectors = new ArrayList<>();
+            Matcher named = null;
+            for (Map<String, Object> source : group) {
+                named = NAMED.matcher(Json.text(source.get("citation")));
+                named.matches();
+                vectors.add(named.group(3));
+            }
+            Map<String, Object> one = new LinkedHashMap<>(group.get(0));
+            String which = vectors.size() > MOST_NAMED ? vectors.size() + Text.of(" vectors", " vecteurs")
+                    : Text.of("Vectors ", "Vecteurs ") + String.join(", ", vectors);
+            one.put("citation", named.group(1) + " " + which + "." + named.group(4));
+            one.put("key", "statcan_" + named.group(2).replace("-", ""));
+            out.add(one);
+        }
+        return out;
+    }
 
     /** One source per citation: the citation, a web address, the tool and the day it was read. */
     public static List<Object> sources(String tool, Object payload, List<String> citations) {
@@ -88,6 +126,9 @@ public final class Cite {
             String year = dated.find() ? dated.group(1) : read.split("-")[0];
             Matcher vector = VECTOR.matcher(citation);
             String base = known && vector.find() ? "statcan_v" + vector.group(1) : Json.text(source.get("tool"));
+            if (source.get("key") != null) {
+                base = Json.text(source.get("key"));
+            }
             String key = base;
             for (int number = 2; !keys.add(key); number++) {
                 key = base + "_" + number;

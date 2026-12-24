@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.4.0}{...}
+{* *! maplestats 0.5.0}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -87,6 +87,15 @@
 {p 8 16 2}
 {cmd:maplestats plan} {cmd:"}{it:question}{cmd:"} [{cmd:,} {cmd:lang(en}|{cmd:fr)}]
 
+{pstd}{bf:Constant dollars}
+
+{pstd}Take inflation out of variables in memory
+
+{p 8 16 2}
+{cmd:maplestats deflate} {it:varlist}{cmd:,} {opt base(date)}
+[{opt gen:erate(newvarlist)} {opt geography(name)} {opt by(varname)}
+{opt timevar(varname)} {opt cache(folder)} {cmd:lang(en}|{cmd:fr)}]
+
 {pstd}{bf:Cite and reproduce}
 
 {pstd}Cite the sources of the data in memory
@@ -113,7 +122,7 @@
 {synopt:{opt last(#)}}the latest {it:#} periods{p_end}
 {synopt:{opt from(date)}}the first period: {cmd:2020}, {cmd:2020q1}, {cmd:2020m1} or {cmd:2020-01-31}{p_end}
 {synopt:{opt to(date)}}the last period; today when left out{p_end}
-{synopt:{opt long}}one row per series and period ({cmd:vector} only){p_end}
+{synopt:{opt long}}one row per series and period ({cmd:table} and {cmd:vector}){p_end}
 {synoptline}
 
 {synopthdr:get_options}
@@ -124,6 +133,9 @@
 {synopt:{opt merge}}add them to the observations in memory, by date{p_end}
 {synopt:{cmd:merge(}{it:type vars}[{cmd:,} {it:opts}]{cmd:)}}merge them as {helpb merge} does{p_end}
 {synopt:{cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)}}put them in another frame{p_end}
+
+{syntab:Which rows}
+{synopt:{opt all}}every row that matches, when the tool returned only some ({cmd:get} only){p_end}
 
 {syntab:How they look}
 {synopt:{opt wide}}one variable per series, one observation per period; {cmd:vector} and {cmd:boc} do this{p_end}
@@ -176,7 +188,8 @@ One call loads up to 300 series.
 
 {phang}
 {cmd:names(}{it:newvarlist}{cmd:)} names the variables of {cmd:maplestats table}, one for
-each series. Without it they are named after the members that differ.
+each series. Without it they are named after the members that differ. With {opt long},
+type one name, for the variable that holds the values.
 
 {phang}
 {cmd:members(}{it:dimension} [{it:words}]{cmd:)} lists every member of a dimension, or
@@ -197,6 +210,12 @@ tools take a JSON object or list, which you type as JSON.
 the data in memory are kept.
 
 {phang}
+{opt all} loads every row that matches. Many tools return a first page, such as 50 rows of
+2,383, and the command says so in red. With {opt all} it asks for larger pages, one after
+another, up to 60. A tool without pages gives what fits in one answer, and the command says
+how many rows are missing.
+
+{phang}
 {it:newvar}{cmd:=} names a series' variable: {cmd:unrate=v2062815}. Without a name it
 is called {cmd:v2062815}, or {cmd:fxusdcad} for a Bank of Canada series.
 
@@ -215,6 +234,14 @@ variable {helpb tsset} declared, else on one called {cmd:date}, {cmd:day}, {cmd:
 {cmd:month}, {cmd:quarter} or {cmd:year}, if it counts the same periods as the new rows;
 {opt timevar(name)} chooses another, such as the month variable of daily data. The command
 says which variable it used and how many observations have their period.
+
+{phang}
+{opt long merge}, with {cmd:maplestats table}, adds a panel to a panel: it matches on the
+date and on the dimensions with several members, such as {cmd:geography}, or with one that
+the data in memory have among others. The data in
+memory need a text variable of the same name, with the names the table uses; the command
+lists the ones it has no rows for. The new variable is called what {opt names()} says, or
+after the member typed.
 
 {phang}
 {cmd:merge(}{it:type varlist}[{cmd:,} {it:options}]{cmd:)} merges as
@@ -240,7 +267,8 @@ listed and kept in the notes.
 
 {phang}
 {opt long} keeps one observation per series and period, with the series' title, unit
-and quality flags as variables.
+and quality flags as variables. With {cmd:maplestats table}, the vector numbers have the
+members' names as value labels, so graphs and tables show those.
 
 {phang}
 {opt tsset} types {helpb tsset} for you. A panel variable that is text is encoded
@@ -252,6 +280,18 @@ reads it from there the next time you type the same tool with the same options, 
 the do-file runs without a connection and gives the same numbers. {cmd:replace}
 fetches it again. {cmd:global MAPLESTATS_CACHE} {it:folder} does this for every
 {cmd:get}. Each server has its own results. A saved result does not change when the publisher revises the data.
+
+{phang}
+{opt base(date)} is the year, quarter or month whose dollars {cmd:maplestats deflate}
+gives: {cmd:2020}, {cmd:2020q1} or {cmd:2020m1}. Each value is multiplied by the average
+all-items Consumer Price Index of the base (table 18-10-0004, not seasonally adjusted) and
+divided by the average of its own period; a day takes the index of its month. The new
+variables are called {it:varname}{cmd:_real}, or what {opt generate()} says. The index is
+Canada's, unless {opt geography()} names another place of the table or {opt by()} gives a
+text variable with the place of each observation. A period without a whole index, such as
+the current year, is missing. The date is the variable {helpb tsset} declared, else the
+first of {cmd:date}, {cmd:day}, {cmd:month}, {cmd:quarter} and {cmd:year} with a date
+format; {opt timevar(name)} chooses another, and the command says which one it used.
 
 {phang}
 {opt bibtex} writes {cmd:maplestats cite} as BibTeX entries.
@@ -314,7 +354,8 @@ variable names differ from those of {cmd:maplestats get}.
 {bf:Limits.} Tools return a limited number of rows or periods unless you ask for more.
 When a result was cut, the command says so in red and stores it in {cmd:r(limits)}; the
 oldest periods are the ones left out. {cmd:maplestats table} and {cmd:maplestats vector}
-ask for a long result in parts, so theirs come whole. The server refuses a caller that
+ask for a long result in parts, so theirs come whole; with {cmd:transform()} or
+{cmd:frequency()}, one very long series can still be cut. The server refuses a caller that
 sends too many requests in a minute: ask for many series in one call instead of looping
 over them.
 
@@ -357,6 +398,13 @@ could not be reached or refused the request. 900: the result has more variables 
 {pstd}Unemployment in every province, as a panel{p_end}
 {phang}{cmd:. maplestats table 14-10-0287, geography(_all) labour(Unemployment rate) data(Seasonally adjusted) from(2015m1) long clear}{p_end}
 
+{pstd}Add each province's consumer prices to that panel{p_end}
+{phang}{cmd:. maplestats table 18-10-0004, geography(_all) products(All-items) long names(cpi) merge}{p_end}
+
+{pstd}Hourly wages by province, in 2020 dollars{p_end}
+{phang}{cmd:. maplestats table 14-10-0064, geography(_all) wages(Average hourly wage rate) type(Both full) naics(Total) age(15 years and over) from(2010) long names(wage) clear}{p_end}
+{phang}{cmd:. maplestats deflate wage, base(2020) by(geography)}{p_end}
+
 {pstd}The same with codes: unemployment, then the monthly average US dollar rate beside it{p_end}
 {phang}{cmd:. maplestats vector unrate=v2062815, from(2020m1) clear}{p_end}
 {phang}{cmd:. maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) merge}{p_end}
@@ -384,6 +432,7 @@ could not be reached or refused the request. 900: the result has more variables 
 {synopt:{cmd:r(N)}}number of observations loaded, before any merge{p_end}
 {synopt:{cmd:r(k)}}number of variables{p_end}
 {synopt:{cmd:r(n_citations)}}number of citations{p_end}
+{synopt:{cmd:r(n_matched)}}number of rows that matched; more than were loaded when some are missing{p_end}
 {synopt:{cmd:r(n_failed)}}number of series the server could not return{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}
@@ -402,7 +451,8 @@ could not be reached or refused the request. 900: the result has more variables 
 {cmd:maplestats table} adds {cmd:r(table)}, {cmd:r(title)}, {cmd:r(dimensions)},
 {cmd:r(vectors)} and {cmd:r(n_missing)}, the number of member combinations the table has
 no series for. {cmd:maplestats find} stores {cmd:r(N)}, {cmd:r(tables)} and
-{cmd:r(series)}.
+{cmd:r(series)}. {cmd:maplestats deflate} stores {cmd:r(varlist)}, {cmd:r(base)},
+{cmd:r(geography)} and {cmd:r(timevar)}.
 
 {pstd}
 {cmd:maplestats search} stores {cmd:r(N)} and {cmd:r(tools)}, and

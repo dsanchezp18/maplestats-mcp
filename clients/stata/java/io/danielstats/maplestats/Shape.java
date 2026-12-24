@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 
 /**
  * A result's rows as an analysis dataset: the main variables with short names and labels, and,
@@ -29,6 +30,17 @@ public final class Shape {
 
     /** Status and symbol texts that say nothing about a value. */
     private static final Set<String> PLAIN = Set.of("", "normal", "normale", "none", "aucun");
+
+    /** Labels for the main fields, whose own names are the server's. */
+    private static final Map<String, Supplier<String>> NAMES = Map.of(
+            "vector_id", () -> Text.of("Vector number", "Numéro de vecteur"),
+            "context.series_title", () -> Text.of("Series title", "Titre de la série"),
+            "context.geography", () -> Text.of("Geography", "Géographie"),
+            "context.unit", () -> Text.of("Unit", "Unité"),
+            "context.scale", () -> Text.of("Scale", "Échelle"),
+            "context.frequency", () -> Text.of("Frequency", "Fréquence"),
+            "status", () -> Text.of("Quality status", "Indicateur de qualité"),
+            "symbol", () -> Text.of("Symbol", "Symbole"));
 
     private static final int MAX_LABEL = 80;
 
@@ -148,6 +160,7 @@ public final class Shape {
         Set<String> fields = fields();
         List<String> kept = new ArrayList<>();
         if (vectors) {
+            NAMES.forEach((field, name) -> labels.putIfAbsent(field, name.get()));
             MAIN.stream().filter(fields::contains).forEach(kept::add);
         } else {
             for (String field : fields) {

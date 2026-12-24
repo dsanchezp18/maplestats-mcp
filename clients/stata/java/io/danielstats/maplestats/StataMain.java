@@ -5,12 +5,14 @@ import com.stata.sfi.Data;
 import com.stata.sfi.Macro;
 import com.stata.sfi.Missing;
 import com.stata.sfi.SFIToolkit;
+import com.stata.sfi.ValueLabel;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -18,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -37,6 +40,9 @@ public final class StataMain {
     // The server's words for rows it left out, in either language.
     private static final Pattern CUT = Pattern.compile(
             "Trimmed to fit|Returned the most recent|cut at|Réponse réduite|Seules les", Pattern.CASE_INSENSITIVE);
+
+    // The sentence that says a page was full, which is no longer so once every page is read.
+    private static final Pattern CAPPED = Pattern.compile("^[^.]*(capped at|plafonnées? à|limitées? à)[^.]*(\\.|$)", Pattern.CASE_INSENSITIVE);
 
     // Kept between commands, so that a do-file opens one session and reads each schema once.
     private static Client client = null;
@@ -229,7 +235,12 @@ public final class StataMain {
     // The series the last maplestats table chose, for the rows of a dataset with one per period.
     private static final Map<String, Map<String, Object>> CHOSEN = new LinkedHashMap<>();
     private static final Map<String, String> CHOSEN_LABELS = new LinkedHashMap<>();
+    private static String sharedName = "";
     private static final int MOST_SERIES = 300;
+
+    // The largest number Stata can give a value label.
+    private static final long MOST_LABELLED = 2147483620L;
+    private static final Pattern VECTOR = Pattern.compile(" (Vector|Vecteur) v\\d+\\.");
     private static final long PAGE = 2000;
     private static final int COORDINATES = 100;
     private static final Pattern TRIMMED = Pattern.compile("^(Trimmed to fit|Réponse réduite)|\\s(Trimmed to fit|Réponse réduite)");
@@ -407,14 +418,21 @@ public final class StataMain {
         List<Integer> varying = Table.varying(chosen);
         List<String> names = Table.names(series, varying, named);
         List<String> given = Options.words(local("names"));
-        if (!given.isEmpty() && given.size() != series.size()) {
+        boolean rows = !local("rows").equals("0");
+        if (rows && !given.isEmpty() && given.size() != 1) {
+            throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
+                    "option names(): with one row per series and period, type one name, for the values",
+                    "option names() : avec une ligne par série et période, tapez un seul nom, celui des valeurs"));
+        }
+        if (!rows && !given.isEmpty() && given.size() != series.size()) {
             throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
                     "option names(): " + given.size() + " names for " + series.size() + " series",
                     "option names() : " + given.size() + " noms pour " + series.size() + " séries"));
         }
+        List<Integer> keyed = keys(table, series.get(0), varying, named, rows);
         CHOSEN.clear();
         CHOSEN_LABELS.clear();
-        varying.forEach(i -> CHOSEN_LABELS.put(table.dimensions.get(i).option, table.dimensions.get(i).name));
+        keyed.forEach(i -> CHOSEN_LABELS.put(table.dimensions.get(i).option, table.dimensions.get(i).name));
         List<String> ids = new ArrayList<>();
         List<String> pairs = new ArrayList<>();
         List<String> missing = new ArrayList<>();
@@ -427,8 +445,8 @@ public final class StataMain {
                 continue;
             }
             ids.add("v" + vector);
-            pairs.add((given.isEmpty() ? names.get(i) : given.get(i)) + "=v" + vector);
-            CHOSEN.put(vector, table.describe(series.get(i), varying));
+            pairs.add((given.isEmpty() || rows ? names.get(i) : given.get(i)) + "=v" + vector);
+            CHOSEN.put(vector, table.describe(series.get(i), keyed));
         }
         if (ids.isEmpty()) {
             throw new MapleStatsException(MapleStatsException.TOOL, Text.of(
@@ -445,9 +463,54 @@ public final class StataMain {
         if (missing.size() > 5) {
             paragraph(0, "{err:(" + (missing.size() - 5) + Text.of(" more)", " de plus)") + "}");
         }
+        List<String> keys = new ArrayList<>();
+        keyed.forEach(i -> keys.add(table.dimensions.get(i).option));
+        Macro.setLocal("ms_varying", String.join(" ", keys));
+        int shared = Table.shared(keyed, named);
+        sharedName = shared < 0 ? "" : series.get(0).get(shared).name;
+        Macro.setLocal("ms_shared", !given.isEmpty() ? given.get(0) : shared < 0 ? ""
+                : Table.names(series.subList(0, 1), List.of(shared), named).get(0));
+        Macro.setLocal("ms_place", series.get(0).get(0).name);
         Macro.setLocal("ms_vectors", String.join(" ", ids));
         Macro.setLocal("ms_pairs", String.join(" ", pairs));
         Macro.setLocal("ms_n_missing", String.valueOf(missing.size()));
+    }
+
+    /**
+     * The dimensions that tell the rows apart. With merge, also one typed with a single member
+     * when the data in memory have it among others: Alberta's values are not Ontario's.
+     */
+    private static List<Integer> keys(Table table, List<Table.Member> first, List<Integer> varying,
+            List<Integer> named, boolean rows) {
+        List<Integer> out = new ArrayList<>(varying);
+        if (local("merge").isEmpty()) {
+            return out;
+        }
+        for (int i : named) {
+            String option = table.dimensions.get(i).option;
+            int variable = varying.contains(i) ? 0 : Data.getVarIndex(option);
+            if (variable < 1 || !Data.isVarTypeStr(variable)) {
+                continue;
+            }
+            String member = first.get(i).name;
+            boolean held = false;
+            boolean others = false;
+            for (long row = 1; row <= Data.getObsTotal() && !(held && others); row++) {
+                boolean same = member.equals(Data.getStr(variable, row));
+                held |= same;
+                others |= !same;
+            }
+            if (held && rows) {
+                out.add(i);
+            } else if (others) {
+                String every = Text.of("every " + option + " in memory gets the values of ",
+                        "chaque " + option + " en mémoire reçoit les valeurs de ") + plain(member);
+                paragraph(0, held ? "{err:(" + every + Text.of("; add long to match on " + option,
+                        "; ajoutez long pour apparier selon " + option) + ")}" : "(" + every + ")");
+            }
+        }
+        out.sort(null);
+        return out;
     }
 
     /** One row per period loses which member each series is: puts it back as variables. */
@@ -467,6 +530,10 @@ public final class StataMain {
         }
         shape.rows = rows;
         shape.labels.putAll(CHOSEN_LABELS);
+        if (!local("ms_value").isEmpty() && !sharedName.isEmpty()) {
+            String unit = shape.labels.getOrDefault("value", "").replaceFirst("^\\S+ ?\\(?", "").replaceFirst("\\)$", "");
+            shape.labels.put("value", Shape.label(sharedName, unit));
+        }
     }
 
     public static int describe(String[] args) {
@@ -537,8 +604,13 @@ public final class StataMain {
             Map<String, Object> arguments = saved != null ? Json.object(saved.get("arguments"))
                     : client().arguments(tool, local("options"));
             Object answer = saved != null ? saved.get("payload") : fetch(tool, arguments);
+            if (saved == null && !local("all").isEmpty()) {
+                answer = everyRow(tool, arguments, answer);
+            }
             String keep = cache != null && saved == null ? Json.write(answer) : null;
             Object payload = Tidy.resolveSharedNotes(answer);
+            long matched = Tidy.matched(payload);
+            int listed = matched == 0 ? 0 : Tidy.listed(payload).size();
             List<String> failed = failed(payload);
             List<String> computed = new Computed(payload).notes;
             Tidy.Rows result = Tidy.rows(oneSeries(payload));
@@ -569,6 +641,7 @@ public final class StataMain {
             // Only now, with rows that fit in hand, does the dataset in memory go.
             SFIToolkit.executeCommand("clear", false);
             load(frame, shape);
+            labelSeries(frame);
             Map<String, Object> provenance = Tidy.provenance(payload);
             document(tool, arguments, citations, computed, shape.flags, failed, provenance);
             keepSources(Cite.sources(tool, payload, citations));
@@ -586,6 +659,7 @@ public final class StataMain {
             Macro.setLocal("ms_left_out", Json.write(result.leftOut));
             Macro.setLocal("ms_licence", Json.text(provenance.get("licence")));
             Macro.setLocal("ms_limits", Json.text(provenance.get("limits")));
+            Macro.setLocal("ms_matched", String.valueOf(matched == 0 ? frame.rows : matched));
             Macro.setLocal("ms_n_failed", String.valueOf(failed.size()));
             SFIToolkit.displayln("(" + frame.rows + " observations, " + frame.columns.size()
                     + Text.of(" variables from ", " variables de ") + plain(tool) + ")");
@@ -604,11 +678,10 @@ public final class StataMain {
                 SFIToolkit.displayln("(" + shape.dropped.size() + Text.of(
                         " more variables: add the option allvars)", " autres variables : ajoutez l'option allvars)"));
             }
-            for (String citation : citations.subList(0, Math.min(3, citations.size()))) {
-                paragraph(0, plain(citation));
-            }
-            if (citations.size() > 3) {
-                SFIToolkit.displayln("(" + (citations.size() - 3) + Text.of(" more citations: type {stata notes})", " autres citations : tapez {stata notes})"));
+            List<String> brief = briefly(citations);
+            brief.subList(0, Math.min(3, brief.size())).forEach(citation -> paragraph(0, plain(citation)));
+            if (brief.size() > 3) {
+                SFIToolkit.displayln("(" + (brief.size() - 3) + Text.of(" more citations: type {stata notes})", " autres citations : tapez {stata notes})"));
             }
             if (shape.mixed) {
                 paragraph(0, "{err:" + Text.of(
@@ -623,6 +696,13 @@ public final class StataMain {
             for (String refused : failed) {
                 paragraph(0, "{err:" + Text.of("Not returned: ", "Série non obtenue : ") + plain(refused) + "}");
             }
+            if (matched > 0) {
+                paragraph(0, "{err:(" + listed + Text.of(" of the ", " des ") + matched + Text.of(" rows that match",
+                        " lignes qui correspondent") + (local("all").isEmpty()
+                        ? Text.of(": add the option all to load every row", " : ajoutez l'option all pour toutes les charger")
+                        : Text.of(": the tool gives no more in one call; narrow its options, such as the dates",
+                                " : l'outil n'en donne pas plus en un appel; précisez ses options, comme les dates")) + ")}");
+            }
             if (provenance.get("limits") != null) {
                 String limits = Text.of("Limits: ", "Limites : ") + plain(provenance.get("limits"));
                 paragraph(0, isCut(provenance.get("limits")) ? "{err:" + limits + "}" : limits);
@@ -632,6 +712,35 @@ public final class StataMain {
                         "(mises en garde sur ces données : tapez {stata notes})"));
             }
         });
+    }
+
+    /** The members that tell a table's series apart, as value labels: graphs and tables show them. */
+    private static void labelSeries(Frame frame) {
+        if (local("ms_table").isEmpty() || CHOSEN_LABELS.isEmpty()
+                || frame.columns.stream().noneMatch(column -> column.numeric && column.name.equals("vector_id"))) {
+            return;
+        }
+        ValueLabel.createLabel("vector_id");
+        CHOSEN.forEach((vector, members) -> {
+            if (Long.parseLong(vector) <= MOST_LABELLED) {
+                List<String> names = new ArrayList<>();
+                members.values().forEach(name -> names.add(Json.text(name)));
+                ValueLabel.setLabelValue("vector_id", Integer.parseInt(vector), String.join("; ", names));
+            }
+        });
+        ValueLabel.setVarValueLabel(Data.getVarIndex("vector_id"), "vector_id");
+    }
+
+    /** The citations to print: vectors of one table's release share a line. */
+    static List<String> briefly(List<String> citations) {
+        Map<String, List<String>> groups = new LinkedHashMap<>();
+        for (String citation : citations) {
+            groups.computeIfAbsent(VECTOR.matcher(citation).replaceFirst(""), key -> new ArrayList<>()).add(citation);
+        }
+        List<String> out = new ArrayList<>();
+        groups.values().forEach(group -> out.add(group.size() == 1 ? group.get(0)
+                : VECTOR.matcher(group.get(0)).replaceFirst(" " + group.size() + Text.of(" vectors.", " vecteurs."))));
+        return out;
     }
 
     /** Whether limits say that rows are missing, rather than state a tool's usual caps. */
@@ -721,19 +830,141 @@ public final class StataMain {
 
     /**
      * A tool's result. When the server had to leave out periods to keep its answer small, the
-     * vectors are asked for in two halves, and those again in halves if need be.
+     * vectors are asked for in two halves, and those again in halves if need be. The periods left
+     * out of a single vector are asked for by their dates.
      */
     private static Object fetch(String tool, Map<String, Object> arguments) throws IOException {
         Object answer = Tidy.resolveSharedNotes(client().run(tool, arguments));
         List<Object> ids = arguments.get("vector_ids") instanceof List ? Json.array(arguments.get("vector_ids")) : List.of();
-        if (ids.size() < 2 || !TRIMMED.matcher(limits(answer)).find()) {
+        if (ids.isEmpty() || !TRIMMED.matcher(limits(answer)).find()) {
             return answer;
+        }
+        if (ids.size() == 1) {
+            return withOlder(arguments, answer);
         }
         Map<String, Object> half = new LinkedHashMap<>(arguments);
         half.put("vector_ids", new ArrayList<>(ids.subList(0, ids.size() / 2)));
         Object first = fetch(tool, half);
         half.put("vector_ids", new ArrayList<>(ids.subList(ids.size() / 2, ids.size())));
         return joined(first, fetch(tool, half));
+    }
+
+    // The largest pages to ask for, best first: each tool has its own limit, and refuses more.
+    private static final List<Long> SIZES = List.of(5000L, 1000L, 500L, 200L, 100L);
+    private static final int MOST_PAGES = 60;
+
+    /** The result with all the rows that match: from larger answers, then page by page. */
+    private static Object everyRow(String tool, Map<String, Object> arguments, Object first) {
+        long total = Tidy.matched(first);
+        Map<String, Object> options = Json.object(Json.object(client().describe(tool).get("inputSchema")).get("properties"));
+        if (total == 0 || !options.containsKey("limit")) {
+            return first;
+        }
+        boolean pages = options.containsKey("offset");
+        List<Object> rows = Tidy.listed(first);
+        Map<String, Object> next = new LinkedHashMap<>(arguments);
+        long start = arguments.get("offset") instanceof Long ? (Long) arguments.get("offset") : 0;
+        long size = Math.min(SIZES.get(0), total);
+        boolean accepted = false;
+        for (int page = 0; page < MOST_PAGES && start + rows.size() < total; page++) {
+            next.put("limit", size);
+            if (pages) {
+                next.put("offset", start + rows.size());
+            }
+            Object answer;
+            try {
+                answer = client().run(tool, next);
+            } catch (MapleStatsException refused) {
+                long asked = size;
+                size = SIZES.stream().filter(smaller -> smaller < asked).findFirst().orElse(0L);
+                if (refused.rc != MapleStatsException.TOOL || accepted) {
+                    throw refused;
+                }
+                if (size == 0) {
+                    break;
+                }
+                continue;
+            }
+            List<Object> more = Tidy.listed(answer);
+
+            // Cut to the server's budget, a page may have lost its first rows rather than its last.
+            if (TRIMMED.matcher(limits(answer)).find()) {
+                if (!pages) {
+                    return more != null && more.size() > rows.size() ? answer : first;
+                }
+                if (size <= 1) {
+                    break;
+                }
+                size /= 2;
+                accepted = true;
+                continue;
+            }
+            if (more == null || more.isEmpty()) {
+                break;
+            }
+            accepted = true;
+            if (!pages) {
+                return more.size() > rows.size() ? answer : first;
+            }
+            rows.addAll(more);
+        }
+        Map<String, Object> fields = Json.object(first);
+        for (String count : List.of("returned_count", "returned", "row_count", "count")) {
+            fields.computeIfPresent(count, (name, value) -> (long) rows.size());
+        }
+        if (rows.size() >= total - start) {
+            Map<String, Object> provenance = Json.object(fields.get("provenance"));
+            String left = CAPPED.matcher(limits(first)).replaceFirst("").trim();
+            if (provenance.containsKey("limits")) {
+                provenance.put("limits", left.isEmpty() ? null : left);
+            }
+        }
+        return first;
+    }
+
+    /** One vector with the periods before the ones the server had room for. */
+    private static Object withOlder(Map<String, Object> arguments, Object answer) throws IOException {
+        Map<String, Object> whole = joined(answer, Map.of());
+        List<Object> series = Json.array(whole.get("series"));
+
+        // A change or an average computed in two parts would be wrong where they meet.
+        Set<String> plain = Set.of("vector_ids", "latest_n", "start_ref_period", "end_ref_period", "lang");
+        if (series.size() != 1 || !plain.containsAll(arguments.keySet())) {
+            return answer;
+        }
+        Map<String, Object> newest = Json.object(series.get(0));
+        List<Object> observations = new ArrayList<>(Json.array(newest.get("observations")));
+        if (observations.isEmpty()) {
+            return answer;
+        }
+        String from = Json.text(arguments.getOrDefault("start_ref_period", "1800-01-01"));
+        LocalDate start = LocalDate.parse(from + "-01-01".substring(Math.min(6, Math.max(0, from.length() - 4))));
+        LocalDate end = LocalDate.parse(Json.text(Json.object(observations.get(0)).get("ref_period"))).minusDays(1);
+        if (end.isBefore(start)) {
+            return answer;
+        }
+        Map<String, Object> before = new LinkedHashMap<>(arguments);
+        before.remove("latest_n");
+        before.put("start_ref_period", start.toString());
+        before.put("end_ref_period", end.toString());
+        Map<String, Object> older = joined(fetch("wds_get_data_by_reference_period_range", before), Map.of());
+        if (Json.array(older.get("series")).size() != 1) {
+            return answer;
+        }
+        observations.addAll(0, Json.array(Json.object(Json.array(older.get("series")).get(0)).get("observations")));
+        if (arguments.get("latest_n") instanceof Long) {
+            int extra = (int) Math.max(0, observations.size() - (Long) arguments.get("latest_n"));
+            observations = new ArrayList<>(observations.subList(extra, observations.size()));
+        }
+        newest.put("observations", observations);
+        String limits = limits(answer);
+        Matcher trimmed = TRIMMED.matcher(limits);
+        String kept = trimmed.find() ? limits.substring(0, trimmed.start()).trim() : limits;
+        if (TRIMMED.matcher(limits(older)).find()) {
+            kept = (kept + " " + limits(older)).trim();
+        }
+        Json.object(whole.get("provenance")).put("limits", kept.isEmpty() ? null : kept);
+        return whole;
     }
 
     private static String limits(Object answer) {
@@ -771,7 +1002,11 @@ public final class StataMain {
 
     /** The file that keeps this call's result, or null without cache() or MAPLESTATS_CACHE. */
     private static Cache cache(String tool) {
-        return cache(tool, Options.parse(local("options")));
+        Map<String, String> options = new LinkedHashMap<>(Options.parse(local("options")));
+        if (!local("all").isEmpty()) {
+            options.put("all", "");
+        }
+        return cache(tool, options);
     }
 
     private static Cache cache(String tool, Map<String, String> given) {
@@ -833,7 +1068,7 @@ public final class StataMain {
 
     public static int cite(String[] args) {
         return guarded(() -> {
-            List<Object> sources = keptSources();
+            List<Object> sources = Cite.grouped(keptSources());
             if (sources.isEmpty()) {
                 throw new MapleStatsException(MapleStatsException.TOOL, Text.of(
                         "the data in memory were not loaded by maplestats get",

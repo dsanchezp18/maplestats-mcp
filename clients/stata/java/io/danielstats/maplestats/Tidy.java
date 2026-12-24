@@ -136,6 +136,37 @@ public final class Tidy {
         return best;
     }
 
+    /** The fields that say how many rows a call matched, however many it returned. */
+    private static final List<String> TOTALS = List.of("total_matched", "total_matches", "total_matching",
+            "rows_matched", "total_rows", "total_count", "total_records", "total");
+    private static final List<String> RETURNED = List.of("returned_count", "returned", "row_count", "count");
+
+    /** The rows a result lists, to which the ones of its next pages can be added, or null. */
+    public static List<Object> listed(Object payload) {
+        return longestRecords(unwrapped(payload));
+    }
+
+    /** How many rows a call matched when it returned only some of them, else 0. */
+    public static long matched(Object payload) {
+        Map<String, Object> fields = Json.object(payload);
+        List<Object> rows = listed(payload);
+        if (rows == null) {
+            return 0;
+        }
+        for (String name : RETURNED) {
+            if (fields.get(name) instanceof Long && (Long) fields.get(name) != rows.size()) {
+                return 0;  // It counts something else than these rows.
+            }
+        }
+        for (String name : TOTALS) {
+            if (fields.get(name) instanceof Long) {
+                long total = (Long) fields.get(name);
+                return total > rows.size() ? total : 0;
+            }
+        }
+        return 0;
+    }
+
     /** A scalar as Python's str() writes it, which is what the other clients join. */
     private static String scalar(Object value) {
         if (value instanceof Boolean) {

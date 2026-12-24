@@ -118,6 +118,18 @@ tsline quebec ontario{/}</code></pre>
     data(Seasonally adjusted) from(2015m1) long clear{fr}maplestats table 14-10-0287, geographie(_all) caract(Taux de chômage) ///
     type(Désaisonnalisées) from(2015m1) long lang(fr) clear{/}</code></pre>
   </figure>
+  <p>{en}With <code>merge</code>, a second panel is matched by date and by province. <code>names()</code> names its values:{fr}Avec <code>merge</code>, un second panel est joint selon la date et la province. <code>names()</code> nomme ses valeurs :{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-panel">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-panel">{en}maplestats table 18-10-0004, geography(_all) products(All-items) ///
+    long names(cpi) merge{fr}maplestats table 18-10-0004, geographie(_all) produits(Ensemble) ///
+    long names(ipc) lang(fr) merge{/}</code></pre>
+  </figure>
+  <p>{en}<code>deflate</code> puts a variable in constant dollars with the Consumer Price Index, here with each province's own:{fr}<code>deflate</code> met une variable en dollars constants avec l'Indice des prix à la consommation, ici celui de chaque province :{/}</p>
+  <figure class="panel snippet post-call">
+    <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-deflate">{en}Copy{fr}Copier{/}</button></figcaption>
+    <pre><code id="st-deflate">{en}maplestats deflate wage, base(2020) by(geography){fr}maplestats deflate salaire, base(2020) by(geographie) lang(fr){/}</code></pre>
+  </figure>
   <p>{en}If you already know the codes, <code>vector</code> and <code>boc</code> take them directly, with the name you want for each variable:{fr}Si vous connaissez déjà les codes, <code>vector</code> et <code>boc</code> les acceptent directement, avec le nom voulu pour chaque variable :{/}</p>
   <figure class="panel snippet post-call">
     <figcaption class="panel-bar"><span>Stata</span><button type="button" class="copy" data-copy-target="st-vector">{en}Copy{fr}Copier{/}</button></figcaption>
