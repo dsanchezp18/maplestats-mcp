@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.1}{...}
+{* *! maplestats 0.6.2}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -331,8 +331,12 @@ otherwise the server's name for the field.
 
 {pstd}
 {bf:Computed values.} With {cmd:transform()} or {cmd:frequency()}, {cmd:value} holds
-what MapleStats computed and {cmd:level} the level it came from. The notes give the
-formula. {cmd:maplestats raw} also has the published values.
+what MapleStats computed and {cmd:level} the level it came from. {cmd:transform()} takes
+{cmd:diff}, {cmd:pct_change}, {cmd:yoy_diff}, {cmd:yoy_pct_change}, {cmd:annualized_pct_change},
+{cmd:index} (with {cmd:index_base(2020)}) or {cmd:moving_average} (with {cmd:window(3)}).
+{cmd:frequency()} takes {cmd:monthly}, {cmd:quarterly} or {cmd:annual}, and {cmd:aggregation()}
+says how: {cmd:average}, {cmd:sum} or {cmd:end_of_period}. They also work with
+{cmd:maplestats table}. The notes give the formula. {cmd:maplestats raw} also has the published values.
 
 {pstd}
 {bf:Types.} Numbers are numeric, true and false are 1 and 0, and everything else

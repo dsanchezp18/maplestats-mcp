@@ -690,7 +690,8 @@ public final class StataMain {
                                 + " variables, soit plus que maxvar ne le permet; tapez help set_maxvar"));
             }
 
-            if (keep != null) {
+            // A result with a series missing is not kept, or every later run would miss it too.
+            if (keep != null && failed.isEmpty()) {
                 cache.write(arguments, keep);
             }
 

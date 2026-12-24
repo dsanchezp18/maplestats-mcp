@@ -16,6 +16,7 @@ final class Dates {
     private static final Pattern DAY = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})");
     private static final Pattern MONTH = Pattern.compile("(\\d{4})-M?(\\d{2})");
     private static final Pattern QUARTER = Pattern.compile("(\\d{4})[- ]?[QT]([1-4])");
+    private static final Pattern NAME_QUARTER = Pattern.compile("[QT]([1-4])[ /-](\\d{4})");
     private static final Pattern YEAR = Pattern.compile("(\\d{4})");
     private static final Pattern YEAR_NAME = Pattern.compile("(\\d{4})[ /-](\\p{L}+)");
     private static final Pattern NAME_YEAR = Pattern.compile("(\\p{L}+)[ /-](\\d{4})");
@@ -23,6 +24,8 @@ final class Dates {
             "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
             "november", "december", "janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
             "septembre", "octobre", "novembre", "décembre");
+    private static final List<String> SHORT_MONTHS = Arrays.asList(
+            "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec");
 
     /** The Stata display format of the unit the values count: %td, %tm, %tq or %ty. */
     final String format;
@@ -135,8 +138,12 @@ final class Dates {
                     return found.matches() ? month(found.group(2), named(found.group(1))) : null;
                 case "%tq":
                     found = QUARTER.matcher(text);
+                    if (found.matches()) {
+                        return month(found.group(1), 1) / 3 + Integer.parseInt(found.group(2)) - 1;
+                    }
+                    found = NAME_QUARTER.matcher(text);
                     return found.matches()
-                            ? month(found.group(1), 1) / 3 + Integer.parseInt(found.group(2)) - 1 : null;
+                            ? month(found.group(2), 1) / 3 + Integer.parseInt(found.group(1)) - 1 : null;
                 default:
                     return YEAR.matcher(text).matches() ? Double.valueOf(text) : null;
             }
@@ -151,7 +158,8 @@ final class Dates {
 
     /** The month's number, or 0, which no date has. */
     private static int named(String month) {
-        int at = MONTHS.indexOf(month.toLowerCase(Locale.ROOT));
+        String word = month.toLowerCase(Locale.ROOT);
+        int at = Math.max(MONTHS.indexOf(word), SHORT_MONTHS.indexOf(word));
         return at < 0 ? 0 : at % 12 + 1;
     }
 }
