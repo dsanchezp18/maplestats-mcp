@@ -499,14 +499,26 @@ program define maplestats_vector, rclass
     local typed "`s(typed)'"
     maplestats_defaults, `append' `macval(options)'
     local defaults "`s(defaults)'"
-    local whole = "`last'`first'" == "" & "`s(free)'" != ""
+    local free "`s(free)'"
     if "`last'`first'" == "" & "`s(memory)'" != "" {
         maplestats_memory_range `s(timevar)'
         local first "`s(from)'"
         local end "`s(to)'"
         local typed "`s(typed)'"
     }
-    local whole = `whole' & "`first'" == ""
+
+    * Without a period, the whole series. Eleven of them from 1976 take about half a minute.
+
+    if "`last'`first'" == "" & "`free'" != "" {
+        if `: word count `ids'' > 5 {
+            display as text "(loading `: word count `ids'' whole series, which can take a " ///
+                "minute or more; from() or last() loads less)"
+        }
+        maplestats_period, from(.)
+        local first "`s(from)'"
+        local end "`s(to)'"
+        local typed "`s(typed)'"
+    }
     local tool "wds_get_data_from_vectors"
     if "`last'" != "" {
         local period "latest_n(`last')"
@@ -537,10 +549,6 @@ program define maplestats_vector, rclass
         `=cond("`long'" == "", "", "`allvars'")' ms_period(`typed') ///
         ms_ids(`ids') ms_names(`names') `defaults' `macval(options)'
     return add
-    if `whole' {
-        display as error "(only the latest 12 periods: add from(.) for all of them, or " ///
-            "choose with last() or from())"
-    }
 end
 
 program define maplestats_boc, rclass
@@ -570,24 +578,27 @@ program define maplestats_boc, rclass
     }
 
     * The source counts dates. With frequency(), last() counts whole periods instead,
-    * up to the last one that is over.
+    * up to the last one that is over. Without a period, the whole series.
 
     if "`first'" == "" & "`free'" != "" & inlist("`letter'", "m", "q", "a") {
         local letter = cond("`letter'" == "a", "y", "`letter'")
         local now = `letter'ofd(daily(c(current_date), "DMY"))
-        local back = cond("`last'" == "", 12, real("`last'"))
-        local first = string(dof`letter'(`now' - `back'), "%tdCCYY-NN-DD")
-        local end = string(dof`letter'(`now') - 1, "%tdCCYY-NN-DD")
-        local typed "last `=cond("`last'" == "", "12", "`last'")'"
-        if "`last'" == "" {
-            local short "12 periods"
+        local first "1800-01-01"
+        local typed "all whole periods"
+        if "`last'" != "" {
+            local first = string(dof`letter'(`now' - `last'), "%tdCCYY-NN-DD")
+            local typed "last `last'"
         }
+        local end = string(dof`letter'(`now') - 1, "%tdCCYY-NN-DD")
     }
     else if "`last'" != "" {
         local period "recent(`last')"
     }
     else if "`first'" == "" & "`free'" != "" {
-        local short "30 dates"
+        maplestats_period, from(.)
+        local first "`s(from)'"
+        local end "`s(to)'"
+        local typed "`s(typed)'"
     }
     if "`first'" != "" {
         local period "start_date(`first') end_date(`end')"
@@ -604,10 +615,6 @@ program define maplestats_boc, rclass
         exit `rc'
     }
     return add
-    if "`short'" != "" {
-        display as error "(only the latest `short': add from(.) for all of them, or " ///
-            "choose with last() or from())"
-    }
 end
 
 * The shape append should give: that of the maplestats data in memory, c_local layout.

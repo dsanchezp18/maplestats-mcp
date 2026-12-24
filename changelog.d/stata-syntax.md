@@ -12,7 +12,8 @@
   one variable per series, in other variables.
 - Stata client: `append` stops when a variable it would continue holds another series, unless you
   named it.
-- Stata client: a load without a period says in red that it holds only the latest ones.
+- Stata client: `vector`, `boc` and `table` load the whole series when no period is typed. They
+  loaded 12 periods, or 30 dates for the Bank of Canada; `last(12)` still does.
 - Stata client: `r(n_matched)` is now `r(n_available)`; the old name still works.
 - Stata client: error messages say what to type, without the notes meant for AI agents.
 

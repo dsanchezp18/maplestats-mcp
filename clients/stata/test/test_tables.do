@@ -159,6 +159,11 @@ foreach options in "geo(3/1) products(Food)" "geo(1 2) products(Food) names(a a)
     assert _rc == 198
 }
 
+* Without a period, the whole series
+
+maplestats vector v1211, clear
+assert strpos(r(arguments), "1800-01-01") > 0
+
 * Without a tool, code writes a script for the data in memory
 
 maplestats boc FXUSDCAD, last(3) clear

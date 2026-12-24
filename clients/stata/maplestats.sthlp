@@ -227,8 +227,8 @@ is called {cmd:v2062815}, or {cmd:fxusdcad} for a Bank of Canada series.
 or month in {opt from()} starts on its first day, and in {opt to()} ends on its last.
 A dot leaves a side open: {cmd:from(.)} loads every period there is. {cmd:tm(2020m1)} and
 {cmd:2020/01/31} work too.
-Without them the source's default applies: 12 periods for vectors, 30 dates for Bank of
-Canada series, and the command says so in red. With {cmd:frequency()}, {cmd:maplestats boc} counts whole months, quarters
+Without them the whole series loads, or with {opt merge} the periods of the data in
+memory. Many whole series can take a minute or more. With {cmd:frequency()}, {cmd:maplestats boc} counts whole months, quarters
 or years, up to the last one that is over.
 
 {phang}

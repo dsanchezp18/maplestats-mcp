@@ -233,8 +233,8 @@ s'appelle {cmd:v2062815}, ou {cmd:fxusdcad} pour une série de la Banque du Cana
 trimestre ou un mois commence à son premier jour dans {opt from()} et finit à son dernier
 dans {opt to()}. Un point laisse un côté ouvert : {cmd:from(.)} charge toutes
 les périodes. {cmd:tm(2020m1)} et {cmd:2020/01/31} conviennent aussi. Sans ces options, la
-valeur par défaut de la source s'applique : 12 périodes pour les vecteurs, 30 dates pour la
-Banque du Canada, et la commande le dit en rouge. Avec {cmd:frequency()},
+série se charge en entier ou, avec {opt merge}, sur les périodes des données en mémoire.
+Beaucoup de séries entières peuvent prendre une minute ou plus. Avec {cmd:frequency()},
 {cmd:maplestats boc} compte des mois, des trimestres ou des années entiers, jusqu'au dernier
 qui est terminé.
 
