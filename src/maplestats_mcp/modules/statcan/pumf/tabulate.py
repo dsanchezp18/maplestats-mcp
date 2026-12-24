@@ -266,10 +266,11 @@ async def local_data_file(
 # Labels StatCan codebooks give the reserve codes of a numeric variable
 # (9999996 "Valid skip", 99999999 "Not stated"). Seen in the LFS, CCHS and
 # Census PUMF codebooks; a mean that kept them came out orders of magnitude
-# too high, and filters (inclusion only) could not drop them.
+# too high, and filters (inclusion only) could not drop them. "Not available" (88888888 for
+# an income) was missed until 2026-12-24.
 _RESERVE_LABEL = re.compile(
-    r"valid skip|not stated|not applicable|don'?t know|do not know|refus|missing|"
-    r"enchaînement valide|non déclaré|non indiqué|sans objet|ne sait pas|refus|manquant",
+    r"valid skip|not stated|not applicable|not available|unknown|don'?t know|do not know|refus|missing|"
+    r"enchaînement valide|non déclaré|non indiqué|sans objet|non disponible|inconnue?|ne sait pas|refus|manquant",
     re.IGNORECASE,
 )
 

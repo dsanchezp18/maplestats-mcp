@@ -374,7 +374,39 @@ def is_rate_unit(text: str | None) -> bool:
     )
 
 
+# StatCan's uom codes for the units above, for when the code sets that name them cannot be
+# read (same check, 2026-10-27).
+RATE_UOM_CODES = frozenset({"239", "242", "243", "244", "245", "246", "257", "358", "396", "431"})
+
+_INDEX_UNIT = re.compile(r"=\s*100\b|\bindex\b|\bindice\b", re.IGNORECASE)
+_ANNUAL_RATE = re.compile(r"\bat annual rates?\b|\btaux annuels?\b|\bsaar\b", re.IGNORECASE)
+
+
 # Aggregation ----------------------------------------------------------------------
+
+
+def check_sum(rate_unit: bool, unit: str | None, title: str | None, lang: str) -> None:
+    """Refuse aggregation='sum' for values that do not add up over time.
+
+    Twelve unemployment rates of 6.5 made "78 Percent", and four quarters of GDP at annual
+    rates four times the year's GDP, with nothing said (review of 2026-12-24).
+    """
+    if _ANNUAL_RATE.search(f"{unit or ''} {title or ''}"):
+        what = "is at annual rates (each value is already a year's worth)"
+        what_fr = "est au taux annuel (chaque valeur représente déjà une année)"
+    elif rate_unit:
+        what, what_fr = "is a rate or a percentage", "est un taux ou un pourcentage"
+    elif _INDEX_UNIT.search(unit or ""):
+        what, what_fr = "is an index", "est un indice"
+    else:
+        return
+    raise _error(
+        lang,
+        f"aggregation='sum' would give a wrong figure: this series {what}. Fix: use "
+        "aggregation='average'.",
+        f"aggregation='sum' donnerait un chiffre faux : cette série {what_fr}. Correctif : "
+        "utilisez aggregation='average'.",
+    )
 
 
 def _clean(points: Sequence[tuple[date, float | None]]) -> list[tuple[date, float | None]]:
@@ -398,7 +430,8 @@ def aggregate(
     its sub-periods, each with a value; otherwise it is None. From daily or
     weekly data the observations present are combined (a business day with no
     trading has no row), and a first or last period the data only partly
-    cover is None.
+    cover is None. So is one with a hole much longer than the usual spacing, and,
+    for a sum, one with a missing value: what is left out would lower it.
     """
     points = _clean(points)
     if source_ppy is not None and (source_ppy < target_ppy or source_ppy % target_ppy):
@@ -419,6 +452,8 @@ def aggregate(
     # from its end, so the edge tolerance follows the usual spacing.
     gaps = sorted((b[0] - a[0]).days for a, b in pairwise(points))
     edge_days = max(_EDGE_DAYS, gaps[len(gaps) // 2] - 1) if gaps else _EDGE_DAYS
+    hole_days = max(2 * _EDGE_DAYS, 3 * gaps[len(gaps) // 2]) if gaps else 0
+    holes = [(a, b) for (a, _), (b, _) in pairwise(points) if (b - a).days > hole_days]
     starts = list(groups)
     out: list[tuple[date, float | None]] = []
     incomplete: set[date] = set()
@@ -440,11 +475,17 @@ def aggregate(
                 start == starts[-1] and (period_end(start, target_ppy) - last_day).days > edge_days
             )
             values = [v for _, v in members if v is not None]
-            if cut_start or cut_end:
+            end = period_end(start, target_ppy)
+            in_hole = any(
+                (min(b, end) - max(a, start)).days > edge_days
+                for a, b in holes
+                if a < end and b > start
+            )
+            if cut_start or cut_end or in_hole:
                 incomplete.add(start)
                 out.append((start, None))
                 continue
-            if not values:
+            if not values or (method == "sum" and len(values) < len(members)):
                 out.append((start, None))
                 continue
         if method == "sum":
@@ -487,7 +528,21 @@ def _base_value(
     inside = [v for d, v in levels if base_start <= d <= base_end]
     expected = (ppy // base_ppy) if (ppy is not None and base_ppy is not None) else None
     present = [v for v in inside if v is not None]
-    if not present or len(present) < len(inside) or (expected and len(present) < expected):
+    # Daily and weekly data have no fixed count: they must reach both ends of the base, or
+    # the average of its last weeks passes for the base period's.
+    days = [d for d, _ in levels if base_start <= d <= base_end]
+    partial = (
+        ppy is None
+        and base_ppy is not None
+        and bool(days)
+        and ((days[0] - base_start).days > _EDGE_DAYS or (base_end - days[-1]).days > _EDGE_DAYS)
+    )
+    if (
+        not present
+        or len(present) < len(inside)
+        or (expected and len(present) < expected)
+        or partial
+    ):
         raise _error(
             lang,
             f"index_base {base!r} has no complete data in this series: pick a period it covers "
@@ -663,6 +718,7 @@ def transform_series(
     window: int | None = None,
     rate_unit: bool = False,
     units: str | None = None,
+    title: str | None = None,
     window_start: date | None = None,
     window_end: date | None = None,
     latest_n: int | None = None,
@@ -688,6 +744,8 @@ def transform_series(
                 "fréquence plus basse.",
             )
         assert out_ppy is not None
+        if aggregation == "sum" and out_ppy != source_ppy:
+            check_sum(rate_unit, units, title, lang)
         levels, incomplete = aggregate(points, source_ppy, out_ppy, aggregation, lang)
     else:
         levels = [(period_start(d, out_ppy) if out_ppy else d, v) for d, v in points]

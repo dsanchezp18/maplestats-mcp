@@ -37,6 +37,7 @@ from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.models import Provenance
 from maplestats_mcp.shared.transform import (
     PERIODS_PER_YEAR,
+    RATE_UOM_CODES,
     Aggregation,
     Frequency,
     frequency_name,
@@ -159,7 +160,10 @@ def _statcan_loaded(series: VectorSeries, info: dict[str, Any] | None, lang: str
     )
     points = [(o.ref_period, _full_units(o.value, o.scale_multiplier)) for o in series.observations]
     flags = {o.ref_period: text for o in series.observations if (text := _quality_flag(o, lang))}
-    return Loaded(info=input_series, points=points, rate=is_rate_unit(unit), flags=flags)
+    # Without the code sets the unit has no name; its code still says it is a rate.
+    uom_code = str((info or {}).get("memberUomCode"))
+    rate = is_rate_unit(unit) or (unit is None and uom_code in RATE_UOM_CODES)
+    return Loaded(info=input_series, points=points, rate=rate, flags=flags)
 
 
 async def load_statcan(
