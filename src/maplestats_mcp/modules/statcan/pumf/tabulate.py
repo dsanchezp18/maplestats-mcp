@@ -44,7 +44,7 @@ from maplestats_mcp.shared import duck, remote_zip
 from maplestats_mcp.shared.capped_io import FileTooLarge, check_size, copy_capped
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
-from maplestats_mcp.shared.executor import run_in_pool
+from maplestats_mcp.shared.executor import run_in_pool, run_tabulation
 from maplestats_mcp.shared.http import new_client, request_headers
 
 Statistic = Literal["total", "share", "mean"]
@@ -1023,7 +1023,7 @@ async def tabulate(
         url, member, also_extract=(replicate_member,) if replicate_member else ()
     )
     if stat_file:
-        path = await run_in_pool(statfiles.to_csv, path)
+        path = await run_tabulation(statfiles.to_csv, path)
 
     all_weights = [chosen_weight, *(method.replicates if method else [])]
     replicate_source = None
@@ -1077,7 +1077,7 @@ async def tabulate(
     decimals = averaged.implied_decimals if averaged else 0
     source = DataSource(path, fixed_width, by_name)
     if method and method.generated_replicates:
-        result_rows, total_n, total_weight = await run_in_pool(
+        result_rows, total_n, total_weight = await run_tabulation(
             _run_poisson_query,
             source,
             upper_rows,
@@ -1089,7 +1089,7 @@ async def tabulate(
             reserved,
         )
     else:
-        result_rows, total_n, total_weight = await run_in_pool(
+        result_rows, total_n, total_weight = await run_tabulation(
             _run_query,
             source,
             upper_rows,

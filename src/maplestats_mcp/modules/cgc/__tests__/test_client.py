@@ -9,6 +9,7 @@ found" answer for a missing file.
 
 from __future__ import annotations
 
+import threading
 from datetime import date
 
 import httpx
@@ -613,3 +614,26 @@ async def test_previous_crop_year_is_cached_for_the_ttl_of_its_time(
     httpx_mock.add_response(url=_weekly(2025), text=CURRENT.replace("2026-2027", "2025-2026"))
     await client.describe_weekly("2025-26")
     assert f"cgc:weekly:{_weekly(2025)}" in cache_module._caches[ttl]
+
+
+async def test_files_are_read_off_the_event_loop(httpx_mock, monkeypatch):
+    # On the event loop, one weekly file held up every other request for 1.9 s (2026-12-25).
+    threads: list[str] = []
+
+    def spy(name):
+        real = getattr(client, name)
+
+        def called(*args, **kwargs):
+            threads.append(threading.current_thread().name)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(client, name, called)
+
+    spy("parse_weekly")
+    spy("parse_exports")
+    httpx_mock.add_response(url=_weekly(2026), text=CURRENT)
+    httpx_mock.add_response(url=constants.EXPORTS_URL_EN, content=EXPORTS)
+    await client.describe_weekly()
+    await client.describe_exports()
+    assert len(threads) == 2
+    assert all(name.startswith("maple-parse") for name in threads)

@@ -60,7 +60,7 @@ from maplestats_mcp.shared.arg_checks import check_range
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
-from maplestats_mcp.shared.executor import run_parse
+from maplestats_mcp.shared.executor import check_deadline, run_parse
 from maplestats_mcp.shared.http import api_get
 from maplestats_mcp.shared.i18n import fr_number, french_spacing
 from maplestats_mcp.shared.json_utils import list_or_empty
@@ -358,7 +358,9 @@ def parse_table(body: bytes, lang: str = "en") -> ParsedTable:
     rows: list[_Row] = []
     interned: dict[str, str] = {}
     unreadable: list[str] = []
-    for cells in reader:
+    for number, cells in enumerate(reader):
+        if number % 2000 == 0:
+            check_deadline()
         if len(cells) <= value_index or not any(c.strip() for c in cells):
             continue
 
@@ -573,7 +575,7 @@ async def _load(table: IrccTable, lang: str = "en") -> tuple[ParsedTable, bool]:
     async def fetch() -> ParsedTable:
         url = table.csv_url
         if not _is_year_end(url):
-            return parse_table(await download(url), lang)
+            return await run_parse(parse_table, await download(url), lang)
         folder, name = url.rsplit("/", 1)
         prefix = "FR" if name[:2].isupper() else "fr"
         body = await download(url)
@@ -757,12 +759,12 @@ def _unread_month_note(count: int, example: str, grain: Period | None, lang: str
     )
 
 
-def _cut_period_note(rows: list[IrccRow], shown: list[IrccRow], lang: str) -> str:
+def _cut_period_note(periods: list[str | None], shown: list[IrccRow], lang: str) -> str:
     """Says so when `limit` cuts through the earliest period of a chronological result."""
     earliest = shown[0].period if shown else None
     if earliest is None:
         return ""
-    total = sum(1 for r in rows if r.period == earliest)
+    total = periods.count(earliest)
     in_view = sum(1 for r in shown if r.period == earliest)
     if in_view >= total:
         return ""
@@ -780,6 +782,12 @@ async def describe_table(table_id: str, *, lang: str = "en") -> IrccTableDescrip
     """Dimensions, their values, and time coverage of one table."""
     table = await _find(table_id, lang)
     parsed, cached = await _load(table, lang)
+    return await run_parse(_describe, table, parsed, cached, lang)
+
+
+def _describe(
+    table: IrccTable, parsed: ParsedTable, cached: bool, lang: str
+) -> IrccTableDescription:
     finest = parsed.periods[0] if parsed.periods else None
     labels = sorted(
         {p for r in parsed.rows if (p := _period_label(r, finest)) is not None},
@@ -903,6 +911,38 @@ async def query_table(
     check_range(year_from, year_to, "year_from", "year_to")
     table = await _find(table_id, lang)
     parsed, cached = await _load(table, lang)
+    # In the parsing pool: summing the 177,700 rows of one study permit table took 4 s on
+    # a laptop (2026-12-25), and on the event loop that held up every other request.
+    return await run_parse(
+        _query,
+        table,
+        parsed,
+        cached,
+        filters=filters,
+        year_from=year_from,
+        year_to=year_to,
+        period=period,
+        group_by=group_by,
+        sort=sort,
+        limit=limit,
+        lang=lang,
+    )
+
+
+def _query(
+    table: IrccTable,
+    parsed: ParsedTable,
+    cached: bool,
+    *,
+    filters: dict[str, str] | None,
+    year_from: int | None,
+    year_to: int | None,
+    period: Period | None,
+    group_by: list[str] | None,
+    sort: str,
+    limit: int,
+    lang: str,
+) -> IrccQueryResult:
     if period is not None and period not in parsed.periods:
         _raise(
             InvalidInput,
@@ -940,7 +980,9 @@ async def query_table(
             [r for r in parsed.rows if all(r.labels[i] == v for i, v in wanted.items())],
             [*kept, *(i for i in wanted if i not in kept)],
         )
-    for row in source_rows:
+    for number, row in enumerate(source_rows):
+        if number % 2000 == 0:
+            check_deadline()
         if any(row.labels[i] != v for i, v in wanted.items()):
             continue
         if year_from is not None and (row.year is None or row.year < year_from):
@@ -962,40 +1004,50 @@ async def query_table(
         else:
             slot[0] += row.value
 
-    rows = [
+    # Sorted before any IrccRow is built: a table can sum to 177,700 rows of which at most
+    # `limit` are returned, and building them all took most of the query's time.
+    shown_labels = [
+        {v: _label(parsed.dimensions[i], v, lang) for v in {labels[n] for _, labels in sums}}
+        for n, i in enumerate(kept)
+    ]
+
+    def names(labels: tuple[str, ...]) -> list[str]:
+        return [known[v] for known, v in zip(shown_labels, labels, strict=True)]
+
+    groups = list(sums.items())
+    if sort == "value_desc":
+        groups.sort(key=lambda g: -1 if g[1][2] == g[1][1] else g[1][0], reverse=True)
+        kept_groups = groups[:limit]
+    else:
+        # Chronological, keeping the most recent `limit` rows.
+        groups.sort(key=lambda g: (_period_sort(g[0][0]), sorted(names(g[0][1]))))
+        kept_groups = groups[-limit:]
+    shown = [
         IrccRow(
             period=label,
             dimensions={
-                parsed.dimensions[i].key: _label(parsed.dimensions[i], v, lang)
-                for i, v in zip(kept, labels, strict=True)
+                parsed.dimensions[i].key: name for i, name in zip(kept, names(labels), strict=True)
             },
             value=None if suppressed == cells else total,
             cells=cells,
             suppressed_cells=suppressed,
         )
-        for (label, labels), (total, cells, suppressed) in sums.items()
+        for (label, labels), (total, cells, suppressed) in kept_groups
     ]
-    if sort == "value_desc":
-        rows.sort(key=lambda r: r.value if r.value is not None else -1, reverse=True)
-        shown = rows[:limit]
-    else:
-        # Chronological, keeping the most recent `limit` rows.
-        rows.sort(key=lambda r: (_period_sort(r.period), sorted(r.dimensions.values())))
-        shown = rows[-limit:]
     extra = (
         _partial_note(
             parsed, grain, sorted({r.period for r in shown if r.period is not None}), lang
         )
         + _unread_period_note(unread_periods, unread_example, lang)
         + _unread_month_note(unread_months, unread_month_example, grain, lang)
-        + (_cut_period_note(rows, shown, lang) if sort == "period" else "")
+        + (_cut_period_note([g[0][0] for g in groups], shown, lang) if sort == "period" else "")
     )
     return IrccQueryResult(
         table_id=table.table_id,
         title=table.title,
         rows=shown,
         returned_count=len(shown),
-        total_matched=len(rows),
+        total_matched=len(groups),
         matched_cells=matched_cells,
         applied_filters={parsed.dimensions[i].column: v for i, v in wanted.items()},
         group_by=[parsed.dimensions[i].key for i in kept],

@@ -70,6 +70,7 @@ from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.csv_files import decode
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.executor import check_deadline, run_parse
 from maplestats_mcp.shared.fr_typography import fr_or_en, lang_error
 from maplestats_mcp.shared.http import (
     counted_once,
@@ -620,7 +621,9 @@ def parse_weekly(text: str, *, crop_year: int, lang: Lang, url: str, last_modifi
         positions["week_ending_date"],
         positions["ktonnes"],
     )
-    for row in reader:
+    for number, row in enumerate(reader):
+        if number % 2000 == 0:
+            check_deadline()
         if len(row) < width:
             continue
         try:
@@ -680,7 +683,11 @@ async def _load_weekly(start: int, lang: Lang) -> tuple[WeeklyTable, bool]:
 
     async def fetch() -> WeeklyTable:
         text, modified = await _download(url, "cgc weekly", lang)
-        return parse_weekly(text, crop_year=start, lang=lang, url=url, last_modified=modified)
+        # In the parsing pool: a year's file took 1.9 s on a laptop (2026-12-25), and on the
+        # event loop that held up every other request.
+        return await run_parse(
+            parse_weekly, text, crop_year=start, lang=lang, url=url, last_modified=modified
+        )
 
     return await cached_fetch(f"cgc:weekly:{url}", ttl, fetch)
 
@@ -1015,7 +1022,9 @@ def parse_exports(text: str, *, lang: Lang, url: str, last_modified: str | None)
     interned: dict[str, str] = {}
     records: list[ExportRecord] = []
     skipped = 0
-    for row in reader:
+    for number, row in enumerate(reader):
+        if number % 2000 == 0:
+            check_deadline()
         if not any(cell.strip() for cell in row):
             continue
         if len(row) < width:
@@ -1053,7 +1062,7 @@ async def load_exports(lang: Lang) -> tuple[ExportsTable, bool]:
 
     async def fetch() -> ExportsTable:
         text, modified = await _download(url, "cgc exports", lang)
-        return parse_exports(text, lang=lang, url=url, last_modified=modified)
+        return await run_parse(parse_exports, text, lang=lang, url=url, last_modified=modified)
 
     return await cached_fetch(f"cgc:exports:{url}", constants.EXPORTS_TTL_SECONDS, fetch)
 

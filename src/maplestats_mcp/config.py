@@ -462,6 +462,17 @@ def get_preload_enabled() -> bool:
     return raw not in {"0", "false", "no", "off"}
 
 
+def get_pumf_max_concurrent() -> int:
+    """Microdata tabulations that may run at once (MAPLE_PUMF_MAX_CONCURRENT, default 2).
+
+    One adds about 400 MB (Census 2021 individuals, 16 replicate weights, measured
+    2026-11-07), so two fit beside the server in the hosted 2 GiB. The others wait for
+    a free thread inside their tool timeout.
+    """
+    value = _env_int("MAPLE_PUMF_MAX_CONCURRENT", 2)
+    return min(16, max(1, value))
+
+
 def get_pumf_cache_max_bytes() -> int:
     """Cap on the PUMF cache; the least recently used files are removed past it."""
     value = _env_float("MAPLE_PUMF_CACHE_MAX_GB", 5.0)

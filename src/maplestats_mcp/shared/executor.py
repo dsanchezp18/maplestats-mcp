@@ -12,6 +12,10 @@ and a wall-clock budget (MAPLE_PARSE_TIMEOUT_SECONDS, default 60):
 - the awaiting call gives up at the deadline and raises UpstreamError;
 - parsers that loop over rows call `check_deadline()` so the worker
   thread itself stops soon after, freeing its slot for the next call.
+
+Microdata tabulations have a second, smaller pool (MAPLE_PUMF_MAX_CONCURRENT,
+default 2): each runs for a minute or more, so four at once held every parsing
+thread and any other file read failed at its budget.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from maplestats_mcp import config
 from maplestats_mcp.shared.errors import UpstreamError
 
 _executor: ThreadPoolExecutor | None = None
+_tabulation_executor: ThreadPoolExecutor | None = None
 _executor_lock = threading.Lock()
 _local = threading.local()
 
@@ -45,6 +50,18 @@ def get_executor() -> ThreadPoolExecutor:
                 max_workers=config.get_parse_workers(), thread_name_prefix="maple-parse"
             )
         return _executor
+
+
+def get_tabulation_executor() -> ThreadPoolExecutor:
+    """The process-wide pool for microdata tabulations, created on first use."""
+    global _tabulation_executor
+    with _executor_lock:
+        if _tabulation_executor is None:
+            _tabulation_executor = ThreadPoolExecutor(
+                max_workers=config.get_pumf_max_concurrent(),
+                thread_name_prefix="maple-tabulate",
+            )
+        return _tabulation_executor
 
 
 def check_deadline() -> None:
@@ -84,6 +101,25 @@ async def run_in_pool[**P, T](
         return context.run(func, *args, **kwargs)
 
     return await asyncio.get_running_loop().run_in_executor(get_executor(), call)
+
+
+async def run_tabulation[**P, T](
+    func: Callable[P, T],
+    *args: P.args,
+    **kwargs: P.kwargs,
+) -> T:
+    """Run a microdata tabulation in its own small pool, with no time budget.
+
+    A pool rather than a semaphore: a call cancelled by the tool timeout leaves its
+    thread running, and only the pool still counts that thread against the limit.
+    A call that finds the pool full waits, inside its own tool timeout.
+    """
+    context = contextvars.copy_context()
+
+    def call() -> T:
+        return context.run(func, *args, **kwargs)
+
+    return await asyncio.get_running_loop().run_in_executor(get_tabulation_executor(), call)
 
 
 async def run_parse[**P, T](
