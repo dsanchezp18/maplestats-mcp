@@ -68,6 +68,7 @@ from maplestats_mcp.catalogue import (
 )
 from maplestats_mcp.shared import path_health, search, semantic
 from maplestats_mcp.shared.argument_aliases import apply_aliases
+from maplestats_mcp.shared.argument_forms import ArgumentFormMiddleware
 from maplestats_mcp.shared.breaker import render_status
 from maplestats_mcp.shared.dereference import CachedDereferenceMiddleware
 from maplestats_mcp.shared.duck_worker import clean_error
@@ -1113,6 +1114,7 @@ def add_middleware(mcp: FastMCP, *profile: Middleware) -> None:
     mcp.add_middleware(ErrorHintMiddleware())
     mcp.add_middleware(ValidationErrorMiddleware())
     mcp.add_middleware(CallLanguageMiddleware())
+    mcp.add_middleware(ArgumentFormMiddleware())
     for middleware in profile:
         mcp.add_middleware(middleware)
     # Usage counting goes outside the timeout: a timeout cancels the call
