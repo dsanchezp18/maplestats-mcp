@@ -177,7 +177,9 @@ def with_profile(app, profile_app, path: str):
     app.router.lifespan_context = both
 
     async def wrapped(scope, receive, send):
-        if scope["type"] == "http" and scope["path"].rstrip("/") == path:
+        # Exactly the spellings shared/security.py limits: any other one (a second slash)
+        # would reach the profile without the token, origin and rate checks.
+        if scope["type"] == "http" and scope["path"] in (path, f"{path}/"):
             await profile_app({**scope, "path": path}, receive, send)
             return
         await app(scope, receive, send)
