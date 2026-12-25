@@ -24,15 +24,18 @@
   // The view lives in the address (?prov=on&tab=trends&year=2023&...), so a
   // link reopens it. Unknown or out-of-range values fall back to the defaults.
   var url = new URLSearchParams(location.search);
-  if (D.prov && D.prov[url.get("prov")]) state.prov = url.get("prov");
+  function has(o, k) {
+    return !!o && k !== null && Object.prototype.hasOwnProperty.call(o, k);
+  }
+  if (has(D.prov, url.get("prov"))) state.prov = url.get("prov");
   if (url.get("tab") === "trends") state.tab = "trends";
-  if (state.prov === "bc" && D.y[url.get("year")]) state.year = Number(url.get("year"));
+  if (state.prov === "bc" && has(D.y, url.get("year"))) state.year = Number(url.get("year"));
   if (state.prov !== "bc") {
-    state.pyear = D.prov[state.prov].y[url.get("year")] ? Number(url.get("year")) : D.prov[state.prov].latest;
+    state.pyear = has(D.prov[state.prov].y, url.get("year")) ? Number(url.get("year")) : D.prov[state.prov].latest;
   }
   if (url.get("dollars") === "real") state.real = true;
   if (["n", "total", "median", "mean"].indexOf(url.get("metric")) >= 0) state.metric = url.get("metric");
-  if (D.labels[url.get("cat")]) state.cat = url.get("cat");
+  if (has(D.labels, url.get("cat"))) state.cat = url.get("cat");
   if (url.get("group")) state.group = url.get("group");
   if (url.get("bars") === "median") state.pbars = "median";
 
@@ -458,15 +461,22 @@
     function grew(k) {
       return signed((last[k] / first[k] - 1) * 100);
     }
-    function real(k) {
-      return signed((last[k] / (first[k] * first.f) - 1) * 100);
+    function real(now, then) {
+      return signed((now / (then * first.f) - 1) * 100);
     }
+    // After inflation, only what is above the bar raised with prices is compared;
+    // Alberta's bar moves by its own rule, so its amounts are not compared.
+    var adj = "n_adj" in last;
     var big1 = (p.sectors[p.latest] || [])[0] || ["", 0];
     var trendSet = {
       t_n: [count(last.n), grew("n") + since],
-      t_total: [big(last.total), grew("total") + since + "; " + real("total") + after],
-      t_median: [money(last.median), real("median") + since + after],
-      t_mean: [money(last.mean), real("mean") + since + after],
+      t_total: [big(last.total), grew("total") + since + "; " + (adj ? real(last.total_adj, first.total_adj) + " " + T.adj_after : T.bar_moved)],
+      t_median: adj
+        ? [money(last.median_adj), real(last.median_adj, first.median_adj) + since + after]
+        : [money(last.median), T.bar_moved],
+      t_mean: adj
+        ? [money(last.total_adj / last.n_adj), real(last.total_adj / last.n_adj, first.total_adj / first.n_adj) + since + after]
+        : [money(last.mean), T.bar_moved],
       t_top: [big1[0], pct((big1[1] / last.n) * 100) + " " + T.of_listed],
     };
     Object.keys(trendSet).forEach(function (k) {
@@ -474,6 +484,8 @@
       if (!li) return;
       li.querySelector("[data-v]").textContent = trendSet[k][0];
       li.querySelector("[data-p]").textContent = trendSet[k][1];
+      if (k === "t_median") li.querySelector(".pulse-tile-label").textContent = adj ? T.median_adj : T.median;
+      if (k === "t_mean") li.querySelector(".pulse-tile-label").textContent = adj ? T.mean_adj : T.mean;
       if (k === "t_top") li.querySelector(".pulse-tile-label").textContent = fill(T.prov_largest, { groups: p.groups });
     });
     var head = document.querySelector("[data-prov-year-head]");
@@ -571,7 +583,8 @@
   // One sector's figure for year y: [name, people, median, total].
   function groupValue(y, metric) {
     var r = (P().sectors[y] || []).find(function (row) { return row[0] === state.group; });
-    if (!r) return metric === "n" || metric === "total" ? 0 : null;
+    // No row: the sector or ministry did not exist under this name that year.
+    if (!r) return null;
     return { n: r[1], median: r[2], total: r[3], mean: r[3] / r[1] }[metric];
   }
   function provTrend() {
@@ -617,7 +630,7 @@
         '" r="' + (on ? 5.5 : 3.5) + '" data-tip="' + esc(tip) + '" data-year="' + y + '"></circle>';
     });
     svg += "</svg>";
-    var key = lines[1] ? legend([["pay-key-line pc-1", T.fixed_bar], ["pay-key-line pay-key-line-2", T.adj_bar]]) : "";
+    var key = lines[1] ? legend([["pay-key-line pc-1", T.prov_fixed_bar], ["pay-key-line pay-key-line-2", T.adj_bar]]) : "";
     var head = [T.prov_head_year, name].concat(lines[1] ? [T.adj_bar] : []);
     var rows = years.slice().reverse().map(function (y) {
       var i = years.indexOf(y);
@@ -1011,38 +1024,49 @@
       return { position_title: r.position_title, inferred_category: r.inferred_category, employer: r.employer, fiscal_year: r.fiscal_year, amount: r.amount };
     });
   }
-  function rowHtml(r) {
+  // prov: the list the row came from, which may no longer be the one selected.
+  function rowHtml(r, prov) {
     var title = r.position_title
       ? '<td lang="en">' + esc(r.position_title) + "</td>"
       : "<td>" + esc(T.untitled) + "</td>";
-    var bc = state.prov === "bc";
+    var bc = prov === "bc";
     var group = bc ? "<td>" + esc(label(r.inferred_category)) + "</td>" : '<td lang="en">' + esc(r.employer || "") + "</td>";
     return "<tr>" + title + group + '<td class="num">' + (bc ? fye(r.fiscal_year) : r.fiscal_year) +
       '</td><td class="num">' + money(r.amount) + "</td></tr>";
   }
-  async function search() {
+  // Answers can come back out of order: only the newest search may draw.
+  var searchId = 0;
+  var submitted = null;
+  async function search(args) {
+    var mine = ++searchId;
+    submitted = args;
+    var prov = args.jurisdiction;
     ledger.setAttribute("aria-busy", "true");
+    // On a phone the year column shows only when the rows can differ by year.
+    ledger.classList.toggle("pay-all-years", !args.fiscal_year);
     status.classList.remove("is-down");
     status.textContent = T.ledger_wait;
     try {
-      var res = await callTool("salary_search", query());
+      var res = await callTool("salary_search", args);
+      if (mine !== searchId) return;
       var rows = clean(res.rows);
-      body.innerHTML = rows.length ? rows.map(rowHtml).join("") : '<tr><td colspan="4">' + esc(T.ledger_none) + "</td></tr>";
+      body.innerHTML = rows.length ? rows.map(function (r) { return rowHtml(r, prov); }).join("") : '<tr><td colspan="4">' + esc(T.ledger_none) + "</td></tr>";
       var total = res.total_matches || 0;
       status.textContent = fill(T.ledger_live, { n: count(total) });
       // Ontario's search service pages no deeper than 10,000 rows.
-      var reach = Math.min(total, WINDOW[state.prov] || total);
+      var reach = Math.min(total, WINDOW[prov] || total);
       var pages = Math.max(1, Math.ceil(reach / LIMIT));
       pageLabel.textContent = fill(T.page, { page: count(offset / LIMIT + 1), pages: count(pages) });
       prev.disabled = offset === 0;
       next.disabled = offset + LIMIT >= reach;
       pager.hidden = false;
     } catch (err) {
+      if (mine !== searchId) return;
       status.classList.add("is-down");
       var why = String(err.message || err);
       // A server without the salary_ tools yet answers "Unknown tool".
       why = /unknown.tool/i.test(why) ? T.not_deployed : why.slice(0, 120);
-      if (state.prov === "bc") {
+      if (prov === "bc") {
         body.innerHTML = recorded;
         status.textContent = fill(T.ledger_down, { why: why, year: fye(D.latest) });
       } else {
@@ -1050,20 +1074,20 @@
         var p = P();
         body.innerHTML = p.rows.length
           ? p.rows.map(function (r) {
-            return rowHtml({ position_title: r[0], employer: r[1], fiscal_year: r[2], amount: r[3] });
+            return rowHtml({ position_title: r[0], employer: r[1], fiscal_year: r[2], amount: r[3] }, prov);
           }).join("")
           : '<tr><td colspan="4">' + esc(fill(T.ledger_down_prov, { why: why })) + "</td></tr>";
         status.textContent = fill(p.rows.length ? T.ledger_down_prov_rec : T.ledger_down_prov, { why: why, year: p.latest });
       }
       pager.hidden = true;
     } finally {
-      ledger.removeAttribute("aria-busy");
+      if (mine === searchId) ledger.removeAttribute("aria-busy");
     }
   }
   function fresh() {
     offset = 0;
     remember();
-    search();
+    search(query());
   }
   form.addEventListener("submit", function (e) {
     e.preventDefault();
@@ -1124,7 +1148,7 @@
         rows = rows.concat(clean(res.rows));
         if (rows.length >= total || !(res.rows || []).length) break;
       }
-      var bc = state.prov === "bc";
+      var bc = args.jurisdiction === "bc";
       var lines = [bc ? T.csv_head : T.csv_head_prov].concat(rows.map(function (r) {
         return [r.fiscal_year, r.position_title, bc ? r.inferred_category : r.employer, r.amount].map(csvCell).join(",");
       }));
@@ -1132,7 +1156,7 @@
       var blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = state.prov + "-public-sector-pay-" + (args.fiscal_year || "all-years") + ".csv";
+      a.download = args.jurisdiction + "-public-sector-pay-" + (args.fiscal_year || "all-years") + ".csv";
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1144,7 +1168,7 @@
       status.classList.add("is-down");
       var why = String(err.message || err);
       why = /unknown.tool/i.test(why) ? T.not_deployed : why.slice(0, 120);
-      status.textContent = fill(T.ledger_down, { why: why, year: fye(D.latest) });
+      status.textContent = fill(T.csv_down, { why: why });
     } finally {
       csvButton.disabled = false;
     }
@@ -1165,13 +1189,17 @@
     }
   });
   // Another province, or another year, replaces the recorded B.C. rows.
-  if (asked || state.prov !== "bc" || state.year !== D.latest) search();
+  if (asked || state.prov !== "bc" || state.year !== D.latest) search(query());
+  // Another page of the search on screen, not of filters typed since.
+  function turn() {
+    search(Object.assign({}, submitted, { offset: offset }));
+  }
   prev.addEventListener("click", function () {
     offset = Math.max(0, offset - LIMIT);
-    search();
+    turn();
   });
   next.addEventListener("click", function () {
     offset += LIMIT;
-    search();
+    turn();
   });
 })();

@@ -6362,6 +6362,20 @@ def _mdollars(value: float, lang: Lang) -> str:
     return f"${v} million" if lang == "en" else f"{v}{NBSP}M$"
 
 
+def _payroll_above(response: dict[str, Any]) -> dict[str, float]:
+    """People, total pay and median of one year's rows above the indexed bar."""
+    rows = [dict(zip(response["columns"], row, strict=True)) for row in response["rows"]]
+    if not rows:
+        return {"n_adj": 0, "total_adj": 0.0, "median_adj": 0.0}
+    if len(rows) > 1:
+        raise SystemExit("Payroll: expected one row per year above the indexed bar")
+    return {
+        "n_adj": rows[0]["count"],
+        "total_adj": rows[0]["total"],
+        "median_adj": rows[0]["median"],
+    }
+
+
 def payroll_data(lang: Lang) -> dict[str, Any]:
     """Everything the page shows, by fiscal year, from the recorded calls."""
     case = load_case("payroll")
@@ -6380,7 +6394,7 @@ def payroll_data(lang: Lang) -> dict[str, Any]:
     adjusted = {
         c["arguments"]["fiscal_year"]: (
             c["arguments"]["min_amount"],
-            [row[c["response"]["columns"].index("count")] for row in c["response"]["rows"]],
+            _payroll_above(c["response"]),
         )
         for c in calls
         if c["name"] == "salary_summarize"
@@ -6404,7 +6418,7 @@ def payroll_data(lang: Lang) -> dict[str, Any]:
     per_year: dict[int, dict[str, Any]] = {}
     for g in summary["groups"]:
         y = g["fiscal_year"]
-        bar, rows = adjusted[y]
+        bar, above = adjusted[y]
         top = searches[y]["rows"][0]
         per_year[y] = {
             "n": g["count"],
@@ -6414,7 +6428,7 @@ def payroll_data(lang: Lang) -> dict[str, Any]:
             "max": g["max"],
             "top": top["position_title"],
             "bar": bar,
-            "n_adj": rows[0] if rows else 0,
+            **above,
             # Multiply by this for dollars of the latest fiscal year.
             "f": latest_cpi / _fiscal_cpi(cpi_series, y),
         }
@@ -6481,7 +6495,7 @@ def _payroll_province(calls: list[dict[str, Any]], key: str, lang: Lang) -> dict
     adjusted = {
         c["arguments"]["fiscal_year"]: (
             c["arguments"]["min_amount"],
-            sum(row[c["response"]["columns"].index("count")] for row in c["response"]["rows"]),
+            _payroll_above(c["response"]),
         )
         for c in mine
         if c["name"] == "salary_summarize" and "min_amount" in c["arguments"]
@@ -6516,7 +6530,8 @@ def _payroll_province(calls: list[dict[str, Any]], key: str, lang: Lang) -> dict
             "f": cpi[latest] / cpi[y],
         }
         if y in adjusted:
-            per_year[y]["adj_bar"], per_year[y]["n_adj"] = adjusted[y]
+            per_year[y]["adj_bar"] = adjusted[y][0]
+            per_year[y].update(adjusted[y][1])
     cols = by_sector["columns"]
     i_sector, i_n, i_med, i_total = (
         cols.index("sector"),
@@ -6561,7 +6576,7 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "total": "Total pay",
         "median": "Median salary",
         "mean": "Mean salary",
-        "max": "Highest salary",
+        "max": "Highest on this list",
         "n_adj": "Above the inflation-adjusted bar",
         "vs": "vs",
         "no_title": "Title not published before FYE 2009",
@@ -6605,6 +6620,12 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "prov_real_name": "{latest} dollars",
         "ledger_down_prov_rec": "MapleStats did not answer ({why}). The table shows the recorded top 25 of {year}.",
         "after_inflation": "after inflation",
+        "adj_after": "above the indexed bar, after inflation",
+        "median_adj": "Median above the indexed bar",
+        "mean_adj": "Mean above the indexed bar",
+        "bar_moved": "not compared after inflation: the listing bar moves each year",
+        "prov_fixed_bar": "Listed ($100,000 bar)",
+        "csv_down": "The CSV was not downloaded ({why}).",
         "bar_word": "bar",
         "prov_bar_note": "Alberta sets it each year",
         "bar_unknown": "not stated",
@@ -6636,7 +6657,7 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "total": "Rémunération totale",
         "median": "Salaire médian",
         "mean": "Salaire moyen",
-        "max": "Salaire le plus élevé",
+        "max": "Le plus élevé de cette liste",
         "n_adj": "Au-dessus du seuil indexé",
         "vs": "c.",
         "no_title": "Titre non publié avant 2008-2009",
@@ -6680,6 +6701,12 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "prov_real_name": "Dollars de {latest}",
         "ledger_down_prov_rec": "MapleStats n'a pas répondu ({why}). Le tableau montre les 25 salaires les plus élevés enregistrés pour {year}.",
         "after_inflation": "après inflation",
+        "adj_after": "au-dessus du seuil indexé, après inflation",
+        "median_adj": "Médiane au-dessus du seuil indexé",
+        "mean_adj": "Moyenne au-dessus du seuil indexé",
+        "bar_moved": "non comparé après inflation : le seuil change chaque année",
+        "prov_fixed_bar": "Inscrits (seuil de 100 000 $)",
+        "csv_down": "Le CSV n'a pas été téléchargé ({why}).",
         "bar_word": "seuil de",
         "prov_bar_note": "l'Alberta le fixe chaque année",
         "bar_unknown": "non précisé",
@@ -6772,7 +6799,16 @@ def payroll_context(lang: Lang) -> dict[str, str]:
     # after inflation (dollars of the first year raised to the latest's prices).
     first = per[years[0]]
     since = f" since {_fye(years[0], lang)}" if en else f" depuis {_fye(years[0], lang)}"
-    after = " after inflation" if en else " après inflation"
+    # Growth after inflation is measured above the bar raised with prices. Over the whole
+    # list, whose $75,000 bar never moved, newcomers at the bottom lower the median and
+    # raise the total whatever happens to pay.
+    after = " " + t["after_inflation"]
+    real_total = (
+        _signed_pct(now["total_adj"], first["total_adj"] * first["f"], lang) + " " + t["adj_after"]
+    )
+    real_median = (
+        _signed_pct(now["median_adj"], first["median_adj"] * first["f"], lang) + since + after
+    )
     top_cat, top_n = next((k, n) for k, n, _, _ in data["cats"][latest] if k != "Uncategorized")
     trend_tiles = [
         _payroll_tile(
@@ -6788,17 +6824,13 @@ def payroll_context(lang: Lang) -> dict[str, str]:
             "t_total",
             t["total"],
             _mdollars(now["total"], lang),
-            _signed_pct(now["total"], first["total"], lang)
-            + since
-            + "; "
-            + _signed_pct(now["total"], first["total"] * first["f"], lang)
-            + after,
+            _signed_pct(now["total"], first["total"], lang) + since + "; " + real_total,
         ),
         _payroll_tile(
             "t_median",
-            t["median"],
-            money(now["median"]),
-            _signed_pct(now["median"], first["median"] * first["f"], lang) + since + after,
+            t["median_adj"],
+            money(now["median_adj"]),
+            real_median,
         ),
         _payroll_tile(
             "t_top",
@@ -6846,7 +6878,7 @@ def payroll_context(lang: Lang) -> dict[str, str]:
         lang,
         cat_label,
         (t["cat_head"], t["cat_head_n"], t["cat_head_median"]),
-        [[esc(data["labels"][k]), count(n), money(m)] for k, n, _, m in cat_rows],
+        [[data["labels"][k], count(n), money(m)] for k, n, _, m in cat_rows],
     )
 
     trend_points = [(f"{y}-03-31", float(per[y]["n"])) for y in years]
@@ -6967,7 +6999,18 @@ def payroll_context(lang: Lang) -> dict[str, str]:
             str(y): {
                 **{
                     k: per[y][k]
-                    for k in ("n", "total", "median", "mean", "max", "top", "bar", "n_adj")
+                    for k in (
+                        "n",
+                        "total",
+                        "median",
+                        "mean",
+                        "max",
+                        "top",
+                        "bar",
+                        "n_adj",
+                        "total_adj",
+                        "median_adj",
+                    )
                 },
                 "f": round(per[y]["f"], 6),
             }
@@ -7105,6 +7148,27 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
     # Trends tiles: the latest year against the first, as paid and after inflation.
     since = f" {t['since']} {years[0]}"
     after = " " + t["after_inflation"]
+    # Alberta's bar moves by its own rule, so its amounts are not compared over years.
+    indexed = "n_adj" in now
+    real_total = real_median = real_mean = t["bar_moved"]
+    if indexed:
+        real_total = (
+            _signed_pct(now["total_adj"], first["total_adj"] * first["f"], lang)
+            + " "
+            + t["adj_after"]
+        )
+        real_median = (
+            _signed_pct(now["median_adj"], first["median_adj"] * first["f"], lang) + since + after
+        )
+        real_mean = (
+            _signed_pct(
+                now["total_adj"] / now["n_adj"],
+                first["total_adj"] / first["n_adj"] * first["f"],
+                lang,
+            )
+            + since
+            + after
+        )
     top_sector = prov["sectors"][latest][0]
     trend_tiles = [
         _payroll_tile(
@@ -7114,23 +7178,19 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
             "t_total",
             t["total"],
             _mdollars(now["total"], lang),
-            _signed_pct(now["total"], first["total"], lang)
-            + since
-            + "; "
-            + _signed_pct(now["total"], first["total"] * first["f"], lang)
-            + after,
+            _signed_pct(now["total"], first["total"], lang) + since + "; " + real_total,
         ),
         _payroll_tile(
             "t_median",
-            t["median"],
-            money(now["median"]),
-            _signed_pct(now["median"], first["median"] * first["f"], lang) + since + after,
+            t["median_adj"] if indexed else t["median"],
+            money(now["median_adj"] if indexed else now["median"]),
+            real_median,
         ),
         _payroll_tile(
             "t_mean",
-            t["mean"],
-            money(now["mean"]),
-            _signed_pct(now["mean"], first["mean"] * first["f"], lang) + since + after,
+            t["mean_adj"] if indexed else t["mean"],
+            money(now["total_adj"] / now["n_adj"] if indexed else now["mean"]),
+            real_mean,
         ),
         _payroll_tile(
             "t_top",
@@ -7187,7 +7247,7 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
         lang,
         sector_label,
         (t["prov_head_group"], t["prov_n"], t["median"]),
-        [[esc(r[0]), count(r[1]), money(r[2])] for r in rows],
+        [[r[0], count(r[1]), money(r[2])] for r in rows],
     )
     trend_label = t["prov_trend"].format(who=words["who"], first=years[0], year=latest)
     chart_trend = chart_table(
