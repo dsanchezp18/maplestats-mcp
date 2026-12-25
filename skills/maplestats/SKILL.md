@@ -1,6 +1,6 @@
 ---
 name: maplestats
-description: Answer questions about Canadian official statistics (Statistics Canada, Bank of Canada, CMHC, provincial and city sources) with the MapleStats MCP server, citing the table, vector and release date, and checking figures before replying. Use for any Canadian figure: jobs, prices, rents, GDP, population, trade, interest rates, census, climate.
+description: Answer questions about Canadian official statistics (Statistics Canada, Bank of Canada, CMHC, provincial and city sources) with the MapleStats MCP server, citing the table, vector and release date, and checking figures before replying. Use for any Canadian figure, such as jobs, prices, rents, GDP, population, trade, interest rates, census, climate.
 ---
 
 # MapleStats MCP

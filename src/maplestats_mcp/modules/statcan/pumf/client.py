@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, unquote, urljoin, urlparse
 
 import httpx
 
@@ -57,6 +57,11 @@ _SAS_ROLES = {
 
 
 def _check_url(url: str) -> str:
+    """The one form of this ZIP's address, or InvalidInput.
+
+    Query, fragment, port and percent-encoding are dropped or normalized: StatCan
+    ignores them, and each variant would download and cache the same archive again.
+    """
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname != constants.ALLOWED_HOST:
         raise InvalidInput(
@@ -72,7 +77,7 @@ def _check_url(url: str) -> str:
                 f"url doit pointer vers un fichier .zip, reçu {url!r}.",
             )
         )
-    return url
+    return f"https://{constants.ALLOWED_HOST}{quote(unquote(parsed.path))}"
 
 
 async def _page(url: str) -> str:
@@ -190,7 +195,7 @@ async def list_files(catalogue_number: str, *, lang: str = "en") -> PumfFileList
 async def _members(url: str) -> tuple[list[remote_zip.ZipMember], int, bool]:
     # Checked here, at the one place a ZIP is first requested, so no caller
     # (statcan_pumf_tabulate once did) can fetch a host other than StatCan's.
-    _check_url(url)
+    url = _check_url(url)
 
     async def fetch() -> tuple[list[remote_zip.ZipMember], int]:
         await _LIMITER.acquire()
@@ -228,7 +233,8 @@ def _for_language(names: list[str], lang: str) -> list[str]:
 
 
 async def list_zip(url: str) -> ZipContents:
-    members, total, cached = await _members(_check_url(url))
+    url = _check_url(url)
+    members, total, cached = await _members(url)
     files = [m for m in members if not m.name.endswith("/")]
     return ZipContents(
         url=url,
@@ -275,7 +281,8 @@ async def load_codebook(
     Excel data dictionary).
     """
     use_lang(lang)
-    members, _, cached = await _members(_check_url(url))
+    url = _check_url(url)
+    members, _, cached = await _members(url)
     by_name = {m.name: m for m in members}
     chosen = _for_language([m.name for m in members if _is_codebook(m.name)], lang)
     # One format is enough; the CSV codebook is the most complete when present.

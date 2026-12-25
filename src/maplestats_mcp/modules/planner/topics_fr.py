@@ -1307,7 +1307,7 @@ FR: dict[str, str] = {
     "the release and its article id (last 100 days)": (
         "le communiqué et l'identifiant de son article (100 derniers jours)"
     ),
-    "an older release, back to 2012": "un communiqué plus ancien, jusqu'en 2012",
+    "an older release, back to 2012": "un communiqué plus ancien, en remontant jusqu'en 2012",
     "every table, survey and PDF of the release, and of its previous releases": (
         "tous les tableaux, enquêtes et PDF du communiqué et des communiqués précédents"
     ),
@@ -1394,7 +1394,7 @@ FR: dict[str, str] = {
     ),
     "The national inventory is revised every year back to 1990; cite the inventory edition "
     "with each figure.": (
-        "L'inventaire national est révisé chaque année jusqu'à 1990; citez l'édition de "
+        "L'inventaire national est révisé chaque année depuis 1990; citez l'édition de "
         "l'inventaire avec chaque chiffre."
     ),
     # SDG
@@ -1528,7 +1528,7 @@ FR: dict[str, str] = {
     ),
     # Taxation
     "CRA tax statistics: T1 returns, tax filers, GST/HST, TFSA, charities": (
-        "Statistiques fiscales de l'ARC : déclarations T1, contribuables, TPS/TVH, CELI, "
+        "Statistiques fiscales de l'ARC : déclarations T1, déclarants, TPS/TVH, CELI, "
         "organismes de bienfaisance"
     ),
     "CRA statistics: portal='federal', fq='organization:cra-arc', query='T1 final "
@@ -2147,7 +2147,7 @@ GUIDANCE_FR = tuple(
             "Statistique Canada et de la Banque du Canada que vous citerez."
         ),
         (
-            "Pour un rapport, un classement de lieux, une croissance annuelle composée ou un "
+            "Pour un ratio, un classement de lieux, une croissance annuelle composée ou un "
             "nombre de variations (décisions de taux) à partir de ces séries, appelez "
             "calc_ratio, calc_rank, calc_cagr ou calc_count_changes plutôt que de faire le "
             "calcul vous-même."
