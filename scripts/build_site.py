@@ -6272,18 +6272,19 @@ INFLATION_LINES = {
 def inflation_context(lang: Lang) -> dict[str, str]:
     en = lang == "en"
     case = load_case("inflation")
-    by = {c["arguments"]["household"]: c["response"] for c in case["calls"]}
+    french = [c["response"] for c in case["calls"] if c["arguments"].get("lang") == "fr"]
+    by = {
+        c["arguments"]["household"]: c["response"]
+        for c in case["calls"]
+        if c["arguments"].get("lang") != "fr"
+    }
     periods = {r["period"] for r in by.values()}
     if len(periods) != 1:
         raise SystemExit(f"Household inflation: estimates for different months {sorted(periods)}")
     latest = periods.pop()
     names = {k: cpi_constants.HOUSEHOLDS[k][lang] for k in by}
     labels = {c.key: (c.en if en else c.fr) for c in cpi_constants.CATEGORIES}
-    survey_year = next(
-        found.group(1)
-        for note in by["all"]["notes"]
-        if (found := re.search(r"bought in (\d{4})", note))
-    )
+    survey_year = by["all"]["survey_year"]
     first = f"{survey_year}-01"
 
     def day(period: str) -> str:
@@ -6295,7 +6296,19 @@ def inflation_context(lang: Lang) -> dict[str, str]:
     trend = {k: [t for t in r["trend"] if t["period"] >= first] for k, r in by.items()}
     official = [(day(t["period"]), t["official_percent"]) for t in trend["all"]]
     lines = {k: [(day(t["period"]), t["estimate_percent"]) for t in trend[k]] for k in trend}
-    gaps = [abs(t["estimate_percent"] - t["official_percent"]) for t in trend["all"]]
+    # Where the method can be checked: all households against the official rate.
+    gaps: dict[str, list[float]] = {}
+    for t in trend["all"]:
+        gaps.setdefault(t["period"][:4], []).append(t["estimate_percent"] - t["official_percent"])
+
+    def mean_gap(year: str) -> str:
+        mean = sum(gaps[year]) / len(gaps[year])
+        return _signed(number(abs(mean), lang, 2), round(mean, 2))
+
+    gap_years = ", ".join(f"{mean_gap(y)} {'in' if en else 'en'} {y}" for y in sorted(gaps))
+    # Owners with a mortgage if more of each payment were interest: now, and at its furthest.
+    mortgage = trend["owner_with_mortgage"]
+    furthest = max(mortgage, key=lambda t: t["high_interest_percent"] - t["estimate_percent"])
     official_now = official[-1][1]
     month = month_name(day(latest), lang)
     official_name = "Official CPI" if en else "IPC officiel"
@@ -6380,7 +6393,7 @@ def inflation_context(lang: Lang) -> dict[str, str]:
         + "</tr></thead><tbody>"
         + "".join(
             f'<tr><th scope="row">{esc(labels[c])}</th>'
-            f'<td class="num">{pct(rows["all"][c]["change_percent"])}</td>'
+            f'<td class="num">{pct((rows["all"][c]["index_latest"] / rows["all"][c]["index_year_ago"] - 1) * 100)}</td>'
             + "".join(
                 f'<td class="num">{points(rows[k][c]["contribution_points"]) if rows[k][c]["amount"] else "–"}</td>'
                 for k in INFLATION_LINES
@@ -6407,6 +6420,7 @@ def inflation_context(lang: Lang) -> dict[str, str]:
     payload = {
         "lang": lang,
         "official": official_now,
+        "margin": cpi_constants.CHECKED_MAX_GAP,
         "index": {
             c: [rows["all"][c]["index_latest"], rows["all"][c]["index_year_ago"]] for c in labels
         },
@@ -6418,22 +6432,18 @@ def inflation_context(lang: Lang) -> dict[str, str]:
         "t": {
             "none": "Enter at least one amount." if en else "Entrez au moins un montant.",
             "bad": "Not read as an amount: {what}." if en else "Montant illisible : {what}.",
-            "same": "about the same as the official rate"
+            "same": "about the same as the official rate: the gap is inside the method's own error"
             if en
-            else "à peu près comme le taux officiel",
-            "higher": "{gap} points above the official rate"
-            if en
-            else "{gap} point au-dessus du taux officiel",
-            "lower": "{gap} points below the official rate"
-            if en
-            else "{gap} point sous le taux officiel",
+            else "à peu près comme le taux officiel : l'écart est dans l'erreur de la méthode",
+            "higher": "{gap} above the official rate" if en else "{gap} au-dessus du taux officiel",
+            "lower": "{gap} below the official rate" if en else "{gap} sous le taux officiel",
             "adds": "What adds most: {what}." if en else "Ce qui ajoute le plus : {what}.",
         },
     }
     start_options = "".join(
         f'<option value="{k}">{esc(names[k])}</option>' for k in INFLATION_LINES
     )
-    citations = by["all"]["citations"]
+    citations = (by["all"] if en else french[0])["citations"]
     return {
         "inf_data": esc_json(payload),
         "inf_month": esc(month),
@@ -6446,14 +6456,17 @@ def inflation_context(lang: Lang) -> dict[str, str]:
         "inf_contributions": contributions,
         "inf_fields": fields,
         "inf_start": start_options,
-        "inf_gap_mean": number(sum(gaps) / len(gaps), lang, 1),
-        "inf_gap_max": number(max(gaps), lang, 1),
-        "inf_interest": next(
-            found.group(1)
-            for note in by["all"]["notes"]
-            if (found := re.search(r"(\d+)% of it is counted as interest", note))
-        ),
-        "inf_sources": "".join(f'<li lang="en">{esc(c)}</li>' for c in citations),
+        "inf_gap_years": gap_years,
+        "inf_gap_max": number(max(abs(g) for of in gaps.values() for g in of), lang, 1),
+        "inf_interest": number(by["all"]["interest_share_percent"], lang, 0),
+        "inf_interest_high": number(by["all"]["high_interest_share_percent"], lang, 0),
+        "inf_high_now": esc(pct(mortgage[-1]["high_interest_percent"])),
+        "inf_low_now": esc(pct(mortgage[-1]["estimate_percent"])),
+        "inf_high_far": esc(pct(furthest["high_interest_percent"])),
+        "inf_low_far": esc(pct(furthest["estimate_percent"])),
+        "inf_far_month": esc(month_name(day(furthest["period"]), lang)),
+        "inf_adapted": esc((by["all"] if en else french[0])["notes"][-1]),
+        "inf_sources": "".join(f"<li>{esc(c)}</li>" for c in citations),
         "how_inflation": how_block(case, "inflation", lang),
     }
 

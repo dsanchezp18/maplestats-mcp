@@ -12,7 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "site" / "assets" / "inflation.js"
-CASES = json.loads((ROOT / "tests" / "data" / "cpi_personal_cases.json").read_text())
+CASES = json.loads((ROOT / "tests" / "cpi_personal_cases.json").read_text())
 _NODE = """
 const { personalRate, readAmount } = require(process.argv[1]);
 const { cases, amounts } = JSON.parse(require("fs").readFileSync(0, "utf8"));
@@ -27,6 +27,8 @@ AMOUNTS = [
     ("$80", "en", 80),
     ("1 234,50", "fr", 1234.5),
     ("1\u202f234", "fr", 1234),
+    ("1,200", "fr", "NaN"),
+    ("1.200", "en", "NaN"),
     ("12,5", "en", "NaN"),
     ("-5", "en", "NaN"),
     ("abc", "en", "NaN"),

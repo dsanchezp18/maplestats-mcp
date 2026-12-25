@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from maplestats_mcp.modules.calc.compute import error
@@ -66,7 +67,8 @@ def _table_citation(series: list[VectorSeries]) -> str:
     return _VECTOR.sub("", ctx.citation) if ctx and ctx.citation else ""
 
 
-async def load_prices(lang: str) -> Prices:
+async def load_prices(lang: str, needed: Iterable[str]) -> Prices:
+    """Every category's index; months are those that the `needed` ones and the CPI share."""
     ids = {constants.ALL_ITEMS: "official", **{c.index_id: c.key for c in constants.CATEGORIES}}
     data = await wds.get_data_from_cube_pid_coords_and_latest_n_periods(
         constants.INDEX_TABLE,
@@ -82,11 +84,12 @@ async def load_prices(lang: str) -> Prices:
             o.ref_period.isoformat()[:7]: o.value for o in s.observations if o.value is not None
         }
         vectors[key] = s.vector_id
-    missing = sorted(set(ids.values()) - {k for k, v in indexes.items() if v})
+    wanted = {"official", *needed}
+    missing = sorted(wanted - {k for k, v in indexes.items() if v})
     if missing:
         # A rate without one of its categories would be a wrong figure, not a partial one.
         raise _changed(f"no index for {missing}", f"aucun indice pour {missing}", lang)
-    months = compute.common_months(list(indexes.values()))
+    months = compute.common_months([indexes[k] for k in wanted])
     if not months:
         raise _changed("no month in common", "aucun mois commun", lang)
     (first, *_), _note = await context.describe(series[:1])
@@ -102,13 +105,10 @@ async def load_survey(lang: str) -> Survey:
     data = await wds.get_data_from_cube_pid_coords_and_latest_n_periods(
         constants.SPENDING_TABLE,
         [f"1.1.{t}.{m}" for t in constants.TENURE.values() for m in sorted(members)],
-        1,
+        10,
     )
     series = data.series or []
-    years = {o.ref_period.isoformat()[:4] for s in series for o in s.observations}
-    if not years:
-        raise _changed("no household spending", "aucune dépense des ménages", lang)
-    year = max(years)
+    year = constants.SURVEY_YEAR
     dollars: dict[int, dict[int, float | None]] = {t: {} for t in constants.TENURE.values()}
     for s in series:
         for o in s.observations:
@@ -116,6 +116,8 @@ async def load_survey(lang: str) -> Survey:
             if o.ref_period.isoformat().startswith(year):
                 value = None if o.value is None else o.value * o.scale_multiplier
                 dollars[_member(s, 2)][_member(s, 3)] = value
+    if not any(dollars.values()):
+        raise _changed(f"no {year} spending", f"aucune dépense de {year}", lang)
     (first, *_), _note = await context.describe(series[:1])
     return Survey(year, dollars, _table_citation([first]))
 
@@ -140,13 +142,17 @@ async def load_weights(year: str, lang: str) -> tuple[dict[int, float], str]:
 
 
 def household_amounts(
-    survey: Survey, weights: dict[int, float], household: str, lang: str
+    survey: Survey,
+    weights: dict[int, float],
+    household: str,
+    lang: str,
+    interest_share: float | None = None,
 ) -> tuple[dict[str, float], float, list[str]]:
     """(dollars a year by category, interest share of a mortgage payment, unpublished categories).
 
     The survey gives the whole mortgage payment and no replacement cost. Both CPI parts are
     set so that, over all households, they stand to rent as they do in the CPI basket of
-    the same year.
+    the same year, unless `interest_share` is given.
     """
     everyone = survey.dollars[constants.TENURE["all"]]
     mine = survey.dollars[constants.TENURE[household]]
@@ -156,19 +162,32 @@ def household_amounts(
     if not rent or not renters_rent or not mortgage:
         raise _changed("no rent or mortgage paid", "ni loyer ni prêt hypothécaire", lang)
     per_weight = rent / weights[constants.WEIGHT_RENT]
-    interest_share = weights[constants.WEIGHT_INTEREST] * per_weight / mortgage
+    if interest_share is None:
+        interest_share = weights[constants.WEIGHT_INTEREST] * per_weight / mortgage
     if not 0 < interest_share < 1:
         raise _changed("interest above the mortgage paid", "intérêts au-dessus du paiement", lang)
     owners = 1 - rent / renters_rent  # rent per household over rent per renter: renters' share
     replacement = weights[constants.WEIGHT_REPLACEMENT] * per_weight / owners
     own = {"all": owners, "renter": 0.0}.get(household, 1.0)
+    asked = {
+        m
+        for c in constants.CATEGORIES
+        if c.key not in constants.NONE_OF[household]
+        for m in (*c.add, *c.subtract)
+    }
+    unread = sorted(asked - set(mine) - set(constants.NO_SERIES.get(household, ())))
+    if unread:
+        raise _changed(f"no spending for {unread}", f"aucune dépense pour {unread}", lang)
     amounts: dict[str, float] = {}
     unpublished: list[str] = []
     for category in constants.CATEGORIES:
         if category.key in constants.NONE_OF[household]:
             amounts[category.key] = 0.0
         elif category.key == "mortgage_interest":
-            amounts[category.key] = (mine.get(constants.MORTGAGE_PAID) or 0) * interest_share
+            paid = mine.get(constants.MORTGAGE_PAID)
+            if not paid:
+                raise _changed("no mortgage paid", "aucun prêt hypothécaire", lang)
+            amounts[category.key] = paid * interest_share
         elif category.key == "home_replacement":
             amounts[category.key] = replacement * own
         else:
@@ -215,6 +234,45 @@ _FORMULA_FR = (
 )
 
 
+def _fr(value: float) -> str:
+    return f"{value:.1f}".replace(".", ",")
+
+
+def _accuracy(lang: str) -> str:
+    gaps = constants.CHECKED_MEAN_GAPS
+    first, second, third, last = gaps.values()
+    return pick(
+        lang,
+        "Accuracy: for all households, where it can be checked, the method ran above the "
+        f"official CPI by {first} points on average in 2023, {second} in 2024, {third} in 2025 "
+        f"and {last} in 2026 (at most {constants.CHECKED_MAX_GAP}). One group or one household "
+        "cannot be checked and can miss by more.",
+        "Exactitude : pour tous les ménages, seul cas vérifiable, la méthode dépassait l'IPC "
+        "officiel de "
+        + "{} point en moyenne en 2023, {} en 2024, {} en 2025 et {} en 2026 (au plus {})".format(
+            *(
+                f"{v:.2f}".replace(".", ",")
+                for v in (first, second, third, last, constants.CHECKED_MAX_GAP)
+            )
+        )
+        + ". Un groupe ou un ménage seul ne peut être vérifié, et l'écart peut être plus grand.",
+    )
+
+
+def _adapted(lang: str, prices: Prices, survey_year: str | None) -> str:
+    """The adaptation notice of the Statistics Canada Open Licence."""
+    tables = "18-10-0004-01"
+    if survey_year:
+        tables = "18-10-0004-01, 18-10-0007-01, 11-10-0225-01"
+    return pick(
+        lang,
+        f"Adapted from Statistics Canada, tables {tables}, CPI to {max(prices.official)}. This "
+        "does not constitute an endorsement by Statistics Canada of this product.",
+        f"Adapté de Statistique Canada, tableaux {tables}, IPC jusqu'à {max(prices.official)}. "
+        "Cela ne constitue pas une approbation de ce produit par Statistique Canada.",
+    )
+
+
 async def personal_index(
     *,
     household: str | None,
@@ -245,9 +303,12 @@ async def personal_index(
     )
     notes = [not_official]
     citations: list[str] = []
+    share: float | None = None
+    high: dict[str, float] | None = None  # the same purchases with more mortgage interest
+    survey_year: str | None = None
     if spending is not None:
         amounts = check_spending(spending, lang)
-        prices = await load_prices(lang)
+        prices = await load_prices(lang, amounts)
         now = prices.months[-1]
         basket = compute.quantities(amounts, {k: prices.indexes[k][now] for k in amounts})
         who = pick(lang, "The spending given", "Les dépenses fournies")
@@ -265,7 +326,9 @@ async def personal_index(
             )
     else:
         kind = household or "all"
-        prices, survey = await asyncio.gather(load_prices(lang), load_survey(lang))
+        prices, survey = await asyncio.gather(
+            load_prices(lang, constants.BY_KEY), load_survey(lang)
+        )
         weights, weights_citation = await load_weights(survey.year, lang)
         amounts, share, unpublished = household_amounts(survey, weights, kind, lang)
         base = {k: compute.year_average(i, survey.year) for k, i in prices.indexes.items()}
@@ -273,6 +336,14 @@ async def personal_index(
         if len(priced) < len(base):
             raise _changed(f"no {survey.year} prices", f"aucun prix de {survey.year}", lang)
         basket = compute.quantities(amounts, priced)
+        survey_year = survey.year
+        if amounts["mortgage_interest"]:
+            more, *_ = household_amounts(
+                survey, weights, kind, lang, constants.NATIONAL_INTEREST_SHARE
+            )
+            high = compute.quantities(more, priced)
+        else:
+            share = None
         now = prices.months[-1]
         who = constants.HOUSEHOLDS[kind][lang]
         when = pick(lang, f"of {survey.year}", f"de {survey.year}")
@@ -288,17 +359,6 @@ async def personal_index(
             ),
             pick(
                 lang,
-                "For all households the same method was "
-                f"{constants.CHECKED_MEAN_GAP} points from the official CPI on average and "
-                f"{constants.CHECKED_MAX_GAP} at most from January 2023 to November 2026: do "
-                "not read smaller gaps between groups.",
-                "Pour tous les ménages, la même méthode s'écartait de l'IPC officiel de "
-                f"{constants.CHECKED_MEAN_GAP} point en moyenne et de "
-                f"{constants.CHECKED_MAX_GAP} au plus de janvier 2023 à novembre 2026 : "
-                "n'interprétez pas des écarts plus petits entre groupes.",
-            ),
-            pick(
-                lang,
                 "Left out, as the CPI does: mortgage principal, income tax, savings and "
                 "pension contributions, gifts. Also left out: second homes, health insurance "
                 "premiums, games of chance.",
@@ -307,18 +367,45 @@ async def personal_index(
                 "d'assurance maladie, jeux de hasard.",
             ),
         ]
-        if kind in ("all", "owner_with_mortgage"):
+        if high is not None and share is not None:
+            at_high = compute.rate(high, prices.indexes, now)
             notes.append(
                 pick(
                     lang,
-                    f"The survey gives the whole mortgage payment; {share * 100:.0f}% of it is "
-                    "counted as interest, estimated from the CPI basket weights. This is the "
-                    "weakest assumption.",
-                    "L'enquête donne le paiement hypothécaire entier ; "
-                    f"{share * 100:.0f} % en est compté comme intérêts, d'après les pondérations "
-                    "du panier de l'IPC. C'est l'hypothèse la plus fragile.",
+                    f"The survey gives the whole mortgage payment. {share * 100:.0f}% of it is "
+                    "counted as interest, which fits the CPI's basket weights; Statistics "
+                    f"Canada's table 11-10-0065-01 puts it at "
+                    f"{constants.NATIONAL_INTEREST_SHARE * 100:.0f}%, and the estimate would "
+                    f"then be {at_high:.1f}%. This is the weakest assumption.",
+                    "L'enquête donne le paiement hypothécaire entier. "
+                    f"{share * 100:.0f} % en est compté comme intérêts, ce qui correspond aux "
+                    "pondérations du panier de l'IPC ; le tableau 11-10-0065-01 de Statistique "
+                    f"Canada le situe à {constants.NATIONAL_INTEREST_SHARE * 100:.0f} %, et "
+                    f"l'estimation serait alors de {_fr(at_high)} %. C'est l'hypothèse la plus "
+                    "fragile.",
                 )
             )
+    notes += [
+        _accuracy(lang),
+        pick(
+            lang,
+            "National prices: rent, above all, rises at different rates in each province.",
+            "Prix nationaux : le loyer, surtout, augmente à des rythmes différents selon la "
+            "province.",
+        ),
+    ]
+    latest_official = max(prices.official)
+    if latest_official > now:
+        notes.append(
+            pick(
+                lang,
+                f"The official CPI is out for {latest_official}, but not every component is: "
+                f"both rates are for {now}.",
+                f"L'IPC officiel est publié pour {latest_official}, mais pas toutes ses "
+                f"composantes : les deux taux portent sur {now}.",
+            )
+        )
+    notes.append(_adapted(lang, prices, survey_year))
     shown = prices.months[-trend_months:]
     official = {
         m: (prices.official[m] / prices.official[compute.year_before(m)] - 1) * 100 for m in shown
@@ -326,8 +413,11 @@ async def personal_index(
     trend = [
         TrendPoint(
             period=m,
-            estimate_percent=round(compute.rate(basket, prices.indexes, m), 3),
-            official_percent=round(official[m], 3),
+            estimate_percent=round(compute.rate(basket, prices.indexes, m), 5),
+            official_percent=round(official[m], 5),
+            high_interest_percent=(
+                round(compute.rate(high, prices.indexes, m), 5) if high else None
+            ),
         )
         for m in shown
     ]
@@ -346,25 +436,33 @@ async def personal_index(
                 label=pick(lang, category.en, category.fr),
                 share_percent=round(value / total * 100, 2),
                 amount=round(value, 2),
-                change_percent=round((index[now] / index[ago] - 1) * 100, 2),
-                contribution_points=round(added[category.key], 3),
+                change_percent=round((index[now] / index[ago] - 1) * 100, 5),
+                contribution_points=round(added[category.key], 5),
                 index_year_ago=index[ago],
                 index_latest=index[now],
                 vector_id=prices.vectors[category.key],
             )
         )
     estimate = compute.rate(basket, prices.indexes, now)
-    gap = estimate - official[now]
-    # A survey basket is only as good as its check; typed spending only rounds.
-    margin = 0.1 if spending is not None else constants.CHECKED_MAX_GAP
+    # Compared as people read them, to one decimal; the page does the same.
+    gap = round(round(estimate, 1) - round(official[now], 1), 1)
     return PersonalInflation(
         period=now,
         year_ago=ago,
         who=who,
-        estimate_percent=round(estimate, 3),
-        official_percent=round(official[now], 3),
-        difference_points=round(gap, 3),
-        reading="about_the_same" if abs(gap) < margin else "higher" if gap > 0 else "lower",
+        estimate_percent=round(estimate, 5),
+        official_percent=round(official[now], 5),
+        difference_points=gap,
+        reading=(
+            "about_the_same"
+            if abs(gap) < constants.CHECKED_MAX_GAP
+            else "higher"
+            if gap > 0
+            else "lower"
+        ),
+        survey_year=survey_year,
+        interest_share_percent=round(share * 100, 1) if share else None,
+        high_interest_share_percent=constants.NATIONAL_INTEREST_SHARE * 100 if share else None,
         categories=categories,
         trend=trend,
         not_entered=not_entered,

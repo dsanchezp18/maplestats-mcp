@@ -1,0 +1,20 @@
+{
+  "worked example: 10% on half of today's spending": {
+    "amounts": {"groceries": 100, "rent": 100},
+    "index": {"groceries": [110, 100], "rent": [120, 120]},
+    "rate": 4.761905,
+    "adds": {"groceries": 4.761905, "rent": 0}
+  },
+  "one category gives its own change": {
+    "amounts": {"rent": 1500},
+    "index": {"rent": [168.1, 165.8]},
+    "rate": 1.387214,
+    "adds": {"rent": 1.387214}
+  },
+  "prices fell": {
+    "amounts": {"home_replacement": 400, "groceries": 0},
+    "index": {"home_replacement": [200.3, 204.1], "groceries": [200.3, 197.4]},
+    "rate": -1.861833,
+    "adds": {"home_replacement": -1.861833, "groceries": 0}
+  }
+}

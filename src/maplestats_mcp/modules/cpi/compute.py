@@ -1,6 +1,6 @@
 """The arithmetic of the cpi_ tool: a fixed basket priced in different months.
 
-`site/assets/inflation.js` does the same sum in the browser; tests/data/
+`site/assets/inflation.js` does the same sum in the browser; tests/
 cpi_personal_cases.json holds the cases both must give.
 """
 

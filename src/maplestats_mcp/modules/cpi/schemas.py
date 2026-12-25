@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from maplestats_mcp.shared.models import Provenance
 
@@ -35,6 +35,8 @@ Household = Literal["all", "renter", "owner_with_mortgage", "owner_without_mortg
 
 # No docstring on purpose: Pydantic would put it in the parameter's schema (see calc).
 class SpendingItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     category: CategoryKey
     amount: float = Field(
         description="What the household spends on it now, in dollars. Every amount for the "
@@ -60,6 +62,9 @@ class TrendPoint(BaseModel):
     period: str = Field(description="YYYY-MM.")
     estimate_percent: float
     official_percent: float
+    high_interest_percent: float | None = Field(
+        default=None, description="The estimate if more of each mortgage payment were interest."
+    )
 
 
 class PersonalInflation(BaseModel):
@@ -70,7 +75,14 @@ class PersonalInflation(BaseModel):
     official_percent: float = Field(description="Statistics Canada's all-items CPI, Canada.")
     difference_points: float
     reading: Literal["higher", "lower", "about_the_same"] = Field(
-        description="about_the_same: the gap is inside the estimate's own margin."
+        description="about_the_same: under 0.5 points, the method's largest error since 2023."
+    )
+    survey_year: str | None = Field(default=None, description="Year of the purchases.")
+    interest_share_percent: float | None = Field(
+        default=None, description="Part of a mortgage payment counted as interest."
+    )
+    high_interest_share_percent: float | None = Field(
+        default=None, description="The part in the national accounts, for high_interest_percent."
     )
     categories: list[CategoryResult]
     trend: list[TrendPoint] = Field(description="Same spending, earlier months.")

@@ -27,7 +27,8 @@
     if (!s) return null;
     // In English a comma groups thousands; in French it is the decimal sign.
     s = lang === "fr" ? s.replace(",", ".") : s.replace(/,(?=\d{3}(\D|$))/g, "");
-    return /^\d+(\.\d*)?$|^\.\d+$/.test(s) ? Number(s) : NaN;
+    // Three decimals are a thousands separator of the other language: "1,200" in French.
+    return /^\d+(\.\d{0,2})?$|^\.\d{1,2}$/.test(s) ? Number(s) : NaN;
   }
 
   if (typeof module !== "undefined" && module.exports) {
@@ -55,8 +56,9 @@
     }).format(v).replace("-", "\u2212");
   }
   function show(rate, text, adds) {
-    out.rate.textContent = rate;
-    out.text.textContent = text;
+    // Unchanged text is left alone, so a screen reader does not repeat it.
+    if (out.rate.textContent !== rate) out.rate.textContent = rate;
+    if (out.text.textContent !== text) out.text.textContent = text;
     out.adds.textContent = adds || "";
   }
   function draw() {
@@ -76,7 +78,11 @@
     if (!r) return show("\u2013", T.none);
     // Compared as shown, to one decimal, so the sentence matches the two figures.
     var gap = Math.round(r.rate * 10) / 10 - Math.round(D.official * 10) / 10;
-    var words = Math.abs(gap) < 0.15 ? T.same : (gap > 0 ? T.higher : T.lower).replace("{gap}", num(Math.abs(gap), 1));
+    gap = Math.round(gap * 10) / 10;
+    var size = Math.abs(gap);
+    // French takes the plural from 2; English, except at exactly 1.
+    var unit = FR ? (size >= 2 ? " points" : " point") : size === 1 ? " point" : " points";
+    var words = size < D.margin ? T.same : (gap > 0 ? T.higher : T.lower).replace("{gap}", num(size, 1) + unit);
     var top = Object.keys(r.adds)
       .filter(function (k) { return r.adds[k] > 0; })
       .sort(function (a, b) { return r.adds[b] - r.adds[a]; })
@@ -92,7 +98,7 @@
   inputs.forEach(function (el) {
     el.addEventListener("input", function () {
       clearTimeout(timer);
-      timer = setTimeout(draw, 300);
+      timer = setTimeout(draw, 500);
     });
   });
   function fill() {
@@ -102,7 +108,8 @@
     });
     draw();
   }
-  start.addEventListener("change", fill);
+  // On request only: choosing in the list must not erase what was typed.
+  calc.querySelector("[data-inf-fill]").addEventListener("click", fill);
   // A browser can restore typed values on reload; read what is there.
   draw();
 })(this);

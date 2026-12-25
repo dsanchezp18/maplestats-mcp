@@ -461,11 +461,15 @@ CASES: dict[str, list[dict[str, Any]]] = {
     # The household inflation page (site/inflation.html): one estimate per kind of
     # household, with the months since January 2023, the survey year.
     "inflation": [
-        {
-            "name": "cpi_personal_index",
-            "arguments": {"household": household, "trend_months": 60},
-        }
-        for household in ("renter", "owner_with_mortgage", "owner_without_mortgage", "all")
+        *(
+            {
+                "name": "cpi_personal_index",
+                "arguments": {"household": household, "trend_months": 60},
+            }
+            for household in ("renter", "owner_with_mortgage", "owner_without_mortgage", "all")
+        ),
+        # The French page's sources and notes.
+        {"name": "cpi_personal_index", "arguments": {"household": "all", "lang": "fr"}},
     ],
     # The Payroll page (site/payroll.html): British Columbia's public service
     # pay, FYE2007 to the latest year, with Alberta and Ontario beside it, all
