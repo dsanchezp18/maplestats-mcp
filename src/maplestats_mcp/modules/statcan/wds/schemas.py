@@ -141,6 +141,16 @@ class ObservationRow(BaseModel):
     """
 
     ref_period: date
+    # Left out of the result when None: nearly every series has one-ended periods.
+    ref_period_span: str | None = Field(
+        default=None,
+        exclude_if=lambda span: span is None,
+        description=(
+            "Only for a period with two ends (July to June, a fiscal or school year): StatCan's "
+            "own start/end dates, e.g. '2025-07-01/2026-07-01' for the value whose ref_period "
+            "is 2025-01-01. Cite the period as 2025/2026, never as the calendar year."
+        ),
+    )
     value: float | None
     decimals: int
     scalar_factor_code: int

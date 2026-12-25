@@ -841,11 +841,12 @@ def releases() -> list[dict[str, Any]]:
 
     entries = _schedule()
     time.sleep(PAUSE)
+    # Listed as "2026 (final)" while it was ahead; the archive of past releases says "2026".
     found = [
         e
         for e in entries
         if e["title"].strip().lower() == "maple products"
-        and (e.get("description") or "").strip().lower() == "2026 (final)"
+        and (e.get("description") or "").strip().lower() in ("2026 (final)", "2026")
     ]
     if len(found) != 1:
         fail(f"release schedule: {len(found)} entries for Maple products, 2026 (final)")

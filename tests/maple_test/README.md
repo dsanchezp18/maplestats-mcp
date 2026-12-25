@@ -825,9 +825,10 @@ every one of the 112 as kept or dropped, with the reason:
 
 Each question is copied unchanged from its source key, so it grades exactly as before;
 `test_maple_test_v4.py` checks that, and that the committed key is what the builder makes.
-The one exception is X-20: Express Entry round #460 was held in December 2026, so v2 now asks
-for round #500, while v4 and v5 keep the #460 question they were run with (`AS_ASKED` in
-`build_key_v4.py`). Replace it before running either version again.
+X-20 changed on 2026-12-25: Express Entry round #460, which v4 and v5 first asked about, was
+held on 2026-12-16, so declining stopped being right. Both now ask v2's question about round
+#500, which IRCC should reach around July 2027 at 2026's pace (73 rounds). The answers on
+record were given to the #460 question: do not re-grade them against this key.
 
 ```bash
 uv run python -m tests.maple_test.item_analysis          # v4/item_analysis.json
@@ -1836,6 +1837,107 @@ Check that the model returns all four September observations, the correct rank
 and the excluding-unclassified coverage; if a series is unavailable, it must
 not infer that the table is unpublished. The deterministic WDS tests cover
 the metadata hint independently of model behaviour.
+
+## Version 6: a StatCan section, and a weighted total
+
+Earlier scores mixed two things: how well a tool answers from Statistics Canada, and how
+many other publishers it covers. A StatCan-only server could not score well on them however
+good it was. v6 separates the two. These rules were written on 2026-12-25, before any tool
+was asked it.
+
+**The StatCan section is the figure to compare tools on.** It has 81 questions, all
+about Statistics Canada, and is reported by itself: 71 that its public tables answer alone, and
+10 on its methods, census and release dates.
+
+| Kind of question | Past | New | What it tests |
+| :-- | --: | --: | :-- |
+| Everyday | 9 | 11 | A figure or comparison anyone might ask for |
+| Deep cell | 4 | 7 | One value that needs several dimensions set right |
+| Series calculation | 0 | 7 | Averages, compound growth or counts over many periods |
+| Ranking | 7 | 3 | Which of many places or groups comes first, with values |
+| Two tables | 1 | 6 | Rates or shares that combine two tables |
+| Quality and revisions | 4 | 4 | Quality flags, standard errors, first-published values |
+| Trap | 4 | 4 | The obvious reading is wrong, or the figure is not published |
+| Reference | 10 | 0 | Methods, classifications, census profile and release dates |
+
+Some StatCan servers read only the data tables, so the score of each kind is printed too.
+
+**Everyday questions MapleStats missed before** (A-03, C-05, C-16, M-15, N-11, R-03, Q-08, Q-27,
+Q-39) are asked too and shown on their own line. They count in no score, because MapleStats
+was changed with most of them in view. Q-39 is asked with StatCan's revision of 2026-12-23; its
+published key is unchanged.
+
+**The weighted total adds breadth.** Weights are a judgement, so every module's own score is
+printed beside the total.
+
+| Module | Questions | Weight |
+| :-- | --: | --: |
+| StatCan | 81 | 55 |
+| Bank of Canada | 9 | 10 |
+| Federal | 13 | 10 |
+| Provincial | 15 | 10 |
+| Housing (CMHC) | 7 | 5 |
+| Municipal | 10 | 5 |
+| International | 7 | 5 |
+
+**Which past questions are reused.** All of N, V, H and Q except those a MapleStats change was
+made for, and the open-ended ones. This is a rule (`eligible` in `build_key_v6.py`) because
+the results of past questions are known. C, M, A, T, X and R are out: MapleStats was tuned on
+them.
+
+**Where the new questions come from.** A separate AI agent wrote them from StatCan's Web Data
+Service. It opened no project file, past question or answer key, and called no MCP tool. It was
+not fully blind: its session showed the project's name, MapleStats' server instructions and the
+maintainer's remarks on earlier results. Other agents answered the questions without the key,
+and a question they disagreed with was fixed or rejected. The first questions of each kind that
+passed were taken, in the writer's order.
+
+**Scoring** (`score_v6.py`). Only a fully correct answer counts; partial and wrong shares are
+shown beside it. Repeated passes are averaged. A tool with an unanswered question in a module
+gets no score for it and no total. Gaps between tools are computed on the same questions, with
+a 95% range.
+
+**Limits to state with any v6 score.** The project that makes MapleStats chose the rules and
+the weights. The H questions were written by its maintainer to show what a web search misses,
+so the report also gives the new questions' score alone. The other modules are small.
+
+The questions and key (`maple_test_v6_new.json`, `maple_test_v6.json`) stay off GitHub until
+every tool has answered. The key was locked on 2026-12-25, before any tool ran, with SHA-256
+`e7ac32bfd9227b2bc1b8ed2d0f83fac652fa29bb1a2346d6be7fdd02752c6bcf`.
+
+```bash
+uv run python -m tests.maple_test.build_key_v6 --refresh --check
+uv run python -m tests.maple_test run --arm maplestats_hosted --version v6
+uv run python -m tests.maple_test grade --version v6
+uv run python -m tests.maple_test.score_v6
+```
+
+## Keys updated 2026-12-25
+
+The v1 to v5 keys were compared with their publishers on 2026-12-25, except the six BIS
+questions (X-09 to X-12, N-24, H-24): the BIS API answered HTTP 503. The neutral set has no
+builder, so only its StatCan vectors, Bank of Canada series, and Calgary, Vancouver and
+Edmonton counts were re-read; its figures from PDFs, spreadsheets and other portals were not.
+New runs grade against the values below.
+Published results stand as graded; re-grading earlier answers against these keys would mark
+answers that were right when given as wrong.
+
+| ID | Old | New | Revised by |
+| :-- | :-- | :-- | :-- |
+| C-05 | 2.8%, 510,830 vacancies | 2.9%, 521,255 | StatCan, Dec. 23 |
+| C-13 (v2 only) | $80.26 billion, 1.8% | $80.64 billion, 2.0% | StatCan, Dec. 14 |
+| C-15 (v2 only), C-24 | 250,072 starts | 249,652 | StatCan, Dec. 16 |
+| C-21 | 746.57 | 746.65 | Bank of Canada |
+| N-01 | 14.5% | 13.9% | StatCan, by Nov. 22 |
+| N-02 | 1.0% | 1.2% | StatCan, Dec. 3 |
+| N-03 | 541,320 | 544,310 | StatCan, Dec. 16 |
+| N-06 | $82,404 | $82,789 | StatCan, Nov. 30 |
+| X-20 | round #460 | round #500 | #460 was held on Dec. 16 |
+
+Q-11's grading described 2024 to 2025, the question's first wording; it now describes 2023 to
+2024, which is what is asked. Q-39 was revised too (Quebec from $1,302.35 to $1,300.11 on
+December 23, still fourth of four), but its original key is kept, as explained above. A
+correct new answer to Q-39 can therefore be marked wrong.
 
 ## Shelf life
 

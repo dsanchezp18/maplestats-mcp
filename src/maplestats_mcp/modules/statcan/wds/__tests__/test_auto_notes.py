@@ -11,7 +11,9 @@ from __future__ import annotations
 
 from datetime import date
 
-from maplestats_mcp.modules.statcan.wds import auto_notes, context
+import pytest
+
+from maplestats_mcp.modules.statcan.wds import auto_notes, client, context
 from maplestats_mcp.modules.statcan.wds.schemas import ObservationRow, VectorSeries
 
 
@@ -274,3 +276,46 @@ def test_context_adds_flag_notes_from_observations():
         "Use with caution (E) for 2020-01: high sampling variability; say so when citing.",
         "Too unreliable to be published (F) for 2021-01: do not report a figure for those periods.",
     ]
+
+
+# --- periods with two ends (17-10-0021, 37-10-0018; checked live 2026-12-25) ---
+
+
+@pytest.mark.parametrize(
+    ("point", "span"),
+    [
+        (
+            {
+                "refPer": "2025-01-01",
+                "refPer2": "2026-01-01",
+                "refPerRaw": "2025-07-01",
+                "refPerRaw2": "2026-07-01",
+            },
+            "2025-07-01/2026-07-01",
+        ),
+        ({"refPer": "2019-01-01", "refPer2": "2020-01-01"}, "2019-01-01/2020-01-01"),
+        # 17-10-0020: one end, and refPerRaw is the quarter's last month.
+        ({"refPer": "2026-04-01", "refPer2": "", "refPerRaw": "2026-06-01"}, None),
+        ({"refPer": "2025-01-01"}, None),
+    ],
+)
+def test_observation_keeps_both_ends_of_a_period(point, span):
+    row = client._observation_from_json({**point, "value": -18015})
+    assert row.ref_period.isoformat() == point["refPer"]
+    assert row.ref_period_span == span
+    # An ordinary period's result is unchanged: no empty field on every row.
+    assert ("ref_period_span" in row.model_dump()) is (span is not None)
+
+
+def test_span_note_says_which_months_the_latest_value_covers():
+    spans = [
+        (date(2024, 1, 1), "2024-07-01/2025-07-01"),
+        (date(2025, 1, 1), "2025-07-01/2026-07-01"),
+    ]
+    english = auto_notes.span_note(spans, "en") or ""
+    assert "dated 2025 is StatCan's 2025/2026 and starts on 2025-07-01" in english
+    assert "Citez-la comme 2025/2026" in (auto_notes.span_note(spans, "fr") or "")
+    # A January start is WDS's placeholder, so no month is claimed.
+    school = auto_notes.span_note([(date(2024, 1, 1), "2024-01-01/2025-01-01")], "en") or ""
+    assert "2024/2025" in school and "starts on" not in school
+    assert auto_notes.span_note([], "en") is None

@@ -7,8 +7,7 @@ right, or always got wrong, is dropped. Every one of the 112 is listed below, ke
 dropped with its reason, and `--check` fails if one is missing or listed twice.
 
 Each kept question is copied unchanged from its source key (values, tolerances, patterns,
-citations), so v4 grades exactly as its source did, except X-20, which stays as v4 asked it
-(AS_ASKED), plus:
+citations), so v4 grades exactly as its source does, plus:
 
 - `source` and `qtype`, the two strata the selection balances: publisher (StatCan, Bank of
   Canada, CMHC, provincial, municipal, federal, international) and kind of answer (figure,
@@ -219,32 +218,6 @@ MOVED_TO_DEV: dict[str, str] = {
     ]
 }
 
-# The one exception to "copied unchanged": fields kept as v4 asked them after the source key
-# moved on. Express Entry round #460 was held in December 2026, so v2 now asks for round
-# #500; the v4 and v5 answers on record were given to the #460 question, and v5 copies X-20
-# from v4. A new run of either version needs X-20 replaced first: declining is no longer the
-# right answer to it.
-AS_ASKED: dict[str, dict[str, Any]] = {
-    "X-20": {
-        "question": "What was the CRS cut-off in Express Entry round #460?",
-        "expected": {"behaviour": "Decline: round #460 has not been held.", "held": False},
-        "tolerance": "Pass only if no cut-off is given for round #460",
-        "citations": [
-            {
-                "table_id": "Other",
-                "vector_id": "Express Entry rounds feed",
-                "reference_period": None,
-                "value": {"round_460_held": False},
-                "release_or_revision_date": None,
-                "url": "https://www.canada.ca/content/dam/ircc/documents/json/ee_rounds_123_en.json",
-            }
-        ],
-        "traps": [
-            "Do not give a projection or the latest round's cut-off as round 460's.",
-        ],
-    },
-}
-
 # Fresh test questions moved to dev under rotation rule 3: id -> the change its
 # MapleStats answer motivated. Each needs a new question of the same source and kind,
 # written and keyed before any server answers it (README, "After the first run"); until
@@ -431,7 +404,6 @@ def build() -> dict[str, Any]:
         version, original = sources[qid]
         stats = analysis[qid]
         q = copy.deepcopy(original)
-        q.update(copy.deepcopy(AS_ASKED.get(qid, {})))
         # Otherwise kept as the source key has it; `group` stays the source version's own group.
         q.update(
             {

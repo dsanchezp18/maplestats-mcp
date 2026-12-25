@@ -282,6 +282,8 @@ def test_v2_analyst_questions_grade_the_trap(qid, text, outcome):
 
 
 V2 = {q["id"]: q for q in load_key("v2")}
+# Read from the key: StatCan revises it.
+C24_STARTS = V2["C-24"]["expected"]["starts_saar_sep_2026"]
 
 
 def test_separate_numbers_are_not_joined():
@@ -333,8 +335,8 @@ def test_v2_unasked_values_are_not_required(qid, text, outcome):
         (
             "C-24",
             (
-                "Don't multiply by 12: September's 250,072 is already a seasonally adjusted "
-                "annual rate."
+                f"Don't multiply by 12: September's {C24_STARTS:,.0f} is already a seasonally "
+                "adjusted annual rate."
             ),
             "correct",
         ),

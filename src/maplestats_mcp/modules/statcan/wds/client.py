@@ -962,6 +962,22 @@ def legend_note(legend: Legend | None) -> str | None:
     )
 
 
+def _span(dp: dict[str, Any]) -> str | None:
+    """A two-ended reference period as "start/end", None for an ordinary one.
+
+    WDS dates July 2025 to June 2026 as refPer 2025-01-01 and refPer2 2026-01-01; only
+    refPerRaw and refPerRaw2 (2025-07-01, 2026-07-01) keep the month (17-10-0008 and
+    17-10-0151, checked live 2026-12-25). refPerRaw alone is not used: on a one-ended
+    period it can be the last month of a quarter (17-10-0020), not its start. Without the
+    span, "2025" in 17-10-0021 was read as July 2024 to June 2025.
+    """
+    if not dp.get("refPer2"):
+        return None
+    start = dp.get("refPerRaw") or dp.get("refPer")
+    end = dp.get("refPerRaw2") or dp["refPer2"]
+    return f"{str(start)[:10]}/{str(end)[:10]}"
+
+
 def _observation_from_json(dp: dict[str, Any], legend: Legend | None = None) -> ObservationRow:
     ref_period_raw = dp.get("refPer") or dp.get("refPerRaw")
     if not ref_period_raw:
@@ -983,6 +999,7 @@ def _observation_from_json(dp: dict[str, Any], legend: Legend | None = None) -> 
     security = int(dp.get("securityLevelCode", 0) or 0)
     return ObservationRow(
         ref_period=date.fromisoformat(ref_period_raw),
+        ref_period_span=_span(dp),
         value=dp.get("value"),
         decimals=int(dp.get("decimals", 0) or 0),
         scalar_factor_code=scalar,

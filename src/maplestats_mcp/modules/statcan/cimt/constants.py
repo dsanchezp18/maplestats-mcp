@@ -76,6 +76,8 @@ TRADE_TYPE = {"exports": 0, "imports": 1}
 # for the United States, the Canada-wide "province", and "all US states".
 WORLD_ID = 1000
 US_ID = 9
+# Asked for as "UK", though its ISO code is GB.
+UK_ID = 101
 CANADA_ID = 1
 ALL_STATES_ID = 100
 

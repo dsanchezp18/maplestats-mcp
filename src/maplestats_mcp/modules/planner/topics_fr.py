@@ -561,10 +561,10 @@ FR: dict[str, str] = {
     ),
     # Immigration
     "Immigration and Express Entry": "Immigration et Entrée express",
-    "find the table_id: monthly permanent residents, study and work permits, asylum claims "
-    "(query='study permit'...)": (
-        "trouver le table_id : résidents permanents mensuels, permis d'études et de "
-        "travail, demandes d'asile (query='study permit'...)"
+    "table_id: monthly permanent residents, study/work permits, asylum claims; permits held "
+    "on December 31: query='year_end'": (
+        "table_id : résidents permanents mensuels, permis d'études et de travail, demandes "
+        "d'asile ; permis valides au 31 décembre : query='year_end'"
     ),
     "query that table_id by year_from, year_to and filters": (
         "interroger ce table_id avec year_from, year_to et des filtres"

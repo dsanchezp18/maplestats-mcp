@@ -35,18 +35,21 @@ async def ircc_monthly_list_tables(
     International Mobility Program, post-graduation work permits),
     transitions from temporary to permanent residence, and asylum
     claimants. `query` keeps tables whose id, title or dataset contain
-    every word. Archived series (Syrian, Afghan, resettled refugees) are
+    every word. Permits held on December 31 of each year since 2000 (the
+    stock, not permits issued) are the tables with 'year_end' in their id:
+    query='year_end'. Archived series (Syrian, Afghan, resettled refugees) are
     left out unless include_archived. Pass a table_id to
     ircc_monthly_describe_table, then ircc_monthly_query.
     Keywords: immigration, permanent residents, admissions, newcomers,
     study permits, international students, work permits, temporary
-    foreign workers, asylum claimants, refugees, IRCC monthly data.
+    foreign workers, asylum claimants, refugees, IRCC monthly data,
+    permit holders on December 31, year-end stock.
     Mots-clés : immigration, résidents permanents, admissions,
     nouveaux arrivants, permis d'études, étudiants étrangers, permis de
     travail, permis de travail postdiplôme, travailleurs étrangers
     temporaires, Entrée express, demandeurs d'asile, réfugiés,
     données mensuelles d'Immigration, Réfugiés et Citoyenneté Canada
-    (IRCC).
+    (IRCC), titulaires de permis au 31 décembre.
     """
     return await client.list_tables(query, include_archived=include_archived, lang=lang)
 

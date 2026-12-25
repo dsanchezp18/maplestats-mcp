@@ -23,6 +23,14 @@ Checked live 2026-09-25 against all 96 CSV resources of the 12 datasets:
    French column still names each zone, so one English value has several
    French ones. Those rows are distinct counts and are summed; their French
    label falls back to the English one rather than naming a single zone.
+
+Checked live 2026-12-25, the December 31 tables (constants.YEAR_END_FILE):
+
+8. Permits held on December 31 are published only as XLSX, one file per language, with the
+   years 2000 to 2024 across the columns. Labels sit in one to four columns, and a subtotal
+   comes after its parts, one column to the left ("Ontario Total" after its study levels).
+9. The country files are in alphabetical order in each language, so a French label is found
+   by position only when nearly every row agrees, else by a row of counts found once in each file.
 """
 
 from __future__ import annotations
@@ -31,7 +39,7 @@ import csv
 import io
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from typing import Any, NoReturn
 
@@ -47,11 +55,12 @@ from maplestats_mcp.modules.ircc.monthly.schemas import (
     IrccTableDescription,
     Period,
 )
-from maplestats_mcp.shared import csv_files, file_download
+from maplestats_mcp.shared import csv_files, file_download, xlsx_sheets
 from maplestats_mcp.shared.arg_checks import check_range
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.http import api_get
 from maplestats_mcp.shared.i18n import fr_number, french_spacing
 from maplestats_mcp.shared.json_utils import list_or_empty
@@ -110,6 +119,9 @@ class ParsedTable:
     # "<5" or "n/a"): read as unknown, like a suppressed cell, and reported.
     unreadable_cells: int = 0
     unreadable_example: str | None = None
+    # A December 31 table: it holds published totals beside their parts, so a dimension that
+    # is not asked for takes its "Total" row instead of being summed.
+    year_end: bool = False
 
 
 # ---------------------------------------------------------------- catalogue
@@ -127,7 +139,12 @@ def _dataset_title(package: dict[str, Any], lang: str) -> str:
 
 
 def table_id_of(url: str) -> str:
-    return url.rsplit("/", 1)[-1].removesuffix(".csv")
+    name = url.rsplit("/", 1)[-1].removesuffix(".csv")
+    return name[3:].removesuffix(".xlsx") if _is_year_end(url) else name
+
+
+def _is_year_end(url: str) -> bool:
+    return re.fullmatch(constants.YEAR_END_FILE, url.rsplit("/", 1)[-1], re.IGNORECASE) is not None
 
 
 async def _packages(lang: str = "en") -> tuple[list[dict[str, Any]], bool]:
@@ -169,7 +186,9 @@ def _tables(packages: list[dict[str, Any]], lang: str) -> list[IrccTable]:
         dataset = _dataset_title(package, lang)
         for resource in list_or_empty(package, "resources"):
             url = str(resource.get("url") or "")
-            if resource.get("format") != "CSV" or not url.startswith(constants.FILE_PREFIX):
+            if not url.startswith(constants.FILE_PREFIX):
+                continue
+            if resource.get("format") != "CSV" and not _is_year_end(url):
                 continue
             table_id = table_id_of(url)
             tables.setdefault(
@@ -219,7 +238,9 @@ async def list_tables(
 
 async def _find(table_id: str, lang: str) -> IrccTable:
     packages, _ = await _packages(lang)
-    wanted = table_id.strip().removesuffix(".csv").lower()
+    wanted = table_id.strip().lower().removesuffix(".csv")
+    if wanted.endswith(".xlsx"):
+        wanted = wanted.removesuffix(".xlsx").removeprefix("en_").removeprefix("fr_")
     for table in _tables(packages, lang):
         if table.table_id.lower() == wanted:
             return table
@@ -401,10 +422,134 @@ def parse_table(body: bytes, lang: str = "en") -> ParsedTable:
     )
 
 
-async def _load(table: IrccTable, lang: str = "en") -> tuple[ParsedTable, bool]:
-    url = table.csv_url
+_YEAR = re.compile(r"(?:19|20)\d\d")
+_TOTAL_SUFFIX = re.compile(r"\s+total$", re.IGNORECASE)
 
-    async def fetch() -> ParsedTable:
+
+def _year_end_rows(body: bytes) -> tuple[list[str], list[int], list[tuple[int, str, list[str]]]]:
+    """(header labels, years, rows as (label column, label, cells)) of a December 31 sheet."""
+    sheet = xlsx_sheets.sheet_dimensions(body)[0][0]
+    grid, _ = xlsx_sheets.read_sheet(body, sheet, constants.YEAR_END_MAX_ROWS)
+    head = next((i for i, r in enumerate(grid) if sum(bool(_YEAR.fullmatch(c)) for c in r) > 1), -1)
+    first = next((j for j, c in enumerate(grid[head]) if _YEAR.fullmatch(c)), 0) if head >= 0 else 0
+    if not first:
+        return [], [], []
+    years = [int(c) for c in grid[head][first:] if _YEAR.fullmatch(c)]
+    rows = []
+    for cells in grid[head + 1 :]:
+        values = cells[first : first + len(years)]
+        level = next((j for j, c in enumerate(cells[:first]) if c), None)
+        if level is not None and any(values):
+            rows.append((level, cells[level], values))
+    # "Province/territory and study level": one header for both label dimensions.
+    return re.split(r"\s+(?:and|et)\s+", grid[head][0], maxsplit=1), years, rows
+
+
+def _digits(cells: list[str]) -> tuple[str, ...]:
+    """Counts without their separators: '1,465' in English is '1 465' in French."""
+    return tuple(re.sub(r"[\s,]", "", c) for c in cells)
+
+
+def _french_labels(
+    english: list[tuple[int, str, list[str]]], french: list[tuple[int, str, list[str]]]
+) -> list[str | None]:
+    """The French label of each English row, None where it cannot be told (see quirk 9)."""
+    en, fr = [_digits(r[2]) for r in english], [_digits(r[2]) for r in french]
+    # In the same order when nearly every row agrees: the French program file differs from
+    # the English one in a few cells.
+    agree = sum(a == b for a, b in zip(en, fr, strict=False))
+    same_shape = [r[0] for r in english] == [r[0] for r in french]
+    if same_shape and agree >= constants.SAME_ORDER_SHARE * len(en):
+        return [r[1] for r in french]
+    by_counts = {key: r[1] for key, r in zip(fr, french, strict=True)}
+    en_seen, fr_seen = Counter(en), Counter(fr)
+    return [by_counts[k] if en_seen[k] == fr_seen[k] == 1 else None for k in en]
+
+
+def parse_year_end(body: bytes, body_fr: bytes, lang: str = "en") -> ParsedTable:
+    """A December 31 workbook as the same long rows the monthly CSV files give."""
+    names, years, source = _year_end_rows(body)
+    names_fr, _, source_fr = _year_end_rows(body_fr)
+    if not source or len(names) > 2:
+        _raise(
+            UpstreamError,
+            "ircc_monthly: this December 31 workbook is not laid out as expected (years "
+            "across, one or two label dimensions); IRCC may have changed it.",
+            "ircc_monthly : ce classeur au 31 décembre n'a pas la disposition attendue (années "
+            "en colonnes, une ou deux dimensions) ; IRCC l'a peut-être modifié.",
+            lang,
+        )
+    total = constants.TOTAL_LABEL
+    dims = [
+        _Dimension(_key(n), n, names_fr[i] if len(names_fr) == len(names) else None)
+        for i, n in enumerate(names)
+    ]
+    labelled = list(zip(source, _french_labels(source, source_fr), strict=True))
+
+    # Each finished row: English labels, French labels (or None), counts.
+    done: list[tuple[list[str], list[str | None], list[str]]] = []
+    # Rows waiting for the subtotal that names their group: [level, path, French path, counts].
+    pending: list[tuple[list[int], list[str], list[str | None], list[str]]] = []
+    for (level, label, cells), french in labelled:
+        name, name_fr = _TOTAL_SUFFIX.sub("", label), french and _TOTAL_SUFFIX.sub("", french)
+        if label.casefold().startswith("total"):
+            done.append(([total] * len(dims), [total] * len(dims), cells))
+        elif len(dims) == 1:
+            done.append(([name], [name_fr], cells))
+        elif level == 0:
+            done.extend(
+                ([name, " > ".join(path)], [name_fr, _joined(path_fr)], counts)
+                for _, path, path_fr, counts in pending
+            )
+            done.append(([name, total], [name_fr, total], cells))
+            pending = []
+        else:
+            for top, path, path_fr, _ in reversed(pending):
+                if top[0] <= level:
+                    break
+                top[0] = level
+                path.insert(0, name)
+                path_fr.insert(0, name_fr)
+            pending.append(([level], [name], [name_fr], cells))
+    if pending:
+        _raise(
+            UpstreamError,
+            "ircc_monthly: rows of this December 31 workbook belong to no province; IRCC may "
+            "have changed its layout.",
+            "ircc_monthly : des lignes de ce classeur au 31 décembre ne se rattachent à aucune "
+            "province ; IRCC a peut-être changé sa disposition.",
+            lang,
+        )
+
+    rows: list[_Row] = []
+    unreadable: list[str] = []
+    for labels, labels_fr, cells in done:
+        for dim, en, fr in zip(dims, labels, labels_fr, strict=True):
+            if fr:
+                dim.fr.setdefault(en, fr)
+        for year, cell in zip(years, cells, strict=False):
+            value, readable = _count(cell)
+            if not readable:
+                unreadable.append(cell)
+            rows.append(_Row(year, None, None, tuple(labels), value))
+    return ParsedTable(
+        dims,
+        constants.YEAR_END_VALUE,
+        ["year"],
+        rows,
+        unreadable_cells=len(unreadable),
+        unreadable_example=unreadable[0] if unreadable else None,
+        year_end=True,
+    )
+
+
+def _joined(path: list[str | None]) -> str | None:
+    known = [p for p in path if p]
+    return " > ".join(known) if len(known) == len(path) else None
+
+
+async def _load(table: IrccTable, lang: str = "en") -> tuple[ParsedTable, bool]:
+    async def download(url: str) -> bytes:
         # Streamed under MAX_FILE_BYTES and kept to IRCC's file host on every
         # redirect hop, so a grown file is refused before it fills memory.
         downloaded = await file_download.download(
@@ -423,7 +568,18 @@ async def _load(table: IrccTable, lang: str = "en") -> tuple[ParsedTable, bool]:
                 f"ircc_monthly : {url} a renvoyé une page Web, pas des données.",
                 lang,
             )
-        return parse_table(body, lang)
+        return body
+
+    async def fetch() -> ParsedTable:
+        url = table.csv_url
+        if not _is_year_end(url):
+            return parse_table(await download(url), lang)
+        folder, name = url.rsplit("/", 1)
+        prefix = "FR" if name[:2].isupper() else "fr"
+        body = await download(url)
+        return await run_parse(
+            parse_year_end, body, await download(f"{folder}/{prefix}{name[2:]}"), lang
+        )
 
     return await cached_fetch(f"ircc-monthly:{table.table_id}", constants.TABLE_TTL_SECONDS, fetch)
 
@@ -449,13 +605,23 @@ def _label(dim: _Dimension, english: str, lang: str) -> str:
     return (dim.fr.get(english) or english) if lang == "fr" else english
 
 
+def _base_note(parsed: ParsedTable, lang: str) -> str:
+    note = _fr(constants.ROUNDING_NOTE, constants.ROUNDING_NOTE_FR, lang)
+    if parsed.year_end:
+        note += _fr(constants.YEAR_END_NOTE, constants.YEAR_END_NOTE_FR, lang)
+    return note
+
+
 def _provenance(table: IrccTable, cached: bool, schema: str, lang: str, extra: str = "") -> Any:
+    year_end = _is_year_end(table.csv_url)
     return make_provenance(
         source=constants.RATE_LIMIT_SOURCE,
         url=table.csv_url,
         cached=cached,
         schema_name=f"ircc_monthly.{schema}",
-        freshness=_fr(constants.FRESHNESS, constants.FRESHNESS_FR, lang),
+        freshness=_fr(constants.YEAR_END_FRESHNESS, constants.YEAR_END_FRESHNESS_FR, lang)
+        if year_end
+        else _fr(constants.FRESHNESS, constants.FRESHNESS_FR, lang),
         limits=_fr(constants.ROUNDING_NOTE, constants.ROUNDING_NOTE_FR, lang) + extra,
         lang=lang,
     )
@@ -644,8 +810,7 @@ async def describe_table(table_id: str, *, lang: str = "en") -> IrccTableDescrip
         unreadable_cells=parsed.unreadable_cells,
         dimensions=dimensions,
         value_column=parsed.value_column,
-        note=_fr(constants.ROUNDING_NOTE, constants.ROUNDING_NOTE_FR, lang)
-        + _unreadable_note(parsed, lang),
+        note=_base_note(parsed, lang) + _unreadable_note(parsed, lang),
         provenance=_provenance(table, cached, "IrccTableDescription", lang),
     )
 
@@ -677,6 +842,27 @@ def _match_value(parsed: ParsedTable, i: int, value: str, lang: str = "en") -> s
         "ircc_monthly_describe_table.",
         lang,
     )
+
+
+def _published_or_parts(parsed: ParsedTable, rows: list[_Row], kept: list[int]) -> list[_Row]:
+    """The rows of a December 31 table to add up when only `kept` dimensions are asked for.
+
+    Where IRCC publishes the total over the other dimensions, that row alone is used: a sum
+    of rounded parts differs from it, and adding it to its parts would double the count.
+    Where it does not (a study level for Canada), the parts are summed.
+    """
+    dropped = [i for i in range(len(parsed.dimensions)) if i not in kept]
+    if not dropped:
+        return rows
+    total = constants.TOTAL_LABEL
+    groups: dict[tuple[Any, ...], list[_Row]] = defaultdict(list)
+    for row in rows:
+        groups[(row.year, *(row.labels[i] for i in kept))].append(row)
+    chosen: list[_Row] = []
+    for group in groups.values():
+        published = [r for r in group if all(r.labels[i] == total for i in dropped)]
+        chosen += published or [r for r in group if all(r.labels[i] != total for i in dropped)]
+    return chosen
 
 
 async def query_table(
@@ -747,7 +933,14 @@ async def query_table(
     # are summed into the coarser period, which the partial note's month coverage leaves out.
     unread_months = 0
     unread_month_example = ""
-    for row in parsed.rows:
+    source_rows = parsed.rows
+    if parsed.year_end:
+        source_rows = _published_or_parts(
+            parsed,
+            [r for r in parsed.rows if all(r.labels[i] == v for i, v in wanted.items())],
+            [*kept, *(i for i in wanted if i not in kept)],
+        )
+    for row in source_rows:
         if any(row.labels[i] != v for i, v in wanted.items()):
             continue
         if year_from is not None and (row.year is None or row.year < year_from):
@@ -808,8 +1001,6 @@ async def query_table(
         group_by=[parsed.dimensions[i].key for i in kept],
         period=grain,
         value_column=parsed.value_column,
-        note=_fr(constants.ROUNDING_NOTE, constants.ROUNDING_NOTE_FR, lang)
-        + _unreadable_note(parsed, lang)
-        + extra,
+        note=_base_note(parsed, lang) + _unreadable_note(parsed, lang) + extra,
         provenance=_provenance(table, cached, "IrccQueryResult", lang, extra),
     )

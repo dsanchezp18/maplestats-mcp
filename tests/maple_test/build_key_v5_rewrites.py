@@ -28,7 +28,7 @@ import json
 import re
 import sys
 from collections import Counter
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
@@ -611,9 +611,8 @@ def toronto_delays() -> list[dict[str, Any]]:
     rid = "6088e14f-e46e-4f5c-9daa-dea1359ad396"
     codes_rid = "9e9efbb6-3a2f-4934-ac94-9150ecaeb548"
     rows = datastore_rows(TOR, rid)
-    last = max(date.fromisoformat(r["Date"][:10]) for r in rows)
-    month_end = (last.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-    month = last if last == month_end else last.replace(day=1) - timedelta(days=1)
+    # Fixed: the question names October 2026, and the file gains a month every month.
+    month = date(2026, 10, 1)
     tag = month.strftime("%Y-%m")
     minutes: Counter[str] = Counter()
     for r in rows:

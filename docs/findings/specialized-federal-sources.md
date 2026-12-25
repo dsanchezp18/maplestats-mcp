@@ -2535,6 +2535,18 @@ suppressed cells each total contains. `reproduce_code` rebuilds the
 file download and filters and notes that the tool's summing is not
 repeated in the script.
 
+December 31 tables (added 2026-12-25): permits valid on December 31, 2000 to
+2024, are published only as XLSX, one file per language
+(`EN_ODP_annual-TR-Study-IS_PT_study_level_year_end.xlsx` and seven more in the
+study and work permit datasets; two names are in lower case). Years run across
+the columns, a subtotal follows its parts one label column to the left, and
+"Total" rows are IRCC's own (unique persons), so they are kept instead of a sum
+of rounded cells. Ontario study permits: 540,105 (2023) and 482,100 (2024);
+Canada: 996,375 (2024). There is no national row by study level, program or
+CMA; the 2024 sum over provinces, 984,080, is Canada's total less the 12,290
+permits whose province is not stated and rounding. The CSV tables of the same
+datasets count permits that became effective in a period, which is another measure.
+
 ## CRA individual tax statistics and benefit statistics
 
 **Status:** Shipped 2026-11-19 as `modules/cra_tax_stats/` (T1 Final Basic
@@ -3258,6 +3270,15 @@ Quirks, each handled in the client:
 - Exports are attributed to the province of origin, imports to the province
   of clearance, which StatCan says overstates provinces with ports and
   warehouses.
+
+Country names (2026-12-25): StatCan's Cloudflare check has refused scripts
+`countriesF.js` since 2026-11-17, so `country_names.py` stores names for when
+it does. They were matched, not copied: `getReport/(1)/0/100/0/1/400000/...`
+(country 0 splits by partner) gives every commodity and partner for a year,
+and the four totals of each code (exports and imports, 2023 and 2024) were
+compared with table 12-10-0171-01's bilingual partners. All 225 codes with
+trade matched one partner each, to the table's rounding, with none matched
+twice.
 
 Reconciliation (live, 2026-10-02): the 4,476 HS6 export rows for 2026-07
 sum to 73,175,629,507 dollars, the same as the all-partner total of

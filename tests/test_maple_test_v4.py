@@ -37,8 +37,6 @@ def test_every_earlier_question_is_kept_or_dropped_with_a_reason():
 
 
 def test_kept_questions_are_copied_unchanged():
-    """Except X-20: v2 moved to round #500, v4 and v5 keep the #460 question they asked."""
-    assert set(build_key_v4.AS_ASKED) == {"X-20"}
     sources = {q["id"]: q for v in ("v1", "v2", "v3") for q in load_key(v)}
     for key in (build_key_v4.FRESH_KEY, build_key_v4.HARD_KEY):
         sources |= {q["id"]: q for q in json.loads(key.read_text(encoding="utf-8"))["questions"]}
@@ -53,10 +51,7 @@ def test_kept_questions_are_copied_unchanged():
         "item",
     }
     for qid, q in V4.items():
-        assert {k: v for k, v in q.items() if k not in added} == {
-            **sources[qid],
-            **build_key_v4.AS_ASKED.get(qid, {}),
-        }
+        assert {k: v for k, v in q.items() if k not in added} == sources[qid]
 
 
 def test_dev_and_test_cover_every_source_and_kind():

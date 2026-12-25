@@ -112,9 +112,19 @@ SUITES = {
         HERE / "results_neutral.json",
         HERE / "citation_checks.json",
     ),
+    # A StatCan section reported by itself, and a weighted total (README, "Version 6");
+    # `score_v6` turns the graded answers into both.
+    "v6": Suite(
+        "v6",
+        HERE / "maple_test_v6.json",
+        HERE / "runs_v6",
+        HERE / "overrides_v6.json",
+        HERE / "results_v6.json",
+        HERE / "citation_checks.json",
+    ),
 }
 # Versions answered with a closing JSON block, graded block first and reported by source.
-STRUCTURED = ("v4", "v5", "neutral")
+STRUCTURED = ("v4", "v5", "neutral", "v6")
 # Questions asked and kept but not graded: the neutral set's out-of-scope questions are
 # read by hand (helpful, refused or invented a statistic), so they stay out of every score.
 UNGRADED = ("out_of_scope",)
