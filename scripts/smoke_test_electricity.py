@@ -54,8 +54,9 @@ async def main() -> int:
     past_rt = await client.get_realtime_demand(earlier.isoformat(), 14)
     ok &= _report(
         "realtime_demand dated hour",
-        len(past_rt.intervals) == 12 and past_rt.delivery_hour == 14,
-        f"{past_rt.delivery_date} HE{past_rt.delivery_hour}",
+        # Twelve 5-minute intervals, but IESO's own file can lack one (2026-12-23, hour 14).
+        10 <= len(past_rt.intervals) <= 12 and past_rt.delivery_hour == 14,
+        f"{past_rt.delivery_date} HE{past_rt.delivery_hour}, {len(past_rt.intervals)} intervals",
     )
 
     fuel = await client.get_supply_by_fuel(limit=24)

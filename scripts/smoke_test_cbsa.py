@@ -42,6 +42,15 @@ async def main() -> int:
 
     french = await client.border_wait_times(crossing="peace", lang="fr")
     print(f"OK: fr Peace -> {[(c.office, c.updated) for c in french.crossings]}")
+    everywhere = await client.border_wait_times(lang="fr")
+    unread = [
+        wait.text
+        for c in everywhere.crossings
+        for wait in (c.commercial_canada_bound, c.travellers_canada_bound)
+        if wait is not None and wait.status == "other"
+    ]
+    print(f"OK: French waits not read -> {unread}")
+    ok &= not unread
     ok &= french.returned_count >= 1 and french.crossings[0].office.startswith("Pont")
 
     print("\nCBSA SMOKE TEST PASSED" if ok else "\nCBSA SMOKE TEST FAILED")

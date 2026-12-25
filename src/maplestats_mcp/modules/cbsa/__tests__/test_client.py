@@ -47,6 +47,20 @@ def test_wait_values():
     assert client.parse_wait("Lane maintenance").status == "other"
 
 
+def test_waits_written_as_a_whole_duration():
+    # The French feed's form on 2026-12-25, when the English one said "15 minutes".
+    french = client.parse_wait("0 semaine, 0 jour, 0 heure, 15 minutes")
+    assert (french.status, french.minutes) == ("minutes", 15)
+    assert client.parse_wait("0 semaine, 0 jour, 1 heure, 5 minutes").minutes == 65
+    assert client.parse_wait("2 hours, 1 minute").minutes == 121
+    assert client.parse_wait("1 heure, voie fermée").status == "other"
+
+
+def test_a_temporary_closure_is_closed():
+    assert client.parse_wait("Temporarily closed").status == "closed"
+    assert client.parse_wait("Temporairement fermé").status == "closed"
+
+
 def test_update_time_zones():
     eastern = client.parse_updated("2026-10-03 13:20 EDT")
     assert eastern is not None and eastern.utcoffset() == timedelta(hours=-4)

@@ -44,6 +44,18 @@ _LIMITER = get_limiter(
     capacity=constants.RATE_LIMIT_CAPACITY,
 )
 _MINUTES = re.compile(r"^(\d+)\s*min", re.IGNORECASE)
+# The French feed writes the whole duration, "0 semaine, 0 jour, 0 heure, 15 minutes",
+# where the English one says "15 minutes" (seen 2026-12-25).
+_PART = re.compile(r"(\d+) (week|semaine|day|jour|hour|heure|minute)s?")
+_UNIT_MINUTES = {
+    "week": 10_080,
+    "semaine": 10_080,
+    "day": 1_440,
+    "jour": 1_440,
+    "hour": 60,
+    "heure": 60,
+    "minute": 1,
+}
 _SIDES = re.compile(r",\s*([A-Z]{2})\s*/.*,\s*([A-Z]{2})\s*$")
 _UPDATED = re.compile(r"^(\d{4}-\d{2}-\d{2})\s+(\d{1,2}:\d{2})\s*([A-Z]{3})?$")
 _LANES = (
@@ -73,6 +85,10 @@ def _fold(text: str) -> str:
 def parse_wait(text: str) -> WaitTime:
     value = " ".join(text.split())
     folded = _fold(value)
+    parts = [_PART.fullmatch(part.strip()) for part in folded.split(",")]
+    if all(parts):
+        total = sum(int(m.group(1)) * _UNIT_MINUTES[m.group(2)] for m in parts if m)
+        return WaitTime(status="minutes", minutes=total, text=value)
     if match := _MINUTES.match(folded):
         return WaitTime(status="minutes", minutes=int(match.group(1)), text=value)
     if folded in ("no delay", "aucun delai"):
@@ -81,7 +97,7 @@ def parse_wait(text: str) -> WaitTime:
         return WaitTime(status="not_applicable", text=value)
     if folded in ("--", "-", ""):
         return WaitTime(status="not_reported", text=value)
-    if folded.startswith(("closed", "ferme")):
+    if folded.startswith(("closed", "ferme", "temporarily closed", "temporairement ferme")):
         return WaitTime(status="closed", text=value)
     return WaitTime(status="other", text=value)
 
