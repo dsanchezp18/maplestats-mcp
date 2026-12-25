@@ -522,6 +522,14 @@ SOURCES: dict[str, Source] = {
         "Débarquements du MPO",
         domain="agriculture",
     ),
+    "minimum_wage": Source(
+        "Employment and Social Development Canada: minimum wage since 1965",
+        "Emploi et Développement social Canada : salaire minimum depuis 1965",
+        "national",
+        "Minimum wage",
+        "Salaire minimum",
+        domain="statistics",
+    ),
     "earthquakes": Source("Earthquakes Canada", "Séismes Canada", "national", domain="environment"),
     "eccc": Source(
         "Environment and Climate Change Canada",

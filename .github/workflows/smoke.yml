@@ -9,6 +9,11 @@ on:
     # answered HTTP 409 to the 1-3am ET runs. An off-the-hour minute avoids the :00 queue spike.
     - cron: "17 14 * * 1"
   workflow_dispatch:
+    inputs:
+      script:
+        description: "One script to run, such as smoke_test_minimum_wage (empty: all)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -29,8 +34,10 @@ jobs:
       # up without editing this file. stress_test.py does not match: it is a
       # transport load test, not an upstream check.
       - id: list
+        env:
+          ONLY: ${{ inputs.script }}
         run: |
-          scripts=$(ls scripts/smoke_test*.py | xargs -n1 basename | sed 's/\.py$//' | jq -R . | jq -s -c .)
+          scripts=$(ls scripts/smoke_test*.py | grep -E "/${ONLY:-smoke_test.*}\.py$" | xargs -n1 basename | sed 's/\.py$//' | jq -R . | jq -s -c .)
           echo "scripts=$scripts" >> "$GITHUB_OUTPUT"
           echo "$scripts"
 

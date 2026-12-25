@@ -840,6 +840,7 @@ Sources, by tool-name prefix:
   immigration counts), ircc_processing_ (current processing times),
   ircc_backlog_ (backlog percentages, actual and projected),
   jobbank_ (Job Bank wages by occupation and region, ESDC),
+  minimum_wage_ (every province's minimum wage since 1965),
   cra_digital_economy_registry_, cra_charities_ (registered charities, directors),
   cra_tax_stats_ (T1 income tax statistics by year, province, income class, age;
   by postal FSA),
