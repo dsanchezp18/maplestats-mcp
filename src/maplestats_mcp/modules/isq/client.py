@@ -18,7 +18,12 @@ Checked live 2026-09-26:
 4. The column tree nests headers ("2025" over a data field and its flag
    field); 'note' leaves hold the flag for the data leaf before them.
    Group fields and layout helpers (tri_coln, gras, saut) are not values.
-5. Values are French-formatted ('1 015,1', with a normal, no-break or
+5. The drop-down filters of a page (region, sex, age, year) are not in the field
+   list: they are in the header's comboConfig, and the rows of every choice come
+   back together, told apart only when p_champs names those fields too (checked
+   2026-12-25: 26 of 39 sampled tables have such filters; table 4074 gave 663 rows
+   with 13 distinct labels).
+6. Values are French-formatted ('1 015,1', with a normal, no-break or
    narrow no-break space) and some cells carry HTML (<span data-tri>).
 """
 
@@ -511,6 +516,19 @@ def _check_rows_body(body: str, fields: str, number: int, lang: str) -> None:
         )
 
 
+def _tree_fields(tree: list[dict[str, Any]]) -> set[str]:
+    """Every field a column tree shows, as a column or as a header's title."""
+    found: set[str] = set()
+    for node in tree:
+        found |= {str(node[key]) for key in ("field", "titleField") if node.get(key)}
+        found |= _tree_fields(node.get("columns") or [])
+    return found
+
+
+def _order(sort: list[dict[str, Any]] | None) -> list[str]:
+    return [f"{s['field']} {s.get('dir', 'asc')}" for s in sort or []]
+
+
 async def _dynamic(number: int, lang: str = "en") -> tuple[dict[str, Any], bool]:
     async def fetch() -> dict[str, Any]:
         header = json.loads(await _get(constants.KEN + "p_retrn_header", {"p_id_tabl": number}))
@@ -524,15 +542,27 @@ async def _dynamic(number: int, lang: str = "en") -> tuple[dict[str, Any], bool]
                 f"isq : le tableau {number} n'a pas de liste de champs.",
                 lang,
             )
-        sort = ",".join(f"{s['field']} {s.get('dir', 'asc')}" for s in source.get("sort") or [])
+        tree = list(config.get("columns") or [])
+        # The page's filters become the first columns, and the rows follow their order,
+        # so one region (or year) is read whole before the next.
+        shown = _tree_fields(tree)
+        filters = [
+            combo
+            for combo in (header.get("comboConfig") or {}).get("combos") or []
+            if combo.get("textField") and combo["textField"] not in shown
+        ]
+        names = [name for name in fields.split(",") if name]
+        fields = ",".join(dict.fromkeys([*(f["textField"] for f in filters), *names]))
+        order = [key for f in filters for key in _order(f.get("sort"))]
+        sort = ",".join(dict.fromkeys([*order, *_order(source.get("sort"))]))
         params: dict[str, Any] = {"p_id_tabl": number, "p_champs": fields}
         if sort:
             params["p_tri"] = sort
-        tree = list(config.get("columns") or [])
         group = (source.get("group") or {}).get("field")
         if group:
             tree.insert(0, {"field": group})
             tree = [n for n in tree if not (n.get("type") == "group" and n.get("field") == group)]
+        tree = [{"field": f["textField"], "title": f.get("label")} for f in filters] + tree
         title = _text(await _get(constants.KEN + "p_retrn_titre", {"p_id_tabl": number}))
         data = await _get(constants.KEN + "p_retrn_data", params)
         # Inside the cached fetch: a bad answer raises here and is not cached.

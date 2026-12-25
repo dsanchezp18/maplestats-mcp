@@ -220,6 +220,80 @@ async def test_title_field_headers_give_years_units_and_flags(httpx_mock):
     assert table.flags[0] == {"2024": "p", "2023": "r"}
 
 
+# Table 3012 (niveau de scolarité), trimmed from p_retrn_header and p_retrn_data on
+# 2026-12-25: region, sex, age and statistic are page filters, in comboConfig only.
+_HEADER_3012 = {
+    "comboConfig": {
+        "combos": [
+            {
+                "label": "Régions",
+                "textField": "de_tertr",
+                "valueField": "tri_tertr",
+                "sort": [{"field": "tri_tertr", "dir": "asc"}],
+            },
+            {
+                "textField": "genre",
+                "valueField": "tri_genre",
+                "sort": [{"field": "tri_genre", "dir": "asc"}],
+            },
+            {
+                "textField": "age",
+                "valueField": "tri_age",
+                "sort": [{"field": "tri_age", "dir": "asc"}],
+            },
+            {"textField": "mesr", "valueField": "tri_mesr", "sort": [{"field": "tri_mesr"}]},
+        ]
+    },
+    "tableConfig": {
+        "dataSource": {
+            "fields": "de_coln,mesr,an_2025,an_2025_sign",
+            "sort": [{"field": "tri_coln", "dir": "asc"}],
+        },
+        "columns": [
+            {"field": "de_coln"},
+            {
+                "title": "2025",
+                "columns": [
+                    {"type": "data", "field": "an_2025", "titleField": "mesr"},
+                    {"type": "note", "field": "an_2025_sign"},
+                ],
+            },
+        ],
+    },
+}
+_DATA_3012 = (
+    "de_tertr;genre;age;de_coln;mesr;an_2025;an_2025_sign\n"
+    '"Ensemble du Québec";"Total (Hommes+-Femmes+)";"25-64 ans";'
+    '"Total (Niveau de scolarité)";"k";"4 684,1";""\n'
+    '"Ensemble du Québec";"Total (Hommes+-Femmes+)";"25-34 ans";'
+    '"Total (Niveau de scolarité)";"k";"1 204,7";""\n'
+)
+
+
+async def test_page_filters_are_columns(httpx_mock):
+    httpx_mock.add_response(
+        url=f"{constants.SITE}/fr{constants.TABLE_PATH}3012",
+        text=_page({"type": "dynamique", "no": 3012, "nom": "Scolarité", "sujets": []}),
+    )
+    httpx_mock.add_response(url=_ken("p_retrn_header"), json=_HEADER_3012)
+    httpx_mock.add_response(url=_ken("p_retrn_titre"), text="Scolarité")
+    httpx_mock.add_response(url=_ken("p_retrn_data"), text=_DATA_3012)
+    httpx_mock.add_response(url=_ken("p_retrn_note_html"), text="")
+    httpx_mock.add_response(url=_ken("p_retrn_signe"), text='"signe";"desc";"type"\n')
+    table = await client.get_table("3012", lang="fr")
+    # The header's label when it has one; the unit filter is a column already.
+    assert table.columns == ["Régions", "Genre", "Âge", "Libellé", "Unité", "2025"]
+    assert [(r["Régions"], r["Âge"], r["2025"]) for r in table.rows] == [
+        ("Ensemble du Québec", "25-64 ans", 4684.1),
+        ("Ensemble du Québec", "25-34 ans", 1204.7),
+    ]
+    asked = next(
+        r.url.params for r in httpx_mock.get_requests() if r.url.path.endswith("p_retrn_data")
+    )
+    assert asked["p_champs"] == "de_tertr,genre,age,de_coln,mesr,an_2025,an_2025_sign"
+    assert asked["p_tri"] == "tri_tertr asc,tri_genre asc,tri_age asc,tri_coln asc"
+
+
 def test_split_mark_reads_superscript_flags():
     assert client.split_mark("2024ᵖ") == ("2024", "p")
     assert client.split_mark("2021") == ("2021", "")

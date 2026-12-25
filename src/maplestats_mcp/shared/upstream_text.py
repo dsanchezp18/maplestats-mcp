@@ -48,6 +48,9 @@ def clean_detail(text: str, limit: int = DETAIL_MAX_CHARS) -> str:
     return flat or _NO_DETAIL
 
 
+# Title of the page federal hosts answer with, as HTTP 403, while taken offline as a
+# "cyber safety measure" (CWFIS and its situation-report API, live 2026-12-25).
+FEDERAL_CLOSURE_TITLE = "cyber message - canada.ca"
 _OUTAGE_MARKERS = (
     "unable to obtain connection",
     "hikaripool",
@@ -55,11 +58,12 @@ _OUTAGE_MARKERS = (
     "ora-0",
     "too many connections",
     "connection pool",
+    FEDERAL_CLOSURE_TITLE,
 )
 
 
 def is_backend_outage(detail: str) -> bool:
-    """True when an error text describes the server's own database or pool failing.
+    """True when an error text describes the server's own failure or closure.
 
     Some GeoServer and ArcGIS deployments answer such a failure with a 4xx;
     shared/wfs.py and shared/arcgis.py read it as the service being unavailable.

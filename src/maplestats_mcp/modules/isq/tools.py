@@ -58,7 +58,9 @@ async def isq_get_table(
     ' / ', e.g. '2025' or 'Moins de 1 verre / (%)'), numbers parsed from
     French format, and `flags` with ISQ's signs per value (r revised, p
     provisional, x confidential, F unreliable; see flag_legend), plus the
-    table's notes and sources. When a table states each row's unit, it is
+    table's notes and sources. A page's drop-down filters (region, sex, age
+    group, year) are the first columns, and `rows` holds every choice, so
+    keep the rows of the one you need. When a table states each row's unit, it is
     the 'Unité' column (e.g. '$/hab' or 'M$'). Static tables return `cells`
     as published and an Excel link. Page through long tables with offset
     and max_rows. ISQ's data engine is French only: with lang 'en' the

@@ -47,7 +47,7 @@ from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, 
 from maplestats_mcp.shared.fr_typography import call_error
 from maplestats_mcp.shared.http import api_get
 from maplestats_mcp.shared.rate_limiter import get_limiter
-from maplestats_mcp.shared.upstream_text import is_unavailable_status, network_error
+from maplestats_mcp.shared.upstream_text import clean_detail, is_unavailable_status, network_error
 
 _OWS_NS = "{http://www.opengis.net/ows/1.1}"
 
@@ -68,23 +68,29 @@ def _limiter(config: WfsConfig):
     )
 
 
+def _body_text(body: bytes) -> str:
+    """The start of an error body, or the title of an HTML page.
+
+    The gateway in front of CWFIS answers an outage with its own page (live 2026-12-25).
+    """
+    text = body.decode("utf-8", errors="replace")
+    return clean_detail(text) if "<html" in text[:200].lower() else text[:200]
+
+
 def _extract_exception_text(body: bytes) -> str:
     """Pull the human-readable message out of an OGC ExceptionReport.
 
-    Falls back to a truncated raw-text view if the body isn't parseable
-    XML (confirmed live this endpoint always answers errors as XML, but
-    guarding here costs nothing and avoids a confusing secondary
-    traceback if that ever changes).
+    Falls back to the start of the body when it holds no such message.
     """
     try:
         root = DefusedET.fromstring(body)
     except (ElementTree.ParseError, DefusedXmlException):
-        return body[:200].decode("utf-8", errors="replace")
+        return _body_text(body)
     text_el = root.find(f".//{_OWS_NS}ExceptionText")
     lines = (text_el.text or "").strip().splitlines() if text_el is not None else []
     if lines:
         return lines[0]
-    return body[:200].decode("utf-8", errors="replace")
+    return _body_text(body)
 
 
 def _raise_for_status_error(exc: httpx.HTTPStatusError, context: str) -> NoReturn:

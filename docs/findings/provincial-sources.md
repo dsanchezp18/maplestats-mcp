@@ -531,6 +531,12 @@ site.
   x, F, and survey precision marks like `a`, `*`, `(+)`). Some cells hold
   HTML. Column headers nest (`Moins de 1 verre / (%)`); untitled label
   columns are `de_coln`, `de_detl`, `de_group` and `mesr`.
+- **Page filters** (checked 2026-12-25). Region, sex, age group or year drop-downs
+  are in `p_retrn_header`'s `comboConfig`, not in its field list. `p_retrn_data`
+  returns the rows of every choice whatever is asked, and names the choice only
+  when `p_champs` includes the filter's `textField`. 26 of 39 sampled tables have
+  at least one. Until then the module asked for the field list alone: table 4074
+  came back as 663 rows with 13 distinct labels.
 - **Uniqueness.** Of 26 sampled dynamic tables, about 18 are ISQ's own
   sources (Québec youth health survey, care experience survey, the
   culture and communications observatory, Conseil des arts et des

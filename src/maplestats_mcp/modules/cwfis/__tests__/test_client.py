@@ -302,6 +302,13 @@ async def test_end_of_season_report_uses_its_own_sections(httpx_mock):
     assert result.stats.area_to_date_ha is None
 
 
+async def test_sitrep_federal_closure_notice_is_an_outage(httpx_mock):
+    page = '<!DOCTYPE html><html lang="en"><head><title>Cyber message - Canada.ca</title></head>'
+    httpx_mock.add_response(url=SITREP, status_code=403, text=page)
+    with pytest.raises(UpstreamUnavailable, match="cyber safety measure"):
+        await client.list_situation_reports()
+
+
 async def test_sitrep_server_error_is_upstream_error(httpx_mock):
     for _ in range(3):
         httpx_mock.add_response(url=SITREP, status_code=500, content=b"boom")
