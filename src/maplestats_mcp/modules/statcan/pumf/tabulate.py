@@ -301,6 +301,21 @@ def reserve_codes(variable: PumfVariable) -> list[float]:
     return codes
 
 
+def unlabelled_reserve_codes(variable: PumfVariable) -> list[float]:
+    """All 8s and all 9s across a wide field whose codebook labels no reserve code.
+
+    The 2021 Census individuals file has 88888888 (not available) and 99999999 (not
+    applicable: everyone under 15) in 20 income and dwelling value variables. Only its PDF
+    guide says so, not the command files the codebook is read from, so mean total income
+    came out near $20 million until 2026-12-25. Six columns or more: no real amount fills
+    those with one digit in a file whose top values are masked.
+    """
+    if any(_RESERVE_LABEL.search(value.label or "") for value in variable.values):
+        return []
+    width = variable.width or 0
+    return [float("8" * width), float("9" * width)] if 6 <= width <= 12 else []
+
+
 def _fmt_code(code: float) -> str:
     return str(int(code)) if code.is_integer() else str(code)
 
@@ -353,6 +368,9 @@ class DataSource:
         return f"SELECT {columns} FROM {relation or self.relation()}"
 
 
+_BLANK = ("", "blank")
+
+
 def _conditions(
     col: Callable[[str], str],
     filters: dict[str, list[str]],
@@ -364,14 +382,20 @@ def _conditions(
     where: list[str] = []
     params: list[Any] = []
     for name, codes in filters.items():
-        numeric = all(re.fullmatch(r"-?\d+(\.\d+)?", c.strip()) for c in codes)
-        placeholders = ", ".join("?" for _ in codes)
-        if numeric:
-            where.append(f"TRY_CAST({col(name)} AS DOUBLE) IN ({placeholders})")
-            params.extend(float(c) for c in codes)
-        else:
-            where.append(f"{col(name)} IN ({placeholders})")
-            params.extend(c.strip() for c in codes)
+        # The LFS codebook writes an empty field as the code "blank" (not applicable).
+        given = [c.strip() for c in codes if c.strip().lower() not in _BLANK]
+        numeric = all(re.fullmatch(r"-?\d+(\.\d+)?", c) for c in given)
+        placeholders = ", ".join("?" for _ in given)
+        either: list[str] = []
+        if given and numeric:
+            either.append(f"TRY_CAST({col(name)} AS DOUBLE) IN ({placeholders})")
+            params.extend(float(c) for c in given)
+        elif given:
+            either.append(f"{col(name)} IN ({placeholders})")
+            params.extend(given)
+        if len(given) < len(codes):
+            either.append(f"COALESCE({col(name)}, '') = ''")
+        where.append(f"({' OR '.join(either)})" if either else "FALSE")
     value_expr = None
     if statistic == "mean" and value_variable:
         value_expr = f"TRY_CAST({col(value_variable)} AS DOUBLE)"
@@ -868,6 +892,49 @@ def _release_notes(release: ReleaseRule | None, statistic: Statistic) -> list[st
     return notes
 
 
+def _value_notes(name: str, decimals: int, unlabelled: list[float] | None) -> list[str]:
+    """What was done to the averaged variable's values; `unlabelled` None: no mean."""
+    if unlabelled is None:
+        return []
+    notes: list[str] = []
+    if unlabelled:
+        codes = _fmt_code(unlabelled[0]), _fmt_code(unlabelled[1])
+        notes.append(
+            say(
+                f"The codebook labels no special code for {name}, so {codes[0]} and {codes[1]}, "
+                "which fill the whole field, were read as not available and not applicable (as "
+                "the 2021 Census user guide says of its income variables; there, people with "
+                "no income of that kind have them too, so the mean is among recipients).",
+                f"Le dictionnaire de données n'étiquette aucun code spécial pour {name} ; "
+                f"{codes[0]} et {codes[1]}, qui remplissent tout le champ, ont donc été lus comme "
+                "« non disponible » et « sans objet » (comme l'indique le guide du Recensement de "
+                "2021 pour ses variables de revenu ; les personnes sans revenu de ce type les ont "
+                "aussi, donc la moyenne porte sur les bénéficiaires).",
+            )
+        )
+    if decimals:
+        notes.append(
+            say(
+                f"The file stores {name} with {decimals} implied decimal(s); the mean and its "
+                f"standard error are already divided by {10**decimals}. Filters on {name} use the "
+                "file's own numbers.",
+                f"Le fichier contient {name} avec {decimals} décimale(s) implicite(s) ; la moyenne "
+                f"et son erreur type sont déjà divisées par {10**decimals}. Les filtres sur {name} "
+                "utilisent les nombres du fichier.",
+            )
+        )
+    else:
+        notes.append(
+            say(
+                "Some files store a variable with implied decimals; if the mean looks 10 or 100 "
+                "times too large, check the user guide.",
+                "Certains fichiers contiennent des variables à décimales implicites ; si la "
+                "moyenne paraît 10 ou 100 fois trop élevée, consultez le guide de l'utilisateur.",
+            )
+        )
+    return notes
+
+
 async def tabulate(
     url: str,
     *,
@@ -1003,7 +1070,11 @@ async def tabulate(
             )
 
     value_name = value_variable.upper() if value_variable else ""
-    reserved = reserve_codes(by_name[value_name]) if statistic == "mean" and value_variable else []
+    averaged = by_name[value_name] if statistic == "mean" and value_variable else None
+    reserved = reserve_codes(averaged) if averaged else []
+    unlabelled = unlabelled_reserve_codes(averaged) if averaged else []
+    reserved += unlabelled
+    decimals = averaged.implied_decimals if averaged else 0
     source = DataSource(path, fixed_width, by_name)
     if method and method.generated_replicates:
         result_rows, total_n, total_weight = await run_in_pool(
@@ -1034,6 +1105,11 @@ async def tabulate(
     width = len(upper_rows)
     labels = {name: _labels(by_name[name]) for name in upper_rows}
     estimates = [_estimates(row, width, weight_count, statistic) for row in result_rows]
+    if decimals:
+        estimates = [
+            [value / 10**decimals if value is not None else None for value in values]
+            for values in estimates
+        ]
     if statistic == "share":
         estimates = _to_shares(result_rows, estimates, width)
     release = method.release if method else None
@@ -1052,7 +1128,9 @@ async def tabulate(
                     TableGroup(
                         variable=name,
                         code=code,
-                        label=labels[name].get(code) or labels[name].get(_canon(code)),
+                        label=labels[name].get(code)
+                        or labels[name].get(_canon(code))
+                        or (None if code else labels[name].get("blank")),
                     )
                     for name, code in zip(upper_rows, codes, strict=True)
                 ],
@@ -1155,13 +1233,7 @@ async def tabulate(
                     else "."
                 ),
             ),
-            say(
-                "Some variables carry implied decimals (LFS HRLYEARN is in cents); check the "
-                "codebook or user guide before reporting means.",
-                "Certaines variables ont des décimales implicites (HRLYEARN de l'EPA est en "
-                "cents) ; vérifiez le dictionnaire de données ou le guide de l'utilisateur avant "
-                "de publier des moyennes.",
-            ),
+            *_value_notes(value_name, decimals, unlabelled if averaged else None),
         ],
         provenance=make_provenance(
             source=constants.RATE_LIMIT_SOURCE,

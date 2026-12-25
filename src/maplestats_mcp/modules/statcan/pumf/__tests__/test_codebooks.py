@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from maplestats_mcp.modules.statcan.pumf import codebooks
+import pytest
+
+from maplestats_mcp.modules.statcan.pumf import client, codebooks
+from maplestats_mcp.shared.remote_zip import ZipMember
 
 LFS_CSV = (
     "Field_Champ,Position_Position,Length_Longueur,Variable_Variable,EnglishLabel_EtiquetteAnglais,"
@@ -59,6 +62,30 @@ def test_lfs_csv_in_both_languages():
     assert english["REC_NUM"].values == []  # a range, not a code
     french = codebooks.parse_codebook_csv(LFS_CSV, "fr")
     assert french["LFSSTAT"].values[1].label == "Chômeurs"
+
+
+@pytest.mark.parametrize(
+    ("path", "decimals"),
+    [("71m0001x/2021001/2026-10-CSV.zip", [2, 0]), ("00-00-0000/2025001/2025.zip", [0, 0])],
+)
+async def test_lfs_wages_carry_two_implied_decimals(monkeypatch, path, decimals):
+    # YAWAY's note says "Decimal implied" and HRLYEARN's does not: the guide has it right.
+    text = LFS_CSV + (
+        "29,65,1,yaway,Reason for part-week absence,Raison,,,Decimal implied,Décimal implicite\n"
+        "36,83,6,hrlyearn,Usual hourly wages,Salaire horaire habituel,,,,\n"
+    )
+
+    async def members(url):
+        return [ZipMember("Documents/codebook.csv", 0, 1, 8, 0)], 1, False
+
+    async def read_member(url, member):
+        return text.encode("cp1252")
+
+    monkeypatch.setattr(client, "_members", members)
+    monkeypatch.setattr(client.remote_zip, "read_member", read_member)
+    variables, _, _ = await client.load_codebook(f"https://www150.statcan.gc.ca/n1/pub/{path}")
+    found = {v.name: v.implied_decimals for v in variables}
+    assert [found["HRLYEARN"], found["YAWAY"]] == decimals
 
 
 def test_stata_dct_and_do_merge():

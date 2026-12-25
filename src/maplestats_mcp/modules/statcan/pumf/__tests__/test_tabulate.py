@@ -76,6 +76,99 @@ def test_mean_leaves_out_labelled_reserve_codes(tmp_path):
     assert by_prov["48"] == pytest.approx(3000.0)
 
 
+def test_unlabelled_nines_and_eights_are_reserve_codes_in_wide_fields():
+    # TOTINC as the 2021 Census command files describe it: 8 columns, no value labels.
+    totinc = PumfVariable(name="TOTINC", width=8, values=[])
+    assert tabulate.unlabelled_reserve_codes(totinc) == [88888888.0, 99999999.0]
+    # A codebook that labels its own special codes is believed (LFS: "blank").
+    blank = [ValueLabel(code="blank", label="Not applicable")]
+    assert tabulate.unlabelled_reserve_codes(totinc.model_copy(update={"values": blank})) == []
+    # 999 hours or $9,999 of rent can be real.
+    assert tabulate.unlabelled_reserve_codes(PumfVariable(name="R", width=4, values=[])) == []
+
+
+async def _tabulate_file(monkeypatch, tmp_path, url: str, text: str, variables, **arguments):
+    path = tmp_path / "pub.csv"
+    path.write_text(text)
+
+    async def load_codebook(url, lang="en", *, data_member=None):
+        return variables, [], False
+
+    async def members(url):
+        return [ZipMember("pub.csv", 0, 12_000_000, 8, 0)], 1, False
+
+    async def local_data_file(url, member, *, also_keep=(), also_extract=()):
+        return path
+
+    monkeypatch.setattr(tabulate.client, "load_codebook", load_codebook)
+    monkeypatch.setattr(tabulate.client, "_members", members)
+    monkeypatch.setattr(tabulate, "local_data_file", local_data_file)
+    return await tabulate.tabulate(url, **arguments)
+
+
+_OTHER_PUMF = "https://www150.statcan.gc.ca/n1/pub/00-00-0000/2025001/2025.zip"
+
+
+async def test_mean_income_leaves_out_unlabelled_codes_and_says_so(monkeypatch, tmp_path):
+    variables = [
+        PumfVariable(name="TOTINC", width=8, values=[]),
+        PumfVariable(name="WEIGHT", width=16, label="weight", values=[]),
+    ]
+    text = "TOTINC,WEIGHT\n40000,10\n60000,30\n88888888,10\n99999999,10\n"
+    table = await _tabulate_file(
+        monkeypatch,
+        tmp_path,
+        _OTHER_PUMF,
+        text,
+        variables,
+        rows=[],
+        statistic="mean",
+        value_variable="TOTINC",
+    )
+    assert [(c.estimate, c.unweighted_n) for c in table.cells] == [(55000.0, 2)]
+    assert any("88888888 and 99999999" in note for note in table.notes)
+
+
+async def test_implied_decimals_are_applied_to_the_mean(monkeypatch, tmp_path):
+    variables = [
+        PumfVariable(name="HRLYEARN", width=6, implied_decimals=2, values=[]),
+        PumfVariable(name="FINALWT", width=5, label="weight", values=[]),
+    ]
+    arguments = {"rows": [], "statistic": "mean", "value_variable": "HRLYEARN"}
+    text = "HRLYEARN,FINALWT\n2345,1\n2545,1\n"
+    table = await _tabulate_file(monkeypatch, tmp_path, _OTHER_PUMF, text, variables, **arguments)
+    assert table.cells[0].estimate == pytest.approx(24.45)
+    assert any("already divided by 100" in note for note in table.notes)
+
+
+async def test_blank_is_a_code_to_filter_on_and_has_its_label(monkeypatch, tmp_path):
+    union = [
+        ValueLabel(code="1", label="Union member"),
+        ValueLabel(code="blank", label="Not applicable"),
+    ]
+    variables = [
+        PumfVariable(name="UNION", width=1, values=union),
+        PumfVariable(name="FINALWT", width=5, label="weight", values=[]),
+    ]
+    text = "UNION,FINALWT\n1,10\n3,20\n,40\n"
+
+    async def table(codes: list[str]):
+        result = await _tabulate_file(
+            monkeypatch,
+            tmp_path,
+            _OTHER_PUMF,
+            text,
+            variables,
+            rows=["UNION"],
+            filters={"UNION": codes},
+        )
+        return {c.groups[0].label: c.estimate for c in result.cells}
+
+    assert await table(["blank"]) == {"Not applicable": 40.0}
+    assert await table(["01", "blank"]) == {"Union member": 10.0, "Not applicable": 40.0}
+    assert await table(["1"]) == {"Union member": 10.0}
+
+
 def test_pick_member_prefers_csv_and_asks_when_ambiguous():
     members = [
         ZipMember("data.dat", 0, 5_000_000, 8, 0),

@@ -62,6 +62,11 @@ class PumfVariable(BaseModel):
         default=None, description="1-based start column, fixed-width files."
     )
     width: int | None = None
+    implied_decimals: int = Field(
+        default=0,
+        description="Decimals the file leaves out: 2 means 2345 stands for 23.45. "
+        "statcan_pumf_tabulate's means are already divided.",
+    )
     values: list[ValueLabel] = Field(description="Value labels; truncated past 60.")
     values_truncated: bool = False
 

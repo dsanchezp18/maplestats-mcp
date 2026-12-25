@@ -31,8 +31,9 @@ async def minimum_wage_get_rates(
     federal); omit it for all fourteen. Dollars per hour, not adjusted for
     prices: divide by the CPI (table 18-10-0004) to compare years. Until
     the 1970s one date can hold several rates (women, men, urban, rural):
-    read `applies_to`. `conflicting` marks two rates the file does not
-    tell apart.
+    read `applies_to`. `source_url` marks a rate ESDC's file lacks or
+    misdates, taken from the province's own page; `conflicting` marks two
+    rates the file does not tell apart.
     Keywords: minimum wage, lowest legal pay, hourly rate, wage floor,
     increase, raise, history, province, territory, federal, employment
     standards, labour law, ESDC.

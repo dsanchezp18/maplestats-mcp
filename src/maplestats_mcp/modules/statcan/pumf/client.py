@@ -349,6 +349,11 @@ async def load_codebook(
             variables, codebooks.parse_sas({role: texts[name] for name, role in sas_roles.items()})
         )
 
+    if constants.LFS_URL_MARKER in url:
+        for name, decimals in constants.LFS_IMPLIED_DECIMALS.items():
+            if name in variables:
+                variables[name].implied_decimals = decimals
+
     everything = sorted(
         variables.values(), key=lambda v: (v.position is None, v.position or 0, v.name)
     )
