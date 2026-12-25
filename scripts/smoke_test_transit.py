@@ -426,7 +426,9 @@ async def main() -> int:
                         if "outside it" not in str(exc):
                             raise
                         break
-                    if result.total_matches:
+                    # A departure before 04:00 can be the end of the day before's service, all a
+                    # network that is off for the holiday has (Kamloops, 2026-12-25).
+                    if any(d.local_time >= "04:00" for d in result.departures):
                         best_stop, best, day_label, service_date = candidate, result, label, when
                         break
                 if best is not None:
