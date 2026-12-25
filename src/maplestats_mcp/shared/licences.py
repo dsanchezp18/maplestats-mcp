@@ -480,6 +480,7 @@ SOURCE_LICENCES: dict[str, str] = {
     "ircc-monthly": OGL_CANADA,
     # Job Bank "Wages" dataset (ESDC) on open.canada.ca, licence ca-ogl-lgo.
     "jobbank-wages": OGL_CANADA,
+    "esdc-minimum-wage": OGL_CANADA,
     "ised-corporations": OGL_CANADA,
     "ised-spectrum": OGL_CANADA,
     "ised-ip-horizons": OGL_CANADA,

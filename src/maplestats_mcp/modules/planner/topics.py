@@ -62,6 +62,7 @@ _NORTH_AMERICAN = ("north american", "nord-americain*")
 
 # Job vacancies come from the Job Vacancy and Wage Survey, not the Labour Force Survey: the
 # step for them reads as the question's own words and stays out of every other labour plan.
+_MINIMUM_WAGE_TERMS = ("minimum wage", "minimum hourly", "salaire minimum")
 _VACANCY_TERMS = (
     "job vacancy",
     "job opening",
@@ -721,6 +722,13 @@ TOPICS: tuple[Topic, ...] = (
                 "rdaas_search_classifications",
                 "NAICS or NOC codes to name an industry or job",
                 ("industry", "occupation", "noc", "naics", "profession"),
+            ),
+            PlanStep(
+                "minimum_wage_get_rates",
+                "minimum wage by province: today's with no date, on_date for a past day, "
+                "start_date and end_date for every change",
+                _MINIMUM_WAGE_TERMS,
+                cues=_MINIMUM_WAGE_TERMS,
             ),
             PlanStep(
                 "jobbank_search_occupations",

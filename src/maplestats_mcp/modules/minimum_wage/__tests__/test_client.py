@@ -1,0 +1,160 @@
+"""Rows below are copied from ESDC's files as read on 2026-12-24, oddities included."""
+
+from __future__ import annotations
+
+import csv
+from datetime import date
+
+import pytest
+
+from maplestats_mcp.modules.minimum_wage import client, constants
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+
+EN = """jurisdiction,effective_date,wage,note
+Federal,1996-07-17,,"Then-current provincial/territorial rates adopted as the federal rate on July 17, 1996."
+Federal,2026-04-01,$18.15,
+Alberta,1965-01-01,$0.95,"Non-Urban areas. (Existing rate as of January 1, 1965)"
+Alberta,1965-01-01,$1.00,"Urban centres over 5,000 population. (Existing rate as of January 1, 1965.)"
+Alberta,2018-10-01,$15.00,
+Alberta,2019-06-26,$15.00,
+British Columbia,2024-06-01,$17.40,
+British Columbia,2026-06-01,$17.85,
+British Columbia,2026-06-01,$18.25,
+Prince Edward Island,2026-10-01,$17.30,
+Prince Edward Island,2027-04-01,$17.60,
+"""
+FR = """jurisdiction,effective_date,wage,note
+Fédéral,2026-04-01,"18,15\u00a0$",
+Québec,1998-10-01,"6,90\u00a0$",
+Québec,2001-02-01,"7,00\u00a0$",
+Île-du-Prince-Édouard,2026-10-01,"17,30\u00a0$",
+"""
+
+
+def _records(text: str) -> list[dict]:
+    return [{"_id": i, **row} for i, row in enumerate(csv.DictReader(text.splitlines()), 1)]
+
+
+def _table(language: str) -> str:
+    return f"{constants.DATASTORE_SEARCH}?resource_id={language}-id&limit={constants.MAX_ROWS}"
+
+
+@pytest.fixture(autouse=True)
+def upstream(httpx_mock, monkeypatch):
+    monkeypatch.setattr(client, "_today", lambda: date(2026, 12, 24))
+    resources = [
+        {
+            "id": f"{x}-id",
+            "language": [x],
+            "format": "CSV",
+            "url": f"https://open.canada.ca/{x}.csv",
+        }
+        for x in ("en", "fr")
+    ]
+    httpx_mock.add_response(
+        url=f"{constants.CKAN_PACKAGE_SHOW}?id={constants.DATASET_ID}",
+        json={"result": {"resources": resources}},
+        is_optional=True,
+        is_reusable=True,
+    )
+    for language, text in (("en", EN), ("fr", FR)):
+        records = _records(text)
+        httpx_mock.add_response(
+            url=_table(language),
+            json={"result": {"records": records, "total": len(records)}},
+            is_optional=True,
+        )
+    return httpx_mock
+
+
+async def test_with_no_date_the_rates_are_today_s():
+    result = await client.get_rates()
+    assert result.on_date == date(2026, 12, 24)
+    assert [(r.code, r.wage) for r in result.rates] == [
+        ("CA", 18.15),
+        ("PE", 17.3),
+        ("AB", 15.0),
+        ("BC", 17.85),
+        ("BC", 18.25),
+    ]
+    assert all(r.in_force for r in result.rates)
+    assert result.rates[1].until == date(2027, 3, 31)
+    assert any("federally regulated" in note for note in result.notes)
+
+
+async def test_two_rates_for_one_date_are_both_given_and_marked():
+    result = await client.get_rates(["BC"])
+    assert [r.conflicting for r in result.rates] == [True, True]
+    (note,) = result.notes
+    assert "$17.85 and $18.25 for the same date" in note
+    # The rate before them may have ended earlier: the file has none for June 2025.
+    before = await client.get_rates(["BC"], date(2025, 12, 1))
+    assert [r.wage for r in before.rates] == [17.4]
+    assert "may have ended before 2026-05-31" in before.notes[0]
+
+
+async def test_rates_told_apart_by_their_note_do_not_conflict():
+    result = await client.get_rates(["alberta"], date(1965, 6, 1))
+    assert [(r.wage, r.conflicting) for r in result.rates] == [(0.95, False), (1.0, False)]
+    assert result.rates[1].applies_to and result.rates[1].applies_to.startswith("Urban centres")
+    assert result.notes == []
+
+
+async def test_changes_between_dates_include_announced_ones():
+    result = await client.get_rates(start_date=date(2026, 10, 1), end_date=date(2028, 1, 1))
+    assert [(r.code, r.wage, r.in_force) for r in result.rates] == [
+        ("PE", 17.3, True),
+        ("PE", 17.6, False),
+    ]
+
+
+async def test_a_rate_with_no_figure_is_null():
+    result = await client.get_rates(["federal"], date(2000, 1, 1))
+    assert result.rates[0].wage is None
+    assert result.rates[0].applies_to
+
+
+async def test_french_file_and_names():
+    result = await client.get_rates(["quebec"], date(2000, 1, 1), lang="fr")
+    assert [(r.jurisdiction, r.wage) for r in result.rates] == [("Québec", 6.9)]
+    assert "Licence du gouvernement ouvert" in (result.provenance.licence or "")
+
+
+async def test_a_long_answer_says_it_was_cut():
+    result = await client.get_rates(start_date=date(1965, 1, 1), limit=2)
+    assert len(result.rates) == 2 and result.rates_matched == 11
+    assert "First 2 of 11" in (result.provenance.limits or "")
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ({"jurisdictions": ["Texas"]}, "not a province"),
+        ({"on_date": date(2020, 1, 1), "end_date": date(2021, 1, 1)}, "not both"),
+        ({"start_date": date(2021, 1, 1), "end_date": date(2020, 1, 1)}, "is after"),
+        ({"limit": 0}, "limit must be"),
+    ],
+)
+async def test_bad_arguments(arguments, message):
+    with pytest.raises(InvalidInput, match=message):
+        await client.get_rates(**arguments)
+
+
+async def test_before_the_file_starts():
+    with pytest.raises(NotFound, match="starts on 1965-01-01"):
+        await client.get_rates(on_date=date(1950, 1, 1))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "province,date,rate\nAlberta,2020-01-01,$15\n",
+        "jurisdiction,effective_date,wage,note\nAlberta,June 2020,$15.00,\n",
+        "jurisdiction,effective_date,wage,note\nAlberta,2020-01-01,fifteen,\n",
+        "jurisdiction,effective_date,wage,note\nAtlantis,2020-01-01,$15.00,\n",
+        "",
+    ],
+)
+def test_a_changed_file_is_an_error_not_a_guess(text):
+    with pytest.raises(UpstreamError, match="changed"):
+        client.parse_rates(_records(text), "en")

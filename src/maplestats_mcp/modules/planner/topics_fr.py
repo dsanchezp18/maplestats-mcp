@@ -229,6 +229,11 @@ FR: dict[str, str] = {
         "ou profession (Enquête sur les postes vacants et les salaires, EPVS, et non l'EPA) : "
         "query='job vacancies'"
     ),
+    "minimum wage by province: today's with no date, on_date for a past day, start_date and "
+    "end_date for every change": (
+        "salaire minimum par province : celui d'aujourd'hui sans date, on_date pour un jour passé, "
+        "start_date et end_date pour chaque changement"
+    ),
     "Alberta dashboard tables, when the question is Alberta": (
         "tableaux du tableau de bord de l'Alberta, si la question porte sur l'Alberta"
     ),
