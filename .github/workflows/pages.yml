@@ -72,6 +72,9 @@ jobs:
       - name: Build the site (with fresh Pulse data when the sources answer)
         id: build
         run: |
+          # On its own, so that a failure here cannot take Pulse back to older data.
+          uv run python scripts/capture_cases.py inflation \
+            || { git checkout -- site/_data/cases/inflation.json; echo "::warning::Household inflation not refreshed"; }
           files="pulse pulse_provincial pulse_territorial"
           if uv run python scripts/capture_cases.py pulse pulse_provincial pulse_territorial \
             && uv run python scripts/build_site.py --out build/site; then

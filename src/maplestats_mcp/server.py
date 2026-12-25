@@ -758,6 +758,7 @@ cites and returns only the problems, each with a fix.
 For ratios, rankings across places, compound annual growth or counts of
 changes (rate moves) across StatCan and Bank of Canada series, use calc_
 (the formula and citations come back); do not do that arithmetic yourself.
+Inflation for renters, owners or the user's own spending: cpi_ (an estimate).
 Not published? Say so, give the closest published figure labelled, then public
 microdata (statcan_pumf_, own estimate), else a custom tabulation, RTRA or an
 RDC (approval or fee; MapleStats cannot run them).

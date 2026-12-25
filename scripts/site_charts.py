@@ -568,6 +568,61 @@ def line_chart(
     )
 
 
+@responsive
+def lines_chart(
+    series: list[tuple[str, str, list[tuple[str, float]]]],
+    *,
+    label: str,
+    value_format: Callable[[float], str],
+    x_tick_format: Callable[[str], str | None],
+    date_format: Callable[[str], str],
+) -> str:
+    """Several monthly series on one scale: (CSS class, name, points), all of the same dates.
+
+    The page names the lines in a legend of its own; each month has one hover target
+    listing every series, so no line hides another's values.
+    """
+    dates = [d for d, _ in series[0][2]]
+    if len(dates) < 2 or any([d for d, _ in points] != dates for _, _, points in series):
+        raise ValueError("lines_chart needs the same dates, two or more, in every series")
+    values = [v for _, _, points in series for _, v in points]
+    lo, hi = min(values), max(values)
+    pad = (hi - lo) * 0.08 or 1.0
+    ticks = _ticks(lo - pad if lo < 0 or lo - pad >= 0 else 0.0, hi + pad)
+    shown = [value_format(t) for t in ticks]
+    top, bottom, height = 14.0, 270.0, 300.0
+    left, right = max(_mono_w(t) for t in shown) + 14, WIDTH - 14.0
+    days = [date.fromisoformat(d).toordinal() for d in dates]
+    x = _scale(days[0], days[-1], left, right)
+    y = _scale(ticks[0], ticks[-1], bottom, top)
+    out = [_open(height, label)]
+    for t, text in zip(ticks, shown, strict=True):
+        cls = "c-grid c-base" if t == 0 else "c-grid"
+        out.append(
+            f'<line class="{cls}" x1="{_n(left)}" y1="{_n(y(t))}" x2="{_n(right)}" y2="{_n(y(t))}"/>'
+        )
+        out.append(_text(left - 8, y(t) + 3.8, text, "c-axis", "end"))
+    for d, day in zip(dates, days, strict=True):
+        tick = x_tick_format(d)
+        if tick:
+            out.append(_text(x(day), bottom + 18, tick, "c-axis", "middle"))
+    for cls, _, points in series:
+        path = "".join(
+            f"{'L' if i else 'M'}{_n(x(day))} {_n(y(v))}"
+            for i, (day, (_, v)) in enumerate(zip(days, points, strict=True))
+        )
+        out.append(f'<path class="c-lines {cls}" d="{path}"/>')
+    slot = (right - left) / (len(days) - 1)
+    for i, (d, day) in enumerate(zip(dates, days, strict=True)):
+        listed = "; ".join(f"{name} {value_format(points[i][1])}" for _, name, points in series)
+        out.append(
+            f'<rect class="c-hit" x="{_n(x(day) - slot / 2)}" y="{_n(top)}" width="{_n(slot)}" '
+            f'height="{_n(bottom - top)}"><title>{_esc(date_format(d))}: {_esc(listed)}</title></rect>'
+        )
+    out.append("</svg>")
+    return "".join(out)
+
+
 def step_chart(
     points: list[tuple[str, float]],
     *,

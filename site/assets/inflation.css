@@ -1,0 +1,138 @@
+/* The household inflation page (inflation.html). Tiles, panels and tables are the
+ * site's own (site.css, charts.css). Line colours are the Payroll page's first three,
+ * checked for colour-blind separation there; the official line is dashed ink. */
+:root {
+  --inf-1: #3b6fb6;
+  --inf-2: #d8261c;
+  --inf-3: #b57900;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --inf-1: #5e8fdc;
+    --inf-2: #f0503f;
+    --inf-3: #d28e05;
+  }
+}
+:root[data-theme="dark"] {
+  --inf-1: #5e8fdc;
+  --inf-2: #f0503f;
+  --inf-3: #d28e05;
+}
+.c-lines {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+.c-lines.inf-0 { stroke: var(--ink); stroke-dasharray: 5 4; }
+.c-lines.inf-1 { stroke: var(--inf-1); }
+.c-lines.inf-2 { stroke: var(--inf-2); }
+.c-lines.inf-3 { stroke: var(--inf-3); }
+.inf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+}
+.inf-key {
+  display: inline-block;
+  width: 22px;
+  margin-right: 7px;
+  vertical-align: middle;
+  border-top: 3px solid;
+}
+.inf-key.inf-0 { border-top: 3px dashed var(--ink); }
+.inf-key.inf-1 { border-color: var(--inf-1); }
+.inf-key.inf-2 { border-color: var(--inf-2); }
+.inf-key.inf-3 { border-color: var(--inf-3); }
+.inf-calc {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.inf-calc[hidden] {
+  display: none;
+}
+.inf-start,
+.inf-field {
+  display: grid;
+  gap: 4px;
+}
+.inf-start {
+  margin-bottom: 16px;
+}
+.inf-start label,
+.inf-field label {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+.inf-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+  align-items: start;
+}
+.inf-calc input,
+.inf-calc select {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--ink-3);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+.inf-calc input {
+  text-align: right;
+}
+.inf-calc input:focus-visible,
+.inf-calc select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.inf-calc input[aria-invalid="true"] {
+  border-color: var(--accent);
+}
+.inf-field small {
+  color: var(--ink-2);
+}
+.inf-result {
+  position: sticky;
+  top: calc(var(--top-h) + 12px);
+}
+.inf-rate {
+  margin: 4px 0;
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.inf-about li + li {
+  margin-top: 8px;
+}
+@media (max-width: 800px) {
+  .inf-calc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .inf-result {
+    position: sticky;
+    top: auto;
+    bottom: 0;
+    order: 2;
+  }
+  .inf-result .inf-rate {
+    font-size: 2rem;
+  }
+  .inf-result .pulse-fine,
+  .inf-result [data-inf-adds] {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .inf-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

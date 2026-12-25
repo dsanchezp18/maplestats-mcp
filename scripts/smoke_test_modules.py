@@ -1763,6 +1763,32 @@ STEPS: list[Step] = [
             and any(r["arguments"] == {"portal": "toronto"} for r in data["routes"])
         ),
     ),
+    # Household inflation. The published CPI is never revised, so November 2026 stays in
+    # the 60-month trend with these figures until November 2031.
+    Step(
+        "cpi",
+        "cpi_personal_index",
+        {"household": "all", "trend_months": 60},
+        lambda data: (
+            len(data["categories"]) == 20
+            and abs(data["estimate_percent"] - data["official_percent"]) < 1
+            and any(
+                t["period"] == "2026-11" and abs(t["official_percent"] - 2.358) < 0.001
+                for t in data["trend"]
+            )
+        ),
+    ),
+    Step(
+        "cpi",
+        "cpi_personal_index",
+        {
+            "spending": [
+                {"category": "rent", "amount": 1500},
+                {"category": "groceries", "amount": 600},
+            ]
+        },
+        lambda data: len(data["categories"]) == 2 and len(data["not_entered"]) == 18,
+    ),
     # Calculations across series. Hand-checked on 2026-11-07 against WDS and
     # Valet directly: Alberta employment 2,608.5 over Canada's 21,009.9 thousand
     # (14-10-0287, 2025-09) is 12.4156 %; the CPI's annual averages (v41690973,

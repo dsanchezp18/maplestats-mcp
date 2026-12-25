@@ -294,6 +294,7 @@ def test_case_captures_are_complete():
         "pulse_provincial",
         "pulse_territorial",
         "payroll",
+        "inflation",
         site.POLICY_RATE,
     ):
         case = json.loads((site.CASES_DIR / f"{key}.json").read_text(encoding="utf-8"))
@@ -303,7 +304,7 @@ def test_case_captures_are_complete():
             response = call["response"]
             provenance = (response[0] if isinstance(response, list) else response)["provenance"]
             assert provenance["url"].startswith("https://"), key
-        if key in ("counts", "toronto"):
+        if key in ("counts", "inflation", "toronto"):
             continue
         first = case["calls"][0]
         # A web page the tool parses has no script, only reproduce_code's note why.
@@ -1113,6 +1114,7 @@ def test_header_groups_apps_and_guides(built_site: Path):
     for page, group in (
         ("pulse.html", "nav-apps"),
         ("payroll.html", "nav-apps"),
+        ("inflation.html", "nav-apps"),
         ("statcan.html", "nav-guides"),
         ("stata.html", "nav-guides"),
     ):
