@@ -175,8 +175,9 @@
   height: 11px;
 }
 .pay-legend .pay-key-line {
+  width: 22px;
   height: 2px;
-  background: var(--ink-3);
+  background: var(--pc-1);
 }
 .pay-legend .pay-key-line-2 {
   height: 0;
@@ -403,7 +404,7 @@
   .pay-ledger td:first-child {
     min-width: 0;
   }
-  .pay-ledger tr > :nth-child(3):nth-last-child(2) {
+  .pay-ledger:not(.pay-all-years) tr > :nth-child(3):nth-last-child(2) {
     display: none;
   }
   .pay-ledger caption {
