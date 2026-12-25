@@ -182,6 +182,38 @@ def trailing_unavailable(flags: Iterable[Flag]) -> list[date]:
     )
 
 
+def span_note(spans: Iterable[tuple[date, str]], lang: str) -> str | None:
+    """What the latest two-ended period covers: its ref_period shows only the first year."""
+    latest = max(spans, default=None)
+    if latest is None:
+        return None
+    day, span = latest
+    start, _, end = span.partition("/")
+    label = start[:4] if start[:4] == end[:4] else f"{start[:4]}/{end[:4]}"
+    # A January start is how WDS writes a period whose months it does not give
+    # (37-10-0018's school years), so only another month is stated as fact.
+    if start[5:7] == "01":
+        return pick(
+            lang,
+            f"Each period has two ends: the value dated {day.year} is StatCan's {label}, not "
+            f"the calendar year {day.year}. The table's footnotes give the months. Cite it as "
+            f"{label}.",
+            f"Chaque période a deux bornes : la valeur datée de {day.year} est celle de {label} "
+            f"chez Statistique Canada, pas de l'année civile {day.year}. Les notes du tableau "
+            f"donnent les mois. Citez-la comme {label}.",
+        )
+    return pick(
+        lang,
+        f"Each period has two ends: the value dated {day.year} is StatCan's {label} and starts "
+        f"on {start} (StatCan's dates: {start} to {end}). It is not the calendar year "
+        f"{day.year}, nor the twelve months before {start}. Cite it as {label}.",
+        f"Chaque période a deux bornes : la valeur datée de {day.year} est celle de {label} chez "
+        f"Statistique Canada et commence le {start} (dates de Statistique Canada : du {start} au "
+        f"{end}). Ce n'est ni l'année civile {day.year}, ni les douze mois avant le {start}. "
+        f"Citez-la comme {label}.",
+    )
+
+
 def flag_notes(flags: Iterable[Flag], frequency_code: int | None, lang: str) -> list[str]:
     """E, F and x periods among the observations returned, and trailing "..", named."""
     flags = list(flags)

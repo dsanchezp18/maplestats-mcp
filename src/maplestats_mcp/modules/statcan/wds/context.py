@@ -287,6 +287,11 @@ def _context_for(
     # current dollars before 2026-11-03.
     notes = [] if overrides_unit else unit_notes(unit, lang)
     notes.extend(derived)
+    if spanned := auto_notes.span_note(
+        [(o.ref_period, o.ref_period_span) for o in series.observations if o.ref_period_span],
+        lang,
+    ):
+        notes.append(spanned)
     if flags is None:
         flags = [(o.ref_period, o.status_code, o.security_level_code) for o in series.observations]
     notes.extend(auto_notes.flag_notes(flags, frequency_code, lang))
