@@ -40,7 +40,14 @@ async def main() -> int:
     # Grouped survey table with confidence intervals.
     survey = await client.get_table("4074", max_rows=2)
     print("OK: table 4074 columns ->", survey.columns[:4])
-    ok &= survey.columns[0] == "Groupe" and survey.total_rows > 500
+    ok &= survey.columns[:3] == ["Régions", "Sexe", "Groupe"] and survey.total_rows > 500
+
+    # Page filters: without them, these rows cannot be told apart.
+    schooling = await client.get_table("3012", max_rows=1000)
+    keys = schooling.columns[:6]
+    print(f"OK: table 3012 -> {schooling.total_rows} rows, first columns {keys}")
+    ok &= keys == ["Territoire", "Genre", "Âge", "Statistique", "Libellé", "Unité"]
+    ok &= len({tuple(r[k] for k in keys) for r in schooling.rows}) == schooling.total_rows > 500
 
     static = await client.get_table(
         "population-by-age-group-2016-2041-reference-scenario-a-bas-saint-laurent", lang="en"

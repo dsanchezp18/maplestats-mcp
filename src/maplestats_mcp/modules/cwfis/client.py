@@ -58,6 +58,7 @@ from maplestats_mcp.shared.http import api_get
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.models import Provenance
 from maplestats_mcp.shared.rate_limiter import get_limiter
+from maplestats_mcp.shared.upstream_text import FEDERAL_CLOSURE_TITLE, clean_detail
 from maplestats_mcp.shared.wfs import WfsConfig, get_features
 
 CONFIG = WfsConfig(
@@ -1048,6 +1049,17 @@ async def _sitrep_get(path: str, params: dict[str, Any], lang: str = "en") -> tu
                     f"Situation report API rejected the request: {exc.response.text[:200]}",
                     "l'API des rapports de situation a refusé la requête (message de l'API, en "
                     f"anglais) : {exc.response.text[:200]}",
+                ) from exc
+            if FEDERAL_CLOSURE_TITLE in clean_detail(exc.response.text).lower():
+                raise lang_error(
+                    UpstreamUnavailable,
+                    lang,
+                    "CWFIS situation reports are offline: the Government of Canada answers "
+                    f"HTTP {status} with a notice that some of its sites are closed for now as "
+                    "a cyber safety measure.",
+                    "les rapports de situation du SCIFV sont hors ligne : le gouvernement du "
+                    f"Canada répond HTTP {status} avec un avis selon lequel certains de ses sites "
+                    "sont fermés temporairement par mesure de sécurité cyber.",
                 ) from exc
             raise lang_error(
                 UpstreamError,

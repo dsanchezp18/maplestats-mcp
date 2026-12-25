@@ -31,4 +31,17 @@ FIELD_LABELS = {
     "de_coln": "Libellé",
     "de_detl": "Détail",
     "mesr": "Unité",
+    # Page filters the header gives no label for (39 tables sampled 2026-12-25).
+    "tertr": "Territoire",
+    "de_tertr": "Territoire",
+    "de_tertr_refrn": "Territoire",
+    "de_regn": "Région",
+    "sexe": "Sexe",
+    "genre": "Genre",
+    "age": "Âge",
+    "de_stat": "Statistique",
+    "annee": "Année",
+    "de_annee": "Année",
+    "de_temps_refrn": "Période",
+    "nm_temps_refrn": "Période",
 }
