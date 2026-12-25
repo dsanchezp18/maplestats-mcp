@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+{{> head}}
+<title>{en}Household inflation: renters, owners and your own spending{fr}Inflation des ménages : locataires, propriétaires et vos dépenses{/} · MapleStats MCP</title>
+<link rel="stylesheet" href="{{root}}assets/charts.css">
+<link rel="stylesheet" href="{{root}}assets/inflation.css">
+<script src="{{root}}assets/charts.js" defer></script>
+<script src="{{root}}assets/inflation.js" defer></script>
+<meta name="description" content="{en}Estimated inflation in Canada for renters and for owners with or without a mortgage, beside the official CPI. Enter your own spending.{fr}Inflation estimée au Canada pour les locataires et les propriétaires avec ou sans prêt, à côté de l'IPC officiel. Entrez vos dépenses.{/}">
+</head>
+<body>
+{{> header}}
+<main id="main" class="hub">
+<div class="wrap hub-shell">
+
+<header class="hub-head">
+  <div class="hub-title">
+    <p class="label">{en}Household inflation{fr}Inflation des ménages{/}</p>
+    <h1>{en}Whose inflation?{fr}L'inflation de qui?{/}</h1>
+    <p class="hub-dek">{en}Everyone is assumed to face the same price changes, but renters and homeowners spend on different things, so the cost of what they buy rises at different rates. These are MapleStats estimates for Canada, beside the official Consumer Price Index.{fr}Les prix sont supposés varier de la même façon pour tous, mais locataires et propriétaires ne dépensent pas pour les mêmes choses : le coût de leurs achats augmente donc à des rythmes différents. Voici des estimations de MapleStats pour le Canada, à côté de l'Indice des prix à la consommation officiel.{/}</p>
+  </div>
+  <dl class="hub-meta">
+    <div><dt>{en}Latest month{fr}Dernier mois{/}</dt><dd>{{inf_month}}</dd></div>
+    <div><dt>{en}Official CPI, 12 months{fr}IPC officiel, 12 mois{/}</dt><dd>{{inf_official}}</dd></div>
+    <div><dt>{en}Read on{fr}Lu le{/}</dt><dd>{{inf_captured}}</dd></div>
+  </dl>
+</header>
+
+<script type="application/json" id="inf-data">{{inf_data}}</script>
+
+<section class="hub-sec" aria-labelledby="now-h">
+  <h2 id="now-h" class="hub-h">{en}Now{fr}Maintenant{/}</h2>
+  {{inf_tiles}}
+  <p class="pulse-panel-note">{en}<strong>How accurate?</strong> Only the figure for all households can be checked. There the method gave more than the official rate, above all in the first two years. The average difference, in points: {{inf_gap_years}}. The largest: {{inf_gap_max}}. The figure for one group cannot be checked and can miss by more. Estimates for information, not official statistics.{fr}<strong>Quelle exactitude?</strong> Seul le chiffre de tous les ménages peut être vérifié. La méthode y donnait plus que le taux officiel, surtout les deux premières années. Écart moyen, en points : {{inf_gap_years}}. Écart le plus grand : {{inf_gap_max}}. Le chiffre d'un groupe ne peut pas être vérifié, et son erreur peut être plus grande. Estimations à titre informatif, et non des statistiques officielles.{/}</p>
+  <p class="pulse-panel-note">{en}<strong>Owners with a mortgage</strong> depend most on an assumption: how much of the payment is interest. With {{inf_interest}}% the rate is {{inf_low_now}}; with {{inf_interest_high}}%, {{inf_high_now}}. The two were furthest apart in {{inf_far_month}}: {{inf_low_far}} and {{inf_high_far}}.{fr}<strong>Les propriétaires avec prêt</strong> dépendent le plus d'une hypothèse : la part d'intérêts dans le paiement. Avec {{inf_interest}} %, le taux est de {{inf_low_now}}; avec {{inf_interest_high}} %, de {{inf_high_now}}. L'écart le plus grand était en {{inf_far_month}} : {{inf_low_far}} et {{inf_high_far}}.{/}</p>
+</section>
+
+<section class="hub-sec" id="history" aria-labelledby="history-h">
+  <h2 id="history-h" class="hub-h">{en}Since {{inf_year}}{fr}Depuis {{inf_year}}{/}</h2>
+  <figure class="chart-wrap pulse-panel">
+    <p class="pulse-chart-title">{en}12-month change in the cost of the same purchases{fr}Variation sur 12 mois du coût des mêmes achats{/}</p>
+    {{inf_chart}}
+  </figure>
+  {{inf_years}}
+</section>
+
+<section class="hub-sec" id="yours" aria-labelledby="yours-h">
+  <h2 id="yours-h" class="hub-h">{en}Your own spending{fr}Vos propres dépenses{/}</h2>
+  <noscript><p>{en}The calculator needs JavaScript. The tables on this page do not.{fr}La calculatrice a besoin de JavaScript. Les tableaux de cette page, non.{/}</p></noscript>
+  <div class="inf-calc" data-inf-calc hidden>
+    <div class="inf-form">
+      <p class="pulse-panel-note">{en}Dollars you spend in a month now. What you type stays in your browser: this page does not send or save it.{fr}Vos dépenses d'un mois, en dollars d'aujourd'hui. Ce que vous tapez reste dans votre navigateur : cette page ne l'envoie pas et ne le conserve pas.{/}</p>
+      <div class="inf-start">
+        <label for="inf-start">{en}Start from the average for{fr}Partir de la moyenne pour{/}</label>
+        <select id="inf-start" autocomplete="off"><option value="">{en}An empty form{fr}Un formulaire vide{/}</option>{{inf_start}}</select>
+        <button type="button" class="inf-fill" data-inf-fill>{en}Fill in these amounts{fr}Remplir avec ces montants{/}</button>
+      </div>
+      <div class="inf-fields">{{inf_fields}}</div>
+    </div>
+    <div class="inf-result pulse-panel">
+      <p class="pulse-chart-title">{en}Your prices, past 12 months{fr}Vos prix, 12 derniers mois{/}</p>
+      <div aria-live="polite" aria-atomic="true">
+        <p class="inf-rate" data-inf-rate>–</p>
+        <p data-inf-text></p>
+      </div>
+      <p data-inf-adds></p>
+      <p class="pulse-fine">{en}Official CPI, {{inf_month}}: {{inf_official}}. An estimate for information; categories left empty count as zero.{fr}IPC officiel, {{inf_month}} : {{inf_official}}. Estimation à titre informatif; les catégories vides comptent pour zéro.{/}</p>
+    </div>
+  </div>
+  <p class="pulse-fine">{en}Statistics Canada has its own <a href="https://www150.statcan.gc.ca/n1/pub/71-607-x/71-607-x2020015-eng.htm">Personal Inflation Calculator</a>, for Canada and each province.{fr}Statistique Canada a son propre <a href="https://www150.statcan.gc.ca/n1/pub/71-607-x/71-607-x2020015-fra.htm">Calculateur de taux d'inflation personnel</a>, pour le Canada et chaque province.{/}</p>
+</section>
+
+<section class="hub-sec" id="why" aria-labelledby="why-h">
+  <h2 id="why-h" class="hub-h">{en}What adds to each rate{fr}Ce qui compose chaque taux{/}</h2>
+  {{inf_contributions}}
+</section>
+
+<section class="hub-sec hub-foot" id="about" aria-labelledby="about-h">
+  <h2 id="about-h" class="hub-h">{en}How it is calculated{fr}Comment c'est calculé{/}</h2>
+  <ul class="inf-about">
+    <li>{en}What each kind of household bought in {{inf_year}}, from Statistics Canada's Survey of Household Spending, is priced every month with the CPI's own components. The rate is that cost against the same month a year earlier.{fr}Les achats de chaque type de ménage en {{inf_year}}, selon l'Enquête sur les dépenses des ménages de Statistique Canada, sont évalués chaque mois avec les composantes de l'IPC. Le taux compare ce coût à celui du même mois, un an plus tôt.{/}</li>
+    <li>{en}Purchases are held fixed, while the official CPI updates its basket each year. That is one reason the two differ. Every group is assumed to pay the same price changes.{fr}Les achats sont tenus constants, alors que l'IPC officiel met son panier à jour chaque année. C'est une des raisons de l'écart. Tous les groupes sont supposés subir les mêmes variations de prix.{/}</li>
+    <li>{en}Owners' costs follow the CPI: mortgage interest, wear of the home, taxes, insurance, repairs and fees. Repaying the loan is not a price and is left out. The survey gives only the whole mortgage payment. {{inf_interest}}% of it is counted as interest, which fits the CPI's basket weights; Statistics Canada's debt service table (11-10-0065-01) gives {{inf_interest_high}}% for 2023. This is the weakest assumption.{fr}Les coûts des propriétaires suivent l'IPC : intérêts hypothécaires, usure du logement, impôts, assurances, réparations et frais. Rembourser le prêt n'est pas un prix et est exclu. L'enquête ne donne que le paiement hypothécaire entier. {{inf_interest}} % en est compté comme intérêts, ce qui correspond aux pondérations du panier de l'IPC; le tableau du service de la dette de Statistique Canada (11-10-0065-01) donne {{inf_interest_high}} % pour 2023. C'est l'hypothèse la plus fragile.{/}</li>
+    <li>{en}Also left out: income tax, savings, pension contributions, gifts, second homes, health insurance premiums and games of chance. Prices are national: rent, above all, rises at different rates in each province.{fr}Aussi exclus : impôt sur le revenu, épargne, cotisations de retraite, dons, résidences secondaires, primes d'assurance maladie et jeux de hasard. Les prix sont nationaux : le loyer, surtout, augmente à des rythmes différents selon la province.{/}</li>
+    <li>{en}The CPI is not a cost-of-living index, and neither is this. An independent project, done in a personal capacity; not a Statistics Canada product and not advice.{fr}L'IPC n'est pas un indice du coût de la vie, et ceci non plus. Projet indépendant, réalisé à titre personnel; ce n'est ni un produit de Statistique Canada ni un conseil.{/}</li>
+  </ul>
+  <h3>Sources</h3>
+  <ul class="inf-about">{{inf_sources}}</ul>
+  <p>{{inf_adapted}}</p>
+  <p>{en}In an assistant connected to MapleStats, ask for "inflation for renters" or give your spending: <code>cpi_personal_index</code> does the same sum. There, the amounts go to the assistant and to the MapleStats server.{fr}Dans un assistant connecté à MapleStats, demandez « l'inflation des locataires » ou donnez vos dépenses : <code>cpi_personal_index</code> fait le même calcul. Dans ce cas, les montants vont à l'assistant et au serveur de MapleStats.{/}</p>
+  {{how_inflation}}
+</section>
+
+</div>
+</main>
+{{> footer}}
+</body>
+</html>

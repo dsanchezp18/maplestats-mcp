@@ -54,6 +54,7 @@ from fastmcp.tools import Tool
 from maplestats_mcp import __version__
 from maplestats_mcp.modules.arcgis_hub.constants import PORTALS as ARCGIS_PORTALS
 from maplestats_mcp.modules.ckan.constants import PORTALS as CKAN_PORTALS
+from maplestats_mcp.modules.cpi import constants as cpi_constants
 from maplestats_mcp.modules.planner import client as planner
 from maplestats_mcp.modules.reproduce import french as reproduce_french
 from maplestats_mcp.modules.salary_disclosure.constants import JURISDICTIONS as SALARY_LISTS
@@ -391,6 +392,9 @@ SOURCES: dict[str, Source] = {
         "Borealis",
         "Borealis",
         domain="statistics",
+    ),
+    "cpi": Source(
+        "Household inflation estimates", "Estimations d'inflation des ménages", "utility"
     ),
     "calc": Source("Calculations across series", "Calculs entre séries", "utility"),
     "calgary": Source(
@@ -6283,6 +6287,221 @@ def pulse_coverage(lang: Lang) -> str:
 
 
 # --------------------------------------------------------------------------
+# The household inflation page (site/inflation.html): estimates from the
+# cpi_personal_index tool, cut from site/_data/cases/inflation.json. The calculator
+# (assets/inflation.js) repeats the tool's sum in the browser and sends nothing.
+# --------------------------------------------------------------------------
+
+INFLATION_LINES = {
+    "renter": "inf-1",
+    "owner_with_mortgage": "inf-2",
+    "owner_without_mortgage": "inf-3",
+}
+
+
+def inflation_context(lang: Lang) -> dict[str, str]:
+    en = lang == "en"
+    case = load_case("inflation")
+    french = [c["response"] for c in case["calls"] if c["arguments"].get("lang") == "fr"]
+    by = {
+        c["arguments"]["household"]: c["response"]
+        for c in case["calls"]
+        if c["arguments"].get("lang") != "fr"
+    }
+    periods = {r["period"] for r in by.values()}
+    if len(periods) != 1:
+        raise SystemExit(f"Household inflation: estimates for different months {sorted(periods)}")
+    latest = periods.pop()
+    names = {k: cpi_constants.HOUSEHOLDS[k][lang] for k in by}
+    labels = {c.key: (c.en if en else c.fr) for c in cpi_constants.CATEGORIES}
+    survey_year = by["all"]["survey_year"]
+    first = f"{survey_year}-01"
+
+    def day(period: str) -> str:
+        return f"{period}-01"
+
+    def pct(v: float) -> str:
+        return percent(v, lang)
+
+    trend = {k: [t for t in r["trend"] if t["period"] >= first] for k, r in by.items()}
+    official = [(day(t["period"]), t["official_percent"]) for t in trend["all"]]
+    lines = {k: [(day(t["period"]), t["estimate_percent"]) for t in trend[k]] for k in trend}
+    # Where the method can be checked: all households against the official rate.
+    gaps: dict[str, list[float]] = {}
+    for t in trend["all"]:
+        gaps.setdefault(t["period"][:4], []).append(t["estimate_percent"] - t["official_percent"])
+
+    def mean_gap(year: str) -> str:
+        mean = sum(gaps[year]) / len(gaps[year])
+        return _signed(number(abs(mean), lang, 2), round(mean, 2))
+
+    gap_years = ", ".join(f"{mean_gap(y)} {'in' if en else 'en'} {y}" for y in sorted(gaps))
+    # Owners with a mortgage if more of each payment were interest: now, and at its furthest.
+    mortgage = trend["owner_with_mortgage"]
+    furthest = max(mortgage, key=lambda t: t["high_interest_percent"] - t["estimate_percent"])
+    official_now = official[-1][1]
+    month = month_name(day(latest), lang)
+    official_name = "Official CPI" if en else "IPC officiel"
+
+    tiles = "".join(
+        _tile(
+            names[k],
+            pct(lines[k][-1][1]),
+            month + (", y/y, estimate" if en else ", sur 12 mois, estimation"),
+            ("Official CPI " if en else "IPC officiel : ") + pct(official_now),
+            _spark([v for _, v in lines[k]]),
+        )
+        for k in INFLATION_LINES
+    )
+    label = (
+        "12-month change in the cost of what each kind of household bought, with the official CPI"
+        if en
+        else "Variation sur 12 mois du coût des achats de chaque type de ménage, avec l'IPC officiel"
+    )
+
+    def year_tick(iso: str) -> str | None:
+        return iso[:4] if iso[5:7] == "01" else None
+
+    series = [
+        *((INFLATION_LINES[k], names[k], lines[k]) for k in INFLATION_LINES),
+        ("inf-0", official_name, official),
+    ]
+    legend = "".join(
+        f'<li><span class="inf-key {cls}" aria-hidden="true"></span>{esc(name)}</li>'
+        for cls, name, _ in series
+    )
+    chart = f'<ul class="inf-legend">{legend}</ul>' + chart_table(
+        charts.lines_chart(
+            series,
+            label=label,
+            value_format=pct,
+            x_tick_format=year_tick,
+            date_format=lambda iso: month_name(iso, lang),
+        ),
+        "inflation",
+        lang,
+        label,
+        ("Month" if en else "Mois", *(name for _, name, _ in series)),
+        [
+            [month_name(d, lang), *(pct(points[i][1]) for _, _, points in series)]
+            for i, (d, _) in reversed(list(enumerate(official)))
+        ],
+    )
+
+    # The same month of each year, for reading the history at a glance.
+    same_month = [i for i, (d, _) in enumerate(official) if d[5:7] == latest[5:7]]
+    years_table = (
+        '<div class="table-wrap"><table class="chart-table"><caption>'
+        + esc(label)
+        + f'</caption><thead><tr><th scope="col">{"Month" if en else "Mois"}</th>'
+        + "".join(f'<th scope="col" class="num">{esc(name)}</th>' for _, name, _ in series)
+        + "</tr></thead><tbody>"
+        + "".join(
+            f'<tr><th scope="row">{month_name(official[i][0], lang)}</th>'
+            + "".join(f'<td class="num">{pct(p[i][1])}</td>' for _, _, p in series)
+            + "</tr>"
+            for i in same_month
+        )
+        + "</tbody></table></div>"
+    )
+
+    def points(v: float) -> str:
+        return _signed(number(abs(v), lang, 2), round(v, 2))
+
+    rows = {k: {c["category"]: c for c in r["categories"]} for k, r in by.items()}
+    order = sorted(labels, key=lambda c: -rows["all"][c]["contribution_points"])
+    contributions = (
+        '<div class="table-wrap"><table class="chart-table"><caption>'
+        + (
+            f"Points each category adds to the 12-month rate, {month}"
+            if en
+            else f"Points que chaque catégorie ajoute au taux sur 12 mois, {month}"
+        )
+        + f'</caption><thead><tr><th scope="col">{"Category" if en else "Catégorie"}</th>'
+        + f'<th scope="col" class="num">{"Its price change" if en else "Variation de son prix"}</th>'
+        + "".join(f'<th scope="col" class="num">{esc(names[k])}</th>' for k in INFLATION_LINES)
+        + "</tr></thead><tbody>"
+        + "".join(
+            f'<tr><th scope="row">{esc(labels[c])}</th>'
+            f'<td class="num">{pct((rows["all"][c]["index_latest"] / rows["all"][c]["index_year_ago"] - 1) * 100)}</td>'
+            + "".join(
+                f'<td class="num">{points(rows[k][c]["contribution_points"]) if rows[k][c]["amount"] else "–"}</td>'
+                for k in INFLATION_LINES
+            )
+            + "</tr>"
+            for c in order
+        )
+        + "</tbody></table></div>"
+    )
+
+    fields = "".join(
+        f'<div class="inf-field"><label for="inf-{c.key}">{esc(labels[c.key])}</label>'
+        f'<input id="inf-{c.key}" data-inf="{c.key}" type="text" inputmode="decimal" autocomplete="off"'
+        + (f' aria-describedby="inf-{c.key}-h"' if c.hint_en else "")
+        + ">"
+        + (
+            f'<small id="inf-{c.key}-h">{esc(c.hint_en if en else c.hint_fr)}</small>'
+            if c.hint_en
+            else ""
+        )
+        + "</div>"
+        for c in cpi_constants.CATEGORIES
+    )
+    payload = {
+        "lang": lang,
+        "official": official_now,
+        "margin": cpi_constants.CHECKED_MAX_GAP,
+        "index": {
+            c: [rows["all"][c]["index_latest"], rows["all"][c]["index_year_ago"]] for c in labels
+        },
+        "labels": labels,
+        # What each kind of household bought, at the latest prices, by month.
+        "start": {
+            k: {c: round(rows[k][c]["amount"] / 12) for c in labels} for k in INFLATION_LINES
+        },
+        "t": {
+            "none": "Enter at least one amount." if en else "Entrez au moins un montant.",
+            "bad": "Not read as an amount: {what}." if en else "Montant illisible : {what}.",
+            "same": "about the same as the official rate: the gap is inside the method's own error"
+            if en
+            else "à peu près comme le taux officiel : l'écart est dans l'erreur de la méthode",
+            "higher": "{gap} above the official rate" if en else "{gap} au-dessus du taux officiel",
+            "lower": "{gap} below the official rate" if en else "{gap} sous le taux officiel",
+            "adds": "What adds most: {what}." if en else "Ce qui ajoute le plus : {what}.",
+        },
+    }
+    start_options = "".join(
+        f'<option value="{k}">{esc(names[k])}</option>' for k in INFLATION_LINES
+    )
+    citations = (by["all"] if en else french[0])["citations"]
+    return {
+        "inf_data": esc_json(payload),
+        "inf_month": esc(month),
+        "inf_captured": esc(long_date(case["captured"], lang)),
+        "inf_year": survey_year,
+        "inf_official": esc(pct(official_now)),
+        "inf_tiles": f'<ul class="pulse-tiles inf-tiles">{tiles}</ul>',
+        "inf_chart": chart,
+        "inf_years": years_table,
+        "inf_contributions": contributions,
+        "inf_fields": fields,
+        "inf_start": start_options,
+        "inf_gap_years": gap_years,
+        "inf_gap_max": number(max(abs(g) for of in gaps.values() for g in of), lang, 1),
+        "inf_interest": number(by["all"]["interest_share_percent"], lang, 0),
+        "inf_interest_high": number(by["all"]["high_interest_share_percent"], lang, 0),
+        "inf_high_now": esc(pct(mortgage[-1]["high_interest_percent"])),
+        "inf_low_now": esc(pct(mortgage[-1]["estimate_percent"])),
+        "inf_high_far": esc(pct(furthest["high_interest_percent"])),
+        "inf_low_far": esc(pct(furthest["estimate_percent"])),
+        "inf_far_month": esc(month_name(day(furthest["period"]), lang)),
+        "inf_adapted": esc((by["all"] if en else french[0])["notes"][-1]),
+        "inf_sources": "".join(f"<li>{esc(c)}</li>" for c in citations),
+        "how_inflation": how_block(case, "inflation", lang),
+    }
+
+
+# --------------------------------------------------------------------------
 # The Payroll page (site/payroll.html): British Columbia's core public service
 # pay, cut from site/_data/cases/payroll.json (scripts/capture_cases.py
 # payroll). The page is a dashboard: assets/payroll.js redraws it for any year
@@ -7842,6 +8061,7 @@ def _write_site(
         pulse_provincial = pulse_provincial_context(lang)
         pulse_territorial = pulse_territorial_context(lang)
         payroll = payroll_context(lang)
+        inflation = inflation_context(lang)
         for page in pages:
             context = {
                 **shared,
@@ -7855,6 +8075,7 @@ def _write_site(
                 **pulse_territorial,
                 "pulse_coverage": pulse_coverage(lang),
                 **payroll,
+                **inflation,
                 "lang": lang,
                 "root": root,
                 "page": page.name,
@@ -7887,8 +8108,9 @@ def _write_site(
                 **{f"stata_{name}": html for name, html in stata_help[lang].items()},
                 "cur_pulse": ' aria-current="page"' if page.name == "pulse.html" else "",
                 "cur_payroll": ' aria-current="page"' if page.name == "payroll.html" else "",
+                "cur_inflation": ' aria-current="page"' if page.name == "inflation.html" else "",
                 "cur_apps": " is-current"
-                if page.name in ("pulse.html", "payroll.html", "cases.html")
+                if page.name in ("pulse.html", "inflation.html", "payroll.html", "cases.html")
                 else "",
                 "cur_guides": " is-current"
                 if page.name in ("statcan.html", "toronto.html", "stata.html")
@@ -7911,6 +8133,7 @@ def _write_site(
                 "toronto.html",
                 "pulse.html",
                 "payroll.html",
+                "inflation.html",
             ):
                 rendered = link_tools(rendered, set(by_name), root)
             if lang == "fr":
@@ -8061,6 +8284,7 @@ def llms_txt(modules: list[ModuleDoc], counts: dict[str, int]) -> str:
         f"- [City of Toronto]({page_url('toronto.html', 'en')}): open.toronto.ca datasets, what their columns mean, and the portal's rules",
         f"- [Stata]({page_url('stata.html', 'en')}): the maplestats command for Stata 17 or newer, its examples and full reference",
         f"- [Pulse]({page_url('pulse.html', 'en')}): a running read on the Canadian economy, for Canada, each province and each territory, every figure fetched through MapleStats",
+        f"- [Household inflation]({page_url('inflation.html', 'en')}): estimated inflation for renters and for owners with and without a mortgage beside the official CPI, with a calculator for your own spending",
         f"- [Payroll Explorer]({page_url('payroll.html', 'en')}): British Columbia public service pay since FYE2007, with Alberta's and Ontario's salary disclosure lists, a dashboard drawn from the salary_ tools, without names",
         f"- [Demos]({page_url('cases.html', 'en')}): recorded calls behind real questions",
         f"- [FAQ and licences]({page_url('faq.html', 'en')}): whether queries are saved, and what applies to the data",

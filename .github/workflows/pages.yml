@@ -72,11 +72,16 @@ jobs:
       - name: Build the site (with fresh Pulse data when the sources answer)
         id: build
         run: |
+          # On its own, so that a failure here cannot take Pulse back to older data.
+          uv run python scripts/capture_cases.py inflation \
+            || { git checkout -- site/_data/cases/inflation.json
+                 cp .pulse-last-good/inflation.json site/_data/cases/ 2>/dev/null || true
+                 echo "::warning::Household inflation not refreshed"; }
           files="pulse pulse_provincial pulse_territorial"
           if uv run python scripts/capture_cases.py pulse pulse_provincial pulse_territorial \
             && uv run python scripts/build_site.py --out build/site; then
             mkdir -p .pulse-last-good
-            for f in $files; do cp "site/_data/cases/$f.json" .pulse-last-good/; done
+            for f in $files inflation; do cp "site/_data/cases/$f.json" .pulse-last-good/; done
             echo "pulse=fresh" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -89,7 +94,7 @@ jobs:
           fi
           echo "::warning::Pulse data not refreshed; building from the committed file"
           git checkout -- site/_data/cases/pulse.json site/_data/cases/pulse_provincial.json \
-            site/_data/cases/pulse_territorial.json
+            site/_data/cases/pulse_territorial.json site/_data/cases/inflation.json
           rm -rf build/site
           uv run python scripts/build_site.py --out build/site
       - if: steps.build.outputs.pulse == 'fresh'

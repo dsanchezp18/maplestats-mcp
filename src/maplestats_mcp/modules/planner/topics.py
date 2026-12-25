@@ -209,6 +209,27 @@ _DEFINITION_TERMS = (
     "involontaire*",
 )
 # How the CPI and the national accounts are built: the guides' text answers these.
+_PERSONAL_INFLATION_TERMS = (
+    "personal inflation",
+    "my inflation",
+    "own inflation",
+    "my spending",
+    "inflation for renters",
+    "inflation of renters",
+    "renters inflation",
+    "inflation for homeowners",
+    "homeowners inflation",
+    "tenant inflation",
+    "inflation for owners",
+    "inflation for tenants",
+    "inflation personnelle",
+    "inflation pour les locataires",
+    "inflation pour les proprietaires",
+    "mon inflation",
+    "mes depenses",
+    "inflation des locataires",
+    "inflation des proprietaires",
+)
 _CPI_METHOD_TERMS = (
     "owned accommodation",
     "basket update",
@@ -603,6 +624,7 @@ TOPICS: tuple[Topic, ...] = (
             "cout de la vie",
             "prix",
             *_CORE_INFLATION_TERMS,
+            *_PERSONAL_INFLATION_TERMS,
             *_PRICE_LEVEL_TERMS,
             *_QUALITY_CHANGE_TERMS,
         ),
@@ -610,6 +632,13 @@ TOPICS: tuple[Topic, ...] = (
             PlanStep(
                 "statcan_indicators_get_indicators",
                 "latest headline CPI and change: query='consumer price index'",
+            ),
+            PlanStep(
+                "cpi_personal_index",
+                "an estimate for renters, owners or the user's own spending, beside the official "
+                "CPI: household='renter', or spending=[{category, amount}]",
+                _PERSONAL_INFLATION_TERMS,
+                cues=_PERSONAL_INFLATION_TERMS,
             ),
             PlanStep("wds_search_cubes", "CPI table by component or province (e.g. 18-10-0004)"),
             PlanStep(

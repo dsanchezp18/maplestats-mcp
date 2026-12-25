@@ -1312,6 +1312,11 @@ FR: dict[str, str] = {
     "the release and its article id (last 100 days)": (
         "le communiqué et l'identifiant de son article (100 derniers jours)"
     ),
+    "an estimate for renters, owners or the user's own spending, beside the official "
+    "CPI: household='renter', or spending=[{category, amount}]": (
+        "une estimation pour les locataires, les propriétaires ou les dépenses de l'utilisateur, "
+        "à côté de l'IPC officiel : household='renter', ou spending=[{category, amount}]"
+    ),
     "an older release, back to 2012": "un communiqué plus ancien, en remontant jusqu'en 2012",
     "every table, survey and PDF of the release, and of its previous releases": (
         "tous les tableaux, enquêtes et PDF du communiqué et des communiqués précédents"

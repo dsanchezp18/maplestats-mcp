@@ -458,6 +458,19 @@ CASES: dict[str, list[dict[str, Any]]] = {
             "compact": True,
         },
     ],
+    # The household inflation page (site/inflation.html): one estimate per kind of
+    # household, with the months since January 2023, the survey year.
+    "inflation": [
+        *(
+            {
+                "name": "cpi_personal_index",
+                "arguments": {"household": household, "trend_months": 60},
+            }
+            for household in ("renter", "owner_with_mortgage", "owner_without_mortgage", "all")
+        ),
+        # The French page's sources and notes.
+        {"name": "cpi_personal_index", "arguments": {"household": "all", "lang": "fr"}},
+    ],
     # The Payroll page (site/payroll.html): British Columbia's public service
     # pay, FYE2007 to the latest year, with Alberta and Ontario beside it, all
     # through the salary_ tools. Names are
@@ -731,7 +744,7 @@ async def _record(client: Client, call: dict[str, Any], with_scripts: bool) -> d
 
 def _wants_scripts(key: str, n: int, call: dict[str, Any]) -> bool:
     """A case's first call has scripts."""
-    return n == 0 and key not in ("counts", "prompts", "toronto")
+    return n == 0 and key not in ("counts", "inflation", "prompts", "toronto")
 
 
 def _payroll_follow_ups(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
