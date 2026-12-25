@@ -30,6 +30,7 @@ ENVELOPES = {
     "2.2.0.0.0.0.0.0.0.0": FIXTURE["series_canada"],
     "14.2.0.0.0.0.0.0.0.0": FIXTURE["series_ontario"],
     "29.24.0.0.0.0.0.0.0.0": FIXTURE["missing_whitehorse_butter"],
+    "29.24.1.0.0.0.0.0.0.0": FIXTURE["missing_whitehorse_butter"],
 }
 
 
@@ -133,6 +134,12 @@ async def test_one_missing_coordinate_still_raises_the_explanation(httpx_mock):
     _mock(httpx_mock)
     with pytest.raises(NotFound, match="does not publish a series"):
         await _fn(tools.wds_get_data_from_cube_coord)(18100004, "29.24")
+
+
+async def test_a_position_too_many_is_not_called_unpublished(httpx_mock):
+    _mock(httpx_mock)
+    with pytest.raises(InvalidInput, match=r"has 2 dimensions.*use 29\.24,"):
+        await _fn(tools.wds_get_data_from_cube_coord)(18100004, "29.24.1")
 
 
 async def test_data_is_cached_for_any_order_of_the_same_coordinates(httpx_mock):

@@ -2045,18 +2045,15 @@ FR: dict[str, str] = {
         "automatisé."
     ),
     # Toronto wards
-    "Toronto wards: councillor, RentSafeTO scores, neighbourhoods": (
-        "Quartiers électoraux de Toronto : conseiller, notes RentSafeTO, quartiers"
+    "Toronto wards: RentSafeTO scores, neighbourhoods": (
+        "Quartiers électoraux de Toronto : notes RentSafeTO, quartiers"
     ),
-    "one ward in one call: its councillor, RentSafeTO scores (with the lowest "
+    "one ward in one call: its RentSafeTO scores (with the lowest "
     "buildings) and each overlapping neighbourhood's 2016 renter share: ward=<number "
     "or name>": (
-        "un quartier électoral en un appel : son conseiller, ses notes RentSafeTO (avec les "
+        "un quartier électoral en un appel : ses notes RentSafeTO (avec les "
         "immeubles les moins bien notés) et la part de locataires en 2016 de chaque quartier "
         "qui le chevauche : ward=<numéro ou nom>"
-    ),
-    "the ward's councillor: ward=<number or name>": (
-        "le conseiller du quartier électoral : ward=<numéro ou nom>"
     ),
     "every evaluated building in the ward, worst score first: ward=<number or name>": (
         "chaque immeuble évalué du quartier électoral, la pire note d'abord : ward=<numéro ou nom>"
@@ -2089,11 +2086,6 @@ FR: dict[str, str] = {
         "les notes RentSafeTO sont des évaluations depuis 2023 et ne couvrent que les "
         "immeubles de 3 étages et plus ou de 10 logements et plus. Dites de quelle année et "
         "de quel tableau vient chaque chiffre."
-    ),
-    "Toronto City Council: the mayor and the 25 ward councillors, or ward=<number or "
-    "name> for one": (
-        "Conseil municipal de Toronto : la mairesse ou le maire et les 25 conseillers des "
-        "quartiers électoraux, ou ward=<numéro ou nom> pour un seul"
     ),
     "one Neighbourhood Profiles row across all 140 neighbourhoods on "
     "open.toronto.ca, ranked: characteristic=<exact label>, e.g. 'Renter' with "

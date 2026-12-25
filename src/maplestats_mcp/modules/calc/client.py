@@ -134,6 +134,8 @@ def _statcan_loaded(series: VectorSeries, info: dict[str, Any] | None, lang: str
     ctx = series.context
     multiplier = series.observations[0].scale_multiplier if series.observations else 1
     ppy = FREQUENCY_PPY.get(int(info.get("frequencyCode") or 0)) if info else None
+    if ppy is None:  # "Occasional" tables, such as quarterly population
+        ppy = infer_periods_per_year([o.ref_period for o in series.observations])
     releases = [o.release_time for o in series.observations if o.release_time is not None]
     release = max(releases).date().isoformat() if releases else None
     if release is None and ctx is not None and ctx.table_release_time:

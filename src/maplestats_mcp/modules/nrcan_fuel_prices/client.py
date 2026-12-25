@@ -427,6 +427,18 @@ async def get_prices(
                 f"ses chiffres {served}.",
             )
         )
+    today = date.today().isoformat()
+    unfinished = periods[-1] > today
+    if unfinished:
+        notes.append(
+            fr_or_en(
+                lang,
+                f"The latest period ({periods[-1]}) is not over: its price averages only the days "
+                "published so far. Compare the period before it.",
+                f"La dernière période ({periods[-1]}) n'est pas terminée : son prix ne fait la "
+                "moyenne que des jours publiés jusqu'ici. Comparez la période précédente.",
+            )
+        )
     if latest_n is not None and len(periods) < latest_n:
         years = " and ".join(str(y) for y, _u in fetched)
         years_fr = " et ".join(str(y) for y, _u in fetched)
@@ -456,6 +468,11 @@ async def get_prices(
         title=caption,
         source_url=url,
         provenance=_provenance(
-            url, cached, "nrcan_fuel_prices.FuelPrices", lang, _as_of(periods[-1]), fetched
+            url,
+            cached,
+            "nrcan_fuel_prices.FuelPrices",
+            lang,
+            _as_of(min(periods[-1], today)),
+            fetched,
         ),
     )

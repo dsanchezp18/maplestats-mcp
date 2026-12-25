@@ -108,13 +108,13 @@ NOTES = {
     "ghgrp_gwp": {
         "en": "CO2e uses the global warming potentials of the IPCC Fifth Assessment Report "
         "over the whole series. From 2022, CO2 from biomass combustion is reported but "
-        "excluded from total_co2e. Facilities report above a threshold (10 kt CO2e from "
-        "2017, 50 kt before), so counts jump in 2017.",
+        "excluded from total_co2e. Facilities report above a threshold (100 kt CO2e to "
+        "2008, 50 kt from 2009, 10 kt from 2017), so counts jump in 2009 and 2017.",
         "fr": "Les éq. CO₂ utilisent les potentiels de réchauffement planétaire du cinquième "
         "rapport d'évaluation du GIEC pour toute la série. Depuis 2022, le CO2 issu de la "
         "combustion de biomasse est déclaré mais exclu de total_co2e. Les installations "
-        "déclarent au-delà d'un seuil (10 kt éq. CO₂ depuis 2017, 50 kt avant), d'où la "
-        "hausse du nombre d'installations en 2017.",
+        "déclarent au-delà d'un seuil (100 kt éq. CO₂ jusqu'en 2008, 50 kt dès 2009, 10 kt "
+        "dès 2017), d'où la hausse du nombre d'installations en 2009 et en 2017.",
     },
     "ghgrp_contacts": {
         "en": "The file also lists each facility's public contact (name, telephone, email); "
@@ -1415,8 +1415,9 @@ def scan_ghgrp(
                 facility=_text(_cell(r, col["facility"])) or "",
                 city=_text(_cell(r, col["city"])),
                 province=_text(_cell(r, col["province"])),
-                latitude=_number(_cell(r, col["latitude"])),
-                longitude=_number(_cell(r, col["longitude"])),
+                # Rows with no coordinates carry 0, 0.
+                latitude=_number(_cell(r, col["latitude"])) or None,
+                longitude=_number(_cell(r, col["longitude"])) or None,
                 npri_id=None if npri in ("", "0") else npri,
                 naics=_text(_cell(r, col["naics"])),
                 naics_name=_text(_cell(r, col[f"naics_{suffix}"])),

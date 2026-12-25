@@ -264,7 +264,7 @@ CASES: dict[str, list[dict[str, Any]]] = {
             "arguments": {"series_names": ["V39079"], "start_date": "2015-01-01"},
             "compact": True,
         },
-        # Daily markets since December of the year before last. In the first days of
+        # Daily markets since January of the year before last. In the first days of
         # January the latest yields are still last year's, and their change is
         # measured from the close of the year before that.
         {
@@ -277,7 +277,7 @@ CASES: dict[str, list[dict[str, Any]]] = {
                     "BD.CDN.RRB.DQ.YLD",
                     "FXUSDCAD",
                 ],
-                "start_date": f"{datetime.now(UTC).year - 2}-12-01",
+                "start_date": f"{datetime.now(UTC).year - 2}-01-01",
             },
             "compact": True,
         },

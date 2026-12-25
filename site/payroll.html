@@ -105,6 +105,8 @@
 
   <section class="hub-sec pulse-panel pay-ledger-panel" id="employees" aria-labelledby="employees-h">
     <h2 id="employees-h" class="pulse-chart-title">{en}Employees{fr}Employés{/}</h2>
+    <details class="pay-list" data-pay-list>
+    <summary>{en}Search the list, one row per post{fr}Chercher dans la liste, une ligne par poste{/}</summary>
     <p class="pulse-panel-note">{en}Each search asks MapleStats live with <code>salary_search</code> and <code>include_names</code> set to false, so names never reach this page.{fr}Chaque recherche interroge MapleStats en direct avec <code>salary_search</code> et <code>include_names</code> à false : les noms n'arrivent jamais sur cette page.{/}</p>
     <form class="pay-controls pay-filters" data-pay-ledger-form>
       <label class="pay-field"><span data-pay-form-year-name>{en}Fiscal year{fr}Exercice{/}</span>
@@ -152,6 +154,7 @@
       <span data-pay-page></span>
       <button type="button" class="pay-button" data-pay-next>{en}Next{fr}Suivant{/}</button>
     </div>
+    </details>
   </section>
 
 </div>

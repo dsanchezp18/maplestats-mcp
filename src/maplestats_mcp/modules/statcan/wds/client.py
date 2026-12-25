@@ -764,6 +764,18 @@ async def explain_missing_coordinate(pid: int, coordinate: str, method: str) -> 
     fr = _LANG.get() == "fr"
     ids = coordinate.split(".")
     labels: list[str] = []
+    count = len(list_or_empty(cube, "dimension"))
+    if any(part not in ("", "0") for part in ids[count:]):
+        shorter = ".".join(ids[:count])
+        raise InvalidInput(
+            _m(
+                f"{method}: table {pid} has {count} dimensions, and the coordinate names more. "
+                f"Fix: use {shorter}, one member id per dimension in order.",
+                f"{method} : le tableau {pid} a {count} dimensions, et la coordonnée en nomme "
+                f"davantage. Solution : utilisez {shorter}, un identifiant de membre par "
+                "dimension, dans l'ordre.",
+            )
+        )
     for dim in list_or_empty(cube, "dimension"):
         position = int(dim["dimensionPositionId"])
         dim_name = dim.get("dimensionNameFr" if fr else "dimensionNameEn") or ""

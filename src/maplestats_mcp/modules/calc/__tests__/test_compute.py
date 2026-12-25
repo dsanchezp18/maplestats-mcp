@@ -81,6 +81,30 @@ def test_ratio_aligns_by_period_and_uses_full_units():
     assert compute.ratio_unit(alberta, canada, 100, "en") == "percent"
 
 
+def test_ratio_says_when_only_one_series_is_at_annual_rates():
+    # Monthly sales of 10 over GDP of 1,200 a year are 10% of it, not 0.83%.
+    sales = _series("v1", _monthly(2025, [10.0] * 12), unit="Dollars")
+    gdp = _series(
+        "v2",
+        [(date(2025, m, 1), 1200.0) for m in (1, 4, 7, 10)],
+        ppy=4,
+        unit="Dollars at annual rates",
+    )
+    points, _, _, notes = compute.ratio(
+        sales,
+        gdp,
+        multiplier=100,
+        frequency="annual",
+        aggregation="average",
+        first=None,
+        last=None,
+        latest_n=1,
+        lang="en",
+    )
+    assert points[0].value == pytest.approx(0.8333, abs=1e-3)
+    assert any("multiply it by 12" in note for note in notes)
+
+
 def test_ratio_window_keeps_missing_points_as_null():
     a = _series("v1", _monthly(2024, [1.0, 2.0, 3.0]))
     b = _series("v2", _monthly(2024, [2.0, None, 0.0]))

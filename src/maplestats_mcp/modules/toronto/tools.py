@@ -189,14 +189,14 @@ async def toronto_search_dinesafe(
 
 @tool
 async def toronto_get_councillors(ward: str | None = None, lang: Lang = "en") -> CouncilRoster:
-    """List Toronto's mayor and city councillors, or the councillor for one ward.
+    """List Toronto's 2022-2026 council, the previous one: mayor and ward councillors.
 
-    Use for: who is the city councillor for a Toronto ward (number "10",
-    "Ward 10" or name "Spadina-Fort York"), or the whole council (the
-    mayor and the 25 ward councillors), with each member's City Hall
-    office email, phone, address and toronto.ca page, from the City's
-    Elected Officials' Contact Information for the 2022-2026 term. For a
-    postal code's councillor, MP and MPP use represent_lookup_postcode.
+    Use for: who was the city councillor for a Toronto ward (number "10",
+    "Ward 10" or name "Spadina-Fort York") from 2022 to 2026, or that whole
+    council. Not the current council: the one elected in 2026 took office on
+    18 November 2026 and the City retired this dataset. For who represents a
+    place now use represent_lookup_postcode, and check the answer against
+    toronto.ca's members of council page, which the result links.
     English only.
     Keywords: city councillor, ward councillor, city council, mayor,
     council members, elected officials, ward, contact.
@@ -285,10 +285,10 @@ async def toronto_compare_neighbourhoods(
 async def toronto_get_ward_profile(
     ward: str, lowest: int = 5, min_overlap: float = 0.01, lang: Lang = "en"
 ) -> WardHousingProfile:
-    """Profile a Toronto ward: its councillor, RentSafeTO scores and its neighbourhoods' renters.
+    """Profile a Toronto ward: its RentSafeTO scores and its neighbourhoods' renters.
 
     Use for: one question across the City's tables about a ward
-    (number "10" or name "Spadina-Fort York"): who its councillor is,
+    (number "10" or name "Spadina-Fort York"):
     how its apartment buildings score on RentSafeTO (buildings, mean,
     median, lowest, beside the city, and the lowest-scoring buildings),
     and, for each of the 140 neighbourhoods overlapping the ward, the
@@ -297,10 +297,10 @@ async def toronto_get_ward_profile(
     table is cited in `sources`; `caveats` says why wards and
     neighbourhoods, and 2016 tenure and 2023+ scores, do not line up.
     English only.
-    Keywords: ward profile, councillor and RentSafeTO, renters,
-    apartment buildings in ward, ward summary, tenants, ward councillor,
+    Keywords: ward profile, ward RentSafeTO, renters,
+    apartment buildings in ward, ward summary, tenants, ward housing,
     neighbourhoods in ward.
-    Mots-clés : profil du quartier électoral, conseiller et RentSafeTO,
+    Mots-clés : profil du quartier électoral, RentSafeTO du quartier,
     part de locataires, immeubles d'appartements, résumé du quartier
     électoral, locataires, quartiers, conseil.
     """

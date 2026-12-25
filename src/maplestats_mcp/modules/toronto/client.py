@@ -839,14 +839,12 @@ async def get_councillors(ward: str | None = None, lang: str = "en") -> CouncilR
             cached,
             "CouncilRoster",
             lang,
-            f"Members of Toronto City Council for the {c.COUNCIL_TERM} term as the City last "
-            "published them (refreshed as available): a by-election or a vacancy can take time "
-            "to show, and toronto.ca's members of council page is the current list. Office "
-            "contacts only.",
-            f"Membres du conseil municipal de Toronto pour le mandat {c.COUNCIL_TERM}, tels que "
-            "la Ville les a publiés en dernier (mis à jour au besoin) : une élection partielle "
-            "ou un siège vacant peut tarder à paraître, et la page des membres du conseil sur "
-            "toronto.ca fait foi. Coordonnées de bureau seulement.",
+            f"NOT the current council. These are the members of the {c.COUNCIL_TERM} term; the "
+            "council elected in 2026 took office on 18 November 2026 and the City has retired "
+            f"this dataset. Current members: {c.COUNCIL_PAGE}",
+            f"PAS le conseil actuel. Ce sont les membres du mandat {c.COUNCIL_TERM} ; le conseil "
+            "élu en 2026 est entré en fonction le 18 novembre 2026 et la Ville a retiré ce jeu "
+            f"de données. Membres actuels : {c.COUNCIL_PAGE}",
         ),
     )
 
@@ -1189,13 +1187,15 @@ _WARD_CAVEATS = (
     (
         (
             "Different years: renter shares are from the 2016 census (private households by "
-            "tenure, 25% sample); scores are RentSafeTO evaluations since 2023; the councillor is "
-            "the 2022-2026 term as the City last published it."
+            "tenure, 25% sample); scores are RentSafeTO evaluations since 2023. The councillor is "
+            "left out: the City's open data stop at the 2022-2026 council. Current members: "
+            f"{c.COUNCIL_PAGE}"
         ),
         (
             "Années différentes : parts de locataires du recensement de 2016 (ménages privés selon "
             "le mode d'occupation, échantillon de 25 %) ; notes des évaluations RentSafeTO depuis "
-            "2023 ; conseiller du mandat 2022-2026 tel que la Ville l'a publié en dernier."
+            "2023. Le conseiller n'est pas donné : les données ouvertes de la Ville s'arrêtent au "
+            f"conseil 2022-2026. Membres actuels : {c.COUNCIL_PAGE}"
         ),
     ),
     (
@@ -1230,8 +1230,6 @@ async def get_ward_profile(
     wards, wards_cached = await _wards(lang)
     key = _match_ward(ward, {k: name for k, (name, _) in wards.items()}, lang)
     ward_name, ward_shape = wards[key]
-    members, council_cached = await _council(lang)
-    councillor = next((m for m in members if m.ward == key), None)
 
     evaluations, evaluations_cached = await _evaluations(lang, latest_only=True)
     in_ward = [e for e in evaluations if e.ward == key]
@@ -1290,17 +1288,10 @@ async def get_ward_profile(
         "sort": "_id",
         "limit": c.PAGE_ROWS,
     }
-    cached = (
-        wards_cached
-        and council_cached
-        and evaluations_cached
-        and areas_cached
-        and tenure.provenance.cached
-    )
+    cached = wards_cached and evaluations_cached and areas_cached and tenure.provenance.cached
     return WardHousingProfile(
         ward=key,
         ward_name=ward_name,
-        councillor=councillor,
         scores=WardScores(
             ward=_score_group(key, ward_name, in_ward),
             city=_score_group("all", None, evaluations),
@@ -1311,7 +1302,6 @@ async def get_ward_profile(
         city_renter_share=tenure.city.share,
         caveats=[pick(lang, en, fr) for en, fr in _WARD_CAVEATS],
         sources=[
-            _source(c.COUNCIL_DATASET, c.COUNCIL_RESOURCE, lang),
             _source(c.EVALUATION_DATASET, c.EVALUATION_RESOURCE, lang),
             _source(c.WARD_DATASET, c.WARD_RESOURCE, lang),
             _source(c.NEIGHBOURHOOD_DATASET, c.NEIGHBOURHOOD_RESOURCES[140], lang),

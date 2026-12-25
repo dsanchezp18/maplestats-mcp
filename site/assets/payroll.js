@@ -318,7 +318,7 @@
     if (note) {
       note.textContent = state.cat
         ? fill(T.trend_note_cat, { cat: label(state.cat), first: fye(D.firstTitled) })
-        : T.trend_note_all;
+        : state.metric === "n" ? T.trend_note_all : T.trend_note_fixed;
     }
     var name = state.cat ? m.name + " · " + label(state.cat) : m.name;
     var title = fill(T.trend_label, { metric: name, year: fye(D.latest) }) + (m.money ? ", " + dollarsNote() : "");
@@ -599,7 +599,7 @@
     var indexed = !state.group && state.metric === "n" && "n_adj" in p.y[p.latest];
     if (indexed) lines.push(years.map(function (y) { return "n_adj" in p.y[y] ? p.y[y].n_adj : null; }));
     var note = document.querySelector("[data-prov-trend-note]");
-    if (note) note.textContent = state.group ? fill(T.prov_trend_note_group, { group: state.group }) : T.prov_trend_note_all;
+    if (note) note.textContent = state.group ? fill(T.prov_trend_note_group, { group: state.group }) : state.prov === "ab" ? T.trend_note_moving : state.metric === "n" ? T.prov_trend_note_all : T.trend_note_fixed;
     var name = state.group ? m.name + " · " + state.group : m.name;
     var title = fill(T.prov_metric, { who: p.who, metric: name.toLowerCase(), first: p.first, year: p.latest }) +
       (m.money ? ", " + pNote() : "");
@@ -1040,12 +1040,15 @@
   async function search(args) {
     var mine = ++searchId;
     submitted = args;
+    stale = false;
     var prov = args.jurisdiction;
     ledger.setAttribute("aria-busy", "true");
     // On a phone the year column shows only when the rows can differ by year.
     ledger.classList.toggle("pay-all-years", !args.fiscal_year);
     status.classList.remove("is-down");
     status.textContent = T.ledger_wait;
+    // Quick clicks on Next ran past the last page.
+    prev.disabled = next.disabled = true;
     try {
       var res = await callTool("salary_search", args);
       if (mine !== searchId) return;
@@ -1084,11 +1087,18 @@
       if (mine === searchId) ledger.removeAttribute("aria-busy");
     }
   }
+  // The rows are one person each, so they load only once the reader opens the list.
+  var list = document.querySelector("[data-pay-list]");
+  var stale = true;
   function fresh() {
     offset = 0;
     remember();
-    search(query());
+    if (list.open) search(query());
+    else stale = true;
   }
+  list.addEventListener("toggle", function () {
+    if (list.open && stale) search(query());
+  });
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     fresh();
@@ -1130,6 +1140,8 @@
   var CSV_MAX = 1000;
   function csvCell(v) {
     var s = v === null || v === undefined ? "" : String(v);
+    // A title a spreadsheet would run as a formula stays text.
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   var csvButton = form.querySelector("[data-pay-csv]");
@@ -1189,7 +1201,10 @@
     }
   });
   // Another province, or another year, replaces the recorded B.C. rows.
-  if (asked || state.prov !== "bc" || state.year !== D.latest) search(query());
+  if (asked) {
+    list.open = true;
+    search(query());
+  }
   // Another page of the search on screen, not of filters typed since.
   function turn() {
     search(Object.assign({}, submitted, { offset: offset }));

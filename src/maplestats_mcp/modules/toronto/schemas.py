@@ -258,7 +258,6 @@ class WardNeighbourhoodHousing(WardNeighbourhood):
 class WardHousingProfile(BaseModel):
     ward: str = Field(description="Ward number, '01' to '25'.")
     ward_name: str
-    councillor: Councillor | None
     scores: WardScores
     buildings_without_coordinates: int = Field(
         description="The ward's evaluated buildings with no coordinates, so in no neighbourhood."
@@ -269,6 +268,6 @@ class WardHousingProfile(BaseModel):
     city_renter_share: float | None = Field(description="Toronto's 2016 renter share, 0 to 1.")
     caveats: list[str] = Field(description="What the combination of these sources cannot show.")
     sources: list[DatasetSource] = Field(
-        description="Every table used: councillors, RentSafeTO, wards, neighbourhoods, profiles."
+        description="Every table used: RentSafeTO, wards, neighbourhoods, profiles."
     )
     provenance: Provenance

@@ -45,6 +45,7 @@ from maplestats_mcp.shared.transform import (
     aggregate,
     check_sum,
     frequency_name,
+    is_annual_rate,
     parse_period,
     period_end,
     period_label,
@@ -326,6 +327,10 @@ def _scaled(series: Loaded, lang: str) -> str:
     return f"{series.info.id} × {number(mult, lang)}"
 
 
+def at_annual_rates(series: Loaded) -> bool:
+    return is_annual_rate(series.info.unit, series.info.label)
+
+
 def ratio(
     numerator: Loaded,
     denominator: Loaded,
@@ -398,6 +403,29 @@ def ratio(
                 "(les colonnes numérateur et dénominateur sont en unités entières).",
             )
         )
+    yearly = [at_annual_rates(s) for s in (numerator, denominator)]
+    if yearly[0] != yearly[1]:
+        rate_id, other = (
+            (numerator.info.id, denominator) if yearly[0] else (denominator.info.id, numerator)
+        )
+        other_ppy = other.info.periods_per_year
+        if other_ppy and other_ppy > 1 and not other.rate:
+            notes.append(
+                pick(
+                    lang,
+                    f"{rate_id} is at annual rates and {other.info.id} is not. If "
+                    f"{other.info.id} is a flow (sales or income of each period), it is not on "
+                    f"a yearly basis here: the ratio is off by a factor of {other_ppy}, so "
+                    f"{'divide' if yearly[0] else 'multiply'} it by {other_ppy} (`multiplier`). "
+                    "If it is a level (population, a price), the ratio is right as it is.",
+                    f"{rate_id} est au taux annuel et {other.info.id} ne l'est pas. Si "
+                    f"{other.info.id} est un flux (ventes ou revenus de chaque période), il "
+                    f"n'est pas ici sur une base annuelle : le rapport est faux d'un facteur "
+                    f"{other_ppy} ; {'divisez' if yearly[0] else 'multipliez'}-le par "
+                    f"{other_ppy} (`multiplier`). S'il s'agit d'un niveau (population, prix), "
+                    "le rapport est juste tel quel.",
+                )
+            )
     if numerator.rate and denominator.rate:
         notes.append(
             pick(
