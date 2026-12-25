@@ -240,8 +240,11 @@ Anthropic also lists `mcp-client-2026-09-15`, which records the server's tool li
 `mcp_tool_listing` blocks and lets a toolset pin it with `tools`; it is not used here, so
 that a problem with it cannot hide a result about caching.
 
-All these counters live in memory and reset whenever the service restarts (a deploy,
-or a free instance waking from sleep), so they are not a hard cap. **The real
+With `CHAT_USAGE_STATS_FILE` set, the day's question and token counts survive a restart:
+they start from what the file holds for the day (up to a minute of counts is lost if the
+process is killed). Without it they live in memory and a restart gives the day a new
+budget. The hourly limit per address is always in memory, because addresses are never
+saved. None of this is a hard cap. **The real
 backstop is a spend limit on the API key's workspace** (Anthropic Console, or the
 provider's dashboard): set one, and keep the key in a workspace of its own.
 

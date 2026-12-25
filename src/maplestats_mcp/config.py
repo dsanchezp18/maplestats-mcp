@@ -207,6 +207,19 @@ def get_goatcounter_token() -> str | None:
     return raw or None
 
 
+def get_commit() -> str | None:
+    """The commit this server was built from, for /health; None when run from a checkout.
+
+    The image carries MAPLE_COMMIT (Dockerfile). Render builds the image itself and names
+    the commit at run time in RENDER_GIT_COMMIT.
+    """
+    for name in ("MAPLE_COMMIT", "RENDER_GIT_COMMIT"):
+        commit = os.environ.get(name, "").strip()
+        if commit:
+            return commit
+    return None
+
+
 def get_instance_name() -> str:
     """Label for this deployment in the forwarded counts ("azure", "render")."""
     raw = os.environ.get("MAPLE_INSTANCE_NAME", "").strip().lower()

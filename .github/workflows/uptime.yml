@@ -4,6 +4,9 @@ name: uptime
 # client does (initialize, list the tools, search them) and fails when any step
 # does, so GitHub emails the repo owner about the failed run. It sends no real question: the search phrase is
 # fixed and the server counts it by tool name only.
+# Asked for hourly, but GitHub drops most scheduled runs: in December 2026 it
+# usually ran every 4 to 8 hours, with gaps of up to 21. A shorter stop goes unseen here, so an
+# external monitor on /health has to cover it (docs/ROADMAP.md, "Uptime and usage monitoring").
 on:
   schedule:
     - cron: "17 * * * *"

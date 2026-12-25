@@ -392,7 +392,7 @@ start until `MAPLE_AUTH_TOKEN` is set:
 `MAPLE_AUTH_TOKEN=<a long random string> docker compose up --build`. Clients
 then send that token as a bearer token. Docker is optional and unnecessary on
 a personal computer. If the server is exposed beyond your machine, set
-`MAPLE_AUTH_TOKEN` and keep `MAPLE_REQUIRE_AUTH=1`. `GET /health` reports uptime and version. `GET /stats`
+`MAPLE_AUTH_TOKEN` and keep `MAPLE_REQUIRE_AUTH=1`. `GET /health` reports uptime, version and the commit the image was built from. `GET /stats`
 is public, needs no token and reports calls per tool name and day, each tool's
 p50 and p95 duration, each upstream host's error counts and circuit-breaker
 state, how many requests the HTTP layer refused, by reason only (`rate_limited`,
@@ -466,6 +466,7 @@ sécurité"), and reports it.
 | `MAPLE_RESPONSE_MAX_BYTES` | `200000` | Byte budget for one tool result (minimum 10,000); a larger result has its biggest lists trimmed, and `provenance.limits` says what was kept and how to get the rest |
 | `MAPLE_GOATCOUNTER_URL`, `MAPLE_GOATCOUNTER_TOKEN` | unset | With both set (an https GoatCounter site and an API token allowed to record pageviews), each counted tool call is also sent there as the event `mcp/<instance>/<tool>` (`/error` appended on failure), in batches each minute, so counts outlive restarts and several hosts add up; no arguments or addresses, `no_sessions` on |
 | `MAPLE_INSTANCE_NAME` | `server` | The `<instance>` label in those events (`azure`, `render`) |
+| `MAPLE_COMMIT` | unset | The commit `/health` reports. The Docker image sets it from the build argument of the same name; unset, `RENDER_GIT_COMMIT` is used, then `null` |
 | `MAPLE_OPENAI_APPS_CHALLENGE` | unset | Token served as plain text at `GET /.well-known/openai-apps-challenge` (no auth), which OpenAI's plugin portal fetches to verify the domain; unset, that path answers 404 |
 | `MAPLE_GOOGLE_CONNECTED_APPS_TOKEN` | unset | Token served in a JSON `verification_tokens` array at `GET /.well-known/google-connected-apps` (no auth); unset, that path answers 404. See [Google Connected Apps setup](distribution/google/README.md) |
 | `MAPLE_USAGE_STATS` | `1` | Counts calls and durations per tool name and UTC day, each failure's error code (`not_found`, `invalid_input`, ...: a fixed list, never the message), and upstream errors per host (never arguments or client addresses), in memory, and serves them at the public `/stats` route; `0` turns both off |

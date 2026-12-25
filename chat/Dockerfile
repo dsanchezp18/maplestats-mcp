@@ -21,6 +21,11 @@ USER appuser
 EXPOSE 10000
 ENV PORT=10000
 
+# The commit the image was built from, which /health reports (docker.yml passes it). Last,
+# so that a new commit does not rebuild the layers above.
+ARG MAPLE_COMMIT=""
+ENV MAPLE_COMMIT=$MAPLE_COMMIT
+
 # uvicorn closes an idle keep-alive connection after 5 s by default; Render's proxy
 # reuses connections for longer, and a request sent down one uvicorn has just closed
 # fails at the proxy as a plain-text 502 ("upstream request failed", 2026-11-03).

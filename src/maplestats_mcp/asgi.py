@@ -258,7 +258,7 @@ def build_asgi_app():
     challenged = with_google_connected_apps(
         challenged, token=config.get_google_connected_apps_token()
     )
-    healthy = with_health_endpoint(challenged, version=__version__)
+    healthy = with_health_endpoint(challenged, version=__version__, commit=config.get_commit())
     if not config.get_usage_stats_enabled():
         return with_security_headers(healthy)
     stats = with_stats_endpoint(
