@@ -1838,6 +1838,80 @@ and the excluding-unclassified coverage; if a series is unavailable, it must
 not infer that the table is unpublished. The deterministic WDS tests cover
 the metadata hint independently of model behaviour.
 
+## Version 6: a StatCan section, and a weighted total
+
+Earlier scores mixed two things: how well a tool answers from Statistics Canada, and how
+many other publishers it covers. A StatCan-only server could not score well on them however
+good it was. v6 separates the two. These rules were written on 2026-12-25, before any tool
+was asked it.
+
+**The StatCan section is the figure to compare tools on.** It has 81 questions, all
+about Statistics Canada, and is reported by itself: 71 that its public tables answer alone, and
+10 on its methods, census and release dates.
+
+| Kind of question | Past | New | What it tests |
+| :-- | --: | --: | :-- |
+| Everyday | 9 | 11 | A figure or comparison anyone might ask for |
+| Deep cell | 4 | 7 | One value that needs several dimensions set right |
+| Series calculation | 0 | 7 | Averages, compound growth or counts over many periods |
+| Ranking | 7 | 3 | Which of many places or groups comes first, with values |
+| Two tables | 1 | 6 | Rates or shares that combine two tables |
+| Quality and revisions | 4 | 4 | Quality flags, standard errors, first-published values |
+| Trap | 4 | 4 | The obvious reading is wrong, or the figure is not published |
+| Reference | 10 | 0 | Methods, classifications, census profile and release dates |
+
+Some StatCan servers read only the data tables, so the score of each kind is printed too.
+
+**Everyday questions MapleStats missed before** (A-03, C-05, C-16, M-15, N-11, R-03, Q-08, Q-27,
+Q-39) are asked too and shown on their own line. They count in no score, because MapleStats
+was changed with most of them in view. Q-39 is asked with StatCan's revision of 2026-12-23; its
+published key is unchanged.
+
+**The weighted total adds breadth.** Weights are a judgement, so every module's own score is
+printed beside the total.
+
+| Module | Questions | Weight |
+| :-- | --: | --: |
+| StatCan | 81 | 55 |
+| Bank of Canada | 9 | 10 |
+| Federal | 13 | 10 |
+| Provincial | 15 | 10 |
+| Housing (CMHC) | 7 | 5 |
+| Municipal | 10 | 5 |
+| International | 7 | 5 |
+
+**Which past questions are reused.** All of N, V, H and Q except those a MapleStats change was
+made for, and the open-ended ones. This is a rule (`eligible` in `build_key_v6.py`) because
+the results of past questions are known. C, M, A, T, X and R are out: MapleStats was tuned on
+them.
+
+**Where the new questions come from.** A separate AI agent wrote them from StatCan's Web Data
+Service. It opened no project file, past question or answer key, and called no MCP tool. It was
+not fully blind: its session showed the project's name, MapleStats' server instructions and the
+maintainer's remarks on earlier results. Other agents answered the questions without the key,
+and a question they disagreed with was fixed or rejected. The first questions of each kind that
+passed were taken, in the writer's order.
+
+**Scoring** (`score_v6.py`). Only a fully correct answer counts; partial and wrong shares are
+shown beside it. Repeated passes are averaged. A tool with an unanswered question in a module
+gets no score for it and no total. Gaps between tools are computed on the same questions, with
+a 95% range.
+
+**Limits to state with any v6 score.** The project that makes MapleStats chose the rules and
+the weights. The H questions were written by its maintainer to show what a web search misses,
+so the report also gives the new questions' score alone. The other modules are small.
+
+The questions and key (`maple_test_v6_new.json`, `maple_test_v6.json`) stay off GitHub until
+every tool has answered. The key was locked on 2026-12-25, before any tool ran, with SHA-256
+`e7ac32bfd9227b2bc1b8ed2d0f83fac652fa29bb1a2346d6be7fdd02752c6bcf`.
+
+```bash
+uv run python -m tests.maple_test.build_key_v6 --refresh --check
+uv run python -m tests.maple_test run --arm maplestats_hosted --version v6
+uv run python -m tests.maple_test grade --version v6
+uv run python -m tests.maple_test.score_v6
+```
+
 ## Keys updated 2026-12-25
 
 The v1 to v5 keys were compared with their publishers on 2026-12-25, except the six BIS

@@ -32,6 +32,10 @@ tests/maple_test/runs_v3/
 tests/maple_test/runs_v4/
 tests/maple_test/runs_v5/
 tests/maple_test/runs_neutral/
+tests/maple_test/runs_v6/
+# v6 questions and key: public only once every tool has answered (some search the web).
+tests/maple_test/maple_test_v6.json
+tests/maple_test/maple_test_v6_new.json
 tests/maple_test/relay_logs/
 tests/maple_test/v4/judge_cache.jsonl
 tests/maple_test/v4/review_queue.md
