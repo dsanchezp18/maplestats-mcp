@@ -17,9 +17,9 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.statcan.lang import use_lang
-from maplestats_mcp.modules.statcan.pumf import tabulate
+from maplestats_mcp.modules.statcan.pumf import client, tabulate
 from maplestats_mcp.modules.statcan.pumf.schemas import PumfVariable, ValueLabel
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.remote_zip import ZipMember
 
 CSV = "PROV,LFSSTAT,FINALWT,HRLYEARN\n48,1,100,3000\n48,3,50,\n35,1,200,4000\n35,1,100,2000\n"
@@ -309,6 +309,29 @@ async def test_download_redirect_off_the_allowed_hosts_is_refused(
 
     assert [str(r.url) for r in httpx_mock.get_requests()] == [_EICS_URL]
     assert not list(tmp_path.rglob("*.part"))
+
+
+@pytest.mark.parametrize("variant", ["?x=1", "#a", "?", "?x=1#b"])
+def test_one_address_per_zip(variant):
+    assert client._check_url(_EICS_URL + variant) == client._check_url(_EICS_URL)
+    encoded = _EICS_URL.replace("/n1/", "/%6e1/")
+    assert client._check_url(encoded) == client._check_url(_EICS_URL)
+
+
+async def test_a_fourth_download_is_refused_while_three_run(httpx_mock, monkeypatch, tmp_path):
+    monkeypatch.setattr(tabulate.config, "get_pumf_cache_dir", lambda: tmp_path)
+    gate = asyncio.Event()
+    running = {str(i): asyncio.create_task(gate.wait()) for i in range(3)}
+    monkeypatch.setattr(tabulate, "_downloads", running)
+
+    with pytest.raises(UpstreamUnavailable, match="Try again in a minute"):
+        await tabulate.local_data_file(_EICS_URL, _MAIN)
+
+    gate.set()
+    await asyncio.gather(*running.values())
+    httpx_mock.add_response(url=_EICS_URL, content=_eics_zip())
+    path = await tabulate.local_data_file(_EICS_URL, _MAIN)
+    assert path.read_text() == "main rows\n"
 
 
 def _cache_file(path, size, age_seconds):

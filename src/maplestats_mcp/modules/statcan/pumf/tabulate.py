@@ -53,6 +53,9 @@ _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 _DATA_EXT = (".csv", ".dat", ".txt", *statfiles.EXTENSIONS)
 _NOT_DATA = ("bsw", "readme", "lisez", "layout", "frq", "codebook", "record", "_i.", "_o.")
 _downloads: dict[str, asyncio.Task[Path]] = {}
+# Each download takes up to the cache cap on disk and outlives its call, so
+# without a limit a caller that lists many ZIPs could fill the disk.
+_MAX_DOWNLOADS = 3
 _client = new_client(timeout=600.0, follow_redirects=True)
 # Every redirect hop is checked like shared/remote_zip.py's range reads of the
 # same ZIPs: following any Location let a link hand the download to any host.
@@ -240,6 +243,16 @@ async def local_data_file(
         return target
     task = _downloads.get(key)
     if task is None or task.done():
+        running_now = {each for each in _downloads.values() if not each.done()}
+        if len(running_now) >= _MAX_DOWNLOADS:
+            raise UpstreamUnavailable(
+                say(
+                    f"statcan_pumf: {len(running_now)} microdata files are being downloaded "
+                    "already. Try again in a minute.",
+                    f"statcan_pumf : {len(running_now)} fichiers de microdonnées sont déjà en "
+                    "téléchargement. Réessayez dans une minute.",
+                )
+            )
         wanted = [(member, target)]
         extra_keys = []
         for extra in also_extract:
@@ -879,6 +892,7 @@ async def tabulate(
                 "La statistique « mean » exige value_variable.",
             )
         )
+    url = client._check_url(url)
     members, _, _ = await client._members(url)
     member = _pick_member(members, data_file)
     stat_file = statfiles.is_stat_file(member.name)
