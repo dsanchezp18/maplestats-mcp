@@ -202,6 +202,11 @@ def apply_budget(
             logger.info("trimmed %s to %d bytes: %s", tool, max_bytes, trimmed)
     if not changed:
         return result
+    return with_payload(result, payload)
+
+
+def with_payload(result: ToolResult, payload: dict[str, Any]) -> ToolResult:
+    """`result` with `payload` as its structured content, and its text rebuilt from it."""
     # A wrapped result's text block is the bare value, not the {"result": ...} envelope.
     wrapped = ((result.meta or {}).get("fastmcp") or {}).get("wrap_result")
     body = payload.get("result") if wrapped else payload
@@ -232,14 +237,7 @@ def add_caveats(result: ToolResult, notes: Sequence[str]) -> ToolResult:
     existing = provenance.get("caveats")
     current = [str(n) for n in existing] if isinstance(existing, list) else []
     provenance["caveats"] = list(dict.fromkeys([*current, *notes]))
-    wrapped = ((result.meta or {}).get("fastmcp") or {}).get("wrap_result")
-    body = payload.get("result") if wrapped else payload
-    text = pydantic_core.to_json(body, fallback=str).decode()
-    return ToolResult(
-        content=[TextContent(type="text", text=text)],
-        structured_content=payload,
-        meta=result.meta,
-    )
+    return with_payload(result, payload)
 
 
 def with_detail(arguments: Mapping[str, Any] | None, detail: str | None) -> dict[str, Any]:
@@ -295,13 +293,7 @@ def apply_detail(
     shaped = shape(payload, detail, lang, wrapped=wrapped, tool=tool, arguments=arguments)
     if shaped is None:
         return result
-    body = shaped.get("result") if wrapped else shaped
-    text = pydantic_core.to_json(body, fallback=str).decode()
-    return ToolResult(
-        content=[TextContent(type="text", text=text)],
-        structured_content=shaped,
-        meta=result.meta,
-    )
+    return with_payload(result, shaped)
 
 
 class ResponseBudgetMiddleware(Middleware):

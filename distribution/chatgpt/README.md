@@ -21,7 +21,8 @@ run operations the reviewer had not seen. The app now uses its own address,
 | `check_test_cases.py` | Runs each test case's tool calls against the live server and fails on any case that would not pass. |
 | `DEMO_VIDEO_SCRIPT.md` | Shot list and narration for the review video. |
 
-`tests/test_chatgpt_profile.py` checks that the profile runs only what it lists.
+`tests/test_chatgpt_profile.py` checks that the profile runs only what it lists, and that
+results and errors name no other tool.
 `.github/workflows/chatgpt.yml` runs the test cases against the real publishers on every
 pull request that changes them. `tests/test_chatgpt_plugin.py` checks the field limits, the 5 + 3 test cases
 and the ZIP layout without the network.
