@@ -212,3 +212,38 @@ async def test_action_unsuccessful_envelope_in_french(httpx_mock):
     )
     with pytest.raises(UpstreamError, match="enveloppe CKAN en échec"):
         await action(_CONFIG, "site_read", lang="fr")
+
+
+# CKAN's wording, as received on 2026-12-25 (the first shortened from open.canada.ca).
+_SOLR = "Search error: 'SOLR returned an error running query: {\\'q\\': \\'hospital\\'} Error: "
+_BAD_QUERY = _SOLR + (
+    "SolrError(\\\\\\'Solr responded with an error (HTTP 400): [Reason: "
+    "org.apache.solr.search.SyntaxError: Cannot parse foo:bar:::(]\\\\\\')'"
+)
+_INDEX_DOWN = _SOLR + "SolrError(\\\\\\'Failed to connect to server at http://solr:8983\\\\\\')'"
+
+
+def _search_error(httpx_mock, message):
+    httpx_mock.add_response(
+        status_code=409,
+        json={"success": False, "error": {"__type": "Search Error", "message": message}},
+        is_reusable=True,
+    )
+
+
+async def test_a_failing_search_index_is_the_portals_outage(httpx_mock):
+    _search_error(httpx_mock, _INDEX_DOWN)
+    with pytest.raises(UpstreamUnavailable) as caught:
+        await action(_CONFIG, "package_search", params={"q": "hospital"})
+    message = str(caught.value)
+    assert "the portal's own search is failing" in message
+    # The cause, not the query CKAN echoes before it.
+    assert "Failed to connect to server" in message and "running query" not in message
+    with pytest.raises(UpstreamUnavailable, match="la recherche du portail est en panne"):
+        await action(_CONFIG, "package_search", params={"q": "hospital"}, lang="fr")
+
+
+async def test_a_query_the_index_cannot_read_is_the_callers(httpx_mock):
+    _search_error(httpx_mock, _BAD_QUERY)
+    with pytest.raises(InvalidInput, match=r"Cannot parse foo:bar:::\("):
+        await action(_CONFIG, "package_search", params={"fq": "foo:bar:::("})

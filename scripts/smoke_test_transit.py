@@ -457,6 +457,13 @@ async def main() -> int:
                 summary = await client.get_route_summary(
                     key, route.route_id, service_date=service_date
                 )
+            # On a holiday the first ten routes can all be off while others run (BC Transit
+            # in Kamloops and STL in Laval, 2026-12-25): the route of a departure found above
+            # runs that day.
+            if summary.trips_on_date == 0 and best is not None:
+                summary = await client.get_route_summary(
+                    key, best.departures[0].route_id, service_date=service_date
+                )
             scanned = sum(h.trips for h in summary.hourly)
             check(
                 summary.trips_on_date > 0 and scanned == summary.trips_on_date,
