@@ -1510,8 +1510,8 @@ TOPICS: tuple[Topic, ...] = (
         (
             PlanStep(
                 "ircc_monthly_list_tables",
-                "find the table_id: monthly permanent residents, study and work permits, "
-                "asylum claims (query='study permit'...)",
+                "table_id: monthly permanent residents, study/work permits, asylum claims; "
+                "permits held on December 31: query='year_end'",
             ),
             PlanStep("ircc_monthly_query", "query that table_id by year_from, year_to and filters"),
             PlanStep(

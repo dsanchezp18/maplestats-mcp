@@ -65,6 +65,23 @@ async def main() -> int:
     print("OK: DLI table dimensions ->", [d.key for d in dli.dimensions])
     ok &= any("learning" in d.key for d in dli.dimensions)
 
+    # Published study permits valid on December 31, confirmed live 2026-12-25.
+    held = await client.query_table(
+        "ODP_annual-TR-Study-IS_PT_study_level_year_end",
+        {"province_territory": "Ontario"},
+        year_from=2023,
+        year_to=2024,
+        group_by=[],
+    )
+    print("OK: Ontario study permits on December 31 ->", [(r.period, r.value) for r in held.rows])
+    ok &= [r.value is not None and 400_000 < r.value < 600_000 for r in held.rows] == [True, True]
+    year_end = await client.list_tables("year_end")
+    print(f"OK: {year_end.returned_count} December 31 tables")
+    ok &= year_end.returned_count >= 8
+    for table in year_end.tables:
+        described = await client.describe_table(table.table_id, lang="fr")
+        ok &= described.row_count > 1000 and described.unreadable_cells == 0
+
     for comma_file in ("ODP-Syrian_Refugees-Admissions-SkillLevel", "ODP-Afghan-AgeGroup"):
         described = await client.describe_table(comma_file)
         print(f"OK: {comma_file} (comma-separated) -> {described.row_count} rows")

@@ -73,6 +73,32 @@ MONTH_ABBR_FR = (
     "déc.",
 )
 
+# The December 31 tables: XLSX only, one file per language (EN_, FR_), yearly from 2000.
+# Checked live 2026-12-25: 8 of them, in the study permit and work permit datasets, e.g.
+# EN_ODP_annual-TR-Study-IS_PT_study_level_year_end.xlsx; two are named in lower case.
+YEAR_END_FILE = r"en_\S*year_end\S*\.xlsx"
+YEAR_END_MAX_ROWS = 5000
+# Share of rows with equal counts above which both language files are in the same order.
+SAME_ORDER_SHARE = 0.9
+YEAR_END_VALUE = "permit holders on December 31"
+TOTAL_LABEL = "Total"
+YEAR_END_NOTE = (
+    " Each figure counts people holding a valid permit on December 31 of the year (a stock). "
+    "The other permit tables count permits that became effective during a period, so the two "
+    "are not comparable. 'Total' values are IRCC's published totals. IRCC gives no national "
+    "count by study level, program or CMA: that is the sum of the provinces here, without "
+    "the 'Province / Territory not stated' permits."
+)
+YEAR_END_NOTE_FR = (
+    " Chaque chiffre compte les personnes dont le permis est valide le 31 décembre de l'année "
+    "(un stock). Les autres tableaux de permis comptent les permis entrés en vigueur pendant "
+    "une période ; les deux ne sont pas comparables. Les valeurs « Total » sont les totaux "
+    "publiés par IRCC. IRCC ne donne pas de nombre national par niveau d'études, programme ou "
+    "RMR : c'est ici la somme des provinces, sans les permis dont la province n'est pas indiquée."
+)
+YEAR_END_FRESHNESS = "yearly; December 31 counts, preliminary and subject to revision"
+YEAR_END_FRESHNESS_FR = "annuelle ; nombres au 31 décembre, provisoires et sujets à révision"
+
 ROUNDING_NOTE = (
     "IRCC rounds every count to a multiple of 5 and shows counts from 1 to 4 "
     "as '--' (suppressed); its files say 'not for calculations'. Sums of "

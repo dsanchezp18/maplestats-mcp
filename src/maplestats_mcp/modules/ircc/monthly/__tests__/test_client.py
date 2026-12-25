@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import copy
+import io
+from collections.abc import Sequence
 from pathlib import Path
 
 import httpx
+import openpyxl
 import pytest
 
 from maplestats_mcp.modules.ircc.monthly import client, constants
@@ -479,3 +483,166 @@ async def test_partial_note_does_not_claim_the_months_are_missing(httpx_mock, ca
     # A month with no rows may be a true zero the publisher leaves out.
     assert "unless IRCC omits months with no counts" in result.note
     assert "missing" not in result.note
+
+
+# --- permits held on December 31 (XLSX, one file per language) ----------------
+# Laid out as the live files of 2026-12-25; the study-permit figures are theirs.
+
+
+def _workbook(rows: Sequence[Sequence[str | None]]) -> bytes:
+    book = openpyxl.Workbook()
+    sheet = book.active
+    assert sheet is not None
+    for row in rows:
+        sheet.append(list(row))
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+_LEVELS_EN = _workbook(
+    [
+        ["Canada - Study permit holders with a valid permit on December 31st", None, None, None],
+        ["", None, None, None],
+        ["Province/territory and study level", None, "2023", "2024"],
+        ["", "Secondary or less", "55,040", "60,135"],
+        [None, "Post Secondary", "453,625", "397,765"],
+        ["Ontario Total", None, "540,105", "482,100"],
+        ["", "Secondary or less", "55", "--"],
+        [None, "Post Secondary", "30", "30"],
+        ["Yukon Total", None, "85", "35"],
+        ["Province / Territory not stated", None, "10,540", "12,290"],
+        ["Total", None, "1,037,165", "996,375"],
+        ["Notes: values between 0 and 5 are shown as --", None, None, None],
+    ]
+)
+_LEVELS_FR = _workbook(
+    [
+        ["Canada - Titulaires de permis d'études en date du 31 décembre", None, None, None],
+        ["", None, None, None],
+        ["Province / territoire et niveau études", None, "2023", "2024"],
+        ["", "Secondaire ou moins", "  55 040", "  60 135"],
+        [None, "Postsecondaire", "  453 625", "  397 765"],
+        ["Ontario total", None, "  540 105", "  482 100"],
+        ["", "Secondaire ou moins", "  55", "--"],
+        [None, "Postsecondaire", "  30", "  30"],
+        ["Yukon total", None, "  85", "  35"],
+        ["Province / territoire non déclaré", None, "  10 540", "  12 290"],
+        ["Total", None, "  1 037 165", "  996 375"],
+    ]
+)
+_LEVELS = "ODP_annual-TR-Study-IS_PT_study_level_year_end"
+
+
+@pytest.fixture
+def year_end(httpx_mock):
+    catalogue = copy.deepcopy(_CATALOGUE)
+    catalogue["result"]["results"][0]["resources"] += [
+        {"format": "XLSX", "url": f"{constants.FILE_PREFIX}EN_{_LEVELS}.xlsx", "name": "Dec 31"},
+        {"format": "XLSX", "url": f"{constants.FILE_PREFIX}FR_{_LEVELS}.xlsx", "name": "Dec 31"},
+    ]
+    httpx_mock.add_response(
+        url=f"{constants.CKAN_SEARCH_URL}?q=title%3A%22Monthly+IRCC+Updates%22&rows=50",
+        json=catalogue,
+    )
+    for prefix, body in (("EN", _LEVELS_EN), ("FR", _LEVELS_FR)):
+        httpx_mock.add_response(
+            url=f"{constants.FILE_PREFIX}{prefix}_{_LEVELS}.xlsx", content=body, is_optional=True
+        )
+
+
+async def test_year_end_tables_are_listed_once_and_other_workbooks_are_not(year_end):
+    found = await client.list_tables("year_end")
+    assert [t.table_id for t in found.tables] == [_LEVELS]
+    assert (await client.list_tables()).returned_count == 2
+
+
+async def test_year_end_total_is_the_published_one_not_a_sum(year_end):
+    result = await client.query_table(_LEVELS, {"province_territory": "Ontario"}, group_by=[])
+    # The parts shown here add up to 508,665 for 2023.
+    assert [(r.period, r.value, r.cells) for r in result.rows] == [
+        ("2023", 540_105, 1),
+        ("2024", 482_100, 1),
+    ]
+    assert "December 31" in result.note
+    canada = await client.query_table(f"EN_{_LEVELS}.xlsx", year_from=2024, group_by=[])
+    assert [r.value for r in canada.rows] == [996_375]
+
+
+async def test_year_end_breakdown_without_a_published_total_sums_the_provinces(year_end):
+    result = await client.query_table(_LEVELS, year_from=2024, group_by=["study_level"])
+    assert {r.dimensions["study_level"]: (r.value, r.suppressed_cells) for r in result.rows} == {
+        "Secondary or less": (60_135, 1),
+        "Post Secondary": (397_795, 0),
+        "Total": (996_375, 0),
+    }
+
+
+async def test_year_end_in_french(year_end):
+    result = await client.query_table(
+        _LEVELS, {"study_level": "Postsecondaire"}, year_from=2024, lang="fr"
+    )
+    assert [(r.dimensions["province_territory"], r.value) for r in result.rows] == [
+        ("Ontario", 397_765),
+        ("Yukon", 30),
+    ]
+    assert "31 décembre" in result.note
+
+
+def test_year_end_subtotals_name_their_group():
+    rows = [
+        ["Province/territory and program", None, None, None, "2023", "2024"],
+        ["", "", "", "NAFTA", "90", "0"],
+        [None, None, None, "CUSMA", "0", "25"],
+        [None, None, "Canada-International", None, "90", "25"],
+        [None, None, "Other Agreements", None, "5", "0"],
+        [None, "Agreements", None, None, "95", "25"],
+        [None, "", "Vulnerable workers", None, "0", "15"],
+        [None, "Vulnerable workers", None, None, "0", "15"],
+        ["Nunavut Total", None, None, None, "95", "40"],
+    ]
+    parsed = client.parse_year_end(_workbook(rows), _workbook(rows))
+    assert [r.labels[1] for r in parsed.rows if r.year == 2024] == [
+        "Agreements > Canada-International > NAFTA",
+        "Agreements > Canada-International > CUSMA",
+        "Agreements > Canada-International",
+        "Agreements > Other Agreements",
+        "Agreements",
+        "Vulnerable workers > Vulnerable workers",
+        "Vulnerable workers",
+        "Total",
+    ]
+    assert {r.labels[0] for r in parsed.rows} == {"Nunavut"}
+
+
+def test_year_end_country_names_are_paired_by_counts_not_by_position():
+    head = ["2023", "2024"]
+    english = [
+        ["Country of Citizenship", *head],
+        ["Albania", "745", "810"],
+        ["Andorra", "0", "0"],
+        ["Aruba", "0", "0"],
+        ["Germany", "2,000", "1,995"],
+        ["South Africa", "1,465", "1,390"],
+        ["Total unique persons", "4,210", "4,195"],
+    ]
+    french = [
+        ["Pays de citoyenneté", *head],
+        ["Afrique du Sud", "  1 465", "  1 390"],
+        ["Albanie", "  745", "  810"],
+        ["Allemagne", "  2 000", "  1 995"],
+        ["Andorre", "0", "0"],
+        ["Aruba", "0", "0"],
+        ["Total", "  4 210", "  4 195"],
+    ]
+    parsed = client.parse_year_end(_workbook(english), _workbook(french))
+    names = parsed.dimensions[0].fr
+    assert names["South Africa"] == "Afrique du Sud" and names["Germany"] == "Allemagne"
+    # Two rows of zeros cannot be told apart, so they keep their English names.
+    assert "Andorra" not in names and "Aruba" not in names
+
+
+def test_year_end_workbook_with_another_layout_is_reported():
+    odd = _workbook([["Something", "else"], ["a", "1"]])
+    with pytest.raises(UpstreamError, match="not laid out as expected"):
+        client.parse_year_end(odd, odd)

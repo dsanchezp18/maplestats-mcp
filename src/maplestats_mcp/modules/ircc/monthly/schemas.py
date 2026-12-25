@@ -17,7 +17,9 @@ class IrccTable(BaseModel):
     dataset: str
     dataset_id: str
     archived: bool = Field(description="The dataset is marked ARCHIVED and no longer updated.")
-    csv_url: str
+    csv_url: str = Field(
+        description="The file's address: a CSV, or an XLSX for the December 31 tables."
+    )
 
 
 class IrccTableCatalogue(BaseModel):
@@ -66,7 +68,9 @@ class IrccRow(BaseModel):
     value: int | None = Field(
         default=None, description="Rounded count; None when every cell summed was suppressed."
     )
-    cells: int = Field(description="Number of file rows summed into this row (1 when ungrouped).")
+    cells: int = Field(
+        description="File rows summed into this row (1 when ungrouped or a published total)."
+    )
     suppressed_cells: int = Field(
         description="Cells shown as '--' (1 to 4), counted as 0 in value."
     )
