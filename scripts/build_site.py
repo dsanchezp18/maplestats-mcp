@@ -2559,7 +2559,8 @@ def number(value: float, lang: Lang, decimals: int = 0) -> str:
 
 def percent(value: float, lang: Lang, decimals: int = 1) -> str:
     """6.5% / 6,5 % (narrow no-break space, so the sign never wraps alone)."""
-    return number(value, lang, decimals) + ("%" if lang == "en" else NNBSP + "%")
+    text = number(value, lang, decimals).replace("-", "\u2212")
+    return text + ("%" if lang == "en" else NNBSP + "%")
 
 
 def join_names(names: list[str], lang: Lang) -> str:
@@ -2646,7 +2647,7 @@ def how_block(case: dict[str, Any], key: str, lang: Lang) -> str:
     script (a web page the tool parses) shows reproduce_code's note instead.
     """
     # The calls were made by scripts/capture_cases.py, not by an agent.
-    summary = "The calls behind this" if lang == "en" else "Les appels à l'origine de ce graphique"
+    summary = "The calls behind this" if lang == "en" else "Les appels à l'origine de ces données"
     request_label = "Request" if lang == "en" else "Requête"
     runs: list[list[dict[str, Any]]] = []
     for call in case["calls"]:
@@ -4586,6 +4587,31 @@ def _on_or_before(points: list[tuple[str, float]], day: str) -> tuple[str, float
     return [p for p in points if p[0] <= day][-1]
 
 
+def _on_common_day(
+    first: list[tuple[str, float]], second: list[tuple[str, float]]
+) -> list[tuple[str, float, float]]:
+    """(day, first, second) for each day both series have."""
+    values = dict(second)
+    return [(d, v, values[d]) for d, v in first if d in values]
+
+
+def _to_common_period(
+    series: list[list[tuple[str, float]]], what: str, max_lag_months: int = 3
+) -> list[list[tuple[str, float]]]:
+    """Every place's points up to the latest period all of them have.
+
+    The page prints one period for all places. A place whose latest value is late or
+    suppressed would otherwise show an older figure under the newer month. A place
+    further behind than `max_lag_months` stops the build, so the page keeps its last
+    good data instead of moving every place back.
+    """
+    newest = max(points[-1][0] for points in series)
+    common = min(points[-1][0] for points in series)
+    if common < _months_back(newest[:7] + "-01", max_lag_months):
+        raise SystemExit(f"Pulse: {what} stops at {common} for one place, {newest} for others")
+    return [[p for p in points if p[0] <= common] for points in series]
+
+
 def _wds_cite(series: dict[str, Any], lang: Lang) -> str:
     ctx = series["context"]
     url = ctx["table_url"] if lang == "en" else ctx["table_url"].replace("/en/", "/fr/")
@@ -4714,7 +4740,7 @@ def pulse_context(lang: Lang) -> dict[str, str]:
     gdp_iso, gdp_last = gdp_growth[-1]
     gdp_4q = _yoy(gdp)[-1][1]
     fdd = s["fdd"]["points"]
-    _, fdd_now, fdd_prev = _steps(fdd, 3)[-1]
+    fdd_iso, fdd_now, fdd_prev = _steps(fdd, 3)[-1]
     fdd_last = ((fdd_now / fdd_prev) ** 4 - 1) * 100
     gdpm = s["gdp_monthly"]["points"]
     gdpm_iso, gdpm_now, gdpm_prev = _steps(gdpm, 1)[-1]
@@ -4722,7 +4748,11 @@ def pulse_context(lang: Lang) -> dict[str, str]:
     starts = s["starts"]["points"]
     starts_step = _steps(starts, 1)[-1]
     # Markets
-    year = boc["BD.CDN.10YR.DQ.YLD"]["points"][-1][0][:4]
+    # The oldest of the latest years: in early January the dollar has a new-year
+    # value a day before the yields do, and all are compared with one close.
+    markets = ("BD.CDN.2YR.DQ.YLD", "BD.CDN.10YR.DQ.YLD", "BD.CDN.LONG.DQ.YLD")
+    markets = (*markets, "BD.CDN.RRB.DQ.YLD", "FXUSDCAD")
+    year = min(boc[name]["points"][-1][0][:4] for name in markets)
     year_end = f"{int(year) - 1}-12-31"
 
     def ytd(name: str) -> tuple[str, float, float]:
@@ -4730,18 +4760,31 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         return pts[-1][0], pts[-1][1], _on_or_before(pts, year_end)[1]
 
     ten_day, ten, ten_base = ytd("BD.CDN.10YR.DQ.YLD")
-    _, two, two_base = ytd("BD.CDN.2YR.DQ.YLD")
-    _, long_, long_base = ytd("BD.CDN.LONG.DQ.YLD")
-    _, rrb, rrb_base = ytd("BD.CDN.RRB.DQ.YLD")
+    # Differences between two yields use the days both have.
+    long_rrb = _on_common_day(
+        boc["BD.CDN.LONG.DQ.YLD"]["points"], boc["BD.CDN.RRB.DQ.YLD"]["points"]
+    )
+    long_day, long_, rrb = long_rrb[-1]
+    _, long_base, rrb_base = [p for p in long_rrb if p[0] <= year_end][-1]
     fx_day, fx, fx_base = ytd("FXUSDCAD")
     cad, cad_base = 100 / fx, 100 / fx_base
     policy = boc["V39079"]["points"]
     policy_day, policy_last = policy[-1]
     policy_moves = [(b[0], b[1] - a[1]) for a, b in pairwise(policy) if a[1] != b[1]]
     bcpi_yoy = _yoy(boc["M.BCPI"]["points"])
-    twos = dict(boc["BD.CDN.2YR.DQ.YLD"]["points"])
-    spread = [(d, (v - twos[d]) * 100) for d, v in boc["BD.CDN.10YR.DQ.YLD"]["points"] if d in twos]
-    cad_points = [(d, 100 / v) for d, v in boc["FXUSDCAD"]["points"]]
+    spread = [
+        (d, (ten_ - two_) * 100)
+        for d, ten_, two_ in _on_common_day(
+            boc["BD.CDN.10YR.DQ.YLD"]["points"], boc["BD.CDN.2YR.DQ.YLD"]["points"]
+        )
+    ]
+    spread_day, spread_last = spread[-1]
+    spread_base = _on_or_before(spread, year_end)[1]
+    # The charts start in January of the year before; earlier days are only bases.
+    chart_start = f"{int(year) - 1}-01-01"
+    ten_points = [p for p in boc["BD.CDN.10YR.DQ.YLD"]["points"] if p[0] >= chart_start]
+    spread = [p for p in spread if p[0] >= chart_start]
+    cad_points = [(d, 100 / v) for d, v in boc["FXUSDCAD"]["points"] if d >= chart_start]
 
     def pct(v: float) -> str:
         return percent(v, lang)
@@ -4750,6 +4793,7 @@ def pulse_context(lang: Lang) -> dict[str, str]:
     since_ye = (
         f"since 31 December {int(year) - 1}" if en else f"depuis le 31 décembre {int(year) - 1}"
     )
+    this_year = f" in {year}" if en else f" en {year}"
 
     def jobs(v: float) -> str:
         return _signed(number(abs(v) / 1000, lang) + k, round(v / 1000))
@@ -4765,7 +4809,7 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         _tile(
             "Domestic demand" if en else "Demande intérieure",
             _spct(fdd_last, lang),
-            f"{_quarter(gdp_iso, lang)}, {'annualized' if en else 'taux annualisé'}",
+            f"{_quarter(fdd_iso, lang)}, {'annualized' if en else 'taux annualisé'}",
             spark=_spark(
                 [((v / prev) ** 4 - 1) * 100 for _, v, prev in _steps(fdd, 3)][-12:], bars=True
             ),
@@ -4827,16 +4871,15 @@ def pulse_context(lang: Lang) -> dict[str, str]:
             "10-year yield" if en else "Rendement à 10 ans",
             percent(ten, lang, 2),
             long_date(ten_day, lang),
-            _sbp((ten - ten_base) * 100, lang) + (" this year" if en else " cette année"),
-            spark=_spark(_thin(boc["BD.CDN.10YR.DQ.YLD"]["points"])),
+            _sbp((ten - ten_base) * 100, lang) + this_year,
+            spark=_spark(_thin(ten_points)),
             href="#yields",
         ),
         _tile(
             "2y–10y spread" if en else "Écart 2-10 ans",
-            _sbp((ten - two) * 100, lang).lstrip("+"),
-            long_date(ten_day, lang),
-            _sbp(((ten - two) - (ten_base - two_base)) * 100, lang)
-            + (" this year" if en else " cette année"),
+            _sbp(spread_last, lang).lstrip("+"),
+            long_date(spread_day, lang),
+            _sbp(spread_last - spread_base, lang) + this_year,
             spark=_spark(_thin(spread)),
             href="#yields",
         ),
@@ -4844,7 +4887,7 @@ def pulse_context(lang: Lang) -> dict[str, str]:
             "Canadian dollar" if en else "Dollar canadien",
             f"{number(cad, lang, 2)}{'¢ US' if en else NNBSP + '¢ US'}",
             long_date(fx_day, lang),
-            _spct((cad / cad_base - 1) * 100, lang) + (" this year" if en else " cette année"),
+            _spct((cad / cad_base - 1) * 100, lang) + this_year,
             spark=_spark(_thin(cad_points)),
             href="#dollar",
         ),
@@ -4955,9 +4998,9 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         return percent(v, lang, 2)
 
     policy_label = (
-        "Bank of Canada target for the overnight rate, daily since 2015"
+        f"Bank of Canada target for the overnight rate, daily since {policy[0][0][:4]}"
         if en
-        else "Taux cible du financement à un jour de la Banque du Canada, quotidien depuis 2015"
+        else f"Taux cible du financement à un jour de la Banque du Canada, quotidien depuis {policy[0][0][:4]}"
     )
     chart_policy = chart(
         "policy",
@@ -4973,7 +5016,7 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         charts.time_rows(policy, rate, lambda iso: long_date(iso, lang), steps=True),
     )
 
-    tens = boc["BD.CDN.10YR.DQ.YLD"]["points"]
+    tens = ten_points
     ten_label = (
         f"10-year Government of Canada benchmark bond yield, daily since January {int(year) - 1}"
         if en
@@ -5050,12 +5093,15 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         for c in case["calls"]
         if c["name"] == "statcan_daily_get_release_calendar" and c["arguments"]["lang"] == lang
     )
+    # A build from an older capture leaves out the releases that have happened.
+    today = datetime.now(UTC).date().isoformat()
+    entries = [e for e in calendar["entries"] if e["release_date"] >= today]
     upcoming = "".join(
         f'<li><time datetime="{e["release_date"]}">{esc(long_date(e["release_date"], lang))}</time>'
         f"<span>{esc(e['title'])}"
         + (f", {esc(e['reference_period'])}" if e.get("reference_period") else "")
         + "</span></li>"
-        for e in calendar["entries"][:6]
+        for e in entries[:6]
     )
 
     last_move_day, last_move = policy_moves[-1]
@@ -5065,8 +5111,12 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         "pulse_series": str(len(PULSE_VECTORS) + sum(1 for _ in boc)),
         "pulse_tiles": f'<ul class="pulse-tiles">{"".join(tiles)}</ul>',
         "pulse_upcoming": f'<ol class="pulse-upcoming">{upcoming}</ol>',
-        "pulse_next": esc(long_date(calendar["entries"][0]["release_date"], lang))
-        + f"<small>{esc(calendar['entries'][0]['title'])}</small>",
+        "pulse_next": (
+            esc(long_date(entries[0]["release_date"], lang))
+            + f"<small>{esc(entries[0]['title'])}</small>"
+            if entries
+            else ("See the calendar" if en else "Voir le calendrier")
+        ),
         "pulse_policy_day": esc(long_date(policy_day, lang)),
         # The four questions
         "pq_cpi": esc(pct(cpi_last)),
@@ -5085,6 +5135,7 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         "pq_breakeven": esc(_sbp(((long_ - rrb) - (long_base - rrb_base)) * 100, lang)),
         "pq_real": esc(_sbp((rrb - rrb_base) * 100, lang)),
         "pq_since": esc(since_ye),
+        "pq_bond_day": esc(long_date(long_day, lang)),
         "pq_policy": esc(rate(policy_last)),
         "pq_policy_move": esc(_sbp(last_move * 100, lang)),
         "pq_policy_move_day": esc(long_date(last_move_day, lang)),
@@ -5092,7 +5143,7 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         "pulse_chart_gdp": _figure(
             "Real GDP growth, annualized" if en else "Croissance du PIB réel, annualisée",
             chart_gdp,
-            _pulse_source(lang, [s["gdp"], s["gdp_monthly"]], []),
+            _pulse_source(lang, [s["gdp"]], []),
             "growth",
             "Quarter over quarter at an annual rate."
             if en
@@ -5112,14 +5163,16 @@ def pulse_context(lang: Lang) -> dict[str, str]:
             chart_unemp,
             _pulse_source(lang, [s["unemployment"]], []),
             "unemployment",
-            "Seasonally adjusted, since 2019." if en else "Désaisonnalisé, depuis 2019.",
+            f"Seasonally adjusted, since {unemp[0][0][:4]}."
+            if en
+            else f"Désaisonnalisé, depuis {unemp[0][0][:4]}.",
         ),
         "pulse_chart_cpi": _figure(
             "Consumer prices, 12-month change"
             if en
             else "Prix à la consommation, variation sur 12 mois",
             chart_cpi,
-            _pulse_source(lang, [s["cpi"], s["cpi_trim"]], []),
+            _pulse_source(lang, [s["cpi"]], []),
             "prices",
             "Shaded: the Bank of Canada's 1% to 3% control range."
             if en
@@ -5130,9 +5183,9 @@ def pulse_context(lang: Lang) -> dict[str, str]:
             chart_policy,
             _pulse_source(lang, [], ["V39079"]),
             "rates",
-            "Target for the overnight rate, since 2015."
+            f"Target for the overnight rate, since {policy[0][0][:4]}."
             if en
-            else "Taux cible du financement à un jour, depuis 2015.",
+            else f"Taux cible du financement à un jour, depuis {policy[0][0][:4]}.",
         ),
         "pulse_chart_ten": _figure(
             "10-year Government of Canada bond yield"
@@ -5141,9 +5194,9 @@ def pulse_context(lang: Lang) -> dict[str, str]:
             chart_ten,
             _pulse_source(lang, [], ["BD.CDN.10YR.DQ.YLD"]),
             "yields",
-            "Sets the tone for five-year fixed mortgages."
+            "A benchmark for long-term borrowing costs."
             if en
-            else "Donne le ton aux prêts hypothécaires à taux fixe de cinq ans.",
+            else "Un repère pour le coût des emprunts à long terme.",
         ),
         "pulse_chart_cad": _figure(
             "Canadian dollar" if en else "Dollar canadien",
@@ -5339,14 +5392,18 @@ def pulse_provincial_context(lang: Lang) -> dict[str, str]:
     yoy_tag = ", y/y" if en else ", sur 12 mois"
 
     # Every figure of every province, computed once.
+    aligned = {
+        indicator: _to_common_period([wds[v]["points"] for v in vectors], indicator)
+        for indicator, vectors in PROVINCIAL_VECTORS.items()
+    }
     figures: list[dict[str, Any]] = []
     for i in range(len(PROVINCES)):
-        unemp = pick("unemployment", i)["points"]
-        emp = pick("employment", i)["points"]
-        cpi_yoy = _yoy(pick("cpi", i)["points"])
-        wage = pick("wage", i)["points"]
-        starts = pick("starts", i)["points"]
-        pop = pick("population", i)["points"]
+        unemp = aligned["unemployment"][i]
+        emp = aligned["employment"][i]
+        cpi_yoy = _yoy(aligned["cpi"][i])
+        wage = aligned["wage"][i]
+        starts = aligned["starts"][i]
+        pop = aligned["population"][i]
         figures.append(
             {
                 "unemp": unemp,
@@ -5704,19 +5761,25 @@ def pulse_territorial_context(lang: Lang) -> dict[str, str]:
     def dollars(v: float) -> str:
         return f"${number(v, lang)}" if en else f"{number(v, lang)}{NBSP}$"
 
+    aligned = {
+        indicator: _to_common_period(
+            [wds[v]["points"] for v in vectors[-len(TERRITORIES) :]], indicator
+        )
+        for indicator, vectors in TERRITORIAL_VECTORS.items()
+    }
     figures: list[dict[str, Any]] = []
     for i in range(len(TERRITORIES)):
-        unemp = pick("unemployment", i)["points"]
-        emp = pick("employment", i)["points"]
-        earn = pick("earnings", i)["points"]
-        pop = pick("population", i)["points"]
+        unemp = aligned["unemployment"][i]
+        emp = aligned["employment"][i]
+        earn = aligned["earnings"][i]
+        pop = aligned["population"][i]
         figures.append(
             {
                 "unemp": unemp,
                 "unemp_ago": dict(unemp)[_months_back(unemp[-1][0], 12)],
                 "emp": emp,
                 "emp_yoy": _yoy(emp),
-                "cpi_yoy": _yoy(pick("cpi", i)["points"]),
+                "cpi_yoy": _yoy(aligned["cpi"][i]),
                 "earn": earn,
                 "earn_yoy": _yoy(earn),
                 "pop": pop,
@@ -5941,8 +6004,9 @@ COVERAGE: tuple[tuple[str, dict[Lang, tuple[str, str, str, str, str]], str], ...
                 "Real GDP",
                 (
                     "Statistics Canada does not publish a quarterly or monthly GDP by province or "
-                    "territory. Its provincial and territorial accounts are annual and come out each "
-                    "November for the year before."
+                    "territory. Its provincial and territorial figures are annual: by industry each "
+                    "May for the year before, revised in November with the expenditure accounts. "
+                    "Quebec (monthly) and Ontario (quarterly) publish their own estimates."
                 ),
                 "Quarterly, and monthly by industry",
                 "Annual only",
@@ -5952,8 +6016,10 @@ COVERAGE: tuple[tuple[str, dict[Lang, tuple[str, str, str, str, str]], str], ...
                 "PIB réel",
                 (
                     "Statistique Canada ne publie pas de PIB trimestriel ou mensuel par province ou "
-                    "territoire. Ses comptes provinciaux et territoriaux sont annuels et paraissent "
-                    "chaque novembre pour l'année précédente."
+                    "territoire. Ses chiffres provinciaux et territoriaux sont annuels : par industrie "
+                    "chaque mai pour l'année précédente, révisés en novembre avec les comptes des "
+                    "dépenses. Le Québec (mensuel) et l'Ontario (trimestriel) publient leurs propres "
+                    "estimations."
                 ),
                 "Trimestriel, et mensuel par industrie",
                 "Annuel seulement",
@@ -6089,7 +6155,7 @@ COVERAGE: tuple[tuple[str, dict[Lang, tuple[str, str, str, str, str]], str], ...
             "fr": (
                 "Mises en chantier",
                 (
-                    "Les mises en chantier mensuelles désaisonnalisées de la SCHL, tous les centres "
+                    "Les mises en chantier mensuelles désaisonnalisées de la SCHL, toutes les régions "
                     "(tableau 34-10-0158), ne couvrent que le Canada et les provinces."
                 ),
                 "Mensuel, taux annuel",
