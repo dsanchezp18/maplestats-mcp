@@ -233,6 +233,17 @@ CASES: dict[str, list[dict[str, Any]]] = {
                     2062811,
                     41690973,
                     108785714,
+                ],
+                "latest_n": 133,
+            },
+            "compact": True,
+        },
+        # Two calls: eight series this long overrun the server's response budget,
+        # which then drops their oldest months.
+        {
+            "name": "wds_get_data_from_vectors",
+            "arguments": {
+                "vector_ids": [
                     108785715,
                     65201210,
                     52300157,
@@ -253,8 +264,9 @@ CASES: dict[str, list[dict[str, Any]]] = {
             "arguments": {"series_names": ["V39079"], "start_date": "2015-01-01"},
             "compact": True,
         },
-        # Daily markets since January 1 of last year: enough for the
-        # year-to-date changes (from last year's final close) and a chart.
+        # Daily markets since December of the year before last. In the first days of
+        # January the latest yields are still last year's, and their change is
+        # measured from the close of the year before that.
         {
             "name": "boc_get_observations",
             "arguments": {
@@ -265,7 +277,7 @@ CASES: dict[str, list[dict[str, Any]]] = {
                     "BD.CDN.RRB.DQ.YLD",
                     "FXUSDCAD",
                 ],
-                "start_date": f"{datetime.now(UTC).year - 1}-01-01",
+                "start_date": f"{datetime.now(UTC).year - 2}-12-01",
             },
             "compact": True,
         },

@@ -42,3 +42,4 @@ tests/maple_test/results_v3.json
 tests/maple_test/results_v4.json
 tests/maple_test/results_v5.json
 tests/maple_test/results_neutral.json
+.pulse-last-good/
