@@ -39,11 +39,12 @@ import time
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import quote, urlsplit
+from zoneinfo import ZoneInfo
 
 from fastmcp import Client
 from fastmcp.server.transforms.search import BM25SearchTransform
@@ -4598,7 +4599,7 @@ def _on_common_day(
 def _to_common_period(
     series: list[list[tuple[str, float]]], what: str, max_lag_months: int = 3
 ) -> list[list[tuple[str, float]]]:
-    """Every place's points up to the latest period all of them have.
+    """Every place's points up to the latest period all have, with its year-ago value.
 
     The page prints one period for all places. A place whose latest value is late or
     suppressed would otherwise show an older figure under the newer month. A place
@@ -4606,10 +4607,34 @@ def _to_common_period(
     good data instead of moving every place back.
     """
     newest = max(points[-1][0] for points in series)
-    common = min(points[-1][0] for points in series)
+    dates = [{d for d, _ in points} for points in series]
+    shared = set.intersection(*dates)
+    usable = [d for d in shared if _months_back(d, 12) in shared]
+    common = max(usable, default="")
     if common < _months_back(newest[:7] + "-01", max_lag_months):
         raise SystemExit(f"Pulse: {what} stops at {common} for one place, {newest} for others")
     return [[p for p in points if p[0] <= common] for points in series]
+
+
+def _aligned(
+    wds: dict[int, Any], vectors: dict[str, tuple[int, ...]], together: tuple[str, ...]
+) -> dict[str, list[list[tuple[str, float]]]]:
+    """Each indicator's points by place, to their common period.
+
+    The indicators in `together` come from one survey, and the page prints one month for
+    them, so they share it.
+    """
+    out: dict[str, list[list[tuple[str, float]]]] = {}
+    joint = _to_common_period(
+        [wds[v]["points"] for key in together for v in vectors[key]], " and ".join(together)
+    )
+    places = len(vectors[together[0]])
+    for n, key in enumerate(together):
+        out[key] = joint[n * places : (n + 1) * places]
+    for key, ids in vectors.items():
+        if key not in out:
+            out[key] = _to_common_period([wds[v]["points"] for v in ids], key)
+    return out
 
 
 def _wds_cite(series: dict[str, Any], lang: Lang) -> str:
@@ -5094,8 +5119,10 @@ def pulse_context(lang: Lang) -> dict[str, str]:
         if c["name"] == "statcan_daily_get_release_calendar" and c["arguments"]["lang"] == lang
     )
     # A build from an older capture leaves out the releases that have happened.
-    today = datetime.now(UTC).date().isoformat()
-    entries = [e for e in calendar["entries"] if e["release_date"] >= today]
+    # Statistics Canada releases at 8:30 Toronto time; after that, today's are out.
+    now = datetime.now(ZoneInfo("America/Toronto"))
+    out_until = now.date() if (now.hour, now.minute) >= (8, 30) else now.date() - timedelta(1)
+    entries = [e for e in calendar["entries"] if e["release_date"] > out_until.isoformat()]
     upcoming = "".join(
         f'<li><time datetime="{e["release_date"]}">{esc(long_date(e["release_date"], lang))}</time>'
         f"<span>{esc(e['title'])}"
@@ -5392,10 +5419,7 @@ def pulse_provincial_context(lang: Lang) -> dict[str, str]:
     yoy_tag = ", y/y" if en else ", sur 12 mois"
 
     # Every figure of every province, computed once.
-    aligned = {
-        indicator: _to_common_period([wds[v]["points"] for v in vectors], indicator)
-        for indicator, vectors in PROVINCIAL_VECTORS.items()
-    }
+    aligned = _aligned(wds, PROVINCIAL_VECTORS, ("unemployment", "employment", "wage"))
     figures: list[dict[str, Any]] = []
     for i in range(len(PROVINCES)):
         unemp = aligned["unemployment"][i]
@@ -5761,12 +5785,11 @@ def pulse_territorial_context(lang: Lang) -> dict[str, str]:
     def dollars(v: float) -> str:
         return f"${number(v, lang)}" if en else f"{number(v, lang)}{NBSP}$"
 
-    aligned = {
-        indicator: _to_common_period(
-            [wds[v]["points"] for v in vectors[-len(TERRITORIES) :]], indicator
-        )
-        for indicator, vectors in TERRITORIAL_VECTORS.items()
-    }
+    aligned = _aligned(
+        wds,
+        {k: vectors[-len(TERRITORIES) :] for k, vectors in TERRITORIAL_VECTORS.items()},
+        ("unemployment", "employment"),
+    )
     figures: list[dict[str, Any]] = []
     for i in range(len(TERRITORIES)):
         unemp = aligned["unemployment"][i]
@@ -5798,11 +5821,18 @@ def pulse_territorial_context(lang: Lang) -> dict[str, str]:
     three_months = f"Average, {span}" if en else f"Moyenne, {span}"
 
     # Canada, for the notes and the table.
-    canada_unemp = national[PROVINCIAL_VECTORS["unemployment"][0]]["points"]
-    canada_emp_yoy = _yoy(national[PROVINCIAL_VECTORS["employment"][0]]["points"])
-    canada_cpi_yoy = _yoy(national[PROVINCIAL_VECTORS["cpi"][0]]["points"])
-    canada_pop = national[PROVINCIAL_VECTORS["population"][0]]["points"]
-    canada_earn = wds[TERRITORIAL_VECTORS["earnings"][0]]["points"]
+    # Canada as of the territories' own periods, which can be a month behind.
+    def canada_to(points: list[tuple[str, float]], key: str) -> list[tuple[str, float]]:
+        return [p for p in points if p[0] <= as_of[key]]
+
+    def canadian(indicator: str, key: str) -> list[tuple[str, float]]:
+        return canada_to(national[PROVINCIAL_VECTORS[indicator][0]]["points"], key)
+
+    canada_unemp = canadian("unemployment", "unemp")
+    canada_emp_yoy = _yoy(canadian("employment", "unemp"))
+    canada_cpi_yoy = _yoy(canadian("cpi", "cpi"))
+    canada_pop = canadian("population", "pop")
+    canada_earn = canada_to(wds[TERRITORIAL_VECTORS["earnings"][0]]["points"], "earn")
     vs_canada = "Canada {}" if en else "Canada : {}"
 
     def tiles_for(i: int) -> str:
@@ -6633,7 +6663,7 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "prov_largest": "Largest {groups}",
         "of_listed": "of people listed",
         "prov_all_groups": "All",
-        "prov_trend_note_all": "Everyone listed. On Ontario's list the dashed line counts only those above $100,000 of 2021 raised with prices.",
+        "prov_trend_note_all": "Everyone listed. The dashed line counts only those above $100,000 of 2021 raised with prices.",
         "prov_trend_note_group": "{group} only.",
         "prov_real_note": "in {latest} dollars",
         "ledger_down_prov": "MapleStats did not answer ({why}). Try the search again in a moment.",
@@ -6646,6 +6676,8 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "csv_head_prov": "year,position_title,employer,amount",
         "year_head": "{year} at a glance",
         "trend_note_all": "All categories: the dashed line counts only those above the bar raised with prices.",
+        "trend_note_fixed": "Everyone listed. The bar never moves, so newcomers at the bottom lower the median and mean and raise the total: this is not pay growth. The tiles above measure it above a bar raised with prices.",
+        "trend_note_moving": "Everyone listed. Alberta's bar changes each year, and the median and mean move with it.",
         "trend_note_cat": "{cat} only, from {first}, the first year with job titles.",
         "csv_wait": "Gathering rows for the CSV…",
         "csv_done": "Downloaded {n} rows.",
@@ -6714,7 +6746,7 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "prov_largest": "Plus grand {groups}",
         "of_listed": "des personnes inscrites",
         "prov_all_groups": "Tous",
-        "prov_trend_note_all": "Toutes les personnes inscrites. Pour l'Ontario, la ligne pointillée ne compte que celles au-dessus de 100 000 $ de 2021 relevés avec les prix.",
+        "prov_trend_note_all": "Toutes les personnes inscrites. La ligne pointillée ne compte que celles au-dessus de 100 000 $ de 2021 relevés avec les prix.",
         "prov_trend_note_group": "{group} seulement.",
         "prov_real_note": "en dollars de {latest}",
         "ledger_down_prov": "MapleStats n'a pas répondu ({why}). Relancez la recherche dans un instant.",
@@ -6726,6 +6758,8 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "rest_groups": "Tous les autres",
         "csv_head_prov": "year,position_title,employer,amount",
         "year_head": "{year} en bref",
+        "trend_note_fixed": "Toutes les personnes de la liste. Le seuil ne bouge pas : les nouveaux inscrits, au bas de la liste, font baisser la médiane et la moyenne et monter le total. Ce n'est pas la croissance des salaires; les tuiles ci-dessus la mesurent au-dessus d'un seuil indexé sur les prix.",
+        "trend_note_moving": "Toutes les personnes de la liste. Le seuil de l'Alberta change chaque année, et la médiane et la moyenne changent avec lui.",
         "trend_note_all": "Toutes catégories : la ligne pointillée ne compte que les personnes au-dessus du seuil indexé sur les prix.",
         "trend_note_cat": "{cat} seulement, depuis {first}, le premier exercice avec des titres.",
         "csv_wait": "Préparation des lignes du CSV…",

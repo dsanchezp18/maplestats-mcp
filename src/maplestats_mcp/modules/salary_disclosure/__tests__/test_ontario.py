@@ -77,7 +77,11 @@ async def test_search_returns_rows_with_sector_employer_and_benefits(httpx_mock)
     httpx_mock.add_response(url=FILES_URL, json=FILES)
     httpx_mock.add_response(url=SEARCH_URL, json=SEARCH)
     found = await salary_search(
-        jurisdiction="on", position_title="deputy minister", fiscal_year_from=2024, limit=3
+        include_names=True,
+        jurisdiction="on",
+        position_title="deputy minister",
+        fiscal_year_from=2024,
+        limit=3,
     )
     assert found.total_matches == SEARCH["hits"]["total"]["value"]
     first = found.rows[0]
@@ -112,7 +116,7 @@ async def test_search_can_leave_names_out(httpx_mock):
 )
 async def test_searches_the_service_cannot_answer_are_refused(httpx_mock, kwargs, match):
     with pytest.raises(InvalidInput, match=match):
-        await salary_search(jurisdiction="on", **kwargs)
+        await salary_search(jurisdiction="on", include_names=True, **kwargs)
 
 
 async def test_a_year_without_an_index_is_not_found(httpx_mock):

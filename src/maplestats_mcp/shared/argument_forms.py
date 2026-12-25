@@ -12,13 +12,17 @@ reported. A value that could mean two things is left for validation to refuse:
 - "v41690973" for a parameter that takes whole numbers only and is named for vectors;
 - a single value where only a list is accepted, or one member name where
   wds_query_table's `members` wants a list of them;
-- a whole number where only text is accepted (a table number, a census code).
+- a whole number where only text is accepted, for the names in _NUMBERS_AS_TEXT. A
+  tariff item or an occupation code is refused as a number: 0401 can only arrive as
+  401, which is another product (review of 2026-12-25);
+- a list sent as text, '["FXUSDCAD"]'.
 
 shared/argument_aliases.py is the same idea for argument names.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 from typing import Any
@@ -26,6 +30,10 @@ from typing import Any
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 
 _VECTOR = re.compile(r"[vV](\d{1,12})")
+# Text parameters whose codes never start with a zero, so a number says the same.
+_NUMBERS_AS_TEXT = frozenset(
+    {"product_id", "characteristic_codes", "geography_codes", "geography_id"}
+)
 
 
 def vector_number(value: Any) -> Any:
@@ -56,14 +64,18 @@ def read_form(name: str, schema: Mapping[str, Any], value: Any) -> Any:
     kind = option["type"]
     if kind == "integer" and "vector" in name:
         return vector_number(value)
-    if kind == "string" and "enum" not in option and _is_whole(value):
+    if kind == "string" and name in _NUMBERS_AS_TEXT and "enum" not in option and _is_whole(value):
         return str(value)
     if kind == "array":
         item = option.get("items") or {}
         if item.get("type") not in ("string", "integer"):
             return value
-        # A string that opens a list is a list sent as text: fastmcp reads that itself.
-        if _is_whole(value) or (isinstance(value, str) and not value.lstrip().startswith("[")):
+        if isinstance(value, str) and value.lstrip().startswith("["):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                return value
+        if _is_whole(value) or isinstance(value, str):
             # "a, b" may be two values or one name with a comma in it.
             if isinstance(value, str) and ("," in value or not value.strip()):
                 return value
@@ -75,7 +87,11 @@ def read_form(name: str, schema: Mapping[str, Any], value: Any) -> Any:
         inner = option.get("additionalProperties")
         if isinstance(inner, dict) and inner.get("type") == "array":
             # {"Geography": "Alberta"}: a member name may hold a comma, and is one name.
-            return {key: [v] if isinstance(v, str) else v for key, v in value.items()}
+            # Elsewhere (a microdata filter's codes) "24,35" is two values: left to refuse.
+            return {
+                key: [v] if isinstance(v, str) and (name == "members" or "," not in v) else v
+                for key, v in value.items()
+            }
     return value
 
 

@@ -3410,11 +3410,6 @@ REPRESENTATIVES = Topic(
             "current MPs by province, party or riding",
             ("member of parliament", "deputes", "my mp", "mon depute"),
         ),
-        PlanStep(
-            "toronto_get_councillors",
-            "Toronto City Council: the mayor and the 25 ward councillors, or ward=<number or "
-            "name> for one",
-        ),
         PlanStep("ourcommons_get_ministry", "the federal Cabinet and portfolios", _CABINET_TERMS),
         PlanStep(
             "ourcommons_get_party_standings",
@@ -4378,16 +4373,15 @@ _TORONTO_WARD = (
 )
 TORONTO_WARDS = Topic(
     "toronto_wards",
-    "Toronto wards: councillor, RentSafeTO scores, neighbourhoods",
+    "Toronto wards: RentSafeTO scores, neighbourhoods",
     (),
     (
         PlanStep(
             "toronto_get_ward_profile",
-            "one ward in one call: its councillor, RentSafeTO scores (with the lowest "
+            "one ward in one call: its RentSafeTO scores (with the lowest "
             "buildings) and each overlapping neighbourhood's 2016 renter share: ward=<number "
             "or name>",
         ),
-        PlanStep("toronto_get_councillors", "the ward's councillor: ward=<number or name>"),
         PlanStep(
             "toronto_get_apartment_evaluations",
             "every evaluated building in the ward, worst score first: ward=<number or name>",

@@ -216,7 +216,7 @@ async def test_a_package_with_no_year_files_is_an_upstream_error(httpx_mock):
 
 async def test_search_by_name_words_in_any_order_across_years(httpx_mock):
     _serve(httpx_mock)
-    result = await salary_search(name="sheena zyp", sort="fiscal_year_asc")
+    result = await salary_search(name="sheena zyp", sort="fiscal_year_asc", include_names=True)
     assert [(r.fiscal_year, r.name, r.amount) for r in result.rows] == [
         (2025, "Zyp, Sheena", 203453.0),
         (2026, "Zyp, Sheena", 203503.0),
@@ -225,13 +225,13 @@ async def test_search_by_name_words_in_any_order_across_years(httpx_mock):
     assert result.fiscal_years == list(YEARS)
     assert result.filters == {"name": "sheena zyp"}
     # Capitals and the space after the comma in FYE2011 do not matter.
-    upper = await salary_search(name="Zwack Shane", fiscal_year=2011)
+    upper = await salary_search(name="Zwack Shane", fiscal_year=2011, include_names=True)
     assert [r.name for r in upper.rows] == ["ZWACK, SHANE"]
 
 
 async def test_search_filters_sort_and_pages(httpx_mock):
     _serve(httpx_mock)
-    every = await salary_search(fiscal_year=2026, limit=100)
+    every = await salary_search(fiscal_year=2026, limit=100, include_names=True)
     assert every.total_matches == 10
     amounts = [r.amount for r in every.rows]
     assert amounts == sorted(amounts, reverse=True)
@@ -250,7 +250,7 @@ async def test_search_filters_sort_and_pages(httpx_mock):
     assert {r.position_title for r in nurses.rows} == {"TeleNurse"}
     assert {r.fiscal_year for r in nurses.rows} == {2010, 2011}
 
-    by_name = await salary_search(fiscal_year=2007, sort="name", limit=2)
+    by_name = await salary_search(fiscal_year=2007, sort="name", limit=2, include_names=True)
     assert [r.name for r in by_name.rows] == ["Aaron, Ian H", "Abanto, Elaine Marie"]
     assert by_name.rows[0].position_title == ""
 
@@ -376,17 +376,17 @@ def test_the_bc_entry_reuses_the_ckan_portal():
 
 async def test_search_without_names_keeps_the_rows_and_refuses_a_name_filter(httpx_mock):
     _serve(httpx_mock)
-    named = await salary_search(fiscal_year=2026, limit=5)
-    anonymous = await salary_search(fiscal_year=2026, limit=5, include_names=False)
+    named = await salary_search(fiscal_year=2026, limit=5, include_names=True)
+    anonymous = await salary_search(fiscal_year=2026, limit=5)
     assert anonymous.include_names is False and named.include_names is True
     assert all(r.name is None for r in anonymous.rows)
     assert [(r.position_title, r.amount) for r in anonymous.rows] == [
         (r.position_title, r.amount) for r in named.rows
     ]
     with pytest.raises(InvalidInput, match="include_names"):
-        await salary_search(name="zyp", include_names=False)
+        await salary_search(name="zyp")
     with pytest.raises(InvalidInput, match="include_names"):
-        await salary_search(sort="name", include_names=False)
+        await salary_search(sort="name")
 
 
 async def test_salary_bands_start_at_multiples_of_the_width(httpx_mock):

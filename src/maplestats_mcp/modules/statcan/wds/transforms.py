@@ -27,6 +27,7 @@ from maplestats_mcp.shared.transform import (
     TransformedSeries,
     TransformRequest,
     extra_months,
+    infer_periods_per_year,
     is_rate_unit,
     parse_period,
     shift_months,
@@ -249,7 +250,11 @@ async def apply(
     periods the computed values cover."""
     if info is None:
         info = await client.get_series_info_from_vector(series.vector_id)
-    source_ppy = FREQUENCY_PPY.get(info.frequency_code or 0)
+    # "Occasional" tables (quarterly population, 17-10-0009) have no code for their
+    # spacing, which the dates give.
+    source_ppy = FREQUENCY_PPY.get(info.frequency_code or 0) or infer_periods_per_year(
+        [row.ref_period for row in series.observations]
+    )
     computed = await compute(
         [(row.ref_period, row.value) for row in series.observations],
         source_ppy=source_ppy,

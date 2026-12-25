@@ -65,7 +65,7 @@ def test_a_new_year_starts_from_the_last_close(cases):
     assert page["pulse_tiles"].count(" in 2027") == 3
 
 
-def test_the_capture_reaches_the_close_two_years_back():
+def test_the_capture_reaches_january_two_years_back():
     from scripts import capture_cases as c
 
     call = next(
@@ -73,7 +73,7 @@ def test_the_capture_reaches_the_close_two_years_back():
         for x in c.CASES["pulse"]
         if x["name"] == "boc_get_observations" and "FXUSDCAD" in x["arguments"]["series_names"]
     )
-    assert call["arguments"]["start_date"] == f"{c.datetime.now(c.UTC).year - 2}-12-01"
+    assert call["arguments"]["start_date"] == f"{c.datetime.now(c.UTC).year - 2}-01-01"
 
 
 def test_breakeven_uses_days_both_yields_have(cases):

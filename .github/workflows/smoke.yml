@@ -214,7 +214,9 @@ jobs:
   # failing runs comment on the open issue rather than opening new ones.
   alert:
     needs: [smoke, answer-keys, skipped-hosts]
-    if: ${{ always() && (needs.smoke.result == 'failure' || needs.answer-keys.result == 'failure' || needs.skipped-hosts.result == 'failure') }}
+    # Only for main (a branch's trial run is not production's), and for scripts cut by the
+    # time limit too, which end as cancelled.
+    if: ${{ always() && github.ref_name == 'main' && (needs.smoke.result == 'failure' || needs.smoke.result == 'cancelled' || needs.answer-keys.result == 'failure' || needs.skipped-hosts.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -234,7 +236,7 @@ jobs:
         run: |
           # Failed matrix jobs are named after their script; the skipped-hosts job is not one.
           failed=$(gh api --paginate "repos/$GH_REPO/actions/runs/${{ github.run_id }}/jobs" \
-            --jq '.jobs[] | select(.conclusion == "failure" and .name != "skipped hosts") | .name' | sort -u)
+            --jq '.jobs[] | select((.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") and .name != "skipped hosts") | .name' | sort -u)
           body=$(printf 'Live smoke run failed: %s\n' "$RUN_URL")
           title="Live smoke tests failing ($(date -u +%Y-%m-%d))"
           if [ -n "$failed" ]; then

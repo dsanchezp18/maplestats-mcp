@@ -60,7 +60,7 @@ async def salary_search(
     sort: SortOrder = "amount_desc",
     limit: int = constants.SEARCH_LIMIT_DEFAULT,
     offset: int = 0,
-    include_names: bool = True,
+    include_names: bool = False,
     employer: str | None = None,
     lang: Lang = "en",
 ) -> SalarySearchResult:
@@ -78,8 +78,8 @@ async def salary_search(
     end, else the calendar year). Each row: year, name, title, employer,
     sector, amount, benefits (Alberta: severance too). Sort by amount
     (default), name (not 'on') or year; limit up to 100, page with offset
-    (Ontario to 10,000 rows); include_names=false leaves names out. Counts
-    and medians: salary_summarize.
+    (Ontario to 10,000 rows). Rows leave names out unless include_names=true,
+    which name and sort by name need. Counts and medians: salary_summarize.
     Keywords: sunshine list, public sector salaries, government employee pay,
     highest paid, salary disclosure, earnings over $100,000, deputy minister
     salary, executive pay, public servants.

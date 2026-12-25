@@ -385,13 +385,17 @@ _ANNUAL_RATE = re.compile(r"\bat annual rates?\b|\btaux annuels?\b|\bsaar\b", re
 # Aggregation ----------------------------------------------------------------------
 
 
+def is_annual_rate(unit: str | None, title: str | None) -> bool:
+    return bool(_ANNUAL_RATE.search(f"{unit or ''} {title or ''}"))
+
+
 def check_sum(rate_unit: bool, unit: str | None, title: str | None, lang: str) -> None:
     """Refuse aggregation='sum' for values that do not add up over time.
 
     Twelve unemployment rates of 6.5 made "78 Percent", and four quarters of GDP at annual
     rates four times the year's GDP, with nothing said (review of 2026-12-24).
     """
-    if _ANNUAL_RATE.search(f"{unit or ''} {title or ''}"):
+    if is_annual_rate(unit, title):
         what = "is at annual rates (each value is already a year's worth)"
         what_fr = "est au taux annuel (chaque valeur représente déjà une année)"
     elif rate_unit:
@@ -415,6 +419,20 @@ def _clean(points: Sequence[tuple[date, float | None]]) -> list[tuple[date, floa
         ((d, None if v is None or math.isnan(v) else float(v)) for d, v in points),
         key=lambda point: point[0],
     )
+
+
+def _edge_days(days: Sequence[date]) -> int:
+    """How far from a period's edge its first or last observation may be.
+
+    Weekly data's last observation of a complete month can sit six days from its end, and
+    a quarter's (1 October) 91 days from the year's, so the tolerance follows the spacing.
+    """
+    gaps = sorted((b - a).days for a, b in pairwise(days))
+    if not gaps:
+        return _EDGE_DAYS
+    usual = gaps[len(gaps) // 2]
+    # Quarters are 90 to 92 days long, months 28 to 31: allow the longest.
+    return max(_EDGE_DAYS, usual + 1 if usual > 27 else usual - 1)
 
 
 def aggregate(
@@ -451,7 +469,7 @@ def aggregate(
     # Weekly data's last observation of a complete month can sit six days
     # from its end, so the edge tolerance follows the usual spacing.
     gaps = sorted((b[0] - a[0]).days for a, b in pairwise(points))
-    edge_days = max(_EDGE_DAYS, gaps[len(gaps) // 2] - 1) if gaps else _EDGE_DAYS
+    edge_days = _edge_days([d for d, _ in points])
     hole_days = max(2 * _EDGE_DAYS, 3 * gaps[len(gaps) // 2]) if gaps else 0
     holes = [(a, b) for (a, _), (b, _) in pairwise(points) if (b - a).days > hole_days]
     starts = list(groups)
@@ -531,11 +549,12 @@ def _base_value(
     # Daily and weekly data have no fixed count: they must reach both ends of the base, or
     # the average of its last weeks passes for the base period's.
     days = [d for d, _ in levels if base_start <= d <= base_end]
+    edge_days = _edge_days([d for d, _ in levels])
     partial = (
         ppy is None
         and base_ppy is not None
         and bool(days)
-        and ((days[0] - base_start).days > _EDGE_DAYS or (base_end - days[-1]).days > _EDGE_DAYS)
+        and ((days[0] - base_start).days > edge_days or (base_end - days[-1]).days > edge_days)
     )
     if (
         not present

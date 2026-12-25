@@ -325,8 +325,7 @@ async def test_compare_neighbourhoods_errors(datastore):
 
 async def test_ward_housing_profile_combines_sources(datastore):
     result = await client.get_ward_profile("5", lowest=1)
-    assert result.ward == "05" and result.councillor is not None
-    assert result.councillor.ward_name == "York South-Weston"
+    assert result.ward == "05" and result.ward_name == "York South-Weston"
     assert result.scores.ward.buildings == 2
     assert [e.score for e in result.scores.lowest] == [63.0]
     assert result.scores.city.buildings == 5
@@ -337,8 +336,9 @@ async def test_ward_housing_profile_combines_sources(datastore):
     assert by_number["72"].renter_share == round(3700 / 4955, 4)
     assert by_number["72"].share_of_neighbourhood == 0.6
     assert result.city_renter_share == round(525835 / 1112930, 4)
-    assert len(result.sources) == 5 and len(result.caveats) == 4
+    assert len(result.sources) == 4 and len(result.caveats) == 4
     assert "do not nest" in result.caveats[0]
+    assert any("members-of-council" in caveat for caveat in result.caveats)
 
 
 async def test_ward_housing_profile_french_caveats(datastore):

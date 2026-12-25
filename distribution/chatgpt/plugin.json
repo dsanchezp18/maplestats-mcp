@@ -51,10 +51,10 @@
               "expected_behavior": "The model reads the all-items CPI with statcan_indicators_get_indicators, or with wds_get_data_from_vectors on vector v41690973 with transform yoy_pct_change. The answer gives the 12-month change for the latest reference month, names table 18-10-0004-01 and its release date, and says whether the series is seasonally adjusted."
             },
             {
-              "description": "City of Toronto open data (CKAN DataStore): a ward's councillor and its apartment buildings' RentSafeTO scores, with the City's citations.",
-              "prompt": "How do apartment buildings in Toronto's Ward 10 score on RentSafeTO, and who is its councillor?",
+              "description": "City of Toronto open data (CKAN DataStore): the RentSafeTO scores of a ward's apartment buildings, with the City's citations.",
+              "prompt": "How do apartment buildings in Toronto's Ward 10 score on RentSafeTO, compared with the whole city?",
               "tools_triggered": "toronto_get_ward_profile",
-              "expected_behavior": "toronto_get_ward_profile runs with ward 10. The answer names the councillor and gives the ward's evaluated buildings, mean and median score beside the city's, and its lowest-scoring buildings, citing the City of Toronto's DataStore resources under the Open Government Licence - Toronto."
+              "expected_behavior": "toronto_get_ward_profile runs with ward 10. The answer gives the ward's evaluated buildings, mean and median score beside the city's, and its lowest-scoring buildings, citing the City of Toronto's DataStore resources under the Open Government Licence - Toronto."
             },
             {
               "description": "Latest monthly unemployment rate for one province from the Labour Force Survey.",

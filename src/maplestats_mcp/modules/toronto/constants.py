@@ -91,6 +91,7 @@ DINESAFE_STATUSES = ("Pass", "Conditional Pass", "Closed")
 COUNCIL_DATASET = "elected-officials-contact-information"
 COUNCIL_RESOURCE = "16d6b1b3-b474-47f4-8c09-8bf5b3aa0e68"
 COUNCIL_TERM = "2022-2026"
+COUNCIL_PAGE = "https://www.toronto.ca/city-government/council/members-of-council/"
 COUNCIL_FIELDS = (
     "_id",
     "District name",

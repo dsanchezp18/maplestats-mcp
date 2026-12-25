@@ -682,3 +682,31 @@ def test_history_needed_to_smooth_a_change():
     assert extra_months("yoy_pct_change", 1, aggregating=True, window=3) == (1 + 2) * 12 + 12
     assert extra_months("diff", 4, aggregating=False, window=4) == (1 + 3) * 3
     assert extra_months("yoy_pct_change", 12, aggregating=False) == 12  # no window: unchanged
+
+
+@pytest.mark.parametrize("step", [7, 14])
+def test_a_weekly_series_can_be_indexed_to_any_year(step):
+    # Regression of 2026-12-24: only years whose first observation fell in the first four
+    # days of January were accepted.
+    first = date(2018, 1, 3)
+    rows = [(date.fromordinal(first.toordinal() + step * n), 50.0) for n in range(2600 // step)]
+    for base in ("2019", "2020", "2021", "2022", "2023"):
+        result = transform_series(rows, source_ppy=None, transform="index", index_base=base)
+        assert result.points[-1].value == pytest.approx(100.0)
+
+
+def test_quarterly_points_without_a_frequency_code_make_a_year():
+    # 17-10-0009 is "Occasional Daily" to StatCan: its last quarter starts 91 days before
+    # the year ends.
+    rows = [(date(y, m, 1), float(y)) for y in (2023, 2024, 2025) for m in (1, 4, 7, 10)]
+    levels, incomplete = aggregate(rows, None, 1, "average")
+    assert levels == [(date(y, 1, 1), float(y)) for y in (2023, 2024, 2025)]
+    assert not incomplete
+    result = transform_series(rows, source_ppy=None, transform="index", index_base="2023")
+    assert result.points[-1].value == pytest.approx(2025 / 2023 * 100)
+
+
+def test_a_base_with_only_its_last_weeks_is_still_refused():
+    rows = [(date(2020, 11, 4 + 7 * n), 50.0) for n in range(4)] + [(date(2020, 12, 30), 50.0)]
+    with pytest.raises(InvalidInput, match="no complete data"):
+        transform_series(rows, source_ppy=None, transform="index", index_base="2020")

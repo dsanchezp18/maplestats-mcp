@@ -5,6 +5,8 @@ services:
     dockerfilePath: ./Dockerfile
     plan: free
     healthCheckPath: /health
+    # Not before CI passes: the backup must not carry a commit that failed it.
+    autoDeployTrigger: checksPass
     envVars:
       # Render sends traffic to port 10000 by default.
       - key: MAPLE_PORT

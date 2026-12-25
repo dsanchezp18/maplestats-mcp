@@ -43,6 +43,12 @@ async def _read(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         ("boc_get_observations", {"series_names": "FXUSDCAD"}, {"series_names": ["FXUSDCAD"]}),
         ("cmhc_get_table_data", {"geography_id": 2270}, {"geography_id": "2270"}),
         ("calc_rank", {"product_id": 14100287}, {"product_id": "14100287"}),
+        ("boc_get_observations", {"series_names": '["FXUSDCAD"]'}, {"series_names": ["FXUSDCAD"]}),
+        (
+            "wds_get_data_from_vectors",
+            {"vector_ids": '["v41690973", 2062815]'},
+            {"vector_ids": [41690973, 2062815]},
+        ),
         (
             "wds_query_table",
             {"members": {"Geography": "Alberta", "Sex": ["Total"]}},
@@ -59,8 +65,12 @@ async def test_the_same_value_in_another_form(tool, sent, read):
     [
         # Two values, or one name with a comma: not for this code to say.
         ("boc_get_observations", {"series_names": "FXUSDCAD, FXEURCAD"}),
-        # A list sent as text is fastmcp's to read.
-        ("boc_get_observations", {"series_names": '["FXUSDCAD"]'}),
+        # 0401 (dairy) can only arrive as 401, which is rubber: refused, not converted.
+        ("cbsa_tariff_lookup", {"tariff_item": 401}),
+        ("rdaas_get_concordance_maps", {"concordance_id": "x", "code": 111}),
+        # Two codes, or a broken list.
+        ("statcan_pumf_tabulate", {"filters": {"PROV": "24,35"}}),
+        ("boc_get_observations", {"series_names": '["FXUSDCAD"'}),
         ("boc_get_observations", {"series_names": ["FXUSDCAD"], "recent": 3}),
         ("wds_get_series_info", {"vector_id": "CPI"}),
         ("wds_get_series_info", {"vector_id": None}),
@@ -79,11 +89,11 @@ async def test_the_middleware_reads_a_call_by_name():
     server.add_middleware(ArgumentFormMiddleware())
 
     @server.tool
-    def echo(vector_ids: list[int], codes: list[str]) -> dict[str, Any]:
-        return {"vector_ids": vector_ids, "codes": codes}
+    def echo(vector_ids: list[int], geography_codes: list[str]) -> dict[str, Any]:
+        return {"vector_ids": vector_ids, "codes": geography_codes}
 
     async with Client(server) as client:
-        result = await client.call_tool("echo", {"vector_ids": "v12", "codes": 7})
+        result = await client.call_tool("echo", {"vector_ids": "v12", "geography_codes": 7})
     assert result.structured_content == {"vector_ids": [12], "codes": ["7"]}
 
 

@@ -58,17 +58,12 @@ async def cpi_inflation(client: Client) -> str:
 
 async def toronto_ward(client: Client) -> str:
     data = await run(client, "toronto_get_ward_profile", {"ward": "10"})
-    assert data["councillor"]["name"], data["councillor"]
     ward = data["scores"]["ward"]
     assert ward["buildings"] > 0 and 0 < ward["mean_score"] <= 100, ward
     resources = {source["resource_id"] for source in data["sources"]}
-    # RentSafeTO evaluations and the councillors table, both on Toronto's CKAN DataStore.
+    # RentSafeTO evaluations, on Toronto's CKAN DataStore.
     assert "244f7a02-da5c-425b-b55f-fbdd133dd732" in resources, resources
-    assert "16d6b1b3-b474-47f4-8c09-8bf5b3aa0e68" in resources, resources
-    return (
-        f"Ward 10: {data['councillor']['name']}, {ward['buildings']} buildings, "
-        f"mean {ward['mean_score']}"
-    )
+    return f"Ward 10: {ward['buildings']} buildings, mean {ward['mean_score']}"
 
 
 async def alberta_unemployment(client: Client) -> str:

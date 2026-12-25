@@ -82,12 +82,12 @@ async def main() -> int:
 
     profile = await client.get_ward_profile("10")
     print(
-        f"OK: ward profile {profile.ward_name}: {profile.councillor and profile.councillor.name}, "
+        f"OK: ward profile {profile.ward_name}: {profile.scores.ward.buildings}, "
         f"{profile.scores.ward.buildings} buildings, mean {profile.scores.ward.mean_score}, "
         f"{len(profile.neighbourhoods)} neighbourhoods"
     )
     placed = sum(n.buildings_evaluated for n in profile.neighbourhoods)
-    failures += profile.councillor is None or len(profile.sources) != 5
+    failures += len(profile.sources) != 4
     failures += placed + profile.buildings_without_coordinates != profile.scores.ward.buildings
     failures += any(n.renter_share is None for n in profile.neighbourhoods)
 
