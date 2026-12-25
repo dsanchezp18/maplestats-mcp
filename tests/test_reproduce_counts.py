@@ -66,7 +66,7 @@ async def test_bad_vector_ids_and_counts_are_typed_errors():
     with pytest.raises(InvalidInput, match="latest_n"):
         await client.reproduce("wds_get_data_from_vectors", {"vector_ids": [1], "latest_n": "ten"})
     with pytest.raises(InvalidInput, match="non-empty list"):
-        await client.reproduce("wds_get_data_from_vectors", {"vector_ids": 41690973})
+        await client.reproduce("wds_get_data_from_vectors", {"vector_ids": []})
 
 
 # H2: rows keep the vector's own fields ------------------------------------------

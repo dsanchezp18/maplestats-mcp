@@ -105,6 +105,51 @@ def test_ratio_says_when_only_one_series_is_at_annual_rates():
     assert any("multiply it by 12" in note for note in notes)
 
 
+def test_ratio_combines_each_series_its_own_way():
+    # Sales of 10 a month are 120 a year; over an average of 6.5 persons, not over their sum.
+    sales = _series("v1", _monthly(2025, [10.0] * 12), unit="Dollars")
+    people = _series("v2", _monthly(2025, [float(n) for n in range(1, 13)]))
+    points, _, formula, notes = compute.ratio(
+        sales,
+        people,
+        multiplier=1,
+        frequency="annual",
+        aggregation="sum",
+        denominator_aggregation="average",
+        first=None,
+        last=None,
+        latest_n=1,
+        lang="en",
+    )
+    assert (points[0].numerator, points[0].denominator) == (120.0, 6.5)
+    assert "v1 the sum of its values" in formula and "v2 the average of its values" in formula
+    assert notes == []
+
+
+def test_a_years_sum_over_a_series_at_annual_rates_needs_no_correction():
+    sales = _series("v1", _monthly(2025, [10.0] * 12), unit="Dollars")
+    gdp = _series(
+        "v2",
+        [(date(2025, m, 1), 1200.0) for m in (1, 4, 7, 10)],
+        ppy=4,
+        unit="Dollars at annual rates",
+    )
+    points, _, _, notes = compute.ratio(
+        sales,
+        gdp,
+        multiplier=100,
+        frequency="annual",
+        aggregation="sum",
+        denominator_aggregation="average",
+        first=None,
+        last=None,
+        latest_n=1,
+        lang="en",
+    )
+    assert points[0].value == pytest.approx(10.0)
+    assert not any("annual rates" in note for note in notes)
+
+
 def test_ratio_window_keeps_missing_points_as_null():
     a = _series("v1", _monthly(2024, [1.0, 2.0, 3.0]))
     b = _series("v2", _monthly(2024, [2.0, None, 0.0]))

@@ -27,6 +27,8 @@ async def calc_ratio(
     aggregation: Literal["average", "sum", "end_of_period"] = "average",
     multiplier: float = 1.0,
     lang: Literal["en", "fr"] = "en",
+    numerator_aggregation: Literal["average", "sum", "end_of_period"] | None = None,
+    denominator_aggregation: Literal["average", "sum", "end_of_period"] | None = None,
 ) -> RatioResult:
     """Divide one published series by another, period by period, and get the
     formula, the unit and both series' citations with the result.
@@ -39,7 +41,10 @@ async def calc_ratio(
     `start`/`end` (2024, 2024-07, 2024-Q2) or `latest_n` (the latest periods
     both have). Series of different frequencies are refused unless
     `frequency` and `aggregation` put both on one (frequency='annual' to
-    divide a series given by month by one given by year). An index divided by another
+    divide a series given by month by one given by year). When the two need
+    different ones, `numerator_aggregation` and `denominator_aggregation`
+    replace `aggregation` for one series: sales summed over the year
+    ('sum') per person of its average population ('average'). An index divided by another
     unit, or current by constant dollars, is refused. `multiplier` scales the
     ratio: 100 for a percent, 12 to turn an amount per month into one per year.
     Keywords: ratio, share of total, proportion, per capita, per person,
@@ -57,6 +62,8 @@ async def calc_ratio(
         aggregation=aggregation,
         multiplier=multiplier,
         lang=lang,
+        numerator_aggregation=numerator_aggregation,
+        denominator_aggregation=denominator_aggregation,
     )
 
 
@@ -79,8 +86,9 @@ async def calc_rank(
     places, a league table, instead of sorting by hand. Either list the
     `series` (2 to 60: vector_id, product_id + coordinate, or boc_series), or
     give a StatCan `product_id` and a `coordinate` with '*' at the dimension
-    to rank across: '*.7.1.1.1.1' in 14-10-0287 ranks every Geography member;
-    `exclude_member_ids` drops members (1, Canada, there). `period` (2026-09,
+    to rank across: '*.7.1.1.1.1' in 14-10-0287 ranks the provinces. The member
+    that contains the others (Canada there) is not ranked: its value is in
+    `total`. `exclude_member_ids` drops other members. `period` (2026-09,
     2026-Q2, 2025) defaults to the latest period most series have. Every
     series must share one unit and one frequency, or the call is refused;
     `frequency` + `aggregation` rank yearly averages instead.

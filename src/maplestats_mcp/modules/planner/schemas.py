@@ -46,6 +46,12 @@ class TopicMatch(BaseModel):
     caveats: list[str]
 
 
+class MoreTopic(BaseModel):
+    topic: str
+    label: str
+    tools: list[str] = Field(description="Its tools, best first.")
+
+
 class PlaceMatch(BaseModel):
     place: str
     kind: Literal["province", "city"]
@@ -57,6 +63,13 @@ class PlaceMatch(BaseModel):
 class QueryPlan(BaseModel):
     question: str
     topics: list[TopicMatch] = Field(description="Best match first; at most 4.")
+    more_topics: list[MoreTopic] = Field(
+        default_factory=list,
+        # Most questions have none, and a plan is read again at every later step.
+        exclude_if=lambda topics: not topics,
+        description="Topics the question also matched, past the 4 planned in full. For one the "
+        "question needs, call plan_query again about it alone, or call its tools.",
+    )
     places: list[PlaceMatch]
     fallback_steps: list[SerializeAsAny[StepOut]] = Field(description="Only when no topic matched.")
     out_of_scope: str | None = Field(

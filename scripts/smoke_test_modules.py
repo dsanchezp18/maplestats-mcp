@@ -1828,11 +1828,12 @@ STEPS: list[Step] = [
         {
             "product_id": "14-10-0287",
             "coordinate": "*.7.1.1.1.1",
-            "exclude_member_ids": [1],
             "period": "2025-09",
         },
         lambda data: (
             len(data["entries"]) == 10
+            and data["total"]["label"] == "Canada"
+            and data["total"]["rank"] is None
             and data["entries"][0]["rank"] == 1
             and data["entries"][0]["value"] == max(e["value"] for e in data["entries"])
             and data["unit"] == "Percent"

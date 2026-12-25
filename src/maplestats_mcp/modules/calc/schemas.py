@@ -117,7 +117,8 @@ class RatioResult(BaseModel):
     frequency: str = Field(description="Frequency of the points, after any aggregation.")
     aggregation: str | None = Field(
         default=None,
-        description="How published values were combined into each period, if they were.",
+        description="How published values were combined into each period, if they were; both "
+        "ways when the numerator and the denominator differ.",
     )
     multiplier: float
     formula: str = Field(description="Exactly how each value was computed.")
@@ -148,6 +149,10 @@ class RankResult(BaseModel):
     )
     formula: str
     entries: list[RankEntry] = Field(description="Ranked first, then those with no value.")
+    total: RankEntry | None = Field(
+        default=None,
+        description="The member that contains the others (Canada, for provinces), not ranked.",
+    )
     notes: list[str] = Field(default_factory=list)
     provenance: Provenance
 

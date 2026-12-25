@@ -507,3 +507,23 @@ def test_parents_and_subsidiaries_route_to_the_lei_tools(question, lang):
     )
     assert [step.tool for step in match.steps] == ["gleif_search_entities", "gleif_get_ownership"]
     assert match.caveats
+
+
+def test_topics_past_the_fourth_are_named_not_dropped():
+    question = (
+        "How do housing starts, rents, inflation, wages, unemployment, immigration and "
+        "population growth compare in Alberta and Ontario?"
+    )
+    result = client.plan(question)
+    assert len(result.topics) == 4
+    planned = {topic.topic for topic in result.topics}
+    more = {topic.topic: topic for topic in result.more_topics}
+    assert "immigration" in more and not planned & set(more)
+    assert all(topic.tools for topic in more.values())
+    french = client.plan(question, "fr")
+    assert [m.topic for m in french.more_topics] == [m.topic for m in result.more_topics]
+    assert [m.label for m in french.more_topics] != [m.label for m in result.more_topics]
+
+
+def test_a_question_on_one_subject_has_no_more_topics():
+    assert client.plan("What is the unemployment rate in Alberta?").more_topics == []

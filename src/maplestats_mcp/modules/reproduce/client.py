@@ -40,6 +40,8 @@ from maplestats_mcp.modules.reproduce.schemas import (
 from maplestats_mcp.modules.reproduce.spec import Spec
 from maplestats_mcp.modules.statcan.lang import use_lang
 from maplestats_mcp.shared import challenge_notes
+from maplestats_mcp.shared.argument_aliases import Mapped, apply_aliases
+from maplestats_mcp.shared.argument_forms import read_forms
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import (
     DataLocked,
@@ -191,6 +193,24 @@ async def _require_registered(tool: str, lang: str) -> None:
                 f"{tool!r} n'est pas un outil de ce serveur ; search_tools trouve son nom.",
             )
         )
+
+
+async def _as_the_tool_reads(
+    tool: str, args: dict[str, Any]
+) -> tuple[dict[str, Any], list[Mapped]]:
+    """`args` as call_tool reads them: guessed names, "v41690973", one value for a list.
+
+    The builders work from the arguments without running the tool, so a call the tool had
+    just answered was refused here for its form.
+    """
+    # Lazy import: the server imports this module's tools at startup.
+    from maplestats_mcp.server import mcp
+
+    registered = await mcp.get_tool(tool)
+    if registered is None:
+        return args, []  # refused by name later, with the reason
+    named, mapped = apply_aliases(tool, registered.parameters.get("properties") or {}, args)
+    return read_forms(registered.parameters, named or {}), mapped
 
 
 async def _spec(tool: str, args: dict[str, Any], lang: str = "en") -> Spec:
@@ -352,6 +372,7 @@ async def reproduce(
                 "la provenance du résultat et lisez-le avec vos propres outils.",
             )
         )
+    arguments, mapped = await _as_the_tool_reads(tool, arguments)
     try:
         spec = await _spec(tool, _Arguments(arguments), lang)
     except MissingArgument as exc:
@@ -426,7 +447,7 @@ async def reproduce(
         scripts=scripts,
         source_url=spec.url,
         method=spec.method,
-        notes=[french.note(text, lang) for text in notes],
+        notes=[*(french.note(text, lang) for text in notes), *(m.note(lang) for m in mapped)],
         provenance=make_provenance(
             source="maplestats-reproduce",
             url=spec.url or "about:blank",
