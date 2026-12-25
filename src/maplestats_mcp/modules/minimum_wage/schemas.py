@@ -26,6 +26,11 @@ class MinimumWageRate(BaseModel):
         description="The file gives this jurisdiction another rate for the same date with "
         "nothing to tell the two apart. Check the province's own page before quoting it."
     )
+    source_url: str | None = Field(
+        default=None,
+        description="The jurisdiction's own page, for a rate ESDC's file lacks or misdates. "
+        "Null: as in the file.",
+    )
 
 
 class MinimumWageRates(BaseModel):

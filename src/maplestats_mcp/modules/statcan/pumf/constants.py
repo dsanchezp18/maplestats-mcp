@@ -25,3 +25,21 @@ VARIABLES_DEFAULT = 25
 VARIABLES_MAX = 500
 VALUES_PER_VARIABLE = 60
 TABLE_ROWS_MAX = 500
+
+# LFS variables stored as whole numbers with implied decimals (LFS PUMF User Guide 2025,
+# s. 4: 435 in ATOTHRS is 43.5 hours, 2345 in HRLYEARN is $23.45). The codebook's notes
+# are not used: they mark YAWAY, a category, and leave out HRLYEARN. Checked 2026-12-25
+# against table 14-10-0063's average hourly wage: equal to the cent in March 2006, 2010
+# and 2017 and in October 2026.
+LFS_URL_MARKER = "/71m0001x/"
+LFS_IMPLIED_DECIMALS = {
+    "UHRSMAIN": 1,
+    "AHRSMAIN": 1,
+    "UTOTHRS": 1,
+    "ATOTHRS": 1,
+    "HRSAWAY": 1,
+    "PAIDOT": 1,
+    "UNPAIDOT": 1,
+    "XTRAHRS": 1,
+    "HRLYEARN": 2,
+}

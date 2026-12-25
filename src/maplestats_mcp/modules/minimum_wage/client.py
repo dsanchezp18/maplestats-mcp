@@ -8,9 +8,12 @@ read in full on 2026-12-24 (597 rows each):
 - One rate has no figure (an empty wage).
 - `note` says who or where a rate covers. Before the mid-1970s one date can carry several
   rates: women and men, urban and rural, a city and the rest of the province.
-- British Columbia has two rates for 2026-06-01, 17.85 and 18.25, and no note to tell them
-  apart. One is probably the year before's with a wrong date, but the file does not say so:
-  such pairs are returned with `conflicting` and a note, never chosen between.
+- Seven rates were missing or misdated, two of them in force after the file's last update
+  (Saskatchewan's 15.70 of 2026-10-01) or doubled on one date (British Columbia's 17.85 of
+  2025-06-01, dated 2026-06-01 next to 18.25). constants.CORRECTIONS gives each from the
+  jurisdiction's own page, and the answer says so (`source_url`).
+- Any other pair of rates for one date with no note to tell them apart is returned with
+  `conflicting` and a note, never chosen between.
 - Announced rates are listed before they take effect (to 2027-04-01).
 """
 
@@ -116,6 +119,32 @@ def parse_rates(records: list[dict[str, Any]], lang: str) -> list[dict[str, Any]
     return rows
 
 
+def correct_rates(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The file's rows with constants.CORRECTIONS applied where the file still needs them."""
+    corrected = list(rows)
+    for fix in constants.CORRECTIONS:
+        own = [row for row in corrected if row["code"] == fix.code]
+        if not own or any(row["effective_date"] == fix.effective_date for row in own):
+            continue
+        if fix.misdated:
+            same_day = [row for row in own if row["effective_date"] == fix.misdated]
+            wrong = [row for row in same_day if row["wage"] == fix.wage]
+            # Alone on that date it would be the rate the file gives for it: left as it is.
+            if len(same_day) > len(wrong):
+                corrected = [row for row in corrected if row not in wrong]
+        corrected.append(
+            {
+                "code": fix.code,
+                "jurisdiction": own[0]["jurisdiction"],
+                "effective_date": fix.effective_date,
+                "wage": fix.wage,
+                "applies_to": None,
+                "source_url": fix.source_url,
+            }
+        )
+    return corrected
+
+
 async def _ask(url: str, params: dict[str, Any], lang: str) -> dict[str, Any]:
     """The `result` of one call to the catalogue's API."""
     await _LIMITER.acquire()
@@ -167,7 +196,7 @@ async def _load(lang: str) -> tuple[list[dict[str, Any]], str, bool]:
         total = table.get("total")
         if total != len(records):
             _changed(f"{len(records)} of {total} rows", f"{len(records)} lignes sur {total}", lang)
-        return parse_rates(records, lang), str(resource.get("url"))
+        return correct_rates(parse_rates(records, lang)), str(resource.get("url"))
 
     (rows, url), cached = await cached_fetch(
         f"minimum_wage:rates:{lang}", constants.CACHE_TTL_SECONDS, fetch
@@ -308,8 +337,20 @@ async def get_rates(
             )
             if text not in notes:
                 notes.append(text)
+    corrected = [rate for rate in matched if rate.source_url]
+    if corrected:
+        listed = ", ".join(f"{rate.code} {rate.effective_date}" for rate in corrected)
+        notes.append(
+            pick(
+                lang,
+                f"Not as in ESDC's file, which lacks or misdates them: {listed}. Each comes from "
+                "the jurisdiction's own page; cite its source_url.",
+                f"Différents du fichier d'EDSC, où ils manquent ou portent une autre date : {listed}. "
+                "Chacun vient de la page de l'administration concernée ; citez son source_url.",
+            )
+        )
     # A date with two rates usually means one of them belongs to another year, so the rate
-    # before it may have ended sooner than the file implies (B.C. has none for June 2025).
+    # before it may have ended sooner than the file implies.
     unsure = {(r.code, r.effective_date) for r in everything if r.conflicting}
     for rate in matched:
         if rate.until and (rate.code, rate.until + timedelta(days=1)) in unsure:

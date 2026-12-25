@@ -2084,6 +2084,36 @@ STEPS: list[Step] = [
             and all(c["standard_error"] and c["quality"] for c in data["cells"])
         ),
     ),
+    # Published average hourly wage, March 2017 (14-10-0063, unadjusted): $26.81.
+    Step(
+        "statcan/pumf",
+        "statcan_pumf_tabulate",
+        {
+            "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2017-CSV.zip",
+            "data_file": "pub0317.csv",
+            "rows": [],
+            "statistic": "mean",
+            "value_variable": "HRLYEARN",
+        },
+        lambda data: round(data["cells"][0]["estimate"], 2) == 26.81,
+    ),
+    # Census income: the Census Profile gives 46,560 (women+) and 62,650 (men+) among
+    # recipients; with the unlabelled 99999999 in the mean it was near 20 million.
+    Step(
+        "statcan/pumf",
+        "statcan_pumf_tabulate",
+        {
+            "url": "https://www150.statcan.gc.ca/n1/pub/98m0001x/2023001/"
+            "cen21_ind_98m0001x_part_rec21.zip",
+            "rows": ["GENDER"],
+            "statistic": "mean",
+            "value_variable": "TOTINC",
+        },
+        lambda data: (
+            {c["groups"][0]["code"]: round(c["estimate"]) for c in data["cells"]}
+            == {"1": 46535, "2": 62505}
+        ),
+    ),
     # CCPI 2022 ships only a .sas7bdat: codebook and table come from that file.
     Step(
         "statcan/pumf",

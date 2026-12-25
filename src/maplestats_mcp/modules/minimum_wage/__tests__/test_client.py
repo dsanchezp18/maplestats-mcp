@@ -74,7 +74,6 @@ async def test_with_no_date_the_rates_are_today_s():
         ("CA", 18.15),
         ("PE", 17.3),
         ("AB", 15.0),
-        ("BC", 17.85),
         ("BC", 18.25),
     ]
     assert all(r.in_force for r in result.rates)
@@ -82,12 +81,60 @@ async def test_with_no_date_the_rates_are_today_s():
     assert any("federally regulated" in note for note in result.notes)
 
 
-async def test_two_rates_for_one_date_are_both_given_and_marked():
+async def test_a_misdated_rate_moves_to_the_day_it_took_effect():
+    # The file has B.C.'s 17.85 on 2026-06-01 next to 18.25; it started on 2025-06-01.
+    now = await client.get_rates(["BC"])
+    assert [(r.wage, r.conflicting, r.source_url) for r in now.rates] == [(18.25, False, None)]
+    assert now.notes == []
+    before = await client.get_rates(["BC"], date(2025, 12, 1))
+    (rate,) = before.rates
+    assert (rate.wage, rate.effective_date) == (17.85, date(2025, 6, 1))
+    assert rate.until == date(2026, 5, 31)
+    assert rate.source_url and "gov.bc.ca" in rate.source_url
+    assert "misdates them: BC 2025-06-01" in before.notes[0]
+    earlier = await client.get_rates(["BC"], date(2025, 5, 31))
+    assert [r.wage for r in earlier.rates] == [17.4]
+
+
+def _row(code: str, day: str, wage: float) -> dict:
+    return {
+        "code": code,
+        "jurisdiction": constants.JURISDICTIONS[code][0],
+        "effective_date": date.fromisoformat(day),
+        "wage": wage,
+        "applies_to": None,
+    }
+
+
+def test_a_missing_rate_is_added_and_ends_the_one_before():
+    rows = [_row("SK", "2022-10-01", 13.0), _row("SK", "2024-10-01", 15.0)]
+    rows.append(_row("SK", "2025-10-01", 15.35))
+    rates = client._with_ends(client.correct_rates(rows), date(2026, 12, 24))
+    assert [(str(r.effective_date), r.wage, r.in_force) for r in rates] == [
+        ("2022-10-01", 13.0, False),
+        ("2023-10-01", 14.0, False),
+        ("2024-10-01", 15.0, False),
+        ("2025-10-01", 15.35, False),
+        ("2026-10-01", 15.7, True),
+    ]
+    assert rates[3].until == date(2026, 9, 30)
+
+
+def test_the_file_wins_once_it_has_the_date():
+    rows = [_row("SK", "2023-10-01", 14.0), _row("SK", "2026-10-01", 15.7)]
+    assert client.correct_rates(rows) == rows
+    fixed = [_row("BC", "2025-06-01", 17.85), _row("BC", "2026-06-01", 18.25)]
+    assert client.correct_rates(fixed) == fixed
+
+
+async def test_two_rates_for_one_date_are_both_given_and_marked(monkeypatch):
+    # As the file is, without the correction: what a new pair would look like.
+    monkeypatch.setattr(constants, "CORRECTIONS", ())
     result = await client.get_rates(["BC"])
+    assert [r.wage for r in result.rates] == [17.85, 18.25]
     assert [r.conflicting for r in result.rates] == [True, True]
     (note,) = result.notes
     assert "$17.85 and $18.25 for the same date" in note
-    # The rate before them may have ended earlier: the file has none for June 2025.
     before = await client.get_rates(["BC"], date(2025, 12, 1))
     assert [r.wage for r in before.rates] == [17.4]
     assert "may have ended before 2026-05-31" in before.notes[0]
@@ -122,8 +169,8 @@ async def test_french_file_and_names():
 
 async def test_a_long_answer_says_it_was_cut():
     result = await client.get_rates(start_date=date(1965, 1, 1), limit=2)
-    assert len(result.rates) == 2 and result.rates_matched == 11
-    assert "First 2 of 11" in (result.provenance.limits or "")
+    assert len(result.rates) == 2 and result.rates_matched == 12
+    assert "First 2 of 12" in (result.provenance.limits or "")
 
 
 @pytest.mark.parametrize(
