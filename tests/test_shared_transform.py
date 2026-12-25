@@ -142,10 +142,10 @@ def test_monthly_to_quarterly_needs_every_month():
 
 
 def test_daily_to_monthly_drops_a_month_the_window_only_partly_covers():
-    days = [(date(2026, 9, d), float(d)) for d in (1, 2, 3, 29, 30)]
+    days = [(date(2026, 9, d), float(d)) for d in (1, 8, 15, 22, 29, 30)]
     days += [(date(2026, 10, d), 1.0) for d in (1, 2, 5)]
     levels, incomplete = aggregate(days, None, 12, "average")
-    assert levels[0] == (date(2026, 9, 1), pytest.approx(13.0))  # (1+2+3+29+30)/5
+    assert levels[0] == (date(2026, 9, 1), pytest.approx(17.5))  # (1+8+15+22+29+30)/6
     assert levels[1] == (date(2026, 10, 1), None)  # data stop on Oct 5
     assert incomplete == {date(2026, 10, 1)}
 

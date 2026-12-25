@@ -23,6 +23,7 @@ from maplestats_mcp.shared.errors import DataLocked, NotFound, UpstreamError, Up
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.transform import (
     PERIODS_PER_YEAR,
+    RATE_UOM_CODES,
     TransformedSeries,
     TransformRequest,
     extra_months,
@@ -82,8 +83,10 @@ def latest_n_to_fetch(latest_n: int, request: TransformRequest, ppys: list[int |
             needed,
             source_periods_needed(latest_n, request.transform, source_ppy, out_ppy, request.window),
         )
-        if request.index_base and source_ppy:
-            needed = max(needed, base_months(request.index_base) * source_ppy // 12 + 1)
+        if request.index_base:
+            # Daily and weekly data have no periods per year here: a row a day at most.
+            per_year = source_ppy or 366
+            needed = max(needed, base_months(request.index_base) * per_year // 12 + 1)
     return needed
 
 
@@ -155,6 +158,7 @@ async def compute(
     latest_n: int | None = None,
     window_start: date | None = None,
     window_end: date | None = None,
+    title: str | None = None,
 ) -> TransformedSeries:
     """transform_series with the series' unit (percent guard) and scale (unit of a difference)."""
     uom, scalar = await unit_descriptions(uom_code, scalar_code, lang)
@@ -170,8 +174,11 @@ async def compute(
         aggregation=request.aggregation,
         index_base=request.index_base,
         window=request.window,
-        rate_unit=is_rate_unit(uom),
+        # The code decides when the code sets could not be read: without it a rate's percent
+        # change was computed as a level's (5.0 to 7.0 gave 40 percent, not 2.0 points).
+        rate_unit=is_rate_unit(uom) or (uom is None and str(uom_code) in RATE_UOM_CODES),
         units=units,
+        title=title,
         window_start=window_start,
         window_end=window_end,
         latest_n=latest_n,
@@ -253,6 +260,7 @@ async def apply(
         latest_n=latest_n,
         window_start=window_start,
         window_end=window_end,
+        title=info.series_title_en,
     )
     keep = set(
         kept_dates(
