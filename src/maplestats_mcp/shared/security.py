@@ -26,7 +26,8 @@ from urllib.parse import urlsplit
 logger = logging.getLogger(__name__)
 
 ASGIApp = Callable[[dict, Callable, Callable], Awaitable[None]]
-_MCP_PATHS = {"/mcp", "/mcp/"}
+# The full server, and the ChatGPT profile (chatgpt.py): one set of limits covers both.
+_MCP_PATHS = {"/mcp", "/mcp/", "/chatgpt/mcp", "/chatgpt/mcp/"}
 # A host name label as it can appear in an Origin: what is left out (@ ? # \ ; , and so on)
 # is what would let a string match read a different host than a browser would.
 _HOST_LABEL = re.compile(r"[a-z0-9_-]+")

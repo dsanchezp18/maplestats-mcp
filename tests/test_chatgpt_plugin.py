@@ -12,7 +12,7 @@ import struct
 import zipfile
 from pathlib import Path
 
-from maplestats_mcp import __version__
+from maplestats_mcp import __version__, chatgpt
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "distribution" / "chatgpt"
@@ -57,8 +57,8 @@ def test_exactly_five_positive_and_three_negative_cases():
         assert case["description"] and case["prompt"]
         assert case["tools_triggered"] and case["expected_behavior"]
         tools = {t.strip() for t in case["tools_triggered"].split(",")}
-        # The hosted server lists only these three; data tools run through call_tool.
-        assert tools <= {"search_tools", "call_tool", "plan_query"}, tools
+        # Each is listed under its own name (OpenAI's guideline 6.2b).
+        assert tools <= set(chatgpt.TOOLS), tools
     for case in cases["negative"]:
         assert case["description"] and case["prompt"]
 
@@ -75,7 +75,7 @@ def test_mcp_json_points_at_the_hosted_server_without_auth():
     assert len(servers) == 1
     (server,) = servers.values()
     assert server["type"] == "streamable-http"
-    assert server["url"] == "https://mcp.maplestats.danielstats.io/mcp"
+    assert server["url"] == "https://mcp.maplestats.danielstats.io" + chatgpt.PATH
     assert server["extensions"]["com.openai"]["auth"]["type"] == "none"
     assert "headers" not in server
 

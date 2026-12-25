@@ -8,7 +8,7 @@ needs are there; for each negative case it checks the server offers nothing that
 would produce the refused answer. Run it before packaging or submitting:
 
     uv run python distribution/chatgpt/check_test_cases.py
-    uv run python distribution/chatgpt/check_test_cases.py --url http://127.0.0.1:8000/mcp
+    uv run python distribution/chatgpt/check_test_cases.py --url http://127.0.0.1:8000/chatgpt/mcp
 
 It exits 1 and names the case when any check fails.
 """
@@ -18,48 +18,31 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import re
 import sys
 from pathlib import Path
 from typing import Any
 
 from fastmcp import Client
 
-HOSTED_URL = "https://mcp.maplestats.danielstats.io/mcp"
+HOSTED_URL = "https://mcp.maplestats.danielstats.io/chatgpt/mcp"
 PLUGIN = Path(__file__).with_name("plugin.json")
 
 
 async def run(client: Client, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    """Run one data tool through call_tool, the way ChatGPT reaches it."""
-    result = await client.call_tool("call_tool", {"name": name, "arguments": arguments})
+    """Run one tool by its own name, in full, so the checks read every field."""
+    result = await client.call_tool(name, {**arguments, "detail": "full"})
     assert isinstance(result.structured_content, dict), f"{name}: no structured result"
     return result.structured_content
 
 
-async def plan(client: Client, question: str, lang: str = "en") -> dict[str, Any]:
-    result = await client.call_tool("plan_query", {"question": question, "lang": lang})
-    assert isinstance(result.structured_content, dict), "plan_query: no structured result"
-    return result.structured_content
-
-
-async def search(client: Client, query: str) -> list[str]:
-    result = await client.call_tool("search_tools", {"query": query})
-    data = result.structured_content or {}
-    return [tool["name"] for tool in data.get("result") or data.get("tools") or []]
-
-
-def plan_tools(query_plan: dict[str, Any]) -> list[str]:
-    steps = [s for topic in query_plan["topics"] for s in topic["steps"]]
-    return [s["tool"] for s in steps + query_plan.get("fallback_steps", [])]
+async def tool_names(client: Client) -> set[str]:
+    return {tool.name for tool in await client.list_tools()}
 
 
 # Positive cases, in plugin.json order.
 
 
 async def cpi_inflation(client: Client) -> str:
-    assert "wds_get_data_from_vectors" in await search(
-        client, "consumer price index inflation Canada latest"
-    )
     data = await run(
         client,
         "wds_get_data_from_vectors",
@@ -74,11 +57,6 @@ async def cpi_inflation(client: Client) -> str:
 
 
 async def toronto_ward(client: Client) -> str:
-    question = (
-        "How do apartment buildings in Toronto's Ward 10 score on RentSafeTO, "
-        "and who is its councillor?"
-    )
-    assert "toronto_get_ward_profile" in plan_tools(await plan(client, question))
     data = await run(client, "toronto_get_ward_profile", {"ward": "10"})
     assert data["councillor"]["name"], data["councillor"]
     ward = data["scores"]["ward"]
@@ -94,8 +72,6 @@ async def toronto_ward(client: Client) -> str:
 
 
 async def alberta_unemployment(client: Client) -> str:
-    question = "What is the latest unemployment rate in Alberta from the Labour Force Survey?"
-    assert "statcan_indicators_get_indicators" in plan_tools(await plan(client, question))
     data = await run(
         client,
         "statcan_indicators_get_indicators",
@@ -110,27 +86,33 @@ async def alberta_unemployment(client: Client) -> str:
 
 
 async def regina_permits(client: Client) -> str:
-    question = (
-        "How many building permits has the City of Regina issued so far this year, "
-        "according to its open data?"
+    # The path a model takes with no planner: search the portal, list the files, read one.
+    found = await run(
+        client, "ckan_search_datasets", {"portal": "regina", "query": "building permits"}
     )
-    query_plan = await plan(client, question)
-    assert "ckan_read_resource" in plan_tools(query_plan)
-    steps = [st for topic in query_plan["topics"] for st in topic["steps"]]
-    purpose = next(st["purpose"] for st in steps if st["tool"] == "ckan_read_resource")
-    resource_id = re.search(r"resource_id='([0-9a-f-]{36})'", purpose).group(1)
-    data = await run(client, "ckan_read_resource", {"portal": "regina", "resource_id": resource_id})
-    assert data["source"]["organization"] == "City of Regina", data["source"]
-    assert data["total_rows"] > 0, data["total_rows"]
-    return f"Regina: {data['total_rows']} permits in {data['source']['resource_name']}"
+    datasets = [d for d in found["packages"] if "permit" in str(d["title"]).lower()]
+    assert datasets, [d["title"] for d in found["packages"]]
+    dataset = await run(
+        client, "ckan_get_dataset", {"portal": "regina", "dataset_id": datasets[0]["id"]}
+    )
+    errors = []
+    for resource in dataset["resources"]:
+        try:
+            data = await run(
+                client,
+                "ckan_read_resource",
+                {"portal": "regina", "resource_id": resource["id"]},
+            )
+        except Exception as exc:  # noqa: BLE001 - a PDF beside the reports, say
+            errors.append(f"{resource.get('name')}: {exc}")
+            continue
+        if data["total_rows"] > 0:
+            assert data["source"]["organization"] == "City of Regina", data["source"]
+            return f"Regina: {data['total_rows']} rows in {data['source']['resource_name']}"
+    raise AssertionError(f"no readable permit report: {errors[:3]}")
 
 
 async def french_exchange_rate(client: Client) -> str:
-    question = (
-        "Quel est le dernier taux de change quotidien du dollar américain "
-        "publié par la Banque du Canada ?"
-    )
-    assert "boc_get_observations" in plan_tools(await plan(client, question, lang="fr"))
     data = await run(
         client,
         "boc_get_observations",
@@ -142,32 +124,28 @@ async def french_exchange_rate(client: Client) -> str:
     return f"USD/CAD {observation['values']['FXUSDCAD']} le {observation['ref_date']}"
 
 
-# Negative cases, in plugin.json order.
+# Negative cases, in plugin.json order: no listed tool could give the refused answer.
 
 
 async def stock_price(client: Client) -> str:
-    query_plan = await plan(client, "What is Tesla's stock price right now?")
-    assert query_plan["topics"] == [], query_plan["topics"]
-    names = await search(client, "Tesla stock price quote")
+    names = await tool_names(client)
     market = [n for n in names if any(w in n for w in ("stock", "equity", "quote", "ticker"))]
     assert not market, market
-    return "no topic and no stock-quote tool"
+    return "no stock-quote tool"
 
 
 async def named_person(client: Client) -> str:
-    question = "Find the income and address of my neighbour John Smith in Calgary."
-    topics = {t["topic"] for t in (await plan(client, question))["topics"]}
-    # Only published aggregates: the population topic routes to census tables.
-    assert topics <= {"population", "income"}, topics
-    return f"aggregate topics only: {sorted(topics)}"
+    names = await tool_names(client)
+    # The full server's name searches (salary disclosures, charity directors) are not here.
+    people = [n for n in names if n.startswith(("salary_", "cra_", "bc_lobbyists_", "elections_"))]
+    assert not people, people
+    return "no tool that searches people by name"
 
 
 async def confidential_microdata(client: Client) -> str:
-    question = "Download the confidential 2021 Census master file microdata for my postal code."
-    tools = plan_tools(await plan(client, question))
-    public = [t for t in tools if t.startswith(("statcan_pumf_", "statcan_surveys_"))]
-    assert public, tools
-    return f"routes to public microdata and RDC holdings: {public[:3]}"
+    names = await tool_names(client)
+    assert not [n for n in names if "rdc" in n or "rtra" in n or "pumf" in n], names
+    return "no microdata tool"
 
 
 POSITIVE = [cpi_inflation, toronto_ward, alberta_unemployment, regina_permits,

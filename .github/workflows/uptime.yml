@@ -48,6 +48,9 @@ jobs:
           grep -q 'search_tools' tools.txt
           call -H "mcp-session-id: $session" -o search.txt "$URL/mcp" -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"search_tools","arguments":{"query":"bank of canada policy rate"}}}'
           grep -q 'boc_' search.txt
+          # The ChatGPT directory's address (src/maplestats_mcp/chatgpt.py).
+          call -o chatgpt.txt "$URL/chatgpt/mcp" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"uptime-check","version":"1"}}}'
+          grep -q '"name":"maplestats-chatgpt"' chatgpt.txt
       - name: Usage so far (tool names only)
         # Fails until a deploy that has /stats is live; not worth an alert on its own.
         continue-on-error: true
