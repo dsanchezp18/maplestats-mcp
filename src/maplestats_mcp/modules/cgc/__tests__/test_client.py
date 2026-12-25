@@ -107,13 +107,44 @@ def _weekly(start: int, lang: str = "en") -> str:
 
 
 def test_urls_follow_the_site_layout():
-    assert _weekly(2026) == (
-        "https://www.grainscanada.gc.ca/en/grain-research/statistics/"
-        "grain-statistics-weekly/2026-27/gsw-shg-en.csv"
+    # As linked from the statistics pages of canada.ca on 2026-12-25; its files are renamed
+    # from 2025-26, and the crop years before 2018-19 are only on the old site.
+    files = "https://www.canada.ca/content/dam/cgc-ccg/documents/statistiques-statistics/"
+    english = files + "grain-statistics-weekly/"
+    french = files + "statistiques-hebdomadaires-grains/"
+    assert _weekly(2026) == english + "2026-2027/grain-stats-weekly-2026-2027.csv"
+    assert _weekly(2025) == english + "2025-2026/grain-stats-weekly-2025-2026.csv"
+    assert _weekly(2024) == english + "2024-2025/grain-statistics-weekly-2024-2025.csv"
+    assert _weekly(2018) == english + "2018-2019/grain-statistics-weekly-2018-2019.csv"
+    assert _weekly(2026, "fr") == french + "2026-2027/stat-hebdo-grains-2026-2027.csv"
+    assert _weekly(2024, "fr") == french + "2024-2025/gsw-shg-fr.csv"
+    assert _weekly(2018, "fr") == french + "2018-2019/gsw-shg-fr.csv"
+    old = "https://www.grainscanada.gc.ca/"
+    assert _weekly(2017) == (
+        old + "en/grain-research/statistics/grain-statistics-weekly/2017-18/csv/gsw-shg-en.csv"
     )
-    assert _weekly(2017).endswith("/grain-statistics-weekly/2017-18/csv/gsw-shg-en.csv")
-    assert _weekly(2026, "fr").endswith("/statistique-hebdomadaire/26-27/gsw-shg-fr.csv")
-    assert _weekly(2013, "fr").endswith("/statistique-hebdomadaire/13-14/gsw-shg-fr.csv")
+    assert _weekly(2013, "fr") == (
+        old + "fr/recherche-donnees/statistiques/statistique-hebdomadaire/13-14/gsw-shg-fr.csv"
+    )
+
+
+async def test_a_passing_redirect_is_asked_again(httpx_mock):
+    httpx_mock.add_response(url=_weekly(2026), status_code=302)
+    httpx_mock.add_response(url=_weekly(2026), text=CURRENT)
+    assert (await client.describe_weekly()).latest_week == 2
+
+
+async def test_a_lasting_redirect_is_unavailable_and_does_not_fall_back(httpx_mock):
+    httpx_mock.add_response(url=_weekly(2026), status_code=302, is_reusable=True)
+    with pytest.raises(UpstreamUnavailable, match="HTTP 302"):
+        await client.describe_weekly()
+    assert len(httpx_mock.get_requests()) == constants.DOWNLOAD_PASSES
+
+
+async def test_default_falls_back_on_the_404_of_canada_ca(httpx_mock):
+    httpx_mock.add_response(url=_weekly(2026), status_code=404)
+    httpx_mock.add_response(url=_weekly(2025), text=CURRENT.replace("2026-2027", "2025-2026"))
+    assert (await client.describe_weekly()).crop_year == "2025-26"
 
 
 @pytest.mark.parametrize(

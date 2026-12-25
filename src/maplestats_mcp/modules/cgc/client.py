@@ -1,7 +1,8 @@
 """Client for the Canadian Grain Commission's statistics CSV files.
 
 Checked live 2026-09-26 against every English Grain Statistics Weekly
-file (2013-14 to 2026-27), the French ones, and both export files:
+file (2013-14 to 2026-27), the French ones, and both export files, and again
+2026-12-25 on canada.ca (2018-19 to 2026-27), whose files read the same:
 
 1. Weekly files are long format: crop year, grain week, week-ending date,
    worksheet, metric, period ('Current Week' or 'Crop Year' to date),
@@ -22,8 +23,8 @@ file (2013-14 to 2026-27), the French ones, and both export files:
 7. Grades: "All grades combined" is used for grains not reported by grade
    (peas); it did not overlap per-grade rows in the 2026-27 file, and in
    the exports file only once in 50,397 rows.
-8. A missing file answers HTTP 200 with the site's "Error 404" HTML page,
-   so a response that starts with HTML and names that error is treated as
+8. A missing file answers HTTP 404 on canada.ca. On the old site it answers
+   HTTP 200 with the site's "Error 404" HTML page, so a response that starts with HTML and names that error is treated as
    not found. Any other HTML page (maintenance, an error page) is not: the
    default crop year falls back to the previous one only on a missing file.
 9. The monthly exports file (English) is Windows-1252 too ("Türkiye").
@@ -345,10 +346,18 @@ def _bad_group_by(allowed: Sequence[str], unknown: list[str], lang: str) -> Inva
 
 
 def weekly_url(start: int, lang: Lang) -> str:
+    if start < constants.FIRST_CANADA_CA_YEAR:
+        if lang == "fr":
+            years = f"{start % 100:02d}-{(start + 1) % 100:02d}"
+            return f"{constants.OLD_WEEKLY_FR}{years}/gsw-shg-fr.csv"
+        return f"{constants.OLD_WEEKLY_EN}{crop_year_label(start)}/csv/gsw-shg-en.csv"
+    years = f"{start}-{start + 1}"
+    renamed = start >= constants.FIRST_NEW_NAME_YEAR
     if lang == "fr":
-        return f"{constants.WEEKLY_PAGE_FR}{start % 100:02d}-{(start + 1) % 100:02d}/gsw-shg-fr.csv"
-    folder = "csv/" if start <= constants.LAST_CSV_SUBFOLDER_YEAR else ""
-    return f"{constants.WEEKLY_PAGE_EN}{crop_year_label(start)}/{folder}gsw-shg-en.csv"
+        name = f"stat-hebdo-grains-{years}" if renamed else "gsw-shg-fr"
+        return f"{constants.WEEKLY_FILES_FR}{years}/{name}.csv"
+    name = "grain-stats-weekly" if renamed else "grain-statistics-weekly"
+    return f"{constants.WEEKLY_FILES_EN}{years}/{name}-{years}.csv"
 
 
 def _as_list(value: Filter) -> list[str]:
@@ -438,7 +447,7 @@ async def _download(url: str, context: str, lang: str = "en") -> tuple[str, str 
     """The file's text and Last-Modified header, retrying failed handshakes."""
     context_fr = _CONTEXT_FR.get(context, context)
     last_error: Exception | None = None
-    for _ in range(constants.DOWNLOAD_PASSES):
+    for attempt in range(1, constants.DOWNLOAD_PASSES + 1):
         await _LIMITER.acquire()
         try:
             body, modified, status = await _read(url)
@@ -458,9 +467,13 @@ async def _download(url: str, context: str, lang: str = "en") -> tuple[str, str 
                     f"{context}: no file at {url}.",
                     f"{context_fr} : aucun fichier à {url}.",
                 ) from exc
+            # canada.ca answered 302 once in some 60 requests on 2026-12-25, for a file that
+            # answered 200 to the next one, so a redirect is asked again.
+            if status == 302 and attempt < constants.DOWNLOAD_PASSES:
+                continue
             # A 429 or 5xx left after the shared retries is an outage, not an answer about
             # the file: the caller can try again, as with an unreachable host below.
-            if status == 429 or status >= 500:
+            if status in (302, 429) or status >= 500:
                 raise lang_error(
                     UpstreamUnavailable,
                     lang,
@@ -474,7 +487,7 @@ async def _download(url: str, context: str, lang: str = "en") -> tuple[str, str 
                 f"{context_fr} : {url} a renvoyé HTTP {status}.",
             ) from exc
         except httpx.HTTPError as exc:
-            # The shared client already retried 3 times; grainscanada.gc.ca
+            # The shared client already retried 3 times; the old site
             # drops some TLS handshakes outright (see constants.py).
             last_error = exc
             continue
@@ -487,7 +500,7 @@ async def _download(url: str, context: str, lang: str = "en") -> tuple[str, str 
             )
         head = body[:200].lstrip().lower()
         if head.startswith((b"<!doctype", b"<html")):
-            # The site answers a missing file with HTTP 200 and its 404 page (confirmed
+            # The old site answers a missing file with HTTP 200 and its 404 page (confirmed
             # live 2026-09-26), and only that is "not found": load_weekly falls back to
             # the previous crop year on it, so a maintenance or error page must not look
             # like it, or a default query would return last year's data as the latest.
@@ -507,13 +520,14 @@ async def _download(url: str, context: str, lang: str = "en") -> tuple[str, str 
                 "réessayez sous peu.",
             )
         return decode(body), modified
+    host = httpx.URL(url).host
     error_name = type(last_error).__name__ if last_error else None
     raise lang_error(
         UpstreamUnavailable,
         lang,
-        f"{context}: grainscanada.gc.ca did not complete a connection for {url} "
+        f"{context}: {host} did not complete a connection for {url} "
         f"({error_name or 'no response'}); try again shortly.",
-        f"{context_fr} : grainscanada.gc.ca n'a pas établi de connexion pour {url} "
+        f"{context_fr} : {host} n'a pas établi de connexion pour {url} "
         f"({error_name or 'aucune réponse'}) ; réessayez sous peu.",
     )
 

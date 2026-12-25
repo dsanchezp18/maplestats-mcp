@@ -1,6 +1,7 @@
 """Live smoke test for the Canadian Grain Commission module, per AGENTS.md.
 
-Calls every client function against grainscanada.gc.ca. Reference values
+Calls every client function against canada.ca, and grainscanada.gc.ca for the
+crop years before 2018-19. Reference values
 were read from the CGC's own Excel report for week 7 of 2026-27 on
 2026-09-26 (Primary worksheet: canola deliveries 55.1, 217.7, 91.8 and 2.6
 thousand tonnes in Manitoba, Saskatchewan, Alberta and British Columbia,
@@ -18,6 +19,7 @@ import re
 import sys
 
 from maplestats_mcp.modules.cgc import client, constants
+from maplestats_mcp.shared.http import get_raw
 
 
 def check(ok: bool, label: str) -> bool:
@@ -38,8 +40,8 @@ async def main() -> int:
     # The CGC sometimes skips weeks (nothing after week 9 ending 2026-10-04 by
     # 2026-10-26), so the check is against the newest week its page lists; a
     # stale page is only a warning, since the client cannot read what is not out.
-    page, _ = await client._download(constants.WEEKLY_PAGE_EN, "cgc weekly")
-    listed = re.search(r"Week (\d+)", page)
+    page = await get_raw(constants.WEEKLY_PAGE_EN)
+    listed = re.search(r"Week (\d+)", page.text)
     ok &= check(
         listed is not None and latest.latest_week == int(listed.group(1)),
         f"latest week {latest.latest_week} is the newest the CGC page lists "
