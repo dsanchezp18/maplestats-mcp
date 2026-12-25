@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 from datetime import date
 
 import pytest
@@ -30,22 +31,39 @@ Québec,2001-02-01,"7,00\u00a0$",
 """
 
 
-def _file(language: str) -> str:
-    return f"https://open.canada.ca/data/dataset/x/resource/{language}/download/{language}.csv"
+def _records(text: str) -> list[dict]:
+    return [{"_id": i, **row} for i, row in enumerate(csv.DictReader(text.splitlines()), 1)]
+
+
+def _table(language: str) -> str:
+    return f"{constants.DATASTORE_SEARCH}?resource_id={language}-id&limit={constants.MAX_ROWS}"
 
 
 @pytest.fixture(autouse=True)
 def upstream(httpx_mock, monkeypatch):
     monkeypatch.setattr(client, "_today", lambda: date(2026, 12, 24))
-    resources = [{"language": [x], "format": "CSV", "url": _file(x)} for x in ("en", "fr")]
+    resources = [
+        {
+            "id": f"{x}-id",
+            "language": [x],
+            "format": "CSV",
+            "url": f"https://open.canada.ca/{x}.csv",
+        }
+        for x in ("en", "fr")
+    ]
     httpx_mock.add_response(
         url=f"{constants.CKAN_PACKAGE_SHOW}?id={constants.DATASET_ID}",
         json={"result": {"resources": resources}},
         is_optional=True,
         is_reusable=True,
     )
-    httpx_mock.add_response(url=_file("en"), text="\ufeff" + EN, is_optional=True)
-    httpx_mock.add_response(url=_file("fr"), text=FR, is_optional=True)
+    for language, text in (("en", EN), ("fr", FR)):
+        records = _records(text)
+        httpx_mock.add_response(
+            url=_table(language),
+            json={"result": {"records": records, "total": len(records)}},
+            is_optional=True,
+        )
     return httpx_mock
 
 
@@ -134,9 +152,9 @@ async def test_before_the_file_starts():
         "jurisdiction,effective_date,wage,note\nAlberta,June 2020,$15.00,\n",
         "jurisdiction,effective_date,wage,note\nAlberta,2020-01-01,fifteen,\n",
         "jurisdiction,effective_date,wage,note\nAtlantis,2020-01-01,$15.00,\n",
-        "jurisdiction,effective_date,wage,note\n",
+        "",
     ],
 )
 def test_a_changed_file_is_an_error_not_a_guess(text):
     with pytest.raises(UpstreamError, match="changed"):
-        client.parse_rates(text, "en")
+        client.parse_rates(_records(text), "en")

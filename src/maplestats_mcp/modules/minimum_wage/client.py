@@ -1,6 +1,7 @@
 """Client for ESDC's historical minimum wage rates on open.canada.ca.
 
-Both files were read in full on 2026-12-24 (597 rows each):
+Read through the catalogue's DataStore, which holds each CSV's rows. Both languages were
+read in full on 2026-12-24 (597 rows each):
 
 - Columns `jurisdiction, effective_date, wage, note` in both languages; dates are
   YYYY-MM-DD. English wages read "$1.25", French ones "1,25 $" with a no-break space.
@@ -15,25 +16,22 @@ Both files were read in full on 2026-12-24 (597 rows each):
 
 from __future__ import annotations
 
-import csv
 import re
 import unicodedata
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from itertools import pairwise
 from typing import Any, NoReturn
-from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 import httpx
 
 from maplestats_mcp.modules.minimum_wage import constants
 from maplestats_mcp.modules.minimum_wage.schemas import MinimumWageRate, MinimumWageRates
-from maplestats_mcp.shared import csv_files
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
-from maplestats_mcp.shared.http import api_get, get_raw
+from maplestats_mcp.shared.http import api_get
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.licences import OGL_CANADA
 from maplestats_mcp.shared.rate_limiter import get_limiter
@@ -86,12 +84,11 @@ def parse_wage(text: str) -> float | None:
     return float(digits.replace(",", "."))
 
 
-def parse_rates(text: str, lang: str) -> list[dict[str, Any]]:
-    reader = csv.DictReader(text.splitlines())
-    if not _COLUMNS <= {(name or "").strip() for name in reader.fieldnames or []}:
-        _changed(f"columns {reader.fieldnames}", f"colonnes {reader.fieldnames}", lang)
+def parse_rates(records: list[dict[str, Any]], lang: str) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    for row in reader:
+    for row in records:
+        if not row.keys() >= _COLUMNS:
+            _changed(f"columns {sorted(row)}", f"colonnes {sorted(row)}", lang)
         name = (row["jurisdiction"] or "").strip()
         if not name:
             continue
@@ -119,38 +116,58 @@ def parse_rates(text: str, lang: str) -> list[dict[str, Any]]:
     return rows
 
 
+async def _ask(url: str, params: dict[str, Any], lang: str) -> dict[str, Any]:
+    """The `result` of one call to the catalogue's API."""
+    await _LIMITER.acquire()
+    try:
+        data = await api_get(url, params=params)
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        raise_localized(
+            UpstreamError if status < 500 else UpstreamUnavailable,
+            f"minimum_wage: open.canada.ca returned HTTP {status}.",
+            f"minimum_wage : ouvert.canada.ca a renvoyé HTTP {status}.",
+            lang,
+        )
+    except httpx.HTTPError as exc:
+        raise_localized(
+            UpstreamUnavailable,
+            f"minimum_wage: open.canada.ca did not answer ({type(exc).__name__}).",
+            f"minimum_wage : ouvert.canada.ca n'a pas répondu ({type(exc).__name__}).",
+            lang,
+        )
+    result = data.get("result") if isinstance(data, dict) else None
+    if not isinstance(result, dict):
+        _changed("no result", "aucun résultat", lang)
+    return result
+
+
 async def _load(lang: str) -> tuple[list[dict[str, Any]], str, bool]:
     """(rows, the file's address, whether they came from the cache)."""
 
     async def fetch() -> tuple[list[dict[str, Any]], str]:
-        try:
-            await _LIMITER.acquire()
-            data = await api_get(constants.CKAN_PACKAGE_SHOW, params={"id": constants.DATASET_ID})
-            record = data.get("result") if isinstance(data, dict) else None
-            resources = (record or {}).get("resources") or []
-            url = next(
-                (
-                    str(r.get("url"))
-                    for r in resources
-                    if r.get("language") == [lang] and str(r.get("format")).upper() == "CSV"
-                ),
-                None,
-            )
-            if url is None:
-                _changed(f"no CSV in {lang}", f"aucun CSV en {lang}", lang)
-            parsed = urlparse(url)
-            if parsed.scheme != "https" or parsed.hostname != constants.FILE_HOST:
-                _changed(f"the link left {constants.FILE_HOST}", "le lien a changé d'hôte", lang)
-            await _LIMITER.acquire()
-            response = await get_raw(url, timeout=30.0, max_bytes=constants.MAX_FILE_BYTES)
-        except httpx.HTTPError:
-            raise_localized(
-                UpstreamUnavailable,
-                "minimum_wage: open.canada.ca did not answer.",
-                "minimum_wage : ouvert.canada.ca n'a pas répondu.",
-                lang,
-            )
-        return parse_rates(csv_files.decode(response.content), lang), url
+        record = await _ask(constants.CKAN_PACKAGE_SHOW, {"id": constants.DATASET_ID}, lang)
+        resource = next(
+            (
+                r
+                for r in record.get("resources") or []
+                if r.get("language") == [lang] and str(r.get("format")).upper() == "CSV"
+            ),
+            None,
+        )
+        if resource is None:
+            _changed(f"no CSV in {lang}", f"aucun CSV en {lang}", lang)
+        # The catalogue's own copy of the file's rows; the file itself is not downloaded.
+        table = await _ask(
+            constants.DATASTORE_SEARCH,
+            {"resource_id": resource["id"], "limit": constants.MAX_ROWS},
+            lang,
+        )
+        records = table.get("records") or []
+        total = table.get("total")
+        if total != len(records):
+            _changed(f"{len(records)} of {total} rows", f"{len(records)} lignes sur {total}", lang)
+        return parse_rates(records, lang), str(resource.get("url"))
 
     (rows, url), cached = await cached_fetch(
         f"minimum_wage:rates:{lang}", constants.CACHE_TTL_SECONDS, fetch

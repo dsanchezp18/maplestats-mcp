@@ -3,11 +3,9 @@ CKAN_PACKAGE_SHOW = "https://open.canada.ca/data/api/action/package_show"
 DATASET_ID = "390ee890-59bb-4f34-a37c-9732781ef8a0"
 DATASET_PAGE_EN = f"https://open.canada.ca/data/en/dataset/{DATASET_ID}"
 DATASET_PAGE_FR = f"https://ouvert.canada.ca/data/fr/dataset/{DATASET_ID}"
-# The catalogue serves the files itself (package_show, 2026-12-24). Their names carry a
-# version (wages_general-2.csv), so the link is read from the record, never written here.
-FILE_HOST = "open.canada.ca"
-# The files are 25 and 30 KB.
-MAX_FILE_BYTES = 2 * 1024 * 1024
+DATASTORE_SEARCH = "https://open.canada.ca/data/api/action/datastore_search"
+# 597 rows in 2026; a table that outgrows one answer is an error, not a cut history.
+MAX_ROWS = 5000
 
 RATE_LIMIT_PER_SECOND = 2.0
 RATE_LIMIT_CAPACITY = 4.0
