@@ -9,6 +9,7 @@ limits and typed errors apply unchanged; this file adds no HTTP of its own.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
@@ -21,6 +22,7 @@ from maplestats_mcp.modules.calc.schemas import (
     ChangeCountResult,
     GrowthResult,
     InputSeries,
+    RankEntry,
     RankResult,
     RatioResult,
     SeriesRef,
@@ -384,10 +386,23 @@ async def ratio(
     aggregation: Aggregation,
     multiplier: float,
     lang: str,
+    numerator_aggregation: Aggregation | None = None,
+    denominator_aggregation: Aggregation | None = None,
 ) -> RatioResult:
     lang = normalize_lang(lang)
     wds.use_lang(lang)
     freq = _check_frequency(frequency, lang)
+    if freq is None and (numerator_aggregation or denominator_aggregation):
+        raise compute.error(
+            lang,
+            "numerator_aggregation and denominator_aggregation need frequency: they say how "
+            "each series is combined into it. Fix: pass frequency='annual' (or 'quarterly').",
+            "numerator_aggregation et denominator_aggregation exigent frequency : ils disent "
+            "comment chaque série y est ramenée. Correctif : passez frequency='annual' (ou "
+            "'quarterly').",
+        )
+    over: Aggregation = numerator_aggregation or aggregation
+    under: Aggregation = denominator_aggregation or aggregation
     if not 1 <= latest_n <= MAX_LATEST_N:
         raise compute.error(
             lang,
@@ -426,7 +441,8 @@ async def ratio(
         den,
         multiplier=multiplier,
         frequency=freq,
-        aggregation=aggregation,
+        aggregation=over,
+        denominator_aggregation=under,
         first=first,
         last=last,
         latest_n=latest_n,
@@ -434,8 +450,8 @@ async def ratio(
     )
     used = {p.period for p in points}
 
-    def values(series: Loaded) -> list[SeriesValue]:
-        _, by_period = compute.periods(series, freq, aggregation, lang)
+    def values(series: Loaded, how: Aggregation) -> list[SeriesValue]:
+        _, by_period = compute.periods(series, freq, how, lang)
         return [
             SeriesValue(
                 period=period_label(k, ppy), value=v, status=compute.flag_at(series, k, ppy)
@@ -444,7 +460,7 @@ async def ratio(
             if period_label(k, ppy) in used
         ]
 
-    num_values, den_values = values(num), values(den)
+    num_values, den_values = values(num, over), values(den, under)
     notes.extend(
         compute.flag_note(
             [
@@ -460,7 +476,11 @@ async def ratio(
         numerator=_with_values(num, num_values),
         denominator=_with_values(den, den_values),
         frequency=frequency_name(ppy, lang),
-        aggregation=aggregation if freq is not None else None,
+        aggregation=None
+        if freq is None
+        else over
+        if over == under
+        else f"{over} (numerator), {under} (denominator)",
         multiplier=multiplier,
         formula=formula,
         unit=compute.ratio_unit(num, den, multiplier, lang),
@@ -470,11 +490,35 @@ async def ratio(
     )
 
 
-async def _expand(
-    product_id: str, coordinate: str, exclude: set[int], lang: str
-) -> tuple[list[SeriesRef], dict[str, str]]:
-    """One ref per member of the dimension marked '*' in `coordinate`, and each
-    coordinate's member name."""
+@dataclass(frozen=True)
+class _Expansion:
+    """The members of the dimension marked '*', as series to rank."""
+
+    refs: list[SeriesRef]
+    names: dict[str, str]  # coordinate -> member name
+    total: str | None  # coordinate of the member that contains the others (Canada)
+    containers: dict[str, set[str]]  # member name -> names of the members it is part of
+
+
+def _total_member(dimension: dict[str, Any], members: list[dict[str, Any]]) -> int | None:
+    """The member id of the total of a dimension, which is not one more place in a ranking.
+
+    It is the only member with no parent (14-10-0287: Canada, "Total - Gender"), or, where
+    a table gives its geographies no parents, Canada by name.
+    """
+    if len(members) < 3:
+        return None
+    roots = [m for m in members if m.get("parentMemberId") is None]
+    if len(roots) == 1:
+        return int(roots[0]["memberId"])
+    if str(dimension.get("dimensionNameEn") or "").strip().casefold() != "geography":
+        return None
+    canada = [m for m in roots if str(m.get("memberNameEn")).strip().casefold() == "canada"]
+    return int(canada[0]["memberId"]) if len(canada) == 1 else None
+
+
+async def _expand(product_id: str, coordinate: str, exclude: set[int], lang: str) -> _Expansion:
+    """One ref per member of the dimension marked '*' in `coordinate`, less its total."""
     parts = coordinate.split(".")
     stars = [i for i, p in enumerate(parts) if p.strip() == "*"]
     if len(stars) != 1:
@@ -505,14 +549,32 @@ async def _expand(
     suffix = "Fr" if lang == "fr" else "En"
     refs: list[SeriesRef] = []
     names: dict[str, str] = {}
-    for member in list_or_empty(dimension, "member"):
-        member_id = int(member["memberId"])
+    members = list_or_empty(dimension, "member")
+    total_id = _total_member(dimension, members)
+    total: str | None = None
+    by_id = {int(m["memberId"]): m for m in members}
+    containers: dict[str, set[str]] = {}
+
+    def name(member_id: int) -> str:
+        member = by_id[member_id]
+        return member.get(f"memberName{suffix}") or member.get("memberNameEn") or str(member_id)
+
+    for member_id, member in by_id.items():
         if member_id in exclude:
             continue
         parts[stars[0]] = str(member_id)
         coord = ".".join(parts)
+        names[coord] = name(member_id)
+        if member_id == total_id:
+            total = coord
+            continue
         refs.append(SeriesRef(product_id=str(pid), coordinate=coord))
-        names[coord] = member.get(f"memberName{suffix}") or member.get("memberNameEn") or coord
+        seen: set[int] = set()
+        parent = member.get("parentMemberId")
+        while parent is not None and int(parent) in by_id and int(parent) not in seen:
+            seen.add(int(parent))
+            parent = by_id[int(parent)].get("parentMemberId")
+        containers[names[coord]] = {name(i) for i in seen if i != total_id}
     if not refs:
         raise compute.error(lang, "Every member was excluded.", "Tous les membres ont été exclus.")
     if len(refs) > MAX_RANKED:
@@ -524,7 +586,7 @@ async def _expand(
             "par appel. Correctif : excluez des membres (exclude_member_ids) ou passez les "
             "séries une à une.",
         )
-    return refs, names
+    return _Expansion(refs, names, total, containers)
 
 
 async def rank(
@@ -544,6 +606,8 @@ async def rank(
     freq = _check_frequency(frequency, lang)
     member_names: dict[int, str] = {}
     dropped: list[str] = []
+    containers: dict[str, set[str]] = {}
+    total_ref: SeriesRef | None = None
     if series and (product_id or coordinate):
         raise compute.error(
             lang,
@@ -551,8 +615,19 @@ async def rank(
             "Passez soit series, soit product_id avec coordinate, pas les deux.",
         )
     if product_id and coordinate:
-        expanded, names = await _expand(product_id, coordinate, set(exclude_member_ids or []), lang)
-        refs, member_names, dropped = await _existing(expanded, names, lang)
+        expanded = await _expand(product_id, coordinate, set(exclude_member_ids or []), lang)
+        refs, member_names, dropped = await _existing(expanded.refs, expanded.names, lang)
+        containers = expanded.containers
+        if expanded.total:
+            try:
+                info = await wds.get_series_info_from_cube_pid_coord(
+                    str(wds.normalize_product_id(product_id)), expanded.total
+                )
+            except NotFound:
+                pass  # the table has no such series, so there is no total to show
+            else:
+                total_ref = SeriesRef(vector_id=info.vector_id)
+                member_names[info.vector_id] = expanded.names[expanded.total]
     elif series:
         refs = series
     else:
@@ -569,20 +644,22 @@ async def rank(
             f"Ranking needs 2 to {MAX_RANKED} series, got {len(refs)}.",
             f"Le classement exige de 2 à {MAX_RANKED} séries, reçu {len(refs)}.",
         )
+    wanted = [*refs, total_ref] if total_ref else refs
     if period:
         first, last = compute.window(period, period, lang)
         if freq is not None and first is not None:
             first = period_start(first, PERIODS_PER_YEAR[freq])
-        loaded = await load(refs, first=first, last=last, latest_n=None, lang=lang)
+        loaded = await load(wanted, first=first, last=last, latest_n=None, lang=lang)
     elif freq is None:
-        loaded = await load(refs, first=None, last=None, latest_n=12, lang=lang)
+        loaded = await load(wanted, first=None, last=None, latest_n=12, lang=lang)
     else:
         loaded = await load(
-            refs, first=date(_today().year - 3, 1, 1), last=None, latest_n=None, lang=lang
+            wanted, first=date(_today().year - 3, 1, 1), last=None, latest_n=None, lang=lang
         )
-    for ref, item in zip(refs, loaded, strict=True):
+    for ref, item in zip(wanted, loaded, strict=True):
         if ref.vector_id in member_names:
             item.member_name = member_names[ref.vector_id]
+    total = loaded.pop() if total_ref else None
     unit = compute.check_units(loaded, lang)
     descending = order != "ascending"
     ranked, entries, ppy, notes = compute.rank(
@@ -593,6 +670,12 @@ async def rank(
         aggregation=aggregation,
         lang=lang,
     )
+    not_ranked = (
+        compute.entry_at(total, ranked, frequency=freq, aggregation=aggregation, lang=lang)
+        if total
+        else None
+    )
+    notes.extend(_level_notes(loaded, not_ranked, containers, lang))
     if any(s.info.scale_multiplier != 1 for s in loaded):
         notes.append(
             pick(
@@ -632,9 +715,50 @@ async def rank(
         unit=unit,
         formula=formula,
         entries=entries,
+        total=not_ranked,
         notes=notes,
         provenance=_provenance(loaded, "calc.RankResult", lang),
     )
+
+
+def _level_notes(
+    ranked: list[Loaded], total: RankEntry | None, containers: dict[str, set[str]], lang: str
+) -> list[str]:
+    """What the ranking says about members that contain others: Canada, a province and its city."""
+    notes: list[str] = []
+    if total:
+        notes.append(
+            pick(
+                lang,
+                f"{total.label} contains the others, so it is given apart (`total`), not ranked.",
+                f"{total.label} englobe les autres : sa valeur est donnée à part (`total`), hors "
+                "classement.",
+            )
+        )
+    names = [s.member_name or s.info.geography or "" for s in ranked]
+    if not containers and "canada" in {n.casefold() for n in names} and len(set(names)) > 1:
+        notes.append(
+            pick(
+                lang,
+                "Canada was in the series given, so it takes a rank although it contains the "
+                "other places. Fix: leave it out to rank the places alone.",
+                "Le Canada figure parmi les séries fournies : il occupe un rang alors qu'il "
+                "englobe les autres lieux. Correctif : retirez-le pour classer les lieux seuls.",
+            )
+        )
+    wider = sorted({c for n in names for c in containers.get(n, ())} & set(names))
+    if wider:
+        shown = ", ".join(wider[:5]) + (", …" if len(wider) > 5 else "")
+        notes.append(
+            pick(
+                lang,
+                f"The ranking mixes levels: {shown} contain other members ranked here. Fix: "
+                "drop one level with exclude_member_ids.",
+                f"Le classement mêle des niveaux : {shown} englobent d'autres membres classés "
+                "ici. Correctif : retirez un niveau avec exclude_member_ids.",
+            )
+        )
+    return notes
 
 
 async def _existing(

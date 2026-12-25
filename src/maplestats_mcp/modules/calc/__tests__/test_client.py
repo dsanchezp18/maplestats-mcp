@@ -172,7 +172,8 @@ def fake_sources(monkeypatch):
             + [{"memberId": m, "memberNameEn": n} for m, n in GEOS.items()]
             + [{"memberId": 11, "memberNameEn": "British Columbia"}]
         )
-        return {"dimension": [{"dimensionPositionId": 1, "member": members}]}, False
+        geography = {"dimensionPositionId": 1, "dimensionNameEn": "Geography", "member": members}
+        return {"dimension": [geography]}, False
 
     async def valet(names, *, start_date=None, end_date=None, recent=None, lang="en", **_):
         calls["boc"].append((names, start_date, end_date, recent))
@@ -312,6 +313,106 @@ async def test_rank_expands_a_starred_coordinate(fake_sources):
     ]
     assert result.unit == "Percent"
     assert result.entries[0].series.id == "v2063004"
+
+
+async def test_rank_gives_the_total_apart(fake_sources, monkeypatch):
+    # Canada used to take a rank among the provinces unless the caller excluded it.
+    canada = ("1.7.1.1.1.1", "Canada;Unemployment rate", "Canada", "Percent", 0)
+    monkeypatch.setitem(SERIES, 2062815, (*canada, {"2025-09-01": 7.1}))
+    monkeypatch.setitem(BY_COORD, "1.7.1.1.1.1", 2062815)
+    for lang, note in (("en", "Canada contains the others"), ("fr", "Canada englobe les autres")):
+        result = await client.rank(
+            None,
+            product_id="14-10-0287",
+            coordinate="*.7.1.1.1.1",
+            exclude_member_ids=None,
+            period="2025-09",
+            order="descending",
+            frequency=None,
+            aggregation="average",
+            lang=lang,
+        )
+        assert [e.label for e in result.entries] == [
+            "Newfoundland and Labrador",
+            "Alberta",
+            "Quebec",
+        ]
+        assert result.total is not None
+        assert (result.total.rank, result.total.label, result.total.value) == (None, "Canada", 7.1)
+        assert any(note in n for n in result.notes)
+
+
+async def test_rank_says_when_a_listed_series_is_canada(fake_sources):
+    result = await client.rank(
+        [SeriesRef(vector_id=2064512), SeriesRef(vector_id=2062811)],
+        product_id=None,
+        coordinate=None,
+        exclude_member_ids=None,
+        period="2025-09",
+        order="descending",
+        frequency=None,
+        aggregation="average",
+        lang="en",
+    )
+    assert result.total is None and len(result.entries) == 2
+    assert any("takes a rank" in n for n in result.notes)
+
+
+async def test_rank_says_when_it_mixes_a_province_and_its_city(fake_sources, monkeypatch):
+    members = [
+        {"memberId": 1, "memberNameEn": "Canada", "parentMemberId": None},
+        {"memberId": 6, "memberNameEn": "Quebec", "parentMemberId": 1},
+        {"memberId": 10, "memberNameEn": "Montreal", "parentMemberId": 6},
+    ]
+
+    async def cube(pid):
+        return {"dimension": [{"dimensionPositionId": 1, "member": members}]}, False
+
+    monkeypatch.setattr(wds, "cube_metadata_raw", cube)
+    result = await client.rank(
+        None,
+        product_id="14-10-0287",
+        coordinate="*.7.1.1.1.1",
+        exclude_member_ids=None,
+        period="2025-09",
+        order="descending",
+        frequency=None,
+        aggregation="average",
+        lang="en",
+    )
+    assert [e.label for e in result.entries] == ["Montreal", "Quebec"]
+    assert any("mixes levels: Quebec contain" in n for n in result.notes)
+
+
+def test_the_total_of_a_dimension():
+    def member(i: int, name: str, parent: int | None = None) -> dict[str, Any]:
+        return {"memberId": i, "memberNameEn": name, "parentMemberId": parent}
+
+    geography = {"dimensionNameEn": "Geography"}
+    provinces = [member(2, "Ontario"), member(3, "Quebec")]
+    total = client._total_member
+    assert total(geography, [member(1, "Canada"), *provinces]) == 1
+    assert total(geography, [*provinces, member(4, "Alberta")]) is None
+    gender = [member(1, "Total - Gender"), member(2, "Men+", 1), member(3, "Women+", 1)]
+    assert total({"dimensionNameEn": "Gender"}, gender) == 1
+    # Two members leave nothing to rank without the total.
+    assert total(geography, [member(1, "Canada"), member(2, "Ontario", 1)]) is None
+
+
+async def test_ratio_side_aggregations_need_a_frequency(fake_sources):
+    with pytest.raises(InvalidInput, match="need frequency"):
+        await client.ratio(
+            SeriesRef(vector_id=2064512),
+            SeriesRef(vector_id=2062811),
+            start=None,
+            end=None,
+            latest_n=1,
+            frequency=None,
+            aggregation="average",
+            multiplier=1,
+            lang="en",
+            numerator_aggregation="sum",
+        )
 
 
 async def test_rank_names_the_members_that_are_not_a_series_of_the_table(fake_sources):

@@ -1939,3 +1939,22 @@ def test_scripts_name_themselves_and_never_pose_as_a_browser():
     python, _ = RENDERERS["python"](spec, "x")
     assert f'"User-Agent": "{SCRIPT_USER_AGENT}"' in python
     assert "Mozilla" not in python and "MapleStats" in SCRIPT_USER_AGENT
+
+
+@pytest.mark.parametrize(
+    ("tool", "written", "plain"),
+    [
+        ("wds_get_data_from_vectors", {"vector_ids": "v41690973"}, {"vector_ids": [41690973]}),
+        ("wds_get_data_from_vectors", {"vector_ids": 41690973}, {"vector_ids": [41690973]}),
+        ("wds_get_data_from_vectors", {"vector_id": "v41690973"}, {"vector_ids": [41690973]}),
+        ("boc_get_observations", {"series_names": "FXUSDCAD"}, {"series_names": ["FXUSDCAD"]}),
+        ("boc_get_observations", {"series_names": '["FXUSDCAD"]'}, {"series_names": ["FXUSDCAD"]}),
+        ("boc_get_observations", {"series": "FXUSDCAD"}, {"series_names": ["FXUSDCAD"]}),
+    ],
+)
+async def test_arguments_are_read_in_the_forms_the_tool_accepts(tool, written, plain):
+    # call_tool answers each of these; reproduce_code refused them for their form.
+    result = await client.reproduce(tool, written)
+    assert _by_language(result) == _by_language(await client.reproduce(tool, plain))
+    guessed = not set(written) <= set(plain)
+    assert any("was read as" in note for note in result.notes) == guessed

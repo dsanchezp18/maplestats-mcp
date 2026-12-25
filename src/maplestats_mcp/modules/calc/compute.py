@@ -342,12 +342,18 @@ def ratio(
     last: date | None,
     latest_n: int,
     lang: str,
+    denominator_aggregation: Aggregation | None = None,
 ) -> tuple[list[RatioPoint], int | None, str, list[str]]:
-    """(points, periods per year, formula, notes)."""
+    """(points, periods per year, formula, notes).
+
+    `aggregation` combines both series, or the numerator alone when
+    `denominator_aggregation` is given.
+    """
+    under = denominator_aggregation or aggregation
     check_frequencies([numerator, denominator], frequency, lang)
     unit_clash(numerator, denominator, lang)
     ppy, num = periods(numerator, frequency, aggregation, lang)
-    _, den = periods(denominator, frequency, aggregation, lang)
+    _, den = periods(denominator, frequency, under, lang)
     keys = sorted(set(num) & set(den))
     if first is not None or last is not None:
         low = period_start(first, ppy) if first is not None and ppy else first
@@ -373,16 +379,31 @@ def ratio(
             value = a / b * multiplier
         points.append(RatioPoint(period=label(key, ppy), numerator=a, denominator=b, value=value))
     times = "" if multiplier == 1 else f" × {number(multiplier, lang)}"
-    agg = (
-        pick(
+    # The series given at a finer frequency than the result, and how each was combined.
+    combined = [
+        (series.info.id, how)
+        for series, how in ((numerator, aggregation), (denominator, under))
+        if frequency is not None and series.info.periods_per_year != ppy
+    ]
+    agg = ""
+    if combined and aggregation == under:
+        agg = pick(
             lang,
             f", each the {aggregation.replace('_', ' ')} of its values in the period",
             f", chacune étant {_AGG_FR[aggregation]} de ses valeurs sur la période",
         )
-        if frequency is not None
-        and (numerator.info.periods_per_year != ppy or denominator.info.periods_per_year != ppy)
-        else ""
-    )
+    elif combined:
+        agg = pick(
+            lang,
+            "".join(
+                f", {sid} the {how.replace('_', ' ')} of its values in the period"
+                for sid, how in combined
+            ),
+            "".join(
+                f", {sid} étant {_AGG_FR[how]} de ses valeurs sur la période"
+                for sid, how in combined
+            ),
+        )
     formula = pick(
         lang,
         f"value = ({_scaled(numerator, lang)}) ÷ ({_scaled(denominator, lang)}){times}, "
@@ -409,6 +430,8 @@ def ratio(
             (numerator.info.id, denominator) if yearly[0] else (denominator.info.id, numerator)
         )
         other_ppy = other.info.periods_per_year
+        if (under if yearly[0] else aggregation) == "sum" and frequency is not None:
+            other_ppy = ppy  # its periods were added up: a year's sum is on a yearly basis
         if other_ppy and other_ppy > 1 and not other.rate:
             notes.append(
                 pick(
@@ -586,6 +609,15 @@ def _entry(
     used = SeriesValue(period=label(key, ppy), value=value, status=flag_at(series, key, ppy))
     info = series.info.model_copy(update={"values_used": [used]})
     return RankEntry(rank=rank_, label=_name(series), value=value, series=info)
+
+
+def entry_at(
+    series: Loaded, period: str, *, frequency: Frequency | None, aggregation: Aggregation, lang: str
+) -> RankEntry | None:
+    """An unranked entry with the series' value for a period label rank() returned."""
+    ppy, values = periods(series, frequency, aggregation, lang)
+    key = next((day for day in values if label(day, ppy) == period), None)
+    return None if key is None else _entry(series, None, values[key], key, ppy)
 
 
 # Compound annual growth ---------------------------------------------------------------

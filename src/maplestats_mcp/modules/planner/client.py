@@ -24,7 +24,13 @@ from maplestats_mcp.modules.planner.places import (
     PROVINCES,
     SHARED_CITY_NAMES,
 )
-from maplestats_mcp.modules.planner.schemas import PlaceMatch, QueryPlan, StepOut, TopicMatch
+from maplestats_mcp.modules.planner.schemas import (
+    MoreTopic,
+    PlaceMatch,
+    QueryPlan,
+    StepOut,
+    TopicMatch,
+)
 from maplestats_mcp.modules.planner.topics import (
     CROSS_BORDER_TERMS,
     FALLBACK_STEPS,
@@ -421,6 +427,8 @@ def _french(plan_out: QueryPlan) -> QueryPlan:
         topic.label = to_french(topic.label)
         topic.steps = steps(topic.steps)
         topic.caveats = [to_french(caveat) for caveat in topic.caveats]
+    for more in plan_out.more_topics:
+        more.label = to_french(more.label)
     for place in plan_out.places:
         place.place = to_french(place.place, place=True)
         place.steps = steps(place.steps)
@@ -548,6 +556,16 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
         for _, topic, hits, topic_text in scored[:_MAX_TOPICS]
     ]
 
+    # Named, not dropped: a question on seven subjects got four with nothing said.
+    more_topics = [
+        MoreTopic(
+            topic=topic.key,
+            label=topic.label,
+            tools=list(dict.fromkeys(s.tool for s in _ordered(topic, topic_text, labels))),
+        )
+        for _, topic, _, topic_text in scored[_MAX_TOPICS:]
+    ]
+
     # A step two topics share (the census income table under both "population" and
     # "income") is listed once, under the topic that ranks first: the plan is read again
     # at every later step, and the same 700 characters twice were pure cost.
@@ -560,6 +578,7 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
     result = QueryPlan(
         question=question,
         topics=topics,
+        more_topics=more_topics,
         places=places,
         fallback_steps=[] if topics or out_of_scope else _steps(FALLBACK_STEPS),
         out_of_scope=out_of_scope,
