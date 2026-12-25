@@ -24,6 +24,8 @@ from typing import Any
 
 from fastmcp import Client
 
+from maplestats_mcp.chatgpt import names_unlisted
+
 HOSTED_URL = "https://mcp.maplestats.danielstats.io/chatgpt/mcp"
 PLUGIN = Path(__file__).with_name("plugin.json")
 
@@ -32,6 +34,9 @@ async def run(client: Client, name: str, arguments: dict[str, Any]) -> dict[str,
     """Run one tool by its own name, in full, so the checks read every field."""
     result = await client.call_tool(name, {**arguments, "detail": "full"})
     assert isinstance(result.structured_content, dict), f"{name}: no structured result"
+    # What a result says must not send the model to a tool this address does not have.
+    texts = json.dumps(result.structured_content, ensure_ascii=False)
+    assert not names_unlisted(texts), f"{name}: names a tool that is not listed"
     return result.structured_content
 
 

@@ -15,6 +15,7 @@ import httpx
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
+from mcp.types import TextContent
 
 from maplestats_mcp import catalogue, chatgpt
 from maplestats_mcp.shared import error_hints
@@ -136,13 +137,85 @@ async def test_results_are_brief_unless_asked(server, httpx_mock):
     assert len(full.structured_content["observations"]) == 19
 
 
-def test_no_error_hint_names_a_gateway_tool():
+def test_no_error_hint_names_an_unlisted_tool():
     texts = [text for _, en, fr in error_hints._HINTS for text in (en, fr)]
     for text in [*texts, *error_hints._FALLBACK]:
-        cleaned = chatgpt.without_gateway(f"[x] It failed. {text}")
-        assert not chatgpt._GATEWAY.search(cleaned)
+        cleaned = chatgpt.without_unlisted(f"[x] It failed. {text}")
+        assert not chatgpt.names_unlisted(cleaned)
         assert cleaned.startswith("[x] It failed.")
         assert "  " not in cleaned and " ," not in cleaned, cleaned
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Nothing to cut: listed tools, and field names that only look like tools.
+        (
+            "Read it with wds_get_cube_metadata (example_coordinates).",
+            "Read it with wds_get_cube_metadata (example_coordinates).",
+        ),
+        # The clause that names it; a parenthesis; the second of two tools; the sentence.
+        (
+            "Not when a period was first published: statcan_daily_search_archive gives the date.",
+            "Not when a period was first published.",
+        ),
+        (
+            "Check the vector (wds_get_series_info) and the window.",
+            "Check the vector and the window.",
+        ),
+        (
+            "Take the id from statcan_daily_get_releases or statcan_daily_search_archive.",
+            "Take the id from statcan_daily_get_releases.",
+        ),
+        ("It is revised. Fix: call wds_get_series_as_of.", "It is revised."),
+        # A family of tools, one of the full server's pages, French, an abbreviation.
+        (
+            "The CIMT database (cimt_ tools) is customs basis.",
+            "The CIMT database is customs basis.",
+        ),
+        ("Retry once; docs://status lists every paused source.", "Retry once."),
+        (
+            "Vérifiez le vecteur (wds_get_series_info), p. ex. v41690973. Voir search_tools.",
+            "Vérifiez le vecteur, p. ex. v41690973.",
+        ),
+        ("See sdmx_get_data.", ""),
+    ],
+)
+def test_a_text_loses_only_what_names_an_unlisted_tool(text, expected):
+    assert chatgpt.without_unlisted(text) == expected
+
+
+async def test_results_do_not_name_an_unlisted_tool():
+    from fastmcp import FastMCP
+
+    app = FastMCP("x")
+    # A table whose last column is a note, as ckan_list_portals writes it.
+    rows = 'id,note\na,"Kept, as it is."\nb,'
+    data = {
+        "value": 1.5,
+        "note": "See wds_get_code_sets.",
+        "empty": "",
+        "csv": rows + "See sdmx_get_data.",
+        "provenance": {"caveats": ["Kept.", "See plan_query.", "Revised (sdmx_space_ tools)."]},
+    }
+
+    @app.tool
+    def boc_get_series() -> dict:
+        return data
+
+    app.add_middleware(chatgpt.ProfileTextMiddleware())
+    async with Client(app) as client:
+        result = await client.call_tool("boc_get_series", {})
+    expected = {
+        "value": 1.5,
+        "empty": "",
+        "csv": rows,
+        "provenance": {"caveats": ["Kept.", "Revised."]},
+    }
+    assert result.structured_content == expected
+    (block,) = result.content
+    assert isinstance(block, TextContent)
+    assert json.loads(block.text) == expected  # the two never disagree
 
 
 def test_the_full_server_is_untouched():

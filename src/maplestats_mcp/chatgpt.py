@@ -15,15 +15,19 @@ What differs from the full server for a listed tool:
   are brief by default here, which the full schema does not describe;
 - `detail` ("brief" or "full"), which call_tool takes on the full server, is an argument
   of the tool itself;
-- descriptions and error messages do not send the model to a tool that is not listed.
-  tests/test_chatgpt_profile.py fails when a description names one.
+- descriptions, results and error messages do not send the model to a tool that is not
+  listed. tests/test_chatgpt_profile.py fails when a description names one; what results
+  and errors say about one is cut as they are sent (ProfileTextMiddleware).
 """
 
 from __future__ import annotations
 
 import copy
+import csv
+import functools
+import io
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from fastmcp import FastMCP
@@ -37,7 +41,7 @@ from maplestats_mcp import server
 from maplestats_mcp.catalogue import module_dirs, read_catalogue
 from maplestats_mcp.shared.brief import exempt as brief_exempt
 from maplestats_mcp.shared.errors import InvalidInput
-from maplestats_mcp.shared.response_budget import DETAIL_ARGUMENT, with_detail
+from maplestats_mcp.shared.response_budget import DETAIL_ARGUMENT, with_detail, with_payload
 
 PATH = "/chatgpt/mcp"
 
@@ -126,8 +130,7 @@ re-reads the Statistics Canada and Bank of Canada figures an answer cites. repro
 writes a script that fetches the same data from the publisher.
 
 Results are brief by default; detail="full" returns every field. For a question in French
-pass lang="fr". If a result names a tool that is not in your tool list, it is not available
-here. If the data are not published, or no listed tool covers them, say so and do not
+pass lang="fr". If the data are not published, or no listed tool covers them, say so and do not
 estimate them. This is information, not investment, tax or legal advice.
 """
 
@@ -180,21 +183,43 @@ _DESCRIPTION_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
 }
 
-# Error messages are written for the full server, in many modules. The phrases that name a
-# gateway tool inside a sentence worth keeping are cut first; any sentence that still names
-# one is dropped whole.
-_GATEWAY = re.compile(r"\b(?:search_tools|plan_query|call_tool)\b")
-_ERROR_CUTS = tuple(
-    re.compile(pattern)
-    for pattern in (
-        r"\s*\([^()]*\b(?:search_tools|plan_query|call_tool)\b[^()]*\)",
-        r" if search_tools or plan_query lists\s+one",
-        r" si\s+search_tools ou plan_query en liste une",
-        r" with\s+search_tools(?=[.,])",
-        r" avec search_tools(?=[.,])",
+# Results and error messages are written for the full server, in many modules. What names a
+# tool that is not listed here is cut from them: first the phrases below, then a parenthesis,
+# then the clause that names it, then the whole sentence.
+_GATEWAY = frozenset({"search_tools", "plan_query", "call_tool"})
+_PHRASE_EDITS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pattern), new)
+    for pattern, new in (
+        (r" if search_tools or plan_query lists\s+one", ""),
+        (r" si\s+search_tools ou plan_query en liste une", ""),
+        (r" (?:with|avec)\s+(?:search_tools|statcan_pumf_get_codebook)(?=[.,])", ""),
+        (r" Definitions and CMHC's thresholds: cmhc_get_methodology[^.]*\.", ""),
+        (r" Définitions et seuils de la SCHL : cmhc_get_methodology[^.]*\.", ""),
+        (r", and statcan_daily_search_archive finds releases[^.]*", ""),
+        (r", et statcan_daily_search_archive trouve les diffusions[^.]*", ""),
+        (r", and census geography tables through statcan_geosuite_", ""),
+        (r", et les tableaux de géographie du recensement par statcan_geosuite_", ""),
+        (r"the yukon_stats_ tools and the Yukon portal of the ckan_ tools", "the Yukon portal"),
+        (
+            r"les outils yukon_stats_ et le portail Yukon des outils ckan_ ne peuvent donc pas",
+            "le portail Yukon ne peut donc pas",
+        ),
+        # wds_get_cube_metadata: the other way to read a dimension's leaves is SDMX.
+        (r", or sdmx_key_fragment at this position of an sdmx_get_data key.*?in one call", ""),
+        (r", ou sdmx_key_fragment à cette position d'une clé sdmx_get_data.*?un seul appel", ""),
     )
 )
-_SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+# A word that can be a tool's name (wds_get_series_info), a family of them (sdmx_space_) or
+# the address of one of the full server's pages.
+_NAME = re.compile(
+    r"docs://[^\s,;)]+|(?<![A-Za-z0-9_/.])[a-z][a-z0-9]*(?:_[a-z0-9]+)*_?(?![A-Za-z0-9_])"
+)
+_PARENTHESIS = re.compile(r"\s*\([^()]*\)")
+_CLAUSE = re.compile(r"\s*[;:]\s+")
+# "statcan_daily_get_releases or statcan_daily_search_archive": the first is enough.
+_EITHER = re.compile(r"(?P<first>\b[a-z0-9_]+) (?:or|ou) (?P<second>[a-z0-9_]+\b)")
+# Not after "e.g.", "i.e.", "p. ex." or "St.".
+_SENTENCE_END = re.compile(r"(?<=[.!?])(?<!e\.g\.)(?<!i\.e\.)(?<!\bp\.)(?<!\bex\.)(?<!\bSt\.)\s+")
 
 
 def _flexible(text: str) -> re.Pattern[str]:
@@ -208,14 +233,82 @@ def edit_description(name: str, description: str) -> str:
     return description
 
 
-def without_gateway(message: str) -> str:
-    """An error message less what it says about tools this profile does not have."""
-    if not _GATEWAY.search(message):
-        return message
-    for cut in _ERROR_CUTS:
-        message = cut.sub("", message)
-    kept = [s for s in _SENTENCE_END.split(message) if not _GATEWAY.search(s)]
-    return " ".join(kept) or "The call failed. Do not answer from memory."
+@functools.cache
+def _unlisted() -> tuple[frozenset[str], frozenset[str]]:
+    """The full server's tools this profile does not have, and the prefixes only they use."""
+    every = {t["name"] for entry in (read_catalogue() or {}).values() for t in entry["tools"]}
+
+    def prefixes(names: Iterable[str]) -> set[str]:
+        return {n[: i + 1] for n in names for i, letter in enumerate(n) if letter == "_"}
+
+    unlisted = (every | _GATEWAY) - _LISTED
+    return frozenset(unlisted), frozenset(prefixes(unlisted) - prefixes(_LISTED))
+
+
+def names_unlisted(text: str, asked: str = "") -> bool:
+    """Whether `text` names a tool that is not listed, other than the one `asked` for."""
+    tools, families = _unlisted()
+    return any(
+        word != asked and (word in tools or word in families or word.startswith("docs://"))
+        for word in _NAME.findall(text)
+    )
+
+
+def without_unlisted(text: str, asked: str = "") -> str:
+    """`text` less what it says about tools this profile does not have."""
+    if not names_unlisted(text, asked):
+        return text
+
+    def first_only(match: re.Match[str]) -> str:
+        keep = match["first"] in _LISTED and names_unlisted(match["second"], asked)
+        return match["first"] if keep else match[0]
+
+    for pattern, new in _PHRASE_EDITS:
+        text = pattern.sub(new, text)
+    text = _EITHER.sub(first_only, text)
+    text = _PARENTHESIS.sub(lambda m: "" if names_unlisted(m[0], asked) else m[0], text)
+    kept = []
+    for sentence in _SENTENCE_END.split(text):
+        if names_unlisted(sentence, asked):
+            # What comes before the clause that names it, unless that is only a label ("Fix").
+            before = ""
+            for clause in _CLAUSE.finditer(sentence):
+                if names_unlisted(sentence[: clause.start()], asked):
+                    break
+                before = sentence[: clause.start()]
+            if len(before.split()) < 2:
+                continue
+            sentence = before + "."
+        kept.append(sentence)
+    return " ".join(kept)
+
+
+def _clean_csv(text: str) -> str:
+    """The rows of a brief result (shared/brief.py), cell by cell: a note can be a column."""
+    if not names_unlisted(text):
+        return text
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    for row in csv.reader(io.StringIO(text)):
+        writer.writerow([clean_result(cell) for cell in row])
+    return out.getvalue().rstrip("\n")
+
+
+def clean_result(value: Any, key: str = "") -> Any:
+    """A result with every text put through without_unlisted; a text left empty is dropped."""
+    if isinstance(value, str):
+        if key == "csv":
+            return _clean_csv(value)
+        # Only our own notes name tools, and none of them has a line break: an article or a
+        # script does, and is left as it is.
+        return value if "\n" in value else without_unlisted(value)
+    if isinstance(value, dict):
+        pairs = ((k, v, clean_result(v, k)) for k, v in value.items())
+        return {k: new for k, old, new in pairs if new != "" or old == ""}
+    if isinstance(value, list):
+        pairs = ((v, clean_result(v, key)) for v in value)
+        return [new for old, new in pairs if new != "" or old == ""]
+    return value
 
 
 def listed_tool(tool: Tool) -> Tool:
@@ -276,18 +369,24 @@ class ListedToolsTransform(Transform):
         return None
 
 
-class ProfileErrorMiddleware(Middleware):
-    """Outermost: no error sends the model to a gateway tool."""
+class ProfileTextMiddleware(Middleware):
+    """Outermost: no result and no error sends the model to a tool it does not have."""
 
     async def on_call_tool(self, context: MiddlewareContext, call_next: CallNext) -> Any:
         try:
-            return await call_next(context)
+            result = await call_next(context)
         except Exception as exc:
             message = str(exc)
-            cleaned = without_gateway(message)
+            # The name the call asked for may be echoed back.
+            cleaned = without_unlisted(message, asked=context.message.name)
             if cleaned == message:
                 raise
-            raise ToolError(cleaned) from exc
+            raise ToolError(cleaned or "The call failed. Do not answer from memory.") from exc
+        payload = getattr(result, "structured_content", None)
+        if not isinstance(payload, dict):
+            return result
+        cleaned = clean_result(payload)
+        return result if cleaned == payload else with_payload(result, cleaned)
 
 
 class ProfileCallMiddleware(Middleware):
@@ -316,7 +415,7 @@ def build_chatgpt_server() -> FastMCP:
         if entry is not None and _LISTED.isdisjoint(item["name"] for item in entry["tools"]):
             continue
         server.add_module(mcp, module_dir, entry)
-    mcp.add_middleware(ProfileErrorMiddleware())
+    mcp.add_middleware(ProfileTextMiddleware())
     server.add_middleware(mcp, ProfileCallMiddleware())
     mcp.add_transform(ListedToolsTransform())
     return mcp
