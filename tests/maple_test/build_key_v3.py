@@ -1492,13 +1492,14 @@ def municipal() -> list[dict[str, Any]]:
 def polite(method: str, url: str, body: Any = None, **params: Any) -> Any:
     """One request, no retries: a 403 stops the build; a 429 or a bot check raises.
 
-    A --check skips those two. open.alberta.ca has answered GitHub's runners with
-    Cloudflare's check (403, `Cf-Mitigated: challenge`) since 2026-12, which says nothing
-    about its data.
+    A --check skips those two. open.alberta.ca answered a home connection with Cloudflare's
+    check (403, `Cf-Mitigated: challenge`) on 2026-12-25, which says nothing about its
+    data; GitHub's runner got a 403 the same day, whose headers were not logged.
     """
     response = _client.request(method, url, json=body, params=params or None)
     if response.status_code == 403 and not is_challenge(response):
-        fail(f"{url} answered HTTP 403; not retrying")
+        server = response.headers.get("server")
+        fail(f"{url} answered HTTP 403 (server: {server}, no bot check); not retrying")
     response.raise_for_status()
     time.sleep(1.5)
     return response.json()

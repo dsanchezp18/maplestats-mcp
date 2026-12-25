@@ -7,6 +7,6 @@
 
 - Chat demo: the day's question and token budgets no longer start again with each deploy. They are
   read from the saved usage counts.
-- Weekly live check: a source behind a Cloudflare bot check (open.alberta.ca, for GitHub's runners)
-  is reported as not checked, not as a changed answer key, and the Maple Test v3 questions from the
+- Weekly live check: a source behind a Cloudflare bot check (seen on open.alberta.ca) is reported
+  as not checked, not as a changed answer key, and the Maple Test v3 questions from the
   other sources are still compared.
