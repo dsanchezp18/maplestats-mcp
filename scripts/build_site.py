@@ -55,6 +55,7 @@ from maplestats_mcp.modules.arcgis_hub.constants import PORTALS as ARCGIS_PORTAL
 from maplestats_mcp.modules.ckan.constants import PORTALS as CKAN_PORTALS
 from maplestats_mcp.modules.planner import client as planner
 from maplestats_mcp.modules.reproduce import french as reproduce_french
+from maplestats_mcp.modules.salary_disclosure.constants import JURISDICTIONS as SALARY_LISTS
 from maplestats_mcp.modules.socrata.constants import PORTALS as SOCRATA_PORTALS
 from maplestats_mcp.server import MODULES_ROOT, ModuleProvider, mcp
 from maplestats_mcp.shared import search_places
@@ -6434,7 +6435,9 @@ def _payroll_province(calls: list[dict[str, Any]], key: str, lang: Lang) -> dict
             "max": g["max"],
             "top": top.get("position_title") or "",
             "where": top.get("employer") or "",
-            "bar": g.get("threshold") or summary["threshold"],
+            # The summary states the latest year's bar only; Alberta's differs by year, and
+            # it does not state the one of 2019 or 2020.
+            "bar": SALARY_LISTS[key].threshold_for(y),
             # Multiply by this for dollars of the latest year.
             "f": cpi[latest] / cpi[y],
         }
@@ -6529,7 +6532,8 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "ledger_down_prov_rec": "MapleStats did not answer ({why}). The table shows the recorded top 25 of {year}.",
         "after_inflation": "after inflation",
         "bar_word": "bar",
-        "prov_bar_note": "Alberta raises it each year",
+        "prov_bar_note": "Alberta sets it each year",
+        "bar_unknown": "not stated",
         "prov_hist": "{who}: people listed by salary band, {year}",
         "prov_largest": "Largest {groups}",
         "of_listed": "of people listed",
@@ -6603,7 +6607,8 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "ledger_down_prov_rec": "MapleStats n'a pas répondu ({why}). Le tableau montre les 25 salaires les plus élevés enregistrés pour {year}.",
         "after_inflation": "après inflation",
         "bar_word": "seuil de",
-        "prov_bar_note": "l'Alberta le relève chaque année",
+        "prov_bar_note": "l'Alberta le fixe chaque année",
+        "bar_unknown": "non précisé",
         "prov_hist": "{who} : personnes inscrites par tranche de salaire, {year}",
         "prov_largest": "Plus grand {groups}",
         "of_listed": "des personnes inscrites",
@@ -7001,7 +7006,7 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
         return _signed_pct(now[k], before[k], lang) + vs if before else ""
 
     # Ledger tiles. The fifth is Ontario's count above its indexed bar, or
-    # Alberta's own bar, which Alberta raises each year.
+    # Alberta's own bar, which Alberta sets each year.
     top = f'<span lang="en">{esc(now["top"])}</span>' if now["top"] else ""
     where = f' · <span lang="en">{esc(now["where"])}</span>' if now["where"] else ""
     tiles = [
@@ -7071,12 +7076,12 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
     hist: list[tuple[str, float]] = []
     under = over = 0.0
     for start, n in prov["bands"][latest]:
-        if start + 10000 <= now["bar"]:
+        if now["bar"] and start + 10000 <= now["bar"]:
             under += n
         elif start >= PAYROLL_BAND_CAP:
             over += n
         else:
-            hist.append((_kdollars(max(start, now["bar"]), lang), n))
+            hist.append((_kdollars(max(start, now["bar"] or 0), lang), n))
     if under:
         hist.insert(0, (f"<{_kdollars(now['bar'], lang)}", under))
     hist.append((f"{_kdollars(PAYROLL_BAND_CAP, lang)}+", over))
@@ -7143,7 +7148,7 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
             f'<td class="num">{money(per[y]["mean"])}</td>'
             f'<td class="num">{money(per[y]["max"])}</td>'
             f'<td class="num">'
-            f"{count(per[y]['n_adj']) if 'n_adj' in per[y] else money(per[y]['bar'])}</td></tr>"
+            f"{count(per[y]['n_adj']) if 'n_adj' in per[y] else money(per[y]['bar']) if per[y]['bar'] else t['bar_unknown']}</td></tr>"
             for y in reversed(years)
         )
         + "</tbody></table></div>"

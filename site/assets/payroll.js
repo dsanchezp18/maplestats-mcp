@@ -438,7 +438,7 @@
       mean: [money(pDollars(now.mean, y)), change("mean", true)],
       adj: indexed
         ? [count(now.n_adj), T.bar_word + " " + money(pDollars(now.adj_bar, y))]
-        : [money(pDollars(now.bar, y)), T.prov_bar_note],
+        : [now.bar ? money(pDollars(now.bar, y)) : T.bar_unknown, T.prov_bar_note],
       max: [money(pDollars(now.max, y)), [now.top, now.where].filter(Boolean).join(" · ")],
     };
     Object.keys(set).forEach(function (k) {
@@ -488,7 +488,8 @@
   function provHist() {
     var p = P();
     var y = state.pyear;
-    var floor = p.y[y].bar;
+    // Null for the years whose bar Alberta does not state: every band is then shown.
+    var floor = p.y[y].bar || 0;
     // Alberta's amount is base salary, so some people fall below its bar:
     // they share one first bar, then $10,000 bands from the bar up.
     var bars = [];
@@ -683,7 +684,7 @@
       p.years.slice().reverse().map(function (y) {
         var r = p.y[y];
         var cells = [count(r.n), big(pDollars(r.total, y)), money(pDollars(r.median, y)), money(pDollars(r.mean, y)),
-          money(pDollars(r.max, y)), indexed ? ("n_adj" in r ? count(r.n_adj) : "–") : money(pDollars(r.bar, y))];
+          money(pDollars(r.max, y)), indexed ? ("n_adj" in r ? count(r.n_adj) : "–") : r.bar ? money(pDollars(r.bar, y)) : T.bar_unknown];
         return '<tr><th scope="row">' + y + "</th>" + cells.map(function (c) {
           return '<td class="num">' + esc(c) + "</td>";
         }).join("") + "</tr>";

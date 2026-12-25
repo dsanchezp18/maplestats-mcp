@@ -396,3 +396,17 @@
 .pay-field[hidden] {
   display: none !important;
 }
+
+/* On a phone the four columns did not fit and Amount, the one the rows are sorted by, was
+   off screen. The fiscal year is already chosen in the form above. */
+@media (max-width: 600px) {
+  .pay-ledger td:first-child {
+    min-width: 0;
+  }
+  .pay-ledger tr > :nth-child(3):nth-last-child(2) {
+    display: none;
+  }
+  .pay-ledger caption {
+    white-space: normal;
+  }
+}
