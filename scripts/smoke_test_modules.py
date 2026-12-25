@@ -2243,12 +2243,26 @@ STEPS: list[Step] = [
             and all(r["inferred_category"] == "Legal & Tribunals" for r in data["rows"])
         ),
     ),
+    # Rows leave names out unless include_names is true (since 2026-12-24).
+    Step(
+        "salary_disclosure",
+        "salary_search",
+        {
+            "jurisdiction": "bc",
+            "position_title": "crown counsel",
+            "fiscal_year": 2026,
+            "include_names": True,
+            "limit": 1,
+        },
+        lambda data: ", " in data["rows"][0]["name"],
+    ),
     Step(
         "salary_disclosure",
         "salary_search",
         lambda ctx: {
             "jurisdiction": "bc",
             "name": ctx["salary_search"]["rows"][0]["name"],
+            "include_names": True,
             "sort": "fiscal_year_asc",
         },
         lambda data: data["total_matches"] >= 1 and ", " in data["rows"][0]["name"],
@@ -2354,7 +2368,7 @@ STEPS: list[Step] = [
     Step(
         "salary_disclosure",
         "salary_search",
-        {"jurisdiction": "ab", "name": "smith"},
+        {"jurisdiction": "ab", "name": "smith", "include_names": True},
         expect_error="no names",
     ),
     # Ontario: the search service behind ontario.ca's table, 2021 on.
@@ -2386,7 +2400,12 @@ STEPS: list[Step] = [
     Step(
         "salary_disclosure",
         "salary_search",
-        {"jurisdiction": "on", "position_title": "deputy minister", "limit": 3},
+        {
+            "jurisdiction": "on",
+            "position_title": "deputy minister",
+            "include_names": True,
+            "limit": 3,
+        },
         lambda data: (
             len(data["rows"]) == 3
             and data["rows"][0]["amount"] >= data["rows"][-1]["amount"]
@@ -2399,6 +2418,7 @@ STEPS: list[Step] = [
         lambda ctx: {
             "jurisdiction": "on",
             "name": ctx["salary_search"]["rows"][0]["name"].replace(",", ""),
+            "include_names": True,
             "fiscal_year": ctx["salary_search"]["rows"][0]["fiscal_year"],
         },
         lambda data: data["total_matches"] >= 1,
@@ -2417,7 +2437,7 @@ STEPS: list[Step] = [
     Step(
         "salary_disclosure",
         "salary_search",
-        {"jurisdiction": "on", "sort": "name"},
+        {"jurisdiction": "on", "sort": "name", "include_names": True},
         expect_error="sort by name",
     ),
     # Transport Canada vehicle recalls

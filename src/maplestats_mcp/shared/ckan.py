@@ -18,6 +18,7 @@ same way modules/statcan/wds/client.py calls its own `_get`/`_post`.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, NoReturn
@@ -25,7 +26,12 @@ from typing import Any, NoReturn
 import httpx
 
 from maplestats_mcp.shared.envelope import raise_localized
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import (
+    InvalidInput,
+    NotFound,
+    UpstreamError,
+    UpstreamUnavailable,
+)
 from maplestats_mcp.shared.http import api_get, api_post
 from maplestats_mcp.shared.rate_limiter import get_limiter
 from maplestats_mcp.shared.upstream_text import (
@@ -60,12 +66,50 @@ def _limiter(config: CkanConfig):
     )
 
 
+# CKAN's search error quotes the whole query it sent to its Solr index before the cause:
+# "SOLR returned an error running query: {...} Error: SolrError('Solr responded with an
+# error (HTTP 400): [Reason: ...". The cause is what a reader needs.
+_SOLR_FAILED = "SOLR returned an error running query"
+_SOLR_CAUSE = re.compile(r".*\bError: (.+)", re.DOTALL)
+# The address of the portal's own index server, with the whole query again.
+_INDEX_URL = re.compile(r"\s*(?:at\s+)?['\"]?https?://\S+")
+_BACKSLASHES = re.compile(r"\\+n|\\+")
+
+
+def _solr_cause(message: str) -> str | None:
+    """Why the portal's search index failed, or None when `message` is not that error."""
+    _, found, rest = message.partition(_SOLR_FAILED)
+    if not found:
+        return None
+    cause = _SOLR_CAUSE.match(rest)
+    text = cause.group(1) if cause else "no reason given"
+    return _INDEX_URL.sub("", _BACKSLASHES.sub(" ", text)).strip(" '\"")
+
+
+def _index_failure(exc: httpx.HTTPStatusError) -> str | None:
+    """The cause when the portal's search index itself failed, whatever was asked.
+
+    Solr answers HTTP 400 for a query it cannot read (seen 2026-12-25 on open.canada.ca
+    and the United Kingdom's portal). Anything else is the index's own failure: that day
+    Ontario's catalogue refused a plain search for "hospital" with the same CKAN error,
+    and the tool told the caller to correct an argument.
+    """
+    try:
+        error = exc.response.json().get("error")
+        cause = _solr_cause(str(error.get("message") or ""))
+    except (ValueError, AttributeError):
+        return None
+    return cause if cause and "HTTP 400" not in cause else None
+
+
 def _envelope_detail(body: object) -> str | None:
     """The error part of a CKAN envelope as one short line, naming the invalid fields."""
     err = body.get("error") if isinstance(body, dict) else None
     if isinstance(err, dict):
         detail = err.get("message") or err.get("__type")
         if detail:
+            if cause := _solr_cause(str(detail)):
+                return clean_detail(f"search index error: {cause}")
             # Validation errors carry the message per field, e.g. {"rows": ["Must be int"]}.
             fields = {k: v for k, v in err.items() if k not in ("message", "__type")}
             extra = "; ".join(f"{k}: {v}" for k, v in fields.items())
@@ -92,6 +136,16 @@ def _raise_for_status_error(exc: httpx.HTTPStatusError, context: str, lang: str 
         # A rate limit that outlasted shared/http.py's retries is the portal being
         # unavailable, not a mistake in the request (same rule as shared/arcgis.py).
         raise unavailable_status_error(context, status, detail, lang) from exc
+    if _index_failure(exc):
+        raise_localized(
+            UpstreamUnavailable,
+            f"{context}: the portal's own search is failing, whatever is asked (HTTP {status}: "
+            f"{detail}). Nothing in the request needs correcting; try again later.",
+            f"{context} : la recherche du portail est en panne, quelle que soit la demande "
+            f"(HTTP {status} : {detail}). Rien n'est à corriger dans la demande ; réessayez "
+            "plus tard.",
+            lang,
+        )
     if 400 <= status < 500:
         # Every other 4xx is treated as a caller-input problem, not
         # just a bare 400 - confirmed live that different CKAN deployments
