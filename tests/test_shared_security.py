@@ -209,6 +209,28 @@ async def test_health_bypasses_auth():
     assert await _call(app, _scope("GET", "/health")) == 200
 
 
+async def test_health_names_the_commit(monkeypatch):
+    for name in ("MAPLE_COMMIT", "RENDER_GIT_COMMIT"):
+        monkeypatch.delenv(name, raising=False)
+    assert config.get_commit() is None
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "b" * 40)
+    monkeypatch.setenv("MAPLE_COMMIT", "")  # the image's default when no build argument is given
+    assert config.get_commit() == "b" * 40
+    monkeypatch.setenv("MAPLE_COMMIT", "a" * 40)
+    app = with_health_endpoint(_ok_app, version="x", commit=config.get_commit())
+    body = b""
+
+    async def receive():
+        return {"type": "http.request", "body": b""}
+
+    async def send(message):
+        nonlocal body
+        body += message.get("body", b"")
+
+    await app(_scope("GET", "/health"), receive, send)
+    assert json.loads(body)["commit"] == "a" * 40
+
+
 async def _response(app, scope) -> tuple[int, dict[bytes, bytes]]:
     messages: list[dict] = []
 

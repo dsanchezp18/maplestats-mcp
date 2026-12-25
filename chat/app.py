@@ -121,6 +121,8 @@ PROMPT_CACHE = os.environ.get("CHAT_PROMPT_CACHE", "0").strip().lower() in {
     "on",
 }
 STATS = usage.stats_from_environment()
+# The commit the image was built from (chat/Dockerfile); None when run from a checkout.
+COMMIT = os.environ.get("MAPLE_COMMIT", "").strip() or None
 ALLOWED_ORIGINS = [
     origin for origin in os.environ.get("CHAT_ALLOWED_ORIGINS", "").split(",") if origin
 ]
@@ -367,6 +369,25 @@ def add_tokens(usage: Any) -> None:
             total += value
             STATS.tokens(TOKEN_KINDS[field], value)
     _tokens_today()["n"] += total
+
+
+def resume_daily_limits() -> None:
+    """Raise today's two counters to what the saved counts (usage.py) already hold.
+
+    They live in memory, so each deploy gave the day a new budget. The file has no
+    addresses, so the hourly limit per address still starts again. Questions are counted
+    from answered and empty ones only: a failed one may have been given back (refund).
+    """
+    today = datetime.now(UTC).date()
+    saved = STATS.days.get(today.isoformat())
+    if saved is None:
+        return
+    if _daily_count["day"] != today:
+        _daily_count.update(day=today, n=0)
+    asked = saved["outcomes"]["answered"] + saved["outcomes"]["empty"]
+    _daily_count["n"] = max(_daily_count["n"], asked)
+    tokens = _tokens_today()
+    tokens["n"] = max(tokens["n"], sum(saved["tokens"].values()))
 
 
 DAILY_LIMIT_REASON = "The demo has reached its daily limit. Please try again tomorrow."
@@ -1271,7 +1292,9 @@ async def export_workbook(request: Request) -> JSONResponse:
 
 
 async def health(request: Request) -> JSONResponse:
-    return JSONResponse({"status": "ok", "provider": PROVIDER, "model": MODEL})
+    return JSONResponse(
+        {"status": "ok", "provider": PROVIDER, "model": MODEL, "commit": COMMIT}
+    )
 
 
 async def stats(request: Request) -> JSONResponse:
@@ -1384,11 +1407,14 @@ async def _save_periodically() -> None:
     while True:
         await asyncio.sleep(usage.SAVE_SECONDS)
         STATS.save()
+        # A save reads what another revision counted while a deploy ran both.
+        resume_daily_limits()
 
 
 @contextlib.asynccontextmanager
 async def lifespan(app: Starlette):
     """Save the counts every minute and once more at shutdown (a deploy's SIGTERM)."""
+    resume_daily_limits()
     task = asyncio.create_task(_save_periodically()) if STATS.path else None
     try:
         yield

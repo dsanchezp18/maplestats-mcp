@@ -551,8 +551,13 @@ def drift(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
 SKIPPED_EXIT = 75
 
 
+def is_challenge(response: httpx.Response) -> bool:
+    """Cloudflare's bot check, which refuses this machine and says nothing about the data."""
+    return response.headers.get("cf-mitigated", "").lower() == "challenge"
+
+
 def is_outage(exc: BaseException) -> bool:
-    """A network failure, a 5xx or 429 that outlasted retries, or StatCan's lock: not drift.
+    """A network failure, a 5xx or 429 that outlasted retries, a bot check or StatCan's lock.
 
     StatCan's WDS answers HTTP 409 from 12am to 8:30am ET while it loads releases
     (the keys check met it at 1:47am ET on 2026-12-04).
@@ -565,6 +570,7 @@ def is_outage(exc: BaseException) -> bool:
     return (
         status >= 500
         or status == 429
+        or is_challenge(exc.response)
         or (status == 409 and exc.request.url.host == "www150.statcan.gc.ca")
     )
 

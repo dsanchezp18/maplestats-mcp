@@ -828,8 +828,11 @@ def _cors_headers(origin: str) -> list[tuple[bytes, bytes]]:
     ]
 
 
-def with_health_endpoint(inner_app: ASGIApp, *, version: str) -> ASGIApp:
-    """Add a /health route reporting uptime and version, bypassing security."""
+def with_health_endpoint(inner_app: ASGIApp, *, version: str, commit: str | None = None) -> ASGIApp:
+    """Add a /health route reporting uptime, version and commit, bypassing security.
+
+    The version moves only with a release, so it cannot tell which merge is running.
+    """
     start_time = datetime.now(UTC)
 
     async def app(scope: dict, receive: Callable, send: Callable) -> None:
@@ -839,6 +842,7 @@ def with_health_endpoint(inner_app: ASGIApp, *, version: str) -> ASGIApp:
                     "status": "ok",
                     "uptime_since": start_time.isoformat(),
                     "version": version,
+                    "commit": commit,
                 }
             ).encode("utf-8")
             headers = [

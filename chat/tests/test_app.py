@@ -1812,3 +1812,53 @@ def test_the_page_has_the_notice_in_both_languages_hidden_until_the_status_says(
     assert "notice.hidden = data.upstream_blocked !== true" in page
     # The same page keeps its policy: the new script is inline, hashed with the rest.
     assert "connect-src 'self'" in chat_app.PAGE_HEADERS["Content-Security-Policy"]
+
+
+# The day's budgets across a restart ----
+
+
+def _spent(path):
+    stats = usage.ChatStats(path)
+    stats.outcome("answered")
+    stats.outcome("empty")
+    stats.outcome("failed")  # may have been given back, so it is not counted again
+    stats.tokens("input", 900)
+    stats.tokens("cache_read", 100)
+    return stats
+
+
+def test_a_restart_keeps_the_days_budgets(monkeypatch, tmp_path):
+    path = tmp_path / "stats.json"
+    assert _spent(path).save()
+    monkeypatch.setattr(chat_app, "STATS", usage.ChatStats(path))
+    monkeypatch.setattr(chat_app, "DAILY_TOKENS", 1000)
+    with TestClient(chat_app.app) as client:  # runs the startup
+        today = client.get("/stats").json()["today"]
+        assert (today["questions_counted"], today["tokens_used"]) == (2, 1000)
+        refused = post(client, [{"role": "user", "content": "hi"}])
+    assert refused.status_code == 429 and "budget" in refused.json()["error"]
+
+
+def test_a_save_picks_up_what_another_revision_spent(monkeypatch, tmp_path):
+    path = tmp_path / "stats.json"
+    monkeypatch.setattr(chat_app, "STATS", usage.ChatStats(path))
+    chat_app.add_tokens(_usage(input_tokens=50))
+    assert _spent(path).save()  # the old revision, at its shutdown
+    chat_app.STATS.save()
+    chat_app.resume_daily_limits()
+    assert chat_app._daily_tokens["n"] == 1050
+    chat_app.resume_daily_limits()
+    assert chat_app._daily_tokens["n"] == 1050
+
+
+def test_yesterdays_counts_do_not_use_todays_budget(monkeypatch):
+    stats = _spent(None)
+    stats.days = {"2020-01-01": next(iter(stats.days.values()))}
+    monkeypatch.setattr(chat_app, "STATS", stats)
+    chat_app.resume_daily_limits()
+    assert chat_app._daily_tokens["n"] == 0 and chat_app._daily_count["n"] == 0
+
+
+def test_health_gives_the_commit(monkeypatch):
+    monkeypatch.setattr(chat_app, "COMMIT", "a" * 40)
+    assert TestClient(chat_app.app).get("/health").json()["commit"] == "a" * 40

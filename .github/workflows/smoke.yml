@@ -133,7 +133,7 @@ jobs:
             # Exit 75: a source was down after the key's own retries; skipped, not drift.
             uv run python -m "tests.maple_test.$key" --check 2>&1 | tee -a keys.log && continue
             if [ "${PIPESTATUS[0]}" -eq 75 ]; then
-              echo "::warning::$key SKIPPED: a source was unavailable"
+              echo "::warning::$key: a source was unavailable, so its questions were not checked"
             else
               status=1
             fi

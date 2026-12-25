@@ -63,6 +63,11 @@ ENV MAPLE_REQUIRE_AUTH=1
 # every module is imported, 8-14 s on a laptop and slower on a small instance.
 HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=120s CMD python -c "import os, ssl, urllib.request; scheme = 'https' if os.environ.get('MAPLE_SSL_CERTFILE') else 'http'; urllib.request.urlopen(scheme + '://localhost:' + os.environ.get('MAPLE_PORT', '8000') + '/health', context=ssl._create_unverified_context(), timeout=5)"
 
+# The commit the image was built from, which /health reports (docker.yml passes it). Last,
+# so that a new commit does not rebuild the layers above.
+ARG MAPLE_COMMIT=""
+ENV MAPLE_COMMIT=$MAPLE_COMMIT
+
 # Run the synced virtualenv directly: `uv run` would re-check (and could
 # try to re-sync) the environment on every container start.
 CMD [".venv/bin/python", "-m", "maplestats_mcp"]

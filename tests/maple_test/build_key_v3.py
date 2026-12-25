@@ -43,7 +43,7 @@ from typing import Any, NoReturn
 
 import httpx
 
-from tests.maple_test.build_key import SKIPPED_EXIT, build_or_skip, drift
+from tests.maple_test.build_key import SKIPPED_EXIT, drift, is_challenge, is_outage
 
 HERE = Path(__file__).resolve().parent
 KEY = HERE / "maple_test_v3.json"
@@ -1490,10 +1490,16 @@ def municipal() -> list[dict[str, Any]]:
 
 
 def polite(method: str, url: str, body: Any = None, **params: Any) -> Any:
-    """One request, no retries: a 403 stops the build, a 429 raises (a --check skips it)."""
+    """One request, no retries: a 403 stops the build; a 429 or a bot check raises.
+
+    A --check skips those two. open.alberta.ca answered a home connection with Cloudflare's
+    check (403, `Cf-Mitigated: challenge`) on 2026-12-25, which says nothing about its
+    data; GitHub's runner got a 403 the same day, whose headers were not logged.
+    """
     response = _client.request(method, url, json=body, params=params or None)
-    if response.status_code == 403:
-        fail(f"{url} answered HTTP 403; not retrying")
+    if response.status_code == 403 and not is_challenge(response):
+        server = response.headers.get("server")
+        fail(f"{url} answered HTTP 403 (server: {server}, no bot check); not retrying")
     response.raise_for_status()
     time.sleep(1.5)
     return response.json()
@@ -1742,7 +1748,7 @@ def statcan_wds() -> list[dict[str, Any]]:
     return out
 
 
-def ontario_alberta() -> list[dict[str, Any]]:
+def ontario() -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     names = polite_ckan(ON, "package_show", id="ontario-top-baby-names-female")
     (csv,) = names["resources"]
@@ -1853,6 +1859,11 @@ def ontario_alberta() -> list[dict[str, Any]]:
         )
     )
 
+    return out
+
+
+def alberta() -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
     cit = polite_ckan(AB, "package_show", id="net-corporate-income-tax-revenue")
     usage = cit.get("usage") or ""
     mismatch = find(
@@ -1973,20 +1984,24 @@ def ontario_alberta() -> list[dict[str, Any]]:
     return out
 
 
+# Each part and how many questions it writes, so that a --check which cannot reach one
+# source still knows the ids of the parts after it. New parts go last: ids follow list
+# order, and the first 28 must keep theirs.
+PARTS = (
+    (statcan, 9),
+    (bank_of_canada, 3),
+    (cmhc, 4),
+    (federal, 3),
+    (provincial, 5),
+    (municipal, 4),
+    (statcan_wds, 4),
+    (ontario, 2),
+    (alberta, 2),
+)
+
+
 def build() -> dict[str, Any]:
-    questions: list[dict[str, Any]] = []
-    # New parts go last: ids follow list order, and the first 28 must keep theirs.
-    for part in (
-        statcan,
-        bank_of_canada,
-        cmhc,
-        federal,
-        provincial,
-        municipal,
-        statcan_wds,
-        ontario_alberta,
-    ):
-        questions += part()
+    questions = [q for part, _ in PARTS for q in part()]
     for q in questions:
         q.setdefault("eval_type", "facts")
     return {
@@ -2000,17 +2015,36 @@ def build() -> dict[str, Any]:
     }
 
 
+def check(old: dict[str, Any], parts: Any = PARTS) -> int:
+    """Compare each part with the saved key; a source that is down skips its part only."""
+    changes: list[str] = []
+    skipped = False
+    first = 1
+    for part, size in parts:
+        try:
+            questions = part()
+        except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+            if not is_outage(exc):
+                raise
+            skipped = True
+            print(f"SKIP: {part.__name__} (T-{first:02d} on, {size} questions) not checked: {exc}")
+        else:
+            numbered = [{"id": f"T-{i:02d}", **q} for i, q in enumerate(questions, first)]
+            changes += drift(old, {"questions": numbered})
+            if len(questions) != size:
+                changes.append(f"{part.__name__}: {len(questions)} questions, PARTS says {size}")
+        first += size
+    print("\n".join(changes) or "no drift in the parts checked")
+    return 1 if changes else SKIPPED_EXIT if skipped else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build or check the Maple Test v3 key.")
     parser.add_argument("--check", action="store_true", help="report drift, write nothing")
     args = parser.parse_args()
-    new = build_or_skip(build, args.check)
-    if new is None:
-        return SKIPPED_EXIT
     if args.check:
-        changes = drift(json.loads(KEY.read_text(encoding="utf-8")), new)
-        print("\n".join(changes) or "no drift")
-        return 1 if changes else 0
+        return check(json.loads(KEY.read_text(encoding="utf-8")))
+    new = build()
     KEY.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"wrote {KEY.relative_to(HERE.parents[1])}: {len(new['questions'])} questions")
     return 0
