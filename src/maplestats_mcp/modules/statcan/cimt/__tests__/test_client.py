@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 
 import httpx
 import pytest
@@ -822,6 +823,34 @@ async def test_partner_by_code_or_us_resolves_without_the_list(httpx_mock):
     assert (await client.get_top_commodities("exports", partner="998")).partner == "998"
 
 
+@pytest.mark.parametrize(
+    ("asked", "code"),
+    [("KR", 564), ("NZ", 622), ("AE", 328), ("cn", 553), ("GB", 101), ("UK", 101), ("US", 9)],
+)
+async def test_a_two_letter_code_is_its_own_country_when_the_list_is_blocked(
+    httpx_mock, asked, code
+):
+    # Without stored codes, "KR" and "UK" were found inside "Ukraine", "NZ" inside
+    # "Tanzania" and "AE" inside "Israel".
+    _block_codes(httpx_mock)
+    assert (await client._resolve_country(asked, "en"))[0] == code
+
+
+@pytest.mark.parametrize("asked", ["YU", "KRA", "XK"])
+async def test_an_unknown_short_code_is_refused_not_guessed(httpx_mock, asked):
+    _block_codes(httpx_mock)
+    with pytest.raises(CloudflareChallenge, match="numeric CIMT country code"):
+        await client._resolve_country(asked, "en")
+
+
+async def test_part_of_a_name_still_finds_the_country(httpx_mock):
+    _block_codes(httpx_mock)
+    assert (await client._resolve_country("russia", "en"))[0] == 295
+    assert (await client._resolve_country("Sri", "en"))[0] == 513
+    with pytest.raises(InvalidInput, match="ambiguous"):
+        await client._resolve_country("Korea", "en")
+
+
 async def test_partner_name_missing_from_both_lists_says_how_to_go_on(httpx_mock):
     _block_codes(httpx_mock)
     _mock_periods(httpx_mock)
@@ -876,6 +905,8 @@ async def test_searches_point_elsewhere_when_the_lists_are_blocked(httpx_mock):
         partners = await client.search_partners(query, lang=lang)
         assert [(p.code, p.name) for p in partners.partners] == [(553, name)]
         assert "MapleStats" in (partners.provenance.limits or "")
+    for query, code in (("KR", 564), ("UK", 101)):
+        assert (await client.search_partners(query)).partners[0].code == code
     # Provinces need no list.
     found = await client.search_partners("BC", kind="province")
     assert found.partners[0].name == "British Columbia"
@@ -906,3 +937,9 @@ def test_stored_country_names_are_unique_and_bilingual():
     for index in (0, 1):
         names = [pair[index] for pair in COUNTRY_NAMES.values()]
         assert all(names) and len(set(names)) == len(names)
+
+
+def test_stored_country_codes_are_unique_two_letter_codes():
+    codes = [entry[2] for entry in COUNTRY_NAMES.values()]
+    assert all(re.fullmatch(r"[A-Z]{2}", code) for code in codes)
+    assert len(set(codes)) == len(codes)

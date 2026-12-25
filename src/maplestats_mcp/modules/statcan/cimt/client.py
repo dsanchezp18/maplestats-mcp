@@ -102,6 +102,8 @@ _WORLD_NAME = {"en": "All countries", "fr": "Tous les pays"}
 _CANADA_NAME = {"en": "Canada", "fr": "Canada"}
 _ALL_STATES_NAME = {"en": "All states", "fr": "Tous les États"}
 _US_ALIASES = {"united states", "usa", "us", "etats unis", "etats unis d amerique"}
+# The longest text read as a code (US, USA), not as part of a name.
+_CODE_LENGTH = 3
 _US_NAME = {"en": "United States of America", "fr": "États-Unis d'Amérique"}
 
 
@@ -597,7 +599,11 @@ async def _countries() -> tuple[list[dict[str, str | int]], ListError | None]:
     entries, failed = await _optional_list("countriesF")
     if failed is None:
         return entries, None
-    return [{"id": cid, "en": en, "fr": fr} for cid, (en, fr) in COUNTRY_NAMES.items()], failed
+    stored: list[dict[str, str | int]] = [
+        {"id": cid, "c_code": iso, "en": en, "fr": fr}
+        for cid, (en, fr, iso) in COUNTRY_NAMES.items()
+    ]
+    return stored, failed
 
 
 def _stored_names_note() -> str:
@@ -628,6 +634,18 @@ def _state_name(entry: dict[str, str | int], lang: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _inside(needle: str, label: str) -> bool:
+    """Whether a label contains needle, as a whole word when it is short enough to be a code.
+
+    "KR" is inside "Ukraine", "NZ" inside "Tanzania" and "AE" inside "Israel": a code the
+    list lacks must not turn into another country.
+    """
+    folded = _fold(label)
+    if len(needle) <= _CODE_LENGTH:
+        return needle in re.split(r"[^\w]+", folded)
+    return needle in folded
+
+
 def _pick(
     value: str,
     kind: str,
@@ -642,13 +660,15 @@ def _pick(
     # Virgin Islands appears twice, so a name alone would be ambiguous.
     if kind == "country" and needle in _US_ALIASES:
         return constants.US_ID
+    if kind == "country" and needle == "uk":
+        return constants.UK_ID
     exact = list(
         dict.fromkeys(cid for cid, labels in candidates if needle in {_fold(x) for x in labels})
     )
     if len(exact) == 1:
         return exact[0]
     partial = list(
-        dict.fromkeys(cid for cid, labels in candidates if any(needle in _fold(x) for x in labels))
+        dict.fromkeys(cid for cid, labels in candidates if any(_inside(needle, x) for x in labels))
     )
     if len(exact) == 0 and len(partial) == 1:
         return partial[0]
@@ -916,13 +936,15 @@ async def search_partners(
             )
 
     needle = _fold(query)
+    if kind == "country" and needle == "uk":
+        needle = "gb"  # its ISO code; "uk" alone is found only inside "Ukraine"
     found = [
         r
         for r in rows
         if not needle
         or needle == str(r.code)
         or needle == _fold(r.iso_code or "")
-        or _matches(query, _fold(f"{r.name} {r.iso_code or ''}"))
+        or _matches(needle, _fold(f"{r.name} {r.iso_code or ''}"))
     ]
     # An exact id or code ("AB", "553") ahead of names that merely contain it.
     found.sort(key=lambda r: not (needle and needle in (str(r.code), _fold(r.iso_code or ""))))

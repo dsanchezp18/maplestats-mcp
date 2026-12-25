@@ -12,4 +12,5 @@
 
 - `cimt_*`: countries are named in English and French, and can be asked for by name, while
   StatCan's own country list is blocked. 225 trading partners are stored; before, a reply
-  showed codes such as 553 for China.
+  showed codes such as 553 for China. Two-letter codes (KR, NZ, UK) work too, and a short
+  code that is not known is refused instead of being matched inside another name.
