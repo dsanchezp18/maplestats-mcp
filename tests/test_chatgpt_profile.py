@@ -192,6 +192,10 @@ async def test_both_addresses_are_served_over_http(monkeypatch):
                 found = re.search(r'"serverInfo":\{[^}]*?"name":"([^"]+)"', answer.text)
                 assert found, answer.text
                 names[path] = found[1]
+            # A spelling the limits do not know must not be served: they would be skipped.
+            for path in (chatgpt.PATH + "//", chatgpt.PATH + "///"):
+                answer = await http.post(path, json=hello, headers=headers)
+                assert answer.status_code == 404, (path, answer.status_code)
         assert names["/mcp"] == "maplestats-mcp"
         assert names[chatgpt.PATH] == names[chatgpt.PATH + "/"] == "maplestats-chatgpt"
     finally:
