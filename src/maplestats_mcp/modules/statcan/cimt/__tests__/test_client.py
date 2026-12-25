@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.statcan.cimt import client, constants
+from maplestats_mcp.modules.statcan.cimt.country_names import COUNTRY_NAMES
 from maplestats_mcp.modules.statcan.lang import use_lang
 from maplestats_mcp.shared.errors import CloudflareChallenge, InvalidInput, NotFound, UpstreamError
 
@@ -615,9 +616,16 @@ async def test_lists_are_fetched_once_and_cached(httpx_mock):
 
 
 async def test_empty_code_list_is_an_upstream_error(httpx_mock):
-    httpx_mock.add_response(url=f"{_CODES}/countriesF.js", text="<html>moved</html>")
+    httpx_mock.add_response(url=f"{_CODES}/states_codr.js", text="<html>moved</html>")
     with pytest.raises(UpstreamError, match="format may have changed"):
-        await client.search_partners("china")
+        await client.search_partners("china", kind="us_state")
+
+
+async def test_an_empty_country_list_falls_back_to_the_stored_names(httpx_mock):
+    httpx_mock.add_response(url=f"{_CODES}/countriesF.js", text="<html>moved</html>")
+    result = await client.search_partners("china")
+    assert result.partners[0].code == 553
+    assert "MapleStats" in (result.provenance.limits or "")
 
 
 async def test_search_partners_puts_an_exact_code_before_name_matches(httpx_mock):
@@ -794,7 +802,7 @@ async def test_get_trade_answers_with_codes_when_the_lists_are_blocked(httpx_moc
         None,
     )
     limits = result.provenance.limits or ""
-    assert "commodity descriptions, unit labels and partner names could not be loaded" in limits
+    assert "commodity descriptions and unit labels could not be loaded" in limits
 
 
 async def test_partner_by_code_or_us_resolves_without_the_list(httpx_mock):
@@ -805,15 +813,20 @@ async def test_partner_by_code_or_us_resolves_without_the_list(httpx_mock):
         json={"trade": [{"H": "270900", "V": 5.0}]},
     )
     result = await client.get_top_commodities("exports", partner="553")
-    assert result.partner == "553"
+    assert result.partner == "China"
     assert result.commodities[0].name == "270900"
+    # A code the stored names lack is still passed on: the service knows more codes.
+    httpx_mock.add_response(
+        url=f"{_REST}/getTopCommodities/2026-07-01/1/998/100/0/1/0", json={"trade": []}
+    )
+    assert (await client.get_top_commodities("exports", partner="998")).partner == "998"
 
 
-async def test_partner_name_needs_the_list_and_says_how_to_go_on(httpx_mock):
+async def test_partner_name_missing_from_both_lists_says_how_to_go_on(httpx_mock):
     _block_codes(httpx_mock)
     _mock_periods(httpx_mock)
     with pytest.raises(CloudflareChallenge, match="numeric CIMT country code") as caught:
-        await client.get_top_commodities("exports", partner="China")
+        await client.get_top_commodities("exports", partner="Monaco")
     assert caught.value.host == "www150.statcan.gc.ca"
 
 
@@ -825,8 +838,22 @@ async def test_get_top_partners_ranks_codes_when_the_list_is_blocked(httpx_mock)
         json={"total": 100.0, "trade": [{"C": 9, "V": 67.0}, {"C": 553, "V": 5.0}]},
     )
     result = await client.get_top_partners("exports")
-    assert [p.name for p in result.partners] == ["United States of America", "553"]
-    assert "partner names could not be loaded" in (result.provenance.limits or "")
+    assert [p.name for p in result.partners] == ["United States of America", "China"]
+    limits = result.provenance.limits or ""
+    assert "Country names come from a list stored in MapleStats" in limits
+    assert "could not be loaded from" not in limits
+
+
+async def test_a_code_without_a_stored_name_is_shown_and_said(httpx_mock):
+    _block_codes(httpx_mock)
+    _mock_periods(httpx_mock)
+    httpx_mock.add_response(
+        url=f"{_REST}/getTopPartners/2026-07-01/1/1000/100/0/0/0",
+        json={"total": 100.0, "trade": [{"C": 559, "V": 6.0}, {"C": 998, "V": 5.0}]},
+    )
+    result = await client.get_top_partners("exports", lang="fr")
+    assert [p.name for p in result.partners] == ["Japon", "998"]
+    assert "noms des partenaires n'ont pas pu" in (result.provenance.limits or "")
 
 
 async def test_province_breakdown_names_provinces_when_the_list_is_blocked(httpx_mock):
@@ -844,8 +871,11 @@ async def test_searches_point_elsewhere_when_the_lists_are_blocked(httpx_mock):
     _block_codes(httpx_mock)
     with pytest.raises(CloudflareChallenge, match="cbsa_tariff_search"):
         await client.search_commodities("crude petroleum")
-    with pytest.raises(CloudflareChallenge, match="cimt_get_top_partners"):
-        await client.search_partners("china")
+    # Countries come from the stored names, in both languages, and the reply says so.
+    for query, lang, name in (("china", "en", "China"), ("chine", "fr", "Chine")):
+        partners = await client.search_partners(query, lang=lang)
+        assert [(p.code, p.name) for p in partners.partners] == [(553, name)]
+        assert "MapleStats" in (partners.provenance.limits or "")
     # Provinces need no list.
     found = await client.search_partners("BC", kind="province")
     assert found.partners[0].name == "British Columbia"
@@ -868,3 +898,11 @@ async def test_a_challenged_list_path_is_not_asked_again(httpx_mock):
 
 def test_province_names_cover_every_abbreviation():
     assert set(constants.PROVINCE_NAMES) == set(constants.PROVINCE_ABBREVIATIONS.values())
+
+
+def test_stored_country_names_are_unique_and_bilingual():
+    assert constants.US_ID in COUNTRY_NAMES
+    assert not {constants.WORLD_ID, constants.ALL_STATES_ID} & set(COUNTRY_NAMES)
+    for index in (0, 1):
+        names = [pair[index] for pair in COUNTRY_NAMES.values()]
+        assert all(names) and len(set(names)) == len(names)

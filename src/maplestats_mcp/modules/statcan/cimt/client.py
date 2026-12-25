@@ -20,6 +20,7 @@ from typing import Any
 import httpx
 
 from maplestats_mcp.modules.statcan.cimt import constants
+from maplestats_mcp.modules.statcan.cimt.country_names import COUNTRY_NAMES
 from maplestats_mcp.modules.statcan.cimt.schemas import (
     CimtPeriods,
     CommodityMatch,
@@ -591,6 +592,24 @@ async def _provinces() -> list[dict[str, str | int]]:
     return [{"id": pid, "en": en, "fr": fr} for pid, (en, fr) in constants.PROVINCE_NAMES.items()]
 
 
+async def _countries() -> tuple[list[dict[str, str | int]], ListError | None]:
+    """CIMT's country list, or the stored names (country_names.py) and the error."""
+    entries, failed = await _optional_list("countriesF")
+    if failed is None:
+        return entries, None
+    return [{"id": cid, "en": en, "fr": fr} for cid, (en, fr) in COUNTRY_NAMES.items()], failed
+
+
+def _stored_names_note() -> str:
+    return say(
+        "Country names come from a list stored in MapleStats (partners with trade in 2023 or "
+        "2024, named as in table 12-10-0171-01), because StatCan's own list could not be loaded.",
+        "Les noms de pays viennent d'une liste conservée dans MapleStats (partenaires ayant eu "
+        "des échanges en 2023 ou en 2024, nommés comme dans le tableau 12-10-0171-01), parce que "
+        "la liste de StatCan n'a pas pu être chargée.",
+    )
+
+
 def _country_name(entry: dict[str, str | int], lang: str) -> str:
     return str(entry.get(lang, entry.get("en", "")))
 
@@ -653,13 +672,21 @@ def _pick(
 async def _resolve_country(partner: str, lang: str) -> tuple[int, str]:
     if not partner.strip() or _fold(partner) in {"world", "all", "all countries", "monde"}:
         return constants.WORLD_ID, _WORLD_NAME[lang]
-    entries, failed = await _optional_list("countriesF")
-    if failed is not None:
-        # A code or the United States still resolves; any other name needs the list.
-        if _fold(partner) in _US_ALIASES:
-            return constants.US_ID, _US_NAME[lang]
-        if partner.strip().isdigit():
-            return int(partner), partner.strip()
+    entries, failed = await _countries()
+    names = {int(e["id"]): _country_name(e, lang) for e in entries}
+    candidates = [
+        (int(e["id"]), [str(e.get("c_code", "")), str(e.get("en", "")), str(e.get("fr", ""))])
+        for e in entries
+    ]
+    if failed is None:
+        code = _pick(partner, "country", candidates, names)
+        return code, names[code]
+    # The stored names, then any code: one they lack is still a code the service knows.
+    if partner.strip().isdigit():
+        return int(partner), names.get(int(partner), partner.strip())
+    try:
+        code = _pick(partner, "country", candidates, names)
+    except NotFound:
         raise _list_down(
             failed,
             "trading-partner country",
@@ -669,12 +696,6 @@ async def _resolve_country(partner: str, lang: str) -> tuple[int, str]:
             "Passez le code numérique de pays du CICM (9 pour les États-Unis), « US », ou "
             "laissez partner vide pour tous les pays.",
         ) from failed
-    names = {int(e["id"]): _country_name(e, lang) for e in entries}
-    candidates = [
-        (int(e["id"]), [str(e.get("c_code", "")), str(e.get("en", "")), str(e.get("fr", ""))])
-        for e in entries
-    ]
-    code = _pick(partner, "country", candidates, names)
     return code, names[code]
 
 
@@ -852,21 +873,12 @@ async def search_partners(
         )
 
     rows: list[PartnerMatch] = []
+    stored_note: str | None = None
     if kind == "country":
         rows.append(PartnerMatch(kind=kind, code=constants.WORLD_ID, name=_WORLD_NAME[lang]))
-        countries, failed = await _optional_list("countriesF")
+        countries, failed = await _countries()
         if failed is not None:
-            raise _list_down(
-                failed,
-                "trading-partner country",
-                "pays partenaires",
-                "The other cimt_ tools still take 'US' or a numeric CIMT country code (9 is "
-                "the United States), and cimt_get_top_partners lists the largest partners by "
-                "code.",
-                "Les autres outils cimt_ acceptent toujours « US » ou un code numérique de "
-                "pays du CICM (9 pour les États-Unis), et cimt_get_top_partners donne les "
-                "principaux partenaires par code.",
-            ) from failed
+            stored_note = _stored_names_note()
         for e in _unique_by_id(countries):
             rows.append(
                 PartnerMatch(
@@ -925,9 +937,12 @@ async def search_partners(
             "PartnerSearchResult",
             f"{constants.CODES_BASE_URL}/countriesF.js",
             cached=True,
-            limits=say(
-                f"Showing up to {limit} of {len(found)} matches.",
-                f"Jusqu'à {limit} des {len(found)} correspondances affichées.",
+            limits=join_limits(
+                say(
+                    f"Showing up to {limit} of {len(found)} matches.",
+                    f"Jusqu'à {limit} des {len(found)} correspondances affichées.",
+                ),
+                stored_note,
             ),
         ),
     )
@@ -1035,7 +1050,7 @@ async def get_trade(
     ) = await gather_or_cancel(
         report(),
         _description_lookup("hs6" if hs_level == "hs6" else "national", direction, lang),
-        _optional_list("countriesF"),
+        _countries(),
         _optional_list("states_codr"),
         _provinces(),
         _unit_labels(lang),
@@ -1107,9 +1122,13 @@ async def get_trade(
                 _names_note(
                     descriptions=descriptions_failed,
                     units=units_failed,
-                    partners=countries_failed is not None
+                    partners=(
+                        countries_failed is not None
+                        and any(row.partner_code not in countries for row in rows)
+                    )
                     or (states_failed is not None and any(r.us_state_code for r in rows)),
                 ),
+                _stored_names_note() if countries_failed is not None else None,
             ),
         ),
     )
@@ -1182,7 +1201,7 @@ async def get_top_partners(
         (refper, province_name, (body, was_cached, url)),
         (names, names_failed),
     ) = await gather_or_cancel(
-        top(), _optional_list("countriesF" if view == "country" else "states_codr")
+        top(), _countries() if view == "country" else _optional_list("states_codr")
     )
     name_of = _country_name if view == "country" else _state_name
     lookup = {str(e["id"]): name_of(e, lang) for e in names}
@@ -1209,7 +1228,10 @@ async def get_top_partners(
                     "The service returns its 15 largest partners only.",
                     "Le service ne renvoie que ses 15 plus grands partenaires.",
                 ),
-                _names_note(partners=names_failed is not None),
+                _names_note(
+                    partners=names_failed is not None and any(p.code not in lookup for p in items)
+                ),
+                _stored_names_note() if names_failed is not None and view == "country" else None,
             ),
         ),
     )
