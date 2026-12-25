@@ -220,7 +220,10 @@ _BAD_QUERY = _SOLR + (
     "SolrError(\\\\\\'Solr responded with an error (HTTP 400): [Reason: "
     "org.apache.solr.search.SyntaxError: Cannot parse foo:bar:::(]\\\\\\')'"
 )
-_INDEX_DOWN = _SOLR + "SolrError(\\\\\\'Failed to connect to server at http://solr:8983\\\\\\')'"
+_INDEX_DOWN = (
+    _SOLR
+    + "SolrError(\\\\\\'Failed to connect to server at \\\\\\'http://solr:8983/solr/ckan/select/?q=hospital&rows=4\\\\\\': timed out\\\\\\')'"
+)
 
 
 def _search_error(httpx_mock, message):
@@ -239,6 +242,7 @@ async def test_a_failing_search_index_is_the_portals_outage(httpx_mock):
     assert "the portal's own search is failing" in message
     # The cause, not the query CKAN echoes before it.
     assert "Failed to connect to server" in message and "running query" not in message
+    assert "http://solr" not in message
     with pytest.raises(UpstreamUnavailable, match="la recherche du portail est en panne"):
         await action(_CONFIG, "package_search", params={"q": "hospital"}, lang="fr")
 

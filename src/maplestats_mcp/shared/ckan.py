@@ -71,6 +71,8 @@ def _limiter(config: CkanConfig):
 # error (HTTP 400): [Reason: ...". The cause is what a reader needs.
 _SOLR_FAILED = "SOLR returned an error running query"
 _SOLR_CAUSE = re.compile(r".*\bError: (.+)", re.DOTALL)
+# The address of the portal's own index server, with the whole query again.
+_INDEX_URL = re.compile(r"\s*(?:at\s+)?['\"]?https?://\S+")
 _BACKSLASHES = re.compile(r"\\+n|\\+")
 
 
@@ -81,7 +83,7 @@ def _solr_cause(message: str) -> str | None:
         return None
     cause = _SOLR_CAUSE.match(rest)
     text = cause.group(1) if cause else "no reason given"
-    return _BACKSLASHES.sub(" ", text).strip(" '\"")
+    return _INDEX_URL.sub("", _BACKSLASHES.sub(" ", text)).strip(" '\"")
 
 
 def _index_failure(exc: httpx.HTTPStatusError) -> str | None:
