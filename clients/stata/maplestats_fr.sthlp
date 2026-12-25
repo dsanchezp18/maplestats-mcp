@@ -298,7 +298,8 @@ d'abord encodée, dans {it:nom}{cmd:_no}.
 options : le fichier do s'exécute alors sans connexion et donne les mêmes chiffres. {cmd:replace}
 télécharge le résultat de nouveau. {cmd:global MAPLESTATS_CACHE}
 {it:dossier} fait de même pour chaque {cmd:get}. Chaque serveur a ses propres résultats. Un résultat enregistré ne change pas
-quand l'éditeur révise ses données.
+quand l'éditeur révise ses données. Un résultat auquel il manque une série n'est pas enregistré :
+la commande la redemande la fois suivante.
 
 {phang}
 {opt base(date)} est l'année, le trimestre ou le mois dont {cmd:maplestats deflate} donne

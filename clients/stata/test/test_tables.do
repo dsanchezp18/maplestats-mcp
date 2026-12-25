@@ -170,6 +170,17 @@ maplestats boc FXUSDCAD, last(3) clear
 maplestats code, script(stata) saving("`plus'/last", replace)
 assert r(language) == "stata" & r(tool) == "boc_get_observations"
 
+* A merge or an append that stops leaves the data of one call, so code still works
+
+quietly tostring fxusdcad, replace force
+capture noisily maplestats boc fxusdcad=FXUSDCAD, last(3) append
+assert _rc == 106 & _N == 3 & "`: char _dta[maplestats_joined]'" == ""
+quietly replace date = date[1]
+capture noisily maplestats boc usd=FXUSDCAD, last(3) merge(1:1 date)
+assert _rc == 459 & _N == 3 & "`: char _dta[maplestats_joined]'" == ""
+maplestats code, script(stata) saving("`plus'/last", replace)
+assert r(tool) == "boc_get_observations"
+
 * A cached call up to the latest period is named by what was typed, not by today's date
 
 maplestats vector v1211, from(2020) cache("`plus'/dated") clear
@@ -197,6 +208,14 @@ label variable wage `"Pay, "gross""'
 maplestats deflate wage, base(2021m1) generate(pay)
 assert `"`: variable label pay'"' == `"Pay, "gross" (2021m1 dollars)"'
 drop pay
+
+* A name too long for _real is cut to the 32 characters Stata allows
+
+generate a2345678901234567890123456789012 = 100
+maplestats deflate a2345678901234567890123456789012, base(2021m1)
+assert r(varlist) == "a23456789012345678901234567_real"
+assert reldif(a23456789012345678901234567_real, wage_real) < 1e-12
+drop a2345*
 generate geography = cond(_n > 12, "Alberta", "Nowhere")
 maplestats deflate wage, base(2020) by(geography) generate(real)
 assert missing(real) == (geography == "Nowhere") & _N == 24 & c(k) == 5

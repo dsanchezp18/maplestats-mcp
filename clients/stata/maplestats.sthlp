@@ -286,6 +286,7 @@ reads it from there the next time you type the same tool with the same options, 
 the do-file runs without a connection and gives the same numbers. {cmd:replace}
 fetches it again. {cmd:global MAPLESTATS_CACHE} {it:folder} does this for every
 {cmd:get}. Each server has its own results. A saved result does not change when the publisher revises the data.
+A result with a series missing is not saved, so the next run asks for it again.
 
 {phang}
 {opt base(date)} is the year, quarter or month whose dollars {cmd:maplestats deflate}

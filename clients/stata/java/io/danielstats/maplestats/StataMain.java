@@ -691,7 +691,8 @@ public final class StataMain {
             }
 
             // A result with a series missing is not kept, or every later run would miss it too.
-            if (keep != null && failed.isEmpty()) {
+            boolean kept = saved != null || failed.isEmpty();
+            if (keep != null && kept) {
                 cache.write(arguments, keep);
             }
 
@@ -706,7 +707,7 @@ public final class StataMain {
             Macro.setLocal("ms_time", frame.time());
             Macro.setLocal("ms_panel", frame.panel());
             Macro.setLocal("ms_dropped", String.join(" ", Tidy.cleanNames(shape.dropped)));
-            Macro.setLocal("ms_cache_file", cache == null ? "" : cache.file.toString());
+            Macro.setLocal("ms_cache_file", cache == null || !kept ? "" : cache.file.toString());
 
             Macro.setLocal("ms_n", String.valueOf(frame.rows));
             Macro.setLocal("ms_k", String.valueOf(frame.columns.size()));

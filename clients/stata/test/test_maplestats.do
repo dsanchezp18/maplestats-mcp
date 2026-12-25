@@ -339,6 +339,13 @@ assert _N == 1 & v == 1 & r(n_failed) == 2 & strpos(r(limits), "cut at 1 row") =
 notes
 assert strpos("`: char _dta[note3]'", "Not returned: vector_id 7") == 1
 assert "`: char _dta[note6]'" == "Caution: use with care"
+
+* cache() does not keep a result with a series missing, so the next run asks again
+
+maplestats get boc_get_observations, series_names(FXUSDCAD) cache("`plus'/partial") clear
+assert _N == 1 & r(n_failed) == 2 & "`r(cache_file)'" == ""
+local saved : dir "`plus'" dirs "partial"
+assert `"`saved'"' == ""
 global MAPLESTATS_URL "`url'"
 
 * A result with some of the rows says so, and all loads the rest ----
