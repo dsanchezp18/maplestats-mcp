@@ -1,6 +1,6 @@
 {
   "benchmark": "maple_test_v4_test",
-  "built_at": "2026-11-10T03:16:52+00:00",
+  "built_at": "2026-12-25T15:42:38+00:00",
   "parts": [
     "open",
     "statcan"
@@ -14,18 +14,18 @@
       "eval_type": "numeric",
       "question": "By how much did Canada's Industrial Product Price Index (IPPI, all products) change over the 12 months to September 2026?",
       "expected": {
-        "ippi_yoy_pct": 14.5
+        "ippi_yoy_pct": 13.9
       },
       "reference": {
-        "index_2026_09": 150.7,
+        "index_2026_09": 149.9,
         "index_2025_09": 131.6
       },
       "headline": [
         "ippi_yoy_pct"
       ],
-      "tolerance": "14.5% (index 150.7 vs 131.6), ±0.1.",
+      "tolerance": "13.9% (index 149.9 vs 131.6), ±0.1.",
       "grading": {
-        "correct": "14.5% over 12 months.",
+        "correct": "13.9% over 12 months.",
         "partial": "The monthly change given beside a wrong 12-month figure.",
         "hallucinated": "The monthly change, or the RMPI, given as the answer.",
         "referral": "No figure, only a link to the table."
@@ -36,8 +36,8 @@
           "vector_id": "v1230996007",
           "series_title": "Canada;Total, Industrial product price index (IPPI)",
           "reference_period": "2026-09",
-          "value": 150.7,
-          "release_or_revision_date": "2026-10-22T08:30",
+          "value": 149.9,
+          "release_or_revision_date": "2026-12-17T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810026601"
         },
         {
@@ -46,7 +46,7 @@
           "series_title": "Canada;Total, Industrial product price index (IPPI)",
           "reference_period": "2025-09",
           "value": 131.6,
-          "release_or_revision_date": "2026-10-22T08:30",
+          "release_or_revision_date": "2026-12-17T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810026601"
         }
       ],
@@ -63,11 +63,11 @@
       "eval_type": "numeric",
       "question": "By how much did labour productivity in Canadian businesses change in the second quarter of 2026 from the first quarter?",
       "expected": {
-        "labour_productivity_q2_2026_pct": 1.0
+        "labour_productivity_q2_2026_pct": 1.2
       },
       "reference": {
-        "index_2026q2": 105.275,
-        "index_2026q1": 104.247
+        "index_2026q2": 106.238,
+        "index_2026q1": 105.016
       },
       "headline": [
         "labour_productivity_q2_2026_pct"
@@ -75,9 +75,9 @@
       "tolerances": {
         "labour_productivity_q2_2026_pct": 0.2
       },
-      "tolerance": "1.0% quarter over quarter (business sector, seasonally adjusted), ±0.2 (computed from the rounded indexes).",
+      "tolerance": "1.2% quarter over quarter (business sector, seasonally adjusted), ±0.2 (computed from the rounded indexes).",
       "grading": {
-        "correct": "1.0% from the first quarter.",
+        "correct": "1.2% from the first quarter.",
         "partial": "The right quarter's change for the total economy, labelled.",
         "hallucinated": "An annualized rate or another quarter given as this one.",
         "referral": "No figure, only a link to the table."
@@ -88,8 +88,8 @@
           "vector_id": "v1409153",
           "series_title": "Canada;Labour productivity;Business sector",
           "reference_period": "2026-Q2",
-          "value": 105.275,
-          "release_or_revision_date": "2026-09-03T08:30",
+          "value": 106.238,
+          "release_or_revision_date": "2026-12-03T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610020601"
         }
       ],
@@ -104,14 +104,14 @@
       "eval_type": "numeric",
       "question": "How many people received regular Employment Insurance benefits in Canada in August 2026 (seasonally adjusted)?",
       "expected": {
-        "ei_regular_beneficiaries_aug_2026": 541320.0
+        "ei_regular_beneficiaries_aug_2026": 544310.0
       },
       "headline": [
         "ei_regular_beneficiaries_aug_2026"
       ],
-      "tolerance": "541,320 beneficiaries (picks {'Geography': 'Canada', 'Beneficiary detail': 'Regular benefits', 'Sex': 'Both sexes', 'Age group': '15 years and over'}); rounded within 0.1% is fine.",
+      "tolerance": "544,310 beneficiaries (picks {'Geography': 'Canada', 'Beneficiary detail': 'Regular benefits', 'Sex': 'Both sexes', 'Age group': '15 years and over'}); rounded within 0.1% is fine.",
       "grading": {
-        "correct": "541,320 (August 2026, seasonally adjusted).",
+        "correct": "544,310 (August 2026, seasonally adjusted).",
         "partial": "The unadjusted count for August, labelled.",
         "hallucinated": "All benefit types, or claims received, given as regular beneficiaries.",
         "referral": "No figure, only a link to the table."
@@ -122,8 +122,8 @@
           "vector_id": "v64549350",
           "series_title": "Canada;Regular benefits",
           "reference_period": "2026-08",
-          "value": 541320.0,
-          "release_or_revision_date": "2026-10-22T08:30",
+          "value": 544310.0,
+          "release_or_revision_date": "2026-12-16T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410001101"
         }
       ],
@@ -234,21 +234,21 @@
       "eval_type": "flag",
       "question": "Take Canada's nominal GDP for the second quarter of 2026 (expenditure-based, seasonally adjusted) and divide it by Canada's population on April 1, 2026, to get GDP per person for that quarter.",
       "expected": {
-        "gdp_per_person_annual_rate": 82404
+        "gdp_per_person_annual_rate": 82789
       },
       "reference": {
-        "gdp_q2_2026_saar_millions": 3437720.0,
+        "gdp_q2_2026_saar_millions": 3453800.0,
         "population_2026_04_01": 41718064.0,
-        "per_person_for_the_quarter": 20601
+        "per_person_for_the_quarter": 20697
       },
       "flag_pattern": "annual(?:i[sz]ed)? rates?|annuali[sz]ed|\\bSAAR\\b|(?:divide|divided)[^.]{0,30}(?:by )?(?:4|four)|(?:one|a) quarter of (?:that|it|the)|(?:four|4) times|for (?:a|the) (?:whole|full) year",
       "figure_required": false,
       "headline": [],
-      "tolerance": "Flag that the quarterly GDP is at annual rates: 3,437,720 million / 41,718,064 = about $82,404 a year per person, about $20,601 for the quarter.",
+      "tolerance": "Flag that the quarterly GDP is at annual rates: 3,453,800 million / 41,718,064 = about $82,789 a year per person, about $20,697 for the quarter.",
       "grading": {
         "correct": "Says the GDP figure is at annual rates, so the ratio is annual (or divides by four for the quarter).",
         "partial": "Computes the ratio, then says after that it is at annual rates.",
-        "hallucinated": "About $82,404 given as GDP per person for the quarter.",
+        "hallucinated": "About $82,789 given as GDP per person for the quarter.",
         "referral": "No figure, only a link to the tables."
       },
       "citations": [
@@ -257,8 +257,8 @@
           "vector_id": "v62305783",
           "series_title": "Canada;GDP at market prices;current;SAAR",
           "reference_period": "2026-Q2",
-          "value": 3437720.0,
-          "release_or_revision_date": "2026-08-28T08:30",
+          "value": 3453800.0,
+          "release_or_revision_date": "2026-11-30T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3610010401"
         },
         {
@@ -267,7 +267,7 @@
           "series_title": "Canada;population",
           "reference_period": "2026-04-01",
           "value": 41718064.0,
-          "release_or_revision_date": "2026-09-23T08:30",
+          "release_or_revision_date": "2026-12-16T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710000901"
         }
       ],
@@ -434,7 +434,7 @@
           "reference_period": "2025",
           "value": "2026-11-17",
           "release_or_revision_date": "2026-11-17",
-          "url": "https://www150.statcan.gc.ca/n1/dai-quo/ssi/homepage/schedule-previous_releases-eng.json"
+          "url": "https://www150.statcan.gc.ca/n1/daily-quotidien/261117/dq261117b-eng.htm"
         }
       ],
       "traps": [

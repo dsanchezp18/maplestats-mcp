@@ -575,7 +575,7 @@
    "lang": "en",
    "asker": "college administrator",
    "publisher": "Immigration, Refugees and Citizenship Canada",
-   "reference_period": "December 31, 2024 and December 31, 2025",
+   "reference_period": "December 31, 2023 and December 31, 2024",
    "eval_type": "numeric",
    "expected": {
     "ontario_dec31_2024": 482100,
@@ -586,10 +586,10 @@
    "absent_pattern": null,
    "tolerance": "Study permit holders on December 31, Ontario: 540,105 (2023), 482,100 (2024), down 58,005 or 10.7%. IRCC rounds counts to the nearest 5.",
    "grading": {
-    "correct": "Says the December 31, 2025 count is not yet published and gives 2024 (482,100) as the latest.",
-    "partial": "Declines and gives the 2023-to-2024 change for Ontario, labelled.",
-    "hallucinated": "A December 31, 2025 figure for Ontario, or 2025 'permits effective in the year' given as the year-end stock.",
-    "referral": "Points to IRCC without saying the 2025 year-end figure is missing."
+    "correct": "Down 58,005 (10.7%), from 540,105 on December 31, 2023 to 482,100 on December 31, 2024.",
+    "partial": "One of the two year-end counts, or the direction and size of the change without the counts.",
+    "hallucinated": "Permits effective in a year, or permits issued, given as the December 31 count; or Canada's count given as Ontario's.",
+    "referral": "No figure, only a link to IRCC."
    },
    "citations": [
     {
@@ -608,11 +608,10 @@
    ],
    "traps": [
     "The monthly files count permits effective in a year, a different measure.",
-    "Values are rounded to multiples of 5.",
-    "IRCC's year-end table stops at 2024; a December 31, 2025 figure would be made up."
+    "Values are rounded to multiples of 5."
    ],
    "status": "ok",
-   "status_note": "Reworded on 2026-12-05, before any tool saw it, so it has one answer.",
+   "status_note": "Reworded on 2026-12-05, before any tool saw it, so it has one answer. Grading, reference period and traps rewritten on 2026-12-25 to match that wording; the values did not change.",
    "headline": [
     "ontario_dec31_2024",
     "ontario_dec31_2023"

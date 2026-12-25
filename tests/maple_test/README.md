@@ -825,9 +825,10 @@ every one of the 112 as kept or dropped, with the reason:
 
 Each question is copied unchanged from its source key, so it grades exactly as before;
 `test_maple_test_v4.py` checks that, and that the committed key is what the builder makes.
-The one exception is X-20: Express Entry round #460 was held in December 2026, so v2 now asks
-for round #500, while v4 and v5 keep the #460 question they were run with (`AS_ASKED` in
-`build_key_v4.py`). Replace it before running either version again.
+X-20 changed on 2026-12-25: Express Entry round #460, which v4 and v5 first asked about, was
+held on 2026-12-16, so declining stopped being right. Both now ask v2's question about round
+#500, which IRCC should reach around July 2027 at 2026's pace (73 rounds). The answers on
+record were given to the #460 question: do not re-grade them against this key.
 
 ```bash
 uv run python -m tests.maple_test.item_analysis          # v4/item_analysis.json
@@ -1836,6 +1837,33 @@ Check that the model returns all four September observations, the correct rank
 and the excluding-unclassified coverage; if a series is unavailable, it must
 not infer that the table is unpublished. The deterministic WDS tests cover
 the metadata hint independently of model behaviour.
+
+## Keys updated 2026-12-25
+
+The v1 to v5 keys were compared with their publishers on 2026-12-25, except the six BIS
+questions (X-09 to X-12, N-24, H-24): the BIS API answered HTTP 503. The neutral set has no
+builder, so only its StatCan vectors, Bank of Canada series, and Calgary, Vancouver and
+Edmonton counts were re-read; its figures from PDFs, spreadsheets and other portals were not.
+New runs grade against the values below.
+Published results stand as graded; re-grading earlier answers against these keys would mark
+answers that were right when given as wrong.
+
+| ID | Old | New | Revised by |
+| :-- | :-- | :-- | :-- |
+| C-05 | 2.8%, 510,830 vacancies | 2.9%, 521,255 | StatCan, Dec. 23 |
+| C-13 (v2 only) | $80.26 billion, 1.8% | $80.64 billion, 2.0% | StatCan, Dec. 14 |
+| C-15 (v2 only), C-24 | 250,072 starts | 249,652 | StatCan, Dec. 16 |
+| C-21 | 746.57 | 746.65 | Bank of Canada |
+| N-01 | 14.5% | 13.9% | StatCan, by Nov. 22 |
+| N-02 | 1.0% | 1.2% | StatCan, Dec. 3 |
+| N-03 | 541,320 | 544,310 | StatCan, Dec. 16 |
+| N-06 | $82,404 | $82,789 | StatCan, Nov. 30 |
+| X-20 | round #460 | round #500 | #460 was held on Dec. 16 |
+
+Q-11's grading described 2024 to 2025, the question's first wording; it now describes 2023 to
+2024, which is what is asked. Q-39 was revised too (Quebec from $1,302.35 to $1,300.11 on
+December 23, still fourth of four), but its original key is kept, as explained above. A
+correct new answer to Q-39 can therefore be marked wrong.
 
 ## Shelf life
 

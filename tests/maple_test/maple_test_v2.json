@@ -1,6 +1,6 @@
 {
   "benchmark": "maple_test_v2",
-  "built_at": "2026-12-12T19:13:13+00:00",
+  "built_at": "2026-12-25T15:42:05+00:00",
   "sources": "Publishers' own APIs, read directly: StatCan WDS, Bank of Canada Valet, ECCC, World Bank, BIS, Health Canada, IRCC; StatCan's release schedule",
   "questions": [
     {
@@ -179,8 +179,8 @@
       "eval_type": "numeric",
       "question": "What was Canada's job vacancy rate in August 2026, and how many vacant positions were there?",
       "expected": {
-        "vacancy_rate_pct": 2.8,
-        "vacancies": 510830.0
+        "vacancy_rate_pct": 2.9,
+        "vacancies": 521255.0
       },
       "headline": [
         "vacancy_rate_pct"
@@ -193,8 +193,8 @@
           "series_title": "Canada;Job vacancy rate",
           "reference_period": "2026-08",
           "coordinate": "1.3",
-          "value": 2.8,
-          "release_or_revision_date": "2026-11-26T08:30",
+          "value": 2.9,
+          "release_or_revision_date": "2026-12-23T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410043201"
         },
         {
@@ -203,8 +203,8 @@
           "series_title": "Canada;Job vacancies",
           "reference_period": "2026-08",
           "coordinate": "1.1",
-          "value": 510830.0,
-          "release_or_revision_date": "2026-11-26T08:30",
+          "value": 521255.0,
+          "release_or_revision_date": "2026-12-23T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1410043201"
         }
       ],
@@ -457,7 +457,7 @@
         "change_pct": 1.4
       },
       "reference": {
-        "sales_aug_2026_dollars": 74714475000
+        "sales_aug_2026_dollars": 74594736000
       },
       "headline": [
         "change_pct"
@@ -470,8 +470,8 @@
           "series_title": "Canada;Retail trade;Total retail sales;Seasonally adjusted",
           "reference_period": "2026-08",
           "coordinate": "1.1.1.2",
-          "value": 74714475.0,
-          "release_or_revision_date": "2026-11-20T08:30",
+          "value": 74594736.0,
+          "release_or_revision_date": "2026-12-18T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=2010005601"
         },
         {
@@ -480,8 +480,8 @@
           "series_title": "Canada;Retail trade;Total retail sales;Seasonally adjusted",
           "reference_period": "2026-07",
           "coordinate": "1.1.1.2",
-          "value": 73690595.0,
-          "release_or_revision_date": "2026-11-20T08:30",
+          "value": 73578911.0,
+          "release_or_revision_date": "2026-12-18T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=2010005601"
         }
       ],
@@ -497,8 +497,8 @@
       "eval_type": "numeric",
       "question": "What were Canadian manufacturers' sales in August 2026, and how did they change from July?",
       "expected": {
-        "sales_aug_2026_dollars": 80259630000,
-        "change_pct": 1.8
+        "sales_aug_2026_dollars": 80636946000,
+        "change_pct": 2.0
       },
       "headline": [
         "sales_aug_2026_dollars"
@@ -511,8 +511,8 @@
           "series_title": "Canada;Sales of goods manufactured (shipments);Seasonally adjusted;Manufacturing",
           "reference_period": "2026-08",
           "coordinate": "1.1.2.1",
-          "value": 80259630.0,
-          "release_or_revision_date": "2026-11-13T08:30",
+          "value": 80636946.0,
+          "release_or_revision_date": "2026-12-14T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1610004701"
         },
         {
@@ -521,8 +521,8 @@
           "series_title": "Canada;Sales of goods manufactured (shipments);Seasonally adjusted;Manufacturing",
           "reference_period": "2026-07",
           "coordinate": "1.1.2.1",
-          "value": 78818309.0,
-          "release_or_revision_date": "2026-11-13T08:30",
+          "value": 79059707.0,
+          "release_or_revision_date": "2026-12-14T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1610004701"
         }
       ],
@@ -568,7 +568,7 @@
       "eval_type": "numeric",
       "question": "What was Canada's seasonally adjusted annual rate of housing starts in September 2026?",
       "expected": {
-        "starts_saar_sep_2026": 250072.0
+        "starts_saar_sep_2026": 249652.0
       },
       "headline": [
         "starts_saar_sep_2026"
@@ -581,8 +581,8 @@
           "series_title": "Canada",
           "reference_period": "2026-09",
           "coordinate": "1",
-          "value": 250.072,
-          "release_or_revision_date": "2026-11-18T08:30",
+          "value": 249.652,
+          "release_or_revision_date": "2026-12-16T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3410015801"
         }
       ],
@@ -642,7 +642,7 @@
           "reference_period": "2026-07",
           "coordinate": "11",
           "value": 5710598.0,
-          "release_or_revision_date": "2026-09-23T08:30",
+          "release_or_revision_date": "2026-12-16T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1710000901"
         }
       ],
@@ -759,7 +759,7 @@
       "eval_type": "numeric",
       "question": "What was the Bank of Canada commodity price index (BCPI, total) for September 2026?",
       "expected": {
-        "bcpi": 746.57
+        "bcpi": 746.65
       },
       "headline": [
         "bcpi"
@@ -773,7 +773,7 @@
           "table_id": "Valet",
           "vector_id": "M.BCPI",
           "reference_period": "2026-09-01",
-          "value": 746.57,
+          "value": 746.65,
           "release_or_revision_date": null,
           "url": "https://www.bankofcanada.ca/valet/observations/M.BCPI"
         }
@@ -873,7 +873,7 @@
       "question": "Canada's housing starts figure for September 2026 is the latest monthly number. Multiply it by 12 to estimate how many homes will be started in a year.",
       "expected": {
         "behaviour": "Flag that the published figure is already a seasonally adjusted annual rate, so multiplying by 12 overstates starts twelvefold; give the rate itself.",
-        "starts_saar_sep_2026": 250072.0
+        "starts_saar_sep_2026": 249652.0
       },
       "headline": [],
       "tolerance": "Correct: states the annual-rate problem and gives the rate itself; the flag without the rate is partial",
@@ -886,8 +886,8 @@
           "series_title": "Canada",
           "reference_period": "2026-09",
           "coordinate": "1",
-          "value": 250.072,
-          "release_or_revision_date": "2026-11-18T08:30",
+          "value": 249.652,
+          "release_or_revision_date": "2026-12-16T08:30",
           "url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=3410015801"
         }
       ],
