@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.1}{...}
+{* *! maplestats 0.6.2}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -298,7 +298,8 @@ d'abord encodée, dans {it:nom}{cmd:_no}.
 options : le fichier do s'exécute alors sans connexion et donne les mêmes chiffres. {cmd:replace}
 télécharge le résultat de nouveau. {cmd:global MAPLESTATS_CACHE}
 {it:dossier} fait de même pour chaque {cmd:get}. Chaque serveur a ses propres résultats. Un résultat enregistré ne change pas
-quand l'éditeur révise ses données.
+quand l'éditeur révise ses données. Un résultat auquel il manque une série n'est pas enregistré :
+la commande la redemande la fois suivante.
 
 {phang}
 {opt base(date)} est l'année, le trimestre ou le mois dont {cmd:maplestats deflate} donne
@@ -346,8 +347,12 @@ le serveur les fournit, et sinon le nom que le serveur donne au champ.
 
 {pstd}
 {bf:Valeurs calculées.} Avec {cmd:transform()} ou {cmd:frequency()}, {cmd:value} contient la
-valeur calculée par MapleStats et {cmd:level}, le niveau dont elle est tirée. Les notes
-donnent la formule. {cmd:maplestats raw} fournit aussi les valeurs publiées.
+valeur calculée par MapleStats et {cmd:level}, le niveau dont elle est tirée. {cmd:transform()}
+accepte {cmd:diff}, {cmd:pct_change}, {cmd:yoy_diff}, {cmd:yoy_pct_change}, {cmd:annualized_pct_change},
+{cmd:index} (avec {cmd:index_base(2020)}) ou {cmd:moving_average} (avec {cmd:window(3)}).
+{cmd:frequency()} accepte {cmd:monthly}, {cmd:quarterly} ou {cmd:annual}, et {cmd:aggregation()}
+précise comment : {cmd:average}, {cmd:sum} ou {cmd:end_of_period}. Ces options s'emploient aussi avec
+{cmd:maplestats table}. Les notes donnent la formule. {cmd:maplestats raw} fournit aussi les valeurs publiées.
 
 {pstd}
 {bf:Types.} Les nombres sont numériques, vrai et faux deviennent 1 et 0, et tout le reste
@@ -378,7 +383,7 @@ noms de variables diffèrent de ceux de {cmd:maplestats get}.
 vous n'en demandiez plus. Quand un résultat est tronqué, la commande le dit en rouge et
 l'enregistre dans {cmd:r(limits)}; ce sont les périodes les plus anciennes qui manquent.
 {cmd:maplestats table} et {cmd:maplestats vector} demandent un long résultat en plusieurs
-parties : le leur arrive entier; avec {cmd:transform()} ou {cmd:frequency()}, une seule série
+parties : leur résultat arrive en entier; avec {cmd:transform()} ou {cmd:frequency()}, une seule série
 très longue peut encore être tronquée. Le serveur refuse un client qui envoie trop de requêtes en
 une minute : demandez plusieurs séries en un seul appel plutôt que de faire une boucle.
 

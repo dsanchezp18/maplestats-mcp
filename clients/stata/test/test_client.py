@@ -211,6 +211,8 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(self.dates("period", "1960-02", "1959-12"), ["%tm", [1.0, -1.0]])
         self.assertEqual(self.dates("period", "2026-M09"), ["%tm", [800.0]])
         self.assertEqual(self.dates("period", "1960-Q2", "1959Q4"), ["%tq", [1.0, -1.0]])
+        self.assertEqual(self.dates("period", "Q2 1960", "T4 1959"), ["%tq", [1.0, -1.0]])
+        self.assertEqual(self.dates("period", "Feb 1960", "Dec 1959"), ["%tm", [1.0, -1.0]])
         self.assertEqual(self.dates("year", "2026"), ["%ty", [2026.0]])
         self.assertEqual(self.dates("month", "1960 October"), ["%tm", [9.0]])
         self.assertEqual(self.dates("month", "février 1960"), ["%tm", [1.0]])

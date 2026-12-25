@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.1}{...}
+{* *! maplestats 0.6.2}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -286,6 +286,7 @@ reads it from there the next time you type the same tool with the same options, 
 the do-file runs without a connection and gives the same numbers. {cmd:replace}
 fetches it again. {cmd:global MAPLESTATS_CACHE} {it:folder} does this for every
 {cmd:get}. Each server has its own results. A saved result does not change when the publisher revises the data.
+A result with a series missing is not saved, so the next run asks for it again.
 
 {phang}
 {opt base(date)} is the year, quarter or month whose dollars {cmd:maplestats deflate}
@@ -331,8 +332,12 @@ otherwise the server's name for the field.
 
 {pstd}
 {bf:Computed values.} With {cmd:transform()} or {cmd:frequency()}, {cmd:value} holds
-what MapleStats computed and {cmd:level} the level it came from. The notes give the
-formula. {cmd:maplestats raw} also has the published values.
+what MapleStats computed and {cmd:level} the level it came from. {cmd:transform()} takes
+{cmd:diff}, {cmd:pct_change}, {cmd:yoy_diff}, {cmd:yoy_pct_change}, {cmd:annualized_pct_change},
+{cmd:index} (with {cmd:index_base(2020)}) or {cmd:moving_average} (with {cmd:window(3)}).
+{cmd:frequency()} takes {cmd:monthly}, {cmd:quarterly} or {cmd:annual}, and {cmd:aggregation()}
+says how: {cmd:average}, {cmd:sum} or {cmd:end_of_period}. They also work with
+{cmd:maplestats table}. The notes give the formula. {cmd:maplestats raw} also has the published values.
 
 {pstd}
 {bf:Types.} Numbers are numeric, true and false are 1 and 0, and everything else
