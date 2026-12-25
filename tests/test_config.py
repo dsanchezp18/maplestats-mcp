@@ -135,6 +135,7 @@ _NUMERIC_GETTERS = [
     ("MAPLE_TOOL_TIMEOUT_SECONDS", config.get_tool_timeout_seconds, 120.0),
     ("MAPLE_PARSE_WORKERS", config.get_parse_workers, 4),
     ("MAPLE_PARSE_TIMEOUT_SECONDS", config.get_parse_timeout_seconds, 60.0),
+    ("MAPLE_PUMF_MAX_CONCURRENT", config.get_pumf_max_concurrent, 2),
     ("MAPLE_PUMF_CACHE_MAX_GB", config.get_pumf_cache_max_bytes, 5 * 1024**3),
     ("MAPLE_DELTA_MAX_SCAN_MB", config.get_delta_max_scan_bytes, 400 * 1024 * 1024),
     ("MAPLE_DELTA_MAX_SCAN_SECONDS", config.get_delta_max_scan_seconds, 75.0),

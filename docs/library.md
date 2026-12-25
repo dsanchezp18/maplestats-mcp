@@ -256,7 +256,8 @@ every client calls:
   `MAPLE_BREAKER_FAILURES`, `MAPLE_BREAKER_WINDOW_SECONDS` and
   `MAPLE_BREAKER_COOLDOWN_SECONDS` tune it).
 - **File parsing.** `MAPLE_PARSE_WORKERS` and `MAPLE_PARSE_TIMEOUT_SECONDS`
-  bound the threads that read Excel and CSV files; the cache folders
+  bound the threads that read Excel and CSV files, and
+  `MAPLE_PUMF_MAX_CONCURRENT` the microdata tabulations; the cache folders
   (`MAPLE_PUMF_CACHE_DIR`, `MAPLE_LODE_CACHE_DIR`, ...) and
   `MAPLE_DUCKDB_MEMORY_LIMIT` apply as on the server.
 

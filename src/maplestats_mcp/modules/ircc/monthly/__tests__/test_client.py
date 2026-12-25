@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import io
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -646,3 +647,25 @@ def test_year_end_workbook_with_another_layout_is_reported():
     odd = _workbook([["Something", "else"], ["a", "1"]])
     with pytest.raises(UpstreamError, match="not laid out as expected"):
         client.parse_year_end(odd, odd)
+
+
+async def test_tables_are_read_and_summed_off_the_event_loop(live, monkeypatch):
+    # On the event loop, one query of a 177,700-row table held up every other request
+    # for about 4 s (2026-12-25).
+    threads: list[str] = []
+
+    def spy(name):
+        real = getattr(client, name)
+
+        def called(*args, **kwargs):
+            threads.append(threading.current_thread().name)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(client, name, called)
+
+    for name in ("parse_table", "_describe", "_query"):
+        spy(name)
+    await client.describe_table("ODP-PR-PT_IMMCAT")
+    await client.query_table("ODP-PR-PT_IMMCAT", limit=2)
+    assert len(threads) == 3
+    assert all(name.startswith("maple-parse") for name in threads)
