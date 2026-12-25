@@ -1,6 +1,7 @@
 """Canadian Grain Commission (CGC) grain statistics.
 
-The CGC publishes its statistics as CSV files on grainscanada.gc.ca, not
+The CGC publishes its statistics as CSV files on canada.ca (to October 2026 on
+grainscanada.gc.ca, which still has the weekly files before 2018-19), not
 through an API. The federal CKAN records under organization `cgc-ccg` point
 at some of these files but stop at crop year 2024-25 and are not
 DataStore-active, so current data are only reachable here. Checked live
@@ -19,7 +20,7 @@ Terms: Open Government Licence - Canada (the CKAN records' licence).
 
 MODULE_NAME = "cgc"
 MODULE_DESCRIPTION = (
-    "Canadian Grain Commission (grainscanada.gc.ca, tools prefixed cgc_): Grain "
+    "Canadian Grain Commission (canada.ca/en/grain-commission, tools prefixed cgc_): Grain "
     "Statistics Weekly by crop year from 2013-14 (producer deliveries, shipments "
     "and stocks at primary and process elevators by province, terminal receipts, "
     "exports, stocks and disposition by port and grade, feed grains, producer "
@@ -29,7 +30,7 @@ MODULE_DESCRIPTION = (
     "summed results, English or French labels."
 )
 MODULE_DESCRIPTION_FR = (
-    "Commission canadienne des grains (grainscanada.gc.ca, outils préfixés cgc_) : "
+    "Commission canadienne des grains (canada.ca/fr/commission-grains, outils préfixés cgc_) : "
     "Statistiques hebdomadaires sur le grain par campagne agricole depuis 2013-2014 "
     "(livraisons des producteurs, expéditions et stocks aux silos primaires et de "
     "transformation par province, arrivages, exportations, stocks et écoulement aux "

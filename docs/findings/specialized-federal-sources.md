@@ -2064,6 +2064,18 @@ lifted.
 Checked and shipped 2026-09-26 as `modules/cgc/` (`cgc_weekly_describe`,
 `cgc_weekly_query`, `cgc_exports_describe`, `cgc_exports_query`).
 
+**Move to canada.ca (checked 2026-12-25).** The statistics pages are now under
+`https://www.canada.ca/en/grain-commission/services/statistics.html`, and the
+files under `/content/dam/cgc-ccg/documents/statistiques-statistics/`.
+grainscanada.gc.ca kept answering with old copies (weekly file of 2026-10-09,
+week 9; exports of 2026-09-29), so nothing failed while our figures stood still
+until December. canada.ca links the weekly files of 2018-19 on; those of 2018-19
+to 2022-23 are byte for byte the old ones, in both languages. File names change
+in 2025-26, and the French names are not translations of the English ones (see
+`client.weekly_url`). A missing file is a plain HTTP 404. The French 2026-27
+file answered 302 once and 200 to the next requests. The rest of this section
+describes the old site, which the module still reads for 2013-14 to 2017-18.
+
 **Federal CKAN.** `organization_autocomplete?q=grain` gives the slug
 `cgc-ccg`: 13 datasets, none with a DataStore resource. The useful ones
 (Grain Statistics Weekly, Canadian grain exports, Grain deliveries at
