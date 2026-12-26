@@ -86,7 +86,8 @@ FR: dict[str, str] = {
     "Refugee claims and their outcomes": "Demandes d'asile et leur issue",
     "Civil aviation occurrences": "Événements de l'aviation civile",
     "IRB refugee claim outcomes by country and quarter": "issue des demandes d'asile à la CISR par pays et trimestre",
-    "Petrinex volumes": "volumes de Petrinex",
+    "Alberta volumes (Petrinex)": "volumes de l'Alberta (Petrinex)",
+    "Saskatchewan oil and gas volumes (Petrinex)": "volumes de pétrole et de gaz de la Saskatchewan (Petrinex)",
     "civil aviation occurrences (CADORS)": "événements de l'aviation civile (SIRAC)",
     "Canada beside other countries on a WHO health indicator": "le Canada et d'autres pays sur un indicateur de santé de l'OMS",
     "NSERC, SSHRC and CIHR research grants": "subventions de recherche du CRSNG, du CRSH et des IRSC",
@@ -118,6 +119,13 @@ FR: dict[str, str] = {
     "CMHC's published Excel tables: category='rental-market' or 'household-characteristics'": (
         "tableaux Excel publiés par la SCHL : category='rental-market' ou "
         "'household-characteristics'"
+    ),
+    "housing starts in all areas, monthly, seasonally adjusted at annual rates: "
+    "product_id=34-10-0158, coordinate=1 for Canada, or a province's id; CMHC's portal tables "
+    "for Canada and provinces cover only centres of 10,000 people or more": (
+        "mises en chantier dans toutes les régions, par mois, désaisonnalisées au taux annuel : "
+        "product_id=34-10-0158, coordinate=1 pour le Canada, ou l'identifiant d'une province ; les tableaux mensuels de la SCHL pour le "
+        "Canada et les provinces ne couvrent que les centres de 10 000 habitants ou plus"
     ),
     "StatCan New Housing Price Index, building permits": (
         "Indice des prix des logements neufs et permis de bâtir de Statistique Canada"
@@ -521,9 +529,11 @@ FR: dict[str, str] = {
     "census boundary maps and geography layers: year=2021": (
         "cartes des limites et couches géographiques du recensement : year=2021"
     ),
-    "quarterly population estimates and migration components (17-10-0009, 17-10-0040)": (
-        "estimations trimestrielles de la population et composantes migratoires "
-        "(17-10-0009, 17-10-0040)"
+    "population estimates after the census: metro areas and agglomerations, July 1 "
+    "(17-10-0148); Canada and provinces only, quarterly (17-10-0009; migration 17-10-0040)": (
+        "estimations de la population après le recensement : RMR et agglomérations, 1er juillet "
+        "(17-10-0148) ; Canada et provinces seulement, par trimestre (17-10-0009 ; migration "
+        "17-10-0040)"
     ),
     "Census boundaries change between 2016 and 2021; check the area matches before comparing.": (
         "Les limites du recensement changent entre 2016 et 2021; vérifiez que la région "
@@ -2164,8 +2174,9 @@ LIMITS_FR = french_text(
 
 def out_of_scope_fr(foreign: str) -> str:
     return french_text(
-        f"La question porte sur {foreign}, hors du Canada ; ce serveur ne contient que des "
-        "données publiques canadiennes, donc aucun plan n'est proposé. Nommez un lieu "
+        f"La question porte sur {foreign}, hors du Canada ; plan_query ne planifie que les "
+        "questions canadiennes. MapleStats a aussi quelques outils internationaux (Eurostat, "
+        "BCE, OCDE, OIT, Banque mondiale) : trouvez-les avec search_tools. Ou nommez un lieu "
         "canadien, ou posez une question sur le commerce, les taux de change ou la migration "
         "entre le Canada et ce pays."
     )

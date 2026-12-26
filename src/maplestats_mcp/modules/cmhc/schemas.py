@@ -104,7 +104,7 @@ class TableCell(BaseModel):
 
     `value` is `None` when the cell held a suppressed/not-applicable
     marker ("**"/"++") rather than a number -- see constants.py's
-    SUPPRESSED_VALUE_TOKENS. `flag` is CMHC's reliability code
+    SUPPRESSED_VALUE_TOKENS -- or "-" (no units exist) for a rent or a rate. `flag` is CMHC's reliability code
     (a/b/c/d: Excellent/Very good/Good/Poor) or the raw marker text,
     kept alongside the value rather than discarded.
     """
@@ -207,6 +207,6 @@ class TableDataResult(BaseModel):
     flag_legend: dict[str, str] = Field(
         default_factory=dict,
         description="What each cell flag in this result means (a/b/c/d reliability, ** "
-        "suppressed, ++ not significant); CMHC's thresholds and release rules are in "
+        "suppressed, ++ not significant, - no units exist); CMHC's thresholds and release rules are in "
         "cmhc_get_methodology.",
     )

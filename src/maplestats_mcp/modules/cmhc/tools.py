@@ -174,13 +174,15 @@ async def cmhc_get_table_data(
     ("October 2025"). Each returned cell carries CMHC's own
     reliability flag (a/b/c/d = Excellent/Very good/Good/Poor, use with
     caution) alongside the value, `value: 0` where CMHC prints "-" (no
-    units in the universe), or `value: null` with the raw marker in
-    `flag` when data were suppressed ("**"), not applicable ("n/a") or a
-    rent change was not significant ("++"). `flag_legend` explains every
+    units in the universe) in a count, or `value: null` with the raw marker
+    in `flag` when data were suppressed ("**"), not applicable ("n/a"), a
+    rent change was not significant ("++") or no units exist for a rent or
+    rate ("-"). `flag_legend` explains every
     flag the result carries; cmhc_get_methodology has the survey's timing,
     scope, definitions and CMHC's release rules. `category_level_1`/
     `category_level_2`/`column_field`/`row_field` must come from
-    cmhc_list_categories/cmhc_get_table_options first - an unrecognized
+    cmhc_list_categories/cmhc_get_table_options first, read with the same
+    `lang` (lang="fr" needs the French names) - an unrecognized
     combination raises a clear error rather than guessing. Labels
     ("Bedroom Type", "Historical Time Periods") are accepted for the
     codes, and the same column label works across a category's tables

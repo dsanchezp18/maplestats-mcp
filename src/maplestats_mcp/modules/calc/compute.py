@@ -534,8 +534,10 @@ def rank(
             )
         key = first
     else:
-        # The latest period the most series have a value for: one series released
-        # a month ahead must not leave all the others unranked.
+        # The latest period most series with data have a value for: one series released a month
+        # ahead must not leave all the others unranked, and one suppressed cell must not send
+        # the ranking back years (mining employment by province was ranked for 2023 when 9 of
+        # 10 provinces had 2025, 2026-12-26).
         counts: dict[date, int] = {}
         for _, values in by_series:
             for day, value in values.items():
@@ -547,16 +549,23 @@ def rank(
                 "None of the series has a value in the periods read.",
                 "Aucune série n'a de valeur dans les périodes lues.",
             )
-        best = max(counts.values())
-        key = max(day for day, n in counts.items() if n == best)
-        if any(day > key for day in counts):
+        with_data = sum(any(v is not None for v in vals.values()) for _, vals in by_series)
+        most = [day for day, n in counts.items() if 2 * n > with_data]
+        if not most:
+            best = max(counts.values())
+            most = [day for day, n in counts.items() if n == best]
+        key = max(most)
+        newest = max(counts)
+        if newest > key:
             notes.append(
                 pick(
                     lang,
-                    f"Ranked {label(key, ppy)}, the latest period every series with data "
-                    "has; some series have a later value (see each series' values_used).",
-                    f"Classement de {label(key, ppy)}, dernière période commune aux séries "
-                    "ayant des données ; certaines ont une valeur plus récente.",
+                    f"Ranked {label(key, ppy)}, which {counts[key]} of the {with_data} series "
+                    f"with data have; {label(newest, ppy)} is out for only {counts[newest]} of "
+                    "them (pass period to rank it).",
+                    f"Classement de {label(key, ppy)} : {counts[key]} des {with_data} séries "
+                    f"ayant des données ont une valeur pour cette période, contre {counts[newest]} "
+                    f"pour {label(newest, ppy)} (passez period pour classer celle-ci).",
                 )
             )
     values = [(s, vals.get(key)) for s, (_, vals) in zip(loaded, by_series, strict=True)]

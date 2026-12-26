@@ -89,6 +89,23 @@ CIHI_TERMS = (
     "source; commercial use needs CIHI's written authorization."
 )
 
+# The Housing Market Information Portal's own terms name this agreement as what governs its
+# data ("your use of the information available on the Housing Market Information Portal will be
+# governed by ... the CMHC Licence Agreement for the Use of Data"; both pages read 2026-12-26).
+# The Excel tables' pages (cmhc-dt) name only the website terms, so they keep CMHC_TERMS.
+CMHC_DATA_LICENCE = (
+    "CMHC Licence Agreement for the Use of Data "
+    "(https://www.cmhc-schl.gc.ca/about-us/terms-conditions/hmip-terms-conditions): revocable, "
+    "royalty-free licence to use, reproduce, publish, distribute or sell the data, accurately "
+    "and without suggesting that CMHC endorses you; those who receive the data must accept the "
+    "same terms. On a reproduction: 'Source: Canada Mortgage and Housing Corporation (CMHC), "
+    "name of product or information, reference date. This information is reproduced and "
+    'distributed on an "as is" basis with the permission of CMHC.\' On a product that adapts '
+    "it: 'Adapted from Canada Mortgage and Housing Corporation, name of product or information, "
+    "reference date. This does not constitute an endorsement by Canada Mortgage and Housing "
+    "Corporation of this product.'"
+)
+
 CMHC_TERMS = (
     "CMHC Terms and Conditions (https://www.cmhc-schl.gc.ca/about-us/terms-conditions): content "
     "may be copied, downloaded and printed for personal use; redistribution or republication "
@@ -529,7 +546,7 @@ SOURCE_LICENCES: dict[str, str] = {
     "boc": BOC_TERMS,
     "valet": BOC_TERMS,
     "cihi": CIHI_TERMS,
-    "cmhc": CMHC_TERMS,
+    "cmhc": CMHC_DATA_LICENCE,
     "cmhc-dt": CMHC_TERMS,
     "eccc": ECCC_LICENCE,
     "eccc-data-catalogue": OGL_CANADA,
@@ -611,6 +628,20 @@ LICENCES_FR: dict[str, str] = {
         "Licence d'utilisation finale des serveurs de données d'Environnement et Changement "
         "climatique Canada (https://eccc-msc.github.io/open-data/licence/readme_fr/). "
         "Attribution : « Source des données : Environnement et Changement climatique Canada. »"
+    ),
+    CMHC_DATA_LICENCE: (
+        "Entente de licence avec la SCHL pour l'utilisation de données "
+        "(https://www.cmhc-schl.gc.ca/info-schl/conditions-dutilisation/"
+        "entente-de-licence-avec-la-schl-pour-lutilisation-de-donnees) : licence révocable et "
+        "libre de redevance permettant d'utiliser, de reproduire, de distribuer ou de vendre "
+        "les données, avec exactitude et sans laisser entendre que la SCHL vous appuie ; les "
+        "personnes qui reçoivent les données doivent accepter les mêmes modalités. Sur une "
+        "reproduction : « Source : Société canadienne d'hypothèques et de logement (SCHL), nom "
+        "du Produit ou de l'Information, date de référence. Ces renseignements sont reproduits "
+        'et distribués "tels quels" avec l\'autorisation de la SCHL. » Sur un produit adapté : '
+        "« Adaptation de données de la Société canadienne d'hypothèques et de logement, nom du "
+        "Produit ou de l'Information, date de référence. La présente ne constitue en aucun cas "
+        "un appui de la Société canadienne d'hypothèques et de logement envers ce produit. »"
     ),
     CMHC_TERMS: (
         "Conditions d'utilisation de la SCHL "
@@ -1067,6 +1098,8 @@ COMMERCIAL_USE: dict[str, CommercialUse] = {
     CANADA_CA_TERMS: "not_allowed",
     NRCAN_TERMS: "not_allowed",
     CIHI_TERMS: "not_allowed",
+    # "use, reproduce, publish, freely distribute, or sell the Information".
+    CMHC_DATA_LICENCE: "allowed",
     CMHC_TERMS: "not_allowed",
     HOUSE_OF_COMMONS_TERMS: "not_allowed",
     SENATE_TERMS: "not_allowed",

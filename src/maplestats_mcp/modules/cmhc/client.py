@@ -83,10 +83,10 @@ access pattern" this project set out to investigate):
     significant, % Change tables only), or `"n/a"` instead of a number -
     see constants.py's SUPPRESSED_VALUE_TOKENS. Confirmed live in a real
     province-level row (Prince Edward Island's Studio vacancy rate).
-    Separately, a bare `"-"` is a real, counted zero, not a suppressed
-    value (constants.py's NIL_VALUE_TOKENS) - confirmed live cross-
-    checking the reference package's own parse_numeric() helper, which
-    treats it the same way.
+    Separately, a bare `"-"` means no units exist (constants.py's
+    NIL_VALUE_TOKENS), as the reference package's own parse_numeric()
+    helper reads it: a real zero in a table of counts, no value at all in
+    one of rents, rates, prices or durations.
 - `GET /{lang}/Navigation/ProvincesByCountry?countryId=1` -> province
   options as `<a data-type="Province" data-type-code="2" data-id="n">
   NAME</a>` anchors. Confirmed live in both `en` and `fr` - numeric
@@ -345,18 +345,33 @@ async def _resolve_geography(geography_type: str, geography_id: str, lang: str) 
     return kind, geography_id
 
 
-def _raise_for_status(exc: httpx.HTTPStatusError, context: str, lang: str = "en") -> NoReturn:
+def _raise_for_status(
+    exc: httpx.HTTPStatusError, context: str, lang: str = "en", *, categories: bool = False
+) -> NoReturn:
     status = exc.response.status_code
     if status == 500:
         # Confirmed live: an unresolvable category/geography/TableId
         # combination returns an ASP.NET YSOD page, not a clean 404 -
         # see module docstring.
         title = _ysod_title(exc.response.text)
+        # HMIP knows its categories only by their names in the page's own language, so an
+        # English name sent with lang='fr' reads as data that do not exist.
+        names_en = names_fr = ""
+        if categories:
+            names_en = (
+                " Category names must be HMIP's English ones when lang='en': "
+                "cmhc_list_categories(lang='en') lists them."
+            )
+            names_fr = (
+                " Avec lang='fr', les noms de catégories doivent être ceux du PIMH en français "
+                "(« Marché locatif primaire », et non « Primary Rental Market ») : "
+                "cmhc_list_categories(lang='fr') les énumère."
+            )
         raise _error(
             NotFound,
-            f"{context}: HMIP has no matching table for this combination ({title}).",
+            f"{context}: HMIP has no matching table for this combination ({title}).{names_en}",
             f"{context} : le PIMH n'a aucun tableau pour cette combinaison (message de la "
-            f"source : {title}).",
+            f"source : {title}).{names_fr}",
             lang,
         ) from exc
     if status == 404:
@@ -390,7 +405,7 @@ async def _get_html(url: str, params: dict[str, Any], lang: str = "en") -> str:
     try:
         response = await get_raw(url, params=params)
     except httpx.HTTPStatusError as exc:
-        _raise_for_status(exc, url, lang)
+        _raise_for_status(exc, url, lang, categories="CategoryLevel1" in params)
     except httpx.HTTPError as exc:
         raise _no_answer(url, lang) from exc
     return response.text
@@ -597,15 +612,23 @@ def _parse_number(raw_value: str, lang: str) -> float:
     return float(raw_value.replace(",", ""))
 
 
-def _parse_value_cell(raw_value: str, raw_flag: str, lang: str = "en") -> TableCell:
+# A category or column of rents, prices, rates or durations, by its name in either
+# language: "Average Rent ($)", "Taux d'inoccupation (%)", "Length of Construction (in months)".
+_MEASURE_RE = re.compile(r"[$%]|\bmonths\b|\bmois\b", re.IGNORECASE)
+
+
+def _parse_value_cell(
+    raw_value: str, raw_flag: str, lang: str = "en", *, measure: bool = False
+) -> TableCell:
     raw_value = raw_value.strip()
     raw_flag = raw_flag.strip()
     if raw_value in constants.SUPPRESSED_VALUE_TOKENS:
         return TableCell(value=None, flag=raw_value)
     if raw_value in constants.NIL_VALUE_TOKENS:
-        # Confirmed live (and matching the reference R package's own
-        # parse_numeric()): a bare "-" means a real, counted zero, not a
-        # suppressed/unavailable value - distinct from "**"/"++"/"n/a".
+        # "-" is CMHC's mark for no units in the universe: a real zero in a count, but
+        # neither a $0 rent nor a 0% vacancy rate.
+        if measure:
+            return TableCell(value=None, flag=raw_value)
         return TableCell(value=0.0, flag=raw_flag or None)
     if not raw_value:
         return TableCell(value=None, flag=raw_flag or None)
@@ -688,11 +711,18 @@ _MONTHS = {
 }
 # "[Month] YYYY", optionally followed by " to|à [Month] YYYY". Whatever follows is
 # the table's filter description ("Row / Apartment", a season), not the period.
+# A quarterly table names quarters: "T1 1990 à T3 2026" (live 2026-12-26, table 5.7.1 in
+# French); "Q1" is the English spelling.
 _PERIOD_RE = re.compile(
-    r"^\s*(?:(?P<month1>[^\W\d_]+)\s+)?(?P<year1>\d{4})"
-    r"(?:\s+(?:to|à)\s+(?:(?P<month2>[^\W\d_]+)\s+)?(?P<year2>\d{4}))?(?!\d)",
+    r"^\s*(?:(?P<month1>[^\W\d_]+|[QT][1-4])\s+)?(?P<year1>\d{4})"
+    r"(?:\s+(?:to|à)\s+(?:(?P<month2>[^\W\d_]+|[QT][1-4])\s+)?(?P<year2>\d{4}))?(?!\d)",
     re.IGNORECASE,
 )
+# A quarter's latest month, for the as-of date.
+_PERIOD_MONTHS = {
+    **_MONTHS,
+    **{f"{letter}{quarter}": 3 * quarter for letter in "qt" for quarter in range(1, 5)},
+}
 
 
 def _reference_period(subtitle: str) -> tuple[str | None, datetime | None]:
@@ -713,12 +743,12 @@ def _reference_period(subtitle: str) -> tuple[str | None, datetime | None]:
     if not match:
         return None, None
     months = [match.group("month1"), match.group("month2")]
-    if any(m is not None and m.lower() not in _MONTHS for m in months):
+    if any(m is not None and m.lower() not in _PERIOD_MONTHS for m in months):
         return None, None
     latest_year = match.group("year2") or match.group("year1")
     latest_month = months[1] if match.group("year2") else months[0]
     as_of = (
-        datetime(int(latest_year), _MONTHS[latest_month.lower()], 1, tzinfo=UTC)
+        datetime(int(latest_year), _PERIOD_MONTHS[latest_month.lower()], 1, tzinfo=UTC)
         if latest_month
         else None
     )
@@ -742,7 +772,7 @@ def _citation(table_id: str, table_name: str, geography: str, period: str | None
 
 
 def _parse_csv_export(
-    text: str, lang: str = "en", *, total_label: str = ""
+    text: str, lang: str = "en", *, total_label: str = "", category: str = ""
 ) -> tuple[list[str], list[TableDataRow], list[str]]:
     """Parse HMIP's ExportTable CSV: title line, subtitle line, a header
     row (columns sometimes, but not always, paired with a following empty
@@ -804,7 +834,8 @@ def _parse_csv_export(
         for name, value_idx, flag_idx in column_specs:
             raw_value = raw_row[value_idx] if value_idx < len(raw_row) else ""
             raw_flag = raw_row[flag_idx] if flag_idx is not None and flag_idx < len(raw_row) else ""
-            values[name] = _parse_value_cell(raw_value, raw_flag, lang)
+            measure = bool(_MEASURE_RE.search(category) or _MEASURE_RE.search(name))
+            values[name] = _parse_value_cell(raw_value, raw_flag, lang, measure=measure)
         rows.append(TableDataRow(period=period, values=values))
 
     return columns, rows, notes
@@ -1321,7 +1352,8 @@ _FLOW_CATEGORIES = frozenset(
 
 # A monthly period as an HMIP time series writes it, by its _norm() month: "Jan 1990"
 # in English and "janv. 1990", "févr. 1990", "août 1990" in French (live 2026-11-09,
-# Edmonton starts 1.2.1 and completions 1.2.2).
+# Edmonton starts 1.2.1 and completions 1.2.2). Canada's and the provinces' tables write the
+# year first: "1990 January", "1990 janvier" (live 2026-12-26, 5.6.1, 5.6.2 and 5.10.1).
 _MONTH_ABBREVIATIONS = {
     **{_norm(name): number for name, number in _MONTHS.items()},
     **{
@@ -1346,7 +1378,9 @@ _MONTH_ABBREVIATIONS = {
         for name in names
     },
 }
-_MONTHLY_PERIOD_RE = re.compile(r"^(?P<month>[a-z]+) (?P<year>\d{4})$")
+_MONTHLY_PERIOD_RE = re.compile(
+    r"^(?:(?P<month>[a-z]+) (?P<year>\d{4})|(?P<year_first>\d{4}) (?P<month_last>[a-z]+))$"
+)
 _MONTH_NAMES = {
     "en": (
         "January",
@@ -1379,13 +1413,73 @@ _MONTH_NAMES = {
 }
 
 
+_STARTS_ACTUAL = frozenset({"starts actual", "mises en chantier d habitations donnees reelles"})
+_STARTS = _STARTS_ACTUAL | {"starts saar", "mises en chantier d habitations dda"}
+
+
+def _coverage_note(
+    table_name: str,
+    category_level_2: str,
+    geography_type: str,
+    fields: tuple[str, str],
+    lang: str,
+) -> str | None:
+    """Which centres a national or provincial construction table covers, from its own title.
+
+    November 2026 starts for Canada (SAAR) are 244,951 in HMIP's 5.1.1 (centres of 10,000
+    people or more) and 258,438 in StatCan's 34-10-0158 (all areas), and only the table's
+    name said so. HMIP also picks its table by language: Starts (Actual) as a time series is
+    5.6.1 in English (monthly, those centres) and 5.7.1 in French (quarterly, all areas), as
+    are Alberta's 5.6.2 and 5.7.2 (all read live 2026-12-26).
+    """
+    if geography_type not in ("Country", "Province"):
+        return None
+    name, category = _norm(table_name), _norm(category_level_2)
+    notes: list[str] = []
+    if "at least 10 000 people" in name or "au moins 10 000 habitants" in name:
+        note = _text(
+            "Covers centres of 10,000 people or more only, not all areas.",
+            "Ne couvre que les centres de 10 000 habitants ou plus, et non toutes les régions.",
+            lang,
+        )
+        if category in _STARTS:
+            note += _text(
+                " Starts in all areas: StatCan tables 34-10-0158 (monthly, seasonally adjusted "
+                "at annual rates) and 34-10-0135 (quarterly).",
+                " Mises en chantier dans toutes les régions : tableaux 34-10-0158 (mensuel, "
+                "désaisonnalisé au taux annuel) et 34-10-0135 (trimestriel) de Statistique "
+                "Canada.",
+                lang,
+            )
+        notes.append(note)
+    elif "urbaines et regions rurales confondues" in name:
+        notes.append(
+            _text(
+                "Covers all areas, urban and rural.",
+                "Couvre toutes les régions, urbaines et rurales.",
+                lang,
+            )
+        )
+    if category in _STARTS_ACTUAL and fields == ("1", "TIMESERIES"):
+        notes.append(
+            _text(
+                "CMHC's French portal (lang='fr') answers this request with another table: "
+                "quarterly, all areas.",
+                "Le portail anglais de la SCHL (lang='en') répond à cette demande par un autre "
+                "tableau : mensuel, centres de 10 000 habitants ou plus.",
+                lang,
+            )
+        )
+    return " ".join(notes) or None
+
+
 def _monthly_period(period: str) -> tuple[int, int] | None:
     """(year, month) of a monthly time-series period, or None."""
     match = _MONTHLY_PERIOD_RE.match(_norm(period))
     if match is None:
         return None
-    month = _MONTH_ABBREVIATIONS.get(match.group("month"))
-    return (int(match.group("year")), month) if month else None
+    month = _MONTH_ABBREVIATIONS.get(match.group("month") or match.group("month_last"))
+    return (int(match.group("year") or match.group("year_first")), month) if month else None
 
 
 def _sum_cells(cells: list[TableCell]) -> TableCell:
@@ -1585,7 +1679,10 @@ async def get_table_data(
         # sic: CMHC's own JSON key is "GeograghyName" - see module docstring.
         geography_name = model.get("GeograghyName") or ""
         columns, rows, notes = _parse_csv_export(
-            text, lang, total_label=geography_name or _text("Total", "Total", lang)
+            text,
+            lang,
+            total_label=geography_name or _text("Total", "Total", lang),
+            category=category_level_2,
         )
         return {
             "table_id": str(table_id),
@@ -1619,6 +1716,9 @@ async def get_table_data(
     }
     applied_filters = {**defaults, **filters}
 
+    coverage_note = _coverage_note(
+        parsed["table_name"], category_level_2, geography_type, (column_field, row_field), lang
+    )
     rows: list[TableDataRow] = parsed["rows"]
     aggregation_note: str | None = None
     if aggregate is not None:
@@ -1627,12 +1727,15 @@ async def get_table_data(
             _raise(
                 InvalidInput,
                 f"aggregate needs monthly rows; this table's periods include "
-                f"{not_monthly[:3]!r}. Leave aggregate unset.",
+                f"{not_monthly[:3]!r}. Leave aggregate unset. {coverage_note or ''}".strip(),
                 f"aggregate demande des lignes mensuelles ; les périodes de ce tableau "
-                f"comprennent {not_monthly[:3]!r}. Laissez aggregate vide.",
+                f"comprennent {not_monthly[:3]!r}. Laissez aggregate vide. "
+                f"{coverage_note or ''}".strip(),
                 lang,
             )
         rows, aggregation_note = _aggregate_rows(rows, parsed["columns"], aggregate, lang)
+        if coverage_note:
+            aggregation_note += f" {coverage_note}"
 
     return TableDataResult(
         table_id=parsed["table_id"],
@@ -1666,7 +1769,8 @@ async def get_table_data(
             cached=was_cached,
             schema_name="cmhc.TableDataResult",
             as_of=as_of,
-            coverage=aggregation_note,
+            # An aggregation note already ends with the coverage.
+            coverage=aggregation_note or coverage_note,
             # The export is a form POST, so a URL alone cannot reproduce it;
             # the table is resolved first by a GET to TableMatchingCriteria.
             limits=_text(

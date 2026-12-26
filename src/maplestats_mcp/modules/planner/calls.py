@@ -60,7 +60,8 @@ def number(hint: str) -> Hole:
 # arguments of a first call. A required argument must be in every recipe; an optional
 # one is there to teach a habit (a small `limit`, `latest_n` for the newest period).
 # The CMHC values are the rent case, spelled as docs://cmhc/well-known-categories gives
-# them (verified live 2026-11-17); a question about starts changes the two categories.
+# them (verified live 2026-11-17); cmhc_values changes them for a question about starts and
+# for a French plan.
 RECIPES: dict[str, dict[str, Any]] = {
     "wds_search_cubes": {"query": text("keywords"), "limit": 5},
     "wds_get_cube_metadata": {"product_id": text("table")},
@@ -211,12 +212,58 @@ def render(arguments: dict[str, Any]) -> str:
     return f"{{{body}}}"
 
 
-def call_for(step: PlanStep) -> str | None:
-    """The call line for a plan step; None when the tool is not in the catalogue."""
+def cmhc_values(
+    tool: str, french: bool, *, starts_level: str | None = None, adjusted: bool = False
+) -> dict[str, Any]:
+    """What a CMHC step's call says for this question, over its rent recipe.
+
+    `starts_level` is the geography_type of a question about housing starts. HMIP knows its
+    categories and columns only by their names in the page's language, so a French call
+    carries lang='fr' with the French ones. Starts (SAAR) exist for Canada and the
+    provinces, not for a metropolitan area (all read live 2026-12-26).
+    """
+    if tool not in ("cmhc_list_categories", "cmhc_get_table_options", "cmhc_get_table_data"):
+        return {}
+    values: dict[str, Any] = {}
+    if starts_level == "Country":
+        values = {"geography_type": "Country", "geography_id": "1"}
+    elif starts_level == "Province":
+        values = {"geography_type": "Province", "geography_id": text("province")}
+    if tool == "cmhc_list_categories":
+        return values
+    if starts_level:
+        saar = adjusted and starts_level != "CMA"
+        values["category_level_1"] = "Marché du neuf" if french else "New Housing Construction"
+        if french:
+            measure = "DDA" if saar else "données réelles"
+            values["category_level_2"] = f"Mises en chantier d’habitations ({measure})"
+        else:
+            values["category_level_2"] = "Starts (SAAR)" if saar else "Starts (Actual)"
+        column = "8" if saar else "1"
+    elif french:
+        values["category_level_1"] = "Marché locatif primaire"
+        values["category_level_2"] = "Loyer moyen ($)"
+        # The code, not the column's name: a call stays short, and both are accepted.
+        column = "2"
+    else:
+        return values
+    if tool == "cmhc_get_table_data":
+        values["column_field"] = column
+    if french:
+        values["lang"] = "fr"
+    return values
+
+
+def call_for(step: PlanStep, values: dict[str, Any] | None = None) -> str | None:
+    """The call line for a plan step; None when the tool is not in the catalogue.
+
+    `values` are arguments that depend on the question; a step's own `args` win over them.
+    """
     schema = schemas().get(step.tool)
     if schema is None:
         return None
     recipe = RECIPES.get(step.tool)
     arguments = dict(recipe) if recipe is not None else generic_arguments(step.tool, schema)
+    arguments.update(values or {})
     arguments.update(dict(step.args))
     return render(arguments)

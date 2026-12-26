@@ -105,7 +105,8 @@ _GOTCHAS_DOC = """\
   preserved in `flag` - check for `null` before doing arithmetic on a
   cell's value. **Separately, a bare `"-"` means no units exist in the
   universe for that category (CMHC's definition), not a suppressed
-  value** - it surfaces as `value: 0`, not `null`.
+  value** - it surfaces as `value: 0` in a table of counts, and as `null`
+  with `flag: "-"` where the value is a rent, a rate or a percentage.
 - **The reliability flag legend**: `a` = Excellent, `b` = Very good,
   `c` = Good, `d` = Poor (use with caution); each table result's
   `flag_legend` explains the codes it carries, and
@@ -279,7 +280,8 @@ _GOTCHAS_DOC_FR = """\
   `flag` : vérifiez si `value` est nul avant tout calcul. **À part, un
   simple `"-"` signifie qu'aucun logement n'existe dans l'univers pour
   cette catégorie (définition de la SCHL), pas une valeur supprimée** :
-  il ressort en `value: 0`, pas en `null`.
+  il ressort en `value: 0` dans un tableau de nombres, et en `null` avec
+  `flag: "-"` pour un loyer, un taux ou un pourcentage.
 - **Légende de l'indicateur de fiabilité** : `a` = excellente, `b` =
   très bonne, `c` = bonne, `d` = faible (à utiliser avec prudence) ; le
   `flag_legend` de chaque résultat explique les codes qu'il contient, et

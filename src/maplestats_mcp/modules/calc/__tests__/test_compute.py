@@ -293,7 +293,39 @@ def test_rank_default_period_is_latest_most_series_have():
     )
     assert period == "2025-02"
     assert [e.label for e in entries] == ["C", "B", "A"]
-    assert notes
+    assert len(notes) == 1
+    assert notes[0] == (
+        "Ranked 2025-02, which 3 of the 3 series with data have; 2025-03 is out for only 1 of "
+        "them (pass period to rank it)."
+    )
+
+
+@pytest.mark.parametrize("lang", ["en", "fr"])
+def test_rank_does_not_fall_back_for_one_suppressed_place(lang):
+    # Mining employment by province, 2026-12-26: 9 of 10 provinces had 2025, all 10 had 2023,
+    # and 2023 was ranked. D has no data at all and does not count.
+    places = [
+        _rate("A", [5.0, 6.0, 7.0]),
+        _rate("B", [4.0, 3.0, 2.0]),
+        _rate("C", [1.0, None, None]),
+        _rate("D", [None, None, None]),
+    ]
+    period, entries, _, notes = compute.rank(
+        places, period=None, descending=True, frequency=None, aggregation="average", lang=lang
+    )
+    assert period == "2025-03"
+    assert [(e.rank, e.label) for e in entries] == [(1, "A"), (2, "B"), (None, "C"), (None, "D")]
+    assert len(notes) == 1 and "C, D" in notes[0]
+
+
+def test_rank_of_two_series_waits_for_both():
+    # One of two is not most: a ranking of one place says nothing.
+    places = [_rate("A", [5.0, 6.0]), _rate("B", [4.0, None])]
+    period, _, _, notes = compute.rank(
+        places, period=None, descending=True, frequency=None, aggregation="average", lang="fr"
+    )
+    assert period == "2025-01"
+    assert "2 des 2 séries" in notes[0] and "2025-02" in notes[0]
 
 
 def test_rank_refuses_mixed_units_and_wrong_period_frequency():
