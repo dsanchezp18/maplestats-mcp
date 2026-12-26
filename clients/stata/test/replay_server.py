@@ -290,6 +290,13 @@ def paged(tool: str, arguments: dict) -> dict:
     if limit > 100:
         text = "[invalid_input] limit must be at most 100"
         return {"isError": True, "content": [{"type": "text", "text": text}]}
+    # A map layer's page says only that there are more rows.
+    if arguments.get("neighbourhood") == "layer":
+        rows = [{"n": n} for n in range(250)][start : start + limit]
+        more = start + limit < 250
+        limits = "rows capped at 1000 per request (more rows remain: ask for the next page)"
+        answer = {"rows": rows, "exceeded_transfer_limit": more}
+        return {"structuredContent": answer | {"provenance": {"source": "x", "limits": limits}}}
     if tool.startswith("toronto"):
         rows = [{"n": n} for n in range(250)][start : start + limit]
         return {

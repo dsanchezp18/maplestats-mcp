@@ -424,11 +424,21 @@ assert _N == 250 & r(n_available) == 250 & n == _n - 1
 maplestats get toronto_get_neighbourhood_profile, neighbourhood(cut) limit(90) all clear
 assert _N == 150 & r(n_available) == 150 & n == _n - 1 & "`r(limits)'" == ""
 
+* A map layer says that it has more rows, not how many
+
+tempfile layer
+log using "`layer'", text replace name(layer)
+maplestats get toronto_get_neighbourhood_profile, neighbourhood(layer) clear
+log close layer
+assert strpos(fileread("`layer'"), "The source has more rows than the ones loaded") > 0
+maplestats get toronto_get_neighbourhood_profile, neighbourhood(layer) all clear
+assert _N == 250 & n == _n - 1 & "`r(limits)'" == ""
+
 * A source that goes down after the first page is an error, not a short result to keep
 
 capture noisily maplestats get toronto_get_neighbourhood_profile, neighbourhood(down) all ///
     cache("`plus'/down") clear
-assert _rc == 498 & _N == 150
+assert _rc == 498 & _N == 250
 local saved : dir "`plus'" dirs "down"
 assert `"`saved'"' == ""
 

@@ -823,6 +823,14 @@ public final class StataMain {
             if (repeated != null) {
                 paragraph(0, "{err:" + plain(repeated) + "}");
             }
+            if (local("all").isEmpty() && matched == 0 && Tidy.cut(payload)) {
+                paragraph(0, "{err:" + Text.of(
+                        "The source has more rows than the ones loaded, and does not say how many: add the"
+                                + " option all, or narrow the tool's options.",
+                        "La source a plus de lignes que celles chargées, sans dire combien : ajoutez l'option"
+                                + " all, ou précisez les options de l'outil.")
+                        + "}");
+            }
             if (!local("all").isEmpty() && matched == 0 && !Tidy.complete(payload)) {
                 paragraph(0, "{err:" + Text.of(
                         "This tool does not say how many rows match: there may be more than the ones loaded.",
@@ -1047,18 +1055,25 @@ public final class StataMain {
     /** The result with all the rows that match: from larger answers, then page by page. */
     private static Object everyRow(String tool, Map<String, Object> arguments, Object first) {
         long total = Tidy.matched(first);
+
+        // Some tools say that there are more rows, not how many: pages are read until one says it is the last.
+        boolean open = total == 0 && Tidy.cut(first);
+        if (open) {
+            total = Long.MAX_VALUE;
+        }
         if (total == 0) {
             return first;
         }
         Map<String, Object> options = Json.object(Json.object(client().describe(tool).get("inputSchema")).get("properties"));
-        String count = Stream.of("limit", "max_rows", "rows").filter(name -> name.equals("limit")
+        String count = Stream.of("limit", "max_rows", "rows", "result_record_count").filter(name -> name.equals("limit")
                 ? options.containsKey(name) : "integer".equals(Json.object(options.get(name)).get("type"))).findFirst().orElse(null);
         if (count == null) {
             return first;
         }
 
         // Beside rows, start is the first row to give; elsewhere it is a date.
-        String place = options.containsKey("offset") ? "offset" : count.equals("rows") && options.containsKey("start") ? "start" : "";
+        String place = options.containsKey("offset") ? "offset" : options.containsKey("result_offset") ? "result_offset"
+                : count.equals("rows") && options.containsKey("start") ? "start" : "";
         boolean pages = !place.isEmpty();
         List<Object> rows = Tidy.listed(first);
         Map<String, Object> next = new LinkedHashMap<>(arguments);
@@ -1117,6 +1132,10 @@ public final class StataMain {
                 return more.size() > rows.size() ? answer : first;
             }
             rows.addAll(more);
+            if (open && !Tidy.cut(answer)) {
+                Tidy.setWhole(first);
+                break;
+            }
         }
         Map<String, Object> fields = Json.object(first);
         for (String returned : Tidy.RETURNED) {
@@ -1126,7 +1145,7 @@ public final class StataMain {
         if (again) {
             provenance.put("limits", untrimmed(limits(first)));
         }
-        if (rows.size() >= total - start && provenance.containsKey("limits")) {
+        if ((open ? !Tidy.cut(first) : rows.size() >= total - start) && provenance.containsKey("limits")) {
             String left = PLACE.matcher(CAPPED.matcher(limits(first)).replaceFirst("").trim()).replaceAll("").trim();
             provenance.put("limits", left.isEmpty() ? null : left);
         }
