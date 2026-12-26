@@ -572,3 +572,68 @@ async def test_last_stops_are_told_across_batches(httpx_mock, monkeypatch, size)
         "calgary", "P1", service_date="2026-10-06", start_time="08:00"
     )
     assert [d.trip_id for d in start.departures] == ["T1", "T6", "T3", "T5"]
+
+
+# -- one version of the zip per answer; timetables dated by their calendar -------------
+
+
+@pytest.mark.parametrize("renamed", ["trips", "services"])
+async def test_a_replaced_feed_is_never_joined_to_the_old_tables(httpx_mock, renamed):
+    served = _serve(httpx_mock, "calgary")
+    day = "2026-10-06"
+    before = await client.get_route_summary("calgary", "10", service_date=day)
+    stop_before = await client.get_stop_departures(
+        "calgary", "S1", start_time="08:00", service_date=day
+    )
+    # The publisher replaces the zip with new ids, and only the directory entry has expired.
+    old, new = ("T", "N") if renamed == "trips" else ("WK", "WINTER")
+    changed = dict(FILES)
+    for name in ("trips.txt", "stop_times.txt", "calendar.txt", "calendar_dates.txt"):
+        changed[name] = re.sub(rf"\b{old}(?=\d|,)", new, FILES[name])
+    served["body"] = _zip(changed)
+    client.forget("transit:dir:calgary")
+    after = await client.get_route_summary("calgary", "10", service_date=day)
+    assert after.trips_on_date == before.trips_on_date == 4
+    assert after.directions == before.directions
+    stop_after = await client.get_stop_departures(
+        "calgary", "S1", start_time="08:00", service_date=day
+    )
+    assert [d.local_time for d in stop_after.departures] == [
+        d.local_time for d in stop_before.departures
+    ]
+
+
+NO_FEED_INFO = {k: v for k, v in FILES.items() if k != "feed_info.txt"} | {
+    "calendar_dates.txt": "service_id,date,exception_type\nWK,20261012,2\nWE,20261102,1\n"
+    "WK,20270101,2\n"
+}
+
+
+async def test_a_feed_without_feed_info_is_dated_by_its_calendar(httpx_mock):
+    # Calgary's zip has no feed_info.txt (2026-12-25): a date past its calendar read "0 trips".
+    _serve(httpx_mock, "calgary", NO_FEED_INFO)
+    with pytest.raises(InvalidInput, match="covers 2026-10-01 to 2026-11-02; 2027-06-01"):
+        await client.get_route_summary("calgary", "10", service_date="2027-06-01")
+    with pytest.raises(InvalidInput, match="outside"):
+        await client.get_stop_departures("calgary", "S1", service_date="2026-06-02")
+    summary = await client.get_route_summary("calgary", "10", service_date="2026-10-06")
+    assert summary.trips_on_date == 4
+    assert "2026-10-01 to 2026-11-02" in (summary.provenance.coverage or "")
+    assert "calendar files" in (summary.provenance.coverage or "")
+    info = await client.get_feed_info("calgary", lang="fr")
+    assert (info.feed_start_date, info.feed_end_date) == (date(2026, 10, 1), date(2026, 11, 2))
+    assert "fichiers de calendrier" in (info.provenance.coverage or "")
+
+
+async def test_a_number_shared_by_two_routes_names_the_one_that_runs(httpx_mock):
+    files = dict(FILES)
+    files["routes.txt"] = "route_id,route_short_name,route_long_name,route_type\n" + (
+        "R0,10,Last season,3\nR1,10,This season,3\nR2,M1,Metro Line,1\n"
+    )
+    _serve(httpx_mock, "calgary", files)
+    with pytest.raises(InvalidInput, match=r"\(R0, R1\).*With trips on 2026-10-06: R1\."):
+        await client.get_route_summary("calgary", "10", service_date="2026-10-06")
+    with pytest.raises(InvalidInput, match=r"Avec des voyages le 2026-10-06\s: R1\."):
+        await client.get_stop_departures(
+            "calgary", "S1", service_date="2026-10-06", route="10", lang="fr"
+        )

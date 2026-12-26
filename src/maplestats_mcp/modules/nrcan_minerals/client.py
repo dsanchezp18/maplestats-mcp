@@ -538,6 +538,24 @@ async def get_series(
         "et agglomérés en 2019) ; lisez les unités de chaque point.",
         lang,
     )
+    totals = [
+        p.year
+        for p in points
+        if _fold(p.commodity) == "grand total"
+        or (_fold(p.commodity) == "total" and _fold(p.group or "") == "fuels")
+    ]
+    if category == "value" and totals and min(totals) <= 2001 < max(totals):
+        # The Fuels group of the 2001 file has natural gas, its by-products, crude oil and
+        # coal (65 of the 83 billion dollars); the 2002 file has coal only (2026-12-26).
+        note += _text(
+            " The totals up to 2001 include crude oil, natural gas and natural gas by-products; "
+            "those from 2002 on do not, so the drop between 2001 and 2002 is a change of "
+            "coverage. Compare years on the same side of it.",
+            " Les totaux jusqu'en 2001 comprennent le pétrole brut, le gaz naturel et ses "
+            "sous-produits ; ceux de 2002 et après, non : la baisse entre 2001 et 2002 est un "
+            "changement de couverture. Comparez des années du même côté.",
+            lang,
+        )
     if ambiguous:
         note += _text(
             f" Years with several matching names were skipped: {sorted(ambiguous)}.",

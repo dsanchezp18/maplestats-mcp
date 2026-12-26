@@ -106,6 +106,21 @@ async def test_list_indicators(bureau):
     assert [i.id for i in narrowed.indicators] == [3]
 
 
+async def test_a_year_to_date_tile_says_what_its_value_covers(httpx_mock):
+    # Live on 2026-12-25: 6,648 is the sum of 2026's three quarters, labelled 'Q3 2026'.
+    tiles = QUICK_FACTS + (
+        '23,Housing starts in all areas,Construction,Q3 2026,"6,648 units",(unadjusted),+15.4%,'
+        "Up_green,Year-to-date Change,NO,Housing starts are defined,Housing,3,1,1,FALSE\n"
+    )
+    httpx_mock.add_response(url=constants.QUICK_FACTS_URL, content=tiles.encode())
+    httpx_mock.add_response(url=constants.REPORTS_URL, content=REPORTS.encode())
+    by_id = {i.id: i for i in (await client.list_indicators()).indicators}
+    assert by_id[23].value_covers == "Total from January to the end of Q3 2026, not Q3 2026 alone."
+    assert by_id[3].value_covers is None and by_id[16].value_covers is None
+    (french,) = (await client.list_indicators(query="housing", lang="fr")).indicators
+    assert "Total de janvier" in (french.value_covers or "")
+
+
 async def test_list_files_merges_indicators_and_filters_by_kind(bureau):
     tables = await client.list_files()
     assert [f.url for f in tables.files] == [

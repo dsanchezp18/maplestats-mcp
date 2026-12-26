@@ -225,7 +225,8 @@ async def test_optional_columns_missing_and_untimed_stops(httpx_mock):
     assert summary.route.short_name is None
     assert [(d.direction_id, d.headsigns, d.trips) for d in summary.directions] == [(None, [], 2)]
     assert summary.hourly[0].average_headway_minutes == 30.0
-    assert summary.provenance.coverage is None  # no feed_info.txt dates to report
+    # No feed_info.txt: the calendar gives the dates.
+    assert (summary.provenance.coverage or "").startswith("Schedule valid 2026-01-01 to 2026-12-31")
 
 
 async def test_a_midnight_first_departure_is_not_treated_as_missing(httpx_mock):

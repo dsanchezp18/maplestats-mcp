@@ -769,6 +769,36 @@ def test_a_large_flat_file_does_not_hide_an_unknown_column_name():
     assert scan["unknown_where"] == ["reliability"]
 
 
+@pytest.mark.parametrize(
+    ("column", "value", "found"),
+    [
+        ("Loss Factor", "1.5", [1.5]),
+        ("Loss Factor", "1,5", [1.5]),
+        ("Loss Factor", "15", [15]),
+        ("Change", "5", [5]),
+        ("Change", "-5", [-5]),
+        ("Customers", "12500", ["12,500"]),
+        ("Code", "0015", ["0015"]),
+        ("Name", "hydro one", ["Hydro One"]),
+    ],
+)
+def test_where_compares_numbers_as_numbers(column, value, found):
+    # Punctuation was dropped from both sides, so 1.5 matched 15 and 5 matched -5.
+    book = Workbook()
+    sheet = book.active
+    assert sheet is not None
+    sheet.append(["Name", "Loss Factor", "Change", "Customers", "Code"])
+    sheet.append(["Hydro One", 1.5, -5, "12,500", "0015"])
+    sheet.append(["Alectra", 15, 5, "125", "15"])
+    out = io.BytesIO()
+    book.save(out)
+    scan = client._query_scan(
+        out.getvalue(), "xlsx", sheet.title, None, None, {column: value}, [], 10
+    )
+    assert scan["total"] == 1
+    assert [row[column] for row in scan["rows"]] == found
+
+
 async def test_query_finds_child_records_by_their_parent_groups_company(httpx_mock):
     _mock_catalogue(httpx_mock)
     nested = NESTED_GROUPS_XML.replace(

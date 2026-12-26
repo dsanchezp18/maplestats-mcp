@@ -739,6 +739,7 @@ async def read_resource(
                 f"le fichier n'a été parcouru que jusqu'à {file_tables.MAX_SCAN_ROWS} lignes",
             )
         )
+    notes.extend(file_tables.page_notes(result, lang))
     if more:
         notes.append(
             pick(

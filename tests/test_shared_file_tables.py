@@ -465,3 +465,32 @@ def test_percentages_read_as_shown_not_as_the_stored_fraction():
         ["2025", "7%", "7", "3"],
         ["2026", "", "n/a", "1"],
     ]
+
+
+def test_a_cell_cut_at_the_limit_is_named():
+    long = "x" * 900
+    rows = [["Id", "Project", "Text"], ["1", "a", long], ["2", "b", "short"]]
+    result = _scan(rows)
+    assert len(result.rows[0]["Text"]) == tables.CELL_MAX_CHARS
+    assert result.cut_columns == ["Text"]
+    (note,) = tables.page_notes(result, "en")
+    assert "cut at 500 characters" in note and "'Text'" in note
+    assert "coupées à 500 caractères" in tables.page_notes(result, "fr")[0]
+    # Nothing cut among the cells returned: no note.
+    assert tables.page_notes(_scan(rows, columns=["Id"]), "en") == []
+    assert tables.page_notes(_scan(rows, offset=1), "en") == []
+
+
+def test_rows_wider_than_the_top_of_the_file_are_counted():
+    rows = [["Year", "A", "B"], *([str(1980 + i), "1", "2"] for i in range(35))]
+    rows += [["2016", "1", "2", "WIDE-VALUE"], ["2017", "1", "2", "", ""]]
+    result = _scan(rows, contains="wide-value")
+    assert result.rows == [{"Year": "2016", "A": "1", "B": "2"}]
+    assert result.wide_rows == 1
+    (note,) = tables.page_notes(result, "en")
+    assert "1 matching rows have cells past column 3" in note
+    # Trailing empty cells hide nothing, and chosen columns are all the caller asked for.
+    assert _scan(rows).wide_rows == 1
+    assert _scan(rows, columns=["Year"]).wide_rows == 0
+    # The note's way out: the lower table's own header row.
+    assert "WIDE-VALUE" in _scan(rows, header_row=37).all_columns

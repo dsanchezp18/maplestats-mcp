@@ -154,6 +154,34 @@ def test_workbook_tables():
     assert tables[19].info.last_row == "2024-25 Interim"
 
 
+def test_a_table_in_two_units_says_which_column_is_in_which():
+    # Table 17 as published: the same headings in dollars, then in per cent of potential GDP.
+    grid = [
+        ["Actual and cyclically adjusted budgetary balances"],
+        [None, None, "Cyclically", None, "Cyclically"],
+        ["Year", "Actual", "adjusted(1)", "Actual", "adjusted(1)"],
+        [None, "(millions of dollars)", None, "(per cent of potential GDP)"],
+        ["2024-25", -36300, -30100, -1.2, -1.0],
+        ["2025-26", -39316, -26594, -1.2, -0.8],
+    ]
+    table = client.parse_block(grid, 17, "17-Federal PA CABB", None)
+    assert table is not None
+    dollars, share = "(millions of dollars)", "(per cent of potential GDP)"
+    assert table.info.column_units == {
+        "Actual": dollars,
+        "Cyclically adjusted(1)": dollars,
+        f"Actual {share}": share,
+        f"Cyclically adjusted(1) {share}": share,
+    }
+    assert table.rows[-1] == {
+        "Year": "2025-26",
+        "Actual": -39316,
+        "Cyclically adjusted(1)": -26594,
+        f"Actual {share}": -1.2,
+        f"Cyclically adjusted(1) {share}": -0.8,
+    }
+
+
 def test_editions_from_the_feed():
     editions = client.frt_editions(_FEED["data"], "en")
     # 2019 and 2020 are not in the feed but still on canada.ca.

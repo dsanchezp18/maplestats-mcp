@@ -264,8 +264,10 @@ async def test_summarize_by_month_live_shape_and_request(httpx_mock):
     assert [group.count for group in result.groups] == [422, 6926]
     query = _params(httpx_mock.get_requests()[1])
     assert query["groupByFieldsForStatistics"] == "Reported_Year,Reported_Month"
-    # Months must come back in calendar order, not by size.
-    assert query["orderByFields"] == "Reported_Year, Reported_Month"
+    # The newest months are asked for, then returned in calendar order.
+    assert query["orderByFields"] == "Reported_Year DESC, Reported_Month DESC"
+    # Every occurrence is in the two months: nothing was left out.
+    assert "left out" not in (result.provenance.limits or "")
     assert json.loads(query["outStatistics"])[0]["outStatisticFieldName"] == "occurrence_count"
 
 
@@ -401,6 +403,26 @@ async def test_month_summary_flags_partial_edge_months_and_sets_as_of(httpx_mock
     window = _params(httpx_mock.get_requests()[2])
     stats = json.loads(window["outStatistics"])
     assert [s["statisticType"] for s in stats] == ["min", "max"]
+
+
+@pytest.mark.parametrize(
+    ("lang", "note"),
+    [("en", "before 2026-08 are left out (75000 occurrences"), ("fr", "ceux d'avant 2026-08")],
+)
+async def test_a_small_top_gives_the_latest_months_and_names_the_cut(
+    httpx_mock, side_queries, lang, note
+):
+    newest_first = [
+        {"attributes": {"occurrence_count": n, "Reported_Year": "2026", "Reported_Month": month}}
+        for month, n in ((9, 2000), (8, 3000))
+    ]
+    httpx_mock.add_response(url=_CURRENT_QUERY, json={"count": 80000})
+    httpx_mock.add_response(url=_CURRENT_QUERY, json={"features": newest_first})
+    httpx_mock.add_response(url=_CURRENT_QUERY, json=_LIVE_WINDOW_CURRENT)
+    httpx_mock.add_response(url=_LOAD_DATE_QUERY, json=_LIVE_LOAD_DATE)
+    result = await client.summarize_occurrences(group_by="month", top=2, lang=lang)
+    assert [g.keys["Reported_Month"] for g in result.groups] == [8, 9]
+    assert note in (result.provenance.limits or "")
 
 
 async def test_date_filters_narrow_the_month_window(httpx_mock, side_queries):

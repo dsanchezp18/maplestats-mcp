@@ -124,8 +124,10 @@ class FeedInfo(BaseModel):
     agency: AgencyFeed
     publisher_name: str | None
     feed_version: str | None
-    feed_start_date: date | None
-    feed_end_date: date | None
+    feed_start_date: date | None = Field(
+        description="First day of the timetable, from feed_info.txt or else the calendar files."
+    )
+    feed_end_date: date | None = Field(description="Last day of the timetable, likewise.")
     agency_names: list[str] = Field(description="Names in the feed's own agency.txt.")
     route_count: int
     stop_count: int

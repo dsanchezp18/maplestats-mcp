@@ -70,6 +70,11 @@ class FeedDirectory:
     # The whole zip, held only for hosts that cannot serve byte ranges.
     blob: bytes | None = None
 
+    @property
+    def version(self) -> str:
+        """Which publication of the zip this is, for the cache keys of what is read from it."""
+        return f"{self.last_modified}:{self.total_bytes}"
+
 
 class TripRecord(NamedTuple):
     trip_id: str
@@ -250,6 +255,13 @@ async def _with_fresh_directory[T](key: str, action: Callable[[], Awaitable[T]])
     return await action()
 
 
+async def _version(key: str, lang: str = "en") -> str:
+    """The feed's current version. Tables and scans outlive the directory in the cache, so
+    their keys carry it: a table of the replaced zip is never joined to one of the new zip."""
+    directory, _ = await _with_fresh_directory(key, lambda: _directory(key, lang))
+    return directory.version
+
+
 def _member(directory: FeedDirectory, key: str, name: str) -> ZipMember | None:
     return directory.members.get(name)
 
@@ -294,7 +306,9 @@ async def _table(
         return await _with_fresh_directory(key, once)
 
     return await cached_fetch(
-        f"transit:table:{key}:{name}", constants.CACHE_TTL_TABLE_SECONDS, fetch
+        f"transit:table:{key}:{await _version(key, lang)}:{name}",
+        constants.CACHE_TTL_TABLE_SECONDS,
+        fetch,
     )
 
 
@@ -406,6 +420,25 @@ async def _frequency_trips(key: str, lang: str = "en") -> dict[str, int]:
 # -- provenance --------------------------------------------------------
 
 
+async def _feed_window(key: str, lang: str = "en") -> tuple[date | None, date | None, bool]:
+    """First and last day of the timetable, and whether they come from the calendar files.
+
+    A feed may leave the dates out of feed_info.txt or have no such file (Calgary's,
+    checked 2026-12-25); its calendar then states the days it covers. National feeds
+    are left to StatCan's validator window.
+    """
+    feed_info, _ = await _table(key, "feed_info.txt", required=False, lang=lang)
+    info = feed_info[0] if feed_info else {}
+    start = gtfs.parse_gtfs_date(info.get("feed_start_date"))
+    end = gtfs.parse_gtfs_date(info.get("feed_end_date"))
+    if (start and end) or _agency(key, lang).database == "statcan":
+        return start, end, False
+    calendar, _ = await _table(key, "calendar.txt", required=False, lang=lang)
+    calendar_dates, _ = await _table(key, "calendar_dates.txt", required=False, lang=lang)
+    first, last = gtfs.calendar_window(calendar, calendar_dates)
+    return start or first, end or last, bool(first and last)
+
+
 async def _provenance(
     key: str,
     directory: FeedDirectory,
@@ -415,14 +448,19 @@ async def _provenance(
     extra_limits: str | None = None,
 ) -> Provenance:
     agency = _agency(key, lang)
-    feed_info, _ = await _table(key, "feed_info.txt", required=False, lang=lang)
-    start = gtfs.parse_gtfs_date(feed_info[0].get("feed_start_date")) if feed_info else None
-    end = gtfs.parse_gtfs_date(feed_info[0].get("feed_end_date")) if feed_info else None
+    start, end, from_calendar = await _feed_window(key, lang)
     coverage = (
         pick(lang, f"Schedule valid {start} to {end}.", f"Horaire valide du {start} au {end}.")
         if start and end
         else None
     )
+    if coverage and from_calendar:
+        coverage += pick(
+            lang,
+            " (From the feed's calendar files: feed_info.txt does not give both dates.)",
+            " (D'après les fichiers de calendrier du flux : feed_info.txt ne donne pas les "
+            "deux dates.)",
+        )
     if agency.database == "statcan":
         coverage = pick(
             lang,
@@ -492,11 +530,7 @@ def _feed_licence(agency: Agency, lang: str = "en") -> str:
 
 
 async def _check_date(key: str, day: date, lang: str = "en") -> None:
-    feed_info, _ = await _table(key, "feed_info.txt", required=False, lang=lang)
-    start = end = None
-    if feed_info:
-        start = gtfs.parse_gtfs_date(feed_info[0].get("feed_start_date"))
-        end = gtfs.parse_gtfs_date(feed_info[0].get("feed_end_date"))
+    start, end, _ = await _feed_window(key, lang)
     agency = _agency(key, lang)
     if agency.database == "statcan" and not (start and end):
         # Feeds without feed_info.txt dates: StatCan's validator window instead.
@@ -762,6 +796,7 @@ async def get_feed_info(agency_key: str, *, lang: str = "en") -> FeedInfo:
     routes, _ = await _table(agency_key, "routes.txt", lang=lang)
     stops, _ = await _table(agency_key, "stops.txt", lang=lang)
     info = feed_info[0] if feed_info else {}
+    start, end, _ = await _feed_window(agency_key, lang)
     if directory.blob is None:
         feed, _ = await _probe(agency, lang)
     else:
@@ -778,8 +813,8 @@ async def get_feed_info(agency_key: str, *, lang: str = "en") -> FeedInfo:
         agency=feed,
         publisher_name=info.get("feed_publisher_name") or None,
         feed_version=info.get("feed_version") or None,
-        feed_start_date=gtfs.parse_gtfs_date(info.get("feed_start_date")),
-        feed_end_date=gtfs.parse_gtfs_date(info.get("feed_end_date")),
+        feed_start_date=start,
+        feed_end_date=end,
         agency_names=[r["agency_name"] for r in agency_rows if r.get("agency_name")],
         route_count=len(routes),
         stop_count=len(stops),
@@ -858,7 +893,17 @@ def _natural(text: str) -> tuple[int, str]:
     return (int(digits) if digits else 10**9, text)
 
 
-async def _resolve_route(agency_key: str, route: str, lang: str = "en") -> RouteRecord:
+async def _routes_running(agency_key: str, ids: list[str], day: date, lang: str) -> list[str]:
+    """Which of these route ids have a trip on `day`."""
+    calendar, _ = await _table(agency_key, "calendar.txt", required=False, lang=lang)
+    calendar_dates, _ = await _table(agency_key, "calendar_dates.txt", required=False, lang=lang)
+    services = gtfs.active_services(calendar, calendar_dates, day)
+    trips = await _trips(agency_key, lang=lang)
+    running = {t.route_id for t in trips if t.service_id in services}
+    return [route_id for route_id in ids if route_id in running]
+
+
+async def _resolve_route(agency_key: str, route: str, day: date, lang: str = "en") -> RouteRecord:
     agency = _agency(agency_key, lang)
     all_rows, _ = await _table(agency_key, "routes.txt", lang=lang)
     rows = [r for r in all_rows if not _is_excluded(agency, r)]
@@ -894,12 +939,17 @@ async def _resolve_route(agency_key: str, route: str, lang: str = "en") -> Route
             lang,
         )
     if len(found) > 1:
-        ids = ", ".join(r["route_id"] for r in found[:10])
+        shown = [r["route_id"] for r in found[:10]]
+        ids = ", ".join(shown)
+        # Calgary keeps last season's route 3 beside this one (2026-12-25): the first id
+        # had no trip on any date tried, so say which of them run.
+        running = ", ".join(await _routes_running(agency_key, shown, day, lang))
         raise_localized(
             InvalidInput,
-            f"{agency_key}: '{route}' matches several routes ({ids}); pass the route_id.",
+            f"{agency_key}: '{route}' matches several routes ({ids}); pass the route_id. "
+            f"With trips on {day}: {running or 'none of them'}.",
             f"{agency_key} : « {route} » correspond à plusieurs lignes ({ids}) ; indiquez le "
-            "route_id.",
+            f"route_id. Avec des voyages le {day} : {running or 'aucune'}.",
             lang,
         )
     return _route_record(found[0])
@@ -1082,7 +1132,7 @@ async def get_stop_departures(
         else None
     )
     stop_ids = frozenset([chosen["stop_id"], *(c["stop_id"] for c in children)])
-    route_record = await _resolve_route(agency_key, route, lang) if route else None
+    route_record = await _resolve_route(agency_key, route, day, lang) if route else None
 
     async def fetch() -> list[StopCall]:
         rows = await _scan_stop_times(agency_key, stop_ids=stop_ids, lang=lang)
@@ -1091,7 +1141,7 @@ async def get_stop_departures(
         return [StopCall(r, by_trip[r.trip_id]) for r in rows if r.trip_id in by_trip]
 
     calls, scan_cached = await cached_fetch(
-        f"transit:stop:{agency_key}:{','.join(sorted(stop_ids))}",
+        f"transit:stop:{agency_key}:{await _version(agency_key, lang)}:{','.join(sorted(stop_ids))}",
         constants.CACHE_TTL_SCAN_SECONDS,
         fetch,
     )
@@ -1233,7 +1283,7 @@ async def get_route_summary(
     day = _service_day(await _timezone(agency_key, lang), service_date, lang)
     await _check_date(agency_key, day, lang)
     directory, dir_cached = await _directory(agency_key, lang)
-    record = await _resolve_route(agency_key, route, lang)
+    record = await _resolve_route(agency_key, route, day, lang)
     templated = await _frequency_trips(agency_key, lang)
     route_trips = await _trips(agency_key, route_id=record.route_id, lang=lang)
     all_trips = [t for t in route_trips if t.trip_id not in templated]
@@ -1273,7 +1323,7 @@ async def get_route_summary(
         return await _scan_stop_times(agency_key, trip_ids=trip_ids, lang=lang)
 
     rows, scan_cached = await cached_fetch(
-        f"transit:route:{agency_key}:{record.route_id}:{day}",
+        f"transit:route:{agency_key}:{await _version(agency_key, lang)}:{record.route_id}:{day}",
         constants.CACHE_TTL_SCAN_SECONDS,
         fetch,
     )
@@ -1282,7 +1332,9 @@ async def get_route_summary(
 
     by_trip: dict[str, list[gtfs.StopTimeRow]] = {}
     for row in rows:
-        by_trip.setdefault(row.trip_id, []).append(row)
+        # A trip the current trips.txt does not have: the zip was replaced between two reads.
+        if row.trip_id in trip_ids:
+            by_trip.setdefault(row.trip_id, []).append(row)
     first_departure: dict[str, int] = {}
     for trip_id, trip_rows in by_trip.items():
         first = min(trip_rows, key=lambda r: r.stop_sequence)

@@ -215,11 +215,22 @@ def _suggest(value: str, labels: Iterable[str], lang: str = "en") -> str:
     return fr_or_en(lang, f"; did you mean {names}?", f" ; vouliez-vous dire {names} ?")
 
 
-# Common names for destinations the exports file spells otherwise.
-DESTINATION_ALIASES = {
-    "china": "China P.R.",
-    "chine": "R.P. de Chine",
-}
+# Names of one destination: a filter on any of them takes every label the file has for it.
+# The file spells some destinations several ways ("South Korea" for containers and, in
+# September 2026, "Republic of Korea" for terminals). Read from both files 2026-12-26; the
+# French pairs were matched on the English file's tonnage (Jourdain + Jordanie = Jordan).
+DESTINATION_NAMES = (
+    ("China", "China P.R."),
+    ("South Korea", "Republic of Korea"),
+    ("Russia", "Russian Federation"),
+    ("Saint Lucia", "St. Lucia"),
+    ("Chine", "R.P. de Chine"),
+    ("Corée du Sud", "République de Corée"),
+    ("Russie", "Fédération de Russie"),
+    ("Sainte-Lucie", "St. Lucia"),
+    ("Porto Rico", "Puerto Rico"),
+    ("Jordanie", "Jourdain"),
+)
 
 # The file a download error names, in French.
 _CONTEXT_FR = {
@@ -1140,6 +1151,41 @@ def _period(year: int, month: int, frequency: ExportFrequency) -> str:
     return crop_year_label(start)
 
 
+def _destination_keys(name: str) -> set[str]:
+    """The label keys of every name of a destination, its own included."""
+    key = label_key(name)
+    keys = {key}
+    for names in DESTINATION_NAMES:
+        group = {label_key(n) for n in names}
+        if key in group:
+            keys |= group
+    return keys
+
+
+def _split_destinations(records: Iterable[ExportRecord], lang: Lang) -> str | None:
+    """Names the destinations that `records` hold under more than one label."""
+    labels = sorted({r.destination for r in records if r.destination})
+    split: list[list[str]] = []
+    for label in labels:
+        keys = _destination_keys(label)
+        same = [other for other in labels if label_key(other) in keys]
+        if len(same) > 1 and same not in split:
+            split.append(same)
+    if not split:
+        return None
+    shown = " ; " if lang == "fr" else "; "
+    names = shown.join(" + ".join(repr(name) for name in same) for same in split)
+    return fr_or_en(
+        lang,
+        f"The file has these destinations under several labels: {names}. A destination filter on "
+        "one label takes them all and total_ktonnes sums them; rows that show the destination "
+        "keep them apart, so add them up.",
+        f"Le fichier donne ces destinations sous plusieurs libellés : {names}. Un filtre de "
+        "destination sur un libellé les prend tous et total_ktonnes les additionne ; les lignes "
+        "qui montrent la destination les gardent séparés : additionnez-les.",
+    )
+
+
 def _export_period(record: ExportRecord, frequency: ExportFrequency) -> str:
     return _period(record.year, record.month, frequency)
 
@@ -1192,12 +1238,8 @@ def query_exports_table(
             present.setdefault(label_key(label), set()).add(label)
         chosen: set[str] = set()
         for value in requested:
-            hits = present.get(label_key(value))
-            if not hits and dim == "destination":
-                # The file names China "China P.R." / "R.P. de Chine", so the
-                # plain name used to fail (live 2026-10-03).
-                alias = DESTINATION_ALIASES.get(label_key(value))
-                hits = present.get(label_key(alias)) if alias else None
+            keys = _destination_keys(value) if dim == "destination" else {label_key(value)}
+            hits = set().union(*(present.get(key, set()) for key in keys))
             if not hits:
                 known = [label for labels in present.values() for label in labels]
                 suggestion = _suggest(value, known, lang)
@@ -1288,7 +1330,12 @@ def query_exports_table(
             table,
             cached,
             "cgc.CgcExportsResult",
-            limits=(
+            limits=join_limits(
+                _split_destinations(matched, lang)
+                if wanted.get("destination")
+                or (frequency == "month" and group_by is None)
+                or "destination" in (group_by or [])
+                else None,
                 fr_or_en(
                     lang,
                     f"Kept the latest {len(rows)} of {total} rows (limit={limit}); narrow the "
@@ -1298,7 +1345,7 @@ def query_exports_table(
                     "pour le reste.",
                 )
                 if truncated
-                else None
+                else None,
             ),
         ),
     )
