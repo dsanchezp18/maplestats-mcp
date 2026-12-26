@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -311,13 +312,19 @@ class ClientTest(unittest.TestCase):
         )
         columns = one["value"]["columns"]
         self.assertEqual(columns["ref_period"][::2], ["%tq", [264.0, 265.0]])
-        self.assertEqual(columns["value"][1:], ["Value (Persons, in thousands)", [1.5, 2.5]])
+        self.assertEqual(columns["value"][1:], ["Value (Persons, in thousands, diff)", [1.5, 2.5]])
         self.assertEqual(columns["level"][2], [9.0, 9.0])
         self.assertEqual(one["value"]["computed"], ["v5: x_t - x_{t-1}", "v5: one left out"])
         columns = several["value"]["columns"]
         self.assertEqual(columns["ref_date"][::2], ["%tq", [264.0, 265.0]])
-        self.assertEqual(columns["b"][1:], ["B (Persons, in thousands)", [3.0, 4.0]])
+        self.assertEqual(columns["b"][1:], ["B (Persons, in thousands, diff)", [3.0, 4.0]])
         self.assertEqual(columns["a"][2], [1.0, None])
+
+        # A unit that names its scale twice loses one, and a level names no transform.
+        level = {"transform": "level", "unit": "Persons in thousands, in thousands"}
+        series = [vector | {"transformed": points(1, 2) | level}]
+        value = self.ask({"do": "shape", "payload": {"series": series}})[0]["value"]
+        self.assertEqual(value["columns"]["value"][1], "Value (Persons in thousands)")
 
     def test_main_variables_and_short_names(self) -> None:
         shaped = self.ask({"do": "shape", "payload": payload("wds_two")})[0]["value"]
@@ -372,6 +379,31 @@ class ClientTest(unittest.TestCase):
             with self.subTest(text):
                 self.assertEqual(answer.get("rc"), 198, answer)
                 self.assertIn(message, answer["error"])
+
+        # "level" is a variable of transform(), so the option takes more of the name.
+        study = json.loads(
+            json.dumps(replay_server.TABLE).replace('"Statistics"', '"Level of study"')
+        )
+        options = self.ask({"do": "table", "metadata": study, "text": ""})[0]["value"]
+        self.assertEqual(options, ["geography", "products", "level_of"])
+
+    def test_a_citation_has_the_day_it_was_read_here(self) -> None:
+        here = datetime.fromisoformat("2026-12-26T00:00:27+00:00").astimezone().date()
+        for instant, day in [("2026-12-26T00:00:27Z", here), ("2026-12-26", "2026-12-26")]:
+            read = payload("wds_two")
+            read["provenance"]["queried_at"] = instant
+            with self.subTest(instant):
+                text = self.ask({"do": "cite", "payload": read})[0]["value"]
+                self.assertIn(f"(read {day})", text)
+
+    def test_flags_that_ask_for_care_come_first(self) -> None:
+        words = ["data quality: very good", "use with caution", "data quality: bonne"]
+        rows = [
+            {"vector_id": i, "ref_period": "2026-01-01", "value": 1, "status": status}
+            for i, status in enumerate(words)
+        ]
+        flags = self.ask({"do": "shape", "payload": rows, "wide": True})[0]["value"]["flags"]
+        self.assertEqual([flag.split(": ", 1)[0] for flag in flags], ["v1", "v0", "v2"])
 
     def test_citations_for_a_paper(self) -> None:
         text, bib, other = self.ask(
@@ -509,11 +541,22 @@ class ClientTest(unittest.TestCase):
         answers, _ = self.run_tool("mcp", url="http://maplestats.invalid/mcp", proxy=port)
         self.assertEqual(answers[0].get("value"), payload("boc"), answers[0])
 
+    def test_a_proxy_without_a_password_keeps_the_token(self) -> None:
+        about = {"proxy": self.base.rsplit(":", 1)[1], "proxy_user": ""}
+        answers, seen = self.run_tool("mcp", url="http://open.invalid/mcp", **about)
+        self.assertEqual(answers[0].get("value"), payload("boc"), answers[0])
+        self.assertEqual({s["headers"].get("authorization") for s in seen}, {"Bearer secret"})
+        refused = self.run_tool("mcp", url="http://closed.invalid/mcp", **about)[0][0]
+        self.assertEqual(refused["rc"], 677)
+        self.assertIn("The proxy asks for a user and a password", refused["error"])
+
     def test_errors_carry_a_return_code(self) -> None:
         cases = [
             ("mcp", "series_names(NOPE_XX) recent(3)", 498, "NOPE_XX"),
             ("limited", BOC, 677, "try again in 7 seconds"),
             ("broken", BOC, 677, "HTTP 500"),
+            ("moved", BOC, 677, "another address, http://elsewhere.invalid/mcp"),
+            ("signin", BOC, 677, "A web page came back"),
             ("wrong", BOC, 498, "See: maplestats describe boc_get_observations"),
         ]
         for path, options, rc, message in cases:

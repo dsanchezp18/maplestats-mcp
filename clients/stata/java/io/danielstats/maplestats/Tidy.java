@@ -142,14 +142,27 @@ public final class Tidy {
             "total_count", "total_records", "total_candidates", "total");
     static final List<String> RETURNED = List.of("returned_count", "returned", "rows_returned",
             "records_returned", "number_returned", "row_count", "count");
-    private static final List<String> CUT = List.of("truncated", "has_more", "more_groups", "more_hits");
+    private static final List<String> CUT = List.of("truncated", "has_more", "more_groups", "more_hits",
+            "exceeded_transfer_limit");
+
+    /** Whether the result says that the source has more rows. */
+    public static boolean cut(Object payload) {
+        Map<String, Object> fields = Json.object(payload);
+        return CUT.stream().anyMatch(name -> Boolean.TRUE.equals(fields.get(name)));
+    }
+
+    /** Marks a result as whole, once the rows it left out have been read. */
+    static void setWhole(Object payload) {
+        Map<String, Object> fields = Json.object(payload);
+        CUT.forEach(name -> fields.computeIfPresent(name, (flag, value) -> false));
+    }
 
     /** Whether the result says that it holds every row that matches, or how many do. */
     public static boolean complete(Object payload) {
         Map<String, Object> fields = Json.object(payload);
         return TOTALS.stream().anyMatch(name -> fields.get(name) instanceof Long)
                 || CUT.stream().anyMatch(name -> Boolean.FALSE.equals(fields.get(name)))
-                        && CUT.stream().noneMatch(name -> Boolean.TRUE.equals(fields.get(name)));
+                        && !cut(payload);
     }
 
     /**

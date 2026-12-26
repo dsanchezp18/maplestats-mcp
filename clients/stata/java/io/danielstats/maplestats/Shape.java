@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * A result's rows as an analysis dataset: the main variables with short names and labels, and,
@@ -113,7 +114,9 @@ public final class Shape {
     /** The frequency all the series have; the Bank of Canada leaves out that of some. */
     private String frequency(Object payload, boolean vectors) {
         Set<String> found = new LinkedHashSet<>();
-        rows.forEach(row -> found.add(Json.text(row.getOrDefault("context.frequency", row.get("frequency")))));
+        rows.forEach(row -> found.add(Json.text(row.getOrDefault("context.frequency", row.get("frequency")))
+                // Statistics Canada's word for quarterly population, among others, says nothing of its periods.
+                .replaceFirst("(?i)^occasion.*", "")));
         Map<String, Object> named = Json.object(Json.object(payload).get("series"));
         if (found.equals(Set.of(""))) {
             found.clear();
@@ -183,6 +186,12 @@ public final class Shape {
     private final Map<String, String> vectorTitles = new LinkedHashMap<>();
     private final Map<String, String> vectorUnits = new LinkedHashMap<>();
     private final Map<String, String> vectorFormulas = new LinkedHashMap<>();
+    private final Map<String, String> vectorTransforms = new LinkedHashMap<>();
+
+    /** What a label has in parentheses: the unit, and the transform that made the values. */
+    private static String measure(String unit, String transform) {
+        return unit + (unit.isEmpty() || transform.isEmpty() ? "" : ", ") + transform;
+    }
 
     /** A series' full title, with its unit and how its values were computed. */
     private static String title(String title, String unit, String formula) {
@@ -195,11 +204,14 @@ public final class Shape {
             vectorTitles.putIfAbsent(id, Json.text(row.get("context.series_title")));
             vectorUnits.putIfAbsent(id, unit(row.get("context.unit"), row.get("context.scale")));
             vectorFormulas.putIfAbsent(id, Json.text(row.get("context.computed")));
+            vectorTransforms.putIfAbsent(id, Json.text(row.get("context.transform")));
             row.remove("context.computed");
+            row.remove("context.transform");
         }
         Set<String> formulas = new LinkedHashSet<>(vectorFormulas.values());
         computed = formulas.size() == 1 ? formulas.iterator().next() : "";
-        Set<String> units = new LinkedHashSet<>(vectorUnits.values());
+        Set<String> units = new LinkedHashSet<>();
+        vectorUnits.forEach((id, unit) -> units.add(measure(unit, vectorTransforms.get(id))));
         String shared = units.size() == 1 ? units.iterator().next() : "";
         if (!shared.isEmpty()) {
             labels.put("value", label(Text.of("Value", "Valeur"), shared));
@@ -213,7 +225,7 @@ public final class Shape {
             String title = Json.text(series.get("label"));
             if (!title.isEmpty()) {
                 String unit = Json.text(series.get("unit"));
-                labels.put("values." + name, label(title, unit));
+                labels.put("values." + name, label(title, measure(unit, Json.text(series.get("transform")))));
                 titles.put("values." + name, title(title, unit, Json.text(series.get("computed"))));
             }
         });
@@ -272,8 +284,28 @@ public final class Shape {
         }
     }
 
+    // Ratings that ask for no care, as in "data quality: very good".
+    private static final Pattern GOOD = Pattern.compile("\\b(excellente?|good|bonn?e?|acceptable)$", Pattern.CASE_INSENSITIVE);
+
+    /** The flags that ask for care on a series' published values, for values computed from them. */
+    static List<String> cautions(String name, List<Object> published, String time) {
+        Map<String, List<String>> flagged = new LinkedHashMap<>();
+        published.forEach(row -> flag(flagged, name, Json.object(row), time));
+        List<String> out = new ArrayList<>();
+        flagged.forEach((flag, dates) -> {
+            if (!GOOD.matcher(flag).find()) {
+                out.add(flag + " (" + String.join(", ", dates) + ")");
+            }
+        });
+        return out;
+    }
+
+    /** The flags, with the good ratings after the ones that ask for care. */
     private void list(Map<String, List<String>> flagged) {
-        flagged.forEach((flag, dates) -> flags.add(flag + " (" + String.join(", ", dates) + ")"));
+        List<String> good = new ArrayList<>();
+        flagged.forEach((flag, dates) ->
+                (GOOD.matcher(flag).find() ? good : flags).add(flag + " (" + String.join(", ", dates) + ")"));
+        flags.addAll(good);
     }
 
     /** One row per period and one field per series. */
@@ -342,7 +374,8 @@ public final class Shape {
                 }
             }
             String unit = vectorUnits.get(id);
-            labels.put("v" + id, label(distinct.isEmpty() ? title : String.join("; ", distinct), unit));
+            labels.put("v" + id, label(distinct.isEmpty() ? title : String.join("; ", distinct),
+                    measure(unit, vectorTransforms.get(id))));
             titles.put("v" + id, title(title, unit, vectorFormulas.get(id)));
         });
     }

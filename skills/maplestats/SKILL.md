@@ -32,9 +32,11 @@ claude mcp add --transport http --scope user maplestats https://mcp.maplestats.d
 codex mcp add maplestats --url https://mcp.maplestats.danielstats.io/mcp
 ```
 
-Other clients (Cursor, Claude Desktop): add `{"mcpServers": {"maplestats":
+Cursor and similar clients: add `{"mcpServers": {"maplestats":
 {"url": "https://mcp.maplestats.danielstats.io/mcp"}}}` to the client's MCP
-config. VS Code uses a `servers` key and `"type": "http"`.
+config. VS Code uses a `servers` key and `"type": "http"`. In Claude Desktop the
+user adds the address under Customize, Connectors; its config file takes only
+servers that run on the computer.
 
 Local, over stdio (Python 3.12 or later), when the client cannot use remote
 servers or the data must stay on the machine:

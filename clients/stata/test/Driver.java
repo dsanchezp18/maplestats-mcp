@@ -44,14 +44,14 @@ public final class Driver {
         System.out.flush();
     }
 
-    /** The settings Stata's loadStataProxySettings makes for a proxy with a password. */
-    private static void useProxy(String port) {
+    /** The settings Stata's loadStataProxySettings makes for a proxy; without a password, the user is "". */
+    private static void useProxy(String port, String user) {
         System.setProperty("http.proxyHost", "127.0.0.1");
         System.setProperty("http.proxyPort", port);
         Authenticator.setDefault(new Authenticator() {
             @Override
             protected PasswordAuthentication getPasswordAuthentication() {
-                return new PasswordAuthentication("user", "pass".toCharArray());
+                return new PasswordAuthentication(user, "pass".toCharArray());
             }
         });
     }
@@ -157,7 +157,7 @@ public final class Driver {
             case "run":
                 String url = Json.text(request.get("url"));
                 if (request.containsKey("proxy")) {
-                    useProxy(Json.text(request.get("proxy")));
+                    useProxy(Json.text(request.get("proxy")), Json.text(request.getOrDefault("proxy_user", "user")));
                 }
                 boolean stop = Boolean.TRUE.equals(request.get("stop"));
                 Client client = CLIENTS.computeIfAbsent(url, u -> new Client(u, "secret", () -> stop));

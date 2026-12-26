@@ -2,6 +2,7 @@ package io.danielstats.maplestats;
 
 import java.io.IOException;
 import java.net.Authenticator;
+import java.net.PasswordAuthentication;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -23,12 +24,18 @@ import java.util.regex.Pattern;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.6.4";
+    public static final String VERSION = "0.6.5";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 
     // The hosted server lets a tool call run 230 s; this leaves room for the reply.
     private static final Duration TIMEOUT = Duration.ofSeconds(240);
+
+    // Java reads this once, before the first request, and by default never sends a proxy's password
+    // to reach an https address. Set here, it holds for a password that is typed later.
+    static {
+        System.setProperty("jdk.http.auth.tunneling.disabledSchemes", "");
+    }
 
     public final String url;
     public final String token;
@@ -52,10 +59,18 @@ public final class Client {
         }
 
         // Where Stata puts its proxy user and password; HttpClient does not look there itself.
-        if (Authenticator.getDefault() != null) {
+        if (proxyPassword()) {
             builder.authenticator(Authenticator.getDefault());
         }
         this.http = builder.build();
+    }
+
+    /** Stata sets an empty user for a proxy without one; an authenticator would then only drop the token. */
+    private static boolean proxyPassword() {
+        PasswordAuthentication typed = Authenticator.getDefault() == null ? null
+                : Authenticator.requestPasswordAuthentication(
+                        "", null, 0, "http", "", "basic", null, Authenticator.RequestorType.PROXY);
+        return typed != null && !Json.text(typed.getUserName()).isEmpty();
     }
 
     // Transport ---------------------------------------------------------------
@@ -145,6 +160,18 @@ public final class Client {
     }
 
     private void check(HttpResponse<String> response) {
+        if (response.statusCode() == 407) {
+            throw connection(Text.of("The proxy asks for a user and a password: see help netio.",
+                    "Le mandataire (proxy) demande un nom d'utilisateur et un mot de passe : voir help netio."));
+        }
+        if (response.statusCode() >= 300 && response.statusCode() < 400) {
+            String to = response.headers().firstValue("location").orElse("");
+            throw connection(Text.of("HTTP " + response.statusCode() + ": " + url + " sends to another address, " + to
+                    + ". If that is the server's, use it as MAPLESTATS_URL; if not, the network may need a sign-in in a browser.",
+                    "HTTP " + response.statusCode() + " : " + url + " renvoie à une autre adresse, " + to
+                    + ". Si c'est celle du serveur, mettez-la dans MAPLESTATS_URL; sinon, le réseau demande peut-être"
+                    + " une connexion dans un navigateur."));
+        }
         if (response.statusCode() >= 400) {
             String body = Json.text(response.body());
             throw connection("HTTP " + response.statusCode() + " from " + url + ": "
@@ -182,6 +209,12 @@ public final class Client {
                 }
                 return Json.object(message.get("result"));
             }
+        }
+        if (response.headers().firstValue("content-type").orElse("").startsWith("text/html")) {
+            throw connection(Text.of("A web page came back from " + url + " instead of data. The address may be wrong,"
+                    + " or the network may need a sign-in in a browser first.",
+                    url + " a renvoyé une page web au lieu de données. L'adresse est peut-être fausse, ou le réseau"
+                    + " demande d'abord une connexion dans un navigateur."));
         }
         throw connection("No response to the request in the reply from " + url + ".");
     }

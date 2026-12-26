@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.4}{...}
+{* *! maplestats 0.6.5}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -102,7 +102,7 @@
 
 {p 8 16 2}
 {cmd:maplestats cite} [{cmd:,} {opt bibtex}
-{cmd:saving(}{it:filename}[{cmd:, replace}]{cmd:)}]
+{cmd:saving(}{it:filename}[{cmd:, replace}]{cmd:)} {cmd:lang(en}|{cmd:fr)}]
 
 {pstd}Get a script that fetches the same data from the publisher
 
@@ -239,7 +239,8 @@ observations; it works for a time series and for a panel. Without {opt last()} o
 variable {helpb tsset} declared, else on one called {cmd:date}, {cmd:day}, {cmd:week},
 {cmd:month}, {cmd:quarter} or {cmd:year}, if it counts the same periods as the new rows;
 {opt timevar(name)} chooses another, such as the month variable of daily data. The command
-says which variable it used and how many observations have their period.
+says which variable it used and how many observations have their period. If the data
+already have a variable of the new one's name, it stops: name the new series.
 
 {phang}
 {opt long merge}, with {cmd:maplestats table}, adds a panel to a panel: it matches on the
@@ -255,7 +256,8 @@ after the member typed.
 {cmd:merge(1:1 month, keep(match) nogenerate)}. The new rows' time variable takes the
 name you type there. A numeric {cmd:year} need not have a date format. Both forms stop when one side counts months and the other quarters
 or days: load both with the same frequency, for example with {cmd:frequency(monthly)}.
-They keep the values in memory for a variable both have.
+They keep the values in memory for a variable both have. If {cmd:assert()} fails, the
+merged data stay in memory, as with {helpb merge}.
 
 {phang}
 {opt append} adds the rows below the data in memory, as {helpb append} does.
@@ -263,6 +265,7 @@ They take the shape of the data in memory, one variable per series or one row pe
 period; {opt wide} and {opt long} choose. Give a series the same name to continue it. If the
 data in memory are dated and the new rows count other periods, such as quarters under months,
 the command stops; {opt timevar(name)} puts the new dates in a variable of their own.
+With no data in memory, it loads them as {opt clear} does, so a loop can start with it.
 
 {phang}
 {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)} puts the rows in a new

@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.4}{...}
+{* *! maplestats 0.6.5}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -33,7 +33,7 @@
 {phang}{cmd:. maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) lang(fr) merge}{p_end}
 
 {pstd}Citer les deux{p_end}
-{phang}{cmd:. maplestats cite}{p_end}
+{phang}{cmd:. maplestats cite, lang(fr)}{p_end}
 
 
 {marker syntax}{...}
@@ -103,7 +103,7 @@ dimension
 
 {p 8 16 2}
 {cmd:maplestats cite} [{cmd:,} {opt bibtex}
-{cmd:saving(}{it:fichier}[{cmd:, replace}]{cmd:)}]
+{cmd:saving(}{it:fichier}[{cmd:, replace}]{cmd:)} {cmd:lang(en}|{cmd:fr)}]
 
 {pstd}Obtenir un script qui télécharge les mêmes données auprès de l'éditeur
 
@@ -248,7 +248,8 @@ La jointure se fait sur la variable de temps que {helpb tsset} a déclarée, sin
 variable appelée {cmd:date}, {cmd:day}, {cmd:week}, {cmd:month}, {cmd:quarter} ou {cmd:year},
 si elle compte les mêmes périodes que les nouvelles lignes; {opt timevar(nom)} en choisit une
 autre, comme la variable de mois de données quotidiennes. La commande dit quelle variable
-elle a utilisée et combien d'observations ont leur période.
+elle a utilisée et combien d'observations ont leur période. Si les données ont déjà une
+variable du nom de la nouvelle, elle s'arrête : nommez la nouvelle série.
 
 {phang}
 {opt long merge}, avec {cmd:maplestats table}, joint un panel à un panel : la jointure se
@@ -266,7 +267,8 @@ prend le nom que vous y indiquez. Une variable numérique {cmd:year} n'a pas bes
 format de date. Les deux formes s'arrêtent quand un côté compte des mois
 et l'autre des trimestres ou des jours : chargez les deux à la même fréquence, par exemple
 avec {cmd:frequency(monthly)}. Elles gardent les valeurs en mémoire d'une variable commune
-aux deux.
+aux deux. Si {cmd:assert()} échoue, les données fusionnées restent en mémoire, comme avec
+{helpb merge}.
 
 {phang}
 {opt append} ajoute les lignes sous les données en mémoire, comme le fait {helpb append}.
@@ -274,7 +276,8 @@ Elles prennent la forme des données en mémoire, une variable par série ou une
 et par période; {opt wide} et {opt long} choisissent. Redonnez son nom à une série pour la
 continuer. Si les données en mémoire sont datées et que les nouvelles lignes comptent d'autres
 périodes, comme des trimestres sous des mois, la commande s'arrête; {opt timevar(nom)} met les
-nouvelles dates dans leur propre variable.
+nouvelles dates dans leur propre variable. Sans données en mémoire, elle les charge comme le
+fait {opt clear} : une boucle peut donc commencer par elle.
 
 {phang}
 {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} met les lignes dans un nouveau
@@ -447,7 +450,7 @@ américain{p_end}
 {phang}{cmd:. maplestats vector chomage=v2062815, from(2020m1) lang(fr) clear}{p_end}
 {phang}{cmd:. maplestats boc usd=FXUSDCAD, from(2020m1) frequency(monthly) lang(fr) merge}{p_end}
 {phang}{cmd:. tsline chomage}{p_end}
-{phang}{cmd:. maplestats cite, bibtex saving(sources)}{p_end}
+{phang}{cmd:. maplestats cite, bibtex saving(sources) lang(fr)}{p_end}
 
 {pstd}Une autre source : trouver son outil et voir ses options{p_end}
 {phang}{stata `"maplestats search loyer moyen à Calgary, lang(fr)"':. maplestats search loyer moyen à Calgary, lang(fr)}{p_end}
