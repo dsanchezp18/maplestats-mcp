@@ -765,11 +765,12 @@ async def test_a_census_table_is_refused_with_the_tools_that_work(table, monkeyp
     # 98-10-0001's file has one column per member; the error blamed StatCan until 2026-12-26.
     class _Census(_FakeStream):
         def __init__(self, url, member, **kwargs) -> None:
-            self.lines = [
+            header = (
                 b'"REF_DATE","GEO","DGUID","Coordinate","Counts (2): Population, 2021 [1]",'
-                b'"Symbols","Counts (2): Population, 2016 [2]","Symbols"',
-                b'"2021","Canada","2021A000011124","1","36991981","","35151728",""',
-            ]
+                b'"Symbols","Counts (2): Population, 2016 [2]","Symbols"'
+            )
+            row = b'"2021","Canada","2021A000011124","1","36991981","","35151728",""'
+            self.lines = [header, row]
 
     monkeypatch.setattr(table_query, "MemberStream", _Census)
     with pytest.raises(InvalidInput, match="census table.*wds_get_data_from_cube_coord"):

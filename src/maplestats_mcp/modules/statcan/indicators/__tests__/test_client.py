@@ -119,3 +119,17 @@ async def test_get_indicators_upstream_5xx_becomes_upstream_error(httpx_mock):
 def test_a_fall_shown_only_by_the_arrow_gets_its_sign(growth, arrow, shown):
     rate = {"growth": {"en": growth, "fr": growth}, "arrow_direction": arrow}
     assert client._signed_growth(rate, "en") == shown
+
+
+async def test_a_value_loses_its_markup_but_not_its_text(httpx_mock):
+    details = '<span class="sd-indicator-value-details">(2017=100)</span>'
+    entry = {
+        **_RESPONSE["results"]["indicators"][0],
+        "title": {"en": "Terms of trade", "fr": "Termes de l'échange"},
+        "value": {"en": f"110.3 {details}", "fr": f"110,3 {details}"},
+        "growth_rate": {"growth": {"en": "<b>0.4%</b>"}, "details": {"en": "(change)"}},
+    }
+    answer = {"results": {**_RESPONSE["results"], "indicators": [entry]}}
+    httpx_mock.add_response(url=constants.DATASET_URLS["all"], json=answer)
+    (indicator,) = (await client.get_indicators("all")).indicators
+    assert (indicator.value, indicator.growth) == ("110.3 (2017=100)", "0.4%")

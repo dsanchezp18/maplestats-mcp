@@ -44,6 +44,9 @@ class CensusProfileValue(BaseModel):
     flag: str | None = None
     confidence_interval_low: float | None = None
     confidence_interval_high: float | None = None
+    release_date: str | None = Field(
+        default=None, description="Day StatCan released this value; topics came out on several."
+    )
 
 
 class CensusProfileDataResult(BaseModel):
@@ -53,5 +56,8 @@ class CensusProfileDataResult(BaseModel):
         description="Every geography level the codes named (each fetched on its own).",
     )
     values: list[CensusProfileValue] = Field(default_factory=list)
-    release_date: str | None = None
+    release_date: str | None = Field(
+        default=None,
+        description="Release day of every value; null when they differ (see each value's).",
+    )
     provenance: Provenance

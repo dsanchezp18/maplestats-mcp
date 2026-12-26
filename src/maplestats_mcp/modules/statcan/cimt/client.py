@@ -997,6 +997,39 @@ def _check_hs_for_level(hs_code: str, hs_level: str, direction: str) -> None:
         )
 
 
+def _months_in_year(year: str, latest: str) -> int:
+    """Months an annualized row sums: every published month of its year. The service ignores
+    the months asked for (checked 2026-12-26: 2025-04 to 2025-12, 2025-01 to 2025-10 and
+    2025-01 to 2025-12 give the same 2025), so only the latest year can be part of a year."""
+    return int(latest[5:7]) if year == latest[:4] else 12
+
+
+def _annualized_note(start: str, end: str, latest: str) -> str | None:
+    """What an annualized row sums, when it is not the whole years asked for."""
+    notes: list[str | None] = []
+    months = _months_in_year(end[:4], latest)
+    if months < 12:
+        notes.append(
+            say(
+                f"{end[:4]} is a part-year total: {latest[:4]}-01 to {latest[:7]}, {months} of 12 "
+                "months. Do not compare it with a whole year.",
+                f"{end[:4]} est un total partiel : {latest[:4]}-01 à {latest[:7]}, {months} mois "
+                "sur 12. Ne le comparez pas à une année complète.",
+            )
+        )
+    if start[5:7] != "01" or (end[5:7] != "12" and end != latest):
+        notes.append(
+            say(
+                "annualize sums every published month of each year, whatever the months in "
+                "from_period and to_period; for part of a year, leave it out and add the months.",
+                "annualize additionne tous les mois publiés de chaque année, quels que soient les "
+                "mois de from_period et to_period ; pour une partie d'année, omettez-le et "
+                "additionnez les mois.",
+            )
+        )
+    return join_limits(*notes)
+
+
 def _province_path(province_ids: list[int]) -> str:
     return f"({','.join(str(i) for i in province_ids)})"
 
@@ -1079,6 +1112,7 @@ async def get_trade(
     )
     raw_rows = list_or_empty(body, "trade")
     total = int(body.get("count") or len(raw_rows))
+    _, latest = await _bounds()  # cached: report() has just read it
 
     countries = {int(e["id"]): _country_name(e, lang) for e in country_list}
     states = {int(e["id"]): _state_name(e, lang) for e in state_list}
@@ -1096,6 +1130,7 @@ async def get_trade(
         rows.append(
             TradeRow(
                 period=str(r["T"])[:4] if annualize else str(r["T"])[:7],
+                months_covered=_months_in_year(str(r["T"])[:4], latest) if annualize else None,
                 hs_code=code,
                 hs_description=description,
                 partner_code=int(r["C"]),
@@ -1141,6 +1176,7 @@ async def get_trade(
                     f"Row limit {limit}; not reached.",
                     f"Limite de {limit} lignes ; non atteinte.",
                 ),
+                _annualized_note(start, end, latest) if annualize else None,
                 _names_note(
                     descriptions=descriptions_failed,
                     units=units_failed,
@@ -1403,6 +1439,15 @@ async def get_province_breakdown(
                 "Province values are exports domestic plus re-exports shipped from the province.",
                 "Les valeurs provinciales sont les exportations de produits canadiens plus les "
                 "réexportations expédiées depuis la province.",
+            )
+            if direction == "exports"
+            else say(
+                "Province values are imports by province of clearance (where they cleared "
+                "customs), not of final use: provinces with ports, border crossings or "
+                "warehouses are overstated.",
+                "Les valeurs provinciales sont les importations selon la province de dédouanement, "
+                "et non d'utilisation finale : les provinces qui ont des ports, des postes "
+                "frontaliers ou des entrepôts sont surestimées.",
             ),
         ),
     )

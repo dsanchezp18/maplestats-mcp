@@ -9,6 +9,7 @@ response shapes, so this client uses `shared/http.py`'s ordinary
 
 from __future__ import annotations
 
+import contextlib
 import re
 import unicodedata
 from typing import Any
@@ -184,6 +185,19 @@ def _sources_from_meta(meta: dict[str, Any]) -> list[SdgSource]:
     return sources
 
 
+async def _get_meta(framework: str, code: str, lang: str) -> tuple[dict[str, Any], bool, str]:
+    """One indicator's metadata file, whether it was cached, and its address."""
+    url = f"{_base_url(framework)}/{lang}/meta/{code}.json"
+
+    async def fetch() -> Any:
+        return await _get_json(f"statcan_sdg:get_indicator_metadata:{framework}", url)
+
+    meta, was_cached = await cached_fetch(
+        f"statcan-sdg:meta:{framework}:{lang}:{code}", constants.CACHE_TTL_METADATA_SECONDS, fetch
+    )
+    return meta, was_cached, url
+
+
 async def get_indicator_metadata(
     framework: str, code: str, *, lang: str = "en"
 ) -> SdgIndicatorMetadata:
@@ -198,13 +212,7 @@ async def get_indicator_metadata(
     use_lang(lang)
     lang = _validate_lang(lang)
     code = _validate_code(code)
-    url = f"{_base_url(framework)}/{lang}/meta/{code}.json"
-    cache_key = f"statcan-sdg:meta:{framework}:{lang}:{code}"
-
-    async def fetch() -> Any:
-        return await _get_json(f"statcan_sdg:get_indicator_metadata:{framework}", url)
-
-    meta, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_METADATA_SECONDS, fetch)
+    meta, was_cached, url = await _get_meta(framework, code, lang)
     description = meta.get("national_indicator_description") or meta.get("STAT_CONC_DEF")
     return SdgIndicatorMetadata(
         code=code,
@@ -272,6 +280,10 @@ async def get_indicator_data(
     async def fetch() -> Any:
         return await _get_json(f"statcan_sdg:get_indicator_data:{framework}", url)
 
+    # The data file has neither a name nor a unit.
+    meta: dict[str, Any] = {}
+    with contextlib.suppress(NotFound, UpstreamError, UpstreamUnavailable):
+        meta, _, _ = await _get_meta(framework, code, lang)
     body, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_DATA_SECONDS, fetch)
     no_data = not isinstance(body, dict)
     if no_data:
@@ -321,6 +333,21 @@ async def get_indicator_data(
                 "la source ne publie aucune observation pour cet indicateur",
             )
         )
+    elif not meta.get("computation_units"):
+        notes.append(
+            say(
+                "the source's metadata give no unit for this indicator: see its columns, or "
+                "statcan_sdg_get_indicator_metadata",
+                "les métadonnées de la source ne donnent pas d'unité pour cet indicateur : voir "
+                "ses colonnes, ou statcan_sdg_get_indicator_metadata",
+            )
+            if meta
+            else say(
+                "the unit could not be read just now: see statcan_sdg_get_indicator_metadata",
+                "l'unité n'a pas pu être lue pour l'instant : voir "
+                "statcan_sdg_get_indicator_metadata",
+            )
+        )
     if len(page) < len(matched):
         notes.append(
             say(
@@ -333,6 +360,8 @@ async def get_indicator_data(
     return SdgIndicatorData(
         code=code,
         framework=framework,
+        indicator_name=meta.get("indicator_name") or None,
+        units=meta.get("computation_units") or None,
         observations=observations,
         returned_count=len(observations),
         total_matched=len(matched),
