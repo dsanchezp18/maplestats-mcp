@@ -242,4 +242,13 @@ def test_only_the_api_agent_prompt_mentions_the_shell(
     api = inputs.read_manifest(run.run("api_agent", "m", run.REPO, None, "", version="v1"), "v1")
     assert api is not None and "You have a shell" in api["system_prompt"]
     assert "MapleStats" not in run.ARM_PROMPTS["api_agent"]
-    assert set(run.ARM_PROMPTS) == {"api_agent"}
+    assert set(run.ARM_PROMPTS) == run.SHELL_ARMS
+
+
+def test_the_two_shell_arms_differ_only_in_the_server():
+    assert run.ARM_PROMPTS["maplestats_api_agent"] == run.ARM_PROMPTS["api_agent"]
+    assert run.BUILT_IN_TOOLS["maplestats_api_agent"] == run.BUILT_IN_TOOLS["api_agent"]
+    assert run.servers("api_agent", run.REPO) == {}
+    assert run.servers("maplestats_api_agent", run.REPO) == run.servers(
+        "maplestats_hosted", run.REPO
+    )
