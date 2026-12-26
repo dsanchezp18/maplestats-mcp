@@ -759,3 +759,18 @@ async def test_a_member_is_found_with_or_without_its_code(coded_table):
     # Geography members have codes too, and the file writes them without.
     places = await _query("SELECT DISTINCT geography FROM obs WHERE geography = 'Canada'")
     assert places.row_count == 1
+
+
+async def test_a_census_table_is_refused_with_the_tools_that_work(table, monkeypatch):
+    # 98-10-0001's file has one column per member; the error blamed StatCan until 2026-12-26.
+    class _Census(_FakeStream):
+        def __init__(self, url, member, **kwargs) -> None:
+            self.lines = [
+                b'"REF_DATE","GEO","DGUID","Coordinate","Counts (2): Population, 2021 [1]",'
+                b'"Symbols","Counts (2): Population, 2016 [2]","Symbols"',
+                b'"2021","Canada","2021A000011124","1","36991981","","35151728",""',
+            ]
+
+    monkeypatch.setattr(table_query, "MemberStream", _Census)
+    with pytest.raises(InvalidInput, match="census table.*wds_get_data_from_cube_coord"):
+        await _query("SELECT * FROM obs")

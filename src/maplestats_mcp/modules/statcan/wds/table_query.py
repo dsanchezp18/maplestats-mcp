@@ -317,6 +317,8 @@ class _ParseState:
                 try:
                     self.positions = [record.index(d) for d in self.dims]
                 except ValueError as exc:
+                    if "Coordinate" in record and "Symbols" in record:
+                        raise _census_layout(self.pid) from None
                     raise UpstreamError(
                         f"{self.url}: the CSV's columns ({', '.join(record)}) do not match "
                         "the table's dimensions."
@@ -333,6 +335,24 @@ class _ParseState:
             ):
                 continue
             self.rows.add(dict(zip(self.header, record, strict=False)), self.pid, self.table_id)
+
+
+def _census_layout(pid: int) -> InvalidInput:
+    """A 2021 Census table (98-10-0001, read 2026-12-26): one column per member of its last
+    dimension, each followed by a 'Symbols' column, instead of one row per value."""
+    table = context.table_number(pid)
+    return InvalidInput(
+        client._m(
+            f"Table {table} is a census table: its file has another layout (one column per "
+            "member, not one row per value), which this tool does not read. Use "
+            "wds_get_data_from_cube_coord for the cells you need, or "
+            "statcan_census_profile_get_data for one place's 2021 census figures.",
+            f"Le tableau {table} est un tableau du recensement : son fichier a une autre "
+            "structure (une colonne par membre, et non une ligne par valeur), que cet outil ne "
+            "lit pas. Utilisez wds_get_data_from_cube_coord pour les cellules voulues, ou "
+            "statcan_census_profile_get_data pour les chiffres du Recensement de 2021 d'un lieu.",
+        )
+    )
 
 
 def _too_big(pid: int, size: int) -> InvalidInput:
