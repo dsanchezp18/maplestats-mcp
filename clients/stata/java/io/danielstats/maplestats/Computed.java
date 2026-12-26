@@ -42,7 +42,7 @@ public final class Computed {
         String time = Shape.TIME.stream()
                 .filter(Json.object(published.get(0))::containsKey).findFirst().orElse("ref_date");
         fields.put("observations", transformed.containsKey("points")
-                ? oneSeries(fields, transformed, time) : namedSeries(fields, transformed, time));
+                ? oneSeries(fields, transformed, published, time) : namedSeries(fields, transformed, time));
         fields.remove("transformed");
     }
 
@@ -71,8 +71,12 @@ public final class Computed {
         return name.equals("level") ? "" : name;
     }
 
-    private List<Object> oneSeries(Map<String, Object> fields, Map<String, Object> computed, String time) {
-        note(fields.containsKey("vector_id") ? "v" + Json.text(fields.get("vector_id")) : "", computed);
+    private List<Object> oneSeries(
+            Map<String, Object> fields, Map<String, Object> computed, List<Object> published, String time) {
+        String name = fields.containsKey("vector_id") ? "v" + Json.text(fields.get("vector_id")) : "";
+        note(name, computed);
+        Shape.cautions(name, published, time).forEach(flag -> found.add(
+                Text.of("Quality flag on the published values, ", "Indicateur de qualité des valeurs publiées, ") + flag));
 
         // The computed unit names its scale: "Persons, in thousands".
         Map<String, Object> context = Json.object(fields.get("context"));

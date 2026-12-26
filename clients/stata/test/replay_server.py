@@ -209,6 +209,8 @@ def made_up(tool: str, arguments: dict) -> dict:
             for day in periods
             if start <= day <= end and (vector != 1331 or day >= "2023")
         ]
+        if vector == 2771:
+            context["frequency"] = "Occasional Daily"
         if str(vector)[2] == "3":
             rows = [row | {"status": "use with caution"} for row in rows]
         if not rows:

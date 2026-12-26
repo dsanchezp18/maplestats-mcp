@@ -298,6 +298,28 @@ assert strpos(fileread("`log'"), "in memory: as published") & _N == 24
 maplestats vector cpi=v1901 change=v1902, from(2020) to(2020) transform(diff) clear
 assert "`: variable label change'" == "T1902 (Percent, diff)"
 
+* Values computed from ones to use with caution say so
+
+maplestats vector change=v1131, from(2020) to(2020) transform(diff) clear
+noted "Quality flag on the published values, v1131: use with caution (2020-01-01, "
+
+* A quarterly series whose frequency the source calls occasional counts quarters
+
+maplestats vector pop=v2771, from(2020) to(2021) clear
+assert _N == 8 & "`: format date'" == "%tq"
+capture noisily maplestats vector rate=v1111, last(3) merge
+assert _rc == 111
+
+* merge without dates asks for the periods of every date variable
+
+clear
+quietly set obs 4
+generate year = 2019 + _n
+generate date = td(15mar2020)
+format date %td
+maplestats vector rate=v3111, merge
+assert r(n_merged) == 4 & !missing(rate)
+
 * With nothing in memory, append is a first load, so later sources share its dates
 
 clear

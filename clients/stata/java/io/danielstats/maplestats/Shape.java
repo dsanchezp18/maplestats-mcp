@@ -114,7 +114,9 @@ public final class Shape {
     /** The frequency all the series have; the Bank of Canada leaves out that of some. */
     private String frequency(Object payload, boolean vectors) {
         Set<String> found = new LinkedHashSet<>();
-        rows.forEach(row -> found.add(Json.text(row.getOrDefault("context.frequency", row.get("frequency")))));
+        rows.forEach(row -> found.add(Json.text(row.getOrDefault("context.frequency", row.get("frequency")))
+                // Statistics Canada's word for quarterly population, among others, says nothing of its periods.
+                .replaceFirst("(?i)^occasion.*", "")));
         Map<String, Object> named = Json.object(Json.object(payload).get("series"));
         if (found.equals(Set.of(""))) {
             found.clear();
@@ -284,6 +286,19 @@ public final class Shape {
 
     // Ratings that ask for no care, as in "data quality: very good".
     private static final Pattern GOOD = Pattern.compile("\\b(excellente?|good|bonn?e?|acceptable)$", Pattern.CASE_INSENSITIVE);
+
+    /** The flags that ask for care on a series' published values, for values computed from them. */
+    static List<String> cautions(String name, List<Object> published, String time) {
+        Map<String, List<String>> flagged = new LinkedHashMap<>();
+        published.forEach(row -> flag(flagged, name, Json.object(row), time));
+        List<String> out = new ArrayList<>();
+        flagged.forEach((flag, dates) -> {
+            if (!GOOD.matcher(flag).find()) {
+                out.add(flag + " (" + String.join(", ", dates) + ")");
+            }
+        });
+        return out;
+    }
 
     /** The flags, with the good ratings after the ones that ask for care. */
     private void list(Map<String, List<String>> flagged) {

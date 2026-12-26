@@ -136,11 +136,13 @@ The default is the hosted server: nothing to install, no account, no key.
 1. Register this remote (HTTP) MCP server under the name `maplestats`:
    - **Claude Code:** `claude mcp add --transport http --scope user maplestats https://mcp.maplestats.danielstats.io/mcp`
    - **Codex CLI:** `codex mcp add maplestats --url https://mcp.maplestats.danielstats.io/mcp`
-   - **Cursor, Claude Desktop and other `mcpServers` clients:** add the entry
-     below to the client's config file (Cursor: `~/.cursor/mcp.json`; Claude
-     Desktop: `~/Library/Application Support/Claude/claude_desktop_config.json`
-     on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows),
-     keeping any servers already there.
+   - **Cursor and other `mcpServers` clients:** add the entry below to the
+     client's config file (Cursor: `~/.cursor/mcp.json`), keeping any servers
+     already there.
+   - **Claude Desktop:** the user adds it in the app, not in a file: Customize →
+     Connectors → Add custom connector, with the same address.
+     `claude_desktop_config.json` takes only servers that run on the computer:
+     do not put this address there.
    - **claude.ai and the Claude phone app:** on the web, open Settings →
      Connectors → Add custom connector, name it `MapleStats`, and enter
      `https://mcp.maplestats.danielstats.io/mcp`. Then switch it on from the tools

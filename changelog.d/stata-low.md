@@ -17,6 +17,11 @@
 - Stata client 0.6.5, dates and French: `cite` gives the day of the computer, not that of the
   UTC clock; the note of `deflate` has the day the index was read; and `lang(fr)` reaches the
   text of `deflate` and the commands that a result suggests.
+- Stata client 0.6.5: quarterly population (table 17-10-0009) loads by quarter, not by day;
+  `transform()` keeps the quality flags of the published values in the notes; and `merge` without
+  dates asks for the span of every date variable, so none is left without values.
+- README and skill: Claude Desktop takes the hosted address in its Connectors settings, not in
+  `claude_desktop_config.json`.
 - Stata client 0.6.5, networks: a proxy password typed after a first failure is used; a token is
   sent through a proxy without a password; and a redirect, a sign-in page or a proxy that asks
   for a password is named in the error.

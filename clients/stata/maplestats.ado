@@ -1079,9 +1079,16 @@ program define maplestats_find_time, sclass
             "timevar(`: word 1 of `same'')"
         exit 111
     }
+    local coarser monthly
+    foreach name in `: char _dta[_TStvar]' date day week month quarter year {
+        maplestats_unit `name' has
+        if inlist("`has'", "%tq", "%ty") {
+            local coarser = cond("`has'" == "%tq", "quarterly", "annual")
+        }
+    }
     display as error "option merge: the data in memory have no date variable that counts " ///
         "the same periods (`unit'); load both with the same frequency, for example with " ///
-        "frequency(monthly)"
+        "frequency(`coarser')"
     exit 111
 end
 
@@ -1090,24 +1097,36 @@ end
 program define maplestats_memory_range, sclass
     args timevar
     sreturn clear
-    foreach name in `timevar' `: char _dta[_TStvar]' date day week month quarter year {
+
+    * Which of them the new rows match depends on what they count, not known yet: the span
+    * of all of them has the periods of each.
+
+    local names "`timevar'"
+    if "`timevar'" == "" {
+        local names `: char _dta[_TStvar]' date day week month quarter year
+    }
+    local from .
+    local to .
+    foreach name of local names {
         maplestats_unit `name' unit
         if inlist("`unit'", "%td", "%tw", "%tm", "%tq", "%th", "%ty") {
             quietly summarize `name', meanonly
-            if r(N) == 0 {
-                exit
+            if r(N) > 0 {
+                local letter = substr("`unit'", 3, 1)
+                local first = r(min)
+                local end = r(max)
+                if "`letter'" != "d" {
+                    local first = dof`letter'(`first')
+                    local end = dof`letter'(`end' + 1) - 1
+                }
+                local from = min(`from', `first')
+                local to = max(`to', `end')
             }
-            local letter = substr("`unit'", 3, 1)
-            local first = r(min)
-            local end = r(max)
-            if "`letter'" != "d" {
-                local first = dof`letter'(`first')
-                local end = dof`letter'(`end' + 1) - 1
-            }
-            sreturn local from = string(`first', "%tdCCYY-NN-DD")
-            sreturn local to = string(`end', "%tdCCYY-NN-DD")
-            exit
         }
+    }
+    if `from' < . {
+        sreturn local from = string(`from', "%tdCCYY-NN-DD")
+        sreturn local to = string(`to', "%tdCCYY-NN-DD")
     }
 end
 
