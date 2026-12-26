@@ -52,6 +52,13 @@ class DatasetDetail(BaseModel):
     license_name: str | None = None
     license_url: str | None = None
     publisher: str | None = None
+    data_owner: str | None = Field(
+        default=None, description="Who owns the data, as the portal's dataset page says."
+    )
+    data_team: str | None = Field(
+        default=None,
+        description="The City department or team responsible for the dataset (Data team).",
+    )
     update_frequency: str | None = None
     records_count: int = 0
     modified: datetime | None = None

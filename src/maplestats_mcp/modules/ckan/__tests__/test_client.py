@@ -151,6 +151,17 @@ async def test_search_results_state_update_frequency(httpx_mock, portal, fields,
         # (Dinesafe, checked live 2026-11-10).
         ("toronto", {"owner_division": "Toronto Public Health"}, "Toronto Public Health"),
         ("yt", {"custodian": "Highways and Public Works"}, "Highways and Public Works"),
+        # Ontario names the branch in both languages and leaves `maintainer` null
+        # (historical-fish-stocking-data, checked live 2026-12-26).
+        (
+            "on",
+            {
+                "maintainer": None,
+                "maintainer_branch": {"en": "Fish and Wildlife Services Branch", "fr": "Pêche"},
+            },
+            "Fish and Wildlife Services Branch",
+        ),
+        ("on", {"maintainer_branch": {"en": "", "fr": ""}}, None),
         # The field means nothing on a portal that does not state it.
         ("on", {"owner_division": "Someone"}, None),
         ("toronto", {}, None),

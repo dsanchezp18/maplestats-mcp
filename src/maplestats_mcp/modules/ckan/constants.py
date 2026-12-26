@@ -196,6 +196,7 @@ PORTALS: dict[str, Portal] = {
             "update_frequency",
             "author",
             "maintainer",
+            "maintainer_branch",
             "maintainer_email",
         ),
         resource_extra_fields=("data_last_updated", "data_range_start", "data_range_end"),
@@ -461,8 +462,10 @@ FREQUENCY_FIELDS = ("frequency", "update_frequency", "updatefrequency", "refresh
 # The fields in which portals name the unit inside the publisher that owns a dataset:
 # Toronto's `owner_division` (every dataset is published by "City of Toronto"; the
 # division is only here, checked live 2026-11-10 on dinesafe and ttc-subway-delay-data)
-# and Yukon's `custodian`. Search results carry the first one present as `owner_unit`.
-OWNER_FIELDS = ("owner_division", "custodian")
+# Yukon's `custodian`, and Ontario's `maintainer_branch` (bilingual; `maintainer` is null
+# on the same record, checked live 2026-12-26 on historical-fish-stocking-data). Search
+# results carry the first one present as `owner_unit`.
+OWNER_FIELDS = ("owner_division", "custodian", "maintainer_branch")
 
 SEARCH_ROWS_DEFAULT = 10
 SEARCH_ROWS_MAX = 100

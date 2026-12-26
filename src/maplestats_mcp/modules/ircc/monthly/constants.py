@@ -82,6 +82,40 @@ YEAR_END_MAX_ROWS = 5000
 SAME_ORDER_SHARE = 0.9
 YEAR_END_VALUE = "permit holders on December 31"
 TOTAL_LABEL = "Total"
+
+# The permanent resident CSVs hold only rounded parts, with 1 to 4 suppressed, so a province
+# summed from one falls short: Alberta in 2025 is 51,515 from the CMA file, 51,525 from the
+# category file and 51,620 in IRCC's workbooks (checked live 2026-12-26). Every permanent
+# resident workbook prints the same province and Canada totals by month, quarter and year;
+# the gender one is the smallest (67 KB), so it is the one read.
+PUBLISHED_TOTALS_URL = f"{FILE_PREFIX}EN_ODP-PR-Gender.xlsx"
+PUBLISHED_TOTALS_TABLES = frozenset(
+    {
+        "ODP-PR-PT_IMMCAT",
+        "ODP-PR-PT_CMA",
+        "ODP-PR-CSD",
+        "ODP-PR-PT_NOC4",
+        "ODP-PR-Gender",
+        "ODP-PR-AgeGroup",
+        "ODP-PR-Citz",
+        "ODP-PR-Citz_immcat",
+    }
+)
+PUBLISHED_TOTALS_MAX_ROWS = 500
+PUBLISHED_TOTALS_SHOWN = 60
+PUBLISHED_NOTE = (
+    " `published_totals` holds IRCC's own totals for the same places and periods, all "
+    "permanent residents. Report those for a province or Canada, and take 'the rest of' a "
+    "province as its published total minus the parts, not as a sum of rounded rows."
+)
+PUBLISHED_NOTE_FR = (
+    " `published_totals` contient les totaux publiés par IRCC pour les mêmes lieux et périodes, "
+    "tous résidents permanents confondus. Utilisez-les pour une province ou le Canada, et "
+    "calculez « le reste de » la province comme son total publié moins les parties, et non "
+    "comme une somme de lignes arrondies."
+)
+PUBLISHED_FAILED_NOTE = " IRCC's published totals could not be read for this answer."
+PUBLISHED_FAILED_NOTE_FR = " Les totaux publiés par IRCC n'ont pas pu être lus pour cette réponse."
 YEAR_END_NOTE = (
     " Each figure counts people holding a valid permit on December 31 of the year (a stock). "
     "The other permit tables count permits that became effective during a period, so the two "

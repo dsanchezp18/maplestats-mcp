@@ -72,6 +72,42 @@ GROUP_ALIASES: dict[str, tuple[str, ...]] = {
     "OECD_MEMBERS": OECD_MEMBERS,
 }
 
+# WDI's country metadata (`/sources/2/country/CAN/metadata`) writes each field name with
+# its spaces removed; these are the names in WDICountry.csv, the same table in the bulk
+# download. A field not listed here keeps the API's id. Checked live 2026-12-26: 24 fields.
+PROFILE_FIELDS: dict[str, str] = {
+    "2-alphacode": "2-alpha code",
+    "BalanceofPaymentsManualinuse": "Balance of Payments Manual in use",
+    "CurrencyUnit": "Currency Unit",
+    "Externaldebtreportingstatus": "External debt Reporting status",
+    "GovernmentAccountingconcept": "Government Accounting concept",
+    "IMFdatadisseminationstandard": "IMF data dissemination standard",
+    "IncomeGroup": "Income Group",
+    "Latestagriculturalcensus": "Latest agricultural census",
+    "Latesthouseholdsurvey": "Latest household survey",
+    "Latestindustrialdata": "Latest industrial data",
+    "Latestpopulationcensus": "Latest population census",
+    "Latesttradedata": "Latest trade data",
+    "Latestwaterwithdrawaldata": "Latest water withdrawal data",
+    "Lendingcategory": "Lending category",
+    "LongName": "Long Name",
+    "Nationalaccountsbaseyear": "National accounts base year",
+    "Nationalaccountsreferenceyear": "National accounts reference year",
+    "Othergroups": "Other groups",
+    "PPPsurveyyear": "PPP survey year",
+    "SNApricevaluation": "SNA price valuation",
+    "ShortName": "Short Name",
+    "SourceofmostrecentIncomeandexpendituredata": (
+        "Source of most recent Income and expenditure data"
+    ),
+    "SpecialNotes": "Special Notes",
+    "SystemofNationalAccounts": "System of National Accounts",
+    "Systemoftrade": "System of trade",
+    "TableName": "Table Name",
+    "Vitalregistrationcomplete": "Vital registration complete",
+    "WB-2code": "WB-2 code",
+}
+
 MAX_SEARCH_RESULTS = 100
 DESCRIPTION_CHARS = 600
 

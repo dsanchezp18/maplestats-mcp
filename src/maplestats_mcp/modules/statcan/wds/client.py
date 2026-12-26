@@ -590,10 +590,25 @@ async def cube_metadata_raw(pid: int) -> tuple[dict[str, Any], bool]:
     )
 
 
+def _dimension_position(name: str, dimensions: list[dict[str, Any]]) -> int | None:
+    """The position of the dimension `name` gives: a number as text, or its English or
+    French name, whatever the case. None when no single dimension has it."""
+    text = name.strip()
+    if text.isdecimal():
+        return int(text)
+    found = [
+        int(d["dimensionPositionId"])
+        for d in dimensions
+        if text.casefold()
+        in (str(d.get(k) or "").strip().casefold() for k in ("dimensionNameEn", "dimensionNameFr"))
+    ]
+    return found[0] if text and len(found) == 1 else None
+
+
 async def get_cube_metadata(
     product_id: int | str,
     *,
-    dimension: int | None = None,
+    dimension: int | str | None = None,
     member_query: str | None = None,
     member_limit: int = constants.MEMBER_LIMIT_DEFAULT,
     member_offset: int = 0,
@@ -619,15 +634,20 @@ async def get_cube_metadata(
     obj, was_cached = await cube_metadata_raw(pid)
 
     all_dimensions = list_or_empty(obj, "dimension")
-    if dimension is not None and not any(
+    asked = dimension
+    if isinstance(dimension, str):
+        dimension = _dimension_position(dimension, all_dimensions)
+    if asked is not None and not any(
         int(d["dimensionPositionId"]) == dimension for d in all_dimensions
     ):
+        listed = ", ".join(
+            f"{int(d['dimensionPositionId'])} ({d[_m('dimensionNameEn', 'dimensionNameFr')]})"
+            for d in all_dimensions
+        )
         raise InvalidInput(
             _m(
-                f"Table {pid} has no dimension {dimension}; positions are "
-                f"{[int(d['dimensionPositionId']) for d in all_dimensions]}.",
-                f"Le tableau {pid} n'a pas de dimension {dimension}; positions : "
-                f"{[int(d['dimensionPositionId']) for d in all_dimensions]}.",
+                f"Table {pid} has no dimension {asked}; its dimensions are {listed}.",
+                f"Le tableau {pid} n'a pas de dimension {asked}; ses dimensions : {listed}.",
             )
         )
     dimensions: list[CubeDimension] = []
