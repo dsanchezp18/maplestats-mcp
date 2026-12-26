@@ -408,9 +408,11 @@ def _uneven_series() -> dict[str, list[tuple[date, float | None]]]:
     """Weekly and daily series whose periods are complete, cut short, holed or missing a value."""
     weeks = [date(2023, 1, 4) + timedelta(weeks=i) for i in range(104)]
     assert weeks[-1] == date(2024, 12, 25)  # six days from the year's end, like V80691335's
-    weekly = [(day, 4.0 + i * 0.01) for i, day in enumerate(weeks)]
+    weekly: list[tuple[date, float | None]] = [(day, 4.0 + i * 0.01) for i, day in enumerate(weeks)]
     days = [date(2024, 1, 2) + timedelta(days=i) for i in range(364)]
-    daily = [(day, 1.0 + i * 0.001) for i, day in enumerate(days) if day.weekday() < 5]
+    daily: list[tuple[date, float | None]] = [
+        (day, 1.0 + i * 0.001) for i, day in enumerate(days) if day.weekday() < 5
+    ]
     missing = [(day, None if day == date(2024, 5, 15) else level) for day, level in daily]
     return {
         "1": list(weekly),
@@ -428,7 +430,7 @@ _UNEVEN = pytest.mark.parametrize(
 )
 
 
-def _uneven_plan(frequency: str, aggregation: str) -> tuple[Any, list[tuple[str, str, Any]]]:
+def _uneven_plan(frequency: Any, aggregation: Any) -> tuple[Any, list[tuple[str, str, Any]]]:
     """The plan of a script, and the tool's own (series, period, value) rows."""
     from maplestats_mcp.shared.transform import transform_series
 
