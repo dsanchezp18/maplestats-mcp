@@ -1,4 +1,4 @@
-*! maplestats 0.6.3  Canadian open data from the MapleStats server
+*! maplestats 0.6.4  Canadian open data from the MapleStats server
 *! Author: Daniel Sanchez
 
 program define maplestats
@@ -50,7 +50,7 @@ end
 program define maplestats_search, rclass
     syntax anything(name=query id="search text" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_6_3.jar)
+    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_6_4.jar)
     return local tools "`ms_tools'"
     return scalar N = `ms_n'
 end
@@ -60,7 +60,7 @@ end
 program define maplestats_find, rclass
     syntax anything(name=query id="search text" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain find, jars(maplestats_0_6_3.jar)
+    javacall io.danielstats.maplestats.StataMain find, jars(maplestats_0_6_4.jar)
     return local series "`ms_series'"
     return local tables "`ms_tables'"
     return scalar N = `ms_n'
@@ -104,7 +104,7 @@ program define maplestats_table, rclass
         & "`clear'`append'`merge'" == "" & `"`merge2'`frame'"' == "" {
         error 4
     }
-    javacall io.danielstats.maplestats.StataMain table, jars(maplestats_0_6_3.jar)
+    javacall io.danielstats.maplestats.StataMain table, jars(maplestats_0_6_4.jar)
     local number "`ms_table_number'"
     if "`ms_vectors'" != "" {
         local vectors "`ms_vectors'"
@@ -159,7 +159,7 @@ program define maplestats_describe, rclass
     }
     local 0 ", `lang'"
     syntax [, lang(string)]
-    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_6_3.jar)
+    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_6_4.jar)
     return local required "`ms_required'"
     return local options "`ms_options'"
     return local tool "`tool'"
@@ -223,7 +223,7 @@ program define maplestats_get, rclass
     frame create `work'
     frame change `work'
     capture noisily javacall io.danielstats.maplestats.StataMain get, ///
-        jars(maplestats_0_6_3.jar)
+        jars(maplestats_0_6_4.jar)
     local rc = _rc
     if `rc' == 0 {
         quietly compress
@@ -334,7 +334,7 @@ program define maplestats_get, rclass
         if "`ms_time'" != "" {
             maplestats_unit `ms_time' new_unit
         }
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_3.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_4.jar)
         local ms_after `"`macval(ms_sources)'"'
     }
     frame change `home'
@@ -347,6 +347,11 @@ program define maplestats_get, rclass
         capture noisily maplestats_same_series `work' "`stop'" ///
             `new_variables'
         local rc = _rc
+
+        * The variable of the values, whose label append takes from the data in memory.
+
+        local values = cond("`ms_value'" == "", "value", "`ms_value'")
+        capture frame `work': local new_label : variable label `values'
     }
     if `rc' == 0 & "`frame'" != "" {
         capture frame drop `frame'
@@ -362,10 +367,11 @@ program define maplestats_get, rclass
         exit `rc'
     }
     if `joined' {
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_3.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_4.jar)
         local ms_before `"`macval(ms_sources)'"'
         if "`append'" != "" {
             append using "`rows'"
+            maplestats_one_unit `values' `"`macval(new_label)'"'
             capture confirm numeric variable vector_id, exact
             if _rc == 0 & `relabel' {
                 if inlist("`: value label vector_id'", "", "vector_id") {
@@ -423,7 +429,7 @@ program define maplestats_get, rclass
         * Only once the rows are in: after a merge that stops, the data are still one call's.
 
         char _dta[maplestats_joined] `=cond("`append'" != "", "append", "merge")'
-        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_3.jar)
+        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_4.jar)
     }
 
     return local cache_file `"`macval(ms_cache_file)'"'
@@ -438,6 +444,7 @@ program define maplestats_get, rclass
     return local tool "`tool'"
     return scalar n_citations = `ms_n_citations'
     return scalar n_failed = `ms_n_failed'
+    return scalar n_empty = `ms_n_empty'
     return scalar n_available = `ms_matched'
 
     * The name in version 0.5.0.
@@ -621,6 +628,31 @@ program define maplestats_layout
     c_local layout "`layout'"
 end
 
+* After append, a label that ends with the first rows' unit is wrong for rows in another one.
+
+program define maplestats_one_unit
+    args values new
+    capture confirm variable `values', exact
+    if _rc | "`: char _dta[maplestats_tool]'" == "" | `"`macval(new)'"' == "" {
+        exit
+    }
+    local here : variable label `values'
+    foreach side in here new {
+        local `side'_unit
+        if ustrregexm(`"`macval(`side')'"', "\(([^()]*)\)$") {
+            local `side'_unit = ustrregexs(1)
+        }
+    }
+    if `"`here_unit'"' == "" | `"`here_unit'"' == `"`new_unit'"' {
+        exit
+    }
+    label variable `values' `"`=ustrregexrf(`"`macval(here)'"', " ?\([^()]*\)$", "")'"'
+    local other = cond(`"`new_unit'"' == "", "other units", `"`new_unit'"')
+    capture confirm variable unit, exact
+    local where = cond(_rc, "", "; the variable unit says which")
+    display as error `"(`values' was in `here_unit', and the new rows are in `other'`where')"'
+end
+
 * Appended values go under a variable of the same name: says so when that is another series.
 
 program define maplestats_same_series
@@ -631,6 +663,21 @@ program define maplestats_same_series
         if _rc {
             continue
         }
+
+        * With one row per series and period, only this tells a change from its level.
+
+        local here : char `variable'[maplestats_computed]
+        frame `work': local new : char `variable'[maplestats_computed]
+        if `"`macval(here)'"' != `"`macval(new)'"' {
+            foreach side in here new {
+                if `"`macval(`side')'"' == "" {
+                    local `side' "as published"
+                }
+            }
+            display as error "the new rows of `variable' are not computed as the ones in memory:"
+            display _asis as error `"  in memory: `macval(here)'"'
+            display _asis as error `"  new rows:  `macval(new)'"'
+        }
         local here : char `variable'[note1]
         frame `work': local new : char `variable'[note1]
         if `"`macval(here)'"' == "" | `"`macval(new)'"' == "" ///
@@ -638,8 +685,8 @@ program define maplestats_same_series
             continue
         }
         display as error "`variable' in memory is another series:"
-        display as error `"  in memory: `macval(here)'"'
-        display as error `"  new rows:  `macval(new)'"'
+        display _asis as error `"  in memory: `macval(here)'"'
+        display _asis as error `"  new rows:  `macval(new)'"'
         if "`stop'" != "" {
             display as error "add names() to name the new one, merge to put it beside, or load " ///
                 "both with long to keep the place in a variable"
@@ -881,7 +928,7 @@ program define maplestats_rename, sclass
     foreach name of local names {
         local variable : word `++i' of `found'
         if "`name'" != "." & "`variable'" == "." {
-            display as text "(no variable `name': `: word `i' of `ids'' did not come back)"
+            display as text "(no variable `name': `: word `i' of `ids'' brought no values)"
         }
         else if "`name'" != "." {
             local old `old' `variable'
@@ -955,6 +1002,21 @@ program define maplestats_find_time, sclass
         if "`same'" != "" {
             display as text "(note: the new rows' date is in `time'. To put it in a variable " ///
                 "you have, name that one with timevar(): `same')"
+            exit
+        }
+
+        * Months under quarters would leave two date variables, each half empty.
+
+        quietly ds, has(format %*t* %*d*)
+        foreach name in `r(varlist)' `: char _dta[_TStvar]' date day week month quarter year {
+            maplestats_unit `name' has
+            if "`has'" != "" {
+                display as error "option append: the data in memory are dated by `name' (`has'), " ///
+                    "and the new rows count other periods (`unit'); load both with the same " ///
+                    "frequency, for example with frequency(monthly), or type timevar(`time') to " ///
+                    "keep both dates"
+                exit 111
+            }
         }
         exit
     }
@@ -1227,7 +1289,7 @@ program define maplestats_deflate, rclass
     local months = cond("`letter'" == "y", 12, cond("`letter'" == "q", 3, 1))
     local base_months = mofd(`base_last') - mofd(`base_first') + 1
     frame `cpi' {
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_3.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_4.jar)
         local ms_after `"`macval(ms_sources)'"'
 
         * Only these names of ours, so that by() can have any name.
@@ -1287,7 +1349,16 @@ program define maplestats_deflate, rclass
         if `"`macval(label)'"' == "" {
             local label "`variable'"
         }
+
+        * Of a unit that ends the label, such as (Current dollars, millions), the scale stays.
+
         local suffix " (`base' dollars)"
+        local unit "\(([Cc]urrent |[A-Za-z]+ of (current )?)?[Dd]ollars( courants)?([^()]*)\)$"
+        if ustrregexm(`"`macval(label)'"', " *`unit'") {
+            local before = cond(inlist(ustrregexs(1), "Current ", "current "), "", ustrregexs(1))
+            local suffix " (`=subinstr("`before'", "current ", "", 1)'`base' dollars`=ustrregexs(4)')"
+            local label = ustrregexrf(`"`macval(label)'"', " *`unit'", "")
+        }
         local room = 80 - ustrlen("`suffix'")
         local label = usubstr(`"`macval(label)'"', 1, `room')
         label variable `new' `"`macval(label)'`suffix'"'
@@ -1308,9 +1379,13 @@ program define maplestats_deflate, rclass
         }
     }
     drop `period' `link' `factor'
-    javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_3.jar)
+
+    * maplestats code says that its script does not make these.
+
+    char _dta[maplestats_deflated] `: char _dta[maplestats_deflated]' `generate'
+    javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_4.jar)
     local ms_before `"`macval(ms_sources)'"'
-    javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_3.jar)
+    javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_4.jar)
 
     return local geography "`where'"
     return local base "`base'"
@@ -1321,7 +1396,7 @@ end
 program define maplestats_plan, rclass
     syntax anything(name=query id="question" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_6_3.jar)
+    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_6_4.jar)
     return local tools "`ms_tools'"
 end
 
@@ -1361,7 +1436,7 @@ program define maplestats_code, rclass
     maplestats_filename, saving(`saving') `replace' suffix(``language'')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_6_3.jar)
+    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_6_4.jar)
     return local filename `"`filename'"'
     return local packages `"`macval(ms_packages)'"'
     return local method `"`macval(ms_method)'"'
@@ -1379,7 +1454,7 @@ program define maplestats_cite, rclass
     maplestats_filename, saving(`saving') `replace' suffix(`suffix')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_6_3.jar)
+    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_6_4.jar)
     return local filename `"`filename'"'
     return scalar N = `ms_n'
 end
@@ -1390,7 +1465,7 @@ program define maplestats_raw, rclass
     maplestats_filename, saving(`saving') `replace' suffix(json)
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_6_3.jar)
+    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_6_4.jar)
     return local filename `"`filename'"'
     return local tool "`tool'"
 end

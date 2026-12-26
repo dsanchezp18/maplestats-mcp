@@ -244,6 +244,20 @@ class ClientTest(unittest.TestCase):
                 self.assertEqual(columns["ref_period"][::2], expected)
                 self.assertEqual(columns["release"][0], "%td")
 
+    def test_dates_give_the_frequency_a_source_leaves_out(self) -> None:
+        for months, frequency, unit in [
+            (("01", "02", "04"), None, "%tm"),
+            (("01", "04", "10"), None, "%tq"),
+            (("01", "04", "10"), "monthly", "%tm"),
+        ]:
+            bank = {
+                "series": {"A": {"label": "A", "frequency": frequency}},
+                "observations": [{"date": f"2026-{m}-01", "values": {"A": 1}} for m in months],
+            }
+            columns = self.ask({"do": "shape", "payload": bank})[0]["value"]["columns"]
+            with self.subTest(months=months, frequency=frequency):
+                self.assertEqual(columns["date"][0], unit)
+
     def test_wide_has_one_variable_per_series(self) -> None:
         shaped = self.ask({"do": "shape", "payload": payload("wds_two"), "wide": True})[0]["value"]
         self.assertEqual(list(shaped["columns"]), ["ref_period", "v2062810", "v2062811"])

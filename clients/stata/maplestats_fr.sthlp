@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.3}{...}
+{* *! maplestats 0.6.4}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -223,6 +223,8 @@ mémoire. Si l'appel échoue, les données en mémoire sont conservées.
 première page, par exemple 50 lignes sur 2 383, et la commande le dit en rouge. Avec
 {opt all}, elle demande des pages plus grandes, l'une après l'autre, jusqu'à 60. Un outil
 sans pages donne ce qui tient dans une réponse, et la commande dit combien de lignes manquent.
+Si la source tombe en panne avant la dernière page, la commande s'arrête au lieu de donner une
+partie des lignes.
 
 {phang}
 {it:nouvar}{cmd:=} nomme la variable d'une série : {cmd:chomage=v2062815}. Sans nom, elle
@@ -270,7 +272,9 @@ aux deux.
 {opt append} ajoute les lignes sous les données en mémoire, comme le fait {helpb append}.
 Elles prennent la forme des données en mémoire, une variable par série ou une ligne par série
 et par période; {opt wide} et {opt long} choisissent. Redonnez son nom à une série pour la
-continuer.
+continuer. Si les données en mémoire sont datées et que les nouvelles lignes comptent d'autres
+périodes, comme des trimestres sous des mois, la commande s'arrête; {opt timevar(nom)} met les
+nouvelles dates dans leur propre variable.
 
 {phang}
 {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} met les lignes dans un nouveau
@@ -320,7 +324,8 @@ a utilisée.
 {phang}
 {opt script(nom)} est le langage du script de {cmd:maplestats code}, qui sans nom d'outil
 télécharge de nouveau les données en mémoire, si un seul appel les a chargées : {cmd:stata} (par défaut), {cmd:r},
-{cmd:python}, {cmd:julia}, {cmd:sas} ou {cmd:excel}.
+{cmd:python}, {cmd:julia}, {cmd:sas} ou {cmd:excel}. Il ne crée pas les variables de
+{cmd:maplestats deflate}, et la commande le dit.
 
 {phang}
 {cmd:saving(}{it:fichier}[{cmd:, replace}]{cmd:)} écrit le script ou le JSON dans un
@@ -470,6 +475,7 @@ dans {cmd:r()} :
 {synopt:{cmd:r(n_merged)}}avec {opt merge}, observations qui ont trouvé leur période{p_end}
 {synopt:{cmd:r(n_unmatched)}}avec {opt merge}, observations qui ne l'ont pas trouvée{p_end}
 {synopt:{cmd:r(n_failed)}}nombre de séries que le serveur n'a pas pu renvoyer{p_end}
+{synopt:{cmd:r(n_empty)}}nombre de séries sans valeur pour les périodes demandées{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}
 {synopt:{cmd:r(tool)}}l'outil{p_end}

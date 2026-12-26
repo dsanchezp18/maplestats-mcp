@@ -39,7 +39,7 @@ for test, folder in zip(TESTS, folders, strict=True):
     runs.append(subprocess.Popen([str(stata), batch, "do", "run.do"], cwd=here))
 
 # %% 2. Report
-failed = False
+verdicts = []
 for test, folder, run in zip(TESTS, folders, runs, strict=True):
     try:
         run.wait(timeout=90)
@@ -50,9 +50,11 @@ for test, folder, run in zip(TESTS, folders, runs, strict=True):
         note = " (stopped after 90 seconds)"
     log = (Path(folder.name) / "run.log").read_text(encoding="utf-8")
     passed = "\nALL CHECKS PASSED" in log
-    failed = failed or not passed
     if not passed or "--log" in sys.argv:
         print(log)
-    print(f"{test}: Stata checks {'passed' if passed else 'FAILED'}{note}")
+    verdicts.append(f"{test}: Stata checks {'passed' if passed else 'FAILED'}{note}")
     folder.cleanup()
-sys.exit(failed)
+
+# Together and last, so that one log does not hide the other file's failure.
+print("\n".join(verdicts))
+sys.exit(any("FAILED" in verdict for verdict in verdicts))

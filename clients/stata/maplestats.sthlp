@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.3}{...}
+{* *! maplestats 0.6.4}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -216,7 +216,8 @@ the data in memory are kept.
 {opt all} loads every row that matches. Many tools return a first page, such as 50 rows of
 2,383, and the command says so in red. With {opt all} it asks for larger pages, one after
 another, up to 60. A tool without pages gives what fits in one answer, and the command says
-how many rows are missing.
+how many rows are missing. If the source fails before the last page, the command stops
+instead of giving some of the rows.
 
 {phang}
 {it:newvar}{cmd:=} names a series' variable: {cmd:unrate=v2062815}. Without a name it
@@ -259,7 +260,9 @@ They keep the values in memory for a variable both have.
 {phang}
 {opt append} adds the rows below the data in memory, as {helpb append} does.
 They take the shape of the data in memory, one variable per series or one row per series and
-period; {opt wide} and {opt long} choose. Give a series the same name to continue it.
+period; {opt wide} and {opt long} choose. Give a series the same name to continue it. If the
+data in memory are dated and the new rows count other periods, such as quarters under months,
+the command stops; {opt timevar(name)} puts the new dates in a variable of their own.
 
 {phang}
 {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)} puts the rows in a new
@@ -306,7 +309,8 @@ format; {opt timevar(name)} chooses another, and the command says which one it u
 {phang}
 {opt script(name)} is the language of the script of {cmd:maplestats code}, which without a
 tool's name fetches the data in memory again, if one call loaded them: {cmd:stata} (the default),
-{cmd:r}, {cmd:python}, {cmd:julia}, {cmd:sas} or {cmd:excel}.
+{cmd:r}, {cmd:python}, {cmd:julia}, {cmd:sas} or {cmd:excel}. It does not make the variables
+of {cmd:maplestats deflate}, and the command says so.
 
 {phang}
 {cmd:saving(}{it:filename}[{cmd:, replace}]{cmd:)} writes the script or the JSON
@@ -449,6 +453,7 @@ could not be reached or refused the request. 900: the result has more variables 
 {synopt:{cmd:r(n_merged)}}with {opt merge}, observations that found their period{p_end}
 {synopt:{cmd:r(n_unmatched)}}with {opt merge}, observations that did not{p_end}
 {synopt:{cmd:r(n_failed)}}number of series the server could not return{p_end}
+{synopt:{cmd:r(n_empty)}}number of series without a value for the periods asked for{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}
 {synopt:{cmd:r(tool)}}the tool{p_end}

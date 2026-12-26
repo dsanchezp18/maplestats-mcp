@@ -11,8 +11,16 @@ public final class MapleStatsException extends RuntimeException {
 
     public final int rc;
 
+    /** The server's code for a tool's error, such as invalid_input, or "". */
+    public final String code;
+
     public MapleStatsException(int rc, String message) {
+        this(rc, message, "");
+    }
+
+    public MapleStatsException(int rc, String message, String code) {
         super(message);
         this.rc = rc;
+        this.code = code;
     }
 }

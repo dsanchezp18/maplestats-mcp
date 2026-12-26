@@ -20,6 +20,20 @@ net install maplestats, from("`package'")
 which maplestats
 global MAPLESTATS_URL "`url'"
 
+tempfile log
+
+* Stops unless one of the dataset's notes, which can have quotes, holds this text
+
+program define noted
+    args text
+    local found 0
+    forvalues i = 1/`: char _dta[note0]' {
+        local note : char _dta[note`i']
+        local found = `found' + (strpos(`"`macval(note)'"', "`text'") > 0)
+    }
+    assert `found' == 1
+end
+
 * 1. Find a table and load its series by the names of their members ----
 
 maplestats find prices
@@ -170,6 +184,15 @@ maplestats boc FXUSDCAD, last(3) clear
 maplestats code, script(stata) saving("`plus'/last", replace)
 assert r(language) == "stata" & r(tool) == "boc_get_observations"
 
+* The script does not make the deflated variables, and says so
+
+maplestats deflate fxusdcad, base(2021)
+log using "`log'", text replace name(said)
+maplestats code, script(stata) saving("`plus'/last", replace)
+log close said
+assert strpos(fileread("`log'"), "does not make fxusdcad_real") > 0
+drop fxusdcad_real
+
 * A merge or an append that stops leaves the data of one call, so code still works
 
 quietly tostring fxusdcad, replace force
@@ -216,6 +239,72 @@ maplestats table 99-10-0001, geo("Alberta" "Ontario") products(1) last(3) long c
 maplestats table 99-10-0001, geo("Alberta" "Ontario") products(Food) last(3) append
 assert "`: label (vector_id) 1211'" == "Alberta" & "`: label (vector_id) 1221'" == "Alberta"
 
+* A series without values in the period is named, and the others load
+
+maplestats table 99-10-0001, geo("Alberta" "Ontario") products(3) names(ab on) ///
+    from(2020) to(2020) clear
+assert _N == 12 & c(k) == 2 & r(n_empty) == 1 & r(n_failed) == 0
+noted "No values for these periods: v1331 T1331. This series has values from 2023."
+capture noisily maplestats vector v1331, from(2020) to(2020) clear
+assert _rc == 2000 & _N == 12
+
+* Long merge skips it as well, and says which of the values it brings have a quality flag
+
+maplestats table 99-10-0001, geo("Alberta" "Ontario") products(1) from(2020) to(2020) ///
+    long names(cpi) clear
+maplestats table 99-10-0001, geo("Alberta" "Ontario") products(3) from(2020) to(2020) ///
+    long names(stores) merge
+assert _N == 24 & missing(stores) == (geography == "Ontario")
+noted "Quality flag, v1231: use with caution (2020-01-01, "
+
+* Bank series that do not state a frequency are monthly when their dates are
+
+maplestats boc tb=MADEMA, last(6) clear
+assert "`: format date'" == "%tm" & _N == 6
+quietly generate change = D.tb
+assert !missing(change[2])
+maplestats boc tb=MADEMA br=MADEMB, last(6) clear
+assert "`: format date'" == "%tm" & date[1] == tm(2020m1)
+maplestats boc rate=MADEA, last(6) clear
+assert "`: format date'" == "%td"
+
+* Rows of another frequency are not put under the ones in memory
+
+maplestats vector rate=v1111, from(2020m1) to(2020m2) clear
+capture noisily maplestats vector rate=v2111, from(2020m1) to(2020m6) append
+assert _rc == 111 & _N == 2 & c(k) == 2
+maplestats vector q=v2111, from(2020m1) to(2020m6) append timevar(quarter)
+assert _N == 4 & "`: format quarter'" == "%tq" & missing(date[3])
+
+* Computed values are not the published ones, nor are they missing any period
+
+maplestats vector cpi=v1901, from(2020) to(2021) clear
+log using "`log'", text replace name(said)
+maplestats vector cpi=v1901, from(2022) to(2023) transform(diff) append
+log close said
+scalar said = fileread("`log'")
+assert strpos(said, "cpi in memory is another series") & strpos(said, "diff = x_t")
+assert _N == 48
+maplestats vector cpi=v1901, transform(diff) clear
+assert _N == 48 & cpi == 1 & strpos("`r(limits)'", "Trimmed") == 0
+maplestats vector v1111, from(2020) to(2020) long clear
+log using "`log'", text replace name(said)
+maplestats vector v1111, from(2021) to(2021) transform(diff) append
+log close said
+assert strpos(fileread("`log'"), "in memory: as published") & _N == 24
+
+* An outage is not a series the table lacks, and its answer is not kept
+
+log using "`log'", text replace name(said)
+maplestats table 99-10-0001, geo("Canada" "Alberta") products(3) stat(2) last(3) ///
+    cache("`plus'/outage") clear
+assert r(n_missing) == 1
+log close said
+assert strpos(fileread("`log'"), "Not returned: Alberta") > 0
+assert strpos(fileread("`log'"), "unavailable") > 0
+local kept : dir "`plus'/outage" files "wds_get_data_from_cube_coord*"
+assert `"`kept'"' == ""
+
 * Constant dollars: the made-up index is each month's date
 
 clear
@@ -230,6 +319,16 @@ label variable wage `"Pay, "gross""'
 maplestats deflate wage, base(2021m1) generate(pay)
 assert `"`: variable label pay'"' == `"Pay, "gross" (2021m1 dollars)"'
 drop pay
+foreach pair in "Pay (Current dollars)|Pay (2021m1 dollars)" ///
+    "Pay (Dollars, millions)|Pay (2021m1 dollars, millions)" ///
+    "Pay (Persons)|Pay (Persons) (2021m1 dollars)" {
+    gettoken before after : pair, parse("|")
+    label variable wage "`before'"
+    maplestats deflate wage, base(2021m1) generate(pay)
+    assert "`: variable label pay'" == substr("`after'", 2, .)
+    drop pay
+}
+label variable wage ""
 
 * A name too long for _real is cut to the 32 characters Stata allows
 

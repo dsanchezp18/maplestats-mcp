@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -51,6 +52,14 @@ public final class Computed {
         Json.array(computed.get("notes")).forEach(note -> found.add(prefix + Json.text(note)));
     }
 
+    /** The formula, or null when the values are the published ones. */
+    private static String how(Map<String, Object> computed) {
+        boolean published = "level".equals(computed.get("transform")) && (computed.get("aggregation") == null
+                || Objects.equals(computed.get("periods_per_year"), computed.get("source_periods_per_year")));
+        return published ? null
+                : Json.text(computed.get("formula")).replaceFirst("^(Computed by|Calculé par) MapleStats ?: ", "");
+    }
+
     private List<Object> oneSeries(Map<String, Object> fields, Map<String, Object> computed, String time) {
         note(fields.containsKey("vector_id") ? "v" + Json.text(fields.get("vector_id")) : "", computed);
 
@@ -59,6 +68,7 @@ public final class Computed {
         if (!context.isEmpty()) {
             context.put("unit", computed.get("unit"));
             context.put("frequency", computed.get("frequency"));
+            context.put("computed", how(computed));
             context.remove("scale");
         }
         List<Object> rows = new ArrayList<>();
@@ -84,6 +94,7 @@ public final class Computed {
             if (!about.isEmpty()) {
                 about.put("unit", computed.get("unit"));
                 about.put("frequency", computed.get("frequency"));
+                about.put("computed", how(computed));
             }
             for (Object item : Json.array(computed.get("points"))) {
                 Map<String, Object> point = Json.object(item);

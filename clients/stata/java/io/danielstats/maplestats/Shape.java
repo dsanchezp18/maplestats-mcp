@@ -1,5 +1,6 @@
 package io.danielstats.maplestats;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -9,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Supplier;
 
 /**
@@ -56,11 +58,14 @@ public final class Shape {
     /** Fields left out because they are not among the main ones. */
     public final List<String> dropped = new ArrayList<>();
 
-    /** With wide, the values that carry a quality flag, which has no variable of its own. */
+    /** The values that carry a quality flag, for the datasets that have no variable for it. */
     public final List<String> flags = new ArrayList<>();
 
     /** The frequency every row shares, in the server's words, or "". */
     public final String frequency;
+
+    /** How the values of every row were computed, or "" for published ones. */
+    public String computed = "";
 
     /** Whether the series come in more than one frequency. */
     public boolean mixed = false;
@@ -68,9 +73,9 @@ public final class Shape {
     public Shape(Object payload, List<Map<String, Object>> records, boolean all, boolean wide) {
         rows = records;
         Set<String> fields = fields();
-        frequency = frequency(payload);
         boolean vectors = fields.containsAll(Arrays.asList("vector_id", "ref_period", "value"))
                 && fields.stream().anyMatch(field -> field.startsWith("context."));
+        frequency = frequency(payload, vectors);
         if (vectors) {
             describeVectors();
 
@@ -86,8 +91,15 @@ public final class Shape {
         describeNamedSeries(payload);
         if (wide) {
             widen();
-        } else if (!all) {
-            keepMain(vectors);
+        } else {
+            if (vectors) {
+                Map<String, List<String>> flagged = new LinkedHashMap<>();
+                rows.forEach(row -> flag(flagged, "v" + Json.text(row.get("vector_id")), row, "ref_period"));
+                list(flagged);
+            }
+            if (!all) {
+                keepMain(vectors);
+            }
         }
         shorten();
     }
@@ -98,17 +110,58 @@ public final class Shape {
         return fields;
     }
 
-    /** The frequency all the series have. */
-    private String frequency(Object payload) {
+    /** The frequency all the series have; the Bank of Canada leaves out that of some. */
+    private String frequency(Object payload, boolean vectors) {
         Set<String> found = new LinkedHashSet<>();
         rows.forEach(row -> found.add(Json.text(row.getOrDefault("context.frequency", row.get("frequency")))));
+        Map<String, Object> named = Json.object(Json.object(payload).get("series"));
         if (found.equals(Set.of(""))) {
             found.clear();
-            Json.object(Json.object(payload).get("series")).values()
-                    .forEach(series -> found.add(Json.text(Json.object(series).get("frequency"))));
+            named.values().forEach(series -> found.add(Json.text(Json.object(series).get("frequency"))));
         }
         mixed = found.size() > 1;
-        return found.size() == 1 ? found.iterator().next() : "";
+        String only = found.size() == 1 ? found.iterator().next() : "";
+        if (!vectors && named.isEmpty() || !found.contains("") && !(vectors && found.isEmpty())) {
+            return only;
+        }
+
+        // Some series do not say: their dates do.
+        found.remove("");
+        if (found.size() > 1) {
+            return "";
+        }
+        String said = found.isEmpty() ? "" : found.iterator().next();
+        String seen = seen();
+        List<String> units = Arrays.asList("%tm", "%tq", "%ty");
+        int coarse = units.indexOf(Dates.unit(said));
+        mixed = coarse >= 0 && (seen == null || !seen.isEmpty() && units.indexOf(Dates.unit(seen)) < coarse);
+        return mixed ? "" : !said.isEmpty() ? said : seen == null ? "" : seen;
+    }
+
+    /**
+     * The frequency the dates show when all are the first of a month: "" for a single date, and
+     * null when some are another day.
+     */
+    private String seen() {
+        String time = first(TIME, fields());
+        Set<Integer> months = new TreeSet<>();
+        for (Map<String, Object> row : rows) {
+            String date = Json.text(row.get(time));
+            if (date.matches("\\d{4}-\\d{2}-01")) {
+                months.add(Integer.parseInt(date.substring(0, 4)) * 12 + Integer.parseInt(date.substring(5, 7)) - 1);
+            } else if (!date.isEmpty()) {
+                return null;
+            }
+        }
+        if (months.size() < 2) {
+            return "";
+        }
+        int start = months.iterator().next();
+        int step = 0;
+        for (int month : months) {
+            step = BigInteger.valueOf(step).gcd(BigInteger.valueOf(month - start)).intValue();
+        }
+        return step % 12 == 0 && start % 12 == 0 ? "annual" : step % 3 == 0 ? "quarterly" : "monthly";
     }
 
     private static String unit(Object unit, Object scale) {
@@ -129,13 +182,23 @@ public final class Shape {
 
     private final Map<String, String> vectorTitles = new LinkedHashMap<>();
     private final Map<String, String> vectorUnits = new LinkedHashMap<>();
+    private final Map<String, String> vectorFormulas = new LinkedHashMap<>();
+
+    /** A series' full title, with its unit and how its values were computed. */
+    private static String title(String title, String unit, String formula) {
+        return title + (unit.isEmpty() ? "" : " (" + unit + ")") + (formula.isEmpty() ? "" : "; " + formula);
+    }
 
     private void describeVectors() {
         for (Map<String, Object> row : rows) {
             String id = Json.text(row.get("vector_id"));
             vectorTitles.putIfAbsent(id, Json.text(row.get("context.series_title")));
             vectorUnits.putIfAbsent(id, unit(row.get("context.unit"), row.get("context.scale")));
+            vectorFormulas.putIfAbsent(id, Json.text(row.get("context.computed")));
+            row.remove("context.computed");
         }
+        Set<String> formulas = new LinkedHashSet<>(vectorFormulas.values());
+        computed = formulas.size() == 1 ? formulas.iterator().next() : "";
         Set<String> units = new LinkedHashSet<>(vectorUnits.values());
         String shared = units.size() == 1 ? units.iterator().next() : "";
         if (!shared.isEmpty()) {
@@ -151,7 +214,7 @@ public final class Shape {
             if (!title.isEmpty()) {
                 String unit = Json.text(series.get("unit"));
                 labels.put("values." + name, label(title, unit));
-                titles.put("values." + name, title + (unit.isEmpty() ? "" : " (" + unit + ")"));
+                titles.put("values." + name, title(title, unit, Json.text(series.get("computed"))));
             }
         });
     }
@@ -160,8 +223,7 @@ public final class Shape {
     public List<String> seriesLines() {
         List<String> lines = new ArrayList<>();
         vectorTitles.forEach((id, title) -> {
-            String unit = vectorUnits.get(id);
-            lines.add("v" + id + ": " + title + (unit.isEmpty() ? "" : " (" + unit + ")"));
+            lines.add("v" + id + ": " + title(title, vectorUnits.get(id), ""));
         });
         return lines;
     }
@@ -199,6 +261,19 @@ public final class Shape {
 
     private static String first(List<String> names, Set<String> fields) {
         return names.stream().filter(fields::contains).findFirst().orElse(null);
+    }
+
+    private static void flag(Map<String, List<String>> flagged, String name, Map<String, Object> row, String time) {
+        for (String field : Arrays.asList("status", "symbol")) {
+            String flag = Json.text(row.get(field));
+            if (!PLAIN.contains(flag.toLowerCase(Locale.ROOT))) {
+                flagged.computeIfAbsent(name + ": " + flag, key -> new ArrayList<>()).add(Json.text(row.get(time)));
+            }
+        }
+    }
+
+    private void list(Map<String, List<String>> flagged) {
+        flagged.forEach((flag, dates) -> flags.add(flag + " (" + String.join(", ", dates) + ")"));
     }
 
     /** One row per period and one field per series. */
@@ -243,14 +318,9 @@ public final class Shape {
                                 + "; chargez-la sans wide"));
             }
             out.put(name, row.get("value"));
-            for (String field : Arrays.asList("status", "symbol")) {
-                String flag = Json.text(row.get(field));
-                if (!PLAIN.contains(flag.toLowerCase(Locale.ROOT))) {
-                    flagged.computeIfAbsent(name + ": " + flag, key -> new ArrayList<>()).add(Json.text(row.get(time)));
-                }
-            }
+            flag(flagged, name, row, time);
         }
-        flagged.forEach((flag, dates) -> flags.add(flag + " (" + String.join(", ", dates) + ")"));
+        list(flagged);
         if (!already) {
             fields.stream().filter(field -> !Arrays.asList(series, time, "value").contains(field)).forEach(dropped::add);
         }
@@ -273,7 +343,7 @@ public final class Shape {
             }
             String unit = vectorUnits.get(id);
             labels.put("v" + id, label(distinct.isEmpty() ? title : String.join("; ", distinct), unit));
-            titles.put("v" + id, title + (unit.isEmpty() ? "" : " (" + unit + ")"));
+            titles.put("v" + id, title(title, unit, vectorFormulas.get(id)));
         });
     }
 

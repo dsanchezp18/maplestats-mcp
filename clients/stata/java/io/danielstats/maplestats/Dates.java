@@ -98,7 +98,8 @@ final class Dates {
         return span == 1 || span > 1 && different.size() > 1;
     }
 
-    private static String unit(String frequency) {
+    /** The format of a frequency's periods, or null for days and anything else. */
+    static String unit(String frequency) {
         String word = frequency.toLowerCase(Locale.ROOT);
         return word.matches("monthly|mensuel(le)?") ? "%tm"
                 : word.matches("quarterly|trimestriel(le)?") ? "%tq"
