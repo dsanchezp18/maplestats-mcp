@@ -214,6 +214,12 @@ def test_first_calls_counts_only_each_answers_first_call_to_a_tool():
     assert first_calls([{"tool_calls": []}])["first_call_rejected"] is None
 
 
+def test_a_notice_with_a_plain_text_message_is_skipped():
+    events = [{"type": "system", "message": "a notice"}, {"type": "system"}]
+    assert run.routed_calls(events) == []
+    assert run.tool_inputs(events) == []
+
+
 def test_tool_inputs_keeps_commands_urls_and_searches_in_order():
     def use(name: str, **given: str) -> dict[str, Any]:
         return {"type": "tool_use", "name": name, "input": given}

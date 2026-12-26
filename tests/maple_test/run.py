@@ -399,6 +399,12 @@ class Answer:
 _ERROR_CODE = re.compile(r"\[([a-z_]+)\]")
 
 
+def _content(event: dict[str, Any]) -> Any:
+    """An event's message content; None for a notice whose message is plain text."""
+    message = event.get("message")
+    return message.get("content") if isinstance(message, dict) else None
+
+
 def routed_calls(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The call_tool calls in a stream-json transcript, each with its result's error code.
 
@@ -409,7 +415,7 @@ def routed_calls(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     pending: dict[str, dict[str, Any]] = {}
     calls: list[dict[str, Any]] = []
     for event in events:
-        content = (event.get("message") or {}).get("content")
+        content = _content(event)
         if not isinstance(content, list):
             continue
         for block in content:
@@ -434,7 +440,7 @@ def tool_inputs(events: list[dict[str, Any]]) -> list[str]:
     """Each shell command, URL and search in the CLI's events, in order."""
     out = []
     for event in events:
-        content = (event.get("message") or {}).get("content")
+        content = _content(event)
         for block in content if isinstance(content, list) else []:
             if block.get("type") == "tool_use":
                 given = block.get("input") or {}
