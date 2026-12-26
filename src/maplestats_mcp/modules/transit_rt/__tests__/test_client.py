@@ -956,7 +956,7 @@ async def test_route_and_stop_filters_keep_alerts_about_the_whole_agency(httpx_m
     informed[4].trip.trip_id = "t1"
     httpx_mock.add_response(url=_url("calgary", "alerts"), content=feed.SerializeToString())
 
-    async def ids(**filters: str) -> list[str]:
+    async def ids(**filters: Any) -> list[str]:
         result = await client.get_service_alerts("calgary", **filters)
         return [a.alert_id for a in result.alerts]
 

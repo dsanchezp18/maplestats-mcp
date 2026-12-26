@@ -399,7 +399,11 @@ async def get_rates(
     # before it may have ended sooner than the file implies.
     unsure = {(r.code, r.effective_date) for r in everything if r.conflicting}
     for rate in matched:
-        if rate.until and (rate.code, rate.until + timedelta(days=1)) in unsure:
+        if (
+            rate.wage is not None
+            and rate.until
+            and (rate.code, rate.until + timedelta(days=1)) in unsure
+        ):
             notes.append(
                 pick(
                     lang,
