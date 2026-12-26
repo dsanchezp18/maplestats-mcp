@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from datetime import date
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -1303,7 +1304,7 @@ async def test_a_label_in_french_or_shortened_is_the_same_place(monkeypatch):
     }
     cube = {**LFS, "dimension": [dim]}
     for label in ("Colombie-Britannique", "British Columbia", "B.C.", "BC", "C.-B."):
-        ctx = SimpleNamespace(
+        ctx: Any = SimpleNamespace(
             cube=cube,
             product_id=14100287,
             coordinate="7.0.0.0.0.0.0.0.0.0",
