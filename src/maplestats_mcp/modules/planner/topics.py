@@ -1493,6 +1493,9 @@ TOPICS: tuple[Topic, ...] = (
             "refugee",
             "study permit",
             "work permit",
+            "visa",
+            "citizenship",
+            "citoyennete",
             "crs",
             "asylum",
             "international student",
@@ -1501,6 +1504,7 @@ TOPICS: tuple[Topic, ...] = (
             "resident permanent",
             "refugie",
             "demandeur d'asile",
+            "demande d'asile",
             "permis d'etudes",
             "permis de travail",
             "entree express",
@@ -4570,6 +4574,9 @@ US_COVERED_TERMS: tuple[str, ...] = (
     "masse monetaire",
     "credit a la consommation",
 )
+# Topics about another country by nature: a question that matches one is not refused for
+# naming that country.
+CROSS_BORDER_TOPICS = frozenset({"immigration", "refugee_claims", "sanctions", "foreign_aid"})
 CROSS_BORDER_TERMS: tuple[str, ...] = (
     *_TRADE_TERMS,
     # US measures on trade, answered by the us_register_ tools (US_TRADE_MEASURES below).

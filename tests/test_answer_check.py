@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from datetime import date
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -1289,3 +1290,25 @@ def test_a_value_in_thousands_from_the_newer_period_names_both_mistakes():
         0, figure, 2684.2, 1000.0, "thousands", "2026-09", ("2026-10", 2659.9), "en"
     )
     assert [p.check for p in problems] == ["scale"]
+
+
+async def test_a_label_in_french_or_shortened_is_the_same_place(monkeypatch):
+    # Until 2026-12-25 "Colombie-Britannique" on a British Columbia figure was a mistake.
+    member = {"memberId": 7, "memberNameEn": "British Columbia"}
+    member["memberNameFr"] = "Colombie-Britannique"
+    canada = {"memberId": 1, "memberNameEn": "Canada", "memberNameFr": "Canada"}
+    dim = {
+        "dimensionPositionId": 1,
+        "dimensionNameEn": "Geography",
+        "member": [canada, member],
+    }
+    cube = {**LFS, "dimension": [dim]}
+    for label in ("Colombie-Britannique", "British Columbia", "B.C.", "BC", "C.-B."):
+        ctx: Any = SimpleNamespace(
+            cube=cube,
+            product_id=14100287,
+            coordinate="7.0.0.0.0.0.0.0.0.0",
+            figure=SimpleNamespace(geography=label),
+        )
+        monkeypatch.setattr(client, "_geography", lambda _: (dim, member))
+        assert await client._check_geography(ctx, "Taux de chômage", "en") == [], label

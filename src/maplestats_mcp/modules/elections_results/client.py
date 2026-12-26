@@ -6,7 +6,6 @@ headers and names stay exactly as Elections Canada wrote them.
 
 from __future__ import annotations
 
-import unicodedata
 from collections import defaultdict
 from typing import Literal
 
@@ -23,6 +22,7 @@ from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput
 from maplestats_mcp.shared.fr_typography import fr_or_en, french_spacing, lang_error
 from maplestats_mcp.shared.limits import fit_to_budget, join_limits
+from maplestats_mcp.shared.place_names import closest_note, fold_name
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
 _LIMITER = get_limiter(
@@ -99,8 +99,7 @@ def bad_offset(lang: str) -> InvalidInput:
 
 
 def _fold(text: str) -> str:
-    stripped = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in stripped if not unicodedata.combining(c)).casefold().strip()
+    return fold_name(text)
 
 
 def _party_text(cells: list[str]) -> dict[str, str]:
@@ -267,6 +266,7 @@ async def get_table(
         wanted = province_needle(province)
         rows = [r for r in rows if wanted in _fold(r.get(column, ""))]
 
+    closest: str | None = None
     if district:
         column = _first_column(
             columns, starts=("electoral district",), avoid=("number", "numéro", "numero")
@@ -280,12 +280,15 @@ async def get_table(
                 f"elections_results : le tableau {table!r} n'a pas de circonscription.",
             )
         wanted = _fold(district)
+        districts = {r.get(column, "") for r in rows}
         rows = [
             r
             for r in rows
             if wanted in _fold(r.get(column, ""))
             or (number_column is not None and wanted == r.get(number_column, "").strip())
         ]
+        if not rows:
+            closest = closest_note(district, districts, lang)
 
     party_cell_note: str | None = None
     if party:
@@ -397,6 +400,7 @@ async def get_table(
                 if truncated
                 else None,
                 no_match,
+                closest,
                 party_cell_note,
                 # The CSV's own (bilingual) headers and its values are kept as published.
                 "Les en-têtes (bilingues) et les valeurs sont ceux du fichier d'Élections "

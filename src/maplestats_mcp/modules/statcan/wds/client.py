@@ -1730,9 +1730,11 @@ def _kept_members(
         asked = {str(a).strip().lower() for a in asked_for}
 
         def labels(member: dict[str, Any]) -> set[str]:
-            return {
-                str(member.get(k) or "").strip().lower() for k in ("memberNameEn", "memberNameFr")
-            } | {str(member.get("memberId"))}
+            spelled = [str(member.get(k) or "").strip() for k in ("memberNameEn", "memberNameFr")]
+            # The table's CSV and web page write "Manufacturing [31-33]".
+            if code := str(member.get("classificationCode") or "").strip():
+                spelled += [f"{name} [{code}]" for name in spelled]
+            return {name.lower() for name in spelled} | {str(member.get("memberId"))}
 
         found = [m for m in every if labels(m) & asked]
         matched = set().union(*(labels(m) for m in found))

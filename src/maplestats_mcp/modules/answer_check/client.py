@@ -494,6 +494,18 @@ async def _check_geography(ctx: _Ctx, question: str, lang: str) -> list[AnswerPr
     wanted = [(labelled, _place_kind(labelled))] if labelled else _asked_places(question)
     if not wanted or any(_geo_match(place, series_geo, kind) for place, kind in wanted):
         return []
+    if labelled:
+        # The label in French or shortened ("Colombie-Britannique", "B.C."): read it as a
+        # place in a question is, and try the member's French name.
+        # "Lévis (Québec)" is the French form of "Lévis, Quebec".
+        french_geo = str(member.get("memberNameFr") or "").replace(" (", ", ")
+        if _geo_match(labelled, french_geo, _place_kind(labelled)):
+            return []
+        resolved = _asked_places(labelled)
+        if len(resolved) == 1:
+            wanted = resolved
+            if _geo_match(wanted[0][0], series_geo, wanted[0][1]):
+                return []
     shown_geo = auto_notes.member_name(member, lang)
     table_members = list_or_empty(dim, "member")
     table = _table(ctx.product_id)

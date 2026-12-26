@@ -354,3 +354,35 @@ def test_processing_time_documents_how_a_compound_or_a_range_is_read():
 
     amount = ProcessingTime.model_fields["amount"].description or ""
     assert "finest unit" in amount and "upper bound" in amount
+
+
+_MORE_COUNTRIES = {
+    "data-ptime-en": {
+        **_PTIME_EN,
+        "work": {**_PTIME_EN["work"], "GB": "9 weeks", "UA": "7 weeks", "NG": "12 weeks"},
+    },
+    "data-country-name-en": {
+        "country-name": {
+            **_COUNTRIES_EN["country-name"],
+            "GB": "United Kingdom",
+            "UA": "Ukraine",
+            "NE": "Niger",
+        }
+    },
+}
+
+
+@pytest.mark.parametrize("asked", ["UK", "uk", "U.K.", "Great Britain", "GB", "United Kingdom"])
+async def test_uk_is_the_united_kingdom_not_ukraine(httpx_mock, asked):
+    # Until 2026-12-25 "UK" was found inside "UKraine" and returned Ukraine's time.
+    _mock(httpx_mock, _MORE_COUNTRIES)
+    result = await client.get_processing_time("work", country=asked)
+    assert [(c.country_code, c.time.text) for c in result.countries] == [("GB", "9 weeks")]
+
+
+async def test_a_country_without_a_time_is_not_answered_with_another(httpx_mock):
+    _mock(httpx_mock, _MORE_COUNTRIES)
+    with pytest.raises(NotFound, match="Niger"):
+        await client.get_processing_time("work", country="Niger")
+    with pytest.raises(NotFound):
+        await client.get_processing_time("work", country="raine")

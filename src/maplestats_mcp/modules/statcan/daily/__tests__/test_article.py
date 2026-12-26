@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -215,3 +216,13 @@ async def test_get_article_unmatched_title_is_invalid_input(httpx_mock):
     httpx_mock.add_response(url=_ARCHIVE_URL, json=_ARCHIVE)
     with pytest.raises(InvalidInput, match="no published article matched"):
         await client.get_article("labour force survey")
+
+
+async def test_a_title_due_out_today_says_the_article_is_an_earlier_one(httpx_mock):
+    today = datetime.now(ZoneInfo(client.constants.CALENDAR_TIMEZONE)).date()
+    due = {**_ARCHIVE[0], "date": f"{today} 00:00:01", "url": ""}
+    httpx_mock.add_response(url=_ARCHIVE_URL, json=[due, *_ARCHIVE])
+    httpx_mock.add_response(url=_URL, text=_PAGE)
+    article = await client.get_article("Canadian international merchandise trade")
+    assert article.article_id == "dq261104a"
+    assert f"due out today ({today})" in (article.provenance.limits or "")

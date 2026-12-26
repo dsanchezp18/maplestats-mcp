@@ -120,6 +120,37 @@ def _provenance(payload: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def _per_series_note(item: Trimmed, lang: str) -> str:
+    """What was kept of a flat table that lists several series one after the other."""
+    kept, total = item.kept, item.total
+    if lang == "en":
+        counts = f"({kept:,} of {total:,} items in `{item.pattern}`)"
+        if item.per_series:
+            return (
+                f"at most the {item.per_series:,} most recent rows of each of the "
+                f"{item.series_total:,} series {counts}"
+            )
+        return (
+            f"the latest row of the first {item.series_kept:,} of {item.series_total:,} series "
+            f"{counts}; the other {item.series_total - item.series_kept:,} series have no row here"
+        )
+
+    def number(n: int | None) -> str:
+        return f"{n or 0:,}".replace(",", " ")
+
+    counts = f"({number(kept)} éléments sur {number(total)} de `{item.pattern}`)"
+    if item.per_series:
+        return (
+            f"au plus les {number(item.per_series)} lignes les plus récentes de chacune des "
+            f"{number(item.series_total)} séries {counts}"
+        )
+    return (
+        f"la dernière ligne des {number(item.series_kept)} premières séries sur "
+        f"{number(item.series_total)} {counts} ; les "
+        f"{number(item.series_total - item.series_kept)} autres séries n'ont aucune ligne ici"
+    )
+
+
 def trim_note(trimmed: list[Trimmed], max_bytes: int, tool: str, lang: str) -> str:
     """One sentence on what the budget cut and how to get the rest."""
     parts_en: list[str] = []
@@ -127,6 +158,10 @@ def trim_note(trimmed: list[Trimmed], max_bytes: int, tool: str, lang: str) -> s
     for item in trimmed:
         each_en = " (across all of them)" if item.lists > 1 else ""
         each_fr = " (toutes listes confondues)" if item.lists > 1 else ""
+        if item.per_series is not None:
+            parts_en.append(_per_series_note(item, "en"))
+            parts_fr.append(_per_series_note(item, "fr"))
+            continue
         which = "most recent" if item.latest else "first"
         parts_en.append(
             f"the {which} {item.kept:,} of {item.total:,} items in `{item.pattern}`{each_en}"

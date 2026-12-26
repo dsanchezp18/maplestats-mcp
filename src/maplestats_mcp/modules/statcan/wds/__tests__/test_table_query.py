@@ -714,3 +714,48 @@ async def test_a_rebuild_past_the_time_budget_stops_with_the_took_too_long_error
     with pytest.raises(UpstreamUnavailable, match="took longer than this tool's 80 s"):
         await _query("SELECT count(*) FROM obs")
     assert len(calls) == 3
+
+
+@pytest.fixture
+def coded_table(table, monkeypatch):
+    """The same table with codes: the file's "Employment [E1]" is "Employment" in WDS."""
+    cube = _cube()
+    for member in cube["dimension"][1]["member"]:
+        member["classificationCode"] = f"E{member['memberId']}"
+    cube["dimension"][0]["member"][0]["classificationCode"] = "11124"
+
+    async def raw(pid):
+        return cube, False
+
+    body = _csv().replace(b'"Employment"', b'"Employment [E3]"')
+    body = body.replace(b'"Unemployment rate"', b'"Unemployment rate [E7]"')
+    monkeypatch.setattr(client, "cube_metadata_raw", raw)
+
+    class _Coded(_FakeStream):
+        def __init__(self, url, member, **kwargs) -> None:
+            self.lines = body.split(b"\n")
+
+    monkeypatch.setattr(table_query, "MemberStream", _Coded)
+
+
+_COUNT = "SELECT labour_force_characteristics AS m, count(*) AS n FROM obs WHERE {} GROUP BY 1"
+
+
+async def test_a_member_is_found_with_or_without_its_code(coded_table):
+    # Until 2026-12-25 "Manufacturing [31-33]" and "Manufacturing" both matched no row of
+    # the file for a table whose members have codes.
+    plain = await _query(
+        _COUNT.format("labour_force_characteristics = 'Employment'"),
+        members={"Labour force characteristics": ["Employment"]},
+    )
+    assert [r[0] if isinstance(r, list | tuple) else r["m"] for r in plain.rows] == ["Employment"]
+    coded = await _query(
+        _COUNT.format("labour_force_characteristics = 'Employment [E3]'"),
+        members={"Labour force characteristics": ["Employment [E3]"]},
+    )
+    assert [r[0] if isinstance(r, list | tuple) else r["m"] for r in coded.rows] == [
+        "Employment [E3]"
+    ]
+    # Geography members have codes too, and the file writes them without.
+    places = await _query("SELECT DISTINCT geography FROM obs WHERE geography = 'Canada'")
+    assert places.row_count == 1

@@ -4,6 +4,9 @@ and Generic Data documents)."""
 
 from __future__ import annotations
 
+from datetime import date
+from types import SimpleNamespace
+
 import pytest
 
 from maplestats_mcp.modules.statcan.sdmx import client, constants
@@ -153,3 +156,30 @@ def test_parse_data_respects_max_rows_cap():
 async def test_get_data_rejects_last_n_with_start_period():
     with pytest.raises(InvalidInput):
         await client.get_data(18100004, "2", start_period="2020-01", last_n_observations=5)
+
+
+async def test_yearly_periods_sent_by_sdmx_get_their_span_from_wds(monkeypatch):
+    series = client.SdmxSeries(
+        series_key={"Geography": "1"},
+        vector_id=466668,
+        observations=[
+            client.SdmxObservation(period="2024", value=1.0),
+            client.SdmxObservation(period="2025", value=2.0),
+        ],
+    )
+    asked = []
+
+    async def latest(vectors, n):
+        asked.append((vectors, n))
+        point = SimpleNamespace(
+            ref_period=date(2025, 1, 1), ref_period_span="2025-07-01/2026-07-01"
+        )
+        return SimpleNamespace(series=[SimpleNamespace(vector_id=466668, observations=[point])])
+
+    monkeypatch.setattr(client.wds_client, "get_data_from_vectors_and_latest_n_periods", latest)
+    await client._add_spans([series])
+    assert asked == [([466668], 1)]
+    assert [o.ref_period_span for o in series.observations] == [
+        "2024-07-01/2025-07-01",
+        "2025-07-01/2026-07-01",
+    ]

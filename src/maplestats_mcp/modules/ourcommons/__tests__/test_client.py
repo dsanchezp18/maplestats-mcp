@@ -212,3 +212,14 @@ def test_a_blank_expense_cell_stays_missing_not_zero():
     assert expenditures._amount(" 12.50 ") == 12.5
     assert expenditures._present_sum([10.0, None, 2.5]) == 12.5
     assert expenditures._present_sum([None, None]) is None
+
+
+async def test_province_aliases_with_hyphens_match_spaces(httpx_mock):
+    httpx_mock.add_response(
+        url=constants.MEMBERS_URL.format(lang="fr"),
+        content=_bytes("members_fr.xml"),
+        is_reusable=True,
+    )
+    for asked in ("Colombie-Britannique", "colombie britannique", "British-Columbia"):
+        found = await client.list_members(province=asked, lang="fr")
+        assert found.total_members == 6, asked

@@ -606,6 +606,30 @@ async def list_application_types(
     )
 
 
+# Codes and short names people type for a country IRCC lists under its ISO code. As plain
+# text "UK" is inside "UKraine", which is what it returned until 2026-12-25.
+_COUNTRY_ALIASES = {
+    "uk": "GB",
+    "u k": "GB",
+    "great britain": "GB",
+    "britain": "GB",
+    "england": "GB",
+    "grande bretagne": "GB",
+    "royaume uni": "GB",
+    "united kingdom": "GB",
+    "usa": "US",
+    "u s": "US",
+    "u s a": "US",
+    "united states": "US",
+    "america": "US",
+    "etats unis": "US",
+    "uae": "AE",
+    "u a e": "AE",
+    "emirates": "AE",
+    "eau": "AE",
+}
+
+
 def _resolve_country(
     query: str, available: dict[str, Any], names: dict[str, str], lang: str
 ) -> str:
@@ -613,10 +637,25 @@ def _resolve_country(
     if text.upper() in available:
         return text.upper()
     key = _fold(text)
+    alias = _COUNTRY_ALIASES.get(key)
+    if alias in available:
+        return alias
     exact = [c for c in available if _fold(names.get(c, "")) == key]
     if len(exact) == 1:
         return exact[0]
-    partial = [c for c in available if key and key in _fold(names.get(c, ""))]
+    # A country named in full that has no figure here: "Niger" is not Nigeria.
+    known = next((c for c, name in names.items() if key and _fold(name) == key), alias)
+    if known and not exact:
+        raise_localized(
+            NotFound,
+            f"IRCC gives no processing time for {names.get(known, query)} ({known}) for this "
+            "application type; leave country out to get every country it lists.",
+            f"IRCC ne donne aucun délai pour {names.get(known, query)} ({known}) pour ce type "
+            "de demande ; omettez country pour obtenir tous les pays de la liste.",
+            lang,
+        )
+    # Whole words of the name only: a piece of a word finds other countries.
+    partial = [c for c in available if key and f" {key} " in f" {_fold(names.get(c, ''))} "]
     if len(partial) == 1:
         return partial[0]
     if not partial:

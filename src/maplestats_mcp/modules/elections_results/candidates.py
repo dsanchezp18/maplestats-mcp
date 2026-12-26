@@ -28,6 +28,7 @@ from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.fr_typography import fr_or_en, lang_error
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.models import Provenance
+from maplestats_mcp.shared.place_names import closest_note
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
 DATASET_DOI = "https://doi.org/10.7910/DVN/ABFNSQ"
@@ -230,6 +231,7 @@ async def get_candidates(
             )
     if year is not None:
         rows = [r for r in rows if _int(r["year"]) == year]
+    closest: str | None = None
     for column, text in (
         ("province", province),
         ("riding", riding),
@@ -237,8 +239,11 @@ async def get_candidates(
         ("party_raw", party),
     ):
         if text:
+            names = {r[column] for r in rows}
             needle = province_needle(text) if column == "province" else _fold(text)
             rows = [r for r in rows if needle in _fold(r[column])]
+            if column == "riding" and not rows:
+                closest = closest_note(text, names, lang)
     if winners_only:
         rows = [r for r in rows if r["elected"] == "Elected"]
 
@@ -287,6 +292,7 @@ async def get_candidates(
                 "elections_results_get_table.",
             ),
             limits=join_limits(
+                closest,
                 fr_or_en(
                     lang,
                     f"Showing rows {offset + 1} to {offset + len(page)} of {total}.",
