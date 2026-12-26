@@ -163,6 +163,16 @@ async def test_federal_relative_url_redirects_to_blob_and_reads_cp1252_csv(httpx
     assert result.provenance.licence and "ca-ogl-lgo" in result.provenance.licence
 
 
+async def test_a_cut_cell_is_disclosed(httpx_mock):
+    _mock_api(httpx_mock, _resource(FED_FILE))
+    body = f"id,decision,year\n1,{'word ' * 200},2024\n".encode()
+    httpx_mock.add_response(url=FED_FILE, content=body)
+    result = await files.read_resource("federal", RES)
+    assert len(result.rows[0]["decision"]) == 500
+    assert "cut at 500 characters" in (result.provenance.limits or "")
+    assert "'decision'" in (result.provenance.limits or "")
+
+
 async def test_redirect_to_a_host_off_the_list_is_refused_before_it_is_requested(httpx_mock):
     _mock_api(httpx_mock, _resource(FED_FILE))
     httpx_mock.add_response(

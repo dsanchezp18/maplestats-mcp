@@ -438,6 +438,7 @@ async def read_file(
                 f"la feuille n'a été parcourue que jusqu'à {tables.MAX_SCAN_ROWS} lignes",
             )
         )
+    notes.extend(tables.page_notes(result, lang))
     if more:
         notes.append(
             pick(

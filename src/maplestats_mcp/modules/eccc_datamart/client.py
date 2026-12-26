@@ -942,6 +942,7 @@ async def read_file(
             if lang != "fr"
             else f"le fichier n'a été parcouru que jusqu'à {tables.MAX_SCAN_ROWS} lignes"
         )
+    notes.extend(tables.page_notes(result, lang))
     if more:
         last = offset + len(result.rows)
         notes.append(

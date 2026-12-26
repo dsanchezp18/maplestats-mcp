@@ -427,7 +427,8 @@ class FileRows(BaseModel):
     all_columns: list[str]
     columns: list[str] = Field(description="The columns returned.")
     rows: list[dict[str, str]] = Field(
-        description="Rows as published (text), keyed by column name."
+        description="Rows as published (text), keyed by column name. Cells are cut at 500 "
+        "characters; provenance.limits names the columns where that happened."
     )
     total_rows: int = Field(description="Rows that matched, before offset and limit.")
     offset: int
