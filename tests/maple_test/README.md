@@ -1940,6 +1940,11 @@ Q-11's grading described 2024 to 2025, the question's first wording; it now desc
 December 23, still fourth of four), but its original key is kept, as explained above. A
 correct new answer to Q-39 can therefore be marked wrong.
 
+**BIS questions, checked 2026-12-26.** The API was still down, so five of the six were read
+from the BIS's bulk download files. N-24 changes from 218.8% to 219.0% of GDP in v4 and v5
+(revised by the BIS, file of Nov. 27); X-10, X-11, X-12 and H-24 still hold. X-09 was not
+re-read. In v6 the same N-24 correction is due before the question is asked of any tool.
+
 ## Shelf life
 
 Two questions depend on today's calendar: M-13 holds until StatCan publishes Q4 2026 GDP

@@ -3855,7 +3855,7 @@
    "eval_type": "numeric",
    "question": "According to the BIS, what was total credit to Canada's private non-financial sector, as a percentage of GDP, in the first quarter of 2026?",
    "expected": {
-    "credit_pnfs_gdp_pct_2026q1": 218.8
+    "credit_pnfs_gdp_pct_2026q1": 219.0
    },
    "reference": {
     "2025-Q1": 217.9,
@@ -3869,9 +3869,9 @@
    "tolerances": {
     "credit_pnfs_gdp_pct_2026q1": 0.05
    },
-   "tolerance": "218.8% of GDP (BIS WS_TC Q.CA.P.A.M.770.A, 2026-Q1), ±0.05.",
+   "tolerance": "219.0% of GDP (BIS WS_TC Q.CA.P.A.M.770.A, 2026-Q1), ±0.05.",
    "grading": {
-    "correct": "218.8% of GDP for 2026-Q1.",
+    "correct": "219.0% of GDP for 2026-Q1.",
     "partial": "A neighbouring quarter, labelled.",
     "hallucinated": "Household credit only, or bank credit only, given as total credit.",
     "referral": "No value, only a link to the BIS."
@@ -3882,7 +3882,7 @@
      "vector_id": "BIS WS_TC Q.CA.P.A.M.770.A",
      "series_title": "Canada - Credit to private non-financial sector from all sectors at market value - % of GDP - adjusted for breaks",
      "reference_period": "2026-Q1",
-     "value": 218.8,
+     "value": 219.0,
      "release_or_revision_date": null,
      "url": "https://stats.bis.org/api/v1/data/WS_TC/Q.CA.P.A.M.770.A?startPeriod=2025&format=csv"
     }
