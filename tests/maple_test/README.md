@@ -1905,6 +1905,13 @@ so the report also gives the new questions' score alone. The other modules are s
 The questions and key (`maple_test_v6_new.json`, `maple_test_v6.json`) stay off GitHub until
 every tool has answered. The key was locked on 2026-12-25, before any tool ran, with SHA-256
 `e7ac32bfd9227b2bc1b8ed2d0f83fac652fa29bb1a2346d6be7fdd02752c6bcf`.
+On 2026-12-26, after all runs to date, only N-24 and H-24 changed (the BIS corrections
+below; no tool had been asked either). The key's SHA-256 is now
+`ccb387f7241150e46f89233a33a40d038d69138bf549d006737ec5162e979116`.
+
+**Questions used to improve MapleStats after the v6 runs.** H-17, H-19, H-25 and Q-43 were
+missed in every pass and then fixed in the server. Later MapleStats runs may count them
+only with that stated, and a report should also give the score without them.
 
 ```bash
 uv run python -m tests.maple_test.build_key_v6 --refresh --check
@@ -1970,7 +1977,7 @@ correct new answer to Q-39 can therefore be marked wrong.
 from the BIS's bulk download files. N-24 changes from 218.8% to 219.0% of GDP in v4 and v5
 (revised by the BIS, file of Nov. 27); H-24 from 95.72 to 95.71, inside its
 tolerance; X-10, X-11 and X-12 still hold. X-09 was not
-re-read. In v6 the same corrections are due before the question is asked of any tool.
+re-read. The v6 key has the same corrections since 2026-12-26.
 
 ## Shelf life
 
