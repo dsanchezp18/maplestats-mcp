@@ -451,6 +451,22 @@ STAGE = crlf(
 )
 
 
+async def test_current_hydrometric_file_is_parsed_off_the_event_loop(httpx_mock, monkeypatch):
+    url, rows, threads = f"{constants.WATER_BASE}/Discharge.csv", client._rows, []
+
+    def recording(body):
+        threads.append(threading.current_thread().name)
+        return rows(body)
+
+    monkeypatch.setattr(client, "_rows", recording)
+    _fake_remote(monkeypatch, url, DISCHARGE)
+    monkeypatch.setattr(client, "water_year_start", lambda: "2026-10-01 00:00:00")
+    httpx_mock.add_response(url=url, content=DISCHARGE)
+    result = await bc_env_get_streamflow("08lc0006")
+    assert [r.value for r in result.readings] == [1.25]
+    assert len(threads) == 1 and threads[0].startswith("maple-parse")
+
+
 async def test_hydrometric_station_list_reads_cp1252_and_stage_spaces(httpx_mock):
     httpx_mock.add_response(url=f"{constants.WATER_BASE}/Discharge.csv", content=DISCHARGE)
     httpx_mock.add_response(url=f"{constants.WATER_BASE}/Stage.csv", content=STAGE)
@@ -725,6 +741,8 @@ async def test_data_files_are_parsed_off_the_event_loop(httpx_mock, monkeypatch)
         f"{constants.SNOW_BASE}/SnowAll/1A12P.csv": SNOWALL,
         f"{constants.SNOW_BASE}/SW.csv": SW_WIDE,
         f"{AIR}/Air_Quality/PM25.csv": PM25_FILE,
+        constants.AQHI_URL: AQHI_WEB,
+        f"{AIR}/Station/AQHI-KAMLOOPS.csv": AQHI_HISTORY,
     }
     for url, body in files.items():
         httpx_mock.add_response(url=url, content=body)
@@ -732,4 +750,5 @@ async def test_data_files_are_parsed_off_the_event_loop(httpx_mock, monkeypatch)
     await bc_env_get_snow_station_data("1A12P")
     await bc_env_get_snow_readings("sw")
     await bc_env_get_air_parameter_data("PM25")
+    await bc_env_get_aqhi("kamloops", history_hours=2)
     assert threads == {("_rows", "maple-parse"), ("_in_period", "maple-parse")}

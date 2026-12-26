@@ -371,6 +371,8 @@ def fm(monkeypatch):
         ("2024", None, 1, ["2024-06-12"]),
         # A change on the first day is the rate in force that day.
         ("2023-09-20", None, None, ["2023-09-20", "2024-06-12"]),
+        # Week 30 begins on 22 July: the June change is the rate in force, not a later one.
+        ("2024-W30", None, None, ["2024-06-12"]),
         # Before the first row there is nothing to carry.
         ("2023", None, 2, ["2023-09-20", "2024-06-12"]),
     ],
@@ -392,6 +394,12 @@ async def test_key_rate_window_begins_with_the_rate_in_force(
     assert (info.first_period, info.observations) == (expected[0], len(expected))
     carried = any("in force when the period began" in n for n in result.notes)
     assert carried is (expected[0] < client._period_start(start))
+
+
+def test_week_periods_run_from_monday_to_sunday():
+    assert client._period_start("2024-W30") == "2024-07-22"
+    assert client._period_end("2024-W30") == "2024-07-28"
+    assert client._period_start("2025-W01") == "2024-12-30"
 
 
 async def test_key_rate_note_is_in_french(fm, httpx_mock):

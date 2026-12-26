@@ -655,7 +655,7 @@ def _bos_group(observations):
 
 
 async def test_group_observations_flag_a_discontinued_series(httpx_mock):
-    """`bos` with recent=1 answers the past-sales question, dropped in 2023, beside this
+    """`bos` with recent=1 answers the past-sales question, dropped in 2022, beside this
     quarter's: its status stayed null here although get_observations gave it."""
     path = f"{constants.BASE_URL}observations/group/bos/json"
     old = {"d": "2022-10-01", "PASTSALES": {"v": "12"}}

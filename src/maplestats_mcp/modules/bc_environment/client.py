@@ -699,7 +699,7 @@ async def get_aqhi(
             lang,
         )
     body, cached = await _file(constants.AQHI_URL, constants.CACHE_TTL_HOURLY_SECONDS, lang)
-    header, rows = _rows(body)
+    header, rows = await run_parse(_rows, body)
     areas: list[AqhiArea] = []
     for row in rows:
         record = dict(zip(header, row, strict=False))
@@ -751,7 +751,7 @@ async def get_aqhi(
             )
         url = f"{constants.AIR_RAW}/Station/{areas[0].area_id}.csv"
         hist_body, cached = await _file(url, constants.CACHE_TTL_HOURLY_SECONDS, lang)
-        hist_header, hist_rows = _rows(hist_body)
+        hist_header, hist_rows = await run_parse(_rows, hist_body)
         for row in hist_rows[:history_hours]:
             record = dict(zip(hist_header, row, strict=False))
             value, _ = _value(record.get("AQHI"))
@@ -1777,8 +1777,9 @@ async def get_hydrometric_data(
         if current and await remote_zip.remote_size(url) <= constants.MAX_FILE_BYTES:
             body, cached = await _file(url, constants.CACHE_TTL_HOURLY_SECONDS, lang)
             cached_all = cached_all and cached
-            _, rows = await run_parse(_rows, body)
-            rows = [r for r in rows if r and r[0] == station_id]
+            rows = await run_parse(
+                lambda body=body: [r for r in _rows(body)[1] if r and r[0] == station_id]
+            )
         else:
             # Archives, and a current file past MAX_FILE_BYTES (Stage.csv
             # by mid-November at its October 2026 growth), are sorted by station

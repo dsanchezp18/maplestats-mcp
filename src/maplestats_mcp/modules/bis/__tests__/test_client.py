@@ -620,6 +620,20 @@ async def test_a_rank_of_index_levels_says_what_it_ranks(httpx_mock, lang, said)
     assert any(said in n for n in result.notes)
 
 
+async def test_api_down_index_rank_says_what_it_ranks(httpx_mock, api_down):
+    """The bulk file's answer is ranked too, so it needs the same note beside its own."""
+    rows = "".join(
+        f"dataflow,BIS:WS_EER(1.0): Effective exchange rates,I,M: Monthly,R: Real,B: Broad,"
+        f"{area},2026-10,{value},x\n"
+        for area, value in (("CA: Canada", 98.5), ("US: United States", 110.2))
+    )
+    httpx_mock.add_response(url=BULK, content=_zip(_EER_HEADER + rows, "WS_EER"))
+    result = await client.compare_countries("real_effective_exchange_rate", compare_with=["US"])
+    assert result.canada_rank == 2
+    assert "bulk download file" in result.notes[0]
+    assert any("change since the index's base period" in n for n in result.notes)
+
+
 def test_only_the_index_indicators_carry_the_rank_note():
     index = {name for name, spec in constants.INDICATORS.items() if "(index" in spec.label_en}
     assert index == {

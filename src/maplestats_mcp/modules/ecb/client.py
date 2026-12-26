@@ -32,7 +32,7 @@ import io
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, NoReturn
 
 import httpx
@@ -534,15 +534,19 @@ def _period_start(period: str) -> str:
     if rest.startswith("S"):
         return f"{year}-{6 * int(rest[1]) - 5:02d}-01"
     if rest.startswith("W"):
-        return f"{year}-01-01"
+        # Counted from the Monday of week 1, so a week 53 the year lacks still gives a day.
+        monday = date.fromisocalendar(int(year), 1, 1) + timedelta(weeks=int(rest[1:]) - 1)
+        return monday.isoformat()
     return period if len(period) == 10 else f"{period}-01"
 
 
 def _period_end(period: str) -> str:
     """The last day of an SDMX period, as text that sorts after every day in it."""
     year, _, rest = period.partition("-")
-    if not rest or rest.startswith("W"):
+    if not rest:
         return f"{year}-12-31"
+    if rest.startswith("W"):
+        return (date.fromisoformat(_period_start(period)) + timedelta(days=6)).isoformat()
     if rest.startswith("Q"):
         return f"{year}-{3 * int(rest[1]):02d}-31"
     if rest.startswith("S"):
