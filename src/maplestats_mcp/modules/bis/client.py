@@ -28,6 +28,9 @@ Checked live on 2026-10-26 with the project's User-Agent, no key:
 - No data for a key, an unknown code and an unknown dataflow all answer
   HTTP 404 with an SDMX-ML error ("No results for query", "No structures
   match query parameters").
+- While the API is down (HTTP 503 on every path in late December 2026), the
+  same series are read from the BIS's bulk files (see bulk.py), and the answer
+  says so.
 """
 
 from __future__ import annotations
@@ -36,11 +39,11 @@ import csv
 import io
 import math
 import re
-from typing import Any, NoReturn
+from typing import Any, NamedTuple, NoReturn
 
 import httpx
 
-from maplestats_mcp.modules.bis import constants
+from maplestats_mcp.modules.bis import bulk, constants
 from maplestats_mcp.modules.bis.schemas import (
     Code,
     ComparisonResult,
@@ -56,7 +59,13 @@ from maplestats_mcp.modules.bis.schemas import (
 )
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import (
+    InvalidInput,
+    NotFound,
+    TooLarge,
+    UpstreamError,
+    UpstreamUnavailable,
+)
 from maplestats_mcp.shared.http import decode_json, get_raw
 from maplestats_mcp.shared.i18n import fr_number, normalize_lang, pick
 from maplestats_mcp.shared.json_utils import list_or_empty
@@ -141,6 +150,42 @@ async def _get(
     return response
 
 
+# --------------------------------------------------------------- bulk files
+
+
+async def _bulk_structure(fid: str, down: UpstreamUnavailable, lang: str) -> dict[str, Any]:
+    """The dataset's structure from its bulk file; `down` (the API's own error) when
+    the file cannot stand in either."""
+    if fid not in constants.BULK_NAMES:
+        raise down
+    try:
+        return await bulk.structure(fid)
+    except TooLarge:
+        raise_localized(
+            UpstreamUnavailable,
+            f"The BIS statistics API is not answering, and the bulk file for {fid} is too "
+            f"large to read here. Try again later, or download it: {bulk.url(fid)}.",
+            f"l'API des statistiques de la BRI ne répond pas, et le fichier complet de {fid} "
+            f"est trop volumineux pour être lu ici. Réessayez plus tard, ou téléchargez-le : "
+            f"{bulk.url(fid)}.",
+            lang,
+        )
+    except (NotFound, UpstreamError, UpstreamUnavailable) as exc:
+        raise down from exc
+
+
+def _bulk_note(structure: dict[str, Any], lang: str) -> str:
+    return pick(
+        lang,
+        "The BIS statistics API is not answering, so these figures come from the BIS's bulk "
+        f"download file, written on {structure['written']}. The link opens the whole dataset "
+        "as a zipped CSV, not only this query.",
+        "L'API des statistiques de la BRI ne répond pas ; ces chiffres viennent donc du "
+        f"fichier de téléchargement complet de la BRI, produit le {structure['written']}. Le "
+        "lien ouvre tout le jeu de données en CSV compressé, et non cette seule requête.",
+    )
+
+
 # ---------------------------------------------------------------- catalogue
 
 
@@ -191,9 +236,29 @@ def _note(dataset: str, lang: str) -> str:
     return pick(lang, en, fr) if en else ""
 
 
+def _known_datasets() -> dict[str, dict[str, str]]:
+    return {
+        fid: {"name": name, "version": constants.BULK_VERSIONS.get(fid, "1.0"), "structure": ""}
+        for fid, name in constants.BULK_NAMES.items()
+    }
+
+
 async def list_datasets(lang: str = "en") -> DatasetList:
     lang = _lang(lang)
-    catalogue, cached = await _catalogue(lang)
+    url = _catalogue_url()
+    outage = ""
+    try:
+        catalogue, cached = await _catalogue(lang)
+    except UpstreamUnavailable:
+        catalogue, cached = _known_datasets(), False
+        url = constants.BULK_PAGE_URL
+        outage = pick(
+            lang,
+            "The BIS statistics API is not answering: these are the datasets it had on "
+            "2026-12-26 that also have a bulk file. ",
+            "L'API des statistiques de la BRI ne répond pas : voici les jeux de données "
+            "qu'elle offrait le 2026-12-26 et qui ont aussi un fichier complet. ",
+        )
     datasets = [
         Dataset(id=fid, name=info["name"], version=info["version"], description=_note(fid, lang))
         for fid, info in sorted(catalogue.items())
@@ -202,11 +267,12 @@ async def list_datasets(lang: str = "en") -> DatasetList:
         datasets=datasets,
         provenance=make_provenance(
             source=constants.SOURCE,
-            url=_catalogue_url(),
+            url=url,
             cached=cached,
             schema_name="bis.DatasetList",
             freshness=_FRESHNESS[lang],
-            coverage=pick(
+            coverage=outage
+            + pick(
                 lang,
                 "Every dataflow of the BIS statistics API. Dataset names and codes are in "
                 "English only upstream.",
@@ -329,6 +395,18 @@ async def _structure(fid: str, info: dict[str, str], lang: str) -> tuple[dict[st
     )
 
 
+async def _open(dataset: str, lang: str) -> tuple[str, dict[str, str], dict[str, Any], bool, bool]:
+    """(id, name and version, structure, was cached, read from the bulk file)."""
+    try:
+        fid, info = await _dataflow(dataset, lang)
+        structure, cached = await _structure(fid, info, lang)
+        return fid, info, structure, cached, False
+    except UpstreamUnavailable as down:
+        fid = dataset.strip().upper()
+        structure = await _bulk_structure(fid, down, lang)
+        return fid, structure, structure, False, True
+
+
 def _example_key(dimensions: list[dict[str, Any]]) -> str:
     """A key for Canada: the CA code where a dimension has one, the first code of
     a one-code dimension, a wildcard elsewhere."""
@@ -346,8 +424,7 @@ def _example_key(dimensions: list[dict[str, Any]]) -> str:
 
 async def describe_dataset(dataset: str, lang: str = "en") -> DatasetStructure:
     lang = _lang(lang)
-    fid, info = await _dataflow(dataset, lang)
-    structure, cached = await _structure(fid, info, lang)
+    fid, info, structure, cached, from_bulk = await _open(dataset, lang)
     dimensions = []
     for position, dim in enumerate(structure["dimensions"], start=1):
         codes = dim["codes"]
@@ -373,7 +450,9 @@ async def describe_dataset(dataset: str, lang: str = "en") -> DatasetStructure:
         example_key=_example_key(structure["dimensions"]),
         provenance=make_provenance(
             source=constants.SOURCE,
-            url=str(
+            url=bulk.url(fid)
+            if from_bulk
+            else str(
                 httpx.URL(
                     _structure_url(fid, info["version"]),
                     params={"references": "all", "detail": "referencepartial"},
@@ -383,6 +462,15 @@ async def describe_dataset(dataset: str, lang: str = "en") -> DatasetStructure:
             schema_name="bis.DatasetStructure",
             freshness=_FRESHNESS[lang],
             coverage=pick(
+                lang,
+                "The BIS statistics API is not answering: the codes are those found in its "
+                f"bulk file, written on {structure['written']}. Labels are English only.",
+                "L'API des statistiques de la BRI ne répond pas : les codes sont ceux de son "
+                f"fichier complet, produit le {structure['written']}. Libellés en anglais "
+                "seulement.",
+            )
+            if from_bulk
+            else pick(
                 lang,
                 "Codes are those the BIS lists as having data in this dataset; the list can "
                 "miss a few (WS_CBPOL lists monthly only, but D gives daily rates). Labels are "
@@ -532,14 +620,52 @@ def _parse_csv(
     return list(series.values())
 
 
+class _Fetched(NamedTuple):
+    series: list[Series]
+    cached: bool
+    csv_url: str
+    url: str
+    notes: list[str]
+
+
 async def _fetch_series(
     fid: str,
     info: dict[str, str],
     key: str,
-    params: dict[str, Any],
+    periods: tuple[str | None, str | None, int | None],
+    structure: dict[str, Any],
+    from_bulk: bool,
+    lang: str,
+) -> _Fetched:
+    if not from_bulk:
+        try:
+            return await _fetch_api(fid, info, key, periods, structure["dimensions"], lang)
+        except UpstreamUnavailable as down:
+            # The structure was cached and only the data call failed.
+            structure = await _bulk_structure(fid, down, lang)
+            _check_key(key, structure["dimensions"], fid, lang)
+    try:
+        text, cached = await bulk.rows(fid, key, *periods)
+    except bulk.TooManyRows:
+        _too_broad(fid, key, _max_series(key, structure["dimensions"]), lang)
+    return _Fetched(
+        _series(fid, text, structure["dimensions"], lang),
+        cached,
+        bulk.url(fid),
+        bulk.url(fid),
+        [_bulk_note(structure, lang)],
+    )
+
+
+async def _fetch_api(
+    fid: str,
+    info: dict[str, str],
+    key: str,
+    periods: tuple[str | None, str | None, int | None],
     dimensions: list[dict[str, Any]],
     lang: str,
-) -> tuple[list[Series], bool, str]:
+) -> _Fetched:
+    params = _data_params(*periods)
     url = _data_url(fid, info["version"], key)
     # `format=csv` makes the same URL answer plain CSV (codes only) with no
     # Accept header, so it opens in a browser, Excel or read.csv as is.
@@ -596,6 +722,16 @@ async def _fetch_series(
         constants.CACHE_TTL_DATA_SECONDS,
         fetch,
     )
+    return _Fetched(
+        _series(fid, text, dimensions, lang),
+        cached,
+        csv_url,
+        str(httpx.URL(url, params=params)),
+        [],
+    )
+
+
+def _series(fid: str, text: str, dimensions: list[dict[str, Any]], lang: str) -> list[Series]:
     try:
         parsed = _parse_csv(text, dimensions)
     except UpstreamError as exc:
@@ -622,7 +758,7 @@ async def _fetch_series(
                 latest_value=observations[-1].value if observations else None,
             )
         )
-    return result, cached, csv_url
+    return result
 
 
 def _too_broad(fid: str, key: str, bound: int, lang: str) -> NoReturn:
@@ -646,8 +782,7 @@ async def get_series(
 ) -> SeriesResult:
     lang = _lang(lang)
     _check_periods(start_period, end_period, last_n, lang)
-    fid, info = await _dataflow(dataset, lang)
-    structure, _ = await _structure(fid, info, lang)
+    fid, info, structure, _, from_bulk = await _open(dataset, lang)
     dimensions = structure["dimensions"]
     key = _check_key(key, dimensions, fid, lang)
     # The bound multiplies the codes of every wildcard dimension, far above
@@ -658,9 +793,10 @@ async def get_series(
     if bound > constants.MAX_KEY_BOUND or (bound > 50 and last_n is None and start_period is None):
         _too_broad(fid, key, bound, lang)
 
-    params = _data_params(start_period, end_period, last_n)
-    series, cached, csv_url = await _fetch_series(fid, info, key, params, dimensions, lang)
-    series = [s for s in series if s.observations]
+    fetched = await _fetch_series(
+        fid, info, key, (start_period, end_period, last_n), structure, from_bulk, lang
+    )
+    series = [s for s in fetched.series if s.observations]
     if not series:
         raise_localized(
             NotFound,
@@ -670,7 +806,7 @@ async def get_series(
             lang,
         )
 
-    notes: list[str] = []
+    notes = list(fetched.notes)
     total_series = len(series)
     if total_series > constants.MAX_SERIES:
         series = series[: constants.MAX_SERIES]
@@ -703,12 +839,12 @@ async def get_series(
         dataset_name=info["name"],
         key=key,
         series=series,
-        csv_url=csv_url,
+        csv_url=fetched.csv_url,
         notes=notes,
         provenance=make_provenance(
             source=constants.SOURCE,
-            url=str(httpx.URL(_data_url(fid, info["version"], key), params=params)),
-            cached=cached,
+            url=fetched.url,
+            cached=fetched.cached,
             schema_name="bis.SeriesResult",
             freshness=_FRESHNESS[lang],
             coverage=pick(
@@ -798,17 +934,15 @@ async def compare_countries(
         # Keep the default answer small: the last five years of a quarterly series.
         last_n = 60 if spec.key.startswith("M.") else 20
     areas = _areas(compare_with, lang)
-    fid, info = await _dataflow(spec.dataset, lang)
-    structure, _ = await _structure(fid, info, lang)
+    fid, info, structure, _, from_bulk = await _open(spec.dataset, lang)
     key = spec.key.format(area="+".join(areas))
-    params = _data_params(start_period, end_period, last_n)
-    series, cached, csv_url = await _fetch_series(
-        fid, info, key, params, structure["dimensions"], lang
+    fetched = await _fetch_series(
+        fid, info, key, (start_period, end_period, last_n), structure, from_bulk, lang
     )
 
     area_index = spec.key.split(".").index("{area}")
     by_area: dict[str, CountrySeries] = {}
-    for s in series:
+    for s in fetched.series:
         area = s.dimensions[area_index]
         if not s.observations or area.code in by_area:
             continue
@@ -839,7 +973,7 @@ async def compare_countries(
             by_area[code].observations = kept
     countries = [by_area[a] for a in areas if a in by_area]
 
-    notes: list[str] = []
+    notes = list(fetched.notes)
     missing = [a for a in areas if a not in by_area]
     if missing:
         notes.append(
@@ -882,12 +1016,12 @@ async def compare_countries(
         canada_rank=rank,
         rank_period=rank_period,
         ranked_countries=ranked,
-        csv_url=csv_url,
+        csv_url=fetched.csv_url,
         notes=notes,
         provenance=make_provenance(
             source=constants.SOURCE,
-            url=str(httpx.URL(_data_url(fid, info["version"], key), params=params)),
-            cached=cached,
+            url=fetched.url,
+            cached=fetched.cached,
             schema_name="bis.ComparisonResult",
             freshness=_FRESHNESS[lang],
             coverage=pick(
