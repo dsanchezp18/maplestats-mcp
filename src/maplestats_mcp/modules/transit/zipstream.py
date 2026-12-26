@@ -187,7 +187,8 @@ async def _get_whole(url: str, lang: str = "en") -> tuple[bytes, httpx.Response]
             raise_localized(
                 UpstreamError,
                 f"{url} is {int(declared):,} bytes, over the {limit:,}-byte limit.",
-                f"{url} fait {fr_number(int(declared))} octets, au-delà de la limite de {fr_number(limit)} octets.",
+                f"{url} fait {fr_number(int(declared))} octets, au-delà de la limite de "
+                f"{fr_number(limit)} octets.",
                 lang,
             )
         body = bytearray()
@@ -240,8 +241,8 @@ def read_blob_member(blob: bytes, member: ZipMember, *, max_bytes: int, lang: st
             UpstreamError,
             f"{member.name} is {member.size:,} bytes inflated, over this reader's "
             f"{max_bytes:,}-byte limit.",
-            f"{member.name} fait {fr_number(member.size)} octets décompressé, au-delà de la limite de "
-            f"{fr_number(max_bytes)} octets de ce lecteur.",
+            f"{member.name} fait {fr_number(member.size)} octets décompressé, au-delà de la limite "
+            f"de {fr_number(max_bytes)} octets de ce lecteur.",
             lang,
         )
     with zipfile.ZipFile(io.BytesIO(blob)) as archive, archive.open(member.name) as handle:
@@ -307,8 +308,8 @@ async def stream_member_lines(
             UpstreamError,
             f"{member.name} is {member.compressed_size:,} bytes compressed, over the "
             f"{constants.SCAN_MAX_COMPRESSED_BYTES:,}-byte scan limit.",
-            f"{member.name} fait {fr_number(member.compressed_size)} octets compressé, au-delà de la "
-            f"limite de lecture de {fr_number(constants.SCAN_MAX_COMPRESSED_BYTES)} octets.",
+            f"{member.name} fait {fr_number(member.compressed_size)} octets compressé, au-delà de "
+            f"la limite de lecture de {fr_number(constants.SCAN_MAX_COMPRESSED_BYTES)} octets.",
             lang,
         )
     if member.method not in (0, 8):
@@ -384,8 +385,8 @@ async def read_nested_zip(url: str, member: ZipMember, *, lang: str = "en") -> b
             UpstreamError,
             f"{member.name} is {member.compressed_size:,} bytes compressed, over the "
             f"{constants.NATIONAL_MAX_COMPRESSED_BYTES:,}-byte limit.",
-            f"{member.name} fait {fr_number(member.compressed_size)} octets compressé, au-delà de la "
-            f"limite de {fr_number(constants.NATIONAL_MAX_COMPRESSED_BYTES)} octets.",
+            f"{member.name} fait {fr_number(member.compressed_size)} octets compressé, au-delà de "
+            f"la limite de {fr_number(constants.NATIONAL_MAX_COMPRESSED_BYTES)} octets.",
             lang,
         )
     if member.method not in (0, 8):

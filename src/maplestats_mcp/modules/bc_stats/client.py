@@ -296,9 +296,9 @@ async def _body(url: str, size_hint: int | None, lang: str = "en") -> tuple[byte
             UpstreamError,
             f"bc_stats: {url} is {size_hint:,} bytes; this tool reads files up to "
             f"{constants.MAX_FILE_BYTES:,}. Download it from the catalogue instead.",
-            f"bc_stats : {url} pèse {fr_number(size_hint)} octets ; cet outil lit les fichiers d'au "
-            f"plus {fr_number(constants.MAX_FILE_BYTES)} octets. Téléchargez-le plutôt depuis le "
-            "catalogue.",
+            f"bc_stats : {url} pèse {fr_number(size_hint)} octets ; cet outil lit les fichiers "
+            f"d'au plus {fr_number(constants.MAX_FILE_BYTES)} octets. Téléchargez-le plutôt depuis "
+            "le catalogue.",
             lang,
         )
 

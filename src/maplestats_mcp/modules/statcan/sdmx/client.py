@@ -1144,7 +1144,8 @@ async def _series_from_wds(
                 "SDMX par une vérification Cloudflare que seule une personne dans un navigateur "
                 "peut passer (depuis novembre 2026) ; MapleStats lit donc ce tableau par le "
                 "Service de données Web (WDS) de StatCan. Le WDS accepte au plus "
-                f"{wds_constants.WDS_MAX_LIST} séries par appel et la clé {key!r} couvre {fr_number(combinations)} combinaisons de membres. "
+                f"{wds_constants.WDS_MAX_LIST} séries par appel et la clé {key!r} couvre "
+                f"{fr_number(combinations)} combinaisons de membres. "
                 f"Nommez des membres au lieu d'un joker, en commençant par la dimension "
                 f"{widest + 1} ({name}, {len(choices[widest])} membres), ou utilisez "
                 "wds_get_full_table_download pour le tableau entier.",

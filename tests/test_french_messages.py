@@ -11,17 +11,21 @@ from typing import Any
 
 import httpx
 import pytest
-from fastmcp import Client
+from fastmcp import Client, FastMCP
 from mcp.types import TextContent
 
-from maplestats_mcp.server import mcp
-from maplestats_mcp.shared.i18n import fr_number
+from maplestats_mcp.modules.elections_financial_returns import contributions
+from maplestats_mcp.server import build_server, mcp
+from maplestats_mcp.shared.errors import UpstreamUnavailable
+from maplestats_mcp.shared.i18n import fr_number, reset_call_lang, set_call_lang
 
 SOURCE = Path(__file__).resolve().parents[1] / "src" / "maplestats_mcp"
 
 
-async def _error(name: str, arguments: dict[str, Any], lang: str = "fr") -> str:
-    async with Client(mcp) as client:
+async def _error(
+    name: str, arguments: dict[str, Any], lang: str = "fr", server: FastMCP = mcp
+) -> str:
+    async with Client(server) as client:
         result = await client.call_tool(
             "call_tool",
             {"name": name, "arguments": {**arguments, "lang": lang}},
@@ -95,13 +99,14 @@ async def test_the_reason_of_an_error_is_in_the_language_of_the_call(
 async def test_a_switched_off_tool_names_the_tool_of_its_own_source(
     name: str, instead: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from maplestats_mcp import server
-
-    monkeypatch.setattr(server, "_resolve_tool_name", lambda *_: None)
-    english = await _error(name, {}, "en")
+    monkeypatch.setenv("MAPLE_QUERY_SERIES", "0")
+    server = build_server()
+    english = await _error(name, {}, "en", server)
     assert f"{name} is switched off on this server" in english
     assert instead in english
-    french = await _error(name, {})
+    if not name.startswith("wds_"):
+        assert "wds_" not in english
+    french = await _error(name, {}, "fr", server)
     assert f"{name} est désactivé sur ce serveur" in french
     assert instead in french
     assert "switched off" not in french
@@ -114,8 +119,13 @@ async def test_a_french_fix_is_marked_once() -> None:
     # "Correctif :" is not a marker error_hints knows, so a second, general fix followed.
     text = await _error(
         "calc_ratio",
-        {"numerator": {"vector_id": 1}, "denominator": {"vector_id": 2}, "period": "soon"},
+        {
+            "numerator": {"vector_id": 1},
+            "denominator": {"vector_id": 2},
+            "numerator_aggregation": "sum",
+        },
     )
+    assert "passez frequency='annual'" in text
     assert text.count("Solution :") == 1
     left = [p for p in SOURCE.rglob("*.py") if "Correctif :" in p.read_text("utf-8")]
     assert left == []
@@ -128,7 +138,6 @@ async def test_a_french_fix_is_marked_once() -> None:
         ("oecd_search_datasets", {"query": "inflation"}, "did not answer"),
         ("oeb_describe_dataset", {"dataset": "yearbook"}, "did not answer"),
         ("eccc_coverages_search", {"query": "température"}, "did not respond"),
-        ("elections_contributions_search", {"party": "liberal"}, "did not answer"),
         ("sdmx_get_vector_data", {"vector_id": 0}, "Vector ids are positive"),
         ("wds_get_series_info", {}, "pass exactly one of"),
         ("wds_get_series_as_of", {"as_of": "2024-01-01"}, "pass exactly one of"),
@@ -148,6 +157,22 @@ async def test_a_source_that_does_not_answer_is_reported_in_french(
     monkeypatch.setattr(asyncio, "sleep", no_wait)
     assert english in await _error(name, arguments, "en")
     assert english not in await _error(name, arguments)
+
+
+async def test_the_other_language_list_of_parties_fails_in_the_language_of_the_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A French search reads the English party list too, and its error was in English.
+    async def down(*_: Any, **__: Any) -> httpx.Response:
+        raise httpx.ConnectError("no route")
+
+    monkeypatch.setattr(contributions._client, "request", down)
+    token = set_call_lang("fr")
+    try:
+        with pytest.raises(UpstreamUnavailable, match="n'a pas répondu à temps"):
+            await contributions.list_parties("en")
+    finally:
+        reset_call_lang(token)
 
 
 _FRENCH = re.compile(

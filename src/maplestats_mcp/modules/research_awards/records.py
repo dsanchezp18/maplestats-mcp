@@ -74,8 +74,9 @@ class RecordSplitter:
                 f"longer than {self.limit:,} bytes; a stray double quote may have merged the "
                 "rest of the file into it. The file is not read.",
                 f"{self.url} : l'enregistrement qui commence à l'octet "
-                f"{fr_number(self._base + self._start)} dépasse {fr_number(self.limit)} octets ; un guillemet "
-                "isolé a peut-être fondu la suite du fichier en un seul. Le fichier n'est pas lu.",
+                f"{fr_number(self._base + self._start)} dépasse {fr_number(self.limit)} octets ; "
+                "un guillemet isolé a peut-être fondu la suite du fichier en un seul. Le fichier "
+                "n'est pas lu.",
                 self.lang,
             )
 
@@ -92,8 +93,8 @@ class RecordSplitter:
                 f"{self.url}: the file ends inside a quoted field that opens in the record at "
                 f"byte {first:,} (a stray double quote). The file is not read.",
                 f"{self.url} : le fichier se termine dans un champ entre guillemets ouvert dans "
-                f"l'enregistrement à l'octet {fr_number(first)} (un guillemet isolé). Le fichier n'est "
-                "pas lu.",
+                f"l'enregistrement à l'octet {fr_number(first)} (un guillemet isolé). Le fichier "
+                "n'est pas lu.",
                 self.lang,
             )
         rest = self._buffer[self._start :]
@@ -125,7 +126,8 @@ def parse_record(raw: bytes, url: str = "", offset: int = 0, lang: str = "en") -
         raise_localized(
             UpstreamError,
             f"{url}: the record at byte {offset:,} is not well-formed CSV ({exc}).",
-            f"{url} : l'enregistrement à l'octet {fr_number(offset)} n'est pas du CSV valide ({exc}).",
+            f"{url} : l'enregistrement à l'octet {fr_number(offset)} n'est pas du CSV valide "
+            f"({exc}).",
             lang,
         )
     if extra is not None:
@@ -133,8 +135,9 @@ def parse_record(raw: bytes, url: str = "", offset: int = 0, lang: str = "en") -
             UpstreamError,
             f"{url}: the record at byte {offset:,} holds more than one CSV row; a stray double "
             "quote may have merged the rows after it. The file is not read.",
-            f"{url} : l'enregistrement à l'octet {fr_number(offset)} contient plus d'une ligne CSV ; un "
-            "guillemet isolé a peut-être fondu les lignes suivantes. Le fichier n'est pas lu.",
+            f"{url} : l'enregistrement à l'octet {fr_number(offset)} contient plus d'une ligne CSV "
+            "; un guillemet isolé a peut-être fondu les lignes suivantes. Le fichier n'est pas "
+            "lu.",
             lang,
         )
     return fields

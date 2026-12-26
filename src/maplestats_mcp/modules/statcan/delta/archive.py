@@ -491,8 +491,8 @@ async def list_tables(
             limits=say(
                 f"Read by range requests from the {archive.size:,}-byte zip; "
                 "only the metadata member was fetched.",
-                f"Lu par requêtes de plage dans le ZIP de {fr_number(archive.size)} octets ; seul le "
-                "fichier de métadonnées a été récupéré.",
+                f"Lu par requêtes de plage dans le ZIP de {fr_number(archive.size)} octets ; seul "
+                "le fichier de métadonnées a été récupéré.",
             ),
             lang=lang,
         ),
@@ -904,7 +904,7 @@ async def read_table(
         notes.append(
             say(
                 f"Stopped at max_rows={max_rows:,}; filter with vector_ids or raise max_rows.",
-                f"Arrêt à max_rows={fr_number(max_rows)} ; filtrez avec vector_ids ou augmentez max_rows.",
+                f"Arrêt à max_rows={max_rows} ; filtrez avec vector_ids ou augmentez max_rows.",
             )
         )
     if not block_complete:
@@ -967,8 +967,9 @@ async def read_table(
             limits=say(
                 f"{stream.scanned:,} of {archive.data.compressed_size:,} compressed CSV bytes "
                 f"read from byte {started_at:,}; rows capped at {max_rows:,}.",
-                f"{fr_number(stream.scanned)} des {fr_number(archive.data.compressed_size)} octets compressés du "
-                f"CSV lus à partir de l'octet {fr_number(started_at)} ; lignes limitées à {fr_number(max_rows)}.",
+                f"{fr_number(stream.scanned)} des {fr_number(archive.data.compressed_size)} octets "
+                f"compressés du CSV lus à partir de l'octet {fr_number(started_at)} ; lignes "
+                f"limitées à {fr_number(max_rows)}.",
             ),
             lang=lang,
         ),

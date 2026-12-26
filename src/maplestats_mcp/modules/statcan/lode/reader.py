@@ -381,8 +381,8 @@ def query_gpkg(path: Path, spec: QuerySpec) -> Outcome:
                 say(
                     f"Stopped after {constants.SCAN_ROWS_MAX:,} rows; total_matched is a lower "
                     "bound. Add province, csd or a smaller bbox.",
-                    f"Arrêt après {fr_number(constants.SCAN_ROWS_MAX)} lignes ; total_matched est une borne "
-                    "inférieure. Ajoutez province, csd ou une bbox plus petite.",
+                    f"Arrêt après {fr_number(constants.SCAN_ROWS_MAX)} lignes ; total_matched est "
+                    "une borne inférieure. Ajoutez province, csd ou une bbox plus petite.",
                 )
             )
         return Outcome(columns, records, total, lower, table, crs, notes)

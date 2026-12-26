@@ -818,9 +818,9 @@ async def summarize(
                 f"Returned {ranked}; the other groups hold ${rest_amount:,.2f} in "
                 f"{rest_rows:,} payment rows (totals cover every group). Raise top_n or add a "
                 "filter",
-                f"Retour : {ranked} ; les autres totalisent {fr_number(rest_amount, 2)} $ en {rest_rows} "
-                "lignes de paiement (les totaux couvrent tout). Augmentez top_n ou ajoutez un "
-                "filtre",
+                f"Retour : {ranked} ; les autres totalisent {fr_number(rest_amount, 2)} $ en "
+                f"{rest_rows} lignes de paiement (les totaux couvrent tout). Augmentez top_n ou "
+                "ajoutez un filtre",
             )
         )
     if group_by == "institution" and len({e.council for e in selection.targets}) > 1:

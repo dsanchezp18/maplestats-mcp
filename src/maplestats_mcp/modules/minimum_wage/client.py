@@ -406,9 +406,10 @@ async def get_rates(
                     f"{rate.jurisdiction}: the ${rate.wage:.2f} rate of {rate.effective_date} may "
                     f"have ended before {rate.until}. The file's next date has two rates, so one "
                     "of them may belong to a date in between.",
-                    f"{rate.jurisdiction} : le taux de {fr_number(rate.wage, 2)} $ du {rate.effective_date} "
-                    f"a peut-être pris fin avant le {rate.until}. La date suivante du fichier a "
-                    "deux taux ; l'un d'eux peut appartenir à une date intermédiaire.",
+                    f"{rate.jurisdiction} : le taux de {fr_number(rate.wage, 2)} $ du "
+                    f"{rate.effective_date} a peut-être pris fin avant le {rate.until}. La date "
+                    "suivante du fichier a deux taux ; l'un d'eux peut appartenir à une date "
+                    "intermédiaire.",
                 )
             )
     limits = None

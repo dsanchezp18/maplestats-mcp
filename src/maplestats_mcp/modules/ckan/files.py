@@ -321,8 +321,9 @@ async def _fetch_file(resolved: _Resolved, url: str) -> tuple[file_download.Down
             UpstreamError,
             f"ckan_read_resource: the portal lists this file as {size:,} bytes; this reader "
             f"stops at {constants.FILE_MAX_BYTES:,}. Download it from {url}.",
-            f"ckan_read_resource : le portail indique que ce fichier fait {fr_number(size)} octets; "
-            f"ce lecteur s'arrête à {fr_number(constants.FILE_MAX_BYTES)}. Téléchargez-le à {url}.",
+            f"ckan_read_resource : le portail indique que ce fichier fait {fr_number(size)} "
+            f"octets; ce lecteur s'arrête à {fr_number(constants.FILE_MAX_BYTES)}. Téléchargez-le "
+            f"à {url}.",
             resolved.lang,
         )
     _, files_bucket = _buckets(resolved.key, portal)

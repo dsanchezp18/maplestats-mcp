@@ -1021,8 +1021,8 @@ async def get_data(
                 f"{structure.ref} holds {structure.observation_count:,} observations and the "
                 "service times out (HTTP 504) when a whole flow is requested. Filter at least "
                 f"one dimension of {order} (see sdmx_space_get_structure).",
-                f"{structure.ref} contient {fr_number(structure.observation_count)} observations et le "
-                "service expire (HTTP 504) quand tout un flux est demandé. Filtrez au moins "
+                f"{structure.ref} contient {fr_number(structure.observation_count)} observations "
+                "et le service expire (HTTP 504) quand tout un flux est demandé. Filtrez au moins "
                 f"une dimension de {order} (voir sdmx_space_get_structure).",
             )
         )
