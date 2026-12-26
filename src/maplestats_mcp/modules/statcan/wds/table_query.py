@@ -738,9 +738,10 @@ async def query_table(
                 "Aucune ligne du tableau ne correspond à `members` et aux périodes demandées.",
             )
         )
-    # Sorted by series then period, so the sandbox's run-length encoding packs every
-    # column that repeats within a series (titles, units, members).
-    rows.rows.sort(key=lambda r: (r[0], r[3], r[4] or date.min))
+    columns = [(name, kind) for name, kind, _ in query.OBS_COLUMNS]
+    columns += [(c, "VARCHAR") for c in dim_columns]
+    # Off the event loop: a slice may hold MAX_ROWS rows.
+    table = await run_in_pool(_obs_table, rows.rows, columns, with_codes)
     if hit is None:
         _keep(
             slice_key,
@@ -748,13 +749,6 @@ async def query_table(
                 list(rows.rows), rows.seen, source, source_url, time.monotonic(), rows.spans
             ),
         )
-    columns = [(name, kind) for name, kind, _ in query.OBS_COLUMNS]
-    columns += [(c, "VARCHAR") for c in dim_columns]
-    values = [list(col) for col in zip(*rows.rows, strict=True)]
-    for i, (name, _) in enumerate(columns):
-        if coded := with_codes.get(name):
-            values[i] = [coded.get(v, v) for v in values[i]]
-    table = duck_sandbox.Table(name="obs", columns=columns, values=values)
     findings = await _checks(table, text, rows, cube, dim_columns, pid)
     seconds_sql = query.query_time_limit()
     try:
@@ -884,6 +878,19 @@ async def query_table(
     )
 
 
+def _obs_table(
+    rows: list[Any], columns: list[tuple[str, str]], with_codes: Mapping[str, dict[str, str]]
+) -> duck_sandbox.Table:
+    # Sorted by series then period, so the sandbox's run-length encoding packs every
+    # column that repeats within a series (titles, units, members).
+    rows.sort(key=lambda r: (r[0], r[3], r[4] or date.min))
+    values = [list(col) for col in zip(*rows, strict=True)]
+    for i, (name, _) in enumerate(columns):
+        if coded := with_codes.get(name):
+            values[i] = [coded.get(v, v) for v in values[i]]
+    return duck_sandbox.Table(name="obs", columns=columns, values=values)
+
+
 async def _checks(
     table: duck_sandbox.Table,
     sql: str,
@@ -916,7 +923,7 @@ async def _checks(
         return query_checks.Findings()
     refs = {
         r[0]: query_checks.SeriesRef(vector_id=r[0], product_id=pid, coordinate=r[3], name=r[11])
-        for r in rows.rows
+        for r in {r[0]: r for r in rows.rows}.values()
     }
     findings = query_checks.evaluate(
         planned, result.rows, list(refs.values()), query_checks.hierarchy_from({pid: dict(cube)})

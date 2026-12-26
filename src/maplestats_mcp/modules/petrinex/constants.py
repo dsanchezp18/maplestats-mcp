@@ -27,12 +27,10 @@ from dataclasses import dataclass
 from maplestats_mcp.shared.csv_files import MAX_FILE_BYTES
 
 SOURCE = "petrinex"
-PUBLISHER = "Petrinex (for the Government of Alberta)"
 HOST = "www.petrinex.gov.ab.ca"
 API_BASE = f"https://{HOST}/publicdata/API/Files"
 PUBLIC_DATA_URL = "https://www.petrinex.ca/public-data/"
 TERMS_URL = "https://www.petrinex.ca/terms"
-GUIDE_URL = "https://www.petrinex.ca/media/2v3lbjm5/t274_public_data_access.pdf"
 CHECKED_ON = "2026-11-29"
 
 JURISDICTIONS: dict[str, tuple[str, str]] = {
@@ -159,14 +157,6 @@ FACILITY_COLUMNS: tuple[str, ...] = (
     "OperatorName",
     "OperatorStartDate",
 )
-# Present in AB's file only: AB-specific columns, read when there.
-FACILITY_OPTIONAL_COLUMNS: tuple[str, ...] = (
-    "OrphanWellFlg",
-    "TierAggregateID",
-    "TierAggregatePR",
-    "MaxApprovedRawGasRate",
-    "MaxApprovedSulphurInletRate",
-)
 WELL_LINK_COLUMNS: tuple[str, ...] = (
     "WellID",
     "WellIdentifier",
@@ -189,8 +179,6 @@ WELL_LINK_COLUMNS: tuple[str, ...] = (
     "LinkedFacilityOperatorBAID",
     "LinkedFacilityOperatorName",
 )
-# AB's file has a well name; SK's header has the column but every row is blank (checked).
-WELL_LINK_OPTIONAL_COLUMNS: tuple[str, ...] = ("WellName", "WellLocationException")
 
 
 @dataclass(frozen=True)

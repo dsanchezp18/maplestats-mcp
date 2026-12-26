@@ -18,3 +18,15 @@
 - `wds_get_data_from_vectors` and the vector range tools return the series in the order asked:
   a call soon after another one for the same vectors had that call's order. A repeated vector id
   gives one series.
+- `arcgis_hub_query_file`: a large CSV that could not be read no longer stays in the
+  server's memory, and when the server stops while it prepares one, most likely for lack of
+  memory, the error says so and what to do next, and no partial file is left on disk.
+
+### Changed
+
+- `wds_query_series`, `wds_query_table`, `eurostat_query_dataset` and `oecd_query_dataset` prepare
+  their rows without holding up other callers, and once instead of twice when the SQL has an
+  aggregate.
+- `statcan_surveys_search_surveys`, `statcan_surveys_search_rdc_holdings` and
+  `statcan_surveys_search_rtra_datasets` answer a repeated search faster: the page is parsed once
+  a day, not on each search.

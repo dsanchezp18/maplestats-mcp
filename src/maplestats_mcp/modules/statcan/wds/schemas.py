@@ -559,17 +559,6 @@ class FullTableDownloadLink(BaseModel):
     provenance: Provenance
 
 
-def apply_scalar_factor(value: float, scalar_factor_code: int) -> float:
-    """Apply the x10^n multiplier WDS documents but never auto-applies.
-
-    scalarFactorCode 0=units,1=tens,2=hundreds,3=thousands,4=tens of
-    thousands,5=hundreds of thousands,6=millions, per getCodeSets'
-    `scalar` entries — this maps code -> power of ten directly rather
-    than requiring a getCodeSets round trip for the common cases.
-    """
-    return value * (10**scalar_factor_code)
-
-
 class VintageSeries(BaseModel):
     """A series as it stood in one past release, read from StatCan's real-time table."""
 

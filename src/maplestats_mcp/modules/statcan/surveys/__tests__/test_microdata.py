@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from maplestats_mcp.modules.statcan.surveys import client, constants
@@ -106,10 +108,34 @@ async def test_microdata_errors_in_french(httpx_mock):
         await client.search_rtra_datasets(limit=0)
 
 
-async def test_rdc_empty_table_is_an_error_not_a_result(httpx_mock):
-    httpx_mock.add_response(url=_RDC_URL, content=b"<html><body><table></table></body></html>")
+@pytest.mark.parametrize(
+    ("search", "parser", "url", "html"),
+    [
+        (client.search_rdc_holdings, "_parse_rdc", _RDC_URL, _RDC_HTML),
+        (client.search_rtra_datasets, "_parse_rtra", _RTRA_URL, _RTRA_HTML),
+    ],
+)
+async def test_a_page_is_parsed_once_and_an_empty_one_is_not_kept(
+    httpx_mock, monkeypatch, search, parser, url, html
+):
+    # Each search parsed the cached page again, about 2 s for the RDC page, on the event loop.
+    threads: list[str] = []
+    real = getattr(client, parser)
+
+    def parse(text):
+        threads.append(threading.current_thread().name)
+        return real(text)
+
+    monkeypatch.setattr(client, parser, parse)
+    httpx_mock.add_response(url=url, content=b"<html><body><table></table></body></html>")
+    httpx_mock.add_response(url=url, content=html.encode())
     with pytest.raises(UpstreamError):
-        await client.search_rdc_holdings()
+        await search()
+    first, second = await search(), await search()
+    assert first.total_matched == second.total_matched > 0
+    assert (first.provenance.cached, second.provenance.cached) == (False, True)
+    assert len(threads) == 2  # the empty page, then the real one
+    assert all(name.startswith("maple-parse") for name in threads)
 
 
 async def test_rtra_parses_tables_sections_and_links(httpx_mock):

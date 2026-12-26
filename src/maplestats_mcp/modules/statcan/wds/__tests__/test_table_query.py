@@ -9,6 +9,7 @@ quoting, with a two-province, two-characteristic table and its real member ids.
 
 from __future__ import annotations
 
+import threading
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
@@ -155,6 +156,20 @@ async def test_a_slice_is_queried_with_one_column_per_dimension(table):
         "Data type": "data_type",
     }
     assert result.citation.startswith("Statistics Canada. Table 14-10-0287-01, Labour force")
+
+
+async def test_the_slice_is_laid_out_off_the_event_loop(table, monkeypatch):
+    threads: list[str] = []
+    real = table_query._obs_table
+
+    def lay_out(*args):
+        threads.append(threading.current_thread().name)
+        return real(*args)
+
+    monkeypatch.setattr(table_query, "_obs_table", lay_out)
+    result = await _query("SELECT count(*) FROM obs")
+    assert result.rows == [[15]]
+    assert len(threads) == 1 and threads[0].startswith("maple-parse")
 
 
 async def test_a_follow_up_query_on_the_same_slice_reads_it_from_memory(table, monkeypatch):

@@ -22,7 +22,6 @@ PROJECT_PAGE = (
 # for status 1 (pipeline), 5 (cancelled) or 6 (suspended): those keys answer 404.
 FILES: dict[str, str] = {"2": "2", "3": "3", "4": "4", "4a": "4", "4b": "4", "4c": "4"}
 STATUS_NAMES: dict[str, str] = {"implementation": "2", "finalisation": "3", "closed": "4"}
-IATI_VERSION = "2.03"
 
 # The 40 MB file cap of shared/csv_files.py, applied to the decoded XML.
 MAX_FILE_BYTES = 40 * 1024 * 1024

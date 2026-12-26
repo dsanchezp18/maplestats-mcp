@@ -30,6 +30,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from functools import cached_property
 from typing import Any
 
 import anyio
@@ -37,6 +38,7 @@ import anyio.abc
 
 from maplestats_mcp import config
 from maplestats_mcp.shared import duck_worker
+from maplestats_mcp.shared.executor import run_in_pool
 
 logger = logging.getLogger("maplestats_mcp.duck_sandbox")
 
@@ -72,6 +74,11 @@ class Table:
     name: str
     columns: Sequence[tuple[str, str]]
     values: Sequence[Sequence[Any]]  # one sequence per column
+
+    @cached_property
+    def encoded(self) -> list[dict[str, Any]]:
+        """The columns as JSON, kept: a tool sends one table with its diagnostic and its SQL."""
+        return [_encode(column) for column in self.values]
 
 
 @dataclass(frozen=True)
@@ -143,7 +150,7 @@ def _job(
         load.append(
             {
                 "sql": f"INSERT INTO {_quote(table.name)} SELECT {unnest}",
-                "columns": [_encode(column) for column in table.values],
+                "columns": table.encoded,
             }
         )
     job = {
@@ -185,7 +192,9 @@ async def run_query(
     memory_mb: int | None = None,
 ) -> Result:
     """Run `sql` over `tables` in a child process; SandboxError when it returns no rows."""
-    payload = _job(
+    # Off the event loop: encoding 100,000 rows held it for about a second.
+    payload = await run_in_pool(
+        _job,
         tables,
         sql,
         seconds=seconds,

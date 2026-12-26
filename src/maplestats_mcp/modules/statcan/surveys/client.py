@@ -20,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import httpx
@@ -40,9 +40,10 @@ from maplestats_mcp.modules.statcan.surveys.schemas import (
     SurveyMetadata,
     SurveyMethodology,
 )
-from maplestats_mcp.shared.cache import cached_fetch, forget
+from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.http import get_raw, new_client, raise_if_cloudflare_challenge
 from maplestats_mcp.shared.rate_limiter import get_limiter
 from maplestats_mcp.shared.retrying import RETRY_STATUSES, get_with_retry
@@ -88,10 +89,6 @@ async def _warm_up_list(lang: str, *, force: bool = False) -> None:
     response = await _get(_list_url(lang))
     response.raise_for_status()
     _warmed_list_langs.add(lang)
-
-
-def _has_survey_links(html: str) -> bool:
-    return bool(BeautifulSoup(html, "html.parser").select("ul.ndm-surveys-az li a"))
 
 
 def _directory_listings(html: str) -> list[SurveyListing]:
@@ -184,14 +181,14 @@ async def search_surveys(
         )
     url = _list_url(lang)
 
-    async def fetch() -> str:
+    async def fetch() -> list[SurveyListing]:
         await _LIMITER.acquire()
         try:
             await _warm_up_list(lang)
             response = await _get(url)
             response.raise_for_status()
-            if _has_survey_links(response.text):
-                return response.text
+            if surveys := await run_parse(_directory_listings, response.text):
+                return surveys
 
             # An empty directory means the session cookie expired (the page
             # renders no links without one): re-warm once rather than cache
@@ -199,7 +196,8 @@ async def search_surveys(
             await _warm_up_list(lang, force=True)
             response = await _get(url)
             response.raise_for_status()
-            if not _has_survey_links(response.text):
+            surveys = await run_parse(_directory_listings, response.text)
+            if not surveys:
                 _warmed_list_langs.discard(lang)
                 raise UpstreamError(
                     say(
@@ -208,7 +206,7 @@ async def search_surveys(
                         "statcan_surveys:search_surveys : le répertoire n'a affiché aucune enquête, même après le renouvellement de sa session. Réessayez sous peu.",
                     )
                 )
-            return response.text
+            return surveys
         except (httpx.HTTPStatusError, httpx.TooManyRedirects) as exc:
             # Since 2026-10-29 the directory answers 404 (a browser loops on
             # redirects instead) while StatCan's own pages still link it: an
@@ -245,8 +243,9 @@ async def search_surveys(
     cache_key = f"statcan-surveys:list:{lang}"
     source_url, limits = url, None
     try:
-        html, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_LIST_SECONDS, fetch)
-        all_surveys = _directory_listings(html)
+        all_surveys, was_cached = await cached_fetch(
+            cache_key, constants.CACHE_TTL_LIST_SECONDS, fetch
+        )
     except UpstreamUnavailable:
         # The directory is down (HTTP 404 since 2026-10-29): list from IMDB's alphabetical
         # index instead, which links the same survey ids.
@@ -735,8 +734,14 @@ def _check_lang_and_limit(tool: str, lang: str, limit: int) -> None:
         )
 
 
-async def _fetch_page(url: str, tool: str, cache_key: str) -> tuple[str, bool]:
-    async def fetch() -> str:
+async def _fetch_listing[T](
+    url: str, tool: str, cache_key: str, parse: Callable[[str], list[T]], empty: tuple[str, str]
+) -> tuple[list[T], bool]:
+    """The rows `parse` reads in the page. The rows are cached, not the page: parsing the
+    RDC page on each search held the server for about 2 s. A page with no row (a maintenance
+    notice) raises `empty` inside the fetch, so it is never cached."""
+
+    async def fetch() -> list[T]:
         await _LIMITER.acquire()
         try:
             response = await get_raw(url, timeout=60.0)
@@ -755,10 +760,12 @@ async def _fetch_page(url: str, tool: str, cache_key: str) -> tuple[str, bool]:
                     f"statcan_surveys:{tool} n'a pas répondu à temps. Réessayez sous peu.",
                 )
             ) from exc
-        return response.content.decode("utf-8", errors="replace")
+        rows = await run_parse(parse, response.content.decode("utf-8", errors="replace"))
+        if not rows:
+            raise UpstreamError(say(*empty))
+        return rows
 
-    html, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_HOLDINGS_SECONDS, fetch)
-    return html, was_cached
+    return await cached_fetch(cache_key, constants.CACHE_TTL_HOLDINGS_SECONDS, fetch)
 
 
 def _record_numbers(cell: Tag) -> list[int]:
@@ -800,19 +807,19 @@ async def search_rdc_holdings(
     use_lang(lang)
     _check_lang_and_limit("search_rdc_holdings", lang, limit)
     url = constants.RDC_URL_FR if lang == "fr" else constants.RDC_URL_EN
-    html, was_cached = await _fetch_page(url, "search_rdc_holdings", f"statcan-surveys:rdc:{lang}")
-    holdings = _parse_rdc(html)
-    if not holdings:
-        # Not the holdings page (a maintenance notice): drop it, or it would
-        # keep failing from the cache for a day after StatCan recovers.
-        forget(f"statcan-surveys:rdc:{lang}")
-        raise UpstreamError(
-            say(
+    holdings, was_cached = await _fetch_listing(
+        url,
+        "search_rdc_holdings",
+        f"statcan-surveys:rdc:{lang}",
+        _parse_rdc,
+        (
+            (
                 "statcan_surveys:search_rdc_holdings: the page rendered no table rows. "
-                "Try again shortly.",
-                "statcan_surveys:search_rdc_holdings : la page n'a affiché aucune ligne de tableau. Réessayez sous peu.",
-            )
-        )
+                "Try again shortly."
+            ),
+            "statcan_surveys:search_rdc_holdings : la page n'a affiché aucune ligne de tableau. Réessayez sous peu.",
+        ),
+    )
     words = re.findall(r"\w+", _fold(query))
     matched = [
         h
@@ -913,20 +920,19 @@ async def search_rtra_datasets(
     use_lang(lang)
     _check_lang_and_limit("search_rtra_datasets", lang, limit)
     url = constants.RTRA_URL_FR if lang == "fr" else constants.RTRA_URL_EN
-    html, was_cached = await _fetch_page(
-        url, "search_rtra_datasets", f"statcan-surveys:rtra:{lang}"
-    )
-    datasets = _parse_rtra(html)
-    if not datasets:
-        # Same as the RDC page: a page with no tables must not stay cached.
-        forget(f"statcan-surveys:rtra:{lang}")
-        raise UpstreamError(
-            say(
+    datasets, was_cached = await _fetch_listing(
+        url,
+        "search_rtra_datasets",
+        f"statcan-surveys:rtra:{lang}",
+        _parse_rtra,
+        (
+            (
                 "statcan_surveys:search_rtra_datasets: the page rendered no dataset tables. "
-                "Try again shortly.",
-                "statcan_surveys:search_rtra_datasets : la page n'a affiché aucun tableau d'ensembles de données. Réessayez sous peu.",
-            )
-        )
+                "Try again shortly."
+            ),
+            "statcan_surveys:search_rtra_datasets : la page n'a affiché aucun tableau d'ensembles de données. Réessayez sous peu.",
+        ),
+    )
     words = re.findall(r"\w+", _fold(query))
     wanted = deleted_variable.strip().upper() if deleted_variable else None
     matched = [
