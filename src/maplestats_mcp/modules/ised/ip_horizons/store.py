@@ -27,7 +27,7 @@ from pathlib import Path
 
 from maplestats_mcp import config
 from maplestats_mcp.modules.ised.ip_horizons.schemas import IpHorizonsFile
-from maplestats_mcp.shared import duck
+from maplestats_mcp.shared import duck, upstream_wait
 from maplestats_mcp.shared.breaker import CircuitOpen
 from maplestats_mcp.shared.capped_io import FileTooLarge, check_size, copy_capped
 from maplestats_mcp.shared.errors import NotFound, UpstreamError, UpstreamUnavailable
@@ -175,4 +175,4 @@ async def local_table(file: IpHorizonsFile) -> Path:
     if task is None or task.done():
         task = asyncio.create_task(_download(file, target))
         _downloads[key] = task
-    return await asyncio.shield(task)
+    return await upstream_wait.shared(task)

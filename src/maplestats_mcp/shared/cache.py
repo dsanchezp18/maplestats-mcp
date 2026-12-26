@@ -64,6 +64,7 @@ from maplestats_mcp import config
 from maplestats_mcp.shared.errors import CloudflareChallenge
 from maplestats_mcp.shared.http import is_recording
 from maplestats_mcp.shared.i18n import call_lang
+from maplestats_mcp.shared.upstream_wait import shared
 
 
 class _SizedTTLCache(TTLCache):
@@ -302,13 +303,13 @@ async def cached_fetch(
         pending = _inflight.get(flight_key)
         if pending is None:
             break
-        # shield: a waiter being cancelled must not cancel the fetch the
+        # shared (a shield): a waiter being cancelled must not cancel the fetch the
         # other waiters share. A fetch cancelled with its owner leaves no
         # result, so loop and either find one cached or start a new fetch.
         task = asyncio.current_task()
         cancel_requests = task.cancelling() if task else 0
         try:
-            data, fetched = await asyncio.shield(pending)
+            data, fetched = await shared(pending)
         except asyncio.CancelledError:
             # The owner's fetch and this waiter can be cancelled in the same
             # turn, and then `pending.cancelled()` alone cannot tell them

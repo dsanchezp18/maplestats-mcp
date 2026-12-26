@@ -31,6 +31,7 @@ from maplestats_mcp.shared.errors import (
     InvalidInput,
     ModuleUnavailable,
     NotFound,
+    TooLarge,
     UpstreamError,
     UpstreamUnavailable,
 )
@@ -42,7 +43,7 @@ from maplestats_mcp.shared.validation import argument_error_code, call_arguments
 _MARKERS = ("Fix:", "Solution :", "Solution :")
 
 # Most specific first: DataLocked, CloudflareChallenge and CircuitOpen before UpstreamUnavailable,
-# their base.
+# their base, and TooLarge before UpstreamError.
 _HINTS: tuple[tuple[type[BaseException], str, str], ...] = (
     (
         DataLocked,
@@ -127,6 +128,19 @@ _HINTS: tuple[tuple[type[BaseException], str, str], ...] = (
             "Solution : vérifiez l'identifiant avec l'outil de recherche ou de liste de la source "
             "(search_tools le trouve), ou élargissez la requête. Si les données n'existent pas, "
             "dites-le ; ne les estimez pas."
+        ),
+    ),
+    (
+        TooLarge,
+        (
+            "Fix: do not retry; the file is over this reader's size limit every time. Give the "
+            "user the link to download it, or use a tool that queries the source's rows if "
+            "search_tools lists one."
+        ),
+        (
+            "Solution : ne réessayez pas ; le fichier dépasse chaque fois la limite de taille de "
+            "ce lecteur. Donnez à l'utilisateur le lien pour le télécharger, ou utilisez un outil "
+            "qui interroge les lignes de la source si search_tools en liste un."
         ),
     ),
     (
@@ -268,6 +282,7 @@ _CODES: tuple[tuple[type[BaseException], str], ...] = (
     (UpstreamUnavailable, "upstream_unavailable"),
     (InvalidInput, "invalid_input"),
     (NotFound, "not_found"),
+    (TooLarge, "too_large"),
     (UpstreamError, "upstream_error"),
     (NotFoundError, "unknown_tool"),
 )

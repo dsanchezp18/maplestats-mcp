@@ -12,7 +12,8 @@ import httpx
 import pytest
 
 from maplestats_mcp.shared import remote_zip
-from maplestats_mcp.shared.errors import UpstreamError
+from maplestats_mcp.shared.breaker import BREAKER
+from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
 
 URL = "https://www150.statcan.gc.ca/n1/pub/x/file.zip"
 
@@ -292,3 +293,15 @@ async def test_zip64_directory_over_the_cap_is_refused(httpx_mock):
     httpx_mock.add_callback(_serve(bytes(body)), url=URL, is_reusable=True)
     with pytest.raises(UpstreamError, match="central directory"):
         await remote_zip.list_members(URL)
+
+
+async def test_one_failing_read_is_one_failure_for_the_breaker(httpx_mock):
+    # Its six attempts each counted, so one bad zip paused every other zip on the host.
+    httpx_mock.add_response(url=URL, status_code=502, is_reusable=True)
+    with pytest.raises(UpstreamError, match="HTTP 502"):
+        await remote_zip.fetch_range(URL, 0, 9)
+    assert len(httpx_mock.get_requests()) == 6
+    with pytest.raises(UpstreamUnavailable, match="could not be reached"):
+        await remote_zip.remote_size(URL)
+    hosts = BREAKER.snapshot()["hosts"]
+    assert [(h["state"], h["errors"]["server_error"]) for h in hosts.values()] == [("closed", 2)]

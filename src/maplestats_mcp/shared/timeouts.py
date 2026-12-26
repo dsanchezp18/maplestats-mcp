@@ -54,10 +54,11 @@ class ToolTimeoutMiddleware(Middleware):
             state = upstream_wait.UpstreamWait()
             token = upstream_wait.current.set(state)
         # Read just before the deadline: once cancelled, the requests unwind.
-        at_deadline: list[bool] = []
+        at_deadline: list[tuple[bool, bool]] = []
         loop = asyncio.get_running_loop()
         watch = loop.call_later(
-            max(self.seconds - 0.05, 0), lambda: at_deadline.append(state.waiting())
+            max(self.seconds - 0.05, 0),
+            lambda: at_deadline.append((state.on_shared > 0, state.waiting())),
         )
         started = time.monotonic()
         try:
@@ -73,7 +74,18 @@ class ToolTimeoutMiddleware(Middleware):
         inner = arguments.get("arguments") if isinstance(arguments, dict) else None
         used = inner if isinstance(inner, dict) else arguments
         lang = used.get("lang") if isinstance(used, dict) else None
-        waiting = bool(at_deadline and at_deadline[0])
+        on_shared, waiting = at_deadline[0] if at_deadline else (False, False)
+        if on_shared:
+            message = pick(
+                str(lang or "en"),
+                f"{name} did not finish within {self.seconds:.0f} s: the server is still "
+                "fetching or preparing the data it needs, and that work goes on. Fix: make the "
+                "same call again in about a minute.",
+                f"{name} ne s'est pas terminé en {self.seconds:.0f} s : le serveur est encore en "
+                "train de récupérer ou de préparer les données nécessaires, et ce travail se "
+                "poursuit. Solution : refaites le même appel dans environ une minute.",
+            )
+            raise ToolError(message) from UpstreamUnavailable(message)
         if waiting:
             message = pick(
                 str(lang or "en"),

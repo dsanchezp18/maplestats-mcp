@@ -259,19 +259,34 @@ async def test_both_addresses_are_served_over_http(monkeypatch):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
             names = {}
-            for path in ("/mcp", chatgpt.PATH, chatgpt.PATH + "/"):
+            for path in ("/mcp", "/mcp/", chatgpt.PATH, chatgpt.PATH + "/"):
                 answer = await http.post(path, json=hello, headers=headers)
                 assert answer.status_code == 200, (path, answer.text)
                 found = re.search(r'"serverInfo":\{[^}]*?"name":"([^"]+)"', answer.text)
                 assert found, answer.text
                 names[path] = found[1]
             # A spelling the limits do not know must not be served: they would be skipped.
-            for path in (chatgpt.PATH + "//", chatgpt.PATH + "///"):
+            # Nor redirected: behind a TLS proxy the redirect pointed at plain http.
+            for path in ("/mcp//", "/mcp///", chatgpt.PATH + "//", chatgpt.PATH + "///"):
                 answer = await http.post(path, json=hello, headers=headers)
                 assert answer.status_code == 404, (path, answer.status_code)
-        assert names["/mcp"] == "maplestats-mcp"
+        assert names["/mcp"] == names["/mcp/"] == "maplestats-mcp"
         assert names[chatgpt.PATH] == names[chatgpt.PATH + "/"] == "maplestats-chatgpt"
     finally:
         stop.set()
         await asyncio.wait_for(lifespan, 30)
     assert stopped.is_set()
+
+
+@pytest.mark.parametrize("path", ["/mcp", "/mcp/", chatgpt.PATH, chatgpt.PATH + "/"])
+async def test_every_accepted_spelling_goes_through_the_checks(path, monkeypatch):
+    from maplestats_mcp import asgi
+
+    monkeypatch.setenv("MAPLE_AUTH_TOKEN", "secret")
+    monkeypatch.setenv("MAPLE_RATE_LIMIT_REQUESTS", "2")
+    transport = httpx.ASGITransport(app=asgi.build_asgi_app())
+    async with httpx.AsyncClient(transport=transport, base_url="http://localhost") as http:
+        foreign = await http.post(path, json={}, headers={"origin": "https://evil.example"})
+        assert foreign.status_code == 403
+        statuses = [(await http.post(path, json={})).status_code for _ in range(3)]
+    assert statuses == [401, 401, 429]

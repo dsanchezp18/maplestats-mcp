@@ -8,7 +8,8 @@ import pytest
 
 from maplestats_mcp import config
 from maplestats_mcp.shared import executor, file_tables
-from maplestats_mcp.shared.errors import UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.i18n import reset_call_lang, set_call_lang
 
 
 async def test_run_parse_uses_the_dedicated_pool():
@@ -122,3 +123,34 @@ async def test_tabulations_have_their_own_limit_and_leave_the_parsing_pool_free(
         release.set()
         executor.get_tabulation_executor().shutdown(wait=False)
         monkeypatch.setattr(executor, "_tabulation_executor", None)
+
+
+@pytest.mark.parametrize(
+    ("lang", "busy", "slow"),
+    [
+        ("en", "busy reading other files.*Fix: make the same call again", "took longer than"),
+        ("fr", "occupé à lire d'autres fichiers.*Solution.*même appel", "a été arrêtée"),
+    ],
+)
+async def test_a_file_that_never_got_a_worker_is_not_called_too_large(
+    monkeypatch, lang, busy, slow
+):
+    monkeypatch.setattr(executor, "_executor", None)
+    monkeypatch.setenv("MAPLE_PARSE_WORKERS", "1")
+    monkeypatch.setattr(config, "get_parse_timeout_seconds", lambda: 0.1)
+    release = threading.Event()
+    token = set_call_lang(lang)
+    try:
+        holder = asyncio.create_task(executor.run_in_pool(release.wait, 10))
+        await asyncio.sleep(0.05)
+        with pytest.raises(UpstreamUnavailable, match=busy):
+            await executor.run_parse(lambda: "read")
+        release.set()
+        await holder
+        with pytest.raises(executor.ParseBudgetExceeded, match=slow):
+            await executor.run_parse(time.sleep, 0.3)
+    finally:
+        release.set()
+        reset_call_lang(token)
+        executor.get_executor().shutdown(wait=False)
+        monkeypatch.setattr(executor, "_executor", None)

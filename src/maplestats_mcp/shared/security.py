@@ -388,8 +388,9 @@ def with_http_security(
     response is cut). Reading the body first keeps a request that never finishes sending
     one from holding a slot, and the last bound keeps a handler that never returns from
     holding one for good. A subscriptions/listen request is the exception: its response is a
-    stream meant to stay open, so it takes no slot and has no time limit, only a bound on
-    how many are open (`MAX_LISTEN_STREAMS`). `held_requests`, when given, is told which step each request
+    stream meant to stay open, so it takes no slot, does not count toward
+    `max_requests_per_client` and has no time limit, only a bound on how many are open
+    (`MAX_LISTEN_STREAMS`). `held_requests`, when given, is told which step each request
     is in, for /stats.
 
     `on_request` is told, for each MCP request, the shape of its X-Forwarded-For (how
@@ -477,6 +478,7 @@ def with_http_security(
         send: Callable,
         pool: asyncio.Semaphore,
         held: HeldRequests | None,
+        on_listen: Callable[[], None] | None = None,
     ) -> None:
         key = held.start() if held is not None else 0
         try:
@@ -498,6 +500,8 @@ def with_http_security(
                 return
             methods = _method_names(body)
             if methods == _LISTEN:
+                if on_listen is not None:
+                    on_listen()
                 await _listen(scope, _replay(body, receive), send, key, held)
                 return
             if held is not None:
@@ -662,12 +666,21 @@ def with_http_security(
             )
             return
         in_flight[client_key] = in_flight.get(client_key, 0) + 1
+        counted = True
+
+        def uncount() -> None:
+            nonlocal counted
+            if counted:
+                counted = False
+                in_flight[client_key] -= 1
+                if not in_flight[client_key]:
+                    del in_flight[client_key]
+
         try:
-            await _serve(scope, receive, send, slots, held_requests)
+            # A listening stream stays open for hours: it leaves the count once known.
+            await _serve(scope, receive, send, slots, held_requests, on_listen=uncount)
         finally:
-            in_flight[client_key] -= 1
-            if not in_flight[client_key]:
-                del in_flight[client_key]
+            uncount()
 
     return app
 
@@ -813,7 +826,8 @@ def with_cors(inner_app: ASGIApp, *, allowed_origins: Sequence[str]) -> ASGIApp:
 
 _CORS_METHODS = b"GET, POST, DELETE, OPTIONS"
 _CORS_ALLOW_HEADERS = (
-    b"Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID"
+    b"Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, "
+    b"Mcp-Method, Mcp-Name, Last-Event-ID"
 )
 _CORS_EXPOSE_HEADERS = b"Mcp-Session-Id, MCP-Protocol-Version, WWW-Authenticate, Retry-After"
 

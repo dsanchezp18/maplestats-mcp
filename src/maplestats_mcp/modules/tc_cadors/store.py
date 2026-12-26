@@ -71,7 +71,7 @@ from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponen
 from maplestats_mcp import config
 from maplestats_mcp.modules.tc_cadors import constants
 from maplestats_mcp.modules.tc_cadors.constants import CadorsFile
-from maplestats_mcp.shared import duck
+from maplestats_mcp.shared import duck, upstream_wait
 from maplestats_mcp.shared.capped_io import FileTooLarge, check_size
 from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.executor import run_in_pool
@@ -795,7 +795,7 @@ async def _build(
         conversion = asyncio.ensure_future(_convert_alone(file, part, target, lang))
         conversion.add_done_callback(_consume)
         pending.append(conversion)
-        await asyncio.shield(conversion)
+        await upstream_wait.shared(conversion)
     except OSError as exc:
         raise lang_error(
             UpstreamUnavailable,

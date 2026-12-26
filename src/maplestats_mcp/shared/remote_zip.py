@@ -28,6 +28,7 @@ from tenacity import retry, retry_if_exception, stop_after_attempt
 from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.fr_typography import call_error
 from maplestats_mcp.shared.http import (
+    counted_once,
     is_retryable,
     new_client,
     request_headers,
@@ -173,6 +174,7 @@ class _RangeAnswer:
     content: bytes
 
 
+@counted_once
 @_RETRY
 async def _get_range(url: str, start: int, end: int) -> _RangeAnswer:
     """GET bytes `start..end`, streamed so a host that ignores Range cannot fill memory.
@@ -243,6 +245,7 @@ async def fetch_range(url: str, start: int, end: int) -> bytes:
     return await _range(url, start, end)
 
 
+@counted_once
 async def _size(url: str) -> int:
     # HEAD first; some hosts answer it with a 502 far more often than a
     # ranged GET (Toronto's open-data host, 2026-10-01), so any HEAD

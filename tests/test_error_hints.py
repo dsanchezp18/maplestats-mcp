@@ -11,6 +11,7 @@ from maplestats_mcp.shared.error_hints import error_code, hint_for, with_hint
 from maplestats_mcp.shared.errors import (
     InvalidInput,
     ModuleUnavailable,
+    TooLarge,
     UpstreamError,
     UpstreamUnavailable,
 )
@@ -102,3 +103,12 @@ def test_an_httpx_error_no_module_wrapped_is_coded_as_the_source_failing(inner, 
 def test_a_typed_error_raised_from_an_httpx_error_still_decides():
     exc = _raised_inside(InvalidInput("no such id"), _status_error(503), cause=True)
     assert error_code(exc) == "invalid_input"
+
+
+def test_a_file_over_the_size_cap_is_not_told_to_retry():
+    exc = TooLarge("https://x.ca/a.csv declares 90,000,000 bytes; this reader stops at 50,000,000.")
+    text = str(with_hint(exc, "en"))
+    assert text.startswith("[too_large]")
+    assert "do not retry" in text and "retry once" not in text
+    assert "ne réessayez pas" in str(with_hint(exc, "fr"))
+    assert error_code(UpstreamError("bad shape")) == "upstream_error"
