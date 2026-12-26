@@ -42,7 +42,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Self
 
-from _smoke_common import SKIPPED_EXIT
+from _smoke_common import SKIPPED_EXIT, note_skipped_host
 from fastmcp import Client
 from mcp.types import Implementation, TextContent
 
@@ -222,15 +222,20 @@ class _HostedClient:
         return SimpleNamespace(is_error=True, content=[TextContent(type="text", text=text)])
 
 
-async def _ourcommons_blocked_on_ci() -> bool:
-    """True on a GitHub runner that ourcommons.ca answers with HTTP 403 (seen 2026-10-04)."""
+async def _ourcommons_down_on_ci() -> tuple[str, bool]:
+    """Why ourcommons.ca cannot be checked from a GitHub runner ("" when it can), and
+    whether that is an outage. An HTTP 403 is the runner's block (seen 2026-10-04)."""
     if os.environ.get("GITHUB_ACTIONS") != "true":
-        return False
+        return "", False
     import httpx
 
-    async with httpx.AsyncClient(timeout=30) as http:
-        response = await http.get("https://www.ourcommons.ca/members/en/search/xml")
-    return response.status_code == 403
+    try:
+        async with httpx.AsyncClient(timeout=30) as http:
+            response = await http.get("https://www.ourcommons.ca/members/en/search/xml")
+    except httpx.TransportError as exc:
+        # Uncaught, it ended the run before any of the other modules was checked.
+        return f"not reachable from this runner ({type(exc).__name__})", True
+    return ("blocked on this runner (HTTP 403)" if response.status_code == 403 else ""), False
 
 
 STEPS: list[Step] = [
@@ -2550,9 +2555,14 @@ async def main(modules: set[str], url: str | None = None, *, quick: bool = False
         DOWN_MODULES["eps"] = "EPS is reloading its data"
         skipped.append("eps")
     # A hosted run reaches ourcommons.ca from the host, not from this runner.
-    if not url and await _ourcommons_blocked_on_ci():
-        print("SKIP ourcommons: ourcommons.ca answers HTTP 403 to this GitHub runner")
-        DOWN_MODULES["ourcommons"] = "blocked on this runner (HTTP 403)"
+    if not url and (not modules or "ourcommons" in modules):
+        reason, outage = await _ourcommons_down_on_ci()
+        if reason:
+            print(f"SKIP ourcommons: {reason}")
+            DOWN_MODULES["ourcommons"] = reason
+        if outage:
+            skipped.append("ourcommons")
+            note_skipped_host("www.ourcommons.ca")
     step_tools = {step.tool for step in STEPS}
     # Tools whose step met a Cloudflare challenge on a GitHub runner: like that step,
     # the steps that read its result are the runner's block, not counted as outages.

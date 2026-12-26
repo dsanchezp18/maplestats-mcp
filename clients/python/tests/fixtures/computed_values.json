@@ -1,0 +1,466 @@
+{
+ "a_change_goes_on_its_published_row": {
+  "payload": {
+   "series": [
+    {
+     "vector_id": 1,
+     "unit": "2002=100",
+     "observations": [
+      {
+       "ref_period": "2026-10-01",
+       "value": 170.4,
+       "status": "normal"
+      },
+      {
+       "ref_period": "2026-11-01",
+       "value": 169.3,
+       "status": "use with caution"
+      }
+     ],
+     "transformed": {
+      "transform": "yoy_pct_change",
+      "periods_per_year": 12,
+      "source_periods_per_year": 12,
+      "aggregation": null,
+      "unit": "percent",
+      "notes": [
+       "First note.",
+       "Second note."
+      ],
+      "points": [
+       {
+        "period": "2026-10",
+        "ref_date": "2026-10-01",
+        "level": 170.4,
+        "value": 3.0852994555
+       },
+       {
+        "period": "2026-11",
+        "ref_date": "2026-11-01",
+        "level": 169.3,
+        "value": null
+       }
+      ]
+     }
+    },
+    {
+     "vector_id": 2,
+     "unit": "Percent",
+     "observations": [
+      {
+       "ref_period": "2026-11-01",
+       "value": 6.4,
+       "status": "normal"
+      }
+     ],
+     "transformed": null
+    }
+   ],
+   "failed": [],
+   "provenance": {
+    "source": "wds"
+   }
+  },
+  "rows": [
+   {
+    "vector_id": 1,
+    "unit": "2002=100",
+    "transformed.transform": "yoy_pct_change",
+    "transformed.periods_per_year": 12,
+    "transformed.source_periods_per_year": 12,
+    "transformed.aggregation": null,
+    "transformed.unit": "percent",
+    "transformed.notes": "First note.; Second note.",
+    "ref_period": "2026-10-01",
+    "value": 170.4,
+    "status": "normal",
+    "transformed.value": 3.0852994555
+   },
+   {
+    "vector_id": 1,
+    "unit": "2002=100",
+    "transformed.transform": "yoy_pct_change",
+    "transformed.periods_per_year": 12,
+    "transformed.source_periods_per_year": 12,
+    "transformed.aggregation": null,
+    "transformed.unit": "percent",
+    "transformed.notes": "First note.; Second note.",
+    "ref_period": "2026-11-01",
+    "value": 169.3,
+    "status": "use with caution",
+    "transformed.value": null
+   },
+   {
+    "vector_id": 2,
+    "unit": "Percent",
+    "transformed": null,
+    "ref_period": "2026-11-01",
+    "value": 6.4,
+    "status": "normal"
+   }
+  ],
+  "left_out": {
+   "failed": []
+  }
+ },
+ "an_sdmx_row_is_found_by_its_period": {
+  "payload": {
+   "series": [
+    {
+     "vector_id": 1,
+     "observations": [
+      {
+       "period": "2026-10",
+       "value": 170.4
+      },
+      {
+       "period": "2026-11",
+       "value": 169.3
+      }
+     ],
+     "transformed": {
+      "transform": "diff",
+      "periods_per_year": 12,
+      "source_periods_per_year": 12,
+      "aggregation": null,
+      "unit": "2002=100",
+      "notes": [],
+      "points": [
+       {
+        "period": "2026-10",
+        "ref_date": "2026-10-01",
+        "level": 170.4,
+        "value": 0.4
+       },
+       {
+        "period": "2026-11",
+        "ref_date": "2026-11-01",
+        "level": 169.3,
+        "value": -1.1
+       }
+      ]
+     }
+    }
+   ],
+   "provenance": {
+    "source": "sdmx"
+   }
+  },
+  "rows": [
+   {
+    "vector_id": 1,
+    "transformed.transform": "diff",
+    "transformed.periods_per_year": 12,
+    "transformed.source_periods_per_year": 12,
+    "transformed.aggregation": null,
+    "transformed.unit": "2002=100",
+    "transformed.notes": "",
+    "period": "2026-10",
+    "value": 170.4,
+    "transformed.value": 0.4
+   },
+   {
+    "vector_id": 1,
+    "transformed.transform": "diff",
+    "transformed.periods_per_year": 12,
+    "transformed.source_periods_per_year": 12,
+    "transformed.aggregation": null,
+    "transformed.unit": "2002=100",
+    "transformed.notes": "",
+    "period": "2026-11",
+    "value": 169.3,
+    "transformed.value": -1.1
+   }
+  ],
+  "left_out": {}
+ },
+ "combined_periods_are_the_rows": {
+  "payload": {
+   "vector_id": 1,
+   "observations": [
+    {
+     "ref_period": "2026-01-01",
+     "value": 161
+    },
+    {
+     "ref_period": "2026-02-01",
+     "value": 162
+    },
+    {
+     "ref_period": "2026-03-01",
+     "value": 163
+    },
+    {
+     "ref_period": "2026-04-01",
+     "value": 164
+    },
+    {
+     "ref_period": "2026-05-01",
+     "value": 165
+    },
+    {
+     "ref_period": "2026-06-01",
+     "value": 166
+    }
+   ],
+   "transformed": {
+    "transform": "diff",
+    "periods_per_year": 4,
+    "source_periods_per_year": 12,
+    "aggregation": "average",
+    "unit": "2002=100",
+    "notes": [],
+    "points": [
+     {
+      "period": "2026-Q1",
+      "ref_date": "2026-01-01",
+      "level": 162,
+      "value": null
+     },
+     {
+      "period": "2026-Q2",
+      "ref_date": "2026-04-01",
+      "level": 165,
+      "value": 3
+     }
+    ]
+   },
+   "series": null,
+   "provenance": {
+    "source": "wds"
+   }
+  },
+  "rows": [
+   {
+    "ref_date": "2026-01-01",
+    "transformed.period": "2026-Q1",
+    "transformed.level": 162,
+    "transformed.value": null
+   },
+   {
+    "ref_date": "2026-04-01",
+    "transformed.period": "2026-Q2",
+    "transformed.level": 165,
+    "transformed.value": 3
+   }
+  ],
+  "left_out": {
+   "vector_id": 1,
+   "series": null,
+   "transformed.transform": "diff",
+   "transformed.periods_per_year": 4,
+   "transformed.source_periods_per_year": 12,
+   "transformed.aggregation": "average",
+   "transformed.unit": "2002=100",
+   "transformed.notes": ""
+  }
+ },
+ "the_banks_values_go_under_their_series": {
+  "payload": {
+   "series": {
+    "FX": {
+     "label": "USD/CAD"
+    },
+    "CPI": {
+     "label": "CPI"
+    }
+   },
+   "observations": [
+    {
+     "ref_date": "2026-11-02",
+     "values": {
+      "FX": 1.42
+     }
+    },
+    {
+     "ref_date": "2026-11-01",
+     "values": {
+      "FX": 1.41
+     }
+    },
+    {
+     "ref_date": "2026-11-01",
+     "values": {
+      "CPI": 169.3
+     }
+    }
+   ],
+   "transformed": {
+    "CPI": {
+     "transform": "pct_change",
+     "periods_per_year": 12,
+     "source_periods_per_year": 12,
+     "aggregation": null,
+     "unit": "percent",
+     "notes": [],
+     "points": [
+      {
+       "period": "2026-11",
+       "ref_date": "2026-11-01",
+       "level": 169.3,
+       "value": -0.65
+      }
+     ]
+    },
+    "FX": {
+     "transform": "pct_change",
+     "periods_per_year": null,
+     "source_periods_per_year": null,
+     "aggregation": null,
+     "unit": "percent",
+     "notes": [],
+     "points": [
+      {
+       "period": "2026-11-01",
+       "ref_date": "2026-11-01",
+       "level": 1.41,
+       "value": 0.2
+      },
+      {
+       "period": "2026-11-02",
+       "ref_date": "2026-11-02",
+       "level": 1.42,
+       "value": 0.7
+      }
+     ]
+    }
+   },
+   "provenance": {
+    "source": "boc"
+   }
+  },
+  "rows": [
+   {
+    "ref_date": "2026-11-02",
+    "values.FX": 1.42,
+    "transformed.FX": 0.7
+   },
+   {
+    "ref_date": "2026-11-01",
+    "values.FX": 1.41,
+    "transformed.FX": 0.2
+   },
+   {
+    "ref_date": "2026-11-01",
+    "values.CPI": 169.3,
+    "transformed.CPI": -0.65
+   }
+  ],
+  "left_out": {
+   "series": "[object]",
+   "transformed.CPI.transform": "pct_change",
+   "transformed.CPI.periods_per_year": 12,
+   "transformed.CPI.source_periods_per_year": 12,
+   "transformed.CPI.aggregation": null,
+   "transformed.CPI.unit": "percent",
+   "transformed.CPI.notes": "",
+   "transformed.FX.transform": "pct_change",
+   "transformed.FX.periods_per_year": null,
+   "transformed.FX.source_periods_per_year": null,
+   "transformed.FX.aggregation": null,
+   "transformed.FX.unit": "percent",
+   "transformed.FX.notes": ""
+  }
+ },
+ "the_banks_combined_periods_are_the_rows": {
+  "payload": {
+   "series": {
+    "FX": {
+     "label": "USD/CAD"
+    },
+    "CPI": {
+     "label": "CPI"
+    }
+   },
+   "observations": [
+    {
+     "ref_date": "2026-10-01",
+     "values": {
+      "FX": 1.4
+     }
+    },
+    {
+     "ref_date": "2026-10-30",
+     "values": {
+      "FX": 1.42
+     }
+    },
+    {
+     "ref_date": "2026-10-01",
+     "values": {
+      "CPI": 170.4
+     }
+    }
+   ],
+   "transformed": {
+    "CPI": {
+     "transform": "level",
+     "periods_per_year": 12,
+     "source_periods_per_year": 12,
+     "aggregation": "average",
+     "unit": "2002=100",
+     "notes": [],
+     "points": [
+      {
+       "period": "2026-10",
+       "ref_date": "2026-10-01",
+       "level": 170.4,
+       "value": 170.4
+      },
+      {
+       "period": "2026-11",
+       "ref_date": "2026-11-01",
+       "level": 169.3,
+       "value": 169.3
+      }
+     ]
+    },
+    "FX": {
+     "transform": "level",
+     "periods_per_year": 12,
+     "source_periods_per_year": null,
+     "aggregation": "average",
+     "unit": "Canadian dollars",
+     "notes": [],
+     "points": [
+      {
+       "period": "2026-10",
+       "ref_date": "2026-10-01",
+       "level": 1.41,
+       "value": 1.41
+      }
+     ]
+    }
+   },
+   "provenance": {
+    "source": "boc"
+   }
+  },
+  "rows": [
+   {
+    "ref_date": "2026-10-01",
+    "transformed.CPI": 170.4,
+    "transformed.FX": 1.41
+   },
+   {
+    "ref_date": "2026-11-01",
+    "transformed.CPI": 169.3
+   }
+  ],
+  "left_out": {
+   "series": "[object]",
+   "transformed.CPI.transform": "level",
+   "transformed.CPI.periods_per_year": 12,
+   "transformed.CPI.source_periods_per_year": 12,
+   "transformed.CPI.aggregation": "average",
+   "transformed.CPI.unit": "2002=100",
+   "transformed.CPI.notes": "",
+   "transformed.FX.transform": "level",
+   "transformed.FX.periods_per_year": 12,
+   "transformed.FX.source_periods_per_year": null,
+   "transformed.FX.aggregation": "average",
+   "transformed.FX.unit": "Canadian dollars",
+   "transformed.FX.notes": ""
+  }
+ }
+}

@@ -167,6 +167,113 @@ function resolve_shared_notes(payload)
     return JSON3.read(swapped_json(payload, String[string(n) for n in notes]; top=true))
 end
 
+"""The ways a row names its period: WDS and the Bank by date, SDMX by period."""
+function row_periods(row)
+    named = [get_key(row, key) for key in ("ref_period", "ref_date", "period")]
+    return filter(!isnothing, named)
+end
+
+"""
+Whether each computed value has its own published row, among `periods`. A quarter's
+average does not: its date is the quarter's first month.
+"""
+function all_matched(computed, periods)
+    combined =
+        get_key(computed, "aggregation") !== nothing &&
+        get_key(computed, "periods_per_year") !=
+        get_key(computed, "source_periods_per_year")
+    return !combined && all(get_key(computed, "points")) do point
+        get_key(point, "value") === nothing || !isdisjoint(row_periods(point), periods)
+    end
+end
+
+"""One object whose `transformed` values are put on its rows."""
+function with_computed(node)
+    computed, rows = get_key(node, "transformed"), get_key(node, "observations")
+    (is_object(computed) && is_record_list(rows)) || return node
+    # StatCan has one computed series per object, the Bank one per series code.
+    one = get_key(computed, "points") !== nothing
+    parts = one ? Record(["value" => computed]) : entries(computed)
+    all(p -> is_object(last(p)) && is_record_list(get_key(last(p), "points")), parts) ||
+        return node
+    about = Record()
+    for (name, part) in parts
+        prefix = one ? "transformed." : "transformed.$(name)."
+        append!(
+            about, flatten_record(filter(p -> first(p) != "points", entries(part)), prefix)
+        )
+    end
+
+    function has_series(row, name)
+        return one || any(p -> first(p) == name, entries(get_key(row, "values")))
+    end
+    matched = all(parts) do (name, part)
+        published = (row_periods(row) for row in rows if has_series(row, name))
+        return all_matched(part, Set(Iterators.flatten(published)))
+    end
+    values_of = Dict(
+        name => Dict(
+            period => get_key(point, "value") for point in get_key(part, "points") for
+            period in row_periods(point)
+        ) for (name, part) in parts
+    )
+    function own_value(row, name)
+        known = filter(p -> haskey(values_of[name], p), row_periods(row))
+        return isempty(known) ? nothing : values_of[name][first(known)]
+    end
+    computed_rows = if matched
+        map(rows) do row
+            values = Record([n => own_value(row, n) for (n, _) in parts if has_series(row, n)])
+            return Record([entries(row); "transformed" => values])
+        end
+    elseif one
+        # Quarters or years made of months: the computed periods are the rows.
+        map(get_key(computed, "points")) do point
+            rest = filter(p -> first(p) != "ref_date", entries(point))
+            return Record(["ref_date" => get_key(point, "ref_date"), "transformed" => rest])
+        end
+    else
+        combined_rows(parts)
+    end
+    kept = filter(p -> first(p) != "transformed", entries(node))
+    placed = [k => (k == "observations" ? computed_rows : v) for (k, v) in kept]
+    return Record([placed; about])
+end
+
+"""One row per date of the Bank's computed series, with a value per series code."""
+function combined_rows(parts::Record)
+    dates = Dict{String,Record}()
+    for (name, part) in parts, point in get_key(part, "points")
+        values = get!(dates, get_key(point, "ref_date"), Record())
+        push!(values, name => get_key(point, "value"))
+    end
+    return [
+        Record(["ref_date" => day, "transformed" => dates[day]]) for
+        day in sort!(collect(keys(dates)))
+    ]
+end
+
+"""
+    with_computed_values(payload)
+
+The payload with the values of `transform` or `frequency` on its rows. The server states
+them apart from the published ones, in `transformed.points`, which the row rule would
+write as text. Each goes on its published row, as `transformed.value` (or
+`transformed.<series code>` for the Bank's series), and `value` stays as published.
+Quarters or years combined from shorter periods have no published row: they are the rows
+then, without a published `value`.
+"""
+function with_computed_values(payload)
+    is_object(payload) || return payload
+    if is_record_list(get_key(payload, "series"))
+        placed = [
+            k => (k == "series" ? map(with_computed, v) : v) for (k, v) in entries(payload)
+        ]
+        return with_computed(Record(placed))
+    end
+    return with_computed(payload)
+end
+
 """FastMCP wraps a list result under "result"."""
 function unwrap_result(payload)
     is_object(payload) || return payload
@@ -410,7 +517,9 @@ end
 
 # The fields that say rows were cut, as the server's result models name them. A flag
 # decides alone; without one, the count of matches is compared with the rows returned.
-const CUT_FLAGS = ("truncated", "has_more", "more_groups", "more_hits")
+const CUT_FLAGS = (
+    "truncated", "has_more", "more_groups", "more_hits", "exceeded_transfer_limit"
+)
 const MATCHED = (
     "matching_rows",
     "total_matched",

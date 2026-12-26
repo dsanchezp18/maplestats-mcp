@@ -292,7 +292,8 @@
       ],
       chart: "Chart", table: "Table", sources: "Sources", value: "value",
       figures: "Figure check", figMatch: "In the data", figComputed: "Computed", figNotFound: "Not found",
-      figNote: "Each number in the answer, checked against the values the data server returned for this question. \"Computed\" means a difference, change, share or ratio of two returned values gives it; the formula is shown. \"Not found\" does not mean wrong: the model may have read it elsewhere or rounded differently, so check it at the source. Whole numbers under 10, years and table numbers are not checked.",
+      seriesLeftOut: (drawn, listed, all) => `The data server returned ${all} series. The chart draws ${drawn} and the table lists ${listed}; the figure check covers all of them.`,
+      figNote: "Each number in the answer, checked against the values the data server returned for this question. \"Computed\" means a difference, change, share or ratio of two returned values gives it; the formula is shown. \"Not found\" does not mean wrong: the model may have read it elsewhere, rounded differently or compared periods it does not name, so check it at the source. Whole numbers under 10, years and table numbers are not checked.",
       lineChart: "Line chart of ", barChart: "Bar chart of ", notAvailable: "not available",
       series: "Series", period: "Period", valueCol: "Value", unit: "Unit", vector: "Vector", status: "Status",
       filterRows: "Filter rows", downloadCsv: "Download CSV", rowsShown: (n, m) => `${n} of ${m} rows`,
@@ -350,7 +351,8 @@
       ],
       chart: "Graphique", table: "Tableau", sources: "Sources", value: "valeur",
       figures: "Vérification des chiffres", figMatch: "Dans les données", figComputed: "Calculé", figNotFound: "Introuvable",
-      figNote: "Chaque nombre de la réponse, comparé aux valeurs que le serveur de données a renvoyées pour cette question. « Calculé » signifie qu'une différence, une variation, une part ou un rapport de deux valeurs renvoyées le donne; la formule est indiquée. « Introuvable » ne veut pas dire faux" + NB + ": le modèle l'a peut-être lu ailleurs ou arrondi autrement, vérifiez-le à la source. Les nombres entiers inférieurs à 10, les années et les numéros de tableau ne sont pas vérifiés.",
+      seriesLeftOut: (drawn, listed, all) => `Le serveur de données a renvoyé ${all} séries. Le graphique en trace ${drawn} et le tableau en contient ${listed}; la vérification des chiffres les couvre toutes.`,
+      figNote: "Chaque nombre de la réponse, comparé aux valeurs que le serveur de données a renvoyées pour cette question. « Calculé » signifie qu'une différence, une variation, une part ou un rapport de deux valeurs renvoyées le donne; la formule est indiquée. « Introuvable » ne veut pas dire faux" + NB + ": le modèle l'a peut-être lu ailleurs, arrondi autrement ou tiré de périodes qu'il ne nomme pas, vérifiez-le à la source. Les nombres entiers inférieurs à 10, les années et les numéros de tableau ne sont pas vérifiés.",
       notAvailable: "non disponible", lineChart: "Graphique linéaire" + NB + ": ", barChart: "Graphique à barres" + NB + ": ",
       series: "Série", period: "Période", valueCol: "Valeur", unit: "Unité", vector: "Vecteur", status: "Statut",
       filterRows: "Filtrer les lignes", downloadCsv: "Télécharger le CSV",
@@ -394,7 +396,7 @@
   const log = document.getElementById("log");
   const box = document.getElementById("box");
   const send = document.getElementById("send");
-  // Each turn: {q, answer, tools_used, data, sources, calls, figures}. Only q and answer go to the server.
+  // Each turn: {q, answer, tools_used, data, sources, calls, figures, series_total}. Only q and answer go to the server.
   let turns = [];
 
   // 1. Small helpers ----
@@ -675,10 +677,16 @@
     const series = (turn.data || []).filter((s) => s && Array.isArray(s.points) && s.points.length);
     if (!series.length && !(turn.sources || []).length) return null;
     const panes = [];
-    if (series.length) panes.push([t("chart"), () => chart(series)], [t("table"), () => table(series)]);
+    const drawn = series.filter((s) => !s.table_only);
+    if (series.length) panes.push([t("chart"), () => chart(drawn)], [t("table"), () => table(series)]);
     panes.push([t("sources"), () => sources(series, turn.sources)]);
     if ((turn.figures || []).length) panes.push([t("figures"), () => figureCheck(turn.figures)]);
-    return tabbed(panes, "result");
+    const panel = tabbed(panes, "result");
+    if (turn.series_total > drawn.length) {
+      panel.append(el("p", { class: "figs-note",
+        text: t("seriesLeftOut")(drawn.length, series.length, turn.series_total) }));
+    }
+    return panel;
   }
 
   // 5. Code and Excel: repeat a data call behind the answer through the server ----
@@ -895,7 +903,7 @@
       if (typeof data.answer !== "string") throw new Error(t("noAnswerSent"));
       const turn = { q: text, answer: data.answer, tools_used: data.tools_used || [],
         data: data.data || [], sources: data.sources || [], calls: data.calls || [],
-        figures: data.figures || [] };
+        figures: data.figures || [], series_total: data.series_total || 0 };
       turns.push(turn); save();
       showAnswer(pending, turn);
       // A long answer is read from its first line, not its last.

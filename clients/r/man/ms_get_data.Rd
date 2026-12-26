@@ -31,3 +31,8 @@ Warns once (class `maplestats_warning`) when the server could not return some
 of the series or cut the rows. A tool's standing limits do not warn: read
 them in `attr(x, "provenance")$limits`.
 }
+\details{
+With a tool's `transform` or `frequency`, the values computed are in
+`transformed_value` (the Bank's: `transformed_<series code>`); `value` stays
+as published.
+}

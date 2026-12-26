@@ -1063,7 +1063,10 @@ def _fake_openai(monkeypatch, responses, call_tool=None):
     class FakeCompletions:
         async def create(self, **kwargs):
             sent.append(kwargs)
-            return queue.pop(0)
+            response = queue.pop(0)
+            if isinstance(response, BaseException):
+                raise response
+            return response
 
     class FakeOpenAI:
         chat = SimpleNamespace(completions=FakeCompletions())
@@ -1484,6 +1487,8 @@ def _fake_streaming_anthropic(monkeypatch, events, final):
     seen: dict = {}
 
     class FakeStream:
+        current_message_snapshot = final
+
         async def __aenter__(self):
             return self
 
@@ -1557,6 +1562,168 @@ def test_a_watched_anthropic_turn_streams_but_returns_the_same_result(monkeypatc
     assert seen["model"] == chat_app.MODEL
     assert seen["mcp_servers"][0]["url"] == chat_app.MCP_CALL_URL
     assert chat_app._daily_tokens["n"] == 110
+
+
+def _leave_after_first_text(monkeypatch, message):
+    """Ask over the stream route with a model that never finishes, and close the
+    connection after the first text."""
+
+    class SlowStream:
+        current_message_snapshot = message
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def __aiter__(self):
+            yield SimpleNamespace(type="text", text="Answer")
+            await asyncio.sleep(60)
+
+    messages = SimpleNamespace(stream=lambda **kwargs: SlowStream())
+
+    class FakeClient:
+        beta = SimpleNamespace(messages=messages)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(chat_app, "AsyncAnthropic", lambda **kwargs: FakeClient())
+    monkeypatch.setattr(chat_app, "ask_model", chat_app.ask_anthropic)
+    body = json.dumps({"messages": [{"role": "user", "content": "GDP?"}]}).encode()
+
+    async def run():
+        left = asyncio.Event()
+        asked = False
+
+        async def receive():
+            nonlocal asked
+            if not asked:
+                asked = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            await left.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(event):
+            if b"Answer" in event.get("body", b""):
+                left.set()
+
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "POST",
+            "path": "/api/chat/stream",
+            "raw_path": b"/api/chat/stream",
+            "query_string": b"",
+            "root_path": "",
+            "scheme": "http",
+            "headers": [
+                (b"host", b"testserver"),
+                (b"content-type", b"application/json"),
+            ],
+            "client": ("203.0.113.9", 1),
+            "server": ("testserver", 80),
+        }
+        await asyncio.wait_for(chat_app.app(scope, receive, send), 20)
+        await asyncio.sleep(0)
+
+    asyncio.run(run())
+
+
+def test_a_visitor_who_leaves_still_spends_the_token_budget(monkeypatch):
+    """A cancelled turn never reached add_tokens until 2026-12-26, so closing the
+    connection before the last event kept a question out of the daily budget."""
+    message = SimpleNamespace(
+        usage=_usage(input_tokens=20_000, output_tokens=1),
+        stop_reason=None,
+        content=[
+            SimpleNamespace(type="mcp_tool_use", input={"question": "x" * 270}),
+            SimpleNamespace(
+                type="mcp_tool_result", content=[{"type": "text", "text": "y" * 3000}]
+            ),
+            SimpleNamespace(type="text", text="z" * 300),
+        ],
+    )
+    _leave_after_first_text(monkeypatch, message)
+    # Two steps read the prompt; the second also read the first call and its result.
+    assert 41_000 < chat_app._daily_tokens["n"] < 42_000
+    assert chat_app.STATS.snapshot()["outcomes"] == {"abandoned": 1}
+    assert chat_app._daily_count["n"] == 1  # not given back
+    chat_app._daily_count["n"] = 0
+    chat_app.resume_daily_limits()
+    assert chat_app._daily_count["n"] == 1  # nor after a restart
+
+
+def test_a_call_left_before_its_first_event_counts_the_prompt():
+    counted = chat_app.unfinished_usage({"system": "x" * 3000, "messages": []}, None)
+    assert counted.input_tokens >= 1000 and counted.output_tokens == 0
+
+
+def test_a_message_that_had_ended_keeps_its_own_usage():
+    ended = SimpleNamespace(stop_reason="end_turn", usage=_usage(input_tokens=7))
+    assert chat_app.unfinished_usage({}, ended) is ended.usage
+
+
+def test_an_openai_call_left_early_counts_its_prompt(monkeypatch):
+    _fake_openai(monkeypatch, [asyncio.CancelledError()])
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(chat_app.ask_openai_compatible([{"role": "user", "content": "hi"}]))
+    assert chat_app._daily_tokens["n"] > len(chat_app.SYSTEM_PROMPT) // 4
+
+
+def test_every_returned_series_is_checked_and_none_is_sent_twice(monkeypatch):
+    async def model(messages, emit=None):
+        point = {"period": "2026-11", "value": 10.1}
+        return {
+            "answer": "The rate was 10.1%.",
+            "tools_used": [],
+            "data": [],
+            "returned": [{"title": "NL", "unit": "Percent", "points": [point]}],
+        }
+
+    monkeypatch.setattr(chat_app, "ask_model", model)
+    body = post(
+        TestClient(chat_app.app), [{"role": "user", "content": "NL rate?"}]
+    ).json()
+    assert body["figures"][0]["status"] == "match"
+    assert "returned" not in body
+
+
+def test_the_page_says_when_series_are_left_out(tmp_path):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    page = chat_app.PAGE.decode("utf-8")
+    panel = page[page.index("  function resultPanel(") : page.index("  // 5. Code and")]
+    script = tmp_path / "panel.js"
+    script.write_text(
+        "const t = (k) => k === 'seriesLeftOut' ? (...n) => n.join('/') : k;\n"
+        "const el = (tag, at) => at.text;\n"
+        "const built = {}, chart = (s) => { built.chart = s.length; };\n"
+        "const table = (s) => { built.table = s.length; }, sources = () => {};\n"
+        "const tabbed = (panes) => { panes.forEach(([, make]) => make()); return [];};\n"
+        "Array.prototype.append = Array.prototype.push;\n"
+        + panel
+        + "const s = (n, extra) => Array.from({ length: n },"
+        " () => ({ points: [{ value: 1 }], ...extra }));\n"
+        "const some = resultPanel({ data: [...s(8), ...s(2, { table_only: true })],"
+        " series_total: 12 });\n"
+        "const counts = { ...built };\n"
+        "const all = resultPanel({ data: s(3), series_total: 3 });\n"
+        "console.log(JSON.stringify([counts, some, all]));\n",
+        encoding="utf-8",
+    )
+    ran = subprocess.run(
+        [node, str(script)], capture_output=True, text=True, timeout=60, check=False
+    )
+    assert ran.returncode == 0, ran.stderr
+    assert json.loads(ran.stdout) == [{"chart": 8, "table": 10}, ["8/10/12"], []]
+    assert page.count("seriesLeftOut: (drawn, listed, all)") == 2  # English and French
 
 
 def test_an_unwatched_anthropic_turn_does_not_stream(monkeypatch):

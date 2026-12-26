@@ -56,11 +56,12 @@ def test_row_rule_matches_the_workbook(name: str) -> None:
         assert workbook.rows_from_payload(case["payload"]) == case["rows"]
 
 
-def test_every_client_has_the_same_row_rule_cases() -> None:
-    clients = CLIENT.parent
+@pytest.mark.parametrize("name", ["row_rules.json", "computed_values.json"])
+def test_every_client_has_the_same_cases(name: str) -> None:
+    cases = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
     for folder in ("r/tests/testthat/fixtures", "julia/test/fixtures"):
-        copy = clients / folder / "row_rules.json"
-        assert json.loads(copy.read_text(encoding="utf-8")) == ROW_RULES
+        copy = CLIENT.parent / folder / name
+        assert json.loads(copy.read_text(encoding="utf-8")) == cases
 
 
 @pytest.mark.parametrize("name", ["boc", "wds", "plan_query", "reproduce", "search_tools"])

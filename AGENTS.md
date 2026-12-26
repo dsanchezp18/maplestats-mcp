@@ -394,8 +394,9 @@ On a `release/<version>` branch:
 `scripts/build_site.py` renders them into `build/site/` (gitignored),
 English at the root and French under `fr/`, and
 `.github/workflows/pages.yml` rebuilds and publishes it after every
-push to `main` that passes CI (it runs on CI's `workflow_run`, which has
-no path filter). The tool atlas, the counts,
+push to `main` that passes CI, and twice each weekday, from the newest
+commit that passed (it runs on CI's `workflow_run`, which has no path
+filter). The tool atlas, the counts,
 the worked examples and the search index come from the running server,
 so there is nothing to update by hand when a tool changes. The search
 in the page is the server's own BM25 index shipped as JSON, with the

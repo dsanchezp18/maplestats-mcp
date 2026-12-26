@@ -11,7 +11,8 @@
 # Inputs:  (tool name, structured result) pairs collected by either backend
 #          It also lists the data calls behind the answer (tool name and
 #          arguments), which the page's export buttons send back to repeat.
-# Outputs: {"data": [series...], "sources": [source...]} and [call...]
+# Outputs: {"data": [series...], "series_total": n, "returned": [series...],
+#          "sources": [source...]} and [call...]
 # ============================================================
 
 import csv
@@ -267,6 +268,7 @@ def _with_transformed(level: dict[str, Any] | None, block: Any) -> list[dict[str
         "title": f"{base.get('title') or 'Series'} ({label})",
         "unit": block.get("unit") if isinstance(block.get("unit"), str) else None,
         "scale": base.get("scale") if applied in _KEEPS_SCALE else None,
+        "scale_factor": base.get("scale_factor") if applied in _KEEPS_SCALE else None,
         "frequency": block.get("frequency") or base.get("frequency"),
         "notes": notes + list(base.get("notes") or []),
         "caveats": list(base.get("caveats") or []),
@@ -292,6 +294,11 @@ def _series_entry(item: dict[str, Any], caveats: list[str]) -> dict[str, Any] | 
         for row in item.get("observations") or []
         if isinstance(row, dict) and isinstance(row.get("release_time"), str)
     ]
+    multipliers = [
+        _number(row.get("scale_multiplier"))
+        for row in item.get("observations") or []
+        if isinstance(row, dict)
+    ]
     return {
         "title": str(title).replace(";", " · "),
         "vector_id": f"v{vector}" if vector else None,
@@ -300,8 +307,9 @@ def _series_entry(item: dict[str, Any], caveats: list[str]) -> dict[str, Any] | 
         "table_url": context.get("table_url"),
         "unit": context.get("unit"),
         "scale": context.get("scale")
-        if context.get("scale") not in (None, "units")
+        if context.get("scale") not in (None, "units", "unités")
         else None,
+        "scale_factor": next((m for m in multipliers if m), None),
         "geography": context.get("geography"),
         "frequency": context.get("frequency"),
         # The date only: WDS release times are 8:30 a.m. Eastern, sent as UTC.
@@ -631,13 +639,16 @@ def calls_behind(calls: list[tuple[dict[str, Any], Any]]) -> list[dict[str, Any]
     return list(kept.values())[-MAX_CALLS:]
 
 
-def collect(calls: list[tuple[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+def collect(calls: list[tuple[str, Any]]) -> dict[str, Any]:
     """Series and sources for one turn, from (tool name, raw result) pairs, in call order.
 
     Discovery tools (search_tools, plan_query) carry no provenance and add nothing.
     A series returned twice (the model re-fetched it) is kept once, at its last fetch.
     The published levels behind a computed series are kept only while there is
-    room under MAX_SERIES; the computed series always come first.
+    room under MAX_SERIES; the computed series always come first. `data` holds the
+    series the page draws, then the others marked `table_only`, as many as fit in the
+    points a full chart may hold. `series_total` is how many the tools returned, and
+    `returned` has them all, for the figure check (run_turn takes it out of the body).
     """
     data: dict[str, dict[str, Any]] = {}
     sources: dict[str, dict[str, Any]] = {}
@@ -654,13 +665,28 @@ def collect(calls: list[tuple[str, Any]]) -> dict[str, list[dict[str, Any]]]:
         if source is not None:
             sources[source["url"] + "|" + tool] = source
     entries = list(data.values())
+    returned = list(entries)
     # Drop companion levels, oldest first, until the rest fits.
     while len(entries) > MAX_SERIES and any(e.get("companion") for e in entries):
         entries.remove(next(e for e in entries if e.get("companion")))
-    kept = entries[-MAX_SERIES:]
-    for entry in kept:
+    drawn = entries[-MAX_SERIES:]
+    for entry in returned:
         entry.pop("companion", None)
-    return {"data": kept, "sources": list(sources.values())}
+    listed = list(drawn)
+    room = MAX_SERIES * MAX_POINTS - sum(len(e["points"]) for e in drawn)
+    for entry in returned:
+        if any(entry is e for e in drawn):
+            continue
+        room -= len(entry["points"])
+        if room < 0:
+            break
+        listed.append({**entry, "table_only": True})
+    return {
+        "data": listed,
+        "series_total": len(returned),
+        "returned": returned,
+        "sources": list(sources.values()),
+    }
 
 
 # ---- Figure check ----
@@ -685,11 +711,33 @@ _WORD_FACTORS = {
     "milliard": 1e9,
     "milliards": 1e9,
 }
-_SCALE_FACTORS = {"thousands": 1e3, "millions": 1e6, "billions": 1e9}
+# Used when the rows carry no scale_multiplier; the server writes the scale in the
+# language of the call.
+_SCALE_FACTORS = {
+    "thousands": 1e3,
+    "milliers": 1e3,
+    "millions": 1e6,
+    "billions": 1e9,
+    "milliards": 1e9,
+}
 MAX_FIGURES = 12
-# Pairs are tried among the latest points of each series: a computed figure in an answer
-# compares recent periods, and 120 points keeps the search under a few milliseconds.
-PAIR_POINTS = 120
+# A percentage written in words after the number: "2.4 percent", "2,4 pour cent".
+_PERCENT_WORD = re.compile(r"\s?(?:%|per\s?cent\b|pour\s?cent\b)", re.IGNORECASE)
+
+# The periods an answer names: 2026-11, Q3 2026, T3 2026, 2026-Q3, November 2026,
+# December 24, 2026, 24 décembre 2026. A bare "may" is the verb, not the month.
+_ISO_PERIOD = re.compile(r"\b\d{4}-\d{2}(?:-\d{2})?\b")
+_QUARTER = re.compile(
+    r"\b[QT](?P<q1>[1-4])\s+(?P<y1>\d{4})\b|\b(?P<y2>\d{4})[- ][QT](?P<q2>[1-4])\b"
+)
+_MONTH_WORDS = "|".join(
+    [m.capitalize() for m in _MONTHS] + [m for m in _MONTHS if m != "may"]
+)
+_MONTH_NAMED = re.compile(
+    r"(?:\b(?P<d1>\d{1,2})(?:er)?\s+)?"
+    rf"\b(?P<month>{_MONTH_WORDS})\b"
+    r"(?:\s+(?P<d2>\d{1,2})\b,?)?(?:\s+(?P<year>\d{4})\b)?"
+)
 
 
 def _parse_figure(text: str, french: bool) -> tuple[float, int]:
@@ -708,11 +756,15 @@ def _parse_figure(text: str, french: bool) -> tuple[float, int]:
     return float(clean), decimals
 
 
-def _stated_figures(answer: str, french: bool) -> list[tuple[str, float, int, float]]:
-    """(text as written, value, decimals, word factor) for each checkable figure."""
-    found: list[tuple[str, float, int, float]] = []
+def _stated_figures(
+    answer: str, french: bool
+) -> list[tuple[str, float, int, float, bool]]:
+    """(text as written, value, decimals, word factor, whether it is a percentage) for
+    each checkable figure."""
+    found: list[tuple[str, float, int, float, bool]] = []
     seen: set[str] = set()
-    for match in _FIGURE.finditer(_NOT_FIGURES.sub(" ", answer)):
+    figures_only = _NOT_FIGURES.sub(" ", answer)
+    for match in _FIGURE.finditer(figures_only):
         text = match.group(0).strip().lstrip("$")
         value, decimals = _parse_figure(match.group("num"), french)
         unit = (match.group("unit") or "").strip().lower()
@@ -724,7 +776,8 @@ def _stated_figures(answer: str, french: bool) -> list[tuple[str, float, int, fl
         if text in seen:
             continue
         seen.add(text)
-        found.append((text, value, decimals, factor))
+        as_percent = unit == "%" or bool(_PERCENT_WORD.match(figures_only, match.end()))
+        found.append((text, value, decimals, factor, as_percent))
     return found[:MAX_FIGURES]
 
 
@@ -739,7 +792,9 @@ def _levels(
     """(series, point, value scaled to units) for every point that has a value."""
     rows = []
     for series in data:
-        scale = _SCALE_FACTORS.get(str(series.get("scale") or "").lower(), 1.0)
+        scale = series.get("scale_factor") or _SCALE_FACTORS.get(
+            str(series.get("scale") or "").lower(), 1.0
+        )
         for point in series.get("points") or []:
             if isinstance(point.get("value"), int | float):
                 rows.append((series, point, float(point["value"]) * scale))
@@ -750,50 +805,134 @@ def _label(series: dict[str, Any], point: dict[str, Any]) -> str:
     return f"{series.get('title')}, {point.get('period')}"
 
 
-def _derived(
-    data: list[dict[str, Any]],
-) -> list[tuple[float, str]]:
-    """(value, formula) for differences, changes, shares and ratios of two returned values.
+def _named_periods(answer: str) -> set[str]:
+    """The periods an answer names, as the start of a point's: 2026, 2026-11, 2026-11-24.
 
-    Pairs come from one series, or from two series at the same period (a rent against
-    an income). Each formula names the periods, so the reader can redo the sum.
+    "Between August and November 2026" names August 2026 too: a month without a year
+    takes the next one's.
     """
-    out: list[tuple[float, str]] = []
-    series_points = [
-        (
-            s,
-            [
-                p
-                for p in (s.get("points") or [])
-                if isinstance(p.get("value"), int | float)
-            ],
-        )
-        for s in data
-    ]
-    pairs: list[tuple[Any, Any, Any, Any]] = []
-    for s, points in series_points:
-        recent = points[-PAIR_POINTS:]
-        pairs += [(s, a, s, b) for a in recent for b in recent if a is not b]
-    for i, (s1, p1) in enumerate(series_points):
-        for s2, p2 in series_points[i + 1 :]:
-            by_period = {p["period"]: p for p in p2}
-            for a in p1:
-                b = by_period.get(a["period"])
-                if b is not None:
-                    pairs += [(s1, a, s2, b), (s2, b, s1, a)]
-    for s_a, a, s_b, b in pairs:
-        va, vb = float(a["value"]), float(b["value"])
-        who = (
-            f"{a['period']} vs {b['period']}"
-            if s_a is s_b
-            else f"{s_a.get('title')} vs {s_b.get('title')}, {a['period']}"
-        )
-        out.append((va - vb, f"{va:g} - {vb:g} ({who})"))
-        if vb != 0:
-            out.append(((va / vb - 1) * 100, f"({va:g} / {vb:g} - 1) x 100 ({who})"))
-            out.append((va / vb * 100, f"{va:g} / {vb:g} x 100 ({who})"))
-            out.append((va / vb, f"{va:g} / {vb:g} ({who})"))
-    return out
+    named = set(_ISO_PERIOD.findall(answer))
+    for match in _QUARTER.finditer(answer):
+        quarter = int(match["q1"] or match["q2"])
+        named.add(f"{match['y1'] or match['y2']}-{3 * quarter - 2:02d}")
+    waiting: list[tuple[int, str | None]] = []
+    for match in _MONTH_NAMED.finditer(answer):
+        waiting.append((_MONTHS[match["month"].casefold()], match["d1"] or match["d2"]))
+        if match["year"]:
+            for month, day in waiting:
+                whole = f"{match['year']}-{month:02d}"
+                named.add(f"{whole}-{int(day):02d}" if day else whole)
+            waiting = []
+    return named | set(re.findall(r"\b(?:19|20)\d{2}\b", answer))
+
+
+def _named_points(points: list[dict[str, Any]], named: set[str]) -> list[int]:
+    """The points an answer names. A year names a monthly series' twelve months, so it
+    names none of them."""
+    held: dict[str, list[int]] = {}
+    for i, point in enumerate(points):
+        period = str(point["period"])
+        for start in {period[:4], period[:7], period[:10]}:
+            held.setdefault(start, []).append(i)
+    return sorted({held[p][0] for p in named if len(held.get(p, ())) == 1})
+
+
+# One pair of returned values: (later or first series', earlier or second's, what they
+# are, whether both are in one unit, whether that unit is a percentage, one series).
+_Pair = tuple[float, float, str, bool, bool, bool]
+
+
+def _is_percent(series: dict[str, Any]) -> bool:
+    unit = str(series.get("unit") or "").lower()
+    return "%" in unit or "percent" in unit or "pourcent" in unit
+
+
+def _pairs(data: list[dict[str, Any]], answer: str) -> list[_Pair]:
+    """The pairs of returned values an answer is likely to compare.
+
+    In one series: the latest point against the one before, a year earlier and the
+    first, and the periods the answer names against each other and the same three. In
+    two series: their latest shared period and the periods named. Trying every pair of
+    a long series matched almost any percentage by chance (90 wrong ones of 90 with 60
+    months), and held the service for seconds.
+    """
+    named = _named_periods(answer)
+    held = []
+    for series in data:
+        points = [
+            p
+            for p in series.get("points") or []
+            if isinstance(p.get("value"), int | float)
+        ]
+        if points:
+            held.append((series, points, _named_points(points, named)))
+    pairs: list[_Pair] = []
+    for series, points, chosen in held:
+        at = {str(p["period"]): i for i, p in enumerate(points)}
+        last = len(points) - 1
+        wanted = {(last, 0)} | {(j, i) for i in chosen for j in [*chosen, last]}
+        for i in [*chosen, last]:
+            period = str(points[i]["period"])
+            year_ago = (
+                f"{int(period[:4]) - 1}{period[4:]}" if period[:4].isdigit() else ""
+            )
+            wanted |= {(i, i - 1), (i, at.get(year_ago, i))}
+        for later, earlier in sorted(wanted, reverse=True):
+            if later > earlier >= 0:
+                a, b = points[later], points[earlier]
+                who = f"{a['period']} vs {b['period']}"
+                percent = _is_percent(series)
+                pairs.append(
+                    (float(a["value"]), float(b["value"]), who, True, percent, True)
+                )
+    for i, (s1, p1, _) in enumerate(held):
+        values = {str(p["period"]): float(p["value"]) for p in p1}
+        for s2, p2, chosen in held[i + 1 :]:
+            shared = [j for j, p in enumerate(p2) if str(p["period"]) in values]
+            for j in {*shared[-1:], *(j for j in chosen if j in shared)}:
+                period = str(p2[j]["period"])
+                one, two = values[period], float(p2[j]["value"])
+                alike = (s1.get("unit"), s1.get("scale")) == (
+                    s2.get("unit"),
+                    s2.get("scale"),
+                )
+                percent = alike and _is_percent(s1)
+                t1, t2 = s1.get("title"), s2.get("title")
+                pairs += [
+                    (one, two, f"{t1} vs {t2}, {period}", alike, percent, False),
+                    (two, one, f"{t2} vs {t1}, {period}", alike, percent, False),
+                ]
+    return pairs
+
+
+def _formula(
+    stated: float, decimals: int, as_percent: bool, pairs: list[_Pair]
+) -> str | None:
+    """The sum that gives the stated figure, or None.
+
+    A percentage is a change, a share, or the gap between two percentages; any other
+    figure is a difference or a ratio. The sign is unknown ("fell 2.4%"): a positive
+    result is the plainer reading.
+    """
+    negative = None
+    for a, b, who, alike, percent, one_series in pairs:
+        tried: list[tuple[float, str]] = []
+        if alike and (percent or not as_percent):
+            tried.append((a - b, "{a:g} - {b:g} ({who})"))
+        if b != 0 and as_percent:
+            if alike:
+                tried.append(((a / b - 1) * 100, "({a:g} / {b:g} - 1) x 100 ({who})"))
+            if not one_series:
+                tried.append((a / b * 100, "{a:g} / {b:g} x 100 ({who})"))
+        elif b != 0:
+            tried.append((a / b, "{a:g} / {b:g} ({who})"))
+        for value, formula in tried:
+            if _equal(stated, decimals, value):
+                text = formula.format(a=a, b=b, who=who)
+                if value >= 0:
+                    return text
+                negative = negative or text
+    return negative
 
 
 def check_figures(
@@ -803,18 +942,19 @@ def check_figures(
 
     Runs on the series already collected for the answer, with no new data call. "Found"
     means a returned value rounds to the stated figure; "computed" means a difference,
-    percent change, share or ratio of two returned values does, and the formula is given;
+    percent change, share or ratio of two returned values the answer is likely to compare
+    does (see _pairs), and the formula is given;
     "not_found" means neither does, which is not the same as wrong (the figure may come
-    from a source the model read elsewhere). A figure with no decimals is only ever found:
-    among thousands of pairs, an integer would match by chance.
+    from a source the model read elsewhere, or compare two periods it does not name). A
+    figure with no decimals is only ever found: an integer would match by chance.
     """
     if not data:
         return []
     french = lang.lower().startswith("fr")
     levels = _levels(data)
-    derived: list[tuple[float, str]] | None = None
+    pairs: list[_Pair] | None = None
     checked: list[dict[str, str]] = []
-    for text, value, decimals, factor in _stated_figures(answer, french):
+    for text, value, decimals, factor, as_percent in _stated_figures(answer, french):
         hit = next(
             (
                 _label(series, point)
@@ -828,12 +968,8 @@ def check_figures(
             checked.append({"text": text, "status": "match", "detail": hit})
             continue
         if decimals > 0 and factor == 1.0:
-            derived = derived if derived is not None else _derived(data)
-            matches = [(v, f) for v, f in derived if _equal(value, decimals, v)]
-            # The sign is unknown ("fell 2.4%"): a positive result is the plainer reading.
-            formula = next(
-                (f for v, f in sorted(matches, key=lambda m: m[0] < 0)), None
-            )
+            pairs = pairs if pairs is not None else _pairs(data, answer)
+            formula = _formula(value, decimals, as_percent, pairs)
             if formula is not None:
                 checked.append({"text": text, "status": "computed", "detail": formula})
                 continue

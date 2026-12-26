@@ -315,6 +315,8 @@ answer: a list of six or more rows is one CSV text block (`format`, `rows`,
 `csv`) and the provenance is cut to what a citation needs. A server older than
 0.6.0 answers in full either way. For the server's own tools (`search_tools`,
 `plan_query`) a `detail` you pass goes to the tool as one of its arguments.
+
+An argument named like a Julia keyword is written `var"end"="2025-01"`.
 """
 function call_tool(
     tool::AbstractString;
@@ -337,6 +339,10 @@ which cannot be read as rows, so the frame has every field the server sends.
 Warns once (`@warn`) when the server could not return some of the series or cut the rows.
 A tool's standing limits do not warn: read them in the provenance's `limits`.
 
+With a tool's `transform` or `frequency`, the values computed are in `transformed_value`
+(the Bank's: `transformed_<series code>`); `value` stays as published. An argument named
+like a Julia keyword is written `var"end"="2025-01"`.
+
 The frame's metadata holds `"citation"` (a vector of strings), `"provenance"`,
 `"left_out"` (fields of the result beside the rows), `"tool"` and
 `"arguments"`, with style `:note`: read them with `metadata(df, "citation")`.
@@ -344,7 +350,8 @@ The frame's metadata holds `"citation"` (a vector of strings), `"provenance"`,
 function get_data(tool::AbstractString; client::Client=default_client(), kwargs...)
     arguments = as_arguments(kwargs)
     # Notes the server states once for several items are written back in.
-    payload = resolve_shared_notes(call_server_tool(client, String(tool), arguments))
+    noted = resolve_shared_notes(call_server_tool(client, String(tool), arguments))
+    payload = with_computed_values(noted)
     warning = warning_text(payload)
     warning === nothing || @warn "$(tool): $(warning)"
     repeated = repeated_text(payload)

@@ -32,6 +32,7 @@ from collections import deque
 from collections.abc import AsyncIterator, Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -371,12 +372,65 @@ def add_tokens(usage: Any) -> None:
     _tokens_today()["n"] += total
 
 
+# JSON and figures run at about three characters a token, so this counts on the high side.
+CHARS_PER_TOKEN = 3
+
+
+def tokens_in(*parts: Any) -> int:
+    """About how many tokens these parts of a request take, when no usage says so."""
+    text = "".join(
+        part if isinstance(part, str) else json.dumps(part, default=str)
+        for part in parts
+    )
+    return len(text) // CHARS_PER_TOKEN
+
+
+def unfinished_usage(request: dict[str, Any], message: Any) -> Any:
+    """The usage of a model call the visitor left before its end, for add_tokens.
+
+    `message` is what the stream had built, or None before its first event. Its own
+    usage is right once it has a stop reason. Before that it holds the first step's
+    input only, so the rest is estimated from the text received: the output, and the
+    input again for every step the connector took after a tool result.
+    """
+    usage_seen = getattr(message, "usage", None)
+    if getattr(message, "stop_reason", None):
+        return usage_seen
+    first = sum(
+        getattr(usage_seen, field, None) or 0
+        for field in (
+            "input_tokens",
+            "cache_creation_input_tokens",
+            "cache_read_input_tokens",
+        )
+    ) or tokens_in(request)
+    read, output, received = first, 0, 0
+    after_result = False
+    for block in getattr(message, "content", None) or []:
+        is_result = getattr(block, "type", "") == "mcp_tool_result"
+        if is_result:
+            size = tokens_in(results.text_of(getattr(block, "content", None)))
+        else:
+            size = tokens_in(getattr(block, "text", None) or "") + tokens_in(
+                getattr(block, "input", None) or ""
+            )
+            output += size
+            if after_result:
+                read += first + received
+        received += size
+        after_result = is_result
+    if after_result:  # the step that reads the last result had started
+        read += first + received
+    return SimpleNamespace(input_tokens=read, output_tokens=output)
+
+
 def resume_daily_limits() -> None:
     """Raise today's two counters to what the saved counts (usage.py) already hold.
 
     They live in memory, so each deploy gave the day a new budget. The file has no
     addresses, so the hourly limit per address still starts again. Questions are counted
-    from answered and empty ones only: a failed one may have been given back (refund).
+    from answered, empty and abandoned ones only: a failed one may have been given back
+    (refund).
     """
     today = datetime.now(UTC).date()
     saved = STATS.days.get(today.isoformat())
@@ -384,7 +438,7 @@ def resume_daily_limits() -> None:
         return
     if _daily_count["day"] != today:
         _daily_count.update(day=today, n=0)
-    asked = saved["outcomes"]["answered"] + saved["outcomes"]["empty"]
+    asked = sum(saved["outcomes"][name] for name in ("answered", "empty", "abandoned"))
     _daily_count["n"] = max(_daily_count["n"], asked)
     tokens = _tokens_today()
     tokens["n"] = max(tokens["n"], sum(saved["tokens"].values()))
@@ -591,16 +645,24 @@ async def anthropic_response(
 
     The stream is only for the visitor's wait: the finished message is read the
     same way either way, so billing, counts and the answer do not depend on it.
+    A visitor who leaves cancels the call: its tokens are counted here, because no
+    finished message will report them.
     """
     request = anthropic_request(conversation, wrap_up, lang)
     if emit is None:
         return await client.beta.messages.create(**request)
-    async with client.beta.messages.stream(**request) as stream:
-        async for event in stream:
-            progress = stream_progress(event)
-            if progress is not None:
-                emit(progress)
-        return await stream.get_final_message()
+    message = None
+    try:
+        async with client.beta.messages.stream(**request) as stream:
+            async for event in stream:
+                message = stream.current_message_snapshot
+                progress = stream_progress(event)
+                if progress is not None:
+                    emit(progress)
+            return await stream.get_final_message()
+    except asyncio.CancelledError:
+        add_tokens(unfinished_usage(request, message))
+        raise
 
 
 async def ask_anthropic(
@@ -760,15 +822,21 @@ async def ask_openai_compatible(
             for number in range(1, rounds + 1):
                 # The last round is the wrap-up, unless it is also the first.
                 wrapping_up = rounds > 1 and number == rounds
-                response = await client.chat.completions.create(
-                    model=MODEL,
-                    max_tokens=MAX_OUTPUT_TOKENS,
-                    messages=[
-                        {"role": "system", "content": system_text(wrapping_up, lang)},
-                        *conversation,
-                    ],
-                    tools=tools,
-                )
+                prompt = [
+                    {"role": "system", "content": system_text(wrapping_up, lang)},
+                    *conversation,
+                ]
+                try:
+                    response = await client.chat.completions.create(
+                        model=MODEL,
+                        max_tokens=MAX_OUTPUT_TOKENS,
+                        messages=prompt,
+                        tools=tools,
+                    )
+                except asyncio.CancelledError:
+                    # The visitor left: count what the model was given to read.
+                    add_tokens(SimpleNamespace(prompt_tokens=tokens_in(prompt, tools)))
+                    raise
                 billed = True
                 model_calls += 1
                 add_tokens(getattr(response, "usage", None))
@@ -968,10 +1036,13 @@ async def run_turn(
             STATS.outcome("empty")
             return 502, {"error": say("The model returned no answer. Try again.", lang)}
         result["answer"] = answer[:MAX_ASSISTANT_CHARS]
+        # Every series the tools returned; the page may get fewer (`data`).
+        returned = result.pop("returned", None) or result.get("data") or []
         try:
             # Each figure in the answer against the values the tools returned; no new call.
-            result["figures"] = results.check_figures(
-                result["answer"], result.get("data") or [], lang
+            # In a thread, so a check over long series holds up no other visitor.
+            result["figures"] = await asyncio.to_thread(
+                results.check_figures, result["answer"], returned, lang
             )
         except Exception:  # noqa: BLE001 - a failed check must not cost the visitor the answer
             logger.warning("Figure check failed")
@@ -985,6 +1056,10 @@ async def run_turn(
                 model_steps=work.get("model_steps", 0),
             )
         return 200, result
+    except asyncio.CancelledError:
+        # The visitor closed the page. The question stays counted, like its tokens.
+        STATS.outcome("abandoned")
+        raise
     except Exception as error:  # noqa: BLE001 - any backend failure is a 502
         failure = error if isinstance(error, BackendFailure) else None
         cause = error.__cause__ if failure and error.__cause__ else error

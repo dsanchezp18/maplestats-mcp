@@ -39,6 +39,111 @@ resolve_shared_notes <- function(payload) {
     swap_note(notes = unlist(notes))
 }
 
+# The ways a row names its period: WDS and the Bank by date, SDMX by period.
+row_periods <- function(row) {
+  unlist(row[names(row) %in% c("ref_period", "ref_date", "period")])
+}
+
+# Whether each computed value has its own published row, among `periods`. A
+# quarter's average does not: its date is the quarter's first month.
+all_matched <- function(computed, periods) {
+  combined <- !is.null(computed[["aggregation"]]) && !identical(
+    computed[["periods_per_year"]],
+    computed[["source_periods_per_year"]]
+  )
+  !combined && all(purrr::map_lgl(
+    computed[["points"]],
+    \(point) is.null(point[["value"]]) || any(row_periods(point) %in% periods)
+  ))
+}
+
+# One object whose `transformed` values are put on its rows.
+with_computed <- function(node) {
+  computed <- node[["transformed"]]
+  rows <- node[["observations"]]
+  if (!is_object(computed) || !is_record_list(rows)) {
+    return(node)
+  }
+
+  # StatCan has one computed series per object, the Bank one per series code.
+  one <- "points" %in% names(computed)
+  parts <- if (one) list(value = computed) else computed
+  if (!all(purrr::map_lgl(parts, \(part) is_record_list(part[["points"]])))) {
+    return(node)
+  }
+  about <- purrr::imap(parts, \(part, name) {
+    prefix <- if (one) "transformed." else paste0("transformed.", name, ".")
+    flatten_record(part[names(part) != "points"], prefix)
+  }) |>
+    unname() |>
+    purrr::list_flatten()
+
+  has_series <- function(row, name) one || name %in% names(row[["values"]])
+  matched <- purrr::imap_lgl(parts, \(part, name) {
+    published <- purrr::keep(rows, has_series, name = name)
+    all_matched(part, unlist(purrr::map(published, row_periods)))
+  })
+  places <- purrr::map(parts, \(part) {
+    periods <- purrr::map(part[["points"]], row_periods)
+    rlang::set_names(rep(seq_along(periods), lengths(periods)), unlist(periods))
+  })
+  own_value <- function(row, name) {
+    place <- purrr::discard(places[[name]][row_periods(row)], is.na)
+    if (length(place) > 0) {
+      parts[[name]][["points"]][[place[[1]]]][["value"]]
+    }
+  }
+
+  node[["observations"]] <- if (all(matched)) {
+    purrr::map(rows, \(row) {
+      held <- purrr::keep(names(parts), \(name) has_series(row, name))
+      values <- purrr::map(held, \(name) own_value(row, name))
+      c(row, list(transformed = rlang::set_names(values, held)))
+    })
+  } else if (one) {
+    # Quarters or years made of months: the computed periods are the rows.
+    purrr::map(computed[["points"]], \(point) {
+      list(
+        ref_date = point[["ref_date"]],
+        transformed = point[names(point) != "ref_date"]
+      )
+    })
+  } else {
+    combined_rows(parts)
+  }
+  c(node[names(node) != "transformed"], about)
+}
+
+# One row per date of the Bank's computed series, with a value per series code.
+combined_rows <- function(parts) {
+  dated <- purrr::map(parts, \(part) {
+    dates <- purrr::map_chr(part[["points"]], "ref_date")
+    rlang::set_names(purrr::map(part[["points"]], "value"), dates)
+  })
+  days <- sort(unique(unlist(purrr::map(dated, names))))
+  purrr::map(days, \(day) {
+    held <- purrr::keep(dated, \(values) day %in% names(values))
+    list(ref_date = day, transformed = purrr::map(held, day))
+  })
+}
+
+# The payload with the values of `transform` or `frequency` on its rows. The
+# server states them apart from the published ones, in `transformed.points`,
+# which the row rule would write as text. Each goes on its published row, as
+# `transformed.value` (or `transformed.<series code>` for the Bank's series),
+# and `value` stays as published. Quarters or years combined from shorter
+# periods have no published row: they are the rows then, without a published
+# `value`.
+with_computed_values <- function(payload) {
+  if (!is_object(payload)) {
+    return(payload)
+  }
+  if (is_record_list(payload[["series"]])) {
+    payload[["series"]] <- purrr::map(payload[["series"]], with_computed)
+  }
+  with_computed(payload)
+}
+
 is_record_list <- function(x) {
   is.list(x) && is.null(names(x)) && length(x) > 0 &&
     all(purrr::map_lgl(x, is_object))
@@ -155,7 +260,11 @@ flatten_record <- function(record, prefix = "") {
         text <- if (scalar) {
           paste(purrr::map_chr(value, scalar_text), collapse = "; ")
         } else {
-          jsonlite::toJSON(value, auto_unbox = TRUE, null = "null") |>
+          # toJSON() rounds to 4 decimals (metres on a map) without digits = NA.
+          jsonlite::toJSON(
+            value,
+            auto_unbox = TRUE, null = "null", digits = NA
+          ) |>
             as.character()
         }
         return(rlang::set_names(list(text), name))
@@ -497,7 +606,10 @@ result_provenance <- function(payload) {
 # The fields that say rows were cut, as the server's result models name them.
 # A flag decides alone; without one, the count of matches is compared with the
 # rows returned.
-cut_flags <- c("truncated", "has_more", "more_groups", "more_hits")
+cut_flags <- c(
+  "truncated", "has_more", "more_groups", "more_hits",
+  "exceeded_transfer_limit"
+)
 matched_counts <- c(
   "matching_rows", "total_matched", "total_matches", "total_matching",
   "rows_matched", "records_matched", "number_matched", "matched_count",

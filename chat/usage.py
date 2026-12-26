@@ -53,6 +53,7 @@ OUTCOMES = (
     "answered",  # an answer was returned
     "empty",  # the model was billed but returned no text
     "failed",  # the model or the data server failed (502)
+    "abandoned",  # the visitor left before the end of a streamed answer
     "unavailable",  # a fault of this deployment: key, model (503)
     "limited_address",  # 429: this address's hourly limit
     "limited_daily",  # 429: the day's question limit

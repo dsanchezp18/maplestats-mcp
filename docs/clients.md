@@ -155,17 +155,24 @@ use a default one and take an optional client.
   item, and `shared_notes` is not reported as left out. This step is the
   clients' own: `rows_and_left_out` itself stays the port, and the raw result
   keeps `shared_notes` as the server sent it.
+- **Computed values get their own column.** With a tool's `transform` or `frequency`,
+  the values in `transformed.points` go on the published row of the same period, as
+  `transformed_value` (the Bank's: `transformed_<series code>`), and `value` stays as
+  published. When `frequency` combines periods, the combined ones are the rows. Like the
+  notes, this is a step of the Python, R and Julia clients before the row rule;
+  `computed_values.json`, the same file in each client's fixtures, holds its cases. The
+  Stata client puts the computed values in `value` itself (see below).
 - **A partial result warns.** `get_data` gives one warning (`warnings.warn`,
   `rlang::warn` with class `maplestats_warning`, `@warn`) when `failed` is not empty,
   naming the refused series and their reasons (the first five), and when the result
   itself says rows were cut, quoting `provenance.limits`. Rows were cut when one of
-  `truncated`, `has_more`, `more_groups` or `more_hits` is true. A result without such
-  a flag is compared by its counts: the rows returned (`returned_count`, `returned`,
-  `rows_returned`, `records_returned`, `number_returned`, else the length of `rows`)
-  against the rows matched (the first present of `matching_rows`, `total_matched`,
-  `total_matches`, `total_matching`, `rows_matched`, `records_matched`,
-  `number_matched`, `matched_count`, `total_count`, `total_rows`). A result that
-  states only a total, beside a list not called `rows`, does not warn.
+  `truncated`, `has_more`, `more_groups`, `more_hits` or `exceeded_transfer_limit` is
+  true. A result without such a flag is compared by its counts: the rows returned
+  (`returned_count`, `returned`, `rows_returned`, `records_returned`, `number_returned`,
+  else the length of `rows`) against the rows matched (the first present of
+  `matching_rows`, `total_matched`, `total_matches`, `total_matching`, `rows_matched`,
+  `records_matched`, `number_matched`, `matched_count`, `total_count`, `total_rows`). A
+  result that states only a total, beside a list not called `rows`, does not warn.
 - **Limits alone do not warn**, since they can be a tool's standing caps. Read them in
   the provenance: `result.provenance["limits"]` in Python,
   `attr(x, "provenance")$limits` in R, `metadata(df, "provenance").limits` in Julia.

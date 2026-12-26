@@ -71,6 +71,17 @@ def test_every_workflow_sets_token_permissions():
         assert "permissions" in _workflow(path), path.name
 
 
+def test_ci_tests_the_image_that_is_deployed():
+    # Dependabot moves the two Dockerfiles only; ci.yml stayed on the older image for
+    # most of December 2026 while its comment said "same digest".
+    images = {
+        name: set(re.findall(r"python:\S+@sha256:[0-9a-f]{64}", (ROOT / name).read_text("utf-8")))
+        for name in ("Dockerfile", "chat/Dockerfile", ".github/workflows/ci.yml")
+    }
+    assert images["Dockerfile"]
+    assert images["Dockerfile"] == images["chat/Dockerfile"] == images[".github/workflows/ci.yml"]
+
+
 def test_setup_uv_matches_the_dockerfile_pin():
     pins = {
         name: re.search(r"uv==([0-9.]+)", (ROOT / name).read_text(encoding="utf-8"))
