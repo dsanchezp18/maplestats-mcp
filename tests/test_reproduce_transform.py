@@ -9,6 +9,9 @@ here the offline checks: routing, the request, and the code each language gets.
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -158,8 +161,6 @@ async def test_reproduce_says_why_there_is_no_excel_query(monkeypatch):
 
 def test_generated_python_matches_the_tool_offline():
     pl = pytest.importorskip("polars")
-    from datetime import date
-
     from maplestats_mcp.shared.transform import transform_series
 
     plan = builders._Plan(
@@ -232,8 +233,6 @@ async def test_moving_average_script_fetches_the_window_and_every_language_has_i
 @pytest.mark.parametrize("frequency", [None, "annual"])
 def test_generated_python_moving_average_matches_the_tool_offline(frequency):
     pl = pytest.importorskip("polars")
-    from datetime import date
-
     from maplestats_mcp.shared.transform import transform_series
 
     request = builders.TransformRequest("moving_average", frequency, window=3)
@@ -314,8 +313,6 @@ def test_generated_python_smoothed_change_matches_the_tool_offline(
     transform, frequency, window, rate
 ):
     pl = pytest.importorskip("polars")
-    from datetime import date
-
     from maplestats_mcp.shared.transform import transform_series
 
     request = builders.TransformRequest(transform, frequency, window=window)
@@ -364,8 +361,6 @@ def test_generated_python_matches_the_tool_on_negative_levels_and_a_running_year
     transform, frequency, latest_n, gap
 ):
     pl = pytest.importorskip("polars")
-    from datetime import date
-
     from maplestats_mcp.shared.transform import transform_series
 
     plan = builders._Plan(
@@ -407,3 +402,114 @@ def test_generated_python_matches_the_tool_on_negative_levels_and_a_running_year
     assert [v for v in got["value"].to_list() if v is not None] == pytest.approx(
         [v for v in want if v is not None]
     )
+
+
+def _uneven_series() -> dict[str, list[tuple[date, float | None]]]:
+    """Weekly and daily series whose periods are complete, cut short, holed or missing a value."""
+    weeks = [date(2023, 1, 4) + timedelta(weeks=i) for i in range(104)]
+    assert weeks[-1] == date(2024, 12, 25)  # six days from the year's end, like V80691335's
+    weekly = [(day, 4.0 + i * 0.01) for i, day in enumerate(weeks)]
+    days = [date(2024, 1, 2) + timedelta(days=i) for i in range(364)]
+    daily = [(day, 1.0 + i * 0.001) for i, day in enumerate(days) if day.weekday() < 5]
+    missing = [(day, None if day == date(2024, 5, 15) else level) for day, level in daily]
+    return {
+        "1": list(weekly),
+        "2": [p for p in weekly if not date(2024, 3, 1) < p[0] < date(2024, 4, 20)],
+        "3": list(daily),
+        "4": missing,
+        "5": [p for p in daily if p[0] < date(2024, 11, 20)],
+        "6": weekly[:1],
+    }
+
+
+_UNEVEN = pytest.mark.parametrize(
+    ("frequency", "aggregation"),
+    [("annual", "average"), ("monthly", "average"), ("quarterly", "sum"), ("annual", "sum")],
+)
+
+
+def _uneven_plan(frequency: str, aggregation: str) -> tuple[Any, list[tuple[str, str, Any]]]:
+    """The plan of a script, and the tool's own (series, period, value) rows."""
+    from maplestats_mcp.shared.transform import transform_series
+
+    series = _uneven_series()
+    request = builders.TransformRequest("level", frequency, aggregation)
+    plan = builders._Plan(request, "wds", dict.fromkeys(series, 0), [], "", latest_n=50)
+    expected = []
+    for name, points in series.items():
+        computed = transform_series(
+            points,
+            source_ppy=None,
+            transform="level",
+            frequency=frequency,
+            aggregation=aggregation,
+            latest_n=50,
+        )
+        expected += [(name, p.ref_date.isoformat(), p.value) for p in computed.points]
+    assert any(v is None for _, _, v in expected) and any(v for _, _, v in expected)
+    return plan, expected
+
+
+def _assert_same_rows(got: list[tuple[str, str, Any]], expected: list[tuple[str, str, Any]]):
+    assert [row[:2] for row in got] == [row[:2] for row in expected]
+    for (name, period, value), (_, _, want) in zip(got, expected, strict=True):
+        assert (value is None) == (want is None), (name, period, value, want)
+        assert value is None or value == pytest.approx(want), (name, period)
+
+
+@_UNEVEN
+def test_generated_python_treats_edges_holes_and_gaps_as_the_tool(frequency, aggregation):
+    # Until 2026-12-26 the scripts lost the last year of a weekly series (V80691335's 2024,
+    # 6.7265 in the tool) and gave a figure for a period with a hole, which the tool leaves out.
+    pl = pytest.importorskip("polars")
+    plan, expected = _uneven_plan(frequency, aggregation)
+    rows = [(int(n), d.isoformat(), v) for n, points in _uneven_series().items() for d, v in points]
+    data = pl.DataFrame(rows, schema=["vectorId", "refPer", "value"], orient="row")
+    code = builders._python_transform(plan)
+    namespace = {"data": data, "pl": pl}
+    exec("\n".join(code.imports) + "\n" + code.body, namespace)  # noqa: S102
+    got = namespace["data"].select("series", pl.col("period").cast(pl.Utf8), "value").rows()
+    _assert_same_rows(got, expected)
+
+
+@pytest.mark.r_julia
+@_UNEVEN
+@pytest.mark.parametrize("language", ["r", "julia"])
+def test_generated_r_and_julia_treat_edges_holes_and_gaps_as_the_tool(
+    language, frequency, aggregation, tmp_path
+):
+    binary = shutil.which("Rscript" if language == "r" else "julia")
+    if binary is None:
+        pytest.skip(f"{language} is not installed")
+    plan, expected = _uneven_plan(frequency, aggregation)
+    points = [(n, d, v) for n, series in _uneven_series().items() for d, v in series]
+    ids = ", ".join(n for n, _, _ in points)
+    days = ", ".join(f'"{d}"' for _, d, _ in points)
+    absent = "NA" if language == "r" else "missing"
+    levels = ", ".join(absent if v is None else repr(v) for _, _, v in points)
+    if language == "r":
+        code = builders._r_transform(plan)
+        script = (
+            "".join(f"library({p})\n" for p in code.imports)
+            + f"data <- tibble(vectorId = c({ids}), refPer = c({days}), value = c({levels}))\n"
+            + code.body
+            + 'cat(paste(data$series, data$period, sprintf("%.10f", data$value)), sep = "\\n")\n'
+        )
+    else:
+        code = builders._julia_transform(plan)
+        script = (
+            f"using {', '.join(code.imports)}\n"
+            f"data = DataFrame(vectorId = [{ids}], refPer = [{days}], value = [{levels}])\n"
+            + code.body
+            + "for row in eachrow(data)\n"
+            '    println(row.series, " ", row.period, " ", ismissing(row.value) ? "NA" : row.value)\n'
+            "end\n"
+        )
+    path = tmp_path / ("steps.R" if language == "r" else "steps.jl")
+    path.write_text(script, encoding="utf-8")
+    run = subprocess.run(
+        [binary, str(path)], check=False, capture_output=True, text=True, timeout=600
+    )
+    assert run.returncode == 0, run.stderr[-3000:]
+    got = [line.split() for line in run.stdout.splitlines()]
+    _assert_same_rows([(n, d, None if v == "NA" else float(v)) for n, d, v in got], expected)

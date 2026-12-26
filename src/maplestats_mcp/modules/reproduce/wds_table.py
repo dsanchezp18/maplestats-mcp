@@ -27,7 +27,10 @@ in its dimension's list, not its id; a confidential cell ("x") is a WDS security
 level but a CSV status. The French edition (LANG = "fr": French names and headers,
 ";" between fields, "." in numbers) and the R version were checked the same way on
 2026-11-20 against 17-10-0009 whole and 18-10-0004 and 14-10-0287 slices, in both
-languages.
+languages. On 2026-12-26, for a first dimension that is not named Geography and for
+members with a classification code: 17-10-0022 whole (both languages), 37-10-0030 whole
+and 36-10-0434 from 2026-06, byte for byte. StatCan writes "units " with a space in
+13-10-0382's SCALAR_FACTOR, which its code sets do not have: there the file differs.
 
 The scripts name themselves in their User-Agent and use HTTP/2, which StatCan's
 network needs. On StatCan's captcha the rebuild stops and says so; nothing tries to
