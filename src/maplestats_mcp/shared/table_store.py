@@ -28,6 +28,7 @@ import multiprocessing
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 import anyio
@@ -121,6 +122,17 @@ async def _convert_elsewhere(source: Path, target: Path, strict: bool) -> None:
         await asyncio.get_running_loop().run_in_executor(
             pool, _convert_in_child, str(source), str(target), strict
         )
+    except BrokenProcessPool as exc:
+        # The system kills the child when memory runs out.
+        raise call_error(
+            UpstreamError,
+            "the server stopped while preparing this file, most likely for lack of memory. "
+            "Fix: make the same call again in a few minutes; if it fails again, download the "
+            "file and read it on your computer.",
+            "le serveur s'est arrêté pendant la préparation de ce fichier, sans doute faute de "
+            "mémoire. Solution : refaites le même appel dans quelques minutes ; s'il échoue "
+            "encore, téléchargez le fichier et lisez-le sur votre ordinateur.",
+        ) from exc
     finally:
         await run_in_pool(pool.shutdown)
 
@@ -145,8 +157,16 @@ async def _build(table: bytes, target: Path, strict: bool, max_bytes: int) -> Pa
             await _convert_elsewhere(source, target, strict)
         finally:
             source.unlink(missing_ok=True)
+            # convert() deletes these itself, unless its process was killed.
+            target.with_name(target.name + ".jsonl.part").unlink(missing_ok=True)
+            target.with_name(target.name + ".part").unlink(missing_ok=True)
     _enforce_cap(target.parent, target, max_bytes)
     return target
+
+
+def _forget(name: str, task: asyncio.Task[Path]) -> None:
+    if _conversions.get(name) is task:
+        del _conversions[name]
 
 
 async def local_table(table: bytes, *, strict: bool, root: Path, max_bytes: int) -> Path:
@@ -164,6 +184,8 @@ async def local_table(table: bytes, *, strict: bool, root: Path, max_bytes: int)
     if task is None or task.done():
         task = asyncio.create_task(_build(table, target, strict, max_bytes))
         _conversions[target.name] = task
+        # A failed task holds its frames, and with them the file's bytes: drop it once done.
+        task.add_done_callback(lambda done: _forget(target.name, done))
     return await upstream_wait.shared(task)
 
 
