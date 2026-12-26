@@ -37,6 +37,7 @@ get past it.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from typing import Any
 
 _USER_AGENT = "MapleStats MCP reproduction script (https://github.com/dsanchezp18/maplestats-mcp)"
@@ -112,9 +113,17 @@ def wds_dguid(member):
     return f"{member['vintage']}{kind}{level:04d}{member.get('classificationCode') or ''}"
 
 
+def wds_label(member, lang, is_geo):
+    """A member as StatCan's CSV writes it: its classification code follows its name,
+    "Manufacturing [31-33]", except in GEO, where the code is in the DGUID."""
+    name, code = member.get("memberName" + lang) or "", member.get("classificationCode")
+    return f"{name} [{code}]" if code and not is_geo else name
+
+
 def wds_keep(dimension):
     """The members of a dimension that MEMBERS keeps (all when it names none). A
-    dimension or member may be named in English or French, or a member by its id."""
+    dimension or member may be named in English or French (with its code in brackets or
+    not), or a member by its id."""
     names = {str(dimension.get(k) or "").strip().lower() for k in ("dimensionNameEn", "dimensionNameFr")}
     wanted = next((v for k, v in MEMBERS.items() if k.strip().lower() in names), None)
     members = dimension["member"]
@@ -123,7 +132,11 @@ def wds_keep(dimension):
     asked = {str(w).strip().lower() for w in wanted}
     kept = [
         m for m in members
-        if {str(m.get(k) or "").strip().lower() for k in ("memberNameEn", "memberNameFr")} & asked
+        if {
+            str(name or "").strip().lower()
+            for lang in ("En", "Fr")
+            for name in (m.get("memberName" + lang), wds_label(m, lang, False))
+        } & asked
         or str(m["memberId"]) in asked
     ]
     if not kept:
@@ -185,7 +198,9 @@ def wds_write(output, metadata, codes, dimensions, answers):
     }
     period_name, geo_name, dguid_name, after, separator = WDS_CSV["fr" if LANG == "fr" else "en"]
     code = int(metadata["frequencyCode"])
-    geography = [d["dimensionNameEn"] == "Geography" for d in dimensions]
+    # The first dimension is GEO, with a DGUID, whatever its name: "Geography", "Province
+    # of study" (37-10-0030), "Geography, province of origin" (17-10-0022).
+    geography = [i == 0 for i in range(len(dimensions))]
     header = [period_name]
     for dimension, is_geo in zip(dimensions, geography):
         header += [geo_name, dguid_name] if is_geo else [dimension["dimensionName" + lang]]
@@ -199,7 +214,7 @@ def wds_write(output, metadata, codes, dimensions, answers):
         )
         members = []
         for member, is_geo in zip(combo, geography):
-            name = member["memberName" + lang]
+            name = wds_label(member, lang, is_geo)
             members += [name, wds_dguid(member)] if is_geo else [name]
         coordinate = ".".join(series["coordinate"].split(".")[: len(dimensions)])
         terminated = "t" if any(m["terminated"] for m in combo) else ""
@@ -305,6 +320,13 @@ def wds_calls(combinations: int, latest_n: int) -> int:
     """How many WDS calls the script makes for `combinations` series of `latest_n` periods."""
     per_call = max(1, min(_MAX_COORDINATES_PER_CALL, _POINTS_PER_CALL // max(latest_n, 1)))
     return math.ceil(combinations / per_call)
+
+
+def csv_label(member: Mapping[str, Any], suffix: str, *, geography: bool) -> str:
+    """wds_label(), for the server: `member` as StatCan's CSV writes it, in "En" or "Fr"."""
+    name = str(member.get(f"memberName{suffix}") or "")
+    code = str(member.get("classificationCode") or "").strip()
+    return f"{name} [{code}]" if code and not geography else name
 
 
 def _table(product_id: int) -> tuple[str, str]:
@@ -511,8 +533,17 @@ wds_dguid <- function(member) {
   sprintf("%s%s%04d%s", member$vintage, kind, level, code)
 }
 
+# A member as StatCan's CSV writes it: its classification code follows its name,
+# "Manufacturing [31-33]", except in GEO, where the code is in the DGUID.
+wds_label <- function(member, lang, is_geo) {
+  name <- member[[paste0("memberName", lang)]]
+  code <- member$classificationCode
+  if (is_geo || is.null(code) || identical(code, "")) name else paste0(name, " [", code, "]")
+}
+
 # The members of a dimension that members keeps (all when it names none). A
-# dimension or member may be named in English or French, or a member by its id.
+# dimension or member may be named in English or French (with its code in brackets or
+# not), or a member by its id.
 # stringr's str_to_lower, not base tolower: in a C locale tolower() drops the
 # UTF-8 mark of accented names, which then match nothing (checked 2026-11-20).
 wds_fold <- function(text) str_to_lower(str_trim(enc2utf8(as.character(text))))
@@ -528,7 +559,8 @@ wds_keep <- function(dimension) {
   if (length(wanted) == 0) return(dimension$member)
   asked <- wds_fold(wanted)
   kept <- Filter(\(m) any(c(
-    wds_fold(m$memberNameEn), wds_fold(m$memberNameFr), as.character(m$memberId)
+    wds_fold(m$memberNameEn), wds_fold(m$memberNameFr), as.character(m$memberId),
+    wds_fold(wds_label(m, "En", FALSE)), wds_fold(wds_label(m, "Fr", FALSE))
   ) %in% asked), dimension$member)
   if (length(kept) == 0) {
     stop("No member of '", dimension$dimensionNameEn, "' matches ",
@@ -617,7 +649,9 @@ wds_write <- function(output, metadata, codes, dimensions, answers) {
     separator <- ","
   }
   code <- as.integer(metadata$frequencyCode)
-  geography <- vapply(dimensions, \(d) identical(d$dimensionNameEn, "Geography"), logical(1))
+  # The first dimension is GEO, with a DGUID, whatever its name: "Geography", "Province
+  # of study" (37-10-0030), "Geography, province of origin" (17-10-0022).
+  geography <- seq_along(dimensions) == 1
   header <- period_name
   for (i in seq_along(dimensions)) {
     header <- c(header, if (geography[i]) c(geo_name, "DGUID") else dimensions[[i]][[paste0("dimensionName", lang)]])
@@ -638,7 +672,7 @@ wds_write <- function(output, metadata, codes, dimensions, answers) {
     }
     labels <- character()
     for (i in seq_along(combo)) {
-      name <- combo[[i]][[paste0("memberName", lang)]]
+      name <- wds_label(combo[[i]], lang, geography[i])
       labels <- c(labels, if (geography[i]) c(name, wds_dguid(combo[[i]])) else name)
     }
     coordinate <- paste(head(strsplit(series$coordinate, ".", fixed = TRUE)[[1]], length(dimensions)), collapse = ".")

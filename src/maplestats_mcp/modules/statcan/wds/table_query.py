@@ -628,9 +628,7 @@ async def query_table(
     codes: dict[str, Any] | None
     try:
         codes, _ = await client._code_sets_raw()
-        frequency = context._code_text(
-            codes, "frequency", "frequencyCode", "frequencyDesc", cube.get("frequencyCode"), "en"
-        )
+        frequency, _ = context.frequency_text(codes, cube.get("frequencyCode"), cube, [], "en")
     except (UpstreamError, UpstreamUnavailable, NotFound):
         codes, frequency = None, None
     taken = {name for name, _, _ in query.OBS_COLUMNS}

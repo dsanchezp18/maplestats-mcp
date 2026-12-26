@@ -31,7 +31,13 @@ from maplestats_mcp.modules.reproduce import wds_table
 from maplestats_mcp.modules.reproduce.render import comment_text, jl_quote
 from maplestats_mcp.modules.reproduce.spec import Code, Filter, Op, Spec
 from maplestats_mcp.modules.statcan.lang import say
-from maplestats_mcp.shared.errors import InvalidInput
+from maplestats_mcp.shared.errors import (
+    DataLocked,
+    InvalidInput,
+    NotFound,
+    UpstreamError,
+    UpstreamUnavailable,
+)
 from maplestats_mcp.shared.fr_typography import call_error
 from maplestats_mcp.shared.i18n import call_lang
 from maplestats_mcp.shared.transform import TransformRequest, parse_period, period_end
@@ -85,13 +91,47 @@ _PERIOD = re.compile(r"\d{4}(-\d{2}(-\d{2})?)?")
 _UNSAFE_COLUMN = re.compile(r"[`\"\\\r\n]")
 
 
+def _file_spelling(
+    cube: dict[str, Any], dimension: str, values: list[str], lang: str
+) -> tuple[str, list[str]]:
+    """The CSV's own column for `dimension`, and its members as the file writes them.
+
+    The metadata has "Colon and rectum" where the file writes "Colon and rectum
+    [C18.0-C18.9, C19.9, C20.9, C26.0]", and a dimension's name may end with a space in
+    the header too ("Stage at diagnosis "): both checked on 13-10-0761, 2026-12-26.
+    """
+    from maplestats_mcp.modules.statcan.wds.client import _kept_members
+
+    kept = _kept_members(cube, {dimension: values})  # refuses a name the table does not have
+    dimensions = sorted(cube["dimension"], key=lambda d: int(d["dimensionPositionId"]))
+    suffix = "Fr" if lang == "fr" else "En"
+    asked = dimension.strip().lower()
+    at = next(
+        i
+        for i, d in enumerate(dimensions)
+        if asked in {str(d.get(f"dimensionName{s}") or "").strip().lower() for s in ("En", "Fr")}
+    )
+    labels: list[str] = []
+    for member in kept[at]:
+        label = wds_table.csv_label(member, suffix, geography=at == 0)
+        labels += dict.fromkeys([label, str(member[f"memberName{suffix}"])])
+    if at == 0:
+        return _GEO_COLUMN.get(lang, "GEO"), labels
+    return str(dimensions[at][f"dimensionName{suffix}"]), labels
+
+
 def table_member_filters(
-    members: Any, start_period: Any, end_period: Any, lang: str
+    members: Any,
+    start_period: Any,
+    end_period: Any,
+    lang: str,
+    cube: dict[str, Any] | None = None,
 ) -> list[Filter]:
     """Filters on a full table's CSV: members by dimension name, then the period.
 
-    A dimension is named as in the table's metadata (Geography is the GEO
-    column); periods compare as text with REF_DATE, so they take its form.
+    A dimension is named as in the table's metadata, and `cube`, that metadata, gives the
+    file's spelling of it and of its members (without it they are taken as written);
+    periods compare as text with REF_DATE, so they take its form.
     """
     if members is not None and not isinstance(members, dict):
         raise call_error(
@@ -120,7 +160,9 @@ def table_member_filters(
                 f"{dimension!r} is not a dimension name.",
                 f"{dimension!r} n'est pas un nom de dimension.",
             )
-        if column.casefold() in _GEO_NAMES:
+        if cube is not None:
+            column, values = _file_spelling(cube, column, values, lang)
+        elif column.casefold() in _GEO_NAMES:
             column = _GEO_COLUMN.get(lang, "GEO")
         filters.append(Filter("in", [column], values))
     period = _PERIOD_COLUMN.get(lang, "REF_DATE")
@@ -154,6 +196,7 @@ def full_table_spec(
     members: Any = None,
     start_period: Any = None,
     end_period: Any = None,
+    cube: dict[str, Any] | None = None,
 ) -> Spec:
     """The whole table's CSV, kept to the members and periods asked for.
 
@@ -162,7 +205,7 @@ def full_table_spec(
     (reproduce/wds_table.py); Julia, SAS and Power Query read the zip alone.
     """
     spec = table_spec(product_id, lang)
-    spec.filters = table_member_filters(members, start_period, end_period, lang)
+    spec.filters = table_member_filters(members, start_period, end_period, lang, cube)
     pid = int(spec.file_name[:8])
     kept = {
         str(dimension).strip(): [names] if isinstance(names, str) else list(names)
@@ -190,7 +233,29 @@ def full_table_spec(
             "values; the Julia, SAS and Power Query versions stop at the captcha."
         ),
     ]
+    if members and cube is None:
+        spec.notes.append(
+            say(
+                "The table's metadata could not be read, so `members` is compared with the file "
+                "as you wrote it. The file adds a classification code to some names, as in "
+                "'Manufacturing [31-33]': if no row is left, write the name that way.",
+                "Les métadonnées du tableau n'ont pas pu être lues ; `members` est donc comparé "
+                "au fichier tel que vous l'avez écrit. Le fichier ajoute un code de "
+                "classification à certains noms, comme « Fabrication [31-33] » : s'il ne reste "
+                "aucune ligne, écrivez le nom ainsi.",
+            )
+        )
     return spec
+
+
+async def _table_metadata(product_id: Any) -> dict[str, Any] | None:
+    from maplestats_mcp.modules.statcan.wds import client as wds_client
+
+    try:
+        cube, _ = await wds_client.cube_metadata_raw(wds_client.normalize_product_id(product_id))
+    except (NotFound, UpstreamError, UpstreamUnavailable, DataLocked):
+        return None
+    return cube
 
 
 async def _full_table(args: dict[str, Any], result: dict[str, Any]) -> Spec:
@@ -203,12 +268,14 @@ async def _full_table(args: dict[str, Any], result: dict[str, Any]) -> Spec:
             'Solution : retirez format="sdmx" pour obtenir un script, ou téléchargez le lien SDMX '
             "renvoyé par wds_get_full_table_download.",
         )
+    members = args.get("members")
     return full_table_spec(
         args["product_id"],
         str(args.get("lang", "en")),
-        args.get("members"),
+        members,
         args.get("start_period"),
         args.get("end_period"),
+        await _table_metadata(args["product_id"]) if members else None,
     )
 
 

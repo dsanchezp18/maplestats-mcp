@@ -241,3 +241,22 @@ async def test_a_july_to_june_year_says_what_it_covers(
     (point,) = data.series[0].observations
     assert (point.period, point.ref_period_span) == ("2025", "2025-07-01/2026-07-01")
     assert "2025/2026" in (data.provenance.limits or "")
+
+
+async def test_an_occasional_table_reads_its_lag_too(
+    httpx_mock, cloudflare_challenge, wds, monkeypatch
+):
+    # Quarterly population (17-10-0009) is code 21, "Occasional Daily": its title says quarterly.
+    async def metadata_raw(pid):
+        title = "Population estimates, quarterly"
+        return {**_METADATA, "frequencyCode": 21, "cubeTitleEn": title}, True
+
+    monkeypatch.setattr(wds_client, "cube_metadata_raw", metadata_raw)
+    httpx_mock.add_response(url=f"{_DATA_URL}2.2?lastNObservations=5", **cloudflare_challenge)
+    await client.get_data(
+        18100004,
+        "2.2",
+        last_n_observations=1,
+        request=client.TransformRequest("yoy_pct_change", None, "average", None, None),
+    )
+    assert wds["latest"] == [(18100004, ["2.2"], 5)]
