@@ -12,6 +12,7 @@ go in the series' `transformed` block with their formula and unit.
 from __future__ import annotations
 
 import asyncio
+import re
 from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -29,7 +30,9 @@ from maplestats_mcp.shared.transform import (
     extra_months,
     infer_periods_per_year,
     is_rate_unit,
+    lag_periods,
     parse_period,
+    period_start,
     shift_months,
     source_periods_needed,
     transform_series,
@@ -41,6 +44,13 @@ __all__ = ["FREQUENCY_PPY", "TransformRequest", "apply", "compute", "kept_dates"
 # 2026-10-27). Daily, weekly, every-N-years and occasional series have no
 # calendar step a year-over-year lag can count in.
 FREQUENCY_PPY = {6: 12, 7: 6, 9: 4, 11: 2, 12: 1}
+# Occasional (18), occasional quarterly, monthly and daily (19 to 21): the code does not
+# give the spacing of the periods. Quarterly population (17-10-0009) is 21.
+OCCASIONAL_CODES = frozenset({18, 19, 20, 21})
+# Periods read to learn an occasional series' spacing: four gaps between dates.
+_SPACING_PERIODS = 5
+_TITLE_PPY = {"monthly": 12, "quarterly": 4, "semi-annual": 2, "annual": 1}
+_TITLE_FREQUENCY = re.compile(rf", ({'|'.join(_TITLE_PPY)})$", re.IGNORECASE)
 
 
 def _out_ppy(request: TransformRequest, source_ppy: int | None) -> int | None:
@@ -118,6 +128,88 @@ def ppys(infos: list[SeriesInfo]) -> list[int | None]:
     return [FREQUENCY_PPY.get(info.frequency_code or 0) for info in infos]
 
 
+def title_ppy(title: str | None) -> int | None:
+    """Periods per year from a table title that ends with them ("Population estimates,
+    quarterly"); None otherwise."""
+    found = _TITLE_FREQUENCY.search((title or "").strip())
+    return _TITLE_PPY[found.group(1).lower()] if found else None
+
+
+def table_ppy(cube: dict[str, Any]) -> int | None:
+    """Periods per year from a table's metadata alone: its code, or its title when the
+    code is an occasional one."""
+    code = int(cube.get("frequencyCode") or 0)
+    if code in OCCASIONAL_CODES:
+        return title_ppy(cube.get("cubeTitleEn"))
+    return FREQUENCY_PPY.get(code)
+
+
+def _spacing(series: VectorSeries) -> int | None:
+    return infer_periods_per_year([row.ref_period for row in series.observations])
+
+
+async def series_ppys(infos: list[SeriesInfo]) -> list[int | None]:
+    """ppys(), with an occasional series' spacing read from its latest periods.
+
+    It must be known before the fetch, whose size depends on it: until 2026-12-26 it was
+    worked out from the rows fetched without the lag, and every year-over-year change of
+    quarterly population came back null.
+    """
+    known = ppys(infos)
+    unknown = [info.vector_id for info in infos if info.frequency_code in OCCASIONAL_CODES]
+    if not unknown:
+        return known
+    try:
+        data = await client.get_data_from_vectors_and_latest_n_periods(unknown, _SPACING_PERIODS)
+    except NotFound:
+        return known  # the data call says why
+    spacing = {s.vector_id: _spacing(s) for s in data.series}
+    return [ppy or spacing.get(info.vector_id) for ppy, info in zip(known, infos, strict=True)]
+
+
+async def coordinate_ppys(product_id: int, coordinates: list[str]) -> list[int | None]:
+    """The same reading for the coordinates of an occasional table."""
+    try:
+        data = await client.get_data_from_cube_pid_coords_and_latest_n_periods(
+            product_id, coordinates, _SPACING_PERIODS
+        )
+    except NotFound:
+        return [None]
+    return [_spacing(s) for s in (data.series if data.series is not None else [data])]
+
+
+def _unread_lag_note(
+    computed: TransformedSeries,
+    window: int | None,
+    points: list[tuple[date, float | None]],
+    lang: str,
+) -> str | None:
+    """Which returned changes are null because the data read start too late for them."""
+    ppy = computed.periods_per_year
+    if not points or ppy is None or computed.transform == "moving_average":
+        return None
+    months = lag_periods(computed.transform, ppy, window) * (12 // ppy)
+    if not months:
+        return None
+    first = min(day for day, _ in points)
+    # An aggregated period is whole only when the data reach its first month.
+    reach = first.replace(day=1) if computed.aggregation else period_start(first, ppy)
+    cut = [
+        p.period
+        for p in computed.points
+        if p.value is None and period_start(shift_months(p.ref_date, -months), ppy) < reach
+    ]
+    if not cut:
+        return None
+    return say(
+        f"No change for {', '.join(cut)} (left null): the data read start at {first}, after the "
+        "earlier period it is compared with.",
+        f"Aucune variation pour {', '.join(cut)} (laissée nulle) : les données lues commencent "
+        f"le {first}, après la période antérieure à laquelle elle se compare.",
+        lang,
+    )
+
+
 async def unit_descriptions(
     uom_code: int | str | None, scalar_code: int | None, lang: str
 ) -> tuple[str | None, str | None]:
@@ -185,6 +277,8 @@ async def compute(
         latest_n=latest_n,
         lang=lang,
     )
+    if unread := _unread_lag_note(computed, request.window, points, lang):
+        computed.notes.append(unread)
     if computed.transform in ("diff", "yoy_diff") and scalar_code and scalar:
         factor = f"{10**scalar_code:,}"
         computed.notes.append(

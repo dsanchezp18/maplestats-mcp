@@ -13,6 +13,16 @@ _CANADA_BASE = constants.FRAMEWORK_BASE_URLS["canada"]
 _GLOBAL_BASE = constants.FRAMEWORK_BASE_URLS["global"]
 
 
+@pytest.fixture(autouse=True)
+def _metadata(monkeypatch):
+    """The indicator's metadata file, read for its name and unit."""
+
+    async def meta(framework, code, lang):
+        return {"indicator_name": "An indicator", "computation_units": "Percentage"}, True, ""
+
+    monkeypatch.setattr(client, "_get_meta", meta)
+
+
 def _wide_body(n: int) -> dict:
     return {
         "Year": [2015 + i % 10 for i in range(n)],

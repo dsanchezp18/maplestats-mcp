@@ -20,6 +20,7 @@ ind-econ.json and ind-hp.json (see constants.EMPTY_VALUE_TITLES_MAX).
 
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
 from typing import Any
@@ -43,6 +44,15 @@ _LIMITER = get_limiter(
 )
 
 
+_TAG = re.compile(r"</?[A-Za-z][^>]*>")
+
+
+def _plain(text: str | None) -> str | None:
+    """A figure without its markup: '110.3 <span class="...">(2017=100)</span>' (terms of
+    trade and the two capital stocks, live 2026-12-26) is '110.3 (2017=100)'."""
+    return " ".join(html.unescape(_TAG.sub(" ", text)).split()) if text else text
+
+
 def _localized(value: Any, lang: str) -> str | None:
     if isinstance(value, dict):
         return value.get(lang) or value.get("en")
@@ -63,7 +73,7 @@ def _signed_growth(growth_rate: dict[str, Any], lang: str) -> str | None:
     StatCan's page draws a down arrow beside "1.4%", and `arrow_direction` 2 is all that
     says so here (1 is up, 0 no arrow; live 2026-12-25). Other entries write "-0.1%".
     """
-    growth = _localized(growth_rate.get("growth"), lang)
+    growth = _plain(_localized(growth_rate.get("growth"), lang))
     if (
         growth
         and str(growth_rate.get("arrow_direction")) == "2"
@@ -290,14 +300,14 @@ async def get_indicators(
                 geo_code=entry_geo_code or 0,
                 geo_name=geo_names.get(str(entry_geo_code)),
                 title=title,
-                value=_localized(entry.get("value"), lang) or "",
+                value=_plain(_localized(entry.get("value"), lang)) or "",
                 reference_period=_localized(entry.get("refper"), lang),
                 daily_url=daily_url,
                 daily_title=_localized(entry.get("daily_title"), lang),
                 source_table=entry.get("source"),
                 release_date=entry.get("release_date"),
                 growth=_signed_growth(growth_rate, lang),
-                growth_details=_localized(growth_rate.get("details"), lang),
+                growth_details=_plain(_localized(growth_rate.get("details"), lang)),
             )
         )
 

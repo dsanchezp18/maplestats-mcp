@@ -127,7 +127,7 @@ async def cimt_get_trade(
     two-letter code or name (empty = all countries), `us_state` a US state
     (implies the US), `provinces` provinces of origin for exports or of
     clearance for imports (empty = Canada). `annualize` sums calendar
-    years. Values are Canadian dollars at current prices; exports include
+    years (`months_covered` in each). Values are Canadian dollars at current prices; exports include
     re-exports. When `truncated` is true the rows are an arbitrary subset
     of `total_count`, not a ranking: narrow the query. The undocumented
     web-application API behind these tools may change.

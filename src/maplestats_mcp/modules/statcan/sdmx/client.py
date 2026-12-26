@@ -1284,7 +1284,7 @@ async def get_data(
             metadata, _ = await wds_client.cube_metadata_raw(product_id)
         except (InvalidInput, NotFound) as exc:
             raise _no_table(product_id, lang) from exc
-        source_ppy = wds_transforms.FREQUENCY_PPY.get(int(metadata.get("frequencyCode") or 0))
+        source_ppy = wds_transforms.table_ppy(metadata)
         params = transform_params(params, request, source_ppy, latest_n=latest_n)
 
     hint = _say(

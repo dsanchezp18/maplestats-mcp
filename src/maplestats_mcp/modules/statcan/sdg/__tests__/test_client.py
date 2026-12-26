@@ -128,8 +128,12 @@ async def test_get_indicator_metadata_rejects_bad_code():
 
 
 async def test_get_indicator_data_reshapes_columns_to_observations(httpx_mock):
+    httpx_mock.add_response(url=f"{_CANADA_BASE}/en/meta/12-1-1.json", json=_META_JSON)
     httpx_mock.add_response(url=f"{_CANADA_BASE}/en/data/12-1-1.json", json=_DATA_JSON)
     result = await client.get_indicator_data("canada", "12-1-1")
+    # The data file names neither what is measured nor its unit.
+    assert result.indicator_name == _META_JSON["indicator_name"]
+    assert result.units == _META_JSON["computation_units"]
     assert result.returned_count == 2
     first, second = result.observations
     assert first.year == 2021
@@ -138,7 +142,16 @@ async def test_get_indicator_data_reshapes_columns_to_observations(httpx_mock):
     assert second.disaggregations == {"Geography": "Ontario"}
 
 
+async def test_get_indicator_data_without_its_metadata(httpx_mock):
+    httpx_mock.add_response(url=f"{_CANADA_BASE}/en/meta/12-1-1.json", status_code=404)
+    httpx_mock.add_response(url=f"{_CANADA_BASE}/en/data/12-1-1.json", json=_DATA_JSON)
+    result = await client.get_indicator_data("canada", "12-1-1")
+    assert result.observations and result.units is None
+    assert "statcan_sdg_get_indicator_metadata" in (result.provenance.limits or "")
+
+
 async def test_get_indicator_data_not_found(httpx_mock):
+    httpx_mock.add_response(url=f"{_CANADA_BASE}/en/meta/99-9-9.json", status_code=404)
     httpx_mock.add_response(url=f"{_CANADA_BASE}/en/data/99-9-9.json", status_code=404)
     with pytest.raises(NotFound):
         await client.get_indicator_data("canada", "99-9-9")

@@ -326,6 +326,35 @@ async def test_get_trade_annualized_period_is_the_year(httpx_mock):
         "exports", "2025-01", "2025-12", hs_code="2709", partner="United States", annualize=True
     )
     assert result.rows[0].period == "2025"
+    assert result.rows[0].months_covered == 12
+    assert "part-year" not in (result.provenance.limits or "")
+
+
+async def test_an_annualized_part_year_says_so(httpx_mock):
+    # 2025 = 126,652,119,548 against 2026 = 121,502,378,746 read as a fall; 2026 had ten months.
+    _mock_codes(httpx_mock)
+    _mock_periods(httpx_mock)
+    httpx_mock.add_response(
+        url=f"{_REST}/getReport/(1)/9/100/2709/1/500/0/1/2025-01-01/2026-07-01",
+        json={"count": 2, "trade": [_report_row(T="2025-01-01"), _report_row(T="2026-01-01")]},
+    )
+    result = await client.get_trade(
+        "exports", "2025-01", "2026-07", hs_code="2709", partner="United States", annualize=True
+    )
+    assert [(r.period, r.months_covered) for r in result.rows] == [("2025", 12), ("2026", 7)]
+    limits = result.provenance.limits or ""
+    assert "2026 is a part-year total: 2026-01 to 2026-07, 7 of 12 months" in limits
+    assert "2025 is" not in limits and "whatever the months" not in limits
+
+
+def test_annualize_ignores_the_months_asked_for():
+    # Live 2026-12-26: 2025-01 to 2025-10 gave all of 2025 (126,652,119,548), where the ten
+    # months add up to 106,910,291,798.
+    note = client._annualized_note("2025-01-01", "2025-10-01", "2026-10-01") or ""
+    assert "whatever the months" in note and "part-year" not in note
+    note = client._annualized_note("2026-03-01", "2026-05-01", "2026-10-01") or ""
+    assert "2026-01 to 2026-10, 10 of 12 months" in note and "whatever the months" in note
+    assert client._annualized_note("2024-01-01", "2025-12-01", "2026-10-01") is None
 
 
 async def test_get_trade_province_list_is_sorted_and_canada_wins(httpx_mock):
@@ -547,6 +576,20 @@ async def test_get_province_breakdown_reports_reexports_separately(httpx_mock):
     assert [p.name for p in result.provinces] == ["Alberta", "Ontario"]
     assert result.provinces[0].share_of_total == pytest.approx(0.6)
     assert result.reexport_value_cad == 10.0
+    assert "exports domestic plus re-exports" in (result.provenance.limits or "")
+
+
+@pytest.mark.parametrize("lang, words", [("en", "clearance"), ("fr", "dédouanement")])
+async def test_imports_by_province_are_not_called_exports(httpx_mock, lang, words):
+    _mock_codes(httpx_mock)
+    _mock_periods(httpx_mock)
+    httpx_mock.add_response(
+        url=f"{_REST}/getProvinces/2026-07-01/1000/100/87/1",
+        json={"domestic": 100.0, "reexports": 0.0, "trade": [{"P": 35, "V": 100.0}]},
+    )
+    result = await client.get_province_breakdown("imports", hs_chapter="87", lang=lang)
+    limits = result.provenance.limits or ""
+    assert words in limits and "export" not in limits
 
 
 async def test_get_series_chapter_uses_the_chapter_chart(httpx_mock):

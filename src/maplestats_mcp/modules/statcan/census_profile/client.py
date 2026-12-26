@@ -519,8 +519,9 @@ def _parse_rows(payload: Any, lang: str) -> list[_Row]:
                 flag=obs_attrs.get("FLAG"),
                 confidence_interval_low=_to_float(obs_attrs.get("CI_LOW")),
                 confidence_interval_high=_to_float(obs_attrs.get("CI_HIGH")),
+                release_date=series_attrs.get("RELEASE_DATE"),
             )
-            rows.append(_Row(value, series_attrs.get("RELEASE_DATE")))
+            rows.append(_Row(value, value.release_date))
     return rows
 
 
@@ -555,6 +556,7 @@ def _row_from_record(geography: str, characteristic: str, record: list[Any]) -> 
         flag=flag,
         confidence_interval_low=ci_low,
         confidence_interval_high=ci_high,
+        release_date=release,
     )
     return _Row(value, release)
 
@@ -814,12 +816,14 @@ async def get_data(
     from_store = sum(o.from_store for o in levels)
     omitted = [pair for o in levels for pair in o.omitted]
     recoded = sum(o.recoded for o in levels)
+    released = {row.release_date for row in rows if row.release_date}
     asked = len(characteristics) * sum(len(codes) for codes in groups.values())
     return CensusProfileDataResult(
         level=levels[0].level if len(levels) == 1 else "mixed",
         levels=[o.level for o in levels],
         values=[row.value for row in rows],
-        release_date=next((row.release_date for row in rows if row.release_date), None),
+        # The topics came out on different days (population in February 2022, income in July).
+        release_date=released.pop() if len(released) == 1 else None,
         provenance=make_provenance(
             source=constants.RATE_LIMIT_SOURCE,
             url=levels[0].url,

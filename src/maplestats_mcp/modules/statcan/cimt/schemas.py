@@ -59,6 +59,11 @@ class PartnerSearchResult(BaseModel):
 
 class TradeRow(BaseModel):
     period: str = Field(description="YYYY-MM, or YYYY when annualized.")
+    months_covered: int | None = Field(
+        default=None,
+        description="Annualized rows: how many months of the year are published and summed. "
+        "Under 12 (the latest year), do not compare the row with a whole year.",
+    )
     hs_code: str
     hs_description: str | None = None
     partner_code: int

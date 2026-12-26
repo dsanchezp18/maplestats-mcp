@@ -395,7 +395,8 @@ async def _vectors_from_wds(
     if latest_n < 1:
         raise_error(InvalidInput, "error.invalid_input", lang, detail="latest_n must be 1 or more.")
     infos = await transforms.series_infos(vector_ids)
-    fetch_n = transforms.latest_n_to_fetch(latest_n, request, transforms.ppys(list(infos.values())))
+    ppys = await transforms.series_ppys(list(infos.values()))
+    fetch_n = transforms.latest_n_to_fetch(latest_n, request, ppys)
     data = await client.get_data_from_vectors_and_latest_n_periods(vector_ids, fetch_n)
     series = [
         await transforms.apply(s, infos.get(s.vector_id), request, latest_n=latest_n)
@@ -407,20 +408,24 @@ async def _vectors_from_wds(
     return await _described(data.model_copy(update={"series": series, "provenance": provenance}))
 
 
-async def _cube_frequency_ppy(pid: int, coordinate: str) -> int | None:
+async def _cube_frequency_ppys(pid: int, coordinates: list[str]) -> list[int | None]:
     """Periods per year of a table's series, from its cached cube metadata.
 
     getCubeMetadata (cached a day, and read anyway for the series context) carries
     the table's frequencyCode, so a transform needs no getSeriesInfoFromCubePidCoord
     request just to learn it. When the metadata cannot be read, that request is
-    the fallback, and it explains a coordinate the table does not have.
+    the fallback, and it explains a coordinate the table does not have. An occasional
+    table's code does not give the spacing: its latest periods do.
     """
     try:
         cube, _ = await client.cube_metadata_raw(pid)
-        return transforms.FREQUENCY_PPY.get(int(cube.get("frequencyCode") or 0))
+        code = int(cube.get("frequencyCode") or 0)
     except (*context._SOFT_ERRORS, KeyError, ValueError, TypeError):
-        info = await client.get_series_info_from_cube_pid_coord(pid, coordinate)
-        return transforms.ppys([info])[0]
+        info = await client.get_series_info_from_cube_pid_coord(pid, coordinates[0])
+        code = info.frequency_code or 0
+    if code in transforms.OCCASIONAL_CODES:
+        return await transforms.coordinate_ppys(pid, coordinates)
+    return [transforms.FREQUENCY_PPY.get(code)]
 
 
 @tool
@@ -499,9 +504,8 @@ async def _coordinates_from_wds(
             context.prefetch([], [pid]),
         )
         return await _described(data)
-    fetch_n = transforms.latest_n_to_fetch(
-        latest_n, request, [await _cube_frequency_ppy(pid, padded[0])]
-    )
+    ppys = await _cube_frequency_ppys(pid, padded)
+    fetch_n = transforms.latest_n_to_fetch(latest_n, request, ppys)
     data = await client.get_data_from_cube_pid_coords_and_latest_n_periods(pid, padded, fetch_n)
     fetched = data.series if data.series is not None else [data]
     try:
@@ -662,7 +666,8 @@ async def wds_get_data_by_reference_period_range(
     start = date.fromisoformat(client._ref_period(start_ref_period, "start_ref_period", end=False))
     end = date.fromisoformat(client._ref_period(end_ref_period, "end_ref_period", end=True))
     infos = await transforms.series_infos(vector_ids)
-    fetch_start = transforms.start_to_fetch(start, request, transforms.ppys(list(infos.values())))
+    ppys = await transforms.series_ppys(list(infos.values()))
+    fetch_start = transforms.start_to_fetch(start, request, ppys)
     data = await client.get_data_from_vector_by_reference_period_range(
         vector_ids, fetch_start.isoformat(), end.isoformat()
     )

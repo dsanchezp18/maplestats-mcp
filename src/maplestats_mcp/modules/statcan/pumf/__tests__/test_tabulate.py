@@ -506,3 +506,70 @@ async def test_total_of_a_variable_is_its_weighted_sum(monkeypatch, tmp_path):
         await _tabulate_file(
             monkeypatch, tmp_path, _OTHER_PUMF, text, variables, statistic="share", **arguments
         )
+
+
+_PROVINCES = [ValueLabel(code="35", label="Ontario"), ValueLabel(code="48", label="Alberta")]
+_HOURS = [
+    ValueLabel(code="001-990", label="Hours"),
+    ValueLabel(code="blank", label="Not applicable"),
+]
+
+
+def _filtered(monkeypatch, tmp_path, filters, **arguments):
+    variables = [
+        PumfVariable(name="PROV", width=2, values=_PROVINCES),
+        PumfVariable(name="HOURS", width=3, values=_HOURS),
+        PumfVariable(name="FINALWT", width=5, label="weight", values=[]),
+    ]
+    text = "PROV,HOURS,FINALWT\n48,40,10\n35,35,20\n59,,40\n"
+    return _tabulate_file(
+        monkeypatch, tmp_path, _OTHER_PUMF, text, variables, rows=[], filters=filters, **arguments
+    )
+
+
+@pytest.mark.parametrize("codes", [["AB"], ["48", "99"]])
+async def test_a_filter_code_that_does_not_exist_is_refused(monkeypatch, tmp_path, codes):
+    # Gave weighted_total 0, or Alberta alone, without a word until 2026-12-26.
+    with pytest.raises(InvalidInput, match="35 = Ontario; 48 = Alberta"):
+        await _filtered(monkeypatch, tmp_path, {"PROV": codes})
+
+
+async def test_a_code_the_codebook_leaves_out_still_filters(monkeypatch, tmp_path):
+    table = await _filtered(monkeypatch, tmp_path, {"PROV": ["048", "59"]})
+    assert table.weighted_total == 50.0
+
+
+async def test_a_number_in_a_range_is_not_checked_against_the_range(monkeypatch, tmp_path):
+    table = await _filtered(monkeypatch, tmp_path, {"HOURS": ["40", "blank"]})
+    assert table.weighted_total == 50.0
+    assert not any("No record" in note for note in table.notes)
+    for code in ("41", "001-990"):
+        table = await _filtered(monkeypatch, tmp_path, {"HOURS": [code]})
+        assert f"No record of the file has HOURS = {code}." in table.notes
+        assert any("not an estimate of zero" in note for note in table.notes)
+
+
+async def test_a_dwelling_amount_says_it_is_averaged_over_people(monkeypatch, tmp_path):
+    maintainer = [ValueLabel(code="0", label="no"), ValueLabel(code="1", label="yes")]
+    variables = [
+        PumfVariable(name="VALUE", width=8, values=[]),
+        PumfVariable(name="PRIHM", width=1, values=maintainer),
+        PumfVariable(name="WEIGHT", width=16, label="weight", values=[]),
+    ]
+    arguments = {"rows": [], "statistic": "mean", "value_variable": "VALUE"}
+    # A household of three in a home worth 900,000, and one of one in a home worth 300,000.
+    text = "VALUE,PRIHM,WEIGHT\n900000,1,1\n900000,0,1\n900000,0,1\n300000,1,1\n"
+    people = await _tabulate_file(monkeypatch, tmp_path, _OTHER_PUMF, text, variables, **arguments)
+    assert people.cells[0].estimate == 750000.0
+    assert any("one record per person" in note for note in people.notes)
+    homes = await _tabulate_file(
+        monkeypatch,
+        tmp_path,
+        _OTHER_PUMF,
+        text,
+        variables,
+        filters={"PRIHM": ["1"]},
+        **arguments,
+    )
+    assert homes.cells[0].estimate == 600000.0
+    assert not any("one record per person" in note for note in homes.notes)

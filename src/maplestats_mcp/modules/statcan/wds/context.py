@@ -28,7 +28,7 @@ import asyncio
 from datetime import date
 from typing import Any
 
-from maplestats_mcp.modules.statcan.wds import auto_notes, client, constants
+from maplestats_mcp.modules.statcan.wds import auto_notes, client, constants, transforms
 from maplestats_mcp.modules.statcan.wds.schemas import (
     SeriesContext,
     SeriesMember,
@@ -39,6 +39,7 @@ from maplestats_mcp.shared.errors import DataLocked, NotFound, UpstreamError, Up
 from maplestats_mcp.shared.fitness import rules_for
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.json_utils import list_or_empty
+from maplestats_mcp.shared.transform import infer_periods_per_year
 
 _SOFT_ERRORS = (NotFound, UpstreamError, UpstreamUnavailable, DataLocked)
 _TABLE_PAGE = "https://www150.statcan.gc.ca/t1/tbl1/{lang}/tv.action?pid={pid:08d}01"
@@ -88,6 +89,48 @@ def _code_text(codes: dict[str, Any], key: str, code_field: str, stem: str, code
         if str(entry.get(code_field)) == str(code):
             return entry.get(f"{stem}{suffix}") or entry.get(f"{stem}En")
     return None
+
+
+# "Occasional Daily": StatCan's code for quarterly population (17-10-0009) and quarterly
+# non-permanent residents (17-10-0121), the only two tables with it on 2026-12-26.
+_OCCASIONAL_DAILY = 21
+
+
+def frequency_text(
+    codes: dict[str, Any],
+    code: Any,
+    cube: dict[str, Any] | None,
+    days: list[date],
+    lang: str,
+) -> tuple[str | None, str | None]:
+    """(the frequency in words, a note when it is not StatCan's own label).
+
+    Code 21 says how often StatCan may publish, not how far apart the periods are: the
+    table title, else the dates, give that.
+    """
+
+    def text(value: Any) -> str | None:
+        return _code_text(codes, "frequency", "frequencyCode", "frequencyDesc", value, lang)
+
+    label = text(code)
+    if label is None or str(code) != str(_OCCASIONAL_DAILY):
+        return label, None
+    ppy = transforms.title_ppy((cube or {}).get("cubeTitleEn")) or infer_periods_per_year(days)
+    regular = next((c for c, n in transforms.FREQUENCY_PPY.items() if n == ppy), None)
+    spacing = text(regular)
+    if spacing is None:
+        return label, client._m(
+            f"The frequency {label!r} is StatCan's release code ({code}), not the spacing of "
+            "the periods: read that from the dates.",
+            f"La fréquence « {label} » est le code de diffusion de StatCan ({code}), pas "
+            "l'espacement des périodes : lisez-le dans les dates.",
+        )
+    return spacing, client._m(
+        f"StatCan's own frequency label for this table is {label!r} (code {code}); its periods "
+        f"are {spacing.lower()}.",
+        f"StatCan donne à ce tableau la fréquence « {label} » (code {code}) ; ses périodes ont "
+        f"une fréquence {spacing.lower()}.",
+    )
 
 
 def _parse_day(raw: Any) -> date | None:
@@ -267,14 +310,14 @@ def _context_for(
     frequency_code = info.get("frequencyCode") if info else None
     if frequency_code is None and cube is not None:
         frequency_code = cube.get("frequencyCode")
-    unit = scale = frequency = None
+    unit = scale = frequency = frequency_note = None
     if codes is not None:
         unit = _code_text(codes, "uom", "memberUomCode", "memberUom", unit_code, lang)
         scale = _code_text(
             codes, "scalar", "scalarFactorCode", "scalarFactorDesc", scalar_code, lang
         )
-        frequency = _code_text(
-            codes, "frequency", "frequencyCode", "frequencyDesc", frequency_code, lang
+        frequency, frequency_note = frequency_text(
+            codes, frequency_code, cube, [o.ref_period for o in series.observations], lang
         )
     first = _parse_day(cube.get("cubeStartDate")) if cube else None
     last = _parse_day(cube.get("cubeEndDate")) if cube else None
@@ -287,6 +330,8 @@ def _context_for(
     # current dollars before 2026-11-03.
     notes = [] if overrides_unit else unit_notes(unit, lang)
     notes.extend(derived)
+    if frequency_note:
+        notes.append(frequency_note)
     if spanned := auto_notes.span_note(
         [(o.ref_period, o.ref_period_span) for o in series.observations if o.ref_period_span],
         lang,

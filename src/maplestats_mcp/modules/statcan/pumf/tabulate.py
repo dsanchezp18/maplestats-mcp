@@ -27,7 +27,7 @@ import math
 import re
 import zipfile
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -407,6 +407,68 @@ def _conditions(
     return where, params, value_expr
 
 
+def _is_range(code: str) -> bool:
+    """ "001-240" (months): the codebook's way to say which numbers a field holds."""
+    return "-" in code[1:]
+
+
+async def _unmatched_codes(
+    source: DataSource, filters: dict[str, list[str]], by_name: dict[str, PumfVariable]
+) -> list[str]:
+    """Notes on filter codes that are in neither the codebook nor the file.
+
+    Raises InvalidInput when the variable has a list of codes: PROV = "AB" gave an empty
+    table with weighted_total 0, and "99" beside "48" was dropped without a word, until
+    2026-12-26. The file is asked too, as codebooks do not list every code it holds.
+    """
+    asked: list[tuple[str, str]] = []
+    for name, codes in filters.items():
+        known = {_canon(v.code) for v in by_name[name].values if not _is_range(v.code)}
+        given = dict.fromkeys(c.strip() for c in codes if c.strip().lower() not in _BLANK)
+        asked += [(name, code) for code in given if _canon(code) not in known]
+    if not asked:
+        return []
+
+    def col(name: str) -> str:
+        return f'"{name}"'
+
+    counts: list[str] = []
+    params: list[Any] = []
+    for name, code in asked:
+        where, values, _ = _conditions(col, {name: [code]}, "share", None, None)
+        counts.append(f"COUNT(*) FILTER (WHERE {where[0]})")
+        params += values
+    sql = f"SELECT {', '.join(counts)} FROM ({source.select(list(dict(asked)))})"
+    found = await run_tabulation(_execute, lambda c: c.execute(sql, params).fetchone())
+    notes: list[str] = []
+    for (name, code), records in zip(asked, found, strict=True):
+        if records:
+            continue
+        values = by_name[name].values
+        coded = [
+            v
+            for v in values
+            if v.code.strip().lower() not in _BLANK and not _RESERVE_LABEL.search(v.label or "")
+        ]
+        if coded and not any(_is_range(v.code) for v in coded):
+            listing = "; ".join(f"{v.code} = {v.label}" for v in values)
+            raise InvalidInput(
+                say(
+                    f"{code!r} is not a code of {name}, and no record of the file has it. "
+                    f"Codes: {listing}.",
+                    f"{code!r} n'est pas un code de {name}, et aucun enregistrement du fichier "
+                    f"ne le contient. Codes : {listing}.",
+                )
+            )
+        notes.append(
+            say(
+                f"No record of the file has {name} = {code}.",
+                f"Aucun enregistrement du fichier n'a {name} = {code}.",
+            )
+        )
+    return notes
+
+
 def _execute[T](run: Callable[[Any], T]) -> T:
     """Run queries on a fresh DuckDB connection; a DuckDB error is the file's fault."""
     # DuckDB draws a terminal progress bar on long queries, on by default
@@ -682,6 +744,8 @@ class VarianceMethod:
     # variables and domains the guide calibrates them on.
     generated_replicates: int = 0
     calibration_variables: tuple[str, ...] = ()
+    # (variable the guide names, the name earlier files give it, same codes).
+    earlier_names: tuple[tuple[str, str], ...] = ()
     calibration_domain: Callable[[Callable[[str], str]], str] | None = None
     release: ReleaseRule | None = None
 
@@ -778,6 +842,8 @@ VARIANCE_METHODS: tuple[VarianceMethod, ...] = (
         id_variable="REC_NUM",
         generated_replicates=1000,
         calibration_variables=("PROV", "GENDER", "AGE_6", "AGE_12"),
+        # SEX (1 male, 2 female) in the 2006 and 2010 files, GENDER in those of 2017 on.
+        earlier_names=(("GENDER", "SEX"),),
         calibration_domain=lfs_calibration_domain,
         release=ReleaseRule(
             min_respondents=5,
@@ -818,6 +884,23 @@ async def _replicate_source(
 
 def variance_method(url: str) -> VarianceMethod | None:
     return next((m for m in VARIANCE_METHODS if m.url_marker in url), None)
+
+
+def _with_file_names(method: VarianceMethod, by_name: dict[str, PumfVariable]) -> VarianceMethod:
+    """`method` with the names an earlier file gives its calibration variables."""
+    used = {
+        now: then for now, then in method.earlier_names if now not in by_name and then in by_name
+    }
+    domain_of = method.calibration_domain
+    if not used or domain_of is None:
+        return method
+    return replace(
+        method,
+        calibration_variables=tuple(used.get(n, n) for n in method.calibration_variables),
+        calibration_domain=lambda col: domain_of(lambda name: col(used.get(name, name))),
+        description=method.description
+        + "".join(f" This file has {then} in place of {now}." for now, then in used.items()),
+    )
 
 
 def _estimates(
@@ -951,6 +1034,33 @@ def _value_notes(
     return notes
 
 
+# Dwelling amounts repeated on the record of every member of the household, in the Census
+# individuals file (2021 codebook, read 2026-12-26).
+_HOUSEHOLD_AMOUNTS = ("VALUE", "SHELCO")
+
+
+def _household_notes(
+    name: str, by_name: dict[str, PumfVariable], filters: dict[str, list[str]]
+) -> list[str]:
+    """A dwelling's amount averaged over people counts a household once per member."""
+    if name not in _HOUSEHOLD_AMOUNTS or "PRIHM" not in by_name:
+        return []
+    if [_canon(c.strip()) for c in filters.get("PRIHM", [])] == ["1"]:
+        return []
+    return [
+        say(
+            f"{name} describes the dwelling, but the file has one record per person: this "
+            "estimate counts each household once per member, so large households weigh more. "
+            'For one record per household, add the filter {"PRIHM": ["1"]} (primary household '
+            "maintainer).",
+            f"{name} décrit le logement, mais le fichier a un enregistrement par personne : "
+            "cette estimation compte chaque ménage une fois par membre, et les grands ménages "
+            'pèsent donc plus. Pour un enregistrement par ménage, ajoutez le filtre {"PRIHM": '
+            '["1"]} (principal soutien du ménage).',
+        )
+    ]
+
+
 async def tabulate(
     url: str,
     *,
@@ -1030,13 +1140,30 @@ async def tabulate(
                 )
             )
     method = variance_method(url)
+    # Why a method read in the user guide cannot run on this call.
+    no_method: str | None = None
     if method and chosen_weight != method.main_weight:
+        no_method = say(
+            f"the user guide's method is for the weight {method.main_weight}, not {chosen_weight}",
+            f"la méthode du guide de l'utilisateur vaut pour le poids {method.main_weight}, et "
+            f"non {chosen_weight}",
+        )
         method = None
     if method and method.generated_replicates:
         # Generated replicates need the record id and the calibration variables,
         # by name (CSV) or by position (fixed width).
+        method = _with_file_names(method, by_name)
         needed = [method.id_variable or "", *method.calibration_variables]
-        if any(n not in by_name or (fixed_width and not by_name[n].position) for n in needed):
+        lacking = [
+            n for n in needed if n not in by_name or (fixed_width and not by_name[n].position)
+        ]
+        if lacking:
+            names = ", ".join(lacking)
+            no_method = say(
+                f"the user guide's method needs {names}, which this file's codebook does not have",
+                f"la méthode du guide de l'utilisateur exige {names}, que le dictionnaire de "
+                "données de ce fichier n'a pas",
+            )
             method = None
     # The bootstrap weights sit in the same ZIP as the data: extracting them
     # from the data file's download spares a second download of the archive
@@ -1103,6 +1230,7 @@ async def tabulate(
     reserved += unlabelled
     decimals = averaged.implied_decimals if averaged else 0
     source = DataSource(path, fixed_width, by_name)
+    filter_notes = await _unmatched_codes(source, upper_filters, by_name)
     if method and method.generated_replicates:
         result_rows, total_n, total_weight = await run_tabulation(
             _run_poisson_query,
@@ -1186,6 +1314,11 @@ async def tabulate(
         )
         if method
         else say(
+            f"Standard errors are not computed: {no_method}.",
+            f"Les erreurs types ne sont pas calculées : {no_method}.",
+        )
+        if no_method
+        else say(
             "Standard errors are not computed for this PUMF: its variance method has not been "
             "verified from its user guide"
             + (f"; replicate weights: {shown_replicates}..." if replicates else "")
@@ -1207,6 +1340,15 @@ async def tabulate(
             + ".",
         )
     )
+    if upper_filters and not total_n:
+        filter_notes.append(
+            say(
+                "No record of the file passes the filters: there is nothing to estimate, which "
+                "is not an estimate of zero.",
+                "Aucun enregistrement du fichier ne passe les filtres : il n'y a rien à estimer, "
+                "ce qui n'est pas une estimation de zéro.",
+            )
+        )
     return WeightedTable(
         url=url,
         data_file=member.name,
@@ -1220,6 +1362,8 @@ async def tabulate(
         weighted_total=total_weight,
         variance_method=method.description if method else None,
         notes=[
+            *filter_notes,
+            *_household_notes(value_name, by_name, upper_filters),
             variance_note,
             *_release_notes(release, statistic),
             *(

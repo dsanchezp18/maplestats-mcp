@@ -20,10 +20,11 @@ import pytest
 
 from maplestats_mcp.modules.reproduce import client, wds_table
 from maplestats_mcp.modules.reproduce.builders import full_table_spec, table_member_filters
-from maplestats_mcp.modules.reproduce.render import _PY_SUMMARY, RENDERERS
+from maplestats_mcp.modules.reproduce.render import _PY_SUMMARY, RENDERERS, _py_filter
 from maplestats_mcp.modules.reproduce.spec import Filter, Spec
+from maplestats_mcp.modules.statcan.wds import client as wds_client
 from maplestats_mcp.modules.statcan.wds.schemas import CubeDimension, DimensionMember
-from maplestats_mcp.shared.errors import InvalidInput
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
 
 _MEASURE = "Measure of core inflation based on a trimmed mean approach, CPI-trim"
 
@@ -32,13 +33,19 @@ def _by_language(result) -> dict[str, str]:
     return {s.language: s.code for s in result.scripts}
 
 
-async def _full_table(monkeypatch, arguments, **options):
-    # The builder reads only the arguments, so the tool's run is replaced and no
-    # request leaves the test.
+async def _full_table(monkeypatch, arguments, cube=None, **options):
+    # The builder reads the arguments and, for `members`, the table's metadata: both
+    # the tool's run and that read are replaced, so no request leaves the test.
     async def run_tool(name, args, lang="en"):
         return {}, []
 
+    async def metadata(pid):
+        if cube is None:
+            raise UpstreamUnavailable("no metadata here")
+        return cube, True
+
     monkeypatch.setattr(client, "_run_tool", run_tool)
+    monkeypatch.setattr(wds_client, "cube_metadata_raw", metadata)
     return await client.reproduce("wds_get_full_table_download", arguments, **options)
 
 
@@ -86,6 +93,93 @@ async def test_a_french_full_table_script_writes_the_french_edition(monkeypatch)
     assert 'list(dimension = "G\\u00e9ographie", keep = c("Qu\\u00e9bec"))' in settings
     assert "valeur_normalisee" in script.code
     assert any("vérification anti-robot" in n for n in result.notes)
+
+
+def _coded_cube():
+    """Shaped as 13-10-0785 and 13-10-0761: a first dimension that is a geography under
+    another name, a header that ends with a space, members with a classification code."""
+
+    def member(mid, en, fr, code):
+        return {
+            "memberId": mid,
+            "memberNameEn": en,
+            "memberNameFr": fr,
+            "classificationCode": code,
+            "memberUomCode": None,
+            "vintage": None,
+            "geoLevel": None,
+            "terminated": 0,
+        }
+
+    def dimension(position, en, fr, members):
+        return {
+            "dimensionPositionId": position,
+            "dimensionNameEn": en,
+            "dimensionNameFr": fr,
+            "hasUom": False,
+            "member": members,
+        }
+
+    place, place_fr = "Geography, place of occurrence", "Géographie, lieu de survenue"
+    colon = member(1, "Colon and rectum", "Côlon et rectum", "C18.0-C18.9, C19.9")
+    stages = [member(1, "Stage I", "Stade I", None), member(2, "Stage II", "Stade II", None)]
+    return {
+        "dimension": [
+            dimension(1, place, place_fr, [member(1, "Canada", "Canada", "11124")]),
+            dimension(2, "Cancer", "Cancer", [colon]),
+            dimension(3, "Stage at diagnosis ", "Stade au moment du diagnostic", stages),
+        ]
+    }
+
+
+_CODED_FILE = {
+    "GEO": ["Canada"] * 3,
+    "Cancer": ["Colon and rectum [C18.0-C18.9, C19.9]"] * 2 + ["Lung [C34]"],
+    "Stage at diagnosis ": ["Stage I", "Stage II", "Stage I"],
+    "VALUE": ["1", "2", "3"],
+}
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        {"Cancer": ["Colon and rectum"], "Stage at diagnosis": ["Stage I"]},
+        {"cancer": ["Colon and rectum [C18.0-C18.9, C19.9]"], "Stage at diagnosis ": ["1"]},
+        {"Geography, place of occurrence": ["Canada"], "Cancer": ["1"],
+         "Stade au moment du diagnostic": ["Stade I"]},
+    ],
+)  # fmt: skip
+def test_members_match_the_files_own_spelling(members):
+    # Kept 0 of 599,040 rows of 13-10-0761 until 2026-12-26, and "Stage at diagnosis"
+    # stopped on a column that is not there: the header is "Stage at diagnosis ".
+    pl = pytest.importorskip("polars")
+    filters = table_member_filters(members, None, None, "en", _coded_cube())
+    data = pl.DataFrame(_CODED_FILE)
+    for item in filters:
+        data = data.filter(eval(_py_filter(item), {"pl": pl}))
+    assert data["VALUE"].to_list() == ["1"]
+
+
+def test_members_in_the_french_file():
+    members = {"Geography, place of occurrence": ["Canada"], "Cancer": ["Colon and rectum"]}
+    place, cancer = table_member_filters(members, None, None, "fr", _coded_cube())
+    assert (place.columns, place.value) == (["GÉO"], ["Canada"])
+    assert "Côlon et rectum [C18.0-C18.9, C19.9]" in cancer.value
+
+
+async def test_a_full_table_script_uses_the_metadata_for_its_members(monkeypatch):
+    arguments = {"product_id": 13100761, "members": {"Cancer": ["Colon and rectum"]}}
+    result = await _full_table(monkeypatch, arguments, cube=_coded_cube())
+    for language, code in _by_language(result).items():
+        assert "[c18.0-c18.9, c19.9]" in code.lower(), language
+    assert not any("could not be read" in n for n in result.notes)
+    # Without the metadata the name is used as written, and the notes say so.
+    result = await _full_table(monkeypatch, arguments)
+    assert any("could not be read" in n for n in result.notes)
+    with pytest.raises(InvalidInput, match="no dimension"):
+        await _full_table(
+            monkeypatch, {**arguments, "members": {"Sex": ["Males"]}}, cube=_coded_cube()
+        )
 
 
 async def test_a_full_table_summary_comes_in_r_and_python(monkeypatch):
@@ -218,6 +312,7 @@ _REBUILD_CODES = {"uom": [], "scalar": [], "status": [], "symbol": [], "security
 def _rebuild_input(periods):
     """(dimensions, series): a one-member table with one point per period."""
     member = {"memberId": 1, "memberNameEn": "All", "memberUomCode": None, "terminated": 0}
+    member |= {"vintage": None, "geoLevel": None, "classificationCode": None}
     dimensions = [
         {"dimensionNameEn": "Item", "dimensionPositionId": 1, "hasUom": False, "member": [member]}
     ]
@@ -309,6 +404,93 @@ def test_the_r_rebuild_keeps_the_periods_the_files_filter_keeps(
     )
     assert run.returncode == 0, run.stderr
     _assert_kept_as_by_the_filter(output, periods, start, end, kept)
+
+
+# StatCan's own lines for two tables (files read 2026-12-26): the first dimension is GEO
+# whatever its name, and the other dimensions' members carry their code.
+_LAYOUTS = pytest.mark.parametrize(
+    "first, second, line",
+    [
+        (
+            ("Geography, province of origin", "Canada", {"vintage": 2016, "geoLevel": 0,
+                                                         "classificationCode": "11124"}),
+            ("Industry", "All industries", {"classificationCode": "T001"}),
+            '"Canada","2016A000011124","All industries [T001]"',
+        ),
+        (
+            ("Province of study", "Alberta", {}),
+            ("Geography, province of destination", "Canada", {}),
+            '"Alberta","","Canada"',
+        ),
+    ],
+)  # fmt: skip
+
+
+def _layout_input(first, second):
+    dimensions = [
+        {
+            "dimensionNameEn": name,
+            "dimensionPositionId": i + 1,
+            "hasUom": False,
+            "member": [
+                {"memberId": 1, "memberNameEn": member, "memberUomCode": None, "terminated": 0}
+                | {"vintage": None, "geoLevel": None, "classificationCode": None}
+                | extra
+            ],
+        }
+        for i, (name, member, extra) in enumerate((first, second))
+    ]
+    _, series = _rebuild_input(["2025"])
+    return dimensions, {**series, "coordinate": "1.1.0"}
+
+
+def _assert_layout(output, second, line):
+    header, row = output.read_text(encoding="utf-8-sig").splitlines()
+    assert header.startswith(f'"REF_DATE","GEO","DGUID","{second[0]}","UOM"')
+    assert row.startswith(f'"2025",{line},')
+
+
+@_LAYOUTS
+def test_the_wds_rebuild_writes_the_files_geography_and_codes(tmp_path, first, second, line):
+    namespace: dict = {
+        "START_PERIOD": None,
+        "END_PERIOD": None,
+        "LANG": "en",
+        "PRODUCT_ID": 1,
+        "MEMBERS": {second[0]: [f"{second[1]} [T001]", second[1]]},
+        "MAX_CALLS": 1,
+    }
+    exec("\n".join(wds_table.PY_IMPORTS) + "\n" + wds_table._PY_FUNCTIONS, namespace)  # noqa: S102
+    dimensions, series = _layout_input(first, second)
+    assert namespace["wds_keep"](dimensions[1]) == dimensions[1]["member"]
+    answers = [(tuple(d["member"][0] for d in dimensions), series)]
+    output = tmp_path / "table.csv"
+    namespace["wds_write"](output, {"frequencyCode": 12}, _REBUILD_CODES, dimensions, answers)
+    _assert_layout(output, second, line)
+
+
+@pytest.mark.r_julia
+@_LAYOUTS
+def test_the_r_rebuild_writes_the_files_geography_and_codes(tmp_path, first, second, line):
+    rscript = shutil.which("Rscript")
+    if rscript is None:
+        pytest.skip("R is not installed")
+    dimensions, series = _layout_input(first, second)
+    fixture = tmp_path / "input.json"
+    given = {"code": 12, "codes": _REBUILD_CODES, "dimensions": dimensions, "series": series}
+    fixture.write_text(json.dumps(given), encoding="utf-8")
+    output = tmp_path / "table.csv"
+    write = _R_WRITE.replace(
+        "combo = input$dimensions[[1]]$member",
+        "combo = lapply(input$dimensions, \\(d) d$member[[1]])",
+    ).format(input=json.dumps(fixture.as_posix()), output=json.dumps(output.as_posix()))
+    probe = tmp_path / "probe.R"
+    probe.write_text(wds_table._R_FUNCTIONS + write, encoding="utf-8")
+    run = subprocess.run(
+        [rscript, str(probe)], check=False, capture_output=True, text=True, timeout=120
+    )
+    assert run.returncode == 0, run.stderr
+    _assert_layout(output, second, line)
 
 
 async def test_the_sdmx_file_has_no_script(monkeypatch):

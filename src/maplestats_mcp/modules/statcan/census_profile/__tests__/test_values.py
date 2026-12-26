@@ -53,6 +53,10 @@ VALUES = {
 }
 
 
+# Population came out before the income topic (229), as StatCan did on these days.
+RELEASES = ["2022-09-21", "2022-02-09"]
+
+
 def payload(
     geographies: list[str], characteristics: list[str], *, lang: str = "en", flagged: bool = False
 ) -> dict[str, Any]:
@@ -65,7 +69,7 @@ def payload(
             if flagged:
                 observation = [raw, 0, 0, 0, 0]
             series[f"0:{g}:0:{c}:0"] = {
-                "attributes": [0, 0, 0, 0, 0, g, None, 0, 0, 0],
+                "attributes": [0, 0, int(characteristic == "1"), 0, 0, g, None, 0, 0, 0],
                 "observations": {"0": observation},
             }
     flag_values = [{"id": "E", "name": "use with caution"}] if flagged else []
@@ -103,7 +107,7 @@ def payload(
                         "series": [
                             {"id": "TOPIC", "values": [{"id": "1", "name": "Income"}]},
                             {"id": "NOTE", "values": [{"id": "1", "name": "a note"}]},
-                            {"id": "RELEASE_DATE", "values": [{"value": "2022-09-21"}]},
+                            {"id": "RELEASE_DATE", "values": [{"value": d} for d in RELEASES]},
                             {"id": "GEO_LEVEL", "values": [{"id": "2", "name": "Province"}]},
                             {"id": "ALT_GEO_CODE", "values": [{"value": "35"}]},
                             {
@@ -359,6 +363,19 @@ async def test_a_value_read_once_is_held_for_a_different_question(httpx_mock):
     assert value.topic == "Income"
     assert value.value_raw == "84000"
     assert second.release_date == "2022-09-21"
+
+
+async def test_each_value_has_its_own_release_date(httpx_mock):
+    # Until 2026-12-26 every value of a mixed answer had the first one's date.
+    add_data(httpx_mock, "DF_PR", [BC], ["1", "229"])
+    first = await client.get_data(None, [BC], ["1", "229"])
+    cache_module._caches.clear()
+    held = await client.get_data(None, [BC], ["1", "229"])
+    for result in (first, held):
+        assert [v.release_date for v in result.values] == ["2022-02-09", "2022-09-21"]
+        assert result.release_date is None
+    income = await client.get_data(None, [BC], ["229"])
+    assert income.release_date == "2022-09-21"
 
 
 async def test_an_overlapping_question_asks_only_for_what_is_missing(httpx_mock):
