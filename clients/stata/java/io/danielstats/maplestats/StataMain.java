@@ -47,6 +47,12 @@ public final class StataMain {
     // The sentence that says a page was full, which is no longer so once every page is read.
     private static final Pattern CAPPED = Pattern.compile("^[^.]*(capped at|plafonnées? à|limitées? à)[^.]*(\\.|$)", Pattern.CASE_INSENSITIVE);
 
+    // What a page says of its place among the rows: "showing rows 1 to 200 of 2120", with how to ask for more.
+    private static final Pattern PLACE = Pattern.compile("(?<=^|[.;] )(?:(?:showing (?:rows|records)|lignes) [\\d,.\\s]+ (?:to|à) "
+            + "[\\d,.\\s]+ (?:of|sur) [\\d,\\s]*\\d(?: correspondantes| matching(?: rows)?)?(?:[;,] page with [^.;]*)?"
+            + "|(?:Returned the first|Seules les [\\d,\\s]+ premi[èe]re?s) [^.;]*(?:; (?:raise|add|page|narrow|augmentez|ajoutez|précisez)[^.;]*)?)"
+            + "(?:\\.? *$|[.;] )", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     // Kept between commands, so that a do-file opens one session and reads each schema once.
     private static Client client = null;
 
@@ -128,7 +134,7 @@ public final class StataMain {
     }
 
     private static String describeLink(String tool) {
-        return tool.matches("[a-z0-9_]+") ? "{stata maplestats describe " + tool + ":" + tool + "}" : plain(tool);
+        return tool.matches("[a-z0-9_]+") ? "{stata maplestats describe " + tool + asked(",") + ":" + tool + "}" : plain(tool);
     }
 
     // Subcommands ----------------------------------------------------------------
@@ -152,7 +158,7 @@ public final class StataMain {
                 SFIToolkit.displayln("");
                 paragraph(0, Text.of("(these are tools; for tables and series: ",
                         "(ce sont des outils ; pour des tableaux et des séries : ")
-                        + "{stata maplestats find " + words + ":maplestats find " + words + "})");
+                        + "{stata maplestats find " + words + asked(",") + ":maplestats find " + words + asked(",") + "})");
             }
             Macro.setLocal("ms_tools", String.join(" ", names));
             Macro.setLocal("ms_n", String.valueOf(found.size()));
@@ -245,8 +251,13 @@ public final class StataMain {
         }
     }
 
+    /** " lang(fr)" for a command this one suggests, unless the setting MAPLESTATS_LANG already says so. */
+    private static String asked(String before) {
+        return Text.french && !setting("MAPLESTATS_LANG", "en").equalsIgnoreCase("fr") ? before + " lang(fr)" : "";
+    }
+
     private static String tableLink(String table) {
-        return "{stata maplestats table " + table + ":" + table + "}";
+        return "{stata maplestats table " + table + asked(",") + ":" + table + "}";
     }
 
     // The series the last maplestats table chose, for the rows of a dataset with one per period.
@@ -373,7 +384,7 @@ public final class StataMain {
             Table.Dimension first = table.dimensions.get(0);
             example.append(" ").append(first.option).append("(").append(first.members.get(0).name).append(")");
         }
-        paragraph(4, "{cmd:" + plain(example + " last(24) clear") + "}");
+        paragraph(4, "{cmd:" + plain(example + " last(24)" + asked("") + " clear") + "}");
     }
 
     private static void list(Table table, Table.Dimension dimension, List<Table.Member> members, int most) {
@@ -382,7 +393,7 @@ public final class StataMain {
         }
         long more = (members == dimension.members ? dimension.count : members.size()) - most;
         if (more > 0) {
-            paragraph(8, "{stata maplestats table " + table.number + ", members(" + dimension.option + "):"
+            paragraph(8, "{stata maplestats table " + table.number + ", members(" + dimension.option + ")" + asked("") + ":"
                     + more + Text.of(" more", " de plus") + "}");
         }
     }
@@ -812,6 +823,14 @@ public final class StataMain {
             if (repeated != null) {
                 paragraph(0, "{err:" + plain(repeated) + "}");
             }
+            if (local("all").isEmpty() && matched == 0 && Tidy.cut(payload)) {
+                paragraph(0, "{err:" + Text.of(
+                        "The source has more rows than the ones loaded, and does not say how many: add the"
+                                + " option all, or narrow the tool's options.",
+                        "La source a plus de lignes que celles chargées, sans dire combien : ajoutez l'option"
+                                + " all, ou précisez les options de l'outil.")
+                        + "}");
+            }
             if (!local("all").isEmpty() && matched == 0 && !Tidy.complete(payload)) {
                 paragraph(0, "{err:" + Text.of(
                         "This tool does not say how many rows match: there may be more than the ones loaded.",
@@ -1036,18 +1055,25 @@ public final class StataMain {
     /** The result with all the rows that match: from larger answers, then page by page. */
     private static Object everyRow(String tool, Map<String, Object> arguments, Object first) {
         long total = Tidy.matched(first);
+
+        // Some tools say that there are more rows, not how many: pages are read until one says it is the last.
+        boolean open = total == 0 && Tidy.cut(first);
+        if (open) {
+            total = Long.MAX_VALUE;
+        }
         if (total == 0) {
             return first;
         }
         Map<String, Object> options = Json.object(Json.object(client().describe(tool).get("inputSchema")).get("properties"));
-        String count = Stream.of("limit", "max_rows", "rows").filter(name -> name.equals("limit")
+        String count = Stream.of("limit", "max_rows", "rows", "result_record_count").filter(name -> name.equals("limit")
                 ? options.containsKey(name) : "integer".equals(Json.object(options.get(name)).get("type"))).findFirst().orElse(null);
         if (count == null) {
             return first;
         }
 
         // Beside rows, start is the first row to give; elsewhere it is a date.
-        String place = options.containsKey("offset") ? "offset" : count.equals("rows") && options.containsKey("start") ? "start" : "";
+        String place = options.containsKey("offset") ? "offset" : options.containsKey("result_offset") ? "result_offset"
+                : count.equals("rows") && options.containsKey("start") ? "start" : "";
         boolean pages = !place.isEmpty();
         List<Object> rows = Tidy.listed(first);
         Map<String, Object> next = new LinkedHashMap<>(arguments);
@@ -1106,6 +1132,10 @@ public final class StataMain {
                 return more.size() > rows.size() ? answer : first;
             }
             rows.addAll(more);
+            if (open && !Tidy.cut(answer)) {
+                Tidy.setWhole(first);
+                break;
+            }
         }
         Map<String, Object> fields = Json.object(first);
         for (String returned : Tidy.RETURNED) {
@@ -1115,8 +1145,8 @@ public final class StataMain {
         if (again) {
             provenance.put("limits", untrimmed(limits(first)));
         }
-        if (rows.size() >= total - start && provenance.containsKey("limits")) {
-            String left = CAPPED.matcher(limits(first)).replaceFirst("").trim();
+        if ((open ? !Tidy.cut(first) : rows.size() >= total - start) && provenance.containsKey("limits")) {
+            String left = PLACE.matcher(CAPPED.matcher(limits(first)).replaceFirst("").trim()).replaceAll("").trim();
             provenance.put("limits", left.isEmpty() ? null : left);
         }
         return first;
@@ -1312,7 +1342,12 @@ public final class StataMain {
 
     /** The sources of the data in memory, for join() after they have been appended or merged. */
     public static int sources(String[] args) {
-        return guarded(() -> Macro.setLocal("ms_sources", Json.write(keptSources())));
+        return guarded(() -> {
+            List<Object> kept = keptSources();
+            Macro.setLocal("ms_sources", Json.write(kept));
+            Macro.setLocal("ms_lang", Text.french ? "fr" : "en");
+            Macro.setLocal("ms_read", kept.isEmpty() ? "" : Json.text(Json.object(kept.get(0)).get("read")));
+        });
     }
 
     /** After append or merge: the sources of both datasets, for `maplestats cite`. */

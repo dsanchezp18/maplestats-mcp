@@ -209,6 +209,8 @@ def made_up(tool: str, arguments: dict) -> dict:
             for day in periods
             if start <= day <= end and (vector != 1331 or day >= "2023")
         ]
+        if vector == 2771:
+            context["frequency"] = "Occasional Daily"
         if str(vector)[2] == "3":
             rows = [row | {"status": "use with caution"} for row in rows]
         if not rows:
@@ -265,10 +267,15 @@ def paged(tool: str, arguments: dict) -> dict:
     if tool == "isq_get_table":
         rows = [{"n": n} for n in range(25)][arguments.get("offset", 0) :]
         rows = rows[: arguments.get("max_rows", 5)]
-        return {"structuredContent": {"rows": rows, "total_rows": 25}}
+        limits = "showing rows 1 to 5 of 25; an FSA is a postal area. Lignes 1 à 5 sur 1 025."
+        about = {"source": "x", "limits": limits}
+        return {"structuredContent": {"rows": rows, "total_rows": 25, "provenance": about}}
     if tool == "ckan_search_datasets":
         rows = [{"n": n} for n in range(12)][arguments.get("start", 0) :]
-        return {"structuredContent": {"datasets": rows[: arguments.get("rows", 5)], "total": 12}}
+        limits = "Returned the first 5 of 12 rows; raise limit (up to 20). Dates are in UTC."
+        about = {"source": "x", "limits": limits}
+        rows = rows[: arguments.get("rows", 5)]
+        return {"structuredContent": {"datasets": rows, "total": 12, "provenance": about}}
     limit, start = arguments.get("limit", 3), arguments.get("offset", 0)
 
     # One place's pages lose their first rows past 40, and another's source goes down.
@@ -283,6 +290,13 @@ def paged(tool: str, arguments: dict) -> dict:
     if limit > 100:
         text = "[invalid_input] limit must be at most 100"
         return {"isError": True, "content": [{"type": "text", "text": text}]}
+    # A map layer's page says only that there are more rows.
+    if arguments.get("neighbourhood") == "layer":
+        rows = [{"n": n} for n in range(250)][start : start + limit]
+        more = start + limit < 250
+        limits = "rows capped at 1000 per request (more rows remain: ask for the next page)"
+        answer = {"rows": rows, "exceeded_transfer_limit": more}
+        return {"structuredContent": answer | {"provenance": {"source": "x", "limits": limits}}}
     if tool.startswith("toronto"):
         rows = [{"n": n} for n in range(250)][start : start + limit]
         return {
@@ -365,7 +379,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         message = json.loads(self.rfile.read(int(self.headers["content-length"])))
         fault = self.path.strip("/")
-        if fault.startswith("http:") and "proxy-authorization" not in self.headers:
+        closed = fault.startswith("http:") and "open.invalid" not in fault
+        if closed and "proxy-authorization" not in self.headers:
             return self.reply(407, proxy_authenticate='Basic realm="proxy"')
         self.seen.append(
             {"path": fault, "headers": {k.lower(): v for k, v in self.headers.items()}} | message
@@ -374,6 +389,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(429, retry_after="7")
         if fault == "busy" and sum(s["path"] == fault for s in self.seen) == 1:
             return self.reply(503, '{"error": "Server is busy; please try again."}')
+        if fault == "moved":
+            return self.reply(307, location="http://elsewhere.invalid/mcp")
+        if fault == "signin":
+            return self.reply(200, "<html>Sign in</html>", content_type="text/html")
         if fault == "broken":
             return self.reply(500, "it broke")
         if message["method"] == "initialize":

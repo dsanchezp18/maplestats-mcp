@@ -30,7 +30,7 @@ public final class Table {
             "language", "script",
 
             // The variables of a panel, which a dimension of the same name would overwrite.
-            "date", "value", "unit", "scale", "status", "symbol", "vector_id", "series_title"));
+            "date", "value", "level", "unit", "scale", "status", "symbol", "vector_id", "series_title"));
     private static final Pattern ACRONYM = Pattern.compile("\\(([A-Z]{3,})\\)");
     private static final int SHOWN = 12;
 
