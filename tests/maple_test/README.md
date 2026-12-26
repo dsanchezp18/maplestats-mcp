@@ -1802,6 +1802,7 @@ reviewed it and had five questions reworded on 2026-12-05.
 | `runs_neutral/` | The answers, one file per tool. |
 | `overrides_neutral.json` | Human grade changes, as for v5. |
 | `results_neutral.json` and `results_neutral.md` | The graded report. |
+| `runs_neutral/2026-12-25_*` and `results_neutral_2026-12-25.md` | A rerun on December 25, 2026 with ten tools, and its reviewed grades. The report above covers December 6 only: to rebuild it, pass the December 6 run files to `grade`. |
 
 It is asked and graded exactly like v5: the same prompt (`PROMPTS["neutral"]` is v4's),
 the same JSON block, the same grader. No question is marked `extra_passes`, so each is
@@ -1912,6 +1913,32 @@ uv run python -m tests.maple_test grade --version v6
 uv run python -m tests.maple_test.score_v6
 ```
 
+### Checks on the benchmark itself
+
+Added 2026-12-26, after reading how comparable benchmarks handle the same problems.
+
+- **Same-day key check** (`same_day.py`). Re-reads the publishers behind the key in the same hours
+  as a run and says which answers hold, which moved and which could not be read. It changes no
+  key. It does not cover the neutral set's questions (Q-*), which have no builder.
+- **Second grader** (`second_grader.py`). Draws answers at random, half graded correct and half
+  not, hides the tool and the grade, and compares a second reader's grades with ours. Grades
+  reviewed only when an answer failed cannot show how many passes are wrong.
+- **Repeats.** One pass cannot separate a tool's skill from luck on a question. `--repeat 3` asks
+  every question three times; the score averages the passes, and the 95% range resamples
+  questions, not answers, so three passes are never counted as three questions.
+
+### The api_agent arm: no MCP server, but a shell
+
+`api_agent` (added 2026-12-26) asks what MapleStats adds over a coding agent that calls the
+publishers' own APIs. The model keeps WebSearch and WebFetch and gets a shell with curl, jq and
+Python. The prompt is the shared one plus three sentences saying what the shell has; it names
+no publisher, endpoint or table. `api_shell.sh` runs each command as nobody, without
+this repository, the answer keys, other runs or any token. It needs root on Linux.
+
+Each answer keeps the commands, URLs and searches it used (`tool_inputs`). Before scoring,
+read them for MapleStats' server or this repository: an answer that used either is set aside.
+Claude Code itself adds a few lines about the machine and its proxy to the prompt, for every arm.
+
 ## Keys updated 2026-12-25
 
 The v1 to v5 keys were compared with their publishers on 2026-12-25, except the six BIS
@@ -1938,6 +1965,12 @@ Q-11's grading described 2024 to 2025, the question's first wording; it now desc
 2024, which is what is asked. Q-39 was revised too (Quebec from $1,302.35 to $1,300.11 on
 December 23, still fourth of four), but its original key is kept, as explained above. A
 correct new answer to Q-39 can therefore be marked wrong.
+
+**BIS questions, checked 2026-12-26.** The API was still down, so five of the six were read
+from the BIS's bulk download files. N-24 changes from 218.8% to 219.0% of GDP in v4 and v5
+(revised by the BIS, file of Nov. 27); H-24 from 95.72 to 95.71, inside its
+tolerance; X-10, X-11 and X-12 still hold. X-09 was not
+re-read. In v6 the same corrections are due before the question is asked of any tool.
 
 ## Shelf life
 
