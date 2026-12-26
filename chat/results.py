@@ -736,13 +736,13 @@ _MONTH_NAMED = re.compile(
 )
 
 # Not figures: links (their table ids), table numbers (18-10-0004-01), vector ids
-# (v41690973), periods, an index's base (2002=100) and the day of a date. In "In December
+# (v41690973), periods, an index's base (2002=100, 201612=100) and the day of a date. In "In December
 # 11 provinces" 11 is a count, so a day after its month needs a year or punctuation.
 _DAY = r"(?:0?[1-9]|[12]\d|3[01])"
 _NOT_FIGURES = re.compile(
     r"https?://[^\s)]+"
     r"|\b\d{2}-\d{2}-\d{4}(?:-\d{2})?\b|\bv\d{4,}\b|\b\d{4}-\d{2}(?:-\d{2})?\b|\bQ[1-4]\b"
-    r"|\b\d{4}\s?=\s?100\b"
+    r"|\b\d{4}(?:\d{2})?\s?=\s?100\b"
     rf"|(?<![\d.,]){_DAY}(?:er)?\s+(?:{_MONTH_WORDS})\b"
     rf"|\b(?:{_MONTH_WORDS})\s+{_DAY}(?=\s+\d{{4}}\b|[,.;:)](?!\d)|\s*$)",
 )
@@ -974,7 +974,8 @@ def check_figures(
     "not_found" means neither does, which is not the same as wrong (the figure may come
     from a source the model read elsewhere, or compare two periods it does not name). A
     figure with no decimals is only ever found, as an integer would match by chance,
-    unless it is a count of 1,000 or more, which has to be a difference to the unit.
+    unless it is a count of 1,000 or more, which has to be a difference to the unit, or
+    has two digits before its word ("34 thousand").
     """
     if not data:
         return []
@@ -995,7 +996,9 @@ def check_figures(
         if hit is not None:
             checked.append({"text": text, "status": "match", "detail": hit})
             continue
-        count = not as_percent and (value >= 1000 if factor == 1.0 else decimals > 0)
+        count = not as_percent and (
+            value >= 1000 if factor == 1.0 else decimals > 0 or value >= 10
+        )
         if count or (decimals > 0 and factor == 1.0):
             pairs = pairs if pairs is not None else _pairs(data, answer)
             formula = (

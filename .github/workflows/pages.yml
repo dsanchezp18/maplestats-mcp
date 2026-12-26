@@ -114,14 +114,20 @@ jobs:
           fi
           echo "pulse=stale" >> "$GITHUB_OUTPUT"
           rm -rf build/site
-          if [ -f .pulse-last-good/pulse.json ] && cp .pulse-last-good/*.json site/_data/cases/ \
+          # Only the Pulse files: the inflation file refreshed above stays.
+          if [ -f .pulse-last-good/pulse.json ] \
+            && for f in $files; do cp ".pulse-last-good/$f.json" site/_data/cases/; done \
             && uv run python scripts/build_site.py --out build/site; then
             echo "::warning::Pulse data not refreshed; built from the last good capture"
             exit 0
           fi
           echo "::warning::Pulse data not refreshed; building from the committed file"
           git checkout -- site/_data/cases/pulse.json site/_data/cases/pulse_provincial.json \
-            site/_data/cases/pulse_territorial.json site/_data/cases/inflation.json
+            site/_data/cases/pulse_territorial.json
+          rm -rf build/site
+          uv run python scripts/build_site.py --out build/site && exit 0
+          echo "::warning::Household inflation not refreshed either; building from the committed file"
+          git checkout -- site/_data/cases/inflation.json
           rm -rf build/site
           uv run python scripts/build_site.py --out build/site
       - if: steps.build.outputs.pulse == 'fresh'

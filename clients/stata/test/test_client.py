@@ -162,7 +162,7 @@ class ClientTest(unittest.TestCase):
         self.assertEqual(part["value"]["matched"], 5)
         self.assertEqual(
             part["value"]["unread"],
-            "The server did not read all of the source. PARTIAL: stopped at 40 MB.",
+            "The result does not cover all that was asked for. PARTIAL: stopped at 40 MB.",
         )
         self.assertEqual((whole["value"]["matched"], whole["value"]["unread"]), (0, None))
 

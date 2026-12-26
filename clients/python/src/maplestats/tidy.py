@@ -513,8 +513,8 @@ _RETURNED = (
 )
 
 
-# False when the server stopped before the end of the source: rows that it never read
-# are not in its counts.
+# False when the server stopped before the end of the source, or a period asked for is
+# not published: what is missing is not in its counts.
 _COMPLETE = ("complete", "scan_complete")
 
 
@@ -562,7 +562,7 @@ def warning_text(payload: Any, *, empty: bool = False) -> str | None:
     unread = [name for name in _COMPLETE if payload.get(name) is False]
     if unread:
         said.append(
-            f"The server did not read all of the source ({unread[0]} is false)."
+            f"The result does not cover all that was asked for ({unread[0]} is false)."
         )
         if source.get("coverage"):
             said.append(f"Coverage: {source['coverage']}")

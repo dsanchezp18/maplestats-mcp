@@ -154,8 +154,8 @@ public final class Tidy {
     }
 
     /**
-     * The warning that the server stopped before the end of the source, or null: rows that it
-     * never read are not in its counts.
+     * The warning that the server stopped before the end of the source or that a period asked
+     * for is not published, or null: what is missing is not in its counts.
      */
     public static String unread(Object payload) {
         Map<String, Object> fields = Json.object(payload);
@@ -163,7 +163,8 @@ public final class Tidy {
             return null;
         }
         String coverage = Json.text(provenance(payload).get("coverage"));
-        return Text.of("The server did not read all of the source.", "Le serveur n'a pas lu toute la source.")
+        return Text.of("The result does not cover all that was asked for.",
+                "Le résultat ne couvre pas tout ce qui a été demandé.")
                 + (coverage.isEmpty() ? "" : " " + coverage);
     }
 

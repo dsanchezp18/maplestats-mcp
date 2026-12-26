@@ -817,7 +817,10 @@ test_that("only cut rows quote the limits", {
     0
   )
 
-  unread <- "The server did not read all of the source (complete is false)."
+  unread <- paste(
+    "The result does not cover all that was asked for",
+    "(complete is false)."
+  )
   expect_equal(
     said(returned_count = 2L, reports_matched = 5L),
     cut("2 of 5 rows returned.")
@@ -848,7 +851,8 @@ test_that("a read that stopped early quotes its coverage", {
   expect_equal(
     testthat::capture_warnings(ms_get_data("a_tool", client = test_client())),
     paste(
-      "a_tool: The server did not read all of the source (complete is false).",
+      "a_tool: The result does not cover all that was asked for",
+      "(complete is false).",
       "Coverage: PARTIAL: stopped at 40 MB."
     )
   )

@@ -630,8 +630,8 @@ returned_counts <- c(
   "number_returned"
 )
 
-# FALSE when the server stopped before the end of the source: rows that it never
-# read are not in its counts.
+# FALSE when the server stopped before the end of the source, or a period asked
+# for is not published: what is missing is not in its counts.
 complete_flags <- c("complete", "scan_complete")
 
 # How the result says that rows were cut, or NULL when it does not.
@@ -694,7 +694,7 @@ warning_text <- function(payload, empty = FALSE) {
     if (length(unread) > 0) {
       c(
         paste0(
-          "The server did not read all of the source (", unread[[1]],
+          "The result does not cover all that was asked for (", unread[[1]],
           " is false)."
         ),
         if (length(source[["coverage"]]) > 0) {

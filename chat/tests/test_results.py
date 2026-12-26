@@ -718,6 +718,8 @@ JOBS = [
         ("Employment rose by 33.8 thousand.", "en", "computed"),
         ("L'emploi a augmenté de 33 800 en novembre 2026.", "fr", "computed"),
         ("L'emploi a augmenté de 33,8 mille.", "fr", "computed"),
+        ("Employment rose by 34 thousand.", "en", "computed"),
+        ("Employment rose by 35 thousand.", "en", "not_found"),
         ("Employment was 21,046,100.", "en", "match"),
         ("Employment rose by 35,100.", "en", "not_found"),
         ("Employment rose by 33,900.", "en", "not_found"),
@@ -768,6 +770,7 @@ def test_a_gap_between_two_rates_is_not_a_count():
         ("In December 11 provinces and territories saw it rise.", "en", ["11"]),
         ("It reached 167.9 December 2026.", "en", ["167.9"]),
         ("In 2026, 100 people were asked.", "en", ["100"]),
+        ("The price index (201612=100) was 167.9.", "en", ["167.9"]),
     ],
 )
 def test_dates_links_and_index_bases_are_not_figures(answer, lang, figures):

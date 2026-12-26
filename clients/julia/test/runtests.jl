@@ -8,6 +8,7 @@ using MapleStats:
     rows_and_left_out,
     rows_to_frame,
     with_computed_values
+using HTTP: HTTP
 using JSON3
 using Test
 
@@ -740,7 +741,7 @@ end
                 nothing,
             Dict("returned_count" => 2, "reports_matched" => 5) => "2 of 5 rows returned.",
             Dict("reports_matched" => 2, "complete" => true) => nothing,
-            Dict("reports_matched" => 2, "complete" => false) => "The server did not read all of the source (complete is false).",
+            Dict("reports_matched" => 2, "complete" => false) => "The result does not cover all that was asked for (complete is false).",
             # `total_rows` is the whole file here; `matching_rows` is what matched.
             Dict("returned_count" => 2, "matching_rows" => 2, "total_rows" => 9) => nothing,
         ]
@@ -771,7 +772,7 @@ end
         )
         server.override = answer_with(payload)
         text = string(
-            "a_tool: The server did not read all of the source (complete is false). ",
+            "a_tool: The result does not cover all that was asked for (complete is false). ",
             "Coverage: PARTIAL: stopped at 40 MB.",
         )
         @test_logs (:warn, text) get_data("a_tool"; client=fake_client(server))

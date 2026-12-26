@@ -705,11 +705,11 @@ CUTS: list[tuple[dict[str, Any], str | None]] = [
     ({"returned_count": 2, "reports_matched": 2, "complete": True}, None),
     (
         {"returned_count": 2, "reports_matched": 2, "complete": False},
-        "The server did not read all of the source (complete is false).",
+        "The result does not cover all that was asked for (complete is false).",
     ),
     (
         {"scan_complete": False},
-        "The server did not read all of the source (scan_complete is false).",
+        "The result does not cover all that was asked for (scan_complete is false).",
     ),
     # `total_rows` is the whole file here; `matching_rows` is what the call matched.
     ({"returned_count": 2, "matching_rows": 2, "total_rows": 9}, None),
@@ -742,8 +742,9 @@ def test_a_read_that_stopped_early_quotes_its_coverage(
         client.get_data("hc_vigilance_search_reactions")
     assert [str(w.message) for w in caught] == [
         (
-            "hc_vigilance_search_reactions: 1 of 8 rows returned. The server did not read "
-            "all of the source (complete is false). Coverage: PARTIAL: stopped at 40 MB."
+            "hc_vigilance_search_reactions: 1 of 8 rows returned. The result does not "
+            "cover all that was asked for (complete is false). "
+            "Coverage: PARTIAL: stopped at 40 MB."
         )
     ]
 

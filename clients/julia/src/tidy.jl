@@ -546,8 +546,8 @@ const MATCHED = (
 const RETURNED = (
     "returned_count", "returned", "rows_returned", "records_returned", "number_returned"
 )
-# False when the server stopped before the end of the source: rows that it never read are
-# not in its counts.
+# False when the server stopped before the end of the source, or a period asked for is not
+# published: what is missing is not in its counts.
 const COMPLETE = ("complete", "scan_complete")
 
 """How the result says that rows were cut, or `nothing` when it does not."""
@@ -594,7 +594,10 @@ function warning_text(payload; empty::Bool=false)
     cut === nothing || push!(said, cut)
     unread = filter(name -> get_key(payload, name) === false, collect(COMPLETE))
     if !isempty(unread)
-        push!(said, "The server did not read all of the source ($(first(unread)) is false).")
+        push!(
+            said,
+            "The result does not cover all that was asked for ($(first(unread)) is false).",
+        )
         isempty(coverage) || push!(said, "Coverage: $(coverage)")
     end
     if empty && isempty(parts) && isempty(said) && !isempty(limits)
