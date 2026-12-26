@@ -57,6 +57,16 @@ PROVINCES: dict[str, tuple[str, str]] = {
     "mb": ("Manitoba", "Manitoba"),
 }
 
+# Two general elections ended in a tie in one riding, and Elections Quebec's file for that
+# election carries the figures of the new election held there instead. Checked 2026-12-26:
+# Champlain, https://www.assnat.qc.ca/fr/patrimoine/chronologie/chrono93.html (tie, new
+# election on May 20) and .../patrimoine/resultatselec/c1.html (10,073 to 9,431); Saint-Jean,
+# https://www.assnat.qc.ca/fr/patrimoine/resultatselec/s2.html (16,536 each, then 15,680 to
+# 15,148 on October 24).
+QC_NEW_ELECTIONS = {
+    "2003-04-14": ("Champlain", "2003-05-20"),
+    "1994-09-12": ("Saint-Jean", "1994-10-24"),
+}
 QC_BASE = "https://donnees.electionsquebec.qc.ca/production/provincial/resultats/archives"
 QC_PAGE = "https://www.electionsquebec.qc.ca/resultats-et-statistiques/"
 QC_ATTRIBUTION = "Source: Élections Québec, directeur général des élections du Québec. ©"

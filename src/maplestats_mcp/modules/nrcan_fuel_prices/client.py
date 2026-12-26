@@ -297,6 +297,11 @@ def _caption_frequency(caption: str) -> str | None:
     return None
 
 
+def _today() -> date:
+    """Today in Ottawa, NRCan's date."""
+    return datetime.now(_EASTERN).date()
+
+
 def _as_of(period: str) -> datetime | None:
     try:
         if len(period) == 7:
@@ -427,8 +432,11 @@ async def get_prices(
                 f"ses chiffres {served}.",
             )
         )
-    today = date.today().isoformat()
-    unfinished = periods[-1] > today
+    today = _today().isoformat()
+    # A month is "2026-12", which sorts before each of its own days: it is compared with the
+    # current month. A week carries its last day.
+    last = periods[-1]
+    unfinished = last >= today[:7] if len(last) == 7 else last > today
     if unfinished:
         notes.append(
             fr_or_en(

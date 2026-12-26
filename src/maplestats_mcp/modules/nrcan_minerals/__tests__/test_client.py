@@ -153,6 +153,30 @@ async def test_series_across_layouts(httpx_mock):
         await client.get_series("gold", category="tonnes")
 
 
+@pytest.mark.parametrize(
+    ("lang", "words"),
+    [
+        ("en", "totals up to 2001 include crude oil, natural gas"),
+        ("fr", "totaux jusqu'en 2001 comprennent le pétrole brut"),
+    ],
+)
+async def test_a_total_across_2001_says_oil_and_gas_leave_it(httpx_mock, lang, words):
+    page = _PAGE.replace("2025", "2002").replace("2019", "2001").replace("2018", "2000")
+    httpx_mock.add_response(url=constants.ANNUAL_PAGE, text=page)
+    for year in (2000, 2001, 2002):
+        body = _OLD.replace("2018", str(year))
+        httpx_mock.add_response(url=constants.CSV_URL.format(year=year), text=body)
+    across = await client.get_series("Grand total", from_year=2000, lang=lang)
+    assert [p.year for p in across.points] == [2000, 2001, 2002]
+    assert words in across.note
+    # One side of the break, or one mineral: nothing to say.
+    for one in (
+        await client.get_series("Grand total", to_year=2001, lang=lang),
+        await client.get_series("gold", from_year=2000, lang=lang),
+    ):
+        assert words not in one.note
+
+
 # A year's file is read only up to the cap. The first body declares no
 # Content-Length and never ends, so a reader that buffers it would not return.
 

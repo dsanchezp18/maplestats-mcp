@@ -388,9 +388,7 @@ async def summarize_occurrences(
     # The newest months, put back in date order below; everything else reads largest first.
     # Oldest first, a small `top` returned months from a year ago as if they were the latest.
     order_by = (
-        "Reported_Year DESC, Reported_Month DESC"
-        if group_by == "month"
-        else f"{_COUNT_FIELD} DESC"
+        "Reported_Year DESC, Reported_Month DESC" if group_by == "month" else f"{_COUNT_FIELD} DESC"
     )
     statistics = [
         {
