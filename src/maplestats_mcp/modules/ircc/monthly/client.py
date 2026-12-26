@@ -48,6 +48,7 @@ import httpx
 from maplestats_mcp.modules.ircc.monthly import constants
 from maplestats_mcp.modules.ircc.monthly.schemas import (
     IrccDimension,
+    IrccPublishedTotal,
     IrccQueryResult,
     IrccRow,
     IrccTable,
@@ -425,6 +426,7 @@ def parse_table(body: bytes, lang: str = "en") -> ParsedTable:
 
 
 _YEAR = re.compile(r"(?:19|20)\d\d")
+_YEAR_TOTAL = re.compile(r"((?:19|20)\d\d) Total")
 _TOTAL_SUFFIX = re.compile(r"\s+total$", re.IGNORECASE)
 
 
@@ -445,6 +447,111 @@ def _year_end_rows(body: bytes) -> tuple[list[str], list[int], list[tuple[int, s
             rows.append((level, cells[level], values))
     # "Province/territory and study level": one header for both label dimensions.
     return re.split(r"\s+(?:and|et)\s+", grid[head][0], maxsplit=1), years, rows
+
+
+def parse_published_totals(body: bytes) -> dict[tuple[str, str], int | None]:
+    """{(place, period): total} of a permanent resident workbook, periods as in IrccRow.
+
+    Its columns are headed by three rows: the year over its first month, the quarter over
+    its first month, then the months, each quarter's total and, in the year's row or the
+    quarter's, '2025 Total'. Place totals are labelled 'Alberta Total' or, in the category
+    workbook, 'Alberta - Total'; the last row is 'Total'.
+    """
+    sheet = xlsx_sheets.sheet_dimensions(body)[0][0]
+    grid, _ = xlsx_sheets.read_sheet(body, sheet, constants.PUBLISHED_TOTALS_MAX_ROWS)
+    head = next((i for i, r in enumerate(grid) if "Jan" in r and "Feb" in r), 0)
+    if head < 2:
+        return {}
+    periods: dict[int, str] = {}
+    year = 0
+    for j in range(max(len(r) for r in grid[head - 2 : head + 1])):
+        above = [r[j].strip() if j < len(r) else "" for r in grid[head - 2 : head + 1]]
+        whole = next((m for c in above if (m := _YEAR_TOTAL.fullmatch(c))), None)
+        if whole:
+            periods[j] = whole[1]
+            continue
+        if _YEAR.fullmatch(above[0]):
+            year = int(above[0])
+        if not year:
+            continue
+        if quarter := re.fullmatch(r"Q([1-4]) Total", above[2]):
+            periods[j] = f"{year}-Q{quarter[1]}"
+        elif above[2] in constants.MONTHS:
+            periods[j] = f"{year}-{constants.MONTHS[above[2]]:02d}"
+    totals: dict[tuple[str, str], int | None] = {}
+    for row in grid[head + 1 :]:
+        label = row[0].strip() if row else ""
+        if not label.endswith(constants.TOTAL_LABEL):
+            continue
+        place = label.removesuffix(constants.TOTAL_LABEL).rstrip(" -") or "Canada"
+        for j, period in periods.items():
+            cell = row[j].strip() if j < len(row) else ""
+            value, readable = _count(cell) if cell else (None, False)
+            if readable:
+                totals[(place, period)] = value
+    return totals
+
+
+async def _published_totals() -> dict[tuple[str, str], int | None]:
+    async def fetch() -> dict[tuple[str, str], int | None]:
+        downloaded = await file_download.download(
+            constants.PUBLISHED_TOTALS_URL,
+            allow_host=lambda host: host == constants.FILE_HOST,
+            limiter_for=lambda _host: _LIMITER,
+            max_bytes=constants.MAX_FILE_BYTES,
+            context="ircc_monthly",
+            timeout=60.0,
+        )
+        totals = await run_parse(parse_published_totals, downloaded.body)
+        if not totals:
+            raise UpstreamError("ircc_monthly: the published totals workbook has a new layout.")
+        return totals
+
+    totals, _ = await cached_fetch(
+        "ircc-monthly:published-totals", constants.TABLE_TTL_SECONDS, fetch
+    )
+    return totals
+
+
+async def _with_published_totals(
+    result: IrccQueryResult, parsed: ParsedTable, lang: str
+) -> IrccQueryResult:
+    """The result with IRCC's own totals for the provinces and periods it shows."""
+    if result.table_id not in constants.PUBLISHED_TOTALS_TABLES or not result.rows:
+        return result
+    place = next((d for d in parsed.dimensions if d.key == "province_territory"), None)
+    places = {"Canada": "Canada"}
+    if place is not None:
+        wanted = result.applied_filters.get(place.column)
+        if wanted:
+            places = {wanted: _label(place, wanted, lang)}
+        elif place.key in result.group_by:
+            shown = {r.dimensions.get(place.key) for r in result.rows}
+            i = parsed.dimensions.index(place)
+            for english in sorted({r.labels[i] for r in parsed.rows}):
+                if _label(place, english, lang) in shown:
+                    places[english] = _label(place, english, lang)
+    try:
+        totals = await _published_totals()
+    except (UpstreamError, UpstreamUnavailable, httpx.HTTPError):
+        note = _fr(constants.PUBLISHED_FAILED_NOTE, constants.PUBLISHED_FAILED_NOTE_FR, lang)
+        return result.model_copy(update={"note": result.note + note})
+    periods = sorted({r.period for r in result.rows if r.period}, reverse=True)
+    found = [
+        IrccPublishedTotal(period=p, place=name, value=totals[(english, p)])
+        for p in periods
+        for english, name in places.items()
+        if (english, p) in totals
+    ][: constants.PUBLISHED_TOTALS_SHOWN]
+    if not found:
+        return result
+    return result.model_copy(
+        update={
+            "published_totals": found,
+            "published_totals_url": constants.PUBLISHED_TOTALS_URL,
+            "note": result.note + _fr(constants.PUBLISHED_NOTE, constants.PUBLISHED_NOTE_FR, lang),
+        }
+    )
 
 
 def _digits(cells: list[str]) -> tuple[str, ...]:
@@ -913,7 +1020,7 @@ async def query_table(
     parsed, cached = await _load(table, lang)
     # In the parsing pool: summing the 177,700 rows of one study permit table took 4 s on
     # a laptop (2026-12-25), and on the event loop that held up every other request.
-    return await run_parse(
+    result = await run_parse(
         _query,
         table,
         parsed,
@@ -927,6 +1034,7 @@ async def query_table(
         limit=limit,
         lang=lang,
     )
+    return await _with_published_totals(result, parsed, lang)
 
 
 def _query(

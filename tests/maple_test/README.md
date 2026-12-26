@@ -1905,6 +1905,13 @@ so the report also gives the new questions' score alone. The other modules are s
 The questions and key (`maple_test_v6_new.json`, `maple_test_v6.json`) stay off GitHub until
 every tool has answered. The key was locked on 2026-12-25, before any tool ran, with SHA-256
 `e7ac32bfd9227b2bc1b8ed2d0f83fac652fa29bb1a2346d6be7fdd02752c6bcf`.
+On 2026-12-26, after all runs to date, only N-24 and H-24 changed (the BIS corrections
+below; no tool had been asked either). The key's SHA-256 is now
+`ccb387f7241150e46f89233a33a40d038d69138bf549d006737ec5162e979116`.
+
+**Questions used to improve MapleStats after the v6 runs.** H-17, H-19, H-25 and Q-43 were
+missed in every pass and then fixed in the server. Later MapleStats runs may count them
+only with that stated, and a report should also give the score without them.
 
 ```bash
 uv run python -m tests.maple_test.build_key_v6 --refresh --check
@@ -1939,6 +1946,20 @@ Each answer keeps the commands, URLs and searches it used (`tool_inputs`). Befor
 read them for MapleStats' server or this repository: an answer that used either is set aside.
 Claude Code itself adds a few lines about the machine and its proxy to the prompt, for every arm.
 
+`maplestats_api_agent` (added 2026-12-26) is the same agent, with the same prompt and tools, plus
+the hosted MapleStats. The two differ only in the server, so their difference is what
+MapleStats adds for someone who already has a shell. MCP arms run without web or shell, so
+comparing them with `api_agent` does not measure that.
+
+### What an answer costs
+
+`python -m tests.maple_test.costs <run files>` recomputes each recorded cost from its tokens at
+Anthropic's list prices and fails on one it cannot explain. Checked on 2026-12-26 over the v6
+runs: every MCP answer matches. Web tools add charges the token counts leave out, a second model
+that reads pages and a fee per search; runs since then record them by model (`model_usage`).
+Compare tools by cost per answer, not per token: a tool that re-reads a long cached
+context has a low price per token and a high bill.
+
 ## Keys updated 2026-12-25
 
 The v1 to v5 keys were compared with their publishers on 2026-12-25, except the six BIS
@@ -1970,7 +1991,7 @@ correct new answer to Q-39 can therefore be marked wrong.
 from the BIS's bulk download files. N-24 changes from 218.8% to 219.0% of GDP in v4 and v5
 (revised by the BIS, file of Nov. 27); H-24 from 95.72 to 95.71, inside its
 tolerance; X-10, X-11 and X-12 still hold. X-09 was not
-re-read. In v6 the same corrections are due before the question is asked of any tool.
+re-read. The v6 key has the same corrections since 2026-12-26.
 
 ## Shelf life
 

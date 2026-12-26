@@ -21,6 +21,7 @@ repository (the answer key included) is in reach. Only the data access changes:
 - no_tools: the model alone
 - api_agent: the model with a shell (api_shell.sh), WebSearch and WebFetch and no MCP server,
   so it can query publishers' APIs itself; Linux only
+- maplestats_api_agent: api_agent, same prompt and tools, with the hosted MapleStats added
 - web_tools: the model with Claude Code's own WebSearch and WebFetch and no MCP server,
   an agent left to find the figures on the web (no shell, so nothing runs on this machine)
 
@@ -82,12 +83,16 @@ ARMS = (
     "no_tools",
     "web_tools",
     "api_agent",
+    "maplestats_api_agent",
 )
 # Built-in Claude Code tools an arm keeps; every other arm has none.
 BUILT_IN_TOOLS = {
     "web_tools": ("WebSearch", "WebFetch"),
     "api_agent": ("Bash", "WebSearch", "WebFetch"),
+    "maplestats_api_agent": ("Bash", "WebSearch", "WebFetch"),
 }
+# Arms with a shell, each command of which runs through API_SHELL.
+SHELL_ARMS = frozenset({"api_agent", "maplestats_api_agent"})
 # api_agent: no MCP server, but a shell, so the model can call the publishers' own APIs. Each
 # command runs through this wrapper, away from the answer keys and this machine's tokens.
 API_SHELL = HERE / "api_shell.sh"
@@ -100,6 +105,8 @@ You have a shell with internet access (curl, jq, and Python 3 with requests, pan
 openpyxl). Where a publisher offers a public API or data file, you may query it directly. \
 Files you save in the current folder stay there between commands."""
 }
+# Word for word the same, so the two arms differ only in the MCP server.
+ARM_PROMPTS["maplestats_api_agent"] = ARM_PROMPTS["api_agent"]
 # Longest shell command, URL or search kept per call, for checking where an answer came from.
 _KEPT_INPUT = 4000
 
@@ -118,7 +125,7 @@ _RUNNER_PYTHON_VARS = frozenset(
 # Questions at once a hosted arm tolerates from one machine. Hosted MapleStats allows 120
 # HTTP requests a minute per client (shared/security.py), and one answer makes a dozen or
 # more: three at once got "Rate limit exceeded" on 16 of 64 answers (2026-11-09).
-MAX_WORKERS = {"maplestats_hosted": 1, "maplestats_full": 1}
+MAX_WORKERS = {"maplestats_hosted": 1, "maplestats_full": 1, "maplestats_api_agent": 1}
 CONNECT_RETRIES = 2
 # The CLI's reply once the account's usage limit is reached ("You've hit your 5-hour limit ·
 # resets 6:30am (UTC)") is not an answer: on 2026-11-22 every question after the limit got it
@@ -315,7 +322,7 @@ def servers(
                 "env": {"MAPLE_TRANSPORT": "stdio"},
             }
         }
-    if arm == "maplestats_hosted":
+    if arm in ("maplestats_hosted", "maplestats_api_agent"):
         # The hosted server as users reach it (brief results, the default since #203).
         server: dict[str, Any] = {"type": "http", "url": HOSTED}
         if os.environ.get("MAPLE_INTERNAL_TOKEN"):
@@ -382,6 +389,10 @@ class Answer:
     # the cache (14 on a typical answer), so the input a model read is all three summed.
     cache_read_tokens: int | None = None
     cache_creation_tokens: int | None = None
+    # The CLI's own tokens, web searches and cost for each model it used. cost_usd covers
+    # all of them, the four counts above only the answering model: WebFetch reads pages with
+    # a second model, and each search is charged. Runs before 2026-12-27 have no such record.
+    model_usage: dict[str, Any] = field(default_factory=dict)
     # Each call_tool call in order: the tool it ran and the error code its result
     # started with ("invalid_input", ...), or None when it succeeded. Issue #273: a
     # model's first call to a tool failed argument validation 5 times in 30; this lets
@@ -517,7 +528,7 @@ def ask(
                     },
                     "ENABLE_TOOL_SEARCH": "false",
                     "MCP_TIMEOUT": "180000",
-                    **({"CLAUDE_CODE_SHELL_PREFIX": str(API_SHELL)} if arm == "api_agent" else {}),
+                    **({"CLAUDE_CODE_SHELL_PREFIX": str(API_SHELL)} if arm in SHELL_ARMS else {}),
                 },
                 timeout=TIMEOUT_S,
                 check=False,
@@ -570,7 +581,8 @@ def ask(
         cache_read_tokens=(result.get("usage") or {}).get("cache_read_input_tokens"),
         cache_creation_tokens=(result.get("usage") or {}).get("cache_creation_input_tokens"),
         routed_calls=routed_calls(events),
-        tool_inputs=tool_inputs(events) if arm == "api_agent" else [],
+        tool_inputs=tool_inputs(events) if arm in SHELL_ARMS else [],
+        model_usage=result.get("modelUsage") or {},
     )
 
 
@@ -641,7 +653,7 @@ def run(
         print(f"{arm}: --workers {workers} lowered to {MAX_WORKERS[arm]}", file=sys.stderr)
         workers = MAX_WORKERS[arm]
     workers = max(1, workers)
-    if workers > 1 and arm not in HOSTED_ARMS and arm != "api_agent":
+    if workers > 1 and arm not in HOSTED_ARMS and arm not in SHELL_ARMS:
         # Each answer starts its own server: several at once compete for this machine and,
         # for MapleStats, for the publishers' rate limits.
         print(
@@ -719,7 +731,11 @@ def run(
                     answer = ask(
                         arm, model, q, config, version, system_prompt=record["system_prompt"]
                     )
-                while USAGE_LIMIT.search(answer.response) and answer.duration_s < 60:
+                # The limit can also cut an answer short after minutes of work (three on
+                # 2026-12-26); the CLI then marks it as an error.
+                while USAGE_LIMIT.search(answer.response) and (
+                    answer.duration_s < 60 or answer.is_error
+                ):
                     wait = limit_wait(answer.response)
                     print(
                         f"{q['id']}#{r} {name}: usage limit, asking again in {wait / 60:.0f} min",

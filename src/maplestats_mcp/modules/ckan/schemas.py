@@ -101,7 +101,8 @@ class PackageSummary(BaseModel):
         default=None,
         description=(
             "The division or custodian inside the publisher that owns the dataset, where "
-            "the portal names one (Toronto's owner division, Yukon's custodian)."
+            "the portal names one (Toronto's owner division, Yukon's custodian, Ontario's "
+            "maintainer branch)."
         ),
     )
     datastore_resources: int | None = Field(

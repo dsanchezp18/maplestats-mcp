@@ -379,6 +379,21 @@ def test_metadata_brief_keeps_members_the_call_asked_for():
     assert short is not None and len(csv_rows(short["dimensions"][0]["members"])) == 30
 
 
+def test_a_member_lookup_leaves_out_the_footnotes_and_says_so():
+    def brief(**arguments: Any) -> dict[str, Any]:
+        out = shape(_cube_metadata(), "brief", tool="wds_get_cube_metadata", arguments=arguments)
+        assert out is not None
+        return out
+
+    for arguments in ({"dimension": 2}, {"member_query": "Product"}, {"member_offset": 100}):
+        found = brief(**arguments)
+        assert "footnotes" not in found and "footnote_limit=10" in found["detail"]
+    # The table's own description, and a call that asks for footnotes, keep them.
+    for arguments in ({}, {"member_limit": 60}, {"dimension": 2, "footnote_limit": 10}):
+        found = brief(**arguments)
+        assert found["footnotes"] and "footnote_limit=10" not in found["detail"]
+
+
 def test_metadata_full_is_unchanged():
     payload = _cube_metadata()
     full = shape(payload, "full", tool="wds_get_cube_metadata")

@@ -112,6 +112,9 @@ METADATA_TOOLS = frozenset(
 MEMBERS_KEPT = 30
 _MEMBERS_SHOWN = 10
 _MEMBER_ARGUMENTS = ("dimension", "member_query", "member_limit", "member_offset")
+# A wds_get_cube_metadata call with one of these looks up members of a table, nearly always
+# one already described: its footnotes (half the result) are left out, and the result says so.
+_MEMBER_LOOKUP = ("dimension", "member_query", "member_offset")
 # A note or description longer than this is cut to its first sentence.
 _LONG_TEXT_CHARS = 200
 _LONG_TEXT_KEYS = frozenset(
@@ -662,6 +665,16 @@ def _cut_note(kind: str, lang: str) -> str:
             "passez dimension= et member_query= pour trouver des membres, ou detail='full' "
             "pour la liste.",
         )
+    if kind == "footnotes":
+        return pick(
+            lang,
+            "The table's footnotes (`footnote_count`) are left out of a member lookup: read "
+            "them before using the data, with footnote_limit=10 or a call without dimension "
+            "and member_query.",
+            "Les notes du tableau (`footnote_count`) sont omises d'une recherche de membres : "
+            "lisez-les avant d'utiliser les données, avec footnote_limit=10 ou un appel sans "
+            "dimension ni member_query.",
+        )
     return pick(
         lang,
         "Long notes are cut to their first sentence (ending '...'); detail='full' has them whole.",
@@ -681,6 +694,15 @@ def _brief_metadata(
     # A call that names a dimension, searches members or pages through them wants those
     # members; provenance.limits already counts the page the tool returned.
     keep_members = any(arguments.get(k) not in (None, "") for k in _MEMBER_ARGUMENTS)
+    if (
+        isinstance(body, dict)
+        and body.get("footnotes")
+        and "dimensions" in body
+        and "footnote_limit" not in arguments
+        and any(arguments.get(k) not in (None, "", 0) for k in _MEMBER_LOOKUP)
+    ):
+        body = {k: v for k, v in body.items() if k != "footnotes"}
+        cut.add("footnotes")
     body = _metadata(body, normalize_lang(lang), keep_members, cut)
     return {**payload, "result": body} if wrapped else body
 

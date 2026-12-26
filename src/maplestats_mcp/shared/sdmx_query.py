@@ -199,8 +199,15 @@ def dimension_columns(dims: Sequence[SliceDimension]) -> dict[str, str]:
     return out
 
 
-def _hint() -> str:
+def _hint(columns: Sequence[str] = ()) -> str:
+    """How to query `obs`; `columns` are its columns once the dataset is known."""
     example = "SELECT geography, avg(value) FROM obs GROUP BY ALL ORDER BY 2 DESC"
+    if columns:
+        listed = ", ".join(columns)
+        return wds_client._m(
+            f"Query the table `obs`, whose columns are: {listed}. Example: {example}",
+            f"Interrogez la table `obs`, dont les colonnes sont : {listed}. Exemple : {example}",
+        )
     return wds_client._m(
         f"Query the table `obs`, whose columns are: {OBS_COLUMN_NAMES}, and for each "
         f"dimension its code and its label (dimension_columns names them). Example: {example}",
@@ -588,7 +595,7 @@ async def run(
             max_cell_chars=wds_query.constants.QUERY_MAX_CELL_CHARS,
         )
     except duck_sandbox.SandboxError as exc:
-        raise wds_query._sandbox_error(exc, seconds) from exc
+        raise wds_query._sandbox_error(exc, seconds, hint=_hint(names)) from exc
     return Outcome(
         sql=sql,
         columns=result.columns,

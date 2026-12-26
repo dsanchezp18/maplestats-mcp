@@ -48,6 +48,17 @@ class IndicatorDetail(BaseModel):
     provenance: Provenance
 
 
+class ProfileItem(BaseModel):
+    field: str = Field(description="The World Bank's field name (English upstream).")
+    value: str
+
+
+class CanadaProfile(BaseModel):
+    country: str
+    items: list[ProfileItem]
+    provenance: Provenance
+
+
 class Observation(BaseModel):
     year: int
     value: float
