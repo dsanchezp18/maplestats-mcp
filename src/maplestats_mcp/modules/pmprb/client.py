@@ -60,6 +60,7 @@ from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.fr_typography import fr_or_en, lang_error, truncation_note_lang
 from maplestats_mcp.shared.limits import fit_to_budget
 from maplestats_mcp.shared.rate_limiter import get_limiter
@@ -70,6 +71,8 @@ _LIMITER = get_limiter(
     capacity=constants.RATE_LIMIT_CAPACITY,
 )
 _LABEL = re.compile(r"^\s*(Table|Tableau|Figure)\s+\d+", re.IGNORECASE)
+# A lettered part of a figure: "(a) Absolute change in millions of dollars".
+_PART = re.compile(r"^\s*\([a-z]\)\s+\S")
 _SPACES = re.compile(r"[\s   ]+")
 _NUMBER = re.compile(r"[-+]?\d+(\.\d+)?")
 _TITLE_TAGS = ("b", "strong", "h3", "h4", "figcaption")
@@ -236,6 +239,10 @@ def _grid(table: Tag) -> tuple[list[list[str]], int]:
                 headers += 1
             else:
                 break
+    # A last header row holding one heading across the whole table names the rows under it
+    # ("Intramural" in Table 10 of the 2024 report, whose "Extramural" is a body row).
+    while headers > 1 and len(cells[headers - 1]) > 1 and len(set(cells[headers - 1])) == 1:
+        headers -= 1
     return cells, max(1, headers) if cells else 0
 
 
@@ -269,6 +276,13 @@ def _label_and_section(table: Tag) -> tuple[str | None, str | None, str | None]:
         # Titles are <b>, <strong> or (Figure 5 in 2019-2022) <h3>; a <p>
         # starting "Figure 1 illustrates ..." (2018) is prose, not a title.
         owner = node.parent if isinstance(node, NavigableString) else None
+        if caption_text is None and label is None:
+            # Between a figure's title and one of its tables: <h4>Number of medicines</h4>,
+            # or "(a) Absolute change in millions of dollars" in <b>, <strong> or <p>.
+            if isinstance(node, Tag) and node.name == "h4" and not _LABEL.match(_text(node)):
+                caption_text = _text(node) or None
+            elif owner is not None and owner.name in (*_TITLE_TAGS, "p") and _PART.match(str(node)):
+                caption_text = _text(owner)
         if (
             label is None
             and owner is not None
@@ -312,7 +326,7 @@ async def _report_tables(year: int, lang: str) -> tuple[PmprbReport, list[PmprbT
     report = await _report(year, "annual_report", lang)
 
     async def fetch() -> list[PmprbTable]:
-        tables = parse_report(await _fetch(report.url, lang), year, lang)
+        tables = await run_parse(parse_report, await _fetch(report.url, lang), year, lang)
         if not tables:
             raise lang_error(
                 UpstreamError,
@@ -487,7 +501,7 @@ async def search_patented_medicines(
     report = await _report(year, "patented_medicines_list", lang)
 
     async def fetch() -> list[PmprbMedicine]:
-        found = parse_medicines(await _fetch(report.url, lang), lang)
+        found = await run_parse(parse_medicines, await _fetch(report.url, lang), lang)
         if not found:
             raise lang_error(
                 UpstreamError,

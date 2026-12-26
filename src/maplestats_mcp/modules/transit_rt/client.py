@@ -922,7 +922,10 @@ def _alert(entity: Any, zone: ZoneInfo, lang: str, source: str) -> ServiceAlert:
         cause=rt.Alert.Cause.Name(alert.cause),
         effect=effect,
         severity=rt.Alert.SeverityLevel.Name(alert.severity_level),
-        route_ids=sorted({e.route_id for e in alert.informed_entity if e.route_id}),
+        # A trip's alert names its route inside the trip.
+        route_ids=sorted(
+            {e.route_id or e.trip.route_id for e in alert.informed_entity} - {""},
+        ),
         stop_ids=sorted({e.stop_id for e in alert.informed_entity if e.stop_id}),
         active_from=None if open_start else min(starts),
         active_until=None if open_end else max(ends),
@@ -949,9 +952,14 @@ async def get_service_alerts(
         if not entity.HasField("alert"):
             continue
         alert = _alert(entity, zone, lang, agency.name)
-        if wanted and not any(route_key(r) == wanted for r in alert.route_ids):
+        # An alert that names no route, stop or trip is about the whole agency (a strike),
+        # so it is about the route or stop asked for too.
+        general = not any(
+            e.route_id or e.stop_id or e.HasField("trip") for e in entity.alert.informed_entity
+        )
+        if wanted and not (general or any(route_key(r) == wanted for r in alert.route_ids)):
             continue
-        if stop_id and not any(_same_stop(s, stop_id) for s in alert.stop_ids):
+        if stop_id and not (general or any(_same_stop(s, stop_id) for s in alert.stop_ids)):
             continue
         alerts.append(alert)
     return ServiceAlerts(

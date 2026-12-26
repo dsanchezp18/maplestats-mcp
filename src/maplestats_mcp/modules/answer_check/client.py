@@ -1849,7 +1849,7 @@ async def check_answer(
                 lang,
                 f"figures needs 1 to {MAX_FIGURES} figures. Fix: pass each figure the answer "
                 "reports, with its source id.",
-                f"figures doit contenir de 1 à {MAX_FIGURES} chiffres. Correctif : passez "
+                f"figures doit contenir de 1 à {MAX_FIGURES} chiffres. Solution : passez "
                 "chaque chiffre de la réponse avec l'identifiant de sa source.",
             )
         )

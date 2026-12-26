@@ -6,6 +6,7 @@ an absent trade name or de-registration date (see client.py docstring).
 
 from __future__ import annotations
 
+import threading
 from datetime import date
 
 import pytest
@@ -243,3 +244,18 @@ async def test_french_dates_become_iso_dates(httpx_mock):
 )
 def test_parse_date_variants(text, expected):
     assert client.parse_date(text) == expected
+
+
+async def test_the_registry_page_is_parsed_off_the_event_loop(httpx_mock, monkeypatch):
+    # 2,347 rows took about a second of CPU time on the loop, holding every other call.
+    threads: list[str] = []
+    real = client._parse_registrants
+
+    def spy(*args):
+        threads.append(threading.current_thread().name)
+        return real(*args)
+
+    monkeypatch.setattr(client, "_parse_registrants", spy)
+    httpx_mock.add_response(url=constants.URL_EN, html=_REGISTRY_HTML)
+    await client.search_registrants("berg")
+    assert len(threads) == 1 and threads[0].startswith("maple-parse")

@@ -70,7 +70,7 @@ from maplestats_mcp.shared.http import (
     raise_if_cloudflare_challenge,
     retry_after_seconds,
 )
-from maplestats_mcp.shared.i18n import normalize_lang
+from maplestats_mcp.shared.i18n import fr_number, normalize_lang
 from maplestats_mcp.shared.rate_limiter import TokenBucket, get_limiter
 
 _client = new_client(timeout=60.0, follow_redirects=False)
@@ -423,7 +423,7 @@ def _not_ranged(url: str, position: int, lang: str) -> NoReturn:
     raise_localized(
         UpstreamError,
         f"{url} did not honour a range request (from byte {position:,}).",
-        f"{url} n'a pas honoré une requête de plage (à partir de l'octet {position:,}).",
+        f"{url} n'a pas honoré une requête de plage (à partir de l'octet {fr_number(position)}).",
         lang,
     )
 

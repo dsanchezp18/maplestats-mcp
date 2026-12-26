@@ -43,6 +43,7 @@ from maplestats_mcp.modules.statcan.wds import query_checks
 from maplestats_mcp.shared import duck_sandbox
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 from maplestats_mcp.shared.executor import run_in_pool
+from maplestats_mcp.shared.i18n import fr_number
 
 # Observations a slice may hold. The sandbox gets them as JSON over a pipe, and `obs`
 # here has two columns per dimension: 35,000 Eurostat series over nine years (about
@@ -512,8 +513,8 @@ def _load(
                     wds_client._m(
                         f"The slice holds more than {MAX_ROWS:,} rows. Name codes for more "
                         "dimensions, or narrow the periods.",
-                        f"La tranche dépasse {MAX_ROWS:,} lignes. Précisez des codes pour "
-                        "d'autres dimensions, ou réduisez les périodes.".replace(",", " "),
+                        f"La tranche dépasse {fr_number(MAX_ROWS)} lignes. Précisez des codes pour "
+                        "d'autres dimensions, ou réduisez les périodes.",
                     )
                 )
             rows.append(

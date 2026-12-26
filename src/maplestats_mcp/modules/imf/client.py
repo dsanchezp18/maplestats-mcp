@@ -72,7 +72,7 @@ from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.http import decode_json, get_raw
-from maplestats_mcp.shared.i18n import fr_number, normalize_lang, pick
+from maplestats_mcp.shared.i18n import call_lang, fr_number, normalize_lang, pick
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
@@ -210,7 +210,7 @@ async def _catalogue() -> tuple[dict[str, dict[str, Any]], bool]:
                     f"The IMF dataflow list for {agency} was not found.",
                     f"la liste des jeux de données du FMI pour {agency} est introuvable.",
                 ),
-                lang="en",
+                lang=call_lang(),
             )
             payload = decode_json(response, url) or {}
             for flow in list_or_empty(payload.get("data") or {}, "dataflows"):
@@ -229,7 +229,12 @@ async def _catalogue() -> tuple[dict[str, dict[str, Any]], bool]:
                     },
                 )
         if not flows:
-            raise UpstreamError("The IMF dataflow lists came back empty.")
+            raise_localized(
+                UpstreamError,
+                "The IMF dataflow lists came back empty.",
+                "les listes des jeux de données du FMI sont revenues vides.",
+                call_lang(),
+            )
         return flows
 
     return await cached_fetch("imf:catalogue", constants.CACHE_TTL_CATALOGUE_SECONDS, fetch)

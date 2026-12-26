@@ -497,3 +497,27 @@ async def test_release_named_only_by_its_translated_english_name_is_found(httpx_
     assert result.release.release_year == 2026
     assert result.release.resource_id == "res-2026"
     assert result.release.available_years == [2026, 2025, 2024, 2023]
+
+
+async def test_vancouver_is_the_lower_mainland_not_vancouver_island(httpx_mock):
+    # "Vancouver" matched only "Vancouver Island and Coast", so the city got the island's wages.
+    island = _row(
+        prov="BC",
+        er=("ER5910", "Vancouver Island and Coast", "Île de Vancouver et la côte"),
+        wages=("35.9", "53.85", "88.94"),
+    )
+    mainland = _row(
+        prov="BC",
+        er=("ER5920", "Lower Mainland--Southwest", "Lower Mainland--Sud-ouest"),
+        wages=("33.65", "56.15", "78"),
+    )
+    _mock(httpx_mock, geos=[*_GEOS_21231, island, mainland])
+    for region, province in (("Vancouver", None), ("vancouver", "BC")):
+        city = await client.get_wages("21231", region=region, province=province)
+        assert [(r.region_code, r.median_wage) for r in city.rows] == [("ER5920", 56.15)]
+    named = await client.get_wages("21231", region="Vancouver Island and Coast")
+    assert [r.region_code for r in named.rows] == ["ER5910"]
+    part = await client.get_wages("21231", region="Vancouver Island")
+    assert [r.region_code for r in part.rows] == ["ER5910"]
+    compared = await client.compare_occupations(["21231", "21232"], region="Vancouver")
+    assert compared.region_code == "ER5920"

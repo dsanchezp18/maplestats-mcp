@@ -691,9 +691,9 @@ async def test_a_wastewater_site_is_reached_through_filters(httpx_mock):
         await client.query("wastewater_weekly", geography="Toronto")
     by_site = await client.query("wastewater_weekly", filters={"Location": "Ottawa"})
     assert [r["w_avg"] for r in by_site.rows] == ["2.2"]
-    # A filter is an exact match: part of a site's name finds nothing.
-    partial = await client.query("wastewater_weekly", filters={"Location": "Toronto"})
-    assert partial.rows == []
+    # A filter is an exact match: part of a site's name is refused with the sites listed.
+    with pytest.raises(InvalidInput, match="Toronto Ashbridges Bay"):
+        await client.query("wastewater_weekly", filters={"Location": "Toronto"})
     by_province = await client.query("wastewater_weekly", geography="ON")
     assert [r["Location"] for r in by_province.rows] == ["Toronto Ashbridges Bay", "Ottawa"]
 
@@ -802,3 +802,24 @@ async def test_redirect_to_another_host_is_refused(httpx_mock):
     with pytest.raises(UpstreamError, match="unexpected host"):
         await client.describe_dataset("measles_outbreaks")
     assert [r.url.host for r in httpx_mock.get_requests()] == ["health-infobase.canada.ca"]
+
+
+async def test_a_filter_value_the_column_never_holds_is_an_error_listing_its_values(httpx_mock):
+    # "Death" for "Deaths" came back as an empty success, as if there were no data.
+    _mock_harms(httpx_mock)
+    with pytest.raises(InvalidInput, match="'Death' matches no 'Source' value.*Deaths"):
+        await client.query("opioid_stimulant_harms", filters={"Source": "Death"})
+    # Both values exist, but no row has the two together: a true empty answer.
+    none = await client.query(
+        "opioid_stimulant_harms", filters={"Source": "Deaths", "Substance": "Stimulants"}
+    )
+    assert none.matching_rows == 0 and none.rows == []
+
+
+async def test_an_unknown_filter_value_is_named_in_french(httpx_mock):
+    body = "Substance,Source\nOpioïdes,Décès\n".encode("cp1252")
+    httpx_mock.add_response(
+        url=_url(_HARMS_EN.url_fr or ""), content=_zip("DonnéesMéfaitsSubstances.csv", body)
+    )
+    with pytest.raises(InvalidInput, match="'Deaths' ne correspond à aucune valeur.*Décès"):
+        await client.query("opioid_stimulant_harms", filters={"Source": "Deaths"}, lang="fr")

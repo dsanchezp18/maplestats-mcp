@@ -40,6 +40,7 @@ from maplestats_mcp.shared import duck_sandbox
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.executor import run_in_pool
+from maplestats_mcp.shared.i18n import fr_number
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.rate_limiter import get_limiter
 from maplestats_mcp.shared.remote_zip import RangeRefused, list_members
@@ -715,10 +716,8 @@ async def query_table(
             client._m(
                 f"The slice holds more than {MAX_ROWS:,} rows. Narrow it with `members` "
                 '(e.g. {"Geography": ["Canada"]}) or start_period / end_period.',
-                f"La tranche dépasse {MAX_ROWS:,} lignes. Réduisez-la avec `members` "
-                '(p. ex. {"Geography": ["Canada"]}) ou start_period / end_period.'.replace(
-                    ",", " "
-                ),
+                f"La tranche dépasse {fr_number(MAX_ROWS)} lignes. Réduisez-la avec `members` "
+                '(p. ex. {"Geography": ["Canada"]}) ou start_period / end_period.',
             )
         ) from exc
     except ScanLimitExceeded as exc:
@@ -840,8 +839,8 @@ async def query_table(
                     if hit is not None
                     else ""
                 ),
-                f"{len(rows.rows):,} lignes sur {rows.seen:,} lues chargées dans obs "
-                f"({source})".replace(",", " ")
+                f"{fr_number(len(rows.rows))} lignes sur {fr_number(rows.seen)} lues chargées dans "
+                f"obs ({source})"
                 + (
                     f" ; la tranche a été lue pour un appel précédent, il y a au plus "
                     f"{SLICE_CACHE_SECONDS // 60} minutes, et le tableau n'a pas eu de "
@@ -855,10 +854,11 @@ async def query_table(
                     f"at most {MAX_ROWS:,} rows in obs and {query.constants.QUERY_ROW_CAP} in "
                     f"the result; tables over {MAX_ZIP_BYTES // 2**20} MB zipped are not read; "
                     "member and dimension names are in English",
-                    f"au plus {MAX_ROWS:,} lignes dans obs et {query.constants.QUERY_ROW_CAP} "
+                    f"au plus {fr_number(MAX_ROWS)} lignes dans obs et "
+                    f"{query.constants.QUERY_ROW_CAP} "
                     f"dans le résultat ; les tableaux de plus de {MAX_ZIP_BYTES // 2**20} Mo "
                     "compressés ne sont pas lus ; noms des membres et des dimensions en "
-                    "anglais".replace(",", " "),
+                    "anglais",
                 ),
                 "result truncated at the row cap" if result.truncated else None,
                 client._m(

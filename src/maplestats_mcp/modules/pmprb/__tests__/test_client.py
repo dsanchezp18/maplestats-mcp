@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+
 import httpx
 import pytest
 
@@ -279,3 +281,80 @@ async def test_page_redirect_off_canada_ca_is_refused(httpx_mock):
     with pytest.raises(UpstreamError, match="attacker.example"):
         await client.list_report_tables()
     assert len(httpx_mock.get_requests()) == 1
+
+
+# Table 10 and the figures of the 2024 report (read 2026-12-26), cut to a few cells.
+_REPORT_PARTS = """<html><body><main><h2>R&amp;D</h2>
+<p><b>Figure 7. Number and Share of Patented Medicines</b></p>
+<details><summary>Figure description</summary><p>This bar graph gives the distribution.</p>
+<h4>Number of medicines</h4>
+<table><thead><tr><td></td><th>Greater than HIP</th></tr></thead>
+<tbody><tr><th>2024</th><td>258</td></tr></tbody></table>
+<h4>Share of total medicines</h4>
+<table><thead><tr><td></td><th>Greater than HIP</th></tr></thead>
+<tbody><tr><th>2024</th><td>31.7%</td></tr></tbody></table></details>
+<p><b>Figure 15. Key Drivers of Change in the Sales of Patented Medicines, 2019 to 2024</b></p>
+<figure><b>(a) Absolute change in millions of dollars</b></figure>
+<details><p>This bar graph describes the factors.</p>
+<table><thead><tr><td></td><th>Exiting</th></tr></thead>
+<tbody><tr><th>2024</th><td>-$943</td></tr></tbody></table></details>
+<figure><b>(b) Relative change in percent</b></figure>
+<details><p>This bar graph describes the factors.</p>
+<table><thead><tr><td></td><th>Exiting</th></tr></thead>
+<tbody><tr><th>2024</th><td>-4.9%</td></tr></tbody></table></details>
+<p><b>Table 10. Current R&amp;D Expenditures by Performer, 2024 and 2023</b></p>
+<div><table><thead>
+<tr><th>R&amp;D performer</th><th>Expenditures: 2024 ($millions)</th><th>Share: 2024</th></tr>
+<tr><th colspan="3" scope="colgroup">Intramural</th></tr></thead>
+<tbody><tr><td>Rights holders</td><td>$670.0</td><td>55.3%</td></tr>
+<tr><th colspan="3" scope="colgroup">Extramural</th></tr>
+<tr><td>Universities and hospitals</td><td>$154.6</td><td>12.3%</td></tr>
+<tr><td>Total *</td><td>$1,257.5</td><td>100.0%</td></tr></tbody></table></div>
+</main></body></html>"""
+
+
+def test_a_heading_over_the_whole_table_is_a_row_not_part_of_the_column_names():
+    """Every column was "... - Intramural", so the grand total read as intramural spending."""
+    table = client.parse_report(_REPORT_PARTS, 2024, "en")[4]
+    assert table.info.columns == [
+        "R&D performer",
+        "Expenditures: 2024 ($millions)",
+        "Share: 2024",
+    ]
+    assert [r["R&D performer"] for r in table.rows] == [
+        "Intramural",
+        "Rights holders",
+        "Extramural",
+        "Universities and hospitals",
+        "Total *",
+    ]
+    assert table.info.subtitle is None
+
+
+def test_the_tables_of_one_figure_carry_the_heading_that_names_their_unit():
+    """Figure 15 came back as two tables, -943 and -4.9, with nothing to tell them apart."""
+    tables = client.parse_report(_REPORT_PARTS, 2024, "en")
+    assert [(t.info.label or "")[:10] for t in tables[:4]] == ["Figure 7. "] * 2 + [
+        "Figure 15."
+    ] * 2
+    assert [t.info.subtitle for t in tables[:4]] == [
+        "Number of medicines",
+        "Share of total medicines",
+        "(a) Absolute change in millions of dollars",
+        "(b) Relative change in percent",
+    ]
+
+
+async def test_reports_are_parsed_off_the_event_loop(httpx_mock, monkeypatch):
+    threads: list[str] = []
+    real = client.parse_report
+
+    def spy(*args):
+        threads.append(threading.current_thread().name)
+        return real(*args)
+
+    monkeypatch.setattr(client, "parse_report", spy)
+    _mock_index(httpx_mock)
+    httpx_mock.add_response(url=f"{_EN}/annual-reports/annual-report-2024.html", text=_REPORT)
+    await client.get_report_table(2024, "Table 1")
+    assert len(threads) == 1 and threads[0].startswith("maple-parse")

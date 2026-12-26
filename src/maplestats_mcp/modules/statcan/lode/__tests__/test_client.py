@@ -14,6 +14,7 @@ import httpx
 import pytest
 from pytest_httpx import HTTPXMock
 
+from maplestats_mcp.modules.statcan.lang import use_lang
 from maplestats_mcp.modules.statcan.lode import client, constants, files
 from maplestats_mcp.modules.statcan.lode.__tests__.test_pages_geometry import LANDING, PRODUCT
 from maplestats_mcp.modules.statcan.lode.__tests__.test_reader import make_geojson, make_gpkg
@@ -86,6 +87,12 @@ def test_pick_data_member_prefers_geojson_skips_layouts_and_flags_ambiguity() ->
     csvs = [member("acs_a.csv", 5), member("acs_b.csv", 7), member("data_sources.csv")]
     with pytest.raises(InvalidInput, match="pass member"):
         client.pick_data_member(csvs, strict=True)
+    use_lang("fr")
+    try:
+        with pytest.raises(InvalidInput, match=r"\(\d+,\d Mo\)"):
+            client.pick_data_member(csvs, strict=True)
+    finally:
+        use_lang("en")
     chosen = client.pick_data_member(csvs, "acs_a", strict=True)
     assert chosen is not None
     assert chosen.name == "acs_a.csv"

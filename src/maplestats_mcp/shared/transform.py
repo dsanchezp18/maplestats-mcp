@@ -408,7 +408,7 @@ def check_sum(rate_unit: bool, unit: str | None, title: str | None, lang: str) -
         lang,
         f"aggregation='sum' would give a wrong figure: this series {what}. Fix: use "
         "aggregation='average'.",
-        f"aggregation='sum' donnerait un chiffre faux : cette série {what_fr}. Correctif : "
+        f"aggregation='sum' donnerait un chiffre faux : cette série {what_fr}. Solution : "
         "utilisez aggregation='average'.",
     )
 

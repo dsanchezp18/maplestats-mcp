@@ -46,6 +46,7 @@ from maplestats_mcp.shared import duck_sandbox
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput
 from maplestats_mcp.shared.executor import run_in_pool
+from maplestats_mcp.shared.i18n import fr_number
 from maplestats_mcp.shared.limits import join_limits
 
 # (name, DuckDB type, description). The order is the table's column order.
@@ -451,7 +452,7 @@ async def query_series(
         "network or extension access",
         f"résultat limité à {row_cap} lignes"
         + (" (d'autres ont été coupées)" if truncated else "")
-        + f" et {constants.QUERY_MAX_RESULT_CHARS:,} caractères".replace(",", " ")
+        + f" et {fr_number(constants.QUERY_MAX_RESULT_CHARS)} caractères"
         + f" ; durée maximale de la requête {seconds:.0f} s et mémoire "
         f"{config.get_query_memory_mb()} Mo ; au plus "
         f"{constants.QUERY_MAX_VECTORS} vecteurs ; SQL en lecture seule (un SELECT), sans "

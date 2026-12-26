@@ -939,3 +939,27 @@ async def test_second_call_is_served_from_cache(httpx_mock):
     second = await client.get_vehicle_positions("halifax", "3")
     assert not first.provenance.cached and second.provenance.cached
     assert second.vehicles[0].speed_kmh == 48.3
+
+
+async def test_route_and_stop_filters_keep_alerts_about_the_whole_agency(httpx_mock):
+    """A strike names only the agency; route_id="7" answered an empty list."""
+    feed = _feed(NOW)
+    for alert_id in ("strike", "trip", "r7", "r8", "one-trip"):
+        entity = feed.entity.add()
+        entity.id = alert_id
+        entity.alert.header_text.translation.add().text = alert_id
+    informed = [e.alert.informed_entity.add() for e in feed.entity]
+    informed[0].agency_id = "CT"
+    informed[1].trip.route_id = "7"
+    informed[2].route_id = "7"
+    informed[3].route_id = "8"
+    informed[4].trip.trip_id = "t1"
+    httpx_mock.add_response(url=_url("calgary", "alerts"), content=feed.SerializeToString())
+
+    async def ids(**filters: Any) -> list[str]:
+        result = await client.get_service_alerts("calgary", **filters)
+        return [a.alert_id for a in result.alerts]
+
+    assert await ids() == ["strike", "trip", "r7", "r8", "one-trip"]
+    assert await ids(route_id="7") == ["strike", "trip", "r7"]
+    assert await ids(stop_id="1234") == ["strike"]

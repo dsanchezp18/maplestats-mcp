@@ -26,6 +26,7 @@ from maplestats_mcp.modules.statcan.lode import constants, geometry
 from maplestats_mcp.modules.statcan.lode.schemas import LodeField, LodeLayer, Scalar
 from maplestats_mcp.shared import duck
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.i18n import fr_number
 
 ROLE_COLUMNS: dict[str, tuple[str, ...]] = {
     "province": ("prov_terr", "province_code", "pruid", "province", "prov"),
@@ -380,8 +381,8 @@ def query_gpkg(path: Path, spec: QuerySpec) -> Outcome:
                 say(
                     f"Stopped after {constants.SCAN_ROWS_MAX:,} rows; total_matched is a lower "
                     "bound. Add province, csd or a smaller bbox.",
-                    f"Arrêt après {constants.SCAN_ROWS_MAX:,} lignes ; total_matched est une borne "
-                    "inférieure. Ajoutez province, csd ou une bbox plus petite.",
+                    f"Arrêt après {fr_number(constants.SCAN_ROWS_MAX)} lignes ; total_matched est "
+                    "une borne inférieure. Ajoutez province, csd ou une bbox plus petite.",
                 )
             )
         return Outcome(columns, records, total, lower, table, crs, notes)

@@ -191,6 +191,18 @@ async def test_tabulate_reports_cv_and_quality(monkeypatch, tmp_path):
     french = await tabulate.tabulate(_LFS_URL, rows=["LFSSTAT"], weight="FINALWT", lang="fr")
     use_lang("en")
     assert any("inacceptable sous 5 répondants" in note for note in french.notes)
+    # The method, and its warnings, came back in English in a French answer.
+    assert "bootstrap de Poisson calé" in (french.variance_method or "")
+    assert not any("sqrt(" in text for text in [french.variance_method or "", *french.notes])
+
+
+@pytest.mark.parametrize("method", tabulate.VARIANCE_METHODS)
+def test_every_variance_method_is_described_in_both_languages(method):
+    assert "racine carrée" in method.description_fr
+    assert "sqrt" in method.description and "sqrt" not in method.description_fr
+    # The replicate counts and the divisor of the formula are the same in both.
+    assert method.description_fr.count("/ 1000)") == method.description.count("/ 1000)")
+    assert ("perturbés" in method.description_fr) == ("perturbed" in method.description)
 
 
 async def test_files_that_say_sex_get_the_same_errors(monkeypatch, tmp_path):

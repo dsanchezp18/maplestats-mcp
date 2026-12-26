@@ -71,6 +71,7 @@ from maplestats_mcp.shared.http import (
     request_headers,
     wait_honouring_retry_after,
 )
+from maplestats_mcp.shared.i18n import fr_number
 from maplestats_mcp.shared.rate_limiter import get_limiter
 from maplestats_mcp.shared.remote_zip import ZipMember
 from maplestats_mcp.shared.zip_stream import MemberStream, ScanLimitExceeded
@@ -490,8 +491,8 @@ async def list_tables(
             limits=say(
                 f"Read by range requests from the {archive.size:,}-byte zip; "
                 "only the metadata member was fetched.",
-                f"Lu par requêtes de plage dans le ZIP de {archive.size:,} octets ; seul le "
-                "fichier de métadonnées a été récupéré.",
+                f"Lu par requêtes de plage dans le ZIP de {fr_number(archive.size)} octets ; seul "
+                "le fichier de métadonnées a été récupéré.",
             ),
             lang=lang,
         ),
@@ -646,6 +647,11 @@ def _size(count: int) -> str:
     return f"{count / 1024**2:,.0f} MB" if count >= 10 * 1024**2 else f"{count:,} bytes"
 
 
+def _size_fr(count: int) -> str:
+    big = count >= 10 * 1024**2
+    return f"{fr_number(count / 1024**2)} Mo" if big else f"{fr_number(count)} octets"
+
+
 def _column_index(header: str, member: str) -> dict[str, int]:
     names = header.split(",")
     index = {name: position for position, name in enumerate(names)}
@@ -692,7 +698,7 @@ def _ceiling_message(
     origin = (
         say(
             f" from byte {started_at:,} (a saved resume point)",
-            f" à partir de l'octet {started_at:,} (un point de reprise enregistré)",
+            f" à partir de l'octet {fr_number(started_at)} (un point de reprise enregistré)",
         )
         if started_at
         else ""
@@ -705,8 +711,8 @@ def _ceiling_message(
         "(the series that changed) or wds_get_full_table_download (the whole table as CSV), or "
         f"download {archive.url} yourself.",
         f"Le tableau {product_id} n'a pas été atteint dans le fichier delta du {archive.date} "
-        f"dans la limite d'un appel ({_size(max_scan_bytes)} ou {max_seconds:.0f} s) : "
-        f"{_size(exc.scanned)} des {_size(total)} du CSV compressé ont été lus{origin}, "
+        f"dans la limite d'un appel ({_size_fr(max_scan_bytes)} ou {max_seconds:.0f} s) : "
+        f"{_size_fr(exc.scanned)} des {_size_fr(total)} du CSV compressé ont été lus{origin}, "
         f"jusqu'au productId {reached} ({share:.0%} du fichier). {saved}. Solutions plus "
         "rapides : wds_get_changed_series_data (les séries modifiées) ou "
         "wds_get_full_table_download (tout le tableau en CSV), ou téléchargez vous-même "
@@ -739,14 +745,14 @@ async def read_table(
         raise InvalidInput(
             say(
                 f"max_rows must be between 1 and {MAX_ROWS_CAP:,}.",
-                f"max_rows doit être entre 1 et {MAX_ROWS_CAP:,}.",
+                f"max_rows doit être entre 1 et {fr_number(MAX_ROWS_CAP)}.",
             )
         )
     if vector_ids is not None and len(vector_ids) > MAX_VECTOR_FILTER:
         raise InvalidInput(
             say(
                 f"vector_ids takes at most {MAX_VECTOR_FILTER:,} ids.",
-                f"vector_ids accepte au plus {MAX_VECTOR_FILTER:,} identifiants.",
+                f"vector_ids accepte au plus {fr_number(MAX_VECTOR_FILTER)} identifiants.",
             )
         )
     called = time.monotonic()
@@ -898,7 +904,7 @@ async def read_table(
         notes.append(
             say(
                 f"Stopped at max_rows={max_rows:,}; filter with vector_ids or raise max_rows.",
-                f"Arrêt à max_rows={max_rows:,} ; filtrez avec vector_ids ou augmentez max_rows.",
+                f"Arrêt à max_rows={max_rows} ; filtrez avec vector_ids ou augmentez max_rows.",
             )
         )
     if not block_complete:
@@ -908,7 +914,7 @@ async def read_table(
                 f"{max_seconds:.0f} s) stopped inside this table's rows, so only its first rows were "
                 "read and matching rows further on are missing. For the whole table use "
                 "wds_get_full_table_download; for a few series, wds_get_changed_series_data.",
-                f"Incomplet : la limite de lecture ({_size(max_scan_bytes)} ou "
+                f"Incomplet : la limite de lecture ({_size_fr(max_scan_bytes)} ou "
                 f"{max_seconds:.0f} s) a été atteinte dans les lignes de ce tableau ; seules ses "
                 "premières lignes ont été lues et les lignes suivantes manquent. Pour tout le "
                 "tableau, utilisez wds_get_full_table_download ; pour quelques séries, "
@@ -920,7 +926,7 @@ async def read_table(
             say(
                 f"Started at compressed byte {started_at:,} (productId {resume.product_id}), a resume "
                 "point saved by an earlier scan of this file, instead of at byte 0.",
-                f"Lecture commencée à l'octet compressé {started_at:,} (productId "
+                f"Lecture commencée à l'octet compressé {fr_number(started_at)} (productId "
                 f"{resume.product_id}), un point de reprise enregistré par une lecture précédente "
                 "de ce fichier, plutôt qu'à l'octet 0.",
             )
@@ -961,8 +967,9 @@ async def read_table(
             limits=say(
                 f"{stream.scanned:,} of {archive.data.compressed_size:,} compressed CSV bytes "
                 f"read from byte {started_at:,}; rows capped at {max_rows:,}.",
-                f"{stream.scanned:,} des {archive.data.compressed_size:,} octets compressés du "
-                f"CSV lus à partir de l'octet {started_at:,} ; lignes limitées à {max_rows:,}.",
+                f"{fr_number(stream.scanned)} des {fr_number(archive.data.compressed_size)} octets "
+                f"compressés du CSV lus à partir de l'octet {fr_number(started_at)} ; lignes "
+                f"limitées à {fr_number(max_rows)}.",
             ),
             lang=lang,
         ),
