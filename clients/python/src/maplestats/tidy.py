@@ -183,7 +183,9 @@ def _main_list(payload: Any, lists: list[list[Record]]) -> list[Record]:
     that describes each one, until 2026-12-25.
     """
     rows = payload.get("rows") if isinstance(payload, dict) else None
-    return rows if _is_record_list(rows) else max(lists, key=len)
+    if isinstance(rows, list) and _is_record_list(rows):
+        return rows
+    return max(lists, key=len)
 
 
 def rows_and_left_out(payload: Any) -> tuple[list[Record], Record]:

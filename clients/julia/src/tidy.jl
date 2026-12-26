@@ -255,7 +255,9 @@ function rows_and_left_out(payload)
     end
     sizes = [sum(length(children(row, k)) for row in best) for k in child_keys]
     key = child_keys[argmax(sizes)]
-    outers = [flatten_record(filter(p -> first(p) != key, entries(parent))) for parent in best]
+    outers = [
+        flatten_record(filter(p -> first(p) != key, entries(parent))) for parent in best
+    ]
     taken = Set(first(p) for outer in outers for p in outer)
     # An inner field that shares an outer field's name is told apart by its list.
     apart(name) = name in taken ? "$(key).$(name)" : name
@@ -265,7 +267,9 @@ function rows_and_left_out(payload)
         # An object with no inner rows keeps one row, so the series stays visible.
         isempty(inner) && push!(rows, outer)
         for child in inner
-            fields = Record([apart(name) => value for (name, value) in flatten_record(child)])
+            fields = Record([
+                apart(name) => value for (name, value) in flatten_record(child)
+            ])
             push!(rows, vcat(outer, fields))
         end
     end
