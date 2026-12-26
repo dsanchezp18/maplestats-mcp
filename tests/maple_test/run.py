@@ -19,6 +19,8 @@ repository (the answer key included) is in reach. Only the data access changes:
   boc, census, ircc, immigration, dpd, eccc-weather, climate, hydrometric), from a local
   clone (`--alts`)
 - no_tools: the model alone
+- api_agent: the model with a shell (api_shell.sh), WebSearch and WebFetch and no MCP server,
+  so it can query publishers' APIs itself; Linux only
 - web_tools: the model with Claude Code's own WebSearch and WebFetch and no MCP server,
   an agent left to find the figures on the web (no shell, so nothing runs on this machine)
 
@@ -79,9 +81,27 @@ ARMS = (
     "opencanada",
     "no_tools",
     "web_tools",
+    "api_agent",
 )
 # Built-in Claude Code tools an arm keeps; every other arm has none.
-BUILT_IN_TOOLS = {"web_tools": ("WebSearch", "WebFetch")}
+BUILT_IN_TOOLS = {
+    "web_tools": ("WebSearch", "WebFetch"),
+    "api_agent": ("Bash", "WebSearch", "WebFetch"),
+}
+# api_agent: no MCP server, but a shell, so the model can call the publishers' own APIs. Each
+# command runs through this wrapper, away from the answer keys and this machine's tokens.
+API_SHELL = HERE / "api_shell.sh"
+# Added to the shared prompt. It says what the shell has, as an MCP server's own instructions
+# say what it has, and names no publisher, endpoint or table.
+ARM_PROMPTS = {
+    "api_agent": """
+
+You have a shell with internet access (curl, jq, and Python 3 with requests, pandas and \
+openpyxl). Where a publisher offers a public API or data file, you may query it directly. \
+Files you save in the current folder stay there between commands."""
+}
+# Longest shell command, URL or search kept per call, for checking where an answer came from.
+_KEPT_INPUT = 4000
 
 # Arms whose servers run elsewhere: several can run at once from one laptop. The others start
 # a server on this machine (stdio), and two of those at once compete for its CPU and
@@ -368,12 +388,21 @@ class Answer:
     # grade.py report that share per arm, so a regression shows. Runs before
     # 2026-11-24 have no such list.
     routed_calls: list[dict[str, Any]] = field(default_factory=list)
+    # What api_agent ran, fetched or searched for, in order: with a shell on the open
+    # internet, an answer is only comparable if it did not come from MapleStats or its keys.
+    tool_inputs: list[str] = field(default_factory=list)
     # Present only for runs with a sidecar written before their first model call.
     manifest_sha256: str | None = None
 
 
 # The code ErrorHintMiddleware puts first on every MapleStats tool error.
 _ERROR_CODE = re.compile(r"\[([a-z_]+)\]")
+
+
+def _content(event: dict[str, Any]) -> Any:
+    """An event's message content; None for a notice whose message is plain text."""
+    message = event.get("message")
+    return message.get("content") if isinstance(message, dict) else None
 
 
 def routed_calls(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -386,7 +415,7 @@ def routed_calls(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     pending: dict[str, dict[str, Any]] = {}
     calls: list[dict[str, Any]] = []
     for event in events:
-        content = (event.get("message") or {}).get("content")
+        content = _content(event)
         if not isinstance(content, list):
             continue
         for block in content:
@@ -405,6 +434,19 @@ def routed_calls(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 match = _ERROR_CODE.match(str(text or "").strip())
                 pending[block["tool_use_id"]]["error"] = match.group(1) if match else "error"
     return calls
+
+
+def tool_inputs(events: list[dict[str, Any]]) -> list[str]:
+    """Each shell command, URL and search in the CLI's events, in order."""
+    out = []
+    for event in events:
+        content = _content(event)
+        for block in content if isinstance(content, list) else []:
+            if block.get("type") == "tool_use":
+                given = block.get("input") or {}
+                text = given.get("command") or given.get("url") or given.get("query") or ""
+                out.append(f"{block.get('name')}: {text}"[:_KEPT_INPUT])
+    return out
 
 
 def ask(
@@ -475,6 +517,7 @@ def ask(
                     },
                     "ENABLE_TOOL_SEARCH": "false",
                     "MCP_TIMEOUT": "180000",
+                    **({"CLAUDE_CODE_SHELL_PREFIX": str(API_SHELL)} if arm == "api_agent" else {}),
                 },
                 timeout=TIMEOUT_S,
                 check=False,
@@ -527,6 +570,7 @@ def ask(
         cache_read_tokens=(result.get("usage") or {}).get("cache_read_input_tokens"),
         cache_creation_tokens=(result.get("usage") or {}).get("cache_creation_input_tokens"),
         routed_calls=routed_calls(events),
+        tool_inputs=tool_inputs(events) if arm == "api_agent" else [],
     )
 
 
@@ -597,7 +641,7 @@ def run(
         print(f"{arm}: --workers {workers} lowered to {MAX_WORKERS[arm]}", file=sys.stderr)
         workers = MAX_WORKERS[arm]
     workers = max(1, workers)
-    if workers > 1 and arm not in HOSTED_ARMS:
+    if workers > 1 and arm not in HOSTED_ARMS and arm != "api_agent":
         # Each answer starts its own server: several at once compete for this machine and,
         # for MapleStats, for the publishers' rate limits.
         print(
@@ -622,7 +666,7 @@ def run(
         version=version,
         created_at=saved["created_at"] if saved else started_at,
         key=key,
-        prompt_template=PROMPTS[version],
+        prompt_template=PROMPTS[version] + ARM_PROMPTS.get(arm, ""),
         settings={
             "arm": arm,
             "label": name,
