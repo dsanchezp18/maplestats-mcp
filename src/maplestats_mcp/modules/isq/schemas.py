@@ -46,7 +46,10 @@ class IsqTable(BaseModel):
         description="Per returned row, column label -> ISQ flag (r, p, x, F, ...).",
     )
     cells: list[list[str]] = Field(
-        default_factory=list, description="Static tables: rows of cell text as published."
+        default_factory=list,
+        description="Static tables: rows of cell text. A merged cell is repeated over the columns "
+        "and rows it spans, so position links a heading to its figures; a row that is one cell "
+        "across the whole table is given once.",
     )
     returned_count: int
     total_rows: int

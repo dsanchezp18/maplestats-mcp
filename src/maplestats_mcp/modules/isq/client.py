@@ -45,6 +45,7 @@ from bs4 import BeautifulSoup
 
 from maplestats_mcp.modules.isq import constants
 from maplestats_mcp.modules.isq.schemas import IsqSearchResult, IsqTable, IsqTableHit, Value
+from maplestats_mcp.modules.pbo.client import html_grid
 from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
@@ -416,12 +417,13 @@ def parse_rows(
 
 
 def parse_static(fragment: str) -> list[list[str]]:
-    soup = BeautifulSoup(fragment, "html.parser")
+    """Rows of cell text, with merged cells repeated so a heading sits over its figures."""
     cells = []
-    for tr in soup.find_all("tr"):
-        texts = [" ".join(td.get_text(" ").split()) for td in tr.find_all(["td", "th"])]
-        if any(texts):
-            cells.append(texts)
+    for table in BeautifulSoup(fragment, "html.parser").find_all("table"):
+        for line in html_grid(table):
+            if any(line):
+                # A title or a note across the whole table is one cell, not fifteen copies.
+                cells.append(line if len(set(line)) > 1 else line[:1])
     return cells
 
 
