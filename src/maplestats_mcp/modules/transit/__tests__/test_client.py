@@ -580,9 +580,11 @@ async def test_last_stops_are_told_across_batches(httpx_mock, monkeypatch, size)
 @pytest.mark.parametrize("renamed", ["trips", "services"])
 async def test_a_replaced_feed_is_never_joined_to_the_old_tables(httpx_mock, renamed):
     served = _serve(httpx_mock, "calgary")
-    ask = {"service_date": "2026-10-06"}
-    before = await client.get_route_summary("calgary", "10", **ask)
-    stop_before = await client.get_stop_departures("calgary", "S1", start_time="08:00", **ask)
+    day = "2026-10-06"
+    before = await client.get_route_summary("calgary", "10", service_date=day)
+    stop_before = await client.get_stop_departures(
+        "calgary", "S1", start_time="08:00", service_date=day
+    )
     # The publisher replaces the zip with new ids, and only the directory entry has expired.
     old, new = ("T", "N") if renamed == "trips" else ("WK", "WINTER")
     changed = dict(FILES)
@@ -590,10 +592,12 @@ async def test_a_replaced_feed_is_never_joined_to_the_old_tables(httpx_mock, ren
         changed[name] = re.sub(rf"\b{old}(?=\d|,)", new, FILES[name])
     served["body"] = _zip(changed)
     client.forget("transit:dir:calgary")
-    after = await client.get_route_summary("calgary", "10", **ask)
+    after = await client.get_route_summary("calgary", "10", service_date=day)
     assert after.trips_on_date == before.trips_on_date == 4
     assert after.directions == before.directions
-    stop_after = await client.get_stop_departures("calgary", "S1", start_time="08:00", **ask)
+    stop_after = await client.get_stop_departures(
+        "calgary", "S1", start_time="08:00", service_date=day
+    )
     assert [d.local_time for d in stop_after.departures] == [
         d.local_time for d in stop_before.departures
     ]
