@@ -18,10 +18,12 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.6.3";
+    public static final String VERSION = "0.6.4";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 
@@ -241,13 +243,17 @@ public final class Client {
                 .replaceAll(" (Today is|Nous sommes le) [0-9-]+ ?; [^.]*(date range|plage de dates)\\.", "").trim() + find;
     }
 
+    private static final Pattern CODE = Pattern.compile("^(?:Error calling tool '[^']*': )?\\[([a-z_]+)\\]");
+
     /** A tools/call result's value: structuredContent, unwrapped, or its text. */
     private static Object decode(Map<String, Object> result) {
         StringBuilder text = new StringBuilder();
         Json.array(result.get("content")).forEach(block -> text.append(Json.text(Json.object(block).get("text"))));
         if (Boolean.TRUE.equals(result.get("isError"))) {
+            Matcher code = CODE.matcher(text);
             throw new MapleStatsException(MapleStatsException.TOOL,
-                    text.length() == 0 ? "The tool returned an error." : forPeople(withoutSchema(text.toString())));
+                    text.length() == 0 ? "The tool returned an error." : forPeople(withoutSchema(text.toString())),
+                    code.find() ? code.group(1) : "");
         }
         Object structured = result.get("structuredContent");
         Map<String, Object> meta = Json.object(Json.object(result.get("_meta")).get("fastmcp"));

@@ -154,6 +154,12 @@ FOUND = {
 # deflate reads the Consumer Price Index, which here is the made-up table.
 PRODUCTS = ("99-10-0001-01", "18-10-0004-01")
 TRIMMED = "Trimmed to fit MapleStats' 200,000-byte response budget: kept the most recent 2 of 9"
+PAGED = (
+    "toronto_get_neighbourhood_profile",
+    "dfo_landings_get_landings",
+    "isq_get_table",
+    "ckan_search_datasets",
+)
 
 
 def recorded(name: str) -> dict:
@@ -164,19 +170,23 @@ def recorded(name: str) -> dict:
 def made_up(tool: str, arguments: dict) -> dict:
     """Vectors 1xxx (monthly), 2xxx (quarterly) and 3xxx (annual) from 2020 to 2023, and the
     Bank's MADE series, daily in January to March 2020. The value is the period's date.
-    With a frequency, the Bank's rows are the first and last day asked for."""
+    With a frequency, the Bank's rows are the first and last day asked for. MADEM series are
+    monthly, and only MADEMB says so. Vector 1331 starts in 2023, and 1x3x have a flag."""
     start = arguments.get("start_ref_period") or arguments.get("start_date") or ""
     end = arguments.get("end_ref_period") or arguments.get("end_date") or "9999"
     if tool == "boc_get_observations":
         days = [f"2020-{m:02d}-{d:02d}" for m in (1, 2, 3) for d in range(1, 29)]
         days = [start, end] if "frequency" in arguments else days
         names = arguments["series_names"]
+        if names[0].startswith("MADEM"):
+            days = [f"2020-{m:02d}-01" for m in range(1, 7)]
         observations = [
             {"ref_date": day, "values": dict.fromkeys(names, int(day.replace("-", "")))}
             for day in days
             if start <= day <= end
         ]
-        about = {name: {"label": name, "unit": ""} for name in names}
+        monthly = {"MADEMB": "monthly"}
+        about = {n: {"label": n, "unit": "", "frequency": monthly.get(n)} for n in names}
         answer = {"series": about, "observations": observations}
 
         # MADELONG is longer than one answer holds, and comes backwards with recent.
@@ -197,9 +207,23 @@ def made_up(tool: str, arguments: dict) -> dict:
         rows = [
             {"ref_period": day, "value": int(day.replace("-", ""))}
             for day in periods
-            if start <= day <= end
+            if start <= day <= end and (vector != 1331 or day >= "2023")
         ]
-        series.append({"vector_id": vector, "context": context, "observations": rows})
+        if str(vector)[2] == "3":
+            rows = [row | {"status": "use with caution"} for row in rows]
+        if not rows:
+            note = "No observations in the requested window. This series has values from 2023."
+            context["notes"] = [note]
+        item = {"vector_id": vector, "context": context, "observations": rows}
+        if "transform" in arguments:
+            item["transformed"] = {
+                "transform": arguments["transform"],
+                "unit": "Percent",
+                "frequency": "monthly",
+                "formula": f"Computed by MapleStats: {arguments['transform']} = x_t - x_{{t-1}}",
+                "points": [{"ref_date": r["ref_period"], "value": 1, "level": 2} for r in rows],
+            }
+        series.append(item)
     answer = {"series": series, "failed": []}
 
     # Vector 19xx is longer than one answer holds.
@@ -220,6 +244,10 @@ def coordinates(arguments: dict) -> dict:
     """The made-up table's series; Ontario has no standard errors. One comes back bare."""
     series, failed = [], []
     for coordinate in arguments["coordinates"]:
+        if coordinate == "2.3.2":
+            reason = "WDS is unavailable and the substitute sources failed (x)."
+            failed.append({"coordinate": coordinate, "reason": reason})
+            continue
         if coordinate.startswith("3.") and coordinate.endswith(".2"):
             failed.append({"coordinate": coordinate, "reason": "no such series"})
             continue
@@ -234,7 +262,24 @@ def coordinates(arguments: dict) -> dict:
 def paged(tool: str, arguments: dict) -> dict:
     """Made-up rows, at most 100 a call; Toronto's tool has pages, the fisheries' only a
     limit. Like the real ones, they say how many rows match."""
+    if tool == "isq_get_table":
+        rows = [{"n": n} for n in range(25)][arguments.get("offset", 0) :]
+        rows = rows[: arguments.get("max_rows", 5)]
+        return {"structuredContent": {"rows": rows, "total_rows": 25}}
+    if tool == "ckan_search_datasets":
+        rows = [{"n": n} for n in range(12)][arguments.get("start", 0) :]
+        return {"structuredContent": {"datasets": rows[: arguments.get("rows", 5)], "total": 12}}
     limit, start = arguments.get("limit", 3), arguments.get("offset", 0)
+
+    # One place's pages lose their first rows past 40, and another's source goes down.
+    if arguments.get("neighbourhood") == "cut":
+        rows = [{"n": n, "date": n} for n in range(150)][start : start + limit]
+        answer = {"total_matched": 150, "returned_count": min(len(rows), 40), "rows": rows[-40:]}
+        limits = TRIMMED if len(rows) > 40 else None
+        return {"structuredContent": answer | {"provenance": {"source": "x", "limits": limits}}}
+    if arguments.get("neighbourhood") == "down" and limit > 3:
+        text = "[upstream_unavailable] The source did not answer; try again in a few minutes."
+        return {"isError": True, "content": [{"type": "text", "text": text}]}
     if limit > 100:
         text = "[invalid_input] limit must be at most 100"
         return {"isError": True, "content": [{"type": "text", "text": text}]}
@@ -266,7 +311,7 @@ def tool_result(params: dict) -> dict:
             "_meta": {"fastmcp": {"wrap_result": True}},
             "structuredContent": {"result": [listing]},
         }
-    if tool in ("toronto_get_neighbourhood_profile", "dfo_landings_get_landings"):
+    if tool in PAGED:
         return paged(tool, arguments)
     if tool in FOUND:
         nothing = arguments["query"] == "nothing"

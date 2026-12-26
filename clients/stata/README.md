@@ -105,7 +105,8 @@ python clients/stata/test/run_stata.py             # runs the command in Stata; 
 
 No test reaches the network: `test/replay_server.py` answers with the responses
 recorded for the Python client (`clients/python/tests/fixtures`). CI has no Stata, so
-run the last one by hand before merging a change here.
+run the last one by hand before merging a change here. Its last lines are the verdict on
+each test file: read both.
 
 Every merge to `main` that changes the installed files is a release, so give it a new
 version: in `Client.java`, `maplestats.ado` (its first line and each `jars()`),

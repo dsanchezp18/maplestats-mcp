@@ -380,16 +380,16 @@ assert _rc == 2000 & _N == 2
 * A short result and a worksheet load their rows, not what describes them ----
 
 global MAPLESTATS_URL "`base'/described"
-maplestats get ckan_datastore_search, resource_id(x) clear
+maplestats get ckan_datastore_search, portal(on) resource_id(x) clear
 assert _N == 1 & id == 1 & v == 2.5
 global MAPLESTATS_URL "`base'/sheet"
 maplestats get bc_stats_read_file, url(x) all clear
-assert _N == 2 & year[2] == "2025" & column_2[1] == "x" & total[1] == "5"
+assert _N == 2 & year[2] == 2025 & column_2[1] == "x" & total[1] == "5"
 
 * The latest value of a series is the data, not the list that describes the series ----
 
 global MAPLESTATS_URL "`base'/latest"
-maplestats get fed_get_series, release(H15) clear
+maplestats get fed_get_series, release(H15) series(A) clear
 assert _N == 1 & value == 5.02
 
 * An inner field does not replace the outer one of the same name ----
@@ -418,6 +418,26 @@ maplestats get toronto_get_neighbourhood_profile, neighbourhood(x) clear
 assert _N == 3 & r(n_available) == 250
 maplestats get toronto_get_neighbourhood_profile, neighbourhood(x) all clear
 assert _N == 250 & r(n_available) == 250 & n == _n - 1
+
+* A first page cut to the size budget lost its first rows: they are asked for again
+
+maplestats get toronto_get_neighbourhood_profile, neighbourhood(cut) limit(90) all clear
+assert _N == 150 & r(n_available) == 150 & n == _n - 1 & "`r(limits)'" == ""
+
+* A source that goes down after the first page is an error, not a short result to keep
+
+capture noisily maplestats get toronto_get_neighbourhood_profile, neighbourhood(down) all ///
+    cache("`plus'/down") clear
+assert _rc == 498 & _N == 150
+local saved : dir "`plus'" dirs "down"
+assert `"`saved'"' == ""
+
+* Tools that count their rows with max_rows, or with rows and start, have pages too
+
+maplestats get isq_get_table, table(1) max_rows(5) all clear
+assert _N == 25 & n == _n - 1
+maplestats get ckan_search_datasets, portal(toronto) rows(5) all clear
+assert _N == 12 & n == _n - 1
 
 * A file name without a suffix gets one ----
 
