@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -62,6 +63,24 @@ def test_every_client_has_the_same_cases(name: str) -> None:
     for folder in ("r/tests/testthat/fixtures", "julia/test/fixtures"):
         copy = CLIENT.parent / folder / name
         assert json.loads(copy.read_text(encoding="utf-8")) == cases
+
+
+def test_each_client_states_one_version() -> None:
+    """The version pip or Pkg reads and the one the client sends to the server."""
+    for paths in (
+        ("python/pyproject.toml", "python/src/maplestats/_version.py"),
+        ("r/DESCRIPTION", "r/R/client.R"),
+        ("julia/Project.toml", "julia/src/client.jl"),
+    ):
+        stated = {
+            re.findall(
+                r"version[\W_]+([0-9]+\.[0-9]+\.[0-9]+)",
+                (CLIENT.parent / path).read_text(encoding="utf-8"),
+                re.IGNORECASE,
+            )[0]
+            for path in paths
+        }
+        assert len(stated) == 1, paths
 
 
 @pytest.mark.parametrize("name", ["boc", "wds", "plan_query", "reproduce", "search_tools"])

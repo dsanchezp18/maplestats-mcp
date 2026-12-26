@@ -67,8 +67,9 @@ column `transformed_value`, with `transformed_unit` and `transformed_formula`, a
 When `frequency` combines months into quarters or years, each combined period is a row
 and there is no published `value`.
 
-`get_data` warns once when the server could not return some of the series, naming them,
-or when the result says rows were cut, quoting the limits. `metadata(df,
+`get_data` warns once when the server could not return some of the series, naming them, when the result
+says rows were cut or is not complete, and when no rows came back but the server says
+why, quoting the limits. `metadata(df,
 "left_out")["failed"]` holds each refused series with its reason. A tool's standing
 limits do not warn: read them in `metadata(df, "provenance").limits`. A result that
 states only a total of matches, without saying how many rows it returned, does not warn:

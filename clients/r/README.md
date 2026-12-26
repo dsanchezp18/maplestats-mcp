@@ -79,8 +79,9 @@ When `frequency` combines months into quarters or years, each combined period is
 and there is no published `value`.
 
 `ms_get_data()` warns once (class `maplestats_warning`) when the server could not return
-some of the series, naming them, or when the result says rows were cut, quoting the
-limits. `attr(x, "left_out")$failed` holds each refused series with its reason. A tool's
+some of the series, naming them, when the result
+says rows were cut or is not complete, and when no rows came back but the server says
+why, quoting the limits. `attr(x, "left_out")$failed` holds each refused series with its reason. A tool's
 standing limits do not warn: read them in `attr(x, "provenance")$limits`. A result that
 states only a total of matches, without saying how many rows it returned, does not warn:
 look for the total in `attr(x, "left_out")`. A series without observations keeps one

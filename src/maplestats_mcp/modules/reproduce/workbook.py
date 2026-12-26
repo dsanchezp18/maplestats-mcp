@@ -558,6 +558,7 @@ _TABLES = (
     "occurrences",
     "candidates",
     "groups",
+    "averages",
 )
 
 
@@ -589,6 +590,16 @@ def _unwrapped(payload: Any) -> Any:
         return payload
     if isinstance(payload.get("result"), list):
         return payload["result"]
+    cells = payload.get("cells")
+    if (
+        payload.get("rows") == []
+        and isinstance(cells, list)
+        and cells
+        and all(isinstance(row, list) for row in cells)
+    ):
+        # A static ISQ table: its lines are `cells`, and none of them is the heading.
+        payload = {k: v for k, v in payload.items() if k not in ("cells", "columns")}
+        payload |= {"rows": cells, "header": [None]}
     rows, above = payload.get("rows"), payload.get("header_rows")
     header = payload.get("header") or (above[-1] if isinstance(above, list) and above else None)
     if payload.get("columns") or not isinstance(header, list) or not isinstance(rows, list):

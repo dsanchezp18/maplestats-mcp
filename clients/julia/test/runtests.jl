@@ -8,6 +8,7 @@ using MapleStats:
     rows_and_left_out,
     rows_to_frame,
     with_computed_values
+using HTTP: HTTP
 using JSON3
 using Test
 
@@ -738,6 +739,9 @@ end
             # A flag decides alone: this is the last page of five rows.
             Dict("truncated" => false, "returned_count" => 2, "total_matched" => 5) =>
                 nothing,
+            Dict("returned_count" => 2, "reports_matched" => 5) => "2 of 5 rows returned.",
+            Dict("reports_matched" => 2, "complete" => true) => nothing,
+            Dict("reports_matched" => 2, "complete" => false) => "The result does not cover all that was asked for (complete is false).",
             # `total_rows` is the whole file here; `matching_rows` is what matched.
             Dict("returned_count" => 2, "matching_rows" => 2, "total_rows" => 9) => nothing,
         ]
@@ -755,6 +759,55 @@ end
             end
             frame = @test_logs logs... get_data("a_tool"; client=fake_client(server))
             @test metadata(frame, "provenance").limits == "At most 2 rows."
+        end
+    end
+
+    @testset "a read that stopped early quotes its coverage" begin
+        server = FakeServer()
+        payload = Dict(
+            "reports" => [Dict("id" => 1)],
+            "complete" => false,
+            "provenance" =>
+                Dict("source" => "hc", "coverage" => "PARTIAL: stopped at 40 MB."),
+        )
+        server.override = answer_with(payload)
+        text = string(
+            "a_tool: The result does not cover all that was asked for (complete is false). ",
+            "Coverage: PARTIAL: stopped at 40 MB.",
+        )
+        @test_logs (:warn, text) get_data("a_tool"; client=fake_client(server))
+    end
+
+    @testset "an empty result quotes what the server asks for" begin
+        server = FakeServer()
+        limits = "no rows were read: pick one from `sheets` and pass it as `sheet`"
+        # A workbook of several sheets, read without `sheet`.
+        payload = Dict(
+            "sheets" => [Dict("name" => "2024"), Dict("name" => "2025")],
+            "rows" => [],
+            "truncated" => false,
+            "provenance" => Dict("source" => "ckan-x", "limits" => limits),
+        )
+        server.override = answer_with(payload)
+        text = "a_tool: No rows returned. Limits: $(limits)"
+        frame = @test_logs (:warn, text) get_data("a_tool"; client=fake_client(server))
+        @test size(frame, 1) == 0
+    end
+
+    @testset "a redirect is followed with the same POST" begin
+        seen = String[]
+        server = HTTP.serve!("127.0.0.1", 0; listenany=true, verbose=-1) do request
+            push!(seen, "$(request.method) $(request.target) $(String(request.body))")
+            request.target == "/new" && return HTTP.Response(200, "ok")
+            return HTTP.Response(302, ["Location" => "/new"])
+        end
+        try
+            url = "http://127.0.0.1:$(HTTP.port(server))/old"
+            status, _, text = MapleStats.http_transport(url, [], "x"; timeout=10)
+            @test (status, text) == (200, "ok")
+            @test seen == ["POST /old x", "POST /new x"]
+        finally
+            close(server)
         end
     end
 

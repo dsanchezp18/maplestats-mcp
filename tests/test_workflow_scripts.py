@@ -65,6 +65,43 @@ def commits(tmp_path: Path) -> list[str]:
     return _git(tmp_path, "rev-list", "--reverse", "HEAD").split()
 
 
+@pytest.mark.parametrize("last_good", [True, False], ids=["last good capture", "committed files"])
+@pytest.mark.parametrize("usable", [True, False], ids=["usable", "breaks the build"])
+def test_a_failed_pulse_capture_keeps_the_fresh_inflation_file(tmp_path, last_good, usable):
+    cases = tmp_path / "site" / "_data" / "cases"
+    names = ["pulse", "pulse_provincial", "pulse_territorial", "inflation"]
+    for folder, text in [(cases, "committed"), (tmp_path / ".pulse-last-good", "last good")]:
+        if folder == cases or last_good:
+            folder.mkdir(parents=True)
+            for name in names:
+                (folder / f"{name}.json").write_text(text, encoding="utf-8")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", "site")
+    _git(tmp_path, "commit", "-q", "-m", "cases")
+
+    # Pulse fails after it wrote one file; the build publishes the files it finds.
+    stand_in = f"""uv() {{
+  case "$*" in
+    *"capture_cases.py inflation") printf fresh > site/_data/cases/inflation.json ;;
+    *capture_cases.py*) printf broken > site/_data/cases/pulse.json; return 1 ;;
+    *) {"true" if usable else "! grep -q fresh site/_data/cases/inflation.json"} || return 1
+       mkdir -p build/site && cp site/_data/cases/*.json build/site/ ;;
+  esac
+}}
+"""
+    script = _step(
+        "pages.yml", "build", "Build the site (with fresh Pulse data when the sources answer)"
+    )
+    output = tmp_path / "output"
+    ran = _run(stand_in + script, tmp_path, "-e", GITHUB_OUTPUT=output.as_posix())
+    assert ran.returncode == 0, ran.stderr
+    built = {name: (tmp_path / "build/site" / f"{name}.json").read_text() for name in names}
+    pulse = "last good" if last_good and usable else "committed"
+    inflation = "fresh" if usable else "committed"
+    assert built == dict.fromkeys(names[:3], pulse) | {"inflation": inflation}
+    assert output.read_text(encoding="utf-8") == "pulse=stale\n"
+
+
 # GitHub lists runs newest first, so a re-run for an older commit can come first.
 @pytest.mark.parametrize(
     ("passed", "built"),

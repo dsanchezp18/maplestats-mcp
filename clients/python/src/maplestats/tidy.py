@@ -291,6 +291,7 @@ _TABLES = (
     "occurrences",
     "candidates",
     "groups",
+    "averages",
 )
 
 
@@ -324,6 +325,16 @@ def _unwrapped(payload: Any) -> Any:
         return payload
     if isinstance(payload.get("result"), list):
         return payload["result"]
+    cells = payload.get("cells")
+    if (
+        payload.get("rows") == []
+        and isinstance(cells, list)
+        and cells
+        and all(isinstance(row, list) for row in cells)
+    ):
+        # A static ISQ table: its lines are `cells`, and none of them is the heading.
+        payload = {k: v for k, v in payload.items() if k not in ("cells", "columns")}
+        payload |= {"rows": cells, "header": [None]}
     rows, above = payload.get("rows"), payload.get("header_rows")
     header = payload.get("header") or (
         above[-1] if isinstance(above, list) and above else None
@@ -489,6 +500,7 @@ _MATCHED = (
     "records_matched",
     "number_matched",
     "matched_count",
+    "reports_matched",
     "total_count",
     "total_rows",
 )
@@ -499,6 +511,11 @@ _RETURNED = (
     "records_returned",
     "number_returned",
 )
+
+
+# False when the server stopped before the end of the source, or a period asked for is
+# not published: what is missing is not in its counts.
+_COMPLETE = ("complete", "scan_complete")
 
 
 def _is_count(value: Any) -> bool:
@@ -520,12 +537,13 @@ def _cut_text(payload: Record) -> str | None:
     return None
 
 
-def warning_text(payload: Any) -> str | None:
+def warning_text(payload: Any, *, empty: bool = False) -> str | None:
     """What the caller must know of a partial result: refused series and cut rows.
 
     None when the server refused nothing and cut nothing. `provenance.limits` alone
     is no reason to warn: it can state a tool's standing caps. It is quoted when rows
-    were cut.
+    were cut or not read, and when the result has no rows (`empty`): it can then say
+    which argument is missing, such as a workbook's sheet.
     """
     if not isinstance(payload, dict):
         return None
@@ -538,13 +556,21 @@ def warning_text(payload: Any) -> str | None:
             named.append(f"{which}: {item.get('reason', 'no reason given')}")
         more = f"; and {len(failed) - 5} more" if len(failed) > 5 else ""
         parts.append(f"{len(failed)} series not returned ({'; '.join(named)}{more}).")
+    source = provenance(payload)
     cut = _cut_text(payload)
-    if cut:
-        parts.append(cut)
-        limits = provenance(payload).get("limits")
-        if limits:
-            parts.append(f"Limits: {limits}")
-    return " ".join(parts) or None
+    said = [cut] if cut else []
+    unread = [name for name in _COMPLETE if payload.get(name) is False]
+    if unread:
+        said.append(
+            f"The result does not cover all that was asked for ({unread[0]} is false)."
+        )
+        if source.get("coverage"):
+            said.append(f"Coverage: {source['coverage']}")
+    if empty and not parts and not said and source.get("limits"):
+        said.append("No rows returned.")
+    if said and source.get("limits"):
+        said.append(f"Limits: {source['limits']}")
+    return " ".join(parts + said) or None
 
 
 def citations(payload: Any) -> list[str]:

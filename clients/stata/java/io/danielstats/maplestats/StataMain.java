@@ -695,11 +695,6 @@ public final class StataMain {
         }
     }
 
-    private static MapleStatsException nothingFound(String tool) {
-        return new MapleStatsException(2000, Text.of("no observations: " + tool + " found nothing for these options",
-                "aucune observation : " + tool + " n'a rien trouvé pour ces options"));
-    }
-
     public static int get(String[] args) {
         return guarded(() -> {
             String tool = local("tool");
@@ -721,7 +716,7 @@ public final class StataMain {
             List<String> failed = failed(payload);
             List<String> computed = new Computed(payload).notes;
             if (failed.isEmpty() && Tidy.nothing(payload)) {
-                throw nothingFound(tool);
+                throw Tidy.nothingFound(tool, payload);
             }
             List<String> empty = empty(payload);
             List<String> seriesNotes = Tidy.contextNotes(payload);
@@ -736,7 +731,7 @@ public final class StataMain {
                 frame.convertDates(shape.frequency);
             }
             if (frame.rows == 0 || frame.columns.isEmpty()) {
-                throw nothingFound(tool);
+                throw Tidy.nothingFound(tool, payload);
             }
             if (frame.columns.size() > Data.getMaxVars()) {
                 throw new MapleStatsException(900, Text.of(
@@ -830,6 +825,9 @@ public final class StataMain {
                         "La source a plus de lignes que celles chargées, sans dire combien : ajoutez l'option"
                                 + " all, ou précisez les options de l'outil.")
                         + "}");
+            }
+            if (Tidy.unread(payload) != null) {
+                paragraph(0, "{err:" + plain(Tidy.unread(payload)) + "}");
             }
             if (!local("all").isEmpty() && matched == 0 && !Tidy.complete(payload)) {
                 paragraph(0, "{err:" + Text.of(

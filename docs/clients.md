@@ -115,9 +115,10 @@ use a default one and take an optional client.
     `avg_2`). `columns` then does not count as left out.
   - When that `rows` is empty, the query matched nothing: there are no rows, and the
     clients' empty frame keeps the column names.
-  - A sheet read as cells (`header` and `rows`) counts as a query result.
+  - A sheet read as cells (`header` and `rows`) counts as a query result. So do the lines
+    of an ISQ static table (`cells`, beside an empty `rows`), as `column_1`, `column_2`...
   - Without a query result, the list the result names as its data becomes the rows (`rows`,
-    `records`, `observations`, `ranked`, `awards`..., in that order; an empty `rows`,
+    `records`, `observations`, `ranked`, `awards`..., `averages`, in that order; an empty `rows`,
     `records` or `observations` means nothing was found), else the largest list of objects (searched four levels deep). A latest value, one
     row per series, would otherwise lose to `series`, a list as long that describes them. Neither search enters `provenance`, `context` or `failed`, so a
     call that refused more series than it returned still gives the observations.
@@ -171,9 +172,13 @@ use a default one and take an optional client.
   (`returned_count`, `returned`, `rows_returned`, `records_returned`, `number_returned`,
   else the length of `rows`) against the rows matched (the first present of
   `matching_rows`, `total_matched`, `total_matches`, `total_matching`, `rows_matched`,
-  `records_matched`, `number_matched`, `matched_count`, `total_count`, `total_rows`). A
-  result that states only a total, beside a list not called `rows`, does not warn.
-- **Limits alone do not warn**, since they can be a tool's standing caps. Read them in
+  `records_matched`, `number_matched`, `matched_count`, `reports_matched`, `total_count`,
+  `total_rows`). A result that states only a total, beside a list not called `rows`, does
+  not warn. A result whose `complete` or `scan_complete` is false warns too, quoting
+  `provenance.coverage`.
+- **Limits alone do not warn**, since they can be a tool's standing caps, unless no rows
+  came back: they can then name the argument to add, such as a workbook's `sheet`. The
+  Stata client adds them to its "no observations" error. Read them in
   the provenance: `result.provenance["limits"]` in Python,
   `attr(x, "provenance")$limits` in R, `metadata(df, "provenance").limits` in Julia.
   The raw call never warns: its result holds every field.
