@@ -416,6 +416,10 @@ ms_get_data <- function(tool, ..., client = ms_default_client()) {
   if (!is.null(warning)) {
     rlang::warn(paste0(call$tool, ": ", warning), class = "maplestats_warning")
   }
+  repeated <- repeated_text(payload)
+  if (!is.null(repeated)) {
+    rlang::warn(paste0(call$tool, ": ", repeated), class = "maplestats_warning")
+  }
   tidy <- rows_and_left_out(payload)
 
   data <- rows_to_tibble(tidy$rows, column_names(payload, tidy$rows))

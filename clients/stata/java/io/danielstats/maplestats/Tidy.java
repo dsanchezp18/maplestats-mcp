@@ -83,7 +83,7 @@ public final class Tidy {
         Map<String, Object> out = new LinkedHashMap<>();
         Json.object(node).forEach((key, value) ->
                 out.put(key, ASIDE.contains(key) ? value : named(value, depth - 1, tables)));
-        List<Object> columns = Json.array(out.get("columns"));
+        List<Object> columns = headings(out);
         List<Object> rows = Json.array(out.get("rows"));
         if (columns.isEmpty() || !(out.get("rows") instanceof List)
                 || !columns.stream().allMatch(column -> column instanceof String)
@@ -138,12 +138,148 @@ public final class Tidy {
 
     /** The fields that say how many rows a call matched, however many it returned. */
     private static final List<String> TOTALS = List.of("total_matched", "total_matches", "total_matching",
-            "rows_matched", "total_rows", "total_count", "total_records", "total");
-    private static final List<String> RETURNED = List.of("returned_count", "returned", "row_count", "count");
+            "rows_matched", "matching_rows", "records_matched", "number_matched", "matched_count", "total_rows",
+            "total_count", "total_records", "total_candidates", "total");
+    static final List<String> RETURNED = List.of("returned_count", "returned", "rows_returned",
+            "records_returned", "number_returned", "row_count", "count");
+    private static final List<String> CUT = List.of("truncated", "has_more", "more_groups", "more_hits");
+
+    /** Whether the result says that it holds every row that matches, or how many do. */
+    public static boolean complete(Object payload) {
+        Map<String, Object> fields = Json.object(payload);
+        return TOTALS.stream().anyMatch(name -> fields.get(name) instanceof Long)
+                || CUT.stream().anyMatch(name -> Boolean.FALSE.equals(fields.get(name)))
+                        && CUT.stream().noneMatch(name -> Boolean.TRUE.equals(fields.get(name)));
+    }
+
+    /**
+     * The names tools give the list that is the data, whatever describes it beside it (its
+     * columns, flags, files or series), best first.
+     */
+    private static final List<String> TABLES = List.of("rows", "records", "observations", "ranked", "awards",
+            "projects", "occurrences", "candidates", "groups");
+
+    /**
+     * The list the result names as its data, else its longest list of objects, or null.
+     *
+     * <p>Until 2026-12-25 a short result lost to the longer list that describes it: two rows of a
+     * dataset came back as its twelve column descriptions. A named list that is empty means that
+     * nothing was found.
+     */
+    private static List<Object> mainList(Object payload) {
+        Map<String, Object> fields = Json.object(payload);
+        for (String name : TABLES) {
+            if (isRecords(fields.get(name))) {
+                return Json.array(fields.get(name));
+            }
+        }
+        for (String name : TABLES.subList(0, isRecords(fields.get("series")) ? 2 : 3)) {
+            if (fields.get(name) instanceof List && Json.array(fields.get(name)).isEmpty()) {
+                return new ArrayList<>();
+            }
+        }
+        return longestRecords(payload);
+    }
+
+    /** Whether every series of the result came back without a single observation. */
+    public static boolean nothing(Object result) {
+        List<Object> main = mainList(unwrapped(result));
+        return main != null && !main.isEmpty() && main.stream().map(item -> Json.object(item).get("observations"))
+                .allMatch(inner -> inner instanceof List && Json.array(inner).isEmpty());
+    }
+
+    /** A sheet's column names: "columns", "header" or the last of "header_rows". */
+    private static List<Object> headings(Map<String, Object> node) {
+        List<Object> above = Json.array(node.get("header_rows"));
+        List<Object> header = !Json.array(node.get("header")).isEmpty() || above.isEmpty()
+                ? Json.array(node.get("header")) : Json.array(above.get(above.size() - 1));
+        List<Object> rows = Json.array(node.get("rows"));
+        if (node.get("columns") != null || header.isEmpty() || !rows.stream().allMatch(row -> row instanceof List)) {
+            return Json.array(node.get("columns"));
+        }
+        int width = Math.max(header.size(), rows.stream().mapToInt(row -> Json.array(row).size()).max().orElse(0));
+        List<Object> names = new ArrayList<>();
+        for (int i = 0; i < width; i++) {
+            String name = i < header.size() ? Json.text(header.get(i)) : "";
+            names.add(name.isEmpty() ? "column_" + (i + 1) : name);
+        }
+
+        // A short row is filled with blanks.
+        List<Object> filled = new ArrayList<>();
+        for (Object row : rows) {
+            List<Object> cells = new ArrayList<>(Json.array(row));
+            while (cells.size() < width) {
+                cells.add(null);
+            }
+            filled.add(cells);
+        }
+        node.put("rows", filled);
+        node.remove("header");
+        node.remove("header_rows");
+        return names;
+    }
+
+    /** Inner lists that are the data of their parent: a repeated parent is what is wanted. */
+    private static final Set<String> DATA = Set.of("observations", "values", "points", "data", "rows", "series");
+
+    /** The warning that a figure of the outer objects is on several rows, or null. */
+    public static String repeated(Object result) {
+        List<List<Object>> tables = new ArrayList<>();
+        Object payload = named(unwrapped(result), 3, tables);
+        List<Object> best = tables.isEmpty() ? mainList(payload) : null;
+        String key = best == null ? null : innerKey(best);
+        if (key == null || DATA.contains(key)) {
+            return null;
+        }
+        Set<String> figures = new LinkedHashSet<>();
+        for (Object row : best) {
+            Map<String, Object> fields = Json.object(row);
+            if (isRecords(fields.get(key)) && Json.array(fields.get(key)).size() > 1) {
+                fields.forEach((name, value) -> {
+                    if (value instanceof Number) {
+                        figures.add(name);
+                    }
+                });
+            }
+        }
+        if (figures.isEmpty()) {
+            return null;
+        }
+        String shown = String.join(", ", new ArrayList<>(figures).subList(0, Math.min(3, figures.size())));
+        return Text.of("Each of the " + best.size() + " items has one row per entry of its " + key
+                        + ", so its own figures (" + shown + ") repeat: keep one row per item before a sum.",
+                "Chacun des " + best.size() + " éléments a une ligne par entrée de " + key
+                        + " : ses propres chiffres (" + shown
+                        + ") se répètent. Gardez une ligne par élément avant une somme.");
+    }
+
+    /** Each distinct note the server writes on a series (context.notes). */
+    public static List<String> contextNotes(Object payload) {
+        Set<String> found = new LinkedHashSet<>();
+        ArrayDeque<Object> queue = new ArrayDeque<>();
+        queue.add(payload);
+        while (!queue.isEmpty()) {
+            Object node = queue.remove();
+            for (Object note : Json.array(Json.object(Json.object(node).get("context")).get("notes"))) {
+                found.add(Json.text(note));
+            }
+            for (Object item : node instanceof List ? Json.array(node) : Json.object(node).values()) {
+                if (item instanceof Map || item instanceof List) {
+                    queue.add(item);
+                }
+            }
+        }
+        return new ArrayList<>(found);
+    }
 
     /** The rows a result lists, to which the ones of its next pages can be added, or null. */
     public static List<Object> listed(Object payload) {
-        return longestRecords(unwrapped(payload));
+        Object whole = unwrapped(payload);
+        List<Object> rows = Json.array(Json.object(whole).get("rows"));
+
+        // A sheet's or a query's rows are lists of cells, not objects.
+        boolean cells = !rows.isEmpty() && rows.stream().allMatch(row -> row instanceof List);
+        return cells ? rows : mainList(whole);
     }
 
     /** How many rows a call matched when it returned only some of them, else 0. */
@@ -238,7 +374,7 @@ public final class Tidy {
         Object payload = named(unwrapped(result), 3, tables);
 
         // A query may return fewer rows than the series it read, or none.
-        List<Object> best = tables.isEmpty() ? longestRecords(payload) : null;
+        List<Object> best = tables.isEmpty() ? mainList(payload) : null;
         for (List<Object> table : tables) {
             best = best == null || table.size() > best.size() ? table : best;
         }
@@ -258,7 +394,41 @@ public final class Tidy {
         }
         leftOut(payload, best, "", out.leftOut);
 
-        // The child list with the most rows over all parents.
+        String childKey = innerKey(best);
+        List<Map<String, Object>> outers = new ArrayList<>();
+        Set<String> taken = new LinkedHashSet<>();
+        for (Object parent : best) {
+            Map<String, Object> outer = new LinkedHashMap<>(Json.object(parent));
+            if (childKey != null) {
+                outer.remove(childKey);
+            }
+            Map<String, Object> flat = new LinkedHashMap<>();
+            flatten(outer, "", flat);
+            outers.add(flat);
+            taken.addAll(flat.keySet());
+        }
+        for (int i = 0; i < best.size(); i++) {
+            Map<String, Object> flat = outers.get(i);
+            Object children = childKey == null ? null : Json.object(best.get(i)).get(childKey);
+            if (!isRecords(children)) {
+                out.rows.add(flat);  // A series without observations stays visible.
+                continue;
+            }
+            for (Object child : Json.array(children)) {
+                Map<String, Object> row = new LinkedHashMap<>(flat);
+                Map<String, Object> inner = new LinkedHashMap<>();
+                flatten(Json.object(child), "", inner);
+
+                // An inner field that shares an outer field's name is told apart by its list.
+                inner.forEach((name, value) -> row.put(taken.contains(name) ? childKey + "." + name : name, value));
+                out.rows.add(row);
+            }
+        }
+        return out;
+    }
+
+    /** The field whose lists of objects hold the most rows over all the parents, or null. */
+    private static String innerKey(List<Object> best) {
         Map<String, Integer> sizes = new LinkedHashMap<>();
         for (Object parent : best) {
             Json.object(parent).forEach((key, value) -> {
@@ -267,26 +437,11 @@ public final class Tidy {
                 }
             });
         }
-        String childKey = null;
+        String most = null;
         for (String key : sizes.keySet()) {
-            childKey = childKey == null || sizes.get(key) > sizes.get(childKey) ? key : childKey;
+            most = most == null || sizes.get(key) > sizes.get(most) ? key : most;
         }
-        for (Object parent : best) {
-            Map<String, Object> outer = new LinkedHashMap<>(Json.object(parent));
-            Object children = childKey == null ? null : outer.remove(childKey);
-            Map<String, Object> flat = new LinkedHashMap<>();
-            flatten(outer, "", flat);
-            if (Json.array(children).isEmpty()) {
-                out.rows.add(flat);  // A series without observations stays visible.
-                continue;
-            }
-            for (Object child : Json.array(children)) {
-                Map<String, Object> row = new LinkedHashMap<>(flat);
-                flatten(Json.object(child), "", row);
-                out.rows.add(row);
-            }
-        }
-        return out;
+        return most;
     }
 
     private static String cleanName(String name) {

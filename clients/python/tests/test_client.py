@@ -615,6 +615,28 @@ def test_refused_series_warn_once(client: Client, server: FakeServer) -> None:
     ]
 
 
+def test_figures_repeated_by_an_inner_list_warn(
+    client: Client, server: FakeServer
+) -> None:
+    case = ROW_RULES["an_inner_field_does_not_replace_the_outer_one"]
+    answer_with(server, case["payload"])
+    with pytest.warns(UserWarning, match="own figures \\(amount\\) repeat") as caught:
+        data = client.get_data("research_awards_search").data
+    assert len(caught) == 1
+    assert data["institution"].to_list() == ["Polytechnique", "Polytechnique", "Laval"]
+    assert data["co_applicants_institution"].to_list() == ["UBC", "McGill", None]
+
+
+def test_a_short_row_of_a_sheet_is_filled_with_blanks(
+    client: Client, server: FakeServer
+) -> None:
+    sheet = {"header": ["Year", None], "rows": [["2024", "x", "5"], ["2025"]]}
+    answer_with(server, sheet)
+    data = client.get_data("bc_stats_read_file").data
+    assert data.columns == ["year", "column_2", "column_3"]
+    assert data.row(1) == ("2025", None, None)
+
+
 def test_a_call_with_only_refused_series_warns(
     client: Client, server: FakeServer
 ) -> None:

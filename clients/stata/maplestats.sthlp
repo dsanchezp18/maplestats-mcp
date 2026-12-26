@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.2}{...}
+{* *! maplestats 0.6.3}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -322,7 +322,8 @@ default.
 {title:Remarks}
 
 {pstd}
-{bf:Rows.} The longest list in the result becomes the observations. When a tool
+{bf:Rows.} The list of rows the result names, or else its longest list, becomes the observations.
+A message in red says when an amount is repeated on several rows. When a tool
 returns several series, each observation of each series is one row and carries
 the series' own fields. For Statistics Canada series, only the main ones are kept;
 {cmd:r(dropped)} names the others and {opt allvars} keeps them. A series the server could not return is named in red and

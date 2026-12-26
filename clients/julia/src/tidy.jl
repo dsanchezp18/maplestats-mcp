@@ -130,20 +130,6 @@ function left_out(node, best_path::Vector{String}, path::Vector{String}=String[]
     return left
 end
 
-"""Pairs of `inner` replace same-named pairs of `outer` in place; new ones follow."""
-function update_record(outer::Record, inner::Record)
-    merged = copy(outer)
-    for (name, value) in inner
-        at = findfirst(p -> first(p) == name, merged)
-        if at === nothing
-            push!(merged, name => value)
-        else
-            merged[at] = name => value
-        end
-    end
-    return merged
-end
-
 const NOTE_REFERENCE = r"^shared_notes\[(\d+)\]$"
 
 """The JSON text of `node` with each "shared_notes[i]" replaced by its text."""
@@ -185,14 +171,106 @@ end
 function unwrap_result(payload)
     is_object(payload) || return payload
     inner = get_key(payload, "result")
-    return inner isa AbstractVector ? inner : payload
+    return inner isa AbstractVector ? inner : sheet_table(payload)
+end
+
+"""
+A sheet's `header` and rows of cells as a query result. A cell without a heading is
+column_N, and a short row is filled with blanks.
+"""
+function sheet_table(payload)
+    rows, above = get_key(payload, "rows"), get_key(payload, "header_rows")
+    header = get_key(payload, "header")
+    if header === nothing && above isa AbstractVector && !isempty(above)
+        header = last(above)
+    end
+    is_sheet =
+        header isa AbstractVector &&
+        !isempty(header) &&
+        get_key(payload, "columns") === nothing &&
+        rows isa AbstractVector &&
+        all(row -> row isa AbstractVector, rows)
+    is_sheet || return payload
+    width = maximum(length, Any[header, rows...])
+    cell(row, i) = i <= length(row) ? row[i] : nothing
+    name(i) = cell(header, i) in (nothing, "") ? "column_$(i)" : string(header[i])
+    kept = filter(p -> !(first(p) in ("header", "header_rows", "rows")), entries(payload))
+    columns = String[name(i) for i in 1:width]
+    filled = Any[Any[cell(row, i) for i in 1:width] for row in rows]
+    return Record([kept; "columns" => columns; "rows" => filled])
+end
+
+# The names tools give the list that is the data, whatever describes it beside it (its
+# columns, flags, files or series), best first.
+const TABLES = (
+    "rows",
+    "records",
+    "observations",
+    "ranked",
+    "awards",
+    "projects",
+    "occurrences",
+    "candidates",
+    "groups",
+)
+
+"""
+The path and items of the list the result names as its data, else of its longest list of
+objects, or `nothing`. Until 2026-12-25 a short result lost to the longer list that
+describes it. A named list that is empty means that nothing was found.
+"""
+function main_list(payload, lists)
+    for name in TABLES
+        own = findfirst(found -> first(found) == [name], lists)
+        own === nothing || return lists[own]
+    end
+    if is_object(payload)
+        by_series = is_record_list(get_key(payload, "series"))
+        for name in ("rows", "records", "observations")
+            value = get_key(payload, name)
+            name == "observations" && by_series && continue
+            value isa AbstractVector && isempty(value) && return String[] => Record[]
+        end
+    end
+    return isempty(lists) ? nothing : lists[argmax(length.(last.(lists)))]
+end
+
+# Inner lists that are the data of their parent: a repeated parent is what is wanted.
+const DATA_LISTS = ("observations", "values", "points", "data", "rows", "series")
+
+"""
+The warning that a figure of the outer objects is on several rows, or `nothing`. An award
+listed once per co-applicant has its amount on each of those rows.
+"""
+function repeated_text(payload)
+    payload = unwrap_result(payload)
+    query_table(payload) === nothing || return nothing
+    main = main_list(payload, record_lists(payload))
+    (main === nothing || isempty(last(main))) && return nothing
+    best = last(main)
+    keys = unique(k for row in best for (k, v) in entries(row) if is_record_list(v))
+    isempty(keys) && return nothing
+    function inner_size(row, key)
+        value = get_key(row, key)
+        return is_record_list(value) ? length(value) : 0
+    end
+    key = keys[argmax([sum(inner_size(row, k) for row in best) for k in keys])]
+    figures = unique(
+        k for row in best if inner_size(row, key) > 1 for
+        (k, v) in entries(row) if v isa Real && !(v isa Bool)
+    )
+    (key in DATA_LISTS || isempty(figures)) && return nothing
+    return "Each of the $(length(best)) items has one row per entry of its `$(key)`, so its " *
+           "own figures ($(join(first(figures, 3), ", "))) repeat: keep one row per item " *
+           "before a sum."
 end
 
 """
     rows_and_left_out(payload) -> (rows, left_out)
 
 The table a result holds and what it leaves out. A query result (`columns` with `rows`
-as lists of cells) is the table when there is one, else the largest list of objects.
+as lists of cells) is the table when there is one, else the result's `rows`, else its
+largest list of objects.
 When each object holds its own list of objects (a series and its observations), every
 inner object is one row carrying the outer fields; an outer object without any keeps one
 row. A result whose only filled list is `failed` has no rows.
@@ -200,15 +278,15 @@ row. A result whose only filled list is `failed` has no rows.
 function rows_and_left_out(payload)
     payload = unwrap_result(payload)
     table = query_table(payload)
-    lists = table === nothing ? record_lists(payload) : []
+    main = table === nothing ? main_list(payload, record_lists(payload)) : nothing
     if table !== nothing
         # A query result is the data, however long the lists beside it, and even empty.
         path, node = table
         best_path = [path; "rows"]
         columns = query_columns(node)
         best = Record[Record(columns .=> row) for row in get_key(node, "rows")]
-    elseif !isempty(lists)
-        best_path, best = lists[argmax(length.(last.(lists)))]
+    elseif main !== nothing
+        best_path, best = main
     elseif !is_object(payload)
         return (Record[], Record())
     elseif is_record_list(get_key(payload, "failed"))
@@ -229,13 +307,23 @@ function rows_and_left_out(payload)
     end
     sizes = [sum(length(children(row, k)) for row in best) for k in child_keys]
     key = child_keys[argmax(sizes)]
+    outers = [
+        flatten_record(filter(p -> first(p) != key, entries(parent))) for parent in best
+    ]
+    taken = Set(first(p) for outer in outers for p in outer)
+    # An inner field that shares an outer field's name is told apart by its list.
+    apart(name) = name in taken ? "$(key).$(name)" : name
     rows = Record[]
-    for parent in best
-        outer = flatten_record(filter(p -> first(p) != key, entries(parent)))
+    for (parent, outer) in zip(best, outers)
         inner = children(parent, key)
         # An object with no inner rows keeps one row, so the series stays visible.
         isempty(inner) && push!(rows, outer)
-        append!(rows, [update_record(outer, flatten_record(child)) for child in inner])
+        for child in inner
+            fields = Record([
+                apart(name) => value for (name, value) in flatten_record(child)
+            ])
+            push!(rows, vcat(outer, fields))
+        end
     end
     return (rows, left)
 end

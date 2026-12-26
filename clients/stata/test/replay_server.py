@@ -34,6 +34,64 @@ SHAPES = {
     "wide": {"result": [{f"v{i}": i for i in range(3000)}]},
     "partial": {"series": [{"v": 1}], "failed": REFUSED, "provenance": PROVENANCE},
     "refused": {"series": [], "failed": REFUSED, "provenance": PROVENANCE},
+    "span": {
+        "series": [
+            {
+                "vector_id": 1,
+                "context": {
+                    "series_title": "Births",
+                    "unit": "Number",
+                    "frequency": "Annual",
+                    "notes": ["Each period has two ends: cite it as 2025/2026."],
+                },
+                "observations": [
+                    {
+                        "ref_period": "2025-01-01",
+                        "ref_period_span": "2025-07-01/2026-07-01",
+                        "value": 5,
+                    }
+                ],
+            }
+        ]
+    },
+    "suppressed": {
+        "series": [
+            {
+                "vector_id": 1,
+                "context": {"series_title": "Jobs", "unit": "Persons", "frequency": "Annual"},
+                "observations": [
+                    {
+                        "ref_period": f"{year}-01-01",
+                        "value": value,
+                        "status": "normal",
+                        "security_level_code": code,
+                        "security_level": level,
+                    }
+                    for year, value, code, level in (
+                        (2024, 5, 0, "public"),
+                        (2025, None, 1, "suppressed to meet the Statistics Act"),
+                    )
+                ],
+            }
+        ]
+    },
+    "nodata": {"series": [{"vector_id": 1, "context": {"unit": "x"}, "observations": []}]},
+    "described": {"records": [{"id": 1, "v": 2.5}], "fields": [{"name": "id"}, {"name": "v"}]},
+    "sheet": {
+        "sheets": [{"name": "a"}, {"name": "b"}, {"name": "c"}],
+        "header": ["Year", None, "Total"],
+        "rows": [["2024", "x", "5"], ["2025"]],
+        "total_rows": 2,
+    },
+    "counted": {"items": [{"n": 1}, {"n": 2}], "number_matched": 43, "number_returned": 2},
+    "uncounted": {"items": [{"n": 1}, {"n": 2}]},
+    "latest": {
+        "series": [{"series_id": "A", "dimensions": [{"id": "x"}, {"id": "y"}]}],
+        "rows": [{"series_id": "A", "date": "2026-12-22", "value": 5.02}],
+    },
+    "awards": {
+        "awards": [{"place": "P", "amount": 10, "partners": [{"place": "Q"}, {"place": "R"}]}]
+    },
 }
 
 

@@ -526,10 +526,23 @@ public final class StataMain {
         for (int i : named) {
             String option = table.dimensions.get(i).option;
             int variable = varying.contains(i) ? 0 : Data.getVarIndex(option);
-            if (variable < 1 || !Data.isVarTypeStr(variable)) {
+            if (variable < 1) {
                 continue;
             }
             String member = first.get(i).name;
+            if (!Data.isVarTypeStr(variable)) {
+
+                // A number with value labels, as encode makes: its places cannot be compared here.
+                if (rows) {
+                    throw new MapleStatsException(111, Text.of("option merge: with long, the data in memory need a text variable "
+                                    + option + " with the names the table uses; rename yours, or make it with decode",
+                            "option merge : avec long, les données en mémoire doivent avoir une variable texte "
+                                    + option + " avec les noms du tableau ; renommez la vôtre, ou créez-la avec decode"));
+                }
+                paragraph(0, "{err:(" + Text.of("every " + option + " in memory gets the values of ",
+                        "chaque " + option + " en mémoire reçoit les valeurs de ") + plain(member) + ")}");
+                continue;
+            }
             boolean held = false;
             boolean others = false;
             for (long row = 1; row <= Data.getObsTotal() && !(held && others); row++) {
@@ -649,6 +662,11 @@ public final class StataMain {
         }
     }
 
+    private static MapleStatsException nothingFound(String tool) {
+        return new MapleStatsException(2000, Text.of("no observations: " + tool + " found nothing for these options",
+                "aucune observation : " + tool + " n'a rien trouvé pour ces options"));
+    }
+
     public static int get(String[] args) {
         return guarded(() -> {
             String tool = local("tool");
@@ -669,6 +687,11 @@ public final class StataMain {
             int listed = matched == 0 ? 0 : Tidy.listed(payload).size();
             List<String> failed = failed(payload);
             List<String> computed = new Computed(payload).notes;
+            List<String> seriesNotes = Tidy.contextNotes(payload);
+            String repeated = Tidy.repeated(payload);
+            if (failed.isEmpty() && Tidy.nothing(payload)) {
+                throw nothingFound(tool);
+            }
             Tidy.Rows result = Tidy.rows(oneSeries(payload));
             List<String> citations = Cite.named(payload, Tidy.citations(payload));
 
@@ -679,8 +702,7 @@ public final class StataMain {
                 frame.convertDates(shape.frequency);
             }
             if (frame.rows == 0 || frame.columns.isEmpty()) {
-                throw new MapleStatsException(2000, Text.of("no observations: " + tool + " found nothing for these options",
-                        "aucune observation : " + tool + " n'a rien trouvé pour ces options"));
+                throw nothingFound(tool);
             }
             if (frame.columns.size() > Data.getMaxVars()) {
                 throw new MapleStatsException(900, Text.of(
@@ -701,7 +723,7 @@ public final class StataMain {
             load(frame, shape);
             labelSeries(frame);
             Map<String, Object> provenance = Tidy.provenance(payload);
-            document(tool, arguments, citations, computed, shape.flags, failed, provenance);
+            document(tool, arguments, citations, computed, seriesNotes, shape.flags, failed, provenance);
             keepSources(Cite.sources(tool, payload, citations));
             Macro.setLocal("ms_found", String.join(" ", frame.named(Options.words(local("ms_ids")))));
             Macro.setLocal("ms_time", frame.time());
@@ -751,6 +773,17 @@ public final class StataMain {
             computed.subList(0, Math.min(5, computed.size())).forEach(note -> paragraph(0, plain(note)));
             shape.flags.subList(0, Math.min(5, shape.flags.size())).forEach(
                     flag -> paragraph(0, Text.of("Quality flag, ", "Indicateur de qualité, ") + plain(flag)));
+            seriesNotes.stream().filter(note -> TWO_ENDS.matcher(note).find()).limit(3)
+                    .forEach(note -> paragraph(0, "{err:" + plain(note) + "}"));
+            if (repeated != null) {
+                paragraph(0, "{err:" + plain(repeated) + "}");
+            }
+            if (!local("all").isEmpty() && matched == 0 && !Tidy.complete(payload)) {
+                paragraph(0, "{err:" + Text.of(
+                        "This tool does not say how many rows match: there may be more than the ones loaded.",
+                        "Cet outil ne dit pas combien de lignes correspondent : il peut y en avoir plus que celles chargées.")
+                        + "}");
+            }
             for (String refused : failed) {
                 paragraph(0, "{err:" + Text.of("Not returned: ", "Série non obtenue : ") + plain(refused) + "}");
             }
@@ -917,8 +950,11 @@ public final class StataMain {
     /** The result with all the rows that match: from larger answers, then page by page. */
     private static Object everyRow(String tool, Map<String, Object> arguments, Object first) {
         long total = Tidy.matched(first);
+        if (total == 0) {
+            return first;
+        }
         Map<String, Object> options = Json.object(Json.object(client().describe(tool).get("inputSchema")).get("properties"));
-        if (total == 0 || !options.containsKey("limit")) {
+        if (!options.containsKey("limit")) {
             return first;
         }
         boolean pages = options.containsKey("offset");
@@ -970,7 +1006,7 @@ public final class StataMain {
             rows.addAll(more);
         }
         Map<String, Object> fields = Json.object(first);
-        for (String count : List.of("returned_count", "returned", "row_count", "count")) {
+        for (String count : Tidy.RETURNED) {
             fields.computeIfPresent(count, (name, value) -> (long) rows.size());
         }
         if (rows.size() >= total - start) {
@@ -1188,10 +1224,13 @@ public final class StataMain {
         });
     }
 
+    /** The server's note on a period with two ends, such as July 2025 to June 2026. */
+    private static final Pattern TWO_ENDS = Pattern.compile("^(Each period has two ends|Chaque période a deux bornes)");
+
     /** The source, as dataset notes and characteristics that `save` keeps. */
     private static void document(
             String tool, Map<String, Object> arguments, List<String> citations, List<String> computed,
-            List<String> flags, List<String> failed, Map<String, Object> provenance) {
+            List<String> seriesNotes, List<String> flags, List<String> failed, Map<String, Object> provenance) {
         List<String> notes = new ArrayList<>(citations);
         notes.add(Text.of("Fetched with", "Obtenu avec") + " maplestats " + Client.VERSION + ": " + tool + " " + Json.write(arguments)
                 + ", " + Json.text(provenance.get("queried_at")));
@@ -1199,6 +1238,7 @@ public final class StataMain {
             notes.add(Text.of("Licence: ", "Licence : ") + provenance.get("licence"));
         }
         notes.addAll(computed);
+        seriesNotes.forEach(note -> notes.add("Note: " + note));
         flags.forEach(flag -> notes.add(Text.of("Quality flag, ", "Indicateur de qualité, ") + flag));
         failed.forEach(series -> notes.add("Not returned: " + series));
         if (provenance.get("limits") != null) {

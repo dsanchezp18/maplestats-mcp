@@ -293,7 +293,7 @@
       chart: "Chart", table: "Table", sources: "Sources", value: "value",
       figures: "Figure check", figMatch: "In the data", figComputed: "Computed", figNotFound: "Not found",
       figNote: "Each number in the answer, checked against the values the data server returned for this question. \"Computed\" means a difference, change, share or ratio of two returned values gives it; the formula is shown. \"Not found\" does not mean wrong: the model may have read it elsewhere or rounded differently, so check it at the source. Whole numbers under 10, years and table numbers are not checked.",
-      lineChart: "Line chart of ", barChart: "Bar chart of ",
+      lineChart: "Line chart of ", barChart: "Bar chart of ", notAvailable: "not available",
       series: "Series", period: "Period", valueCol: "Value", unit: "Unit", vector: "Vector", status: "Status",
       filterRows: "Filter rows", downloadCsv: "Download CSV", rowsShown: (n, m) => `${n} of ${m} rows`,
       tableFact: "Table", geography: "Geography", frequency: "Frequency", released: "Released",
@@ -351,7 +351,7 @@
       chart: "Graphique", table: "Tableau", sources: "Sources", value: "valeur",
       figures: "Vérification des chiffres", figMatch: "Dans les données", figComputed: "Calculé", figNotFound: "Introuvable",
       figNote: "Chaque nombre de la réponse, comparé aux valeurs que le serveur de données a renvoyées pour cette question. « Calculé » signifie qu'une différence, une variation, une part ou un rapport de deux valeurs renvoyées le donne; la formule est indiquée. « Introuvable » ne veut pas dire faux" + NB + ": le modèle l'a peut-être lu ailleurs ou arrondi autrement, vérifiez-le à la source. Les nombres entiers inférieurs à 10, les années et les numéros de tableau ne sont pas vérifiés.",
-      lineChart: "Graphique linéaire" + NB + ": ", barChart: "Graphique à barres" + NB + ": ",
+      notAvailable: "non disponible", lineChart: "Graphique linéaire" + NB + ": ", barChart: "Graphique à barres" + NB + ": ",
       series: "Série", period: "Période", valueCol: "Valeur", unit: "Unité", vector: "Vecteur", status: "Statut",
       filterRows: "Filtrer les lignes", downloadCsv: "Télécharger le CSV",
       rowsShown: (n, m) => `${n} ligne${n > 1 ? "s" : ""} sur ${m}`,
@@ -533,19 +533,29 @@
     }
     return svg;
   }
+  const day = (period) => (period.endsWith("-01-01") ? period.slice(0, 4) : period);
   function bars(members) {
     const W = 760, H = 12 + 34 * members.length, P = { l: 12, r: 110, t: 6, b: 6 };
-    const values = members.map(({ s }) => (s.points.find((p) => p.value != null) || {}).value ?? 0);
-    const max = Math.max(...values.map(Math.abs), 1e-9);
+    // A suppressed or missing value has no bar: its status is written instead, never a 0.
+    const shown = members.map(({ s }) => s.points.find((p) => p.value != null));
+    const max = Math.max(...shown.map((p) => Math.abs(p ? p.value : 0)), 1e-9);
     const svg = svgEl("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img" });
     svg.setAttribute("aria-label", t("barChart") + members.map(({ s }) => s.title).join("; "));
     members.forEach(({ s, i }, k) => {
-      const v = values[k], yy = P.t + 34 * k + 6, w = (W - P.l - P.r) * Math.abs(v) / max;
+      const point = shown[k], yy = P.t + 34 * k + 6;
+      if (!point) {
+        const last = s.points[s.points.length - 1] || {};
+        const missing = svgEl("text", { x: P.l, y: yy + 15 });
+        missing.textContent = `${last.status || t("notAvailable")}${last.period ? ` (${day(last.period)})` : ""}`;
+        const why = svgEl("title"); why.textContent = `${s.title}: ${missing.textContent}`;
+        missing.append(why); svg.append(missing);
+        return;
+      }
+      const v = point.value, w = (W - P.l - P.r) * Math.abs(v) / max;
       const bar = svgEl("rect", { x: P.l, y: yy, width: Math.max(w, 1), height: 22, rx: 3, fill: colour(i) });
       const tip = svgEl("title"); tip.textContent = `${s.title}: ${fmt(v)}`; bar.append(tip);
-      const at = (s.points.find((p) => p.value != null) || {}).period || "";
       const label = svgEl("text", { x: P.l + w + 6, y: yy + 15 });
-      label.textContent = fmt(v) + (at ? " (" + (at.endsWith("-01-01") ? at.slice(0, 4) : at) + ")" : "");
+      label.textContent = fmt(v) + (point.period ? ` (${day(point.period)})` : "");
       svg.append(bar, label);
     });
     return svg;

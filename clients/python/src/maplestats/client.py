@@ -20,6 +20,7 @@ from maplestats.tidy import (
     clean_names,
     column_names,
     provenance,
+    repeated_text,
     resolve_shared_notes,
     rows_and_left_out,
     warning_text,
@@ -373,6 +374,9 @@ class Client:
         warning = warning_text(payload)
         if warning:
             warnings.warn(f"{tool}: {warning}", stacklevel=2)
+        repeated = repeated_text(payload)
+        if repeated:
+            warnings.warn(f"{tool}: {repeated}", stacklevel=2)
         rows, left_out = rows_and_left_out(payload)
         columns = column_names(payload, rows)
         names = clean_names(columns)

@@ -176,26 +176,90 @@ def _left_out(node: Any, best: list[Record], prefix: str = "") -> Record:
     return left
 
 
+# The names tools give the list that is the data, whatever describes it beside it (its
+# columns, flags, files or series), best first.
+_TABLES = (
+    "rows",
+    "records",
+    "observations",
+    "ranked",
+    "awards",
+    "projects",
+    "occurrences",
+    "candidates",
+    "groups",
+)
+
+
+def _main_list(payload: Any, lists: list[list[Record]]) -> list[Record] | None:
+    """The list the result names as its data, else its longest list of objects.
+
+    Until 2026-12-25 a short result lost to the longer list that describes it: two rows
+    of a dataset came back as its twelve column descriptions. A named list that is empty
+    means that nothing was found.
+    """
+    named = payload if isinstance(payload, dict) else {}
+    for name in _TABLES:
+        rows = named.get(name)
+        if isinstance(rows, list) and _is_record_list(rows):
+            return rows
+    by_series = _is_record_list(named.get("series"))
+    if any(
+        named.get(n) == [] for n in _TABLES[:3] if n != "observations" or not by_series
+    ):
+        return []
+    return max(lists, key=len, default=None)
+
+
+def _unwrapped(payload: Any) -> Any:
+    """The result itself, with a sheet's `header` and rows of cells as a query result.
+
+    FastMCP wraps a list result under "result". A cell without a heading is column_N,
+    and a short row is filled with blanks.
+    """
+    if not isinstance(payload, dict):
+        return payload
+    if isinstance(payload.get("result"), list):
+        return payload["result"]
+    rows, above = payload.get("rows"), payload.get("header_rows")
+    header = payload.get("header") or (
+        above[-1] if isinstance(above, list) and above else None
+    )
+    if (
+        payload.get("columns")
+        or not isinstance(header, list)
+        or not isinstance(rows, list)
+    ):
+        return payload
+    if not all(isinstance(row, list) for row in rows):
+        return payload
+    width = max(map(len, [header, *rows]))
+    names = [str(name or f"column_{i}") for i, name in enumerate(header, 1)]
+    names += [f"column_{i}" for i in range(len(header) + 1, width + 1)]
+    kept = {k: v for k, v in payload.items() if k not in ("header", "header_rows")}
+    filled = [row + [None] * (width - len(row)) for row in rows]
+    return {**kept, "columns": names, "rows": filled}
+
+
 def rows_and_left_out(payload: Any) -> tuple[list[Record], Record]:
     """The table a result holds and what it leaves out.
 
     A query result (`columns` with `rows` as lists of cells) is the table when there
-    is one, else the largest list of objects. When each object holds its own list of
+    is one, else the result's `rows`, else its largest list of objects. When each object holds its own list of
     objects (a series and its observations), every inner object is one row carrying
     the outer object's other fields; an outer object without any keeps one row. A
     result whose only filled list is `failed` has no rows.
     """
-    if isinstance(payload, dict) and isinstance(payload.get("result"), list):
-        payload = payload["result"]
+    payload = _unwrapped(payload)
     table = _query_table(payload)
-    lists = _record_lists(payload) if table is None else []
+    main = _main_list(payload, _record_lists(payload)) if table is None else None
     if table is not None:
         # A query result is the data, however long the lists beside it, and even empty.
         source = table["rows"]
         names = _number_repeats(table["columns"])
         best = [dict(zip(names, row, strict=True)) for row in source]
-    elif lists:
-        source = best = max(lists, key=len)
+    elif main is not None:
+        source = best = main
     elif not isinstance(payload, dict):
         return [], {}
     elif _is_record_list(payload.get("failed")):
@@ -216,19 +280,67 @@ def rows_and_left_out(payload: Any) -> tuple[list[Record], Record]:
         return row[key] if _is_record_list(row.get(key)) else []
 
     key = max(child_keys, key=lambda k: sum(len(children(row, k)) for row in best))
+    outers = [
+        _flatten({k: v for k, v in parent.items() if k != key}) for parent in best
+    ]
+    taken = {name for outer in outers for name in outer}
     rows: list[Record] = []
-    for parent in best:
-        outer = _flatten({k: v for k, v in parent.items() if k != key})
-        # An object with no inner rows keeps one row, so the series stays visible.
-        rows += [{**outer, **_flatten(child)} for child in children(parent, key)] or [
-            outer
+    for parent, outer in zip(best, outers, strict=True):
+        inner = [
+            # An inner field that shares an outer field's name is told apart by its list.
+            {f"{key}.{k}" if k in taken else k: v for k, v in _flatten(child).items()}
+            for child in children(parent, key)
         ]
+        # An object with no inner rows keeps one row, so the series stays visible.
+        rows += [{**outer, **child} for child in inner] or [outer]
     return rows, left
+
+
+# Inner lists that are the data of their parent: a repeated parent is what is wanted.
+_DATA_LISTS = {"observations", "values", "points", "data", "rows", "series"}
+
+
+def repeated_text(payload: Any) -> str | None:
+    """The warning that a figure of the outer objects is on several rows, or None.
+
+    An award listed once per co-applicant has its amount on each of those rows: a sum
+    counts it that many times.
+    """
+    payload = _unwrapped(payload)
+    lists = _record_lists(payload) if _query_table(payload) is None else []
+    best = _main_list(payload, lists)
+    if not best:
+        return None
+    sizes: dict[str, int] = {}
+    for row in best:
+        for key, value in row.items():
+            if _is_record_list(value):
+                sizes[key] = sizes.get(key, 0) + len(value)
+    if not sizes:
+        return None
+    key = max(sizes, key=lambda k: sizes[k])
+    figures = [
+        name
+        for name in dict.fromkeys(k for row in best for k in row)
+        if any(
+            isinstance(row.get(name), int | float)
+            and not isinstance(row[name], bool)
+            and _is_record_list(row.get(key))
+            and len(row[key]) > 1
+            for row in best
+        )
+    ]
+    if key in _DATA_LISTS or not figures:
+        return None
+    return (
+        f"Each of the {len(best)} items has one row per entry of its `{key}`, so its own "
+        f"figures ({', '.join(figures[:3])}) repeat: keep one row per item before a sum."
+    )
 
 
 def column_names(payload: Any, rows: list[Record]) -> list[str]:
     """The rows' field names in first-seen order; a query without rows still has them."""
-    table = _query_table(payload) if not rows else None
+    table = _query_table(_unwrapped(payload)) if not rows else None
     if table is not None:
         return _number_repeats(table["columns"])
     return list(dict.fromkeys(name for row in rows for name in row))
