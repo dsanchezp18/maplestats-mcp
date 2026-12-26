@@ -214,17 +214,70 @@ left_out <- function(node, best, prefix = "") {
 }
 
 unwrap_result <- function(payload) {
-  result <- if (is_object(payload)) payload[["result"]] else NULL
-  if (is.list(result) && is.null(names(result))) result else payload
+  if (!is_object(payload)) {
+    return(payload)
+  }
+  result <- payload[["result"]]
+  if (is_plain_list(result)) result else sheet_table(payload)
 }
 
-# The result's own `rows` when it has them, else its longest list of objects.
-# A latest value (one row per series) lost to `series`, the list of the same
-# length that describes each one, until 2026-12-25.
+is_plain_list <- function(x) is.list(x) && is.null(names(x))
+
+# A sheet's `header` and rows of cells as a query result. A cell without a
+# heading is column_N, and a short row is filled with blanks.
+sheet_table <- function(payload) {
+  rows <- payload[["rows"]]
+  above <- payload[["header_rows"]]
+  last_above <- if (is_plain_list(above) && length(above) > 0) {
+    above[[length(above)]]
+  }
+  header <- payload[["header"]] %||% last_above
+  is_sheet <- is_plain_list(header) && length(header) > 0 &&
+    is.null(payload[["columns"]]) && is_plain_list(rows) &&
+    all(purrr::map_lgl(rows, is_plain_list))
+  if (!is_sheet) {
+    return(payload)
+  }
+  width <- max(lengths(c(list(header), rows)))
+  columns <- purrr::imap(header[seq_len(width)], \(name, i) {
+    if (is.null(name) || identical(name, "")) {
+      paste0("column_", i)
+    } else {
+      as.character(name)
+    }
+  })
+  sheet <- payload[!names(payload) %in% c("header", "header_rows")]
+  sheet[["columns"]] <- columns
+  sheet[["rows"]] <- purrr::map(rows, \(row) row[seq_len(width)])
+  sheet
+}
+
+# The names tools give the list that is the data, whatever describes it beside
+# it (its columns, flags, files or series), best first.
+table_names <- c(
+  "rows", "records", "observations", "ranked", "awards", "projects",
+  "occurrences", "candidates", "groups"
+)
+
+# The list the result names as its data, else its longest list of objects, or
+# NULL. Until 2026-12-25 a short result lost to the longer list that describes
+# it. A named list that is empty means that nothing was found.
 main_list <- function(payload, lists) {
-  rows <- if (is_object(payload)) payload[["rows"]] else NULL
-  if (is_record_list(rows)) {
-    return(rows)
+  named <- if (is_object(payload)) payload else list()
+  filled <- purrr::keep(table_names, \(name) is_record_list(named[[name]]))
+  if (length(filled) > 0) {
+    return(named[[filled[[1]]]])
+  }
+  by_series <- is_record_list(named[["series"]])
+  empty <- purrr::keep(
+    c("rows", "records", if (!by_series) "observations"),
+    \(name) is.list(named[[name]]) && length(named[[name]]) == 0
+  )
+  if (length(empty) > 0) {
+    return(list())
+  }
+  if (length(lists) == 0) {
+    return(NULL)
   }
   lists[[which.max(purrr::map_int(lists, length))]]
 }
@@ -238,10 +291,10 @@ repeated_text <- function(payload) {
   payload <- unwrap_result(payload)
   is_query <- !is.null(query_table_path(payload))
   lists <- if (is_query) list() else record_lists(payload)
-  if (length(lists) == 0) {
+  best <- if (!is_query) main_list(payload, lists)
+  if (length(best) == 0) {
     return(NULL)
   }
-  best <- main_list(payload, lists)
   keys <- best |>
     purrr::map(\(row) names(row)[purrr::map_lgl(row, is_record_list)]) |>
     unlist() |>
@@ -281,7 +334,7 @@ repeated_text <- function(payload) {
 rows_and_left_out <- function(payload) {
   payload <- unwrap_result(payload)
   path <- query_table_path(payload)
-  lists <- if (is.null(path)) record_lists(payload) else list()
+  main <- if (is.null(path)) main_list(payload, record_lists(payload)) else NULL
   failed <- if (is_object(payload)) payload[["failed"]] else NULL
 
   if (!is.null(path)) {
@@ -295,9 +348,9 @@ rows_and_left_out <- function(payload) {
       rlang::set_names,
       nm = query_columns(payload, path)
     )
-  } else if (length(lists) > 0) {
-    best <- main_list(payload, lists)
-    source <- best
+  } else if (!is.null(main)) {
+    best <- main
+    source <- if (length(best) > 0) best else structure(list(), is_table = TRUE)
   } else if (is_record_list(failed)) {
     # The source refused every series: there is no row, and `failed` says why.
     no_rows <- structure(list(), is_table = TRUE)

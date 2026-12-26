@@ -787,8 +787,11 @@ program define maplestats_period, sclass
         local from "1800-01-01"
     }
     if "`to'" == "" {
+
+        * A projection's last period is decades away.
+
         local open "from"
-        local to = string(daily(c(current_date), "DMY"), "%tdCCYY-NN-DD")
+        local to "2199-12-31"
     }
     foreach side in from to {
         local text = strlower("``side''")
@@ -985,15 +988,8 @@ program define maplestats_memory_range, sclass
                 local first = dof`letter'(`first')
                 local end = dof`letter'(`end' + 1) - 1
             }
-            local today = daily(c(current_date), "DMY")
-            if `end' > `today' {
-                sreturn local typed = "from " + string(`first', "%tdCCYY-NN-DD")
-            }
-            local end = min(`end', `today')
-            if `first' <= `end' {
-                sreturn local from = string(`first', "%tdCCYY-NN-DD")
-                sreturn local to = string(`end', "%tdCCYY-NN-DD")
-            }
+            sreturn local from = string(`first', "%tdCCYY-NN-DD")
+            sreturn local to = string(`end', "%tdCCYY-NN-DD")
             exit
         }
     }
@@ -1200,7 +1196,7 @@ program define maplestats_deflate, rclass
     }
     maplestats_memory_range `time'
     if "`s(from)'" == "" {
-        display as error "variable `time' has no dates up to today"
+        display as error "variable `time' has no dates"
         exit 2000
     }
     local first = min(dofm(mofd(daily("`s(from)'", "YMD"))), `base_first')

@@ -604,5 +604,111 @@
    }
   ],
   "left_out": {}
+ },
+ "a_named_list_wins_over_a_longer_description": {
+  "payload": {
+   "records": [
+    {
+     "id": 1,
+     "v": 2.5
+    }
+   ],
+   "fields": [
+    {
+     "name": "id"
+    },
+    {
+     "name": "v"
+    }
+   ],
+   "total_matched": 1,
+   "provenance": {
+    "source": "x",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "id": 1,
+    "v": 2.5
+   }
+  ],
+  "left_out": {
+   "fields": "[list]",
+   "total_matched": 1
+  }
+ },
+ "a_named_list_without_rows_found_nothing": {
+  "payload": {
+   "series": {
+    "id": "A"
+   },
+   "observations": [],
+   "provenance": {
+    "source": "x",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [],
+  "left_out": {
+   "series": "[object]",
+   "observations": "[list]"
+  }
+ },
+ "the_rows_of_a_sheet_take_its_header": {
+  "payload": {
+   "sheets": [
+    {
+     "name": "a"
+    },
+    {
+     "name": "b"
+    },
+    {
+     "name": "c"
+    }
+   ],
+   "header": [
+    "Year",
+    null,
+    "Total"
+   ],
+   "rows": [
+    [
+     "2024",
+     "x",
+     "5"
+    ],
+    [
+     "2025",
+     "y",
+     "6"
+    ]
+   ],
+   "total_rows": 2,
+   "provenance": {
+    "source": "x",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "Year": "2024",
+    "column_2": "x",
+    "Total": "5"
+   },
+   {
+    "Year": "2025",
+    "column_2": "y",
+    "Total": "6"
+   }
+  ],
+  "left_out": {
+   "sheets": "[list]",
+   "total_rows": 2
+  }
  }
 }

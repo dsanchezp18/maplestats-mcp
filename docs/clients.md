@@ -115,8 +115,10 @@ use a default one and take an optional client.
     `avg_2`). `columns` then does not count as left out.
   - When that `rows` is empty, the query matched nothing: there are no rows, and the
     clients' empty frame keeps the column names.
-  - Without a query result, the result's own `rows` list of objects becomes the rows,
-    else the largest list of objects (searched four levels deep). A latest value, one
+  - A sheet read as cells (`header` and `rows`) counts as a query result.
+  - Without a query result, the list the result names as its data becomes the rows (`rows`,
+    `records`, `observations`, `ranked`, `awards`..., in that order; an empty `rows`,
+    `records` or `observations` means nothing was found), else the largest list of objects (searched four levels deep). A latest value, one
     row per series, would otherwise lose to `series`, a list as long that describes them. Neither search enters `provenance`, `context` or `failed`, so a
     call that refused more series than it returned still gives the observations.
   - When there is no list of objects but `failed`, every series was refused: there are

@@ -359,6 +359,33 @@ forvalues i = 1/`: char _dta[note0]' {
 }
 assert `found' == 1
 
+* A value withheld for confidentiality says so ----
+
+global MAPLESTATS_URL "`base'/suppressed"
+maplestats get wds_get_data_from_vectors, vector_ids(1) latest_n(2) clear
+assert status[1] == "normal" & strpos(status[2], "suppressed") == 1 & missing(value[2])
+maplestats get wds_get_data_from_vectors, vector_ids(1) latest_n(2) wide clear
+local found 0
+forvalues i = 1/`: char _dta[note0]' {
+    local found = `found' + (strpos("`: char _dta[note`i']'", "suppressed to meet") > 0)
+}
+assert `found' == 1
+
+* A period without data is error 2000, and the data in memory stay ----
+
+global MAPLESTATS_URL "`base'/nodata"
+capture noisily maplestats get wds_get_data_from_vectors, vector_ids(1) latest_n(2) clear
+assert _rc == 2000 & _N == 2
+
+* A short result and a worksheet load their rows, not what describes them ----
+
+global MAPLESTATS_URL "`base'/described"
+maplestats get ckan_datastore_search, resource_id(x) clear
+assert _N == 1 & id == 1 & v == 2.5
+global MAPLESTATS_URL "`base'/sheet"
+maplestats get bc_stats_read_file, url(x) all clear
+assert _N == 2 & year[2] == "2025" & column_2[1] == "x" & total[1] == "5"
+
 * The latest value of a series is the data, not the list that describes the series ----
 
 global MAPLESTATS_URL "`base'/latest"

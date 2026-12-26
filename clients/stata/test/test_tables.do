@@ -188,6 +188,28 @@ scalar saved = fileread(r(cache_file))
 assert strpos(saved, "from 2020-01-01") > 0
 assert strpos(saved, "end_ref_period") == strrpos(saved, "end_ref_period")
 
+assert strpos(saved, "2199-12-31") > 0
+
+* merge asks for every period in memory, later ones included: a projection has them
+
+clear
+set obs 2
+generate year = cond(_n == 1, 2020, 2060)
+format year %ty
+maplestats vector v3001, merge timevar(year) cache("`plus'/future")
+scalar saved = fileread(r(cache_file))
+assert strpos(saved, "2060-12-31") > 0
+
+* A geography made with encode cannot be matched: long merge stops instead of giving every
+* place the same values
+
+maplestats table 99-10-0001, geo("Alberta" "Ontario") products(1) last(3) long clear
+rename geography place
+encode place, generate(geography)
+local before = _N
+capture noisily maplestats table 99-10-0001, geo("Alberta") products(Food) names(food) long merge
+assert _rc == 111 & _N == `before'
+
 * Appended rows bring the names of their vectors
 
 maplestats table 99-10-0001, geo("Alberta" "Ontario") products(1) last(3) long clear

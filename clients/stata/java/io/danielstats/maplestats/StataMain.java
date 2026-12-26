@@ -526,10 +526,23 @@ public final class StataMain {
         for (int i : named) {
             String option = table.dimensions.get(i).option;
             int variable = varying.contains(i) ? 0 : Data.getVarIndex(option);
-            if (variable < 1 || !Data.isVarTypeStr(variable)) {
+            if (variable < 1) {
                 continue;
             }
             String member = first.get(i).name;
+            if (!Data.isVarTypeStr(variable)) {
+
+                // A number with value labels, as encode makes: its places cannot be compared here.
+                if (rows) {
+                    throw new MapleStatsException(111, Text.of("option merge: with long, the data in memory need a text variable "
+                                    + option + " with the names the table uses; rename yours, or make it with decode",
+                            "option merge : avec long, les données en mémoire doivent avoir une variable texte "
+                                    + option + " avec les noms du tableau ; renommez la vôtre, ou créez-la avec decode"));
+                }
+                paragraph(0, "{err:(" + Text.of("every " + option + " in memory gets the values of ",
+                        "chaque " + option + " en mémoire reçoit les valeurs de ") + plain(member) + ")}");
+                continue;
+            }
             boolean held = false;
             boolean others = false;
             for (long row = 1; row <= Data.getObsTotal() && !(held && others); row++) {
@@ -649,6 +662,11 @@ public final class StataMain {
         }
     }
 
+    private static MapleStatsException nothingFound(String tool) {
+        return new MapleStatsException(2000, Text.of("no observations: " + tool + " found nothing for these options",
+                "aucune observation : " + tool + " n'a rien trouvé pour ces options"));
+    }
+
     public static int get(String[] args) {
         return guarded(() -> {
             String tool = local("tool");
@@ -671,6 +689,9 @@ public final class StataMain {
             List<String> computed = new Computed(payload).notes;
             List<String> seriesNotes = Tidy.contextNotes(payload);
             String repeated = Tidy.repeated(payload);
+            if (failed.isEmpty() && Tidy.nothing(payload)) {
+                throw nothingFound(tool);
+            }
             Tidy.Rows result = Tidy.rows(oneSeries(payload));
             List<String> citations = Cite.named(payload, Tidy.citations(payload));
 
@@ -681,8 +702,7 @@ public final class StataMain {
                 frame.convertDates(shape.frequency);
             }
             if (frame.rows == 0 || frame.columns.isEmpty()) {
-                throw new MapleStatsException(2000, Text.of("no observations: " + tool + " found nothing for these options",
-                        "aucune observation : " + tool + " n'a rien trouvé pour ces options"));
+                throw nothingFound(tool);
             }
             if (frame.columns.size() > Data.getMaxVars()) {
                 throw new MapleStatsException(900, Text.of(

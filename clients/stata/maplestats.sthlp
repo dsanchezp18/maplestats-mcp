@@ -322,7 +322,7 @@ default.
 {title:Remarks}
 
 {pstd}
-{bf:Rows.} The result's own rows, or else its longest list, become the observations.
+{bf:Rows.} The list of rows the result names, or else its longest list, becomes the observations.
 A message in red says when an amount is repeated on several rows. When a tool
 returns several series, each observation of each series is one row and carries
 the series' own fields. For Statistics Canada series, only the main ones are kept;

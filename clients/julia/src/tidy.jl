@@ -171,17 +171,68 @@ end
 function unwrap_result(payload)
     is_object(payload) || return payload
     inner = get_key(payload, "result")
-    return inner isa AbstractVector ? inner : payload
+    return inner isa AbstractVector ? inner : sheet_table(payload)
 end
 
 """
-The path and items of the result's own `rows` when it has them, else of its longest list
-of objects. A latest value (one row per series) lost to `series`, the list of the same
-length that describes each one, until 2026-12-25.
+A sheet's `header` and rows of cells as a query result. A cell without a heading is
+column_N, and a short row is filled with blanks.
+"""
+function sheet_table(payload)
+    rows, above = get_key(payload, "rows"), get_key(payload, "header_rows")
+    header = get_key(payload, "header")
+    if header === nothing && above isa AbstractVector && !isempty(above)
+        header = last(above)
+    end
+    is_sheet =
+        header isa AbstractVector &&
+        !isempty(header) &&
+        get_key(payload, "columns") === nothing &&
+        rows isa AbstractVector &&
+        all(row -> row isa AbstractVector, rows)
+    is_sheet || return payload
+    width = maximum(length, Any[header, rows...])
+    cell(row, i) = i <= length(row) ? row[i] : nothing
+    name(i) = cell(header, i) in (nothing, "") ? "column_$(i)" : string(header[i])
+    kept = filter(p -> !(first(p) in ("header", "header_rows", "rows")), entries(payload))
+    columns = String[name(i) for i in 1:width]
+    filled = Any[Any[cell(row, i) for i in 1:width] for row in rows]
+    return Record([kept; "columns" => columns; "rows" => filled])
+end
+
+# The names tools give the list that is the data, whatever describes it beside it (its
+# columns, flags, files or series), best first.
+const TABLES = (
+    "rows",
+    "records",
+    "observations",
+    "ranked",
+    "awards",
+    "projects",
+    "occurrences",
+    "candidates",
+    "groups",
+)
+
+"""
+The path and items of the list the result names as its data, else of its longest list of
+objects, or `nothing`. Until 2026-12-25 a short result lost to the longer list that
+describes it. A named list that is empty means that nothing was found.
 """
 function main_list(payload, lists)
-    own = findfirst(found -> first(found) == ["rows"], lists)
-    return lists[something(own, argmax(length.(last.(lists))))]
+    for name in TABLES
+        own = findfirst(found -> first(found) == [name], lists)
+        own === nothing || return lists[own]
+    end
+    if is_object(payload)
+        by_series = is_record_list(get_key(payload, "series"))
+        for name in ("rows", "records", "observations")
+            value = get_key(payload, name)
+            name == "observations" && by_series && continue
+            value isa AbstractVector && isempty(value) && return String[] => Record[]
+        end
+    end
+    return isempty(lists) ? nothing : lists[argmax(length.(last.(lists)))]
 end
 
 # Inner lists that are the data of their parent: a repeated parent is what is wanted.
@@ -193,9 +244,10 @@ listed once per co-applicant has its amount on each of those rows.
 """
 function repeated_text(payload)
     payload = unwrap_result(payload)
-    lists = query_table(payload) === nothing ? record_lists(payload) : []
-    isempty(lists) && return nothing
-    best = last(main_list(payload, lists))
+    query_table(payload) === nothing || return nothing
+    main = main_list(payload, record_lists(payload))
+    (main === nothing || isempty(last(main))) && return nothing
+    best = last(main)
     keys = unique(k for row in best for (k, v) in entries(row) if is_record_list(v))
     isempty(keys) && return nothing
     function inner_size(row, key)
@@ -226,15 +278,15 @@ row. A result whose only filled list is `failed` has no rows.
 function rows_and_left_out(payload)
     payload = unwrap_result(payload)
     table = query_table(payload)
-    lists = table === nothing ? record_lists(payload) : []
+    main = table === nothing ? main_list(payload, record_lists(payload)) : nothing
     if table !== nothing
         # A query result is the data, however long the lists beside it, and even empty.
         path, node = table
         best_path = [path; "rows"]
         columns = query_columns(node)
         best = Record[Record(columns .=> row) for row in get_key(node, "rows")]
-    elseif !isempty(lists)
-        best_path, best = main_list(payload, lists)
+    elseif main !== nothing
+        best_path, best = main
     elseif !is_object(payload)
         return (Record[], Record())
     elseif is_record_list(get_key(payload, "failed"))

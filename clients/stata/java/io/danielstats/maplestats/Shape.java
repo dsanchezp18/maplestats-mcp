@@ -73,6 +73,15 @@ public final class Shape {
                 && fields.stream().anyMatch(field -> field.startsWith("context."));
         if (vectors) {
             describeVectors();
+
+            // A value withheld for confidentiality (x) has the status "normal": this is its reason.
+            for (Map<String, Object> row : rows) {
+                Object code = row.get("security_level_code");
+                String status = Json.text(row.get("status")).toLowerCase(Locale.ROOT);
+                if (code instanceof Long && (Long) code != 0 && PLAIN.contains(status)) {
+                    row.put("status", row.getOrDefault("security_level", "suppressed"));
+                }
+            }
         }
         describeNamedSeries(payload);
         if (wide) {

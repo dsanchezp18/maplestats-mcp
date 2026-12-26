@@ -83,7 +83,7 @@ public final class Tidy {
         Map<String, Object> out = new LinkedHashMap<>();
         Json.object(node).forEach((key, value) ->
                 out.put(key, ASIDE.contains(key) ? value : named(value, depth - 1, tables)));
-        List<Object> columns = Json.array(out.get("columns"));
+        List<Object> columns = headings(out);
         List<Object> rows = Json.array(out.get("rows"));
         if (columns.isEmpty() || !(out.get("rows") instanceof List)
                 || !columns.stream().allMatch(column -> column instanceof String)
@@ -153,14 +153,70 @@ public final class Tidy {
     }
 
     /**
-     * The result's own "rows" when it has them, else its longest list of objects.
+     * The names tools give the list that is the data, whatever describes it beside it (its
+     * columns, flags, files or series), best first.
+     */
+    private static final List<String> TABLES = List.of("rows", "records", "observations", "ranked", "awards",
+            "projects", "occurrences", "candidates", "groups");
+
+    /**
+     * The list the result names as its data, else its longest list of objects, or null.
      *
-     * <p>A latest value (one row per series) lost to "series", the list of the same length that
-     * describes each one, until 2026-12-25.
+     * <p>Until 2026-12-25 a short result lost to the longer list that describes it: two rows of a
+     * dataset came back as its twelve column descriptions. A named list that is empty means that
+     * nothing was found.
      */
     private static List<Object> mainList(Object payload) {
-        Object rows = Json.object(payload).get("rows");
-        return isRecords(rows) ? Json.array(rows) : longestRecords(payload);
+        Map<String, Object> fields = Json.object(payload);
+        for (String name : TABLES) {
+            if (isRecords(fields.get(name))) {
+                return Json.array(fields.get(name));
+            }
+        }
+        for (String name : TABLES.subList(0, isRecords(fields.get("series")) ? 2 : 3)) {
+            if (fields.get(name) instanceof List && Json.array(fields.get(name)).isEmpty()) {
+                return new ArrayList<>();
+            }
+        }
+        return longestRecords(payload);
+    }
+
+    /** Whether every series of the result came back without a single observation. */
+    public static boolean nothing(Object result) {
+        List<Object> main = mainList(unwrapped(result));
+        return main != null && !main.isEmpty() && main.stream().map(item -> Json.object(item).get("observations"))
+                .allMatch(inner -> inner instanceof List && Json.array(inner).isEmpty());
+    }
+
+    /** A sheet's column names: "columns", "header" or the last of "header_rows". */
+    private static List<Object> headings(Map<String, Object> node) {
+        List<Object> above = Json.array(node.get("header_rows"));
+        List<Object> header = !Json.array(node.get("header")).isEmpty() || above.isEmpty()
+                ? Json.array(node.get("header")) : Json.array(above.get(above.size() - 1));
+        List<Object> rows = Json.array(node.get("rows"));
+        if (node.get("columns") != null || header.isEmpty() || !rows.stream().allMatch(row -> row instanceof List)) {
+            return Json.array(node.get("columns"));
+        }
+        int width = Math.max(header.size(), rows.stream().mapToInt(row -> Json.array(row).size()).max().orElse(0));
+        List<Object> names = new ArrayList<>();
+        for (int i = 0; i < width; i++) {
+            String name = i < header.size() ? Json.text(header.get(i)) : "";
+            names.add(name.isEmpty() ? "column_" + (i + 1) : name);
+        }
+
+        // A short row is filled with blanks.
+        List<Object> filled = new ArrayList<>();
+        for (Object row : rows) {
+            List<Object> cells = new ArrayList<>(Json.array(row));
+            while (cells.size() < width) {
+                cells.add(null);
+            }
+            filled.add(cells);
+        }
+        node.put("rows", filled);
+        node.remove("header");
+        node.remove("header_rows");
+        return names;
     }
 
     /** Inner lists that are the data of their parent: a repeated parent is what is wanted. */
@@ -218,7 +274,12 @@ public final class Tidy {
 
     /** The rows a result lists, to which the ones of its next pages can be added, or null. */
     public static List<Object> listed(Object payload) {
-        return mainList(unwrapped(payload));
+        Object whole = unwrapped(payload);
+        List<Object> rows = Json.array(Json.object(whole).get("rows"));
+
+        // A sheet's or a query's rows are lists of cells, not objects.
+        boolean cells = !rows.isEmpty() && rows.stream().allMatch(row -> row instanceof List);
+        return cells ? rows : mainList(whole);
     }
 
     /** How many rows a call matched when it returned only some of them, else 0. */
