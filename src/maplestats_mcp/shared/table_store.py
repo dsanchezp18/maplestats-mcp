@@ -32,7 +32,7 @@ from pathlib import Path
 
 import anyio
 
-from maplestats_mcp.shared import duck, file_tables
+from maplestats_mcp.shared import duck, file_tables, upstream_wait
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 from maplestats_mcp.shared.executor import run_in_pool
 from maplestats_mcp.shared.fr_typography import call_error
@@ -152,7 +152,7 @@ async def _build(table: bytes, target: Path, strict: bool, max_bytes: int) -> Pa
 async def local_table(table: bytes, *, strict: bool, root: Path, max_bytes: int) -> Path:
     """The Parquet copy of a CSV table, converting it on first use.
 
-    A conversion that outlives the caller's timeout keeps running (asyncio.shield),
+    A conversion that outlives the caller's timeout keeps running (upstream_wait.shared),
     so a retry finds it finished, as in on_fir/store.py.
     """
     digest = await run_in_pool(lambda: hashlib.sha256(table).hexdigest()[:32])
@@ -164,7 +164,7 @@ async def local_table(table: bytes, *, strict: bool, root: Path, max_bytes: int)
     if task is None or task.done():
         task = asyncio.create_task(_build(table, target, strict, max_bytes))
         _conversions[target.name] = task
-    return await asyncio.shield(task)
+    return await upstream_wait.shared(task)
 
 
 def query(

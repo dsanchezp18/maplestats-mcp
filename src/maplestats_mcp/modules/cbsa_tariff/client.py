@@ -67,7 +67,7 @@ from maplestats_mcp.modules.cbsa_tariff.schemas import (
     TariffRate,
     TariffSearch,
 )
-from maplestats_mcp.shared import duck
+from maplestats_mcp.shared import duck, upstream_wait
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.capped_io import FileTooLarge, copy_capped
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
@@ -536,7 +536,7 @@ async def local_table(edition: TariffEdition, lang: str) -> tuple[Path, bool]:
     if task is None or task.done():
         task = asyncio.create_task(_download_and_convert(edition, target, lang))
         _downloads[key] = task
-    return await asyncio.shield(task), False
+    return await upstream_wait.shared(task), False
 
 
 # ---------------------------------------------------------------- queries

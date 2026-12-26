@@ -13,9 +13,10 @@ on every call.
   values, periods, units and scale, geography and members (the series title),
   the citation line, status and quality flags that differ from "normal", every
   caveat and limit in provenance (seasonal adjustment, revisions, "newer data
-  exist", what was cut), the source URL, the licence's name and link and
-  whether commercial use is allowed. It drops what repeats or what only a
-  script needs: queried_at, cached, schema_name, freshness prose, the
+  exist", what was cut), the source URL, the licence's name and link (its whole
+  text when they are not at its head) and whether commercial use is allowed. It
+  drops what repeats or what only a script needs: queried_at, cached,
+  schema_name, freshness prose that does not qualify the values, the
   reproduce hint (said once, in `detail`), per-observation codes
   (decimals, status_code, ...), default flags ("normal", "none", "public"),
   empty fields, and members or titles the citation or series title already
@@ -107,9 +108,10 @@ METADATA_TOOLS = frozenset(
     }
 )
 # A dimension with more members than this lists its first _MEMBERS_SHOWN in a brief
-# result, unless the call asked for members (dimension= or member_query=).
+# result, unless the call asked for members (_MEMBER_ARGUMENTS).
 MEMBERS_KEPT = 30
 _MEMBERS_SHOWN = 10
+_MEMBER_ARGUMENTS = ("dimension", "member_query", "member_limit", "member_offset")
 # A note or description longer than this is cut to its first sentence.
 _LONG_TEXT_CHARS = 200
 _LONG_TEXT_KEYS = frozenset(
@@ -135,7 +137,8 @@ _SENTENCE = re.compile(r"^(.+?[.!?])(?:\s|$)", re.DOTALL)
 _HTML_TAG = re.compile(r"<[^<>]{1,200}>")
 
 # Provenance fields a brief result keeps. Dropped: queried_at, cached, lang,
-# schema_name, freshness and reproduce (said once, in the result's `detail`).
+# schema_name, freshness (but see _FRESHNESS_CAUTION) and reproduce (said once, in the
+# result's `detail`).
 _PROVENANCE_KEPT = (
     "source",
     "url",
@@ -200,8 +203,23 @@ _SHARED_MIN_CHARS = 40
 _SHARED_REF = "shared_notes[{i}]"
 
 _JSON_NUMBER = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?")
+# Freshness text that says how far to trust the values, not only when they are updated:
+# some modules state it nowhere else (EPCOR's "unvalidated monitoring data").
+_FRESHNESS_CAUTION = re.compile(
+    r"\b(?:unvalidated|unverified|not quality-checked|raw data|preliminary|provisional|partial"
+    r"|non validées|non vérifiées|données brutes|provisoires?|partielle)\b",
+    re.IGNORECASE,
+)
 # "Name (https://link)" at the head of a licence text: its name and link.
 _LICENCE_HEAD = re.compile(r"^(.{3,160}?\(https?://[^)\s]+\))")
+# Words by which the head of a licence text names terms, not only the source.
+_LICENCE_WORD = re.compile(
+    r"licen[cs]e|terms|conditions|creative commons|\bCC[ -]?(?:BY|0)|public domain"
+    r"|domaine public|copyright|droits? d'auteur|permission|autorisation|\bavis\b|intellectu",
+    re.IGNORECASE,
+)
+_LINK = re.compile(r"https?://\S+")
+_LICENCE_MAX_CHARS = 1000
 
 Scalar = str | int | float | bool | None
 
@@ -660,8 +678,9 @@ def _brief_metadata(
     cut: set[str],
 ) -> dict[str, Any]:
     body: Any = payload.get("result") if wrapped else payload
-    # A call that names a dimension or searches members wants those members.
-    keep_members = any(arguments.get(k) not in (None, "") for k in ("dimension", "member_query"))
+    # A call that names a dimension, searches members or pages through them wants those
+    # members; provenance.limits already counts the page the tool returned.
+    keep_members = any(arguments.get(k) not in (None, "") for k in _MEMBER_ARGUMENTS)
     body = _metadata(body, normalize_lang(lang), keep_members, cut)
     return {**payload, "result": body} if wrapped else body
 
@@ -769,18 +788,27 @@ def _common_values(items: list[Any]) -> dict[str, Any]:
 
 
 def licence_id(text: str) -> str:
-    """A licence's name and link, without the attribution and conditions after them."""
-    head = _LICENCE_HEAD.match(text.strip())
-    if head:
-        return head.group(1)
-    first = re.split(r"(?<=[.;])\s", text.strip(), maxsplit=1)[0]
-    return first if len(first) <= 200 else first[:197] + "..."
+    """A licence's name and link, without the attribution and conditions after them.
+
+    The whole text when its head names no terms ("Source: Eurostat (https://...)", "Two
+    statements apply."), or names them without the link the text gives further on.
+    """
+    text = text.strip()
+    head = _LICENCE_HEAD.match(text)
+    first = head.group(1) if head else re.split(r"(?<=[.;])\s", text, maxsplit=1)[0]
+    named = _LICENCE_WORD.search(_LINK.sub("", first)) is not None
+    if not named or (_LINK.search(text) and not _LINK.search(first)):
+        return text if len(text) <= _LICENCE_MAX_CHARS else text[: _LICENCE_MAX_CHARS - 3] + "..."
+    return first if head or len(first) <= 200 else first[:197] + "..."
 
 
 def _brief_provenance(provenance: dict[str, Any]) -> dict[str, Any]:
     kept = {
         k: provenance.get(k) for k in _PROVENANCE_KEPT if provenance.get(k) not in (None, "", [])
     }
+    freshness = provenance.get("freshness")
+    if isinstance(freshness, str) and _FRESHNESS_CAUTION.search(freshness):
+        kept["freshness"] = freshness
     licence = kept.get("licence")
     if isinstance(licence, str):
         kept["licence"] = licence_id(licence)

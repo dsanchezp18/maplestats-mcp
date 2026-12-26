@@ -175,13 +175,19 @@ def with_profile(app, profile_app, path: str):
             yield state
 
     app.router.lifespan_context = both
+    # Starlette would answer "/mcp/" with a redirect to http:// behind a TLS proxy, which
+    # clients refuse or follow in clear text.
+    app.router.redirect_slashes = False
+    profile_app.router.redirect_slashes = False
 
     async def wrapped(scope, receive, send):
         # Exactly the spellings shared/security.py limits: any other one (a second slash)
-        # would reach the profile without the token, origin and rate checks.
+        # would reach an MCP app without the token, origin and rate checks.
         if scope["type"] == "http" and scope["path"] in (path, f"{path}/"):
             await profile_app({**scope, "path": path}, receive, send)
             return
+        if scope["type"] == "http" and scope["path"] == "/mcp/":
+            scope = {**scope, "path": "/mcp"}
         await app(scope, receive, send)
 
     return wrapped

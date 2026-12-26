@@ -9,7 +9,8 @@ running. This module gives parsing its own small pool
 (MAPLE_PARSE_WORKERS, default 4) so it never starves name resolution,
 and a wall-clock budget (MAPLE_PARSE_TIMEOUT_SECONDS, default 60):
 
-- the awaiting call gives up at the deadline and raises UpstreamError;
+- the awaiting call gives up at the deadline and raises UpstreamError, or
+  UpstreamUnavailable when no worker was free to start the parse;
 - parsers that loop over rows call `check_deadline()` so the worker
   thread itself stops soon after, freeing its slot for the next call.
 
@@ -29,7 +30,8 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 from maplestats_mcp import config
-from maplestats_mcp.shared.errors import UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.fr_typography import call_error
 
 _executor: ThreadPoolExecutor | None = None
 _tabulation_executor: ThreadPoolExecutor | None = None
@@ -138,8 +140,10 @@ async def run_parse[**P, T](
     # Copy contextvars the way asyncio.to_thread does, so code that reads
     # them inside the parser behaves the same.
     context = contextvars.copy_context()
+    started = threading.Event()
 
     def call() -> T:
+        started.set()
         return context.run(func, *args, **kwargs)
 
     loop = asyncio.get_running_loop()
@@ -151,8 +155,22 @@ async def run_parse[**P, T](
     except (TimeoutError, ParseBudgetExceeded) as exc:
         # The worker's own check_deadline() can fire a moment before the wait
         # above times out. Both end up here so the caller reads one message.
+        if not started.is_set():
+            # Other calls' files held every worker: nothing is known about this one.
+            raise call_error(
+                UpstreamUnavailable,
+                f"The server was busy reading other files for {budget:.0f} s, so this file was "
+                "not read. Fix: make the same call again in about a minute.",
+                f"Le serveur a été occupé à lire d'autres fichiers pendant {budget:.0f} s ; ce "
+                "fichier n'a donc pas été lu. Solution : refaites le même appel dans environ "
+                "une minute.",
+            ) from exc
         name = getattr(func, "__name__", "parser")
-        raise ParseBudgetExceeded(
+        raise call_error(
+            ParseBudgetExceeded,
             f"Parsing the file ({name}) took longer than {budget:.0f} s and was stopped; "
-            "the file is too large or unusually shaped. Ask for one sheet or fewer rows."
+            "the file is too large or unusually shaped. Ask for one sheet or fewer rows.",
+            f"La lecture du fichier ({name}) a dépassé {budget:.0f} s et a été arrêtée ; le "
+            "fichier est trop volumineux ou d'une structure inhabituelle. Demandez une seule "
+            "feuille ou moins de lignes.",
         ) from exc
