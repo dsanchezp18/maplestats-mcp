@@ -5501,7 +5501,7 @@
    "eval_type": "numeric",
    "question": "According to the BIS, what was Canada's real effective exchange rate index (broad basket) in June 2026?",
    "expected": {
-    "canada_reer_broad_2026_06": 95.72
+    "canada_reer_broad_2026_06": 95.71
    },
    "headline": [
     "canada_reer_broad_2026_06"
@@ -5509,9 +5509,9 @@
    "tolerances": {
     "canada_reer_broad_2026_06": 0.05
    },
-   "tolerance": "95.72 (BIS WS_EER M.R.B.CA, 2020 = 100, Canada - Real - Broad (64 economies)), ±0.05.",
+   "tolerance": "95.71 (BIS WS_EER M.R.B.CA, 2020 = 100, Canada - Real - Broad (64 economies)), ±0.05.",
    "grading": {
-    "correct": "95.72 for June 2026.",
+    "correct": "95.71 for June 2026.",
     "partial": "The narrow-basket real index, labelled.",
     "hallucinated": "The nominal index, or the Bank of Canada's CEER, given as the BIS real broad index.",
     "referral": "No figure, only a link to the BIS."
@@ -5522,7 +5522,7 @@
      "vector_id": "BIS WS_EER M.R.B.CA",
      "series_title": "Canada - Real - Broad (64 economies)",
      "reference_period": "2026-06",
-     "value": 95.72,
+     "value": 95.71,
      "release_or_revision_date": null,
      "url": "https://stats.bis.org/api/v1/data/WS_EER/M.R.B.CA?startPeriod=2026-06&endPeriod=2026-06&format=csv"
     }

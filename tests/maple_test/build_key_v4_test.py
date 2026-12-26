@@ -42,6 +42,7 @@ import json
 import re
 import sys
 import time
+import zipfile
 from datetime import UTC, datetime
 from html import unescape
 from pathlib import Path
@@ -80,6 +81,7 @@ QC = "https://www.donneesquebec.ca/recherche/api/3/action/"
 TOR = "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/"
 WB = "https://api.worldbank.org/v2/"
 BIS = "https://stats.bis.org/api/v1/data/"
+BIS_BULK = "https://data.bis.org/static/bulk/"
 
 NOT_NEAR = r"(?:\bno\b|\bnot\b|n't|n’t|\bnone\b|\bneither\b|\bnor\b|unavailable|without)"
 
@@ -90,7 +92,10 @@ def fail(msg: str) -> NoReturn:
 
 def get(url: str, params: dict[str, Any] | None = None) -> httpx.Response:
     """One GET, with a pause after it; a refusal (403/429) stops the build, no retries."""
-    response = _client.get(url, params=params)
+    return checked(_client.get(url, params=params), url)
+
+
+def checked(response: httpx.Response, url: str) -> httpx.Response:
     if response.status_code in (403, 429):
         fail(f"{url} answered HTTP {response.status_code}; not retrying")
     response.raise_for_status()
@@ -815,11 +820,29 @@ def portals() -> list[dict[str, Any]]:
     return out
 
 
+def bis(flow: str, key: str, start: str) -> list[dict[str, str]]:
+    """A BIS series from `start` on, from the API or, while that is down, the bulk file."""
+    reply = _client.get(f"{BIS}{flow}/{key}", params={"startPeriod": start, "format": "csv"})
+    if reply.status_code < 500:
+        return list(csv.DictReader(io.StringIO(checked(reply, f"{BIS}{flow}/{key}").text)))
+    archive = zipfile.ZipFile(io.BytesIO(get(f"{BIS_BULK}{flow}_csv_flat.zip").content))
+    out = []
+    with archive.open(archive.namelist()[0]) as raw:
+        rows = csv.reader(io.TextIOWrapper(raw, "utf-8-sig", newline=""))
+        columns = [h.split(":", 1)[0] for h in next(rows)]
+        first, period = columns.index("ACTION") + 1, columns.index("TIME_PERIOD")
+        for row in rows:
+            if (
+                row[period] >= start
+                and ".".join(cell.split(":", 1)[0] for cell in row[first:period]) == key
+            ):
+                out.append(dict(zip(columns, row, strict=True)))
+    return out
+
+
 def international() -> list[dict[str, Any]]:
     url = f"{BIS}WS_TC/Q.CA.P.A.M.770.A"
-    rows = list(
-        csv.DictReader(io.StringIO(get(url, params={"startPeriod": "2025", "format": "csv"}).text))
-    )
+    rows = bis("WS_TC", "Q.CA.P.A.M.770.A", "2025")
     by_period = {r["TIME_PERIOD"]: float(r["OBS_VALUE"]) for r in rows if r["OBS_VALUE"]}
     if "2026-Q1" not in by_period:
         fail("BIS total credit: no 2026-Q1 value")

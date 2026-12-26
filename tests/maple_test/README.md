@@ -1913,6 +1913,20 @@ uv run python -m tests.maple_test grade --version v6
 uv run python -m tests.maple_test.score_v6
 ```
 
+### Checks on the benchmark itself
+
+Added 2026-12-26, after reading how comparable benchmarks handle the same problems.
+
+- **Same-day key check** (`same_day.py`). Re-reads the publishers behind the key in the same hours
+  as a run and says which answers hold, which moved and which could not be read. It changes no
+  key. It does not cover the neutral set's questions (Q-*), which have no builder.
+- **Second grader** (`second_grader.py`). Draws answers at random, half graded correct and half
+  not, hides the tool and the grade, and compares a second reader's grades with ours. Grades
+  reviewed only when an answer failed cannot show how many passes are wrong.
+- **Repeats.** One pass cannot separate a tool's skill from luck on a question. `--repeat 3` asks
+  every question three times; the score averages the passes, and the 95% range resamples
+  questions, not answers, so three passes are never counted as three questions.
+
 ### The api_agent arm: no MCP server, but a shell
 
 `api_agent` (added 2026-12-26) asks what MapleStats adds over a coding agent that calls the
@@ -1954,8 +1968,9 @@ correct new answer to Q-39 can therefore be marked wrong.
 
 **BIS questions, checked 2026-12-26.** The API was still down, so five of the six were read
 from the BIS's bulk download files. N-24 changes from 218.8% to 219.0% of GDP in v4 and v5
-(revised by the BIS, file of Nov. 27); X-10, X-11, X-12 and H-24 still hold. X-09 was not
-re-read. In v6 the same N-24 correction is due before the question is asked of any tool.
+(revised by the BIS, file of Nov. 27); H-24 from 95.72 to 95.71, inside its
+tolerance; X-10, X-11 and X-12 still hold. X-09 was not
+re-read. In v6 the same corrections are due before the question is asked of any tool.
 
 ## Shelf life
 
