@@ -247,6 +247,10 @@ def _r_filter(item: Filter) -> str:
         return f"str_to_lower(str_trim({columns[0]})) %in% c(\n{values}\n    )"
     if item.op == "starts":
         return f"str_starts(as.character({columns[0]}), fixed({_quote(str(item.value))}))"
+    if item.op in ("since", "until"):
+        # The first day of the period: "2019/2020" and "2019" are 2019-01-01.
+        day = f'str_sub(str_c(str_remove({columns[0]}, "/.*"), "-01-01"), 1, 10)'
+        return f"{day} {'>=' if item.op == 'since' else '<='} {_quote(item.value)}"
     symbol = {"eq": "==", "ge": ">=", "le": "<="}[item.op]
     if isinstance(item.value, int | float) and not isinstance(item.value, bool):
         # Delimited files are read as text, so numbers are compared as numbers.
@@ -630,6 +634,11 @@ def _py_filter(item: Filter) -> str:
         )
     if item.op == "starts":
         return f"pl.col({item.columns[0]!r}).cast(pl.Utf8).str.starts_with({str(item.value)!r})"
+    if item.op in ("since", "until"):
+        # The first day of the period: "2019/2020" and "2019" are 2019-01-01.
+        first = f'pl.col({item.columns[0]!r}).str.replace("/.*", "")'
+        symbol = ">=" if item.op == "since" else "<="
+        return f'({first} + "-01-01").str.slice(0, 10) {symbol} {item.value!r}'
     symbol = {"eq": "==", "ge": ">=", "le": "<="}[item.op]
     column = f"pl.col({item.columns[0]!r})"
     if isinstance(item.value, int | float):
@@ -1270,6 +1279,10 @@ def _jl_filter(item: Filter, nested: bool = False) -> str:
         return f"lowercase(strip({cell(item.columns[0])})) in ({values},)"
     if item.op == "starts":
         return f"startswith({cell(item.columns[0])}, {jl_quote(str(item.value))})"
+    if item.op in ("since", "until"):
+        # The first day of the period: "2019/2020" and "2019" are 2019-01-01.
+        day = f'first(first(split({cell(item.columns[0])}, "/")) * "-01-01", 10)'
+        return f"{day} {'>=' if item.op == 'since' else '<='} {jl_quote(item.value)}"
     symbol = {"eq": "==", "ge": ">=", "le": "<="}[item.op]
     column = f"row[{jl_quote(item.columns[0])}]"
     if isinstance(item.value, int | float) and not isinstance(item.value, bool):

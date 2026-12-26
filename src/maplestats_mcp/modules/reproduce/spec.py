@@ -25,7 +25,7 @@ Kind = Literal[
     "none",  # nothing a script can fetch; notes say why
 ]
 
-Op = Literal["contains", "terms", "words", "is", "in", "starts", "eq", "ge", "le"]
+Op = Literal["contains", "terms", "words", "is", "in", "starts", "eq", "ge", "le", "since", "until"]
 
 
 @dataclass
@@ -41,6 +41,9 @@ class Filter:
     in: the same, for any of a list of texts (a table's members, say).
     starts: the first column starts with the text.
     eq, ge, le: compare the first column with a number or ISO date text.
+    since, until: the first day of the first column's period (StatCan's REF_DATE: 2020,
+      2020-01, 2020-01-15, or 2019/2020 by its first side) against an ISO date. As text,
+      "2019/2020" sorted after "2019-12-31" and "2018" before "2018-01".
     """
 
     op: Op
