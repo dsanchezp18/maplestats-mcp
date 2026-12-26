@@ -1,7 +1,7 @@
 ### Fixed
 
-- `transit_*`: when an agency replaced its feed, an answer could join new trips to old stop
-  tables for up to a day; every table of an answer now comes from the same version of the feed.
+- `transit_*`: for up to three hours after an agency replaced its feed, an answer could join new
+  trips to old tables and fail or show no trips; its tables now come from one version of the feed.
 - `transit_get_feed_info` and the transit timetables: a feed without the two dates of
   `feed_info.txt` is dated from its calendar files, and a date outside them is refused, where it
   returned an empty timetable. A route number shared by two routes says which one runs that day.
