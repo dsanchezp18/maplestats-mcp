@@ -843,3 +843,7 @@ ROUTE_TYPES_FR: dict[int, str] = {
     11: "trolleybus",
     12: "monorail",
 }
+
+# Lines of stop_times.txt kept from one batch to the next, enough for a whole trip: the
+# reader looks along a trip's rows to tell its last stop.
+TRIP_CONTEXT_LINES = 200

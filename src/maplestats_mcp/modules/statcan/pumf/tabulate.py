@@ -378,7 +378,7 @@ def _conditions(
     value_variable: str | None,
     exclude_values: list[float] | None,
 ) -> tuple[list[str], list[Any], str | None]:
-    """WHERE clauses with their parameters, and the value expression for means."""
+    """WHERE clauses with their parameters, and the value expression of a mean or a sum."""
     where: list[str] = []
     params: list[Any] = []
     for name, codes in filters.items():
@@ -397,7 +397,7 @@ def _conditions(
             either.append(f"COALESCE({col(name)}, '') = ''")
         where.append(f"({' OR '.join(either)})" if either else "FALSE")
     value_expr = None
-    if statistic == "mean" and value_variable:
+    if statistic != "share" and value_variable:
         value_expr = f"TRY_CAST({col(value_variable)} AS DOUBLE)"
         where.append(f"{value_expr} IS NOT NULL")
         if exclude_values:
@@ -451,7 +451,8 @@ def _run_query(
 ) -> tuple[list[tuple[Any, ...]], int, float]:
     """Rows of (group codes..., n, then numerator and denominator per weight).
 
-    The numerator is SUM(w) for totals and shares, SUM(w * x) for means;
+    The numerator is SUM(w * x) with a value variable (means, and totals of an
+    amount), else SUM(w);
     the denominator is SUM(w) (used by means). weights[0] is the main
     weight; the rest are replicates, read from `replicates` (a separate
     bootstrap file joined on id_variable) when they are not in `main`.
@@ -892,11 +893,26 @@ def _release_notes(release: ReleaseRule | None, statistic: Statistic) -> list[st
     return notes
 
 
-def _value_notes(name: str, decimals: int, unlabelled: list[float] | None) -> list[str]:
-    """What was done to the averaged variable's values; `unlabelled` None: no mean."""
+def _value_notes(
+    name: str, decimals: int, unlabelled: list[float] | None, statistic: Statistic = "mean"
+) -> list[str]:
+    """What was done to the value variable's values; `unlabelled` None: there is none."""
     if unlabelled is None:
         return []
     notes: list[str] = []
+    total = statistic == "total"
+    if total:
+        notes.append(
+            say(
+                f"Each estimate is the weighted sum of {name}, not a number of people; "
+                "unweighted_n and weighted_total count the people with a value.",
+                f"Chaque estimation est la somme pondérée de {name}, et non un nombre de "
+                "personnes ; unweighted_n et weighted_total comptent les personnes qui ont une "
+                "valeur.",
+            )
+        )
+    the_en = "total" if total else "mean"
+    the_fr = "le total" if total else "la moyenne"
     if unlabelled:
         codes = _fmt_code(unlabelled[0]), _fmt_code(unlabelled[1])
         notes.append(
@@ -904,32 +920,32 @@ def _value_notes(name: str, decimals: int, unlabelled: list[float] | None) -> li
                 f"The codebook labels no special code for {name}, so {codes[0]} and {codes[1]}, "
                 "which fill the whole field, were read as not available and not applicable (as "
                 "the 2021 Census user guide says of its income variables; there, people with "
-                "no income of that kind have them too, so the mean is among recipients).",
+                f"no income of that kind have them too, so the {the_en} is among recipients).",
                 f"Le dictionnaire de données n'étiquette aucun code spécial pour {name} ; "
                 f"{codes[0]} et {codes[1]}, qui remplissent tout le champ, ont donc été lus comme "
                 "« non disponible » et « sans objet » (comme l'indique le guide du Recensement de "
                 "2021 pour ses variables de revenu ; les personnes sans revenu de ce type les ont "
-                "aussi, donc la moyenne porte sur les bénéficiaires).",
+                f"aussi, donc {the_fr} porte sur les bénéficiaires).",
             )
         )
     if decimals:
         notes.append(
             say(
-                f"The file stores {name} with {decimals} implied decimal(s); the mean and its "
+                f"The file stores {name} with {decimals} implied decimal(s); the {the_en} and its "
                 f"standard error are already divided by {10**decimals}. Filters on {name} use the "
                 "file's own numbers.",
-                f"Le fichier contient {name} avec {decimals} décimale(s) implicite(s) ; la moyenne "
-                f"et son erreur type sont déjà divisées par {10**decimals}. Les filtres sur {name} "
+                f"Le fichier contient {name} avec {decimals} décimale(s) implicite(s) ; {the_fr} "
+                f"et son erreur type sont déjà divisés par {10**decimals}. Les filtres sur {name} "
                 "utilisent les nombres du fichier.",
             )
         )
     else:
         notes.append(
             say(
-                "Some files store a variable with implied decimals; if the mean looks 10 or 100 "
+                f"Some files store a variable with implied decimals; if the {the_en} looks 10 or 100 "
                 "times too large, check the user guide.",
-                "Certains fichiers contiennent des variables à décimales implicites ; si la "
-                "moyenne paraît 10 ou 100 fois trop élevée, consultez le guide de l'utilisateur.",
+                f"Certains fichiers contiennent des variables à décimales implicites ; si {the_fr} "
+                "paraît 10 ou 100 fois trop grand, consultez le guide de l'utilisateur.",
             )
         )
     return notes
@@ -957,6 +973,17 @@ async def tabulate(
             say(
                 "statistic 'mean' needs value_variable.",
                 "La statistique « mean » exige value_variable.",
+            )
+        )
+    if statistic == "share" and value_variable:
+        raise InvalidInput(
+            say(
+                "statistic 'share' gives percentages of people and takes no value_variable. "
+                "For the share of an amount, ask for statistic 'total' with value_variable and "
+                "divide.",
+                "La statistique « share » donne des pourcentages de personnes et n'accepte pas "
+                "value_variable. Pour la part d'un montant, demandez la statistique « total » "
+                "avec value_variable et divisez.",
             )
         )
     url = client._check_url(url)
@@ -1070,7 +1097,7 @@ async def tabulate(
             )
 
     value_name = value_variable.upper() if value_variable else ""
-    averaged = by_name[value_name] if statistic == "mean" and value_variable else None
+    averaged = by_name[value_name] if value_variable else None
     reserved = reserve_codes(averaged) if averaged else []
     unlabelled = unlabelled_reserve_codes(averaged) if averaged else []
     reserved += unlabelled
@@ -1219,7 +1246,7 @@ async def tabulate(
                 "Special codes (valid skip, don't know, not stated) are included unless filtered "
                 "out"
                 + (
-                    f"; the mean leaves out {value_name}'s reserve codes "
+                    f"; the {statistic} leaves out {value_name}'s reserve codes "
                     f"{', '.join(_fmt_code(c) for c in reserved)}."
                     if reserved
                     else "."
@@ -1227,13 +1254,14 @@ async def tabulate(
                 "Les codes spéciaux (enchaînement valide, ne sait pas, non déclaré) sont inclus "
                 "sauf s'ils sont filtrés"
                 + (
-                    f" ; la moyenne exclut les codes réservés de {value_name} "
+                    f" ; {'la moyenne' if statistic == 'mean' else 'le total'} exclut les codes "
+                    f"réservés de {value_name} "
                     f"{', '.join(_fmt_code(c) for c in reserved)}."
                     if reserved
                     else "."
                 ),
             ),
-            *_value_notes(value_name, decimals, unlabelled if averaged else None),
+            *_value_notes(value_name, decimals, unlabelled if averaged else None, statistic),
         ],
         provenance=make_provenance(
             source=constants.RATE_LIMIT_SOURCE,

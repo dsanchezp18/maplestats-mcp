@@ -184,3 +184,11 @@ async def test_indicator_names_the_canadian_counterpart(httpx_mock):
     assert "18-10-0004-01" in result.canada_counterpart
     assert result.citation.endswith("Open Government Licence v3.0.")
     assert "consulté le" in result.citation
+
+
+def test_three_month_labels_are_explained_per_series():
+    # The unemployment rate is labelled by its middle month, earnings growth by its last.
+    assert "June to August 2026" in (client._three_month_note("mgsx", "en") or "")
+    assert "juin à août 2026" in (client._three_month_note("AP2Y", "fr") or "")
+    assert "May to July 2026" in (client._three_month_note("KAI9", "en") or "")
+    assert client._three_month_note("D7G7", "en") is None

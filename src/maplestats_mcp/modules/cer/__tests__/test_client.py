@@ -273,3 +273,22 @@ async def test_a_row_without_a_month_in_a_year_month_file_keeps_its_whole_year(h
     # The two rows with no month sort at the start of their year, ahead of month 6.
     assert [r["Volume"] for r in result.rows] == ["2", "3", "1"]
     assert "2 matching rows have only a year" in (result.provenance.limits or "")
+
+
+async def test_week_end_files_give_their_latest_rows(httpx_mock):
+    # The weekly refinery runs: "Week End" in month/day/year. No column was read as a date,
+    # so "the most recent rows" were those of January 1990.
+    body = b"Week End,Region,Runs\n1/2/1990,Ontario,1\n1/16/1990,Ontario,2\n11/10/2026,Ontario,3\n"
+    httpx_mock.add_response(url=_URL, content=body, is_reusable=True)
+    latest = await client.query_file(_URL, limit=1)
+    assert latest.rows[0]["Runs"] == "3"
+    assert latest.provenance.limits is None
+    # 11/10/2026 alone could be 11 October; the column's 1/16/1990 settles it.
+    november = await client.query_file(_URL, start="2026-11-01")
+    assert [r["Runs"] for r in november.rows] == ["3"]
+
+
+async def test_a_cut_file_without_dates_says_which_rows_these_are(httpx_mock):
+    httpx_mock.add_response(url=_URL, content=b"Region,Runs\nOntario,1\nQuebec,2\n")
+    result = await client.query_file(_URL, limit=1)
+    assert "first rows, not the most recent" in (result.provenance.limits or "")

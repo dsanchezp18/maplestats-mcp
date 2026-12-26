@@ -445,3 +445,23 @@ async def test_french_errors_and_provenance(httpx_mock):
     )
     with pytest.raises(NotFound, match="aucune demande d'information IR9999"):
         await client.get_information_request("IR9999", lang="fr")
+
+
+async def test_units_and_escaped_minus_signs(httpx_mock):
+    slice_ = {
+        "type": "table",
+        "variables": {
+            "year": {"label": {"en": "Fiscal year"}, "is_descriptive": True},
+            "cost": {
+                "label": {"en": "Total cost"},
+                "unit": {"en": "$ millions", "fr": "Millions de dollars"},
+            },
+            "net": {"label": {"en": "Net"}, "unit": None},
+        },
+        "content": [{"year": "2025-2026", "cost": 19353, "net": "\\-120.5"}],
+    }
+    httpx_mock.add_response(url=_url("publications/LEG-2526-012-S"), json=_publication_with(slice_))
+    table = (await client.get_publication("LEG-2526-012-S")).tables[0]
+    # 19,353 was returned with no unit; a column without one in the source is not guessed.
+    assert table.units == {"Total cost": "$ millions"}
+    assert table.rows == [{"Fiscal year": "2025-2026", "Total cost": 19353, "Net": -120.5}]

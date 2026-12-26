@@ -552,3 +552,23 @@ async def test_english_stop_times_scan_errors_stay_english(httpx_mock):
         await client.get_stop_departures(
             "calgary", "S1", service_date="2026-10-06", start_time="08:00"
         )
+
+
+@pytest.mark.parametrize("size", [1, 2, 3, 100])
+async def test_last_stops_are_told_across_batches(httpx_mock, monkeypatch, size):
+    async def batches(url, member, *, blob=None, lang="en"):
+        lines = FILES["stop_times.txt"].encode().splitlines()
+        yield lines[:1]
+        for i in range(1, len(lines), size):
+            yield lines[i : i + size]
+
+    monkeypatch.setattr(client, "stream_member_lines", batches)
+    _serve(httpx_mock, "calgary")
+    result = await client.get_stop_departures("calgary", "S3", service_date="2026-10-06")
+    # Every trip that calls at S3 ends there: four of the day, and the night one of the day before.
+    assert result.departures == [] and result.total_matches == 0
+    assert "5 arrival(s) are left out" in (result.provenance.limits or "")
+    start = await client.get_stop_departures(
+        "calgary", "P1", service_date="2026-10-06", start_time="08:00"
+    )
+    assert [d.trip_id for d in start.departures] == ["T1", "T6", "T3", "T5"]

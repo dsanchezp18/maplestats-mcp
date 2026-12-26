@@ -103,3 +103,19 @@ async def test_get_indicators_upstream_5xx_becomes_upstream_error(httpx_mock):
         httpx_mock.add_response(url=constants.DATASET_URLS["all"], status_code=500)
     with pytest.raises(UpstreamError):
         await client.get_indicators("all")
+
+
+@pytest.mark.parametrize(
+    "growth, arrow, shown",
+    [
+        ("1.4%", 2, "-1.4%"),  # exports by multinationals: only the arrow says it fell
+        ("1,055", 2, "-1,055"),
+        ("-0.1%", 2, "-0.1%"),
+        ("1.4%", 1, "1.4%"),
+        ("0.0%", 2, "0.0%"),
+        ("0.0%", 0, "0.0%"),
+    ],
+)
+def test_a_fall_shown_only_by_the_arrow_gets_its_sign(growth, arrow, shown):
+    rate = {"growth": {"en": growth, "fr": growth}, "arrow_direction": arrow}
+    assert client._signed_growth(rate, "en") == shown

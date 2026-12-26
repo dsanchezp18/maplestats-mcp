@@ -11,6 +11,7 @@ from __future__ import annotations
 import calendar
 import re
 import unicodedata
+from collections.abc import Iterable
 from datetime import date
 from typing import NoReturn
 from urllib.parse import urlparse
@@ -150,7 +151,15 @@ def _month_span(year: int, month: int) -> tuple[date, date]:
     return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
 
 
-def _row_span(value: str) -> tuple[date, date] | None:
+def _month_first(values: Iterable[str]) -> bool | None:
+    """The one order that every 01/16/1990 of a column fits; None when both or neither do."""
+    parts = [m for v in values if (m := _YEAR_LAST.fullmatch(v.strip()))]
+    day_second = any(int(m[2]) > 12 for m in parts)
+    day_first = any(int(m[1]) > 12 for m in parts)
+    return day_second if day_second != day_first else None
+
+
+def _row_span(value: str, month_first: bool | None = None) -> tuple[date, date] | None:
     """The first and last day a row's date cell stands for; None when it cannot be read.
 
     A year or a month covers its whole period, so "2024" is 2024-01-01 to 2024-12-31 and
@@ -158,7 +167,8 @@ def _row_span(value: str) -> tuple[date, date] | None:
     start="2024-06" and a file whose only date column is a year lost every 2024 row.
     Besides the ISO forms, quarters ("2024-Q1", "Q1 2024", "T1 2024"), "2024/01/31" and a
     day-month-year or month-day-year with a four-digit year are read; the last is read only
-    when one order is possible (31/01/2024, 01/31/2024), never guessed for 07/08/2024.
+    when one order is possible (31/01/2024, 01/31/2024), never guessed for 07/08/2024,
+    unless `month_first` gives the order the rest of the column settles.
     """
     value = value.strip()
     try:
@@ -188,6 +198,8 @@ def _row_span(value: str) -> tuple[date, date] | None:
                 day = date(year, b, a)
             elif b > 12 >= a:
                 day = date(year, a, b)
+            elif month_first is not None:
+                day = date(year, a, b) if month_first else date(year, b, a)
             else:
                 return None
             return day, day
@@ -226,6 +238,18 @@ def _year_only_note(count: int, lang: str) -> str | None:
         f"{count:,} matching {'rows have' if many else 'row has'} only a year, so a start or "
         f"end finer than a year keeps {'their' if many else 'its'} whole year."
     )
+
+
+def _file_order_note(applies: bool, lang: str) -> str | None:
+    """Says that a cut file with no date column gives its first rows, not its latest ones."""
+    if not applies:
+        return None
+    if lang == "fr":
+        return (
+            "Aucune colonne de date reconnue : ce sont les premières lignes du fichier, pas "
+            "les plus récentes."
+        )
+    return "No date column recognized: these are the file's first rows, not the most recent."
 
 
 def _unreadable_dates_note(count: int, example: str, bounded: bool, lang: str) -> str | None:
@@ -339,10 +363,11 @@ async def query_file(
     if date_column:
         bounded = bool(start_date or end_date)
         month_column = columns_lookup.first_of(constants.MONTH_COLUMNS)
+        month_first = _month_first(row.get(date_column) or "" for row in rows)
         dated: list[tuple[dict[str, str], date, bool]] = []
         for row in filtered:
             value = (row.get(date_column) or "").strip()
-            span = _row_span(value)
+            span = _row_span(value, month_first)
             # A row with only a year is a whole-year span, which overlaps every bound inside
             # that year. When the file has a Month column beside it the two give a month
             # span, which is what start, end and "most recent" mean for such a file.
@@ -400,6 +425,7 @@ async def query_file(
                     _ENGLISH_FILE_FR if lang == "fr" and "/open/" in url else None,
                     _unreadable_dates_note(unreadable_dates, unreadable_example, bounded, lang),
                     _year_only_note(year_only_rows, lang),
+                    _file_order_note(date_column is None and len(kept) < len(matching), lang),
                 )
                 if note
             )

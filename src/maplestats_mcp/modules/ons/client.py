@@ -422,6 +422,27 @@ def _check_periods(
         )
 
 
+def _three_month_note(series_id: str, lang: str) -> str | None:
+    """Which three months a labour market label stands for; it differs by series."""
+    if series_id.upper() in constants.THREE_MONTHS_CENTRED:
+        return pick(
+            lang,
+            "Each month is a three-month average labelled by its middle month: 2026-07 is "
+            "June to August 2026.",
+            "Chaque mois est une moyenne sur trois mois désignée par son mois du milieu : "
+            "2026-07 va de juin à août 2026.",
+        )
+    if series_id.upper() in constants.THREE_MONTHS_ENDING:
+        return pick(
+            lang,
+            "Each month is a three-month average labelled by its last month: 2026-07 is May "
+            "to July 2026.",
+            "Chaque mois est une moyenne sur trois mois désignée par son dernier mois : "
+            "2026-07 va de mai à juillet 2026.",
+        )
+    return None
+
+
 async def _series(
     series_id: str,
     dataset: str | None,
@@ -516,6 +537,8 @@ async def _series(
                 "pour choisir (les valeurs sont en général identiques).",
             )
         )
+    if chosen == "monthly" and (rolling := _three_month_note(str(item["cdid"]), lang)):
+        notes.append(rolling)
     title = str(description.get("title") or item.get("title") or item["cdid"])
     unit = " ".join(
         p for p in (str(description.get("preUnit") or ""), str(description.get("unit") or "")) if p
@@ -603,15 +626,6 @@ async def get_indicator(
     series, _ = await _series(
         spec.series_id, spec.dataset, spec.frequency, start_period, end_period, last_n, lang
     )
-    if spec.dataset == "LMS":
-        series.notes.append(
-            pick(
-                lang,
-                "Labour market (LMS) months are three-month periods: 2026-07 is May to July 2026.",
-                "Les mois du marché du travail (LMS) sont des périodes de trois mois : 2026-07 "
-                "va de mai à juillet 2026.",
-            )
-        )
     data = series.model_dump(exclude={"available_frequencies", "other_datasets"})
     data["provenance"] = series.provenance
     data["observations"] = series.observations

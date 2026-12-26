@@ -37,6 +37,11 @@ class PboTable(BaseModel):
     label: str | None = None
     kind: Literal["table", "html", "kvlist"]
     columns: list[str] = Field(default_factory=list)
+    units: dict[str, str] = Field(
+        default_factory=dict,
+        description="Unit by column label, as published (e.g. '$ millions'). A column missing "
+        "here has no unit in the source: check the table's other columns, label and notes.",
+    )
     rows: list[dict[str, Value]] = Field(
         default_factory=list, description="table and kvlist slices: rows keyed by column label."
     )

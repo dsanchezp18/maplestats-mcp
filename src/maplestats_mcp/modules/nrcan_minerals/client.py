@@ -108,6 +108,28 @@ def parse_value(text: str, symbol: str = "") -> tuple[float | None, str]:
     return value, "preliminary" if symbol.strip().lower() == "p" else "final"
 
 
+def _rejoin_value(line: list[str], at: int, width: int) -> list[str]:
+    """A row whose value was written with unquoted thousands separators, put back together.
+
+    The 1990-2014 files hold "...,thousands of dollars,19,375,536 ʳ" for the Nonmetals
+    total: read as separate cells, $19.4 billion came back as 19 (2026-12-25). Pieces that
+    are not groups of three digits keep a space between them, so the value is not read as
+    a number and is counted in the note.
+    """
+    while len(line) > width and not line[-1].strip():
+        line = line[:-1]
+    extra = len(line) - width
+    if extra <= 0:
+        return line
+    pieces = [p.strip() for p in line[at : at + extra + 1]]
+    last = _REVISED.sub("", pieces[-1])
+    grouped = re.fullmatch(r"-?\d{1,3}", pieces[0]) and all(
+        re.fullmatch(r"\d{3}", p) for p in pieces[1:-1]
+    )
+    whole = grouped and re.fullmatch(r"\d{3}(\.\d+)?", last)
+    return [*line[:at], ("," if whole else ", ").join(pieces), *line[at + extra + 1 :]]
+
+
 @dataclass(frozen=True)
 class _Year:
     year: int
@@ -169,6 +191,7 @@ def parse_csv(text: str, year: int, lang: str = "en") -> _Year:
         if len(line) < len(header):
             short_rows += 1
             continue
+        line = _rejoin_value(line, at["value"], len(header))
         commodity = clean_name(line[at["commodity"]])
         row_year = int(line[0].strip()[:4])
         if match := _GRAND_TOTAL.match(commodity):

@@ -666,3 +666,22 @@ async def test_describe_refuses_a_dictionary_workbook_that_unpacks_past_the_limi
     # The table itself still reads; only the dictionary is left out, and the reply says so.
     assert result.n_rows == 7 and result.dictionary_title is None
     assert "dictionary could not be downloaded or read" in (result.provenance.limits or "")
+
+
+def test_provinces_without_a_figure_are_named_by_year():
+    def record(year: int, iso: str, value: float | None):
+        return client.Record(year, iso, (iso, iso), (), value, "", ())
+
+    records = [record(y, "ON", 1.0) for y in range(2019, 2025)]
+    records += [record(2019, "NB", 1.0), record(2020, "NB", None), record(2021, "NB", 1.0)]
+    # Timber revenue: New Brunswick has no row at all for 2022 to 2024.
+    assert client._absent_jurisdictions(records, {"ON", "NB", "NP"}) == ["NB 2020, 2022-2024"]
+
+
+async def test_incomplete_sums_name_the_missing_province(httpx_mock):
+    _mock_pages(httpx_mock)
+    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), content=CAUSE_CSV, is_reusable=True)
+    summed = await client.query_table("3.2.1", group_by=["year"])
+    assert any("These sums are not complete" in n for n in summed.notes)
+    plain = await client.query_table("3.2.1")
+    assert not any("not complete" in n for n in plain.notes)

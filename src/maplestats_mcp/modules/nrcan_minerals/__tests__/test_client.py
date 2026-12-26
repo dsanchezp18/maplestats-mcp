@@ -197,3 +197,19 @@ async def test_year_without_a_file_redirects_off_the_portal_and_is_not_found(htt
     with pytest.raises(NotFound, match="redirects off the portal"):
         await client.get_production(2025)
     assert len(httpx_mock.get_requests()) == 2
+
+
+def test_unquoted_thousands_are_put_back_together():
+    # As published for 1990-2014: the total reads "19,375,536 ʳ" without quotes, and
+    # $19.4 billion came back as 19.
+    header = _OLD[: _OLD.index("2018,Gold")]
+    group = "Total,Nonmetals,Canada,Value of shipments,thousands of dollars"
+    text = (
+        header
+        + f"2008,{group},19,375,536 ʳ\n"
+        + f"2008,{group},1,234.5\n"
+        + f"2008,{group},19,3,536\n"
+        + f"2008,{group},386,\n"
+    )
+    rows = client.parse_csv(text, 2008).rows
+    assert [r.value for r in rows] == [19375536.0, 1234.5, None, 386.0]

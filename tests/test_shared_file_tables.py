@@ -433,3 +433,35 @@ def test_total_cap_still_covers_media():
 def test_ordinary_workbook_with_shared_strings_still_opens():
     body = _xlsx({"Data": CASELOAD * 2000})
     assert tables.sheet_sizes(body, "xlsx") == [("Data", 10000, 4)]
+
+
+def test_percentages_read_as_shown_not_as_the_stored_fraction():
+    from openpyxl import load_workbook
+
+    book = load_workbook(io.BytesIO(_xlsx({"Data": [["Year", "Rate", "Share", "Count"]]})))
+    sheet = book["Data"]
+    formats = ["0", "0.0%", '0.0"%"', "#,##0"]
+    for row in ([2024, 0.147, 14.7, 0.5], [2025, 0.07, 7, 3], [2026, None, "n/a", 1]):
+        sheet.append(row)
+        for cell, number_format in zip(sheet[sheet.max_row], formats, strict=True):
+            cell.number_format = number_format
+    out = io.BytesIO()
+    book.save(out)
+    result = tables.scan(
+        out.getvalue(),
+        "xlsx",
+        "Data",
+        header_row=1,
+        header_rows=1,
+        columns=None,
+        filters=None,
+        contains=None,
+        offset=0,
+        limit=10,
+    )
+    # A quoted % is only printed beside the number; a bare one multiplies it by 100.
+    assert [list(r.values()) for r in result.rows] == [
+        ["2024", "14.7%", "14.7", "0.5"],
+        ["2025", "7%", "7", "3"],
+        ["2026", "", "n/a", "1"],
+    ]
