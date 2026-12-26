@@ -286,6 +286,15 @@ A sheet's `header` and rows of cells as a query result. A cell without a heading
 column_N, and a short row is filled with blanks.
 """
 function sheet_table(payload)
+    cells = get_key(payload, "cells")
+    if get_key(payload, "rows") == [] &&
+        cells isa AbstractVector &&
+        !isempty(cells) &&
+        all(row -> row isa AbstractVector, cells)
+        # A static ISQ table: its lines are `cells`, and none of them is the heading.
+        rest = filter(p -> !(first(p) in ("cells", "columns", "rows")), entries(payload))
+        payload = Record([rest; "rows" => cells; "header" => Any[nothing]])
+    end
     rows, above = get_key(payload, "rows"), get_key(payload, "header_rows")
     header = get_key(payload, "header")
     if header === nothing && above isa AbstractVector && !isempty(above)
@@ -319,6 +328,7 @@ const TABLES = (
     "occurrences",
     "candidates",
     "groups",
+    "averages",
 )
 
 """
@@ -529,12 +539,16 @@ const MATCHED = (
     "records_matched",
     "number_matched",
     "matched_count",
+    "reports_matched",
     "total_count",
     "total_rows",
 )
 const RETURNED = (
     "returned_count", "returned", "rows_returned", "records_returned", "number_returned"
 )
+# False when the server stopped before the end of the source: rows that it never read are
+# not in its counts.
+const COMPLETE = ("complete", "scan_complete")
 
 """How the result says that rows were cut, or `nothing` when it does not."""
 function cut_text(payload)
@@ -558,9 +572,10 @@ end
 What the caller must know of a partial result: the series the server could not return,
 with the reasons, and rows it cut. `nothing` when there is neither. `provenance.limits`
 alone is no reason to warn: it can state a tool's standing caps. It is quoted when rows
-were cut.
+were cut or not read, and when the result has no rows (`empty`): it can then say which
+argument is missing, such as a workbook's sheet.
 """
-function warning_text(payload)
+function warning_text(payload; empty::Bool=false)
     is_object(payload) || return nothing
     parts = String[]
     failed = get_key(payload, "failed")
@@ -572,12 +587,21 @@ function warning_text(payload)
         more = length(failed) > 5 ? "; and $(length(failed) - 5) more" : ""
         push!(parts, "$(length(failed)) series not returned ($(join(named, "; "))$(more)).")
     end
+    stated(name) = something(get_key(result_provenance(payload), name), "")
+    limits, coverage = stated("limits"), stated("coverage")
+    said = String[]
     cut = cut_text(payload)
-    if cut !== nothing
-        push!(parts, cut)
-        limits = get_key(result_provenance(payload), "limits")
-        limits in (nothing, "") || push!(parts, "Limits: $(limits)")
+    cut === nothing || push!(said, cut)
+    unread = filter(name -> get_key(payload, name) === false, collect(COMPLETE))
+    if !isempty(unread)
+        push!(said, "The server did not read all of the source ($(first(unread)) is false).")
+        isempty(coverage) || push!(said, "Coverage: $(coverage)")
     end
+    if empty && isempty(parts) && isempty(said) && !isempty(limits)
+        push!(said, "No rows returned.")
+    end
+    isempty(said) || isempty(limits) || push!(said, "Limits: $(limits)")
+    append!(parts, said)
     return isempty(parts) ? nothing : join(parts, " ")
 end
 

@@ -634,6 +634,8 @@ row_rules <- jsonlite::fromJSON(
   simplifyVector = FALSE
 )
 
+as_na <- function(record) purrr::map(record, \(value) value %||% NA)
+
 for (name in names(row_rules)) {
   test_that(paste("row rule:", name), {
     # The same cases run in the Python and Julia clients and on the server's
@@ -645,7 +647,7 @@ for (name in names(row_rules)) {
       columns <- unique(unlist(purrr::map(tidy$rows, names)))
       expect_equal(columns, unlist(case$columns))
     } else {
-      expect_equal(tidy$rows, case$rows)
+      expect_equal(tidy$rows, purrr::map(case$rows, as_na))
     }
     expect_equal(tidy$left_out, unname_empty(case$left_out))
   })
@@ -661,7 +663,6 @@ for (name in names(computed_values)) {
     # The same cases run in the Python and Julia clients.
     case <- computed_values[[name]]
     tidy <- rows_and_left_out(with_computed_values(case$payload))
-    as_na <- function(record) purrr::map(record, \(value) value %||% NA)
 
     expect_equal(tidy$rows, purrr::map(case$rows, as_na))
     expect_equal(tidy$left_out, as_na(unname_empty(case$left_out)))
@@ -816,11 +817,75 @@ test_that("only cut rows quote the limits", {
     0
   )
 
+  unread <- "The server did not read all of the source (complete is false)."
+  expect_equal(
+    said(returned_count = 2L, reports_matched = 5L),
+    cut("2 of 5 rows returned.")
+  )
+  expect_length(
+    said(returned_count = 2L, reports_matched = 2L, complete = TRUE),
+    0
+  )
+  expect_equal(
+    said(returned_count = 2L, reports_matched = 5L, complete = FALSE),
+    cut(paste("2 of 5 rows returned.", unread))
+  )
+
   # `total_rows` is the whole file here; `matching_rows` is what matched.
   expect_length(
     said(returned_count = 2L, matching_rows = 2L, total_rows = 9L),
     0
   )
+})
+
+test_that("a read that stopped early quotes its coverage", {
+  server <- local_fake_server()
+  server$override <- answer_with(list(
+    reports = list(list(id = 1L)),
+    complete = FALSE,
+    provenance = list(source = "hc", coverage = "PARTIAL: stopped at 40 MB.")
+  ))
+  expect_equal(
+    testthat::capture_warnings(ms_get_data("a_tool", client = test_client())),
+    paste(
+      "a_tool: The server did not read all of the source (complete is false).",
+      "Coverage: PARTIAL: stopped at 40 MB."
+    )
+  )
+})
+
+test_that("an empty result quotes what the server asks for", {
+  server <- local_fake_server()
+  limits <- "no rows were read: pick one from `sheets` and pass it as `sheet`"
+
+  # A workbook of several sheets, read without `sheet`.
+  server$override <- answer_with(list(
+    sheets = list(list(name = "2024"), list(name = "2025")),
+    rows = list(),
+    truncated = FALSE,
+    provenance = list(source = "ckan-x", limits = limits)
+  ))
+  warnings <- testthat::capture_warnings(
+    data <- ms_get_data("ckan_read_resource", client = test_client())
+  )
+  expect_equal(
+    warnings,
+    paste0("ckan_read_resource: No rows returned. Limits: ", limits)
+  )
+  expect_equal(nrow(data), 0)
+})
+
+test_that("a redirect keeps the request a POST", {
+  # The number is curl's CURL_REDIR_POST_301 | CURL_REDIR_POST_302.
+  server <- local_fake_server()
+  ms_get_data(
+    "wds_get_data_from_vectors",
+    vector_ids = I(2062815),
+    latest_n = 3,
+    client = test_client()
+  )
+  options <- purrr::map(server$seen, \(request) request$options$postredir)
+  expect_equal(unique(options), list(3L))
 })
 
 test_that("a complete result does not warn", {

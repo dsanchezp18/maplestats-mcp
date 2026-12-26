@@ -140,6 +140,36 @@ class ClientTest(unittest.TestCase):
                 self.assertEqual(answer["value"]["left_out"], left_out)
                 self.assertEqual(answer["value"]["citations"], tidy.citations(resolved))
 
+    def test_a_result_without_rows_quotes_its_limits(self) -> None:
+        # A workbook of several sheets, read without sheet().
+        limits = "no rows were read: pick one from `sheets` and pass it as `sheet`"
+        sheets = {"sheets": [{"name": "2024"}, {"name": "2025"}], "rows": []}
+        found = "no observations: a_tool found nothing for these options"
+        for provenance, expected in [
+            ({"limits": limits}, f"{found}. Limits: {limits}"),
+            ({"limits": None}, found),
+        ]:
+            answer = self.ask({"do": "nothing", "payload": sheets | {"provenance": provenance}})[0]
+            self.assertEqual((answer["rc"], answer["error"]), (2000, expected))
+
+    def test_a_part_of_the_reports_is_said_to_be_one(self) -> None:
+        reports = {"reports": [{"id": 1}, {"id": 2}], "returned_count": 2, "reports_matched": 5}
+        stopped = {"complete": False, "provenance": {"coverage": "PARTIAL: stopped at 40 MB."}}
+        part, whole = self.ask(
+            {"do": "tidy", "payload": reports | stopped},
+            {"do": "tidy", "payload": reports | {"reports_matched": 2, "complete": True}},
+        )
+        self.assertEqual(part["value"]["matched"], 5)
+        self.assertEqual(
+            part["value"]["unread"],
+            "The server did not read all of the source. PARTIAL: stopped at 40 MB.",
+        )
+        self.assertEqual((whole["value"]["matched"], whole["value"]["unread"]), (0, None))
+
+        # The lines of a static table are counted as its rows.
+        table = {"rows": [], "cells": [["a", "b"]], "returned_count": 1, "total_rows": 4}
+        self.assertEqual(self.ask({"do": "tidy", "payload": table})[0]["value"]["matched"], 4)
+
     def test_the_rows_are_the_data(self) -> None:
         """The cases of the shared rule in docs/clients.md, "Tidy rows"."""
         failed = [{"vector_id": 8, "reason": "x"}, {"vector_id": 9, "reason": "y"}]

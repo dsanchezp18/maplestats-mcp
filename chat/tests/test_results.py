@@ -698,6 +698,83 @@ def test_the_operation_matches_the_unit():
     assert results.check_figures("It rose 4.5%.", data)[0]["status"] == "computed"
 
 
+JOBS = [
+    {
+        "title": "Employment",
+        "unit": "Persons",
+        "scale": "thousands",
+        "points": [
+            {"period": "2026-10-01", "value": 21012.3},
+            {"period": "2026-11-01", "value": 21046.1},
+        ],
+    }
+]
+
+
+@pytest.mark.parametrize(
+    ("answer", "lang", "status"),
+    [
+        ("Employment rose by 33,800 in November 2026.", "en", "computed"),
+        ("Employment rose by 33.8 thousand.", "en", "computed"),
+        ("L'emploi a augmenté de 33 800 en novembre 2026.", "fr", "computed"),
+        ("L'emploi a augmenté de 33,8 mille.", "fr", "computed"),
+        ("Employment was 21,046,100.", "en", "match"),
+        ("Employment rose by 35,100.", "en", "not_found"),
+        ("Employment rose by 33,900.", "en", "not_found"),
+        ("Employment rose by 34.8 thousand.", "en", "not_found"),
+        ("Employment rose by 33,800%.", "en", "not_found"),
+        ("Employment rose by 34.", "en", "not_found"),
+    ],
+)
+def test_a_change_in_a_count_published_in_thousands_is_computed(answer, lang, status):
+    figure = results.check_figures(answer, JOBS, lang)[0]
+    assert figure["status"] == status
+    if status == "computed":
+        assert figure["detail"] == (
+            "(21046.1 - 21012.3) x 1000 (2026-11-01 vs 2026-10-01)"
+        )
+
+
+def test_a_gap_between_two_rates_is_not_a_count():
+    data = [{**JOBS[0], "unit": "Percent"}]
+    figures = results.check_figures("It rose by 33,800.", data)
+    assert figures[0]["status"] == "not_found"
+
+
+@pytest.mark.parametrize(
+    ("answer", "lang", "figures"),
+    [
+        (
+            (
+                "Released December 11, 2026 ([table](https://www150.statcan.gc.ca/t1/tbl1/"
+                "en/tv.action?pid=1410028701)): the index (2002=100) reached 167.9."
+            ),
+            "en",
+            ["167.9"],
+        ),
+        ("Released on December 11. The index was 167.9.", "en", ["167.9"]),
+        ("Released 11 December 2026: 167.9.", "en", ["167.9"]),
+        (
+            (
+                "Publié le 15 décembre 2026 ([tableau](https://www150.statcan.gc.ca/t1/tbl1/"
+                "fr/tv.action?pid=1410028701)) : l'indice (2002=100) était de 167,9."
+            ),
+            "fr",
+            ["167,9"],
+        ),
+        # A figure beside a month is still a figure.
+        ("In November 33,800 people found work.", "en", ["33,800"]),
+        ("In November 12% were out of work.", "en", ["12%"]),
+        ("In December 11 provinces and territories saw it rise.", "en", ["11"]),
+        ("It reached 167.9 December 2026.", "en", ["167.9"]),
+        ("In 2026, 100 people were asked.", "en", ["100"]),
+    ],
+)
+def test_dates_links_and_index_bases_are_not_figures(answer, lang, figures):
+    checked = results.check_figures(answer, CPI_SERIES, lang)
+    assert [f["text"] for f in checked] == figures
+
+
 def test_the_check_tries_a_few_pairs_of_long_series():
     data = [_monthly(120, f"Place {i}") for i in range(8)]
     # 14,280 ordered pairs per series were tried and written out until 2026-12-26.

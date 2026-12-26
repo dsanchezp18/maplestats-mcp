@@ -701,6 +701,16 @@ CUTS: list[tuple[dict[str, Any], str | None]] = [
     ({"returned_count": 2, "total_matched": 2}, None),
     # A flag decides alone: this is the last page of five rows.
     ({"truncated": False, "returned_count": 2, "total_matched": 5}, None),
+    ({"returned_count": 2, "reports_matched": 5}, "2 of 5 rows returned."),
+    ({"returned_count": 2, "reports_matched": 2, "complete": True}, None),
+    (
+        {"returned_count": 2, "reports_matched": 2, "complete": False},
+        "The server did not read all of the source (complete is false).",
+    ),
+    (
+        {"scan_complete": False},
+        "The server did not read all of the source (scan_complete is false).",
+    ),
     # `total_rows` is the whole file here; `matching_rows` is what the call matched.
     ({"returned_count": 2, "matching_rows": 2, "total_rows": 9}, None),
 ]
@@ -720,6 +730,42 @@ def test_only_cut_rows_quote_the_limits(
     expected = [] if said is None else [f"a_tool: {said} Limits: At most 2 rows."]
     assert [str(w.message) for w in caught] == expected
     assert result.provenance["limits"] == "At most 2 rows."
+
+
+def test_a_read_that_stopped_early_quotes_its_coverage(
+    client: Client, server: FakeServer
+) -> None:
+    provenance = {"source": "hc", "coverage": "PARTIAL: stopped at 40 MB."}
+    fields = {"returned_count": 1, "reports_matched": 8, "complete": False}
+    answer_with(server, {"reports": [{"id": 1}], **fields, "provenance": provenance})
+    with pytest.warns(UserWarning) as caught:
+        client.get_data("hc_vigilance_search_reactions")
+    assert [str(w.message) for w in caught] == [
+        (
+            "hc_vigilance_search_reactions: 1 of 8 rows returned. The server did not read "
+            "all of the source (complete is false). Coverage: PARTIAL: stopped at 40 MB."
+        )
+    ]
+
+
+def test_an_empty_result_quotes_what_the_server_asks_for(
+    client: Client, server: FakeServer
+) -> None:
+    # A workbook of several sheets, read without `sheet`.
+    limits = "no rows were read: pick one from `sheets` and pass it as `sheet`"
+    fields = {"rows": [], "sheet_chosen_by": "none", "total_rows": 0, "columns": []}
+    sheets = [{"name": "2024"}, {"name": "2025"}]
+    provenance = {"source": "ckan-x", "limits": limits}
+    answer_with(
+        server,
+        {"sheets": sheets, "truncated": False, **fields, "provenance": provenance},
+    )
+    with pytest.warns(UserWarning) as caught:
+        result = client.get_data("ckan_read_resource")
+    assert [str(w.message) for w in caught] == [
+        f"ckan_read_resource: No rows returned. Limits: {limits}"
+    ]
+    assert result.data.height == 0
 
 
 def test_a_complete_result_does_not_warn(client: Client) -> None:

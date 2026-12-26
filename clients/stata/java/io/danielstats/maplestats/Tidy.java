@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Turns a tool result into rows, as clients/python/src/maplestats/tidy.py does.
@@ -138,7 +139,8 @@ public final class Tidy {
 
     /** The fields that say how many rows a call matched, however many it returned. */
     private static final List<String> TOTALS = List.of("total_matched", "total_matches", "total_matching",
-            "rows_matched", "matching_rows", "records_matched", "number_matched", "matched_count", "total_rows",
+            "rows_matched", "matching_rows", "records_matched", "number_matched", "matched_count",
+            "reports_matched", "total_rows",
             "total_count", "total_records", "total_candidates", "total");
     static final List<String> RETURNED = List.of("returned_count", "returned", "rows_returned",
             "records_returned", "number_returned", "row_count", "count");
@@ -149,6 +151,28 @@ public final class Tidy {
     public static boolean cut(Object payload) {
         Map<String, Object> fields = Json.object(payload);
         return CUT.stream().anyMatch(name -> Boolean.TRUE.equals(fields.get(name)));
+    }
+
+    /**
+     * The warning that the server stopped before the end of the source, or null: rows that it
+     * never read are not in its counts.
+     */
+    public static String unread(Object payload) {
+        Map<String, Object> fields = Json.object(payload);
+        if (Stream.of("complete", "scan_complete").noneMatch(name -> Boolean.FALSE.equals(fields.get(name)))) {
+            return null;
+        }
+        String coverage = Json.text(provenance(payload).get("coverage"));
+        return Text.of("The server did not read all of the source.", "Le serveur n'a pas lu toute la source.")
+                + (coverage.isEmpty() ? "" : " " + coverage);
+    }
+
+    /** The error for a result without rows, with its limits: they can say which option is missing. */
+    public static MapleStatsException nothingFound(String tool, Object payload) {
+        String limits = Client.forPeople(Json.text(provenance(payload).get("limits")));
+        return new MapleStatsException(2000, Text.of("no observations: " + tool + " found nothing for these options",
+                "aucune observation : " + tool + " n'a rien trouvé pour ces options")
+                + (limits.isEmpty() ? "" : Text.of(". Limits: ", ". Limites : ") + limits));
     }
 
     /** Marks a result as whole, once the rows it left out have been read. */
@@ -170,7 +194,7 @@ public final class Tidy {
      * columns, flags, files or series), best first.
      */
     private static final List<String> TABLES = List.of("rows", "records", "observations", "ranked", "awards",
-            "projects", "occurrences", "candidates", "groups");
+            "projects", "occurrences", "candidates", "groups", "averages");
 
     /**
      * The list the result names as its data, else its longest list of objects, or null.
@@ -371,8 +395,22 @@ public final class Tidy {
     }
 
     private static Object unwrapped(Object payload) {
-        Object result = Json.object(payload).get("result");
-        return result instanceof List ? result : payload;
+        Map<String, Object> fields = Json.object(payload);
+        if (fields.get("result") instanceof List) {
+            return fields.get("result");
+        }
+        List<Object> cells = Json.array(fields.get("cells"));
+        if (cells.isEmpty() || !(fields.get("rows") instanceof List) || !Json.array(fields.get("rows")).isEmpty()
+                || !cells.stream().allMatch(row -> row instanceof List)) {
+            return payload;
+        }
+
+        // A static ISQ table: its lines are "cells", and none of them is the heading.
+        Map<String, Object> sheet = new LinkedHashMap<>(fields);
+        sheet.keySet().removeAll(Set.of("cells", "columns"));
+        sheet.put("rows", cells);
+        sheet.put("header", List.of(""));
+        return sheet;
     }
 
     /**

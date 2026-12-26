@@ -12,6 +12,9 @@ Not on PyPI yet. Install from GitHub:
 pip install "git+https://github.com/dsanchezp18/maplestats-mcp#subdirectory=clients/python"
 ```
 
+To update, run the same command with `--force-reinstall --no-deps`: without them, pip
+keeps the installed code when its version number is the same.
+
 ## Use
 
 ```python

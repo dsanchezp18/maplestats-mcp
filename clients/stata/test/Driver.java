@@ -69,7 +69,11 @@ public final class Driver {
                 tidy.put("left_out", result.leftOut);
                 tidy.put("provenance", Tidy.provenance(payload));
                 tidy.put("citations", Tidy.citations(payload));
+                tidy.put("matched", Tidy.matched(payload));
+                tidy.put("unread", Tidy.unread(payload));
                 return tidy;
+            case "nothing":
+                throw Tidy.nothingFound("a_tool", request.get("payload"));
             case "names":
                 List<String> names = new ArrayList<>();
                 Json.array(request.get("names")).forEach(name -> names.add(Json.text(name)));

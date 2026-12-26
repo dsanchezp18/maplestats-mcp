@@ -3,7 +3,7 @@
 
 default_url <- "https://mcp.maplestats.danielstats.io/mcp"
 protocol_version <- "2025-06-18"
-package_version <- "0.1.0"
+package_version <- "0.1.1"
 
 # The server's own tools, called by name; every other tool goes through
 # call_tool.
@@ -70,6 +70,10 @@ post_message <- function(client, body) {
     httr2::req_user_agent(paste0("maplestats-r/", package_version)) |>
     httr2::req_body_json(body, auto_unbox = TRUE, null = "null") |>
     httr2::req_timeout(client$timeout) |>
+    # curl repeats a redirected POST as a GET without its body unless it is told
+    # to keep it: 3 is CURL_REDIR_POST_301 and CURL_REDIR_POST_302 together.
+
+    httr2::req_options(postredir = 3L) |>
     httr2::req_error(is_error = \(response) FALSE)
 
   # The session headers exist only after initialize.
@@ -399,7 +403,8 @@ ms_call_tool <- function(tool,
 #' `detail = "full"`: a brief result writes six or more rows as CSV text, which
 #' cannot be read as rows, so the tibble has every field the server sends.
 #' Warns once (class `maplestats_warning`) when the server could not return some
-#' of the series or cut the rows. A tool's standing limits do not warn: read
+#' of the series, cut the rows, stopped before the end of the source, or
+#' returned no rows and says why. A tool's standing limits do not warn: read
 #' them in `attr(x, "provenance")$limits`.
 #'
 #' With a tool's `transform` or `frequency`, the values computed are in
@@ -418,7 +423,8 @@ ms_get_data <- function(tool, ..., client = ms_default_client()) {
   payload <- call_server_tool(client, call$tool, call$arguments, "full") |>
     resolve_shared_notes() |>
     with_computed_values()
-  warning <- warning_text(payload)
+  tidy <- rows_and_left_out(payload)
+  warning <- warning_text(payload, empty = length(tidy$rows) == 0)
   if (!is.null(warning)) {
     rlang::warn(paste0(call$tool, ": ", warning), class = "maplestats_warning")
   }
@@ -426,7 +432,6 @@ ms_get_data <- function(tool, ..., client = ms_default_client()) {
   if (!is.null(repeated)) {
     rlang::warn(paste0(call$tool, ": ", repeated), class = "maplestats_warning")
   }
-  tidy <- rows_and_left_out(payload)
 
   data <- rows_to_tibble(tidy$rows, column_names(payload, tidy$rows))
   attr(data, "citation") <- result_citation(payload)
