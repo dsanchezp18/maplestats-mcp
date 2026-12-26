@@ -126,9 +126,8 @@ async def cimt_get_trade(
     then the code may be at most that long. `partner` is a country id,
     two-letter code or name (empty = all countries), `us_state` a US state
     (implies the US), `provinces` provinces of origin for exports or of
-    clearance for imports (empty = Canada). `annualize` sums whole
-    calendar years, whatever the months asked for; the latest year has only
-    the months published so far (`months_covered`). Values are Canadian dollars at current prices; exports include
+    clearance for imports (empty = Canada). `annualize` sums calendar
+    years (`months_covered` in each). Values are Canadian dollars at current prices; exports include
     re-exports. When `truncated` is true the rows are an arbitrary subset
     of `total_count`, not a ranking: narrow the query. The undocumented
     web-application API behind these tools may change.
