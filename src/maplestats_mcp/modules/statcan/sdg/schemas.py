@@ -56,6 +56,10 @@ class SdgObservation(BaseModel):
 class SdgIndicatorData(BaseModel):
     code: str
     framework: str
+    indicator_name: str | None = None
+    units: str | None = Field(
+        default=None, description="Unit of the values, e.g. 'Dollars (in millions)'."
+    )
     observations: list[SdgObservation] = Field(default_factory=list)
     returned_count: int
     # Rows matching the filters before limit/offset paging.

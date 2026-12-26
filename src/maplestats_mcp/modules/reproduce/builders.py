@@ -31,10 +31,16 @@ from maplestats_mcp.modules.reproduce import wds_table
 from maplestats_mcp.modules.reproduce.render import comment_text, jl_quote
 from maplestats_mcp.modules.reproduce.spec import Code, Filter, Op, Spec
 from maplestats_mcp.modules.statcan.lang import say
-from maplestats_mcp.shared.errors import InvalidInput
+from maplestats_mcp.shared.errors import (
+    DataLocked,
+    InvalidInput,
+    NotFound,
+    UpstreamError,
+    UpstreamUnavailable,
+)
 from maplestats_mcp.shared.fr_typography import call_error
 from maplestats_mcp.shared.i18n import call_lang
-from maplestats_mcp.shared.transform import TransformRequest, parse_period, period_end
+from maplestats_mcp.shared.transform import _EDGE_DAYS, TransformRequest, parse_period, period_end
 
 Builder = Callable[[dict[str, Any], dict[str, Any]], Awaitable[Spec]]
 _WDS = "https://www150.statcan.gc.ca/t1/wds/rest/"
@@ -85,13 +91,47 @@ _PERIOD = re.compile(r"\d{4}(-\d{2}(-\d{2})?)?")
 _UNSAFE_COLUMN = re.compile(r"[`\"\\\r\n]")
 
 
+def _file_spelling(
+    cube: dict[str, Any], dimension: str, values: list[str], lang: str
+) -> tuple[str, list[str]]:
+    """The CSV's own column for `dimension`, and its members as the file writes them.
+
+    The metadata has "Colon and rectum" where the file writes "Colon and rectum
+    [C18.0-C18.9, C19.9, C20.9, C26.0]", and a dimension's name may end with a space in
+    the header too ("Stage at diagnosis "): both checked on 13-10-0761, 2026-12-26.
+    """
+    from maplestats_mcp.modules.statcan.wds.client import _kept_members
+
+    kept = _kept_members(cube, {dimension: values})  # refuses a name the table does not have
+    dimensions = sorted(cube["dimension"], key=lambda d: int(d["dimensionPositionId"]))
+    suffix = "Fr" if lang == "fr" else "En"
+    asked = dimension.strip().lower()
+    at = next(
+        i
+        for i, d in enumerate(dimensions)
+        if asked in {str(d.get(f"dimensionName{s}") or "").strip().lower() for s in ("En", "Fr")}
+    )
+    labels: list[str] = []
+    for member in kept[at]:
+        label = wds_table.csv_label(member, suffix, geography=at == 0)
+        labels += dict.fromkeys([label, str(member[f"memberName{suffix}"])])
+    if at == 0:
+        return _GEO_COLUMN.get(lang, "GEO"), labels
+    return str(dimensions[at][f"dimensionName{suffix}"]), labels
+
+
 def table_member_filters(
-    members: Any, start_period: Any, end_period: Any, lang: str
+    members: Any,
+    start_period: Any,
+    end_period: Any,
+    lang: str,
+    cube: dict[str, Any] | None = None,
 ) -> list[Filter]:
     """Filters on a full table's CSV: members by dimension name, then the period.
 
-    A dimension is named as in the table's metadata (Geography is the GEO
-    column); periods compare as text with REF_DATE, so they take its form.
+    A dimension is named as in the table's metadata, and `cube`, that metadata, gives the
+    file's spelling of it and of its members (without it they are taken as written);
+    periods compare as text with REF_DATE, so they take its form.
     """
     if members is not None and not isinstance(members, dict):
         raise call_error(
@@ -120,7 +160,9 @@ def table_member_filters(
                 f"{dimension!r} is not a dimension name.",
                 f"{dimension!r} n'est pas un nom de dimension.",
             )
-        if column.casefold() in _GEO_NAMES:
+        if cube is not None:
+            column, values = _file_spelling(cube, column, values, lang)
+        elif column.casefold() in _GEO_NAMES:
             column = _GEO_COLUMN.get(lang, "GEO")
         filters.append(Filter("in", [column], values))
     period = _PERIOD_COLUMN.get(lang, "REF_DATE")
@@ -154,6 +196,7 @@ def full_table_spec(
     members: Any = None,
     start_period: Any = None,
     end_period: Any = None,
+    cube: dict[str, Any] | None = None,
 ) -> Spec:
     """The whole table's CSV, kept to the members and periods asked for.
 
@@ -162,7 +205,7 @@ def full_table_spec(
     (reproduce/wds_table.py); Julia, SAS and Power Query read the zip alone.
     """
     spec = table_spec(product_id, lang)
-    spec.filters = table_member_filters(members, start_period, end_period, lang)
+    spec.filters = table_member_filters(members, start_period, end_period, lang, cube)
     pid = int(spec.file_name[:8])
     kept = {
         str(dimension).strip(): [names] if isinstance(names, str) else list(names)
@@ -190,7 +233,29 @@ def full_table_spec(
             "values; the Julia, SAS and Power Query versions stop at the captcha."
         ),
     ]
+    if members and cube is None:
+        spec.notes.append(
+            say(
+                "The table's metadata could not be read, so `members` is compared with the file "
+                "as you wrote it. The file adds a classification code to some names, as in "
+                "'Manufacturing [31-33]': if no row is left, write the name that way.",
+                "Les métadonnées du tableau n'ont pas pu être lues ; `members` est donc comparé "
+                "au fichier tel que vous l'avez écrit. Le fichier ajoute un code de "
+                "classification à certains noms, comme « Fabrication [31-33] » : s'il ne reste "
+                "aucune ligne, écrivez le nom ainsi.",
+            )
+        )
     return spec
+
+
+async def _table_metadata(product_id: Any) -> dict[str, Any] | None:
+    from maplestats_mcp.modules.statcan.wds import client as wds_client
+
+    try:
+        cube, _ = await wds_client.cube_metadata_raw(wds_client.normalize_product_id(product_id))
+    except (NotFound, UpstreamError, UpstreamUnavailable, DataLocked):
+        return None
+    return cube
 
 
 async def _full_table(args: dict[str, Any], result: dict[str, Any]) -> Spec:
@@ -203,12 +268,14 @@ async def _full_table(args: dict[str, Any], result: dict[str, Any]) -> Spec:
             'Solution : retirez format="sdmx" pour obtenir un script, ou téléchargez le lien SDMX '
             "renvoyé par wds_get_full_table_download.",
         )
+    members = args.get("members")
     return full_table_spec(
         args["product_id"],
         str(args.get("lang", "en")),
-        args.get("members"),
+        members,
         args.get("start_period"),
         args.get("end_period"),
+        await _table_metadata(args["product_id"]) if members else None,
     )
 
 
@@ -675,7 +742,21 @@ def _python_transform(plan: _Plan) -> Code:
         "def period_floor(day, months):\n"
         "    return date(day.year, (day.month - 1) // months * months + 1, 1) if months else day\n"
         "\n\n"
+        "def tolerances(days):\n"
+        "    # For daily and weekly data: how far a period's first or last observation may\n"
+        "    # be from its edge, and how long a gap is a hole. Both follow the usual spacing\n"
+        "    # (a week's last observation can be six days from the end of the year).\n"
+        "    gaps = sorted((b - a).days for a, b in zip(days, days[1:]))\n"
+        "    if not gaps:\n"
+        f"        return {_EDGE_DAYS}, 0\n"
+        "    usual = gaps[len(gaps) // 2]\n"
+        f"    edge = max({_EDGE_DAYS}, usual + 1 if usual > 27 else usual - 1)\n"
+        f"    return edge, max({2 * _EDGE_DAYS}, 3 * usual)\n"
+        "\n\n"
         "def aggregate(points, step):\n"
+        "    days = [day for day, _ in points]\n"
+        "    edge, hole = tolerances(days)\n"
+        "    holes = [(a, b) for a, b in zip(days, days[1:]) if (b - a).days > hole]\n"
         "    groups = {}\n"
         "    for day, level in points:\n"
         "        groups.setdefault(period_floor(day, FREQUENCY_MONTHS), []).append((day, level))\n"
@@ -687,11 +768,19 @@ def _python_transform(plan: _Plan) -> Code:
         "            periods = {period_floor(day, step) for day, _ in members}\n"
         "            complete = None not in values and len(periods) == FREQUENCY_MONTHS // step\n"
         "        else:\n"
-        "            values = [value for value in values if value is not None]\n"
+        "            present = [value for value in values if value is not None]\n"
         "            end = months_after(start, FREQUENCY_MONTHS) - timedelta(days=1)\n"
-        "            cut_start = start == starts[0] and (points[0][0] - start).days > 4\n"
-        "            cut_end = start == starts[-1] and (end - points[-1][0]).days > 4\n"
-        "            complete = bool(values) and not cut_start and not cut_end\n"
+        "            cut_start = start == starts[0] and (days[0] - start).days > edge\n"
+        "            cut_end = start == starts[-1] and (end - days[-1]).days > edge\n"
+        "            in_hole = any(\n"
+        "                (min(b, end) - max(a, start)).days > edge\n"
+        "                for a, b in holes\n"
+        "                if a < end and b > start\n"
+        "            )\n"
+        "            # A sum without one of its values would be too low.\n"
+        '            short = AGGREGATION == "sum" and len(present) < len(values)\n'
+        "            complete = bool(present) and not (cut_start or cut_end or in_hole or short)\n"
+        "            values = present\n"
         "        if not complete:\n"
         "            out.append((start, None))\n"
         '        elif AGGREGATION == "sum":\n'
@@ -880,6 +969,15 @@ def _r_transform(plan: _Plan) -> Code:
         '  as.Date(sprintf("%s-%02d-01", format(day, "%Y"), month))\n'
         "}\n\n"
         "aggregate_levels <- function(points, step) {\n"
+        "  # For daily and weekly data: how far a period's first or last observation may be\n"
+        "  # from its edge, and how long a gap is a hole. Both follow the usual spacing (a\n"
+        "  # week's last observation can be six days from the end of the year).\n"
+        "  gaps <- as.numeric(diff(points$date))\n"
+        "  usual <- if (length(gaps) > 0) sort(gaps)[length(gaps) %/% 2 + 1] else 0\n"
+        f"  edge <- max({_EDGE_DAYS}, if (usual > 27) usual + 1 else usual - 1)\n"
+        f"  holes <- which(gaps > max({2 * _EDGE_DAYS}, 3 * usual))\n"
+        "  hole_starts <- points$date[holes]\n"
+        "  hole_ends <- points$date[holes + 1]\n"
         "  starts <- period_floor(points$date, frequency_months)\n"
         "  group_starts <- sort(unique(starts))\n"
         "  level <- vapply(seq_along(group_starts), \\(i) {\n"
@@ -889,12 +987,19 @@ def _r_transform(plan: _Plan) -> Code:
         "      periods <- unique(period_floor(points$date[rows], step))\n"
         "      if (anyNA(values) || length(periods) != frequency_months %/% step) return(NA_real_)\n"
         "    } else {\n"
-        "      values <- values[!is.na(values)]\n"
-        "      end <- months_after(group_starts[i], frequency_months) - 1\n"
-        "      cut_start <- i == 1 && as.numeric(points$date[1] - group_starts[i]) > 4\n"
+        "      start <- group_starts[i]\n"
+        "      end <- months_after(start, frequency_months) - 1\n"
+        "      cut_start <- i == 1 && as.numeric(points$date[1] - start) > edge\n"
         "      cut_end <- i == length(group_starts) &&\n"
-        "        as.numeric(end - points$date[nrow(points)]) > 4\n"
-        "      if (length(values) == 0 || cut_start || cut_end) return(NA_real_)\n"
+        "        as.numeric(end - points$date[nrow(points)]) > edge\n"
+        "      inside <- hole_starts < end & hole_ends > start\n"
+        "      missed <- as.numeric(pmin(hole_ends, end) - pmax(hole_starts, start))[inside]\n"
+        "      # A sum without one of its values would be too low.\n"
+        '      short <- aggregation == "sum" && anyNA(values)\n'
+        "      values <- values[!is.na(values)]\n"
+        "      if (length(values) == 0 || cut_start || cut_end || any(missed > edge) || short) {\n"
+        "        return(NA_real_)\n"
+        "      }\n"
         "    }\n"
         "    switch(aggregation, sum = sum(values), end_of_period = values[length(values)], mean(values))\n"
         "  }, numeric(1))\n"
@@ -1066,6 +1171,13 @@ def _julia_transform(plan: _Plan) -> Code:
         "function aggregate_levels(dates, levels_, step)\n"
         "    starts = period_floor.(dates, frequency_months)\n"
         "    group_starts = unique(starts)\n"
+        "    # For daily and weekly data: how far a period's first or last observation may be\n"
+        "    # from its edge, and how long a gap is a hole. Both follow the usual spacing (a\n"
+        "    # week's last observation can be six days from the end of the year).\n"
+        "    gaps = Dates.value.(diff(dates))\n"
+        "    usual = isempty(gaps) ? 0 : sort(gaps)[div(length(gaps), 2) + 1]\n"
+        f"    edge = max({_EDGE_DAYS}, usual > 27 ? usual + 1 : usual - 1)\n"
+        f"    holes = findall(>(max({2 * _EDGE_DAYS}, 3 * usual)), gaps)\n"
         "    out = Union{Missing, Float64}[]\n"
         "    for (i, start) in enumerate(group_starts)\n"
         "        rows = findall(==(start), starts)\n"
@@ -1074,11 +1186,17 @@ def _julia_transform(plan: _Plan) -> Code:
         "            periods = unique(period_floor.(dates[rows], step))\n"
         "            complete = !any(ismissing, values) && length(periods) == div(frequency_months, step)\n"
         "        else\n"
-        "            values = collect(skipmissing(values))\n"
         "            stop = months_after(start, frequency_months) - Day(1)\n"
-        "            cut_start = i == 1 && Dates.value(dates[1] - start) > 4\n"
-        "            cut_end = i == length(group_starts) && Dates.value(stop - dates[end]) > 4\n"
-        "            complete = !isempty(values) && !cut_start && !cut_end\n"
+        "            cut_start = i == 1 && Dates.value(dates[1] - start) > edge\n"
+        "            cut_end = i == length(group_starts) && Dates.value(stop - dates[end]) > edge\n"
+        "            in_hole = any(holes) do h\n"
+        "                a, b = dates[h], dates[h + 1]\n"
+        "                a < stop && b > start && Dates.value(min(b, stop) - max(a, start)) > edge\n"
+        "            end\n"
+        "            # A sum without one of its values would be too low.\n"
+        '            short = aggregation == "sum" && any(ismissing, values)\n'
+        "            values = collect(skipmissing(values))\n"
+        "            complete = !isempty(values) && !(cut_start || cut_end || in_hole || short)\n"
         "        end\n"
         "        if !complete\n"
         "            push!(out, missing)\n"

@@ -193,6 +193,34 @@ async def test_tabulate_reports_cv_and_quality(monkeypatch, tmp_path):
     assert any("inacceptable sous 5 répondants" in note for note in french.notes)
 
 
+async def test_files_that_say_sex_get_the_same_errors(monkeypatch, tmp_path):
+    # The 2006 and 2010 files name GENDER "SEX"; they had no standard errors until 2026-12-26.
+    tables = []
+    for name in ("GENDER", "SEX"):
+        path = tmp_path / f"{name}.csv"
+        path.write_text(_C1_CSV.replace("GENDER", name))
+        variables = [PumfVariable(name=n.replace("GENDER", name), values=[]) for n in _NAMES]
+
+        async def load_codebook(url, lang="en", *, data_member=None, found=variables):
+            return found, [], False
+
+        async def members(url):
+            return [ZipMember("pub0306.csv", 0, 12_000_000, 8, 0)], 1, False
+
+        async def local_data_file(url, member, *, also_keep=(), also_extract=(), at=path):
+            return at
+
+        monkeypatch.setattr(tabulate.client, "load_codebook", load_codebook)
+        monkeypatch.setattr(tabulate.client, "_members", members)
+        monkeypatch.setattr(tabulate, "local_data_file", local_data_file)
+        tables.append(await tabulate.tabulate(_LFS_URL, rows=["LFSSTAT"], weight="FINALWT"))
+    gender, sex = tables
+    assert sex.cells == gender.cells
+    assert all(c.standard_error is not None for c in sex.cells)
+    assert "SEX in place of GENDER" in (sex.variance_method or "")
+    assert "in place of" not in (gender.variance_method or "")
+
+
 async def test_no_generated_replicates_without_the_calibration_variables(monkeypatch, tmp_path):
     path = tmp_path / "pub1026.csv"
     path.write_text("PROV,FINALWT\n48,100\n35,200\n")
@@ -212,4 +240,7 @@ async def test_no_generated_replicates_without_the_calibration_variables(monkeyp
 
     table = await tabulate.tabulate(_LFS_URL, rows=["PROV"], weight="FINALWT")
     assert table.variance_method is None
+    # The guide was read: the note names what the file lacks (until 2026-12-26 it said
+    # that the method had not been verified).
+    assert "needs REC_NUM, GENDER, AGE_6, AGE_12" in table.notes[0]
     assert all(c.standard_error is None and c.quality is None for c in table.cells)
