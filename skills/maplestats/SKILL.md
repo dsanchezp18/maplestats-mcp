@@ -135,6 +135,7 @@ Errors begin with a code and end with a fix. Follow it.
 | `[data_locked]` | StatCan daily update window | Retry after 8:30 a.m. Eastern; until then say the data are locked |
 | `[invalid_input]` | Bad argument | Fix the named argument; `search_tools` shows accepted values, or ask `plan_query` |
 | `[not_found]` | Unknown identifier | Check it with the source's search tool; if the data do not exist, say so |
+| `[too_large]` | The file is over the reader's size limit | Do not retry; give the user the download link, or use a tool that queries the rows |
 | `[upstream_error]` | Source answered with an error | Retry once, try another tool for the same data, or report it |
 | `[unknown_tool]` | Name not in the catalogue | Call `search_tools` and use a name it returns |
 | `[module_unavailable]` | The tool's module failed to load on this server | Use another tool for the same data, or say the server needs fixing |

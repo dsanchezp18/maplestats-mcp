@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
 from fastmcp import Client, FastMCP
 from mcp.types import TextContent
 from pydantic import BaseModel
 
+from maplestats_mcp.modules.nwt_stats.constants import LICENCE as NWT_LICENCE
 from maplestats_mcp.server import AnnotatedBM25SearchTransform
 from maplestats_mcp.shared.brief import (
     csv_rows,
@@ -209,7 +211,7 @@ def test_wrapped_list_result_is_compacted():
 
 
 def test_licence_id():
-    assert licence_id("Name only, no link. And conditions.") == "Name only, no link."
+    assert licence_id("Licence name, no link. And conditions.") == "Licence name, no link."
     assert (
         licence_id(
             "Bank of Canada Terms of Use (https://www.bankofcanada.ca/terms/): attribute the Bank"
@@ -360,7 +362,13 @@ def test_metadata_brief_in_french_keeps_the_french_twin():
 
 def test_metadata_brief_keeps_members_the_call_asked_for():
     # A call naming a dimension or searching members gets them all, as today.
-    for arguments in ({"dimension": 2}, {"member_query": "Product"}):
+    # So does a call paging through them, whose page provenance.limits already counts.
+    for arguments in (
+        {"dimension": 2},
+        {"member_query": "Product"},
+        {"member_limit": 60},
+        {"member_offset": 100},
+    ):
         brief = shape(_cube_metadata(), "brief", tool="wds_get_cube_metadata", arguments=arguments)
         assert brief is not None
         dimension = brief["dimensions"][0]
@@ -634,3 +642,55 @@ def test_sql_columns_the_caller_selected_are_kept():
     assert brief is not None and is_csv_block(brief["rows"])
     back = csv_rows(brief["rows"])
     assert [[row[c] for c in columns] for row in back] == [[int(r[0]), *r[1:]] for r in rows]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        (
+            "Source: Eurostat (https://ec.europa.eu/eurostat). Creative Commons Attribution 4.0 "
+            "(https://ec.europa.eu/eurostat/help/copyright-notice): reuse is authorised."
+        ),
+        *NWT_LICENCE.values(),
+        (
+            "Source : Commission de l'énergie de l'Ontario (https://www.oeb.ca/fr). Contient des "
+            "renseignements utilisés en vertu de la Licence du gouvernement ouvert – Ontario."
+        ),
+        "Licence of the publisher. Full text: https://x.ca/licence",
+    ],
+)
+def test_a_licence_text_that_opens_with_its_source_is_kept_whole(text):
+    assert licence_id(text) == text
+
+
+def test_every_shared_licence_names_its_terms_when_brief():
+    from maplestats_mcp.shared.licences import SOURCE_LICENCES
+
+    for source in ("oeb", "on-fir", "on-finance"):
+        text = SOURCE_LICENCES[source]
+        assert "Open Government Licence - Ontario" in licence_id(str(text)), source
+
+
+def test_a_whole_licence_text_is_still_bounded():
+    kept = licence_id("Source: a portal. " + "x" * 5000)
+    assert len(kept) == 1000 and kept.endswith("...")
+
+
+@pytest.mark.parametrize(
+    ("freshness", "kept"),
+    [
+        ("daily averages, last 7 days; unvalidated monitoring data", True),
+        ("moyennes des 7 derniers jours ; données de surveillance non validées", True),
+        ("About ten days of flows. Raw data, not quality-checked by Hydro-Quebec.", True),
+        ("closed series; the final year, 2025, is partial (to April)", True),
+        ("série close ; la dernière année, 2025, est partielle (jusqu'en avril)", True),
+        ("yearly; December 31 counts, preliminary and subject to revision", True),
+        ("Monthly, on the first Friday at 8:30 a.m. ET.", False),
+        ("Computed from the district rows; by-elections are not included.", False),
+    ],
+)
+def test_freshness_stays_only_when_it_qualifies_the_values(freshness, kept):
+    payload = {"value": 1, "provenance": {"source": "x", "freshness": freshness}}
+    brief = shape(payload, "brief")
+    assert brief is not None
+    assert brief["provenance"].get("freshness") == (freshness if kept else None)

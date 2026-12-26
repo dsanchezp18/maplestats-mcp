@@ -271,6 +271,9 @@ async def test_preflight_from_allowed_origin_gets_cors_headers():
     allow_headers = headers[b"access-control-allow-headers"].lower()
     for name in (b"content-type", b"mcp-session-id", b"mcp-protocol-version", b"authorization"):
         assert name in allow_headers
+    # MCP 2026-07-28 requires these two on every request.
+    for name in (b"mcp-method", b"mcp-name"):
+        assert name in allow_headers.split(b", ")
     assert b"POST" in headers[b"access-control-allow-methods"]
 
 
@@ -783,3 +786,34 @@ async def test_listening_streams_do_not_take_the_slots(monkeypatch):
     await _send_method(app, "subscriptions/listen", again)
     assert _sent_status(again) == 200
     assert held.snapshot()["listening"]["count"] == 0
+
+
+async def test_listening_streams_do_not_count_toward_the_per_client_cap():
+    stop = asyncio.Event()
+
+    async def inner(scope, receive, send):
+        request = json.loads((await receive())["body"])
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        if request["method"] != "ping":
+            await stop.wait()
+        await send({"type": "http.response.body", "body": b""})
+
+    app = with_http_security(inner, max_requests_per_client=2)
+    tasks = [asyncio.create_task(_send_method(app, "subscriptions/listen", [])) for _ in range(3)]
+    await asyncio.sleep(0.05)
+    call: list[dict] = []
+    await _send_method(app, "ping", call)
+    assert _sent_status(call) == 200
+
+    # Two tool calls in progress still reach the cap, the open streams aside.
+    tasks += [asyncio.create_task(_send_method(app, "tools/call", [])) for _ in range(2)]
+    await asyncio.sleep(0.05)
+    third: list[dict] = []
+    await _send_method(app, "ping", third)
+    assert _sent_status(third) == 429
+
+    stop.set()
+    await asyncio.gather(*tasks)
+    after: list[dict] = []
+    await _send_method(app, "ping", after)
+    assert _sent_status(after) == 200
