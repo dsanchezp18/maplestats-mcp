@@ -1946,6 +1946,20 @@ Each answer keeps the commands, URLs and searches it used (`tool_inputs`). Befor
 read them for MapleStats' server or this repository: an answer that used either is set aside.
 Claude Code itself adds a few lines about the machine and its proxy to the prompt, for every arm.
 
+`maplestats_api_agent` (added 2026-12-26) is the same agent, with the same prompt and tools, plus
+the hosted MapleStats. The two differ only in the server, so their difference is what
+MapleStats adds for someone who already has a shell. MCP arms run without web or shell, so
+comparing them with `api_agent` does not measure that.
+
+### What an answer costs
+
+`python -m tests.maple_test.costs <run files>` recomputes each recorded cost from its tokens at
+Anthropic's list prices and fails on one it cannot explain. Checked on 2026-12-26 over the v6
+runs: every MCP answer matches. Web tools add charges the token counts leave out, a second model
+that reads pages and a fee per search; runs since then record them by model (`model_usage`).
+Compare tools by cost per answer, not per token: a tool that re-reads a long cached
+context has a low price per token and a high bill.
+
 ## Keys updated 2026-12-25
 
 The v1 to v5 keys were compared with their publishers on 2026-12-25, except the six BIS
