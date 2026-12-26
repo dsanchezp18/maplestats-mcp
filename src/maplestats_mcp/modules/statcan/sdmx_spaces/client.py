@@ -59,6 +59,7 @@ from maplestats_mcp.shared.errors import (
     UpstreamUnavailable,
 )
 from maplestats_mcp.shared.http import api_post, get_raw
+from maplestats_mcp.shared.i18n import fr_number
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
 SOURCE = "statcan-sdmx-spaces"
@@ -1020,7 +1021,7 @@ async def get_data(
                 f"{structure.ref} holds {structure.observation_count:,} observations and the "
                 "service times out (HTTP 504) when a whole flow is requested. Filter at least "
                 f"one dimension of {order} (see sdmx_space_get_structure).",
-                f"{structure.ref} contient {structure.observation_count:,} observations et le "
+                f"{structure.ref} contient {fr_number(structure.observation_count)} observations et le "
                 "service expire (HTTP 504) quand tout un flux est demandé. Filtrez au moins "
                 f"une dimension de {order} (voir sdmx_space_get_structure).",
             )

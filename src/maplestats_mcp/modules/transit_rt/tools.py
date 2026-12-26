@@ -135,8 +135,9 @@ async def transit_rt_get_service_alerts(
 
     system is calgary, grt (Waterloo Region), halifax or kingston;
     durham publishes no alerts feed. Optionally filter by route_id
-    and/or stop_id (whole ids). An empty list means the agency has no
-    alert now. limit is 1-1000.
+    and/or stop_id (whole ids); alerts about the whole agency are kept.
+    Without a filter, an empty list means the agency has no alert now.
+    limit is 1-1000.
     Use for: is my route on detour, closed or moved stops, construction
     affecting buses in Calgary, Halifax or Kingston.
     Keywords: service alerts, detours, stop closures, disruptions,

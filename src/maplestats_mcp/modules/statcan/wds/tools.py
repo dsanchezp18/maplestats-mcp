@@ -46,6 +46,7 @@ from maplestats_mcp.modules.statcan.wds.schemas import (
 from maplestats_mcp.shared import substitution
 from maplestats_mcp.shared.envelope import raise_error
 from maplestats_mcp.shared.errors import InvalidInput
+from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.newer_data import newer_data_note
 from maplestats_mcp.shared.transform import Aggregation, Frequency, Transform
@@ -256,9 +257,11 @@ def _vector_or_coord(
             InvalidInput,
             "error.invalid_input",
             lang,
-            detail=(
+            detail=pick(
+                lang,
                 f"{tool_name}: pass exactly one of vector_id, or product_id together "
-                "with coordinate."
+                "with coordinate.",
+                f"{tool_name} : passez soit vector_id, soit product_id avec coordinate.",
             ),
         )
 

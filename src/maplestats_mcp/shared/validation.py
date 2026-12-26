@@ -20,7 +20,7 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from pydantic import ValidationError
 
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
-from maplestats_mcp.shared.i18n import reset_call_lang, set_call_lang, t
+from maplestats_mcp.shared.i18n import pick, reset_call_lang, set_call_lang, t
 
 _TEMPLATES: dict[str, dict[str, str]] = {
     "literal": {
@@ -51,6 +51,31 @@ _TEMPLATES: dict[str, dict[str, str]] = {
         "en": "{field} must be true or false (got {got})",
         "fr": "{field} doit valoir true ou false (reçu {got})",
     },
+    "at_least": {
+        "en": "{field} must be {limit} or more (got {got})",
+        "fr": "{field} doit être {limit} ou plus (reçu {got})",
+    },
+    "at_most": {
+        "en": "{field} must be {limit} or less (got {got})",
+        "fr": "{field} doit être {limit} ou moins (reçu {got})",
+    },
+    "object": {
+        "en": "{field} must be an object (got {got})",
+        "fr": "{field} doit être un objet (reçu {got})",
+    },
+    "list": {
+        "en": "{field} must be a list (got {got})",
+        "fr": "{field} doit être une liste (reçu {got})",
+    },
+    "string": {
+        "en": "{field} must be text (got {got})",
+        "fr": "{field} doit être du texte (reçu {got})",
+    },
+    # A check of our own, whose message is already in the call's language.
+    "ours": {
+        "en": "{field}: {message} (got {got})",
+        "fr": "{field} : {message} (reçu {got})",
+    },
     "other": {
         "en": "{field}: {message} (got {got})",
         "fr": "{field} : valeur non valide, {message} (reçu {got})",
@@ -73,7 +98,22 @@ class UpstreamShapeError(ToolError, UpstreamError):
     """UpstreamError raised from middleware, for a response that did not fit our model."""
 
 
+_KINDS = {
+    "greater_than_equal": "at_least",
+    "less_than_equal": "at_most",
+    # pydantic's own sentence names the model class ("instance of CitedFigure").
+    "model_type": "object",
+    "model_attributes_type": "object",
+    "dict_type": "object",
+    "list_type": "list",
+    "string_type": "string",
+    "value_error": "ours",
+}
+
+
 def _kind(error_type: str) -> str:
+    if error_type in _KINDS:
+        return _KINDS[error_type]
     if error_type in ("literal_error", "enum"):
         return "literal"
     if error_type in ("missing", "missing_argument"):
@@ -121,7 +161,8 @@ def describe(exc: ValidationError, lang: str = "en", parameters: list[str] | Non
                 field=field,
                 expected=expected,
                 got=_got(error.get("input")),
-                message=str(error.get("msg", "")).rstrip("."),
+                limit=context.get("ge", context.get("le", "")),
+                message=str(error.get("msg", "")).removeprefix("Value error, ").rstrip("."),
             )
         )
     detail = "; ".join(dict.fromkeys(parts))
@@ -192,7 +233,11 @@ class ValidationErrorMiddleware(Middleware):
                         t(
                             "error.upstream_error",
                             lang,
-                            detail="the source answered in a shape this tool does not expect",
+                            detail=pick(
+                                lang,
+                                "the source answered in a shape this tool does not expect",
+                                "la source a répondu dans une forme que cet outil n'attend pas",
+                            ),
                         )
                     ) from None
                 raise

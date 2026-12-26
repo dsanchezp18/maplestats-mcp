@@ -97,7 +97,8 @@ async def pmra_get_residue_limits(
     `chemical` is the common name (exact match first, else a substring);
     `commodity` matches food names ('apples', 'pommes' with lang='fr').
     About 25,000 limits for 339 chemicals, each with the regulatory action
-    that set it (an EMRL or PMRL document, or the Canada Gazette).
+    that set it (an EMRL or PMRL document, or the Canada Gazette). No
+    match does not mean no limit: a general 0.1 ppm then applies.
     Keywords: maximum residue limit, MRL, pesticide residues in food, ppm,
     food safety pesticides, glyphosate limit, residue tolerance,
     Health Canada MRL database.

@@ -37,7 +37,7 @@ from maplestats_mcp.shared.ckan import CkanConfig, action, to_bool
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 from maplestats_mcp.shared.executor import run_parse
-from maplestats_mcp.shared.i18n import pick
+from maplestats_mcp.shared.i18n import fr_number, pick
 from maplestats_mcp.shared.rate_limiter import TokenBucket, get_limiter
 
 _RESOURCE_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
@@ -321,8 +321,8 @@ async def _fetch_file(resolved: _Resolved, url: str) -> tuple[file_download.Down
             UpstreamError,
             f"ckan_read_resource: the portal lists this file as {size:,} bytes; this reader "
             f"stops at {constants.FILE_MAX_BYTES:,}. Download it from {url}.",
-            f"ckan_read_resource : le portail indique que ce fichier fait {size:,} octets; "
-            f"ce lecteur s'arrête à {constants.FILE_MAX_BYTES:,}. Téléchargez-le à {url}.",
+            f"ckan_read_resource : le portail indique que ce fichier fait {fr_number(size)} octets; "
+            f"ce lecteur s'arrête à {fr_number(constants.FILE_MAX_BYTES)}. Téléchargez-le à {url}.",
             resolved.lang,
         )
     _, files_bucket = _buckets(resolved.key, portal)

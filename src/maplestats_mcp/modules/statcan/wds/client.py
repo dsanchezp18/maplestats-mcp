@@ -66,6 +66,7 @@ from maplestats_mcp.shared.errors import (
     UpstreamUnavailable,
 )
 from maplestats_mcp.shared.http import api_get, api_post, get_raw
+from maplestats_mcp.shared.i18n import fr_number
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.models import Provenance
@@ -875,7 +876,7 @@ def _check_vector_ids(vector_ids: list[int]) -> None:
                 f"Vector ids are positive numbers below {constants.MAX_VECTOR_ID:,}; got "
                 f"{bad[:5]}. Write v41690973 as 41690973.",
                 f"les identifiants de vecteur sont des nombres positifs inférieurs à "
-                f"{constants.MAX_VECTOR_ID:,} ; reçu {bad[:5]}. Écrivez v41690973 ainsi : "
+                f"{fr_number(constants.MAX_VECTOR_ID)} ; reçu {bad[:5]}. Écrivez v41690973 ainsi : "
                 "41690973.",
             )
         )
@@ -1147,7 +1148,7 @@ async def get_data_from_vectors_and_latest_n_periods(
                 "periods or vectors, or use wds_get_full_table_download.",
                 f"latest_n={latest_n} pour {len(vector_ids)} vecteurs dépasse ce qui peut être "
                 f"renvoyé directement (au plus {constants.QUERY_MAX_LATEST_N} périodes et "
-                f"{constants.INLINE_MAX_OBSERVATIONS:,} observations par appel) ; demandez moins "
+                f"{fr_number(constants.INLINE_MAX_OBSERVATIONS)} observations par appel) ; demandez moins "
                 "de périodes ou de vecteurs, ou utilisez wds_get_full_table_download.",
             )
         )
@@ -1202,7 +1203,7 @@ def check_coordinates(coordinates: list[str], latest_n: int) -> list[str]:
                 "periods or coordinates, or use wds_get_full_table_download.",
                 f"latest_n={latest_n} pour {len(padded)} coordonnées dépasse ce qui peut être "
                 f"renvoyé directement (au plus {constants.QUERY_MAX_LATEST_N} périodes et "
-                f"{constants.INLINE_MAX_OBSERVATIONS:,} observations par appel) ; demandez "
+                f"{fr_number(constants.INLINE_MAX_OBSERVATIONS)} observations par appel) ; demandez "
                 "moins de périodes ou de coordonnées, ou utilisez wds_get_full_table_download.",
             )
         )
@@ -1670,8 +1671,8 @@ def _rebuild_notes(rebuild: TableRebuild | None, lang: str) -> list[str]:
                 f"the limit of {wds_table.MAX_CALLS:,}, so no script is given: pass members "
                 "(dimension -> member names, see wds_get_cube_metadata) or a later start_period "
                 "to keep part of the table.",
-                f"Reconstruire ceci par le WDS demanderait environ {rebuild.wds_calls:,} appels, "
-                f"au-delà de la limite de {wds_table.MAX_CALLS:,} ; aucun script n'est donc "
+                f"Reconstruire ceci par le WDS demanderait environ {fr_number(rebuild.wds_calls)} appels, "
+                f"au-delà de la limite de {fr_number(wds_table.MAX_CALLS)} ; aucun script n'est donc "
                 "fourni : passez members (dimension -> noms de membres, voir "
                 "wds_get_cube_metadata) ou une start_period plus récente pour garder une partie "
                 "du tableau.",
@@ -1691,8 +1692,8 @@ def _rebuild_notes(rebuild: TableRebuild | None, lang: str) -> list[str]:
             "où le fichier reçoit la vérification : mêmes colonnes, ordre et valeurs que le "
             "fichier de StatCan, dans l'édition demandée (vérifié octet par octet en anglais et "
             "en français les 2026-11-18 et 2026-11-20). Il demande "
-            f"{rebuild.combinations:,} combinaisons de membres en environ "
-            f"{rebuild.wds_calls:,} appels au WDS ; le WDS ne répond que pour les séries que "
+            f"{fr_number(rebuild.combinations)} combinaisons de membres en environ "
+            f"{fr_number(rebuild.wds_calls)} appels au WDS ; le WDS ne répond que pour les séries que "
             "StatCan publie. reproduce_code écrit des scripts R, Python et Stata qui essaient "
             "d'abord le fichier. L'idée vient de vrraiv/sixfigures.",
         )

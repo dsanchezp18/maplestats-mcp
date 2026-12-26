@@ -44,7 +44,7 @@ from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, 
 from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.fr_typography import call_error
 from maplestats_mcp.shared.http import new_client, send_with_retry
-from maplestats_mcp.shared.i18n import pick
+from maplestats_mcp.shared.i18n import call_lang, pick
 from maplestats_mcp.shared.models import Provenance
 from maplestats_mcp.shared.rate_limiter import TokenBucket, get_limiter
 
@@ -166,7 +166,8 @@ async def _listing_rows(lang: str) -> list[pages.ListingRow]:
     async def fetch() -> list[pages.ListingRow]:
         rows: list[pages.ListingRow] = []
         for page_number in range(constants.MAX_LISTING_PAGES):
-            html = await _get_html(f"{base}?page={page_number}", lang)
+            # Errors in the call's language: a French call reads the English listing too.
+            html = await _get_html(f"{base}?page={page_number}", call_lang())
             page_rows, has_next = pages.parse_listing(html, prefix=prefix)
             rows.extend(page_rows)
             if not has_next:
@@ -179,7 +180,7 @@ async def _listing_rows(lang: str) -> list[pages.ListingRow]:
                 f"la liste des données ouvertes de la CEO à {base} avait encore une page "
                 f"suivante après {constants.MAX_LISTING_PAGES} pages ; un catalogue partiel "
                 "n'est pas utilisé.",
-                lang,
+                call_lang(),
             )
         if not rows:
             raise_localized(
@@ -187,7 +188,7 @@ async def _listing_rows(lang: str) -> list[pages.ListingRow]:
                 f"The OEB open data listing at {base} showed no datasets.",
                 f"la liste des données ouvertes de la CEO à {base} n'affichait aucun jeu de "
                 "données.",
-                lang,
+                call_lang(),
             )
         return rows
 

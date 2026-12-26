@@ -38,7 +38,7 @@ from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.ckan import action
 from maplestats_mcp.shared.envelope import raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
-from maplestats_mcp.shared.i18n import pick
+from maplestats_mcp.shared.i18n import fr_number, pick
 from maplestats_mcp.shared.json_utils import list_or_empty
 
 _RESOURCE_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
@@ -580,9 +580,9 @@ async def _scan(
                     f"after the '=' and 'in' conditions; the scan reads at most "
                     f"{constants.AGGREGATE_SCAN_MAX_ROWS:,}. Add '=' or 'in' conditions "
                     "(they are applied by the portal) to narrow it, e.g. a year column.",
-                    f"ce portail n'a pas datastore_search_sql, et il reste {total:,} lignes "
+                    f"ce portail n'a pas datastore_search_sql, et il reste {fr_number(total)} lignes "
                     f"après les conditions '=' et 'in' ; le parcours lit au plus "
-                    f"{constants.AGGREGATE_SCAN_MAX_ROWS:,} lignes. Ajoutez des conditions "
+                    f"{fr_number(constants.AGGREGATE_SCAN_MAX_ROWS)} lignes. Ajoutez des conditions "
                     "'=' ou 'in' (appliquées par le portail) pour réduire, par exemple sur "
                     "une colonne d'année.",
                 )
@@ -607,7 +607,7 @@ async def _scan(
                 f"at this server's {ceiling:.0f}-second limit; nothing is returned rather "
                 "than totals over part of the table. Add '=' or 'in' conditions to narrow "
                 "it; pages already read are kept 15 minutes.",
-                f"le parcours a lu {scanned:,} des {total:,} lignes en {elapsed:.0f} s et "
+                f"le parcours a lu {fr_number(scanned)} des {fr_number(total)} lignes en {elapsed:.0f} s et "
                 f"s'est arrêté à la limite de {ceiling:.0f} secondes de ce serveur ; rien "
                 "n'est renvoyé plutôt que des totaux sur une partie du tableau. Ajoutez des "
                 "conditions '=' ou 'in' pour réduire ; les pages déjà lues sont gardées "
@@ -764,7 +764,7 @@ async def datastore_aggregate(
             f"{sum(skipped.values()):,} cell(s) not read as a number and left out of the totals "
             "(text, or a form such as 1,234 that is a thousand in English and a decimal in "
             "French)",
-            f"{sum(skipped.values()):,} cellule(s) non lue(s) comme un nombre et exclue(s) des "
+            f"{fr_number(sum(skipped.values()))} cellule(s) non lue(s) comme un nombre et exclue(s) des "
             "totaux (du texte, ou une forme comme 1,234, un millier en anglais et une décimale "
             "en français)",
         )

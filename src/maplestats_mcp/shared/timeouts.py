@@ -103,7 +103,7 @@ class ToolTimeoutMiddleware(Middleware):
             "variables, a filter, a shorter period); retrying it unchanged will time out "
             "again.",
             f"{name} ne s'est pas terminé en {self.seconds:.0f} s pendant le calcul du "
-            "résultat (aucune requête à la source en cours). Correctif : restreignez la "
+            "résultat (aucune requête à la source en cours). Solution : restreignez la "
             "requête (moins de variables, un filtre, une période plus courte) ; la relancer "
             "telle quelle expirera de nouveau.",
         )

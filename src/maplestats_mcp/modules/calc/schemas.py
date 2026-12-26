@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from maplestats_mcp.shared.argument_forms import vector_number
+from maplestats_mcp.shared.i18n import call_lang, pick
 from maplestats_mcp.shared.models import Provenance
 
 
@@ -44,8 +45,13 @@ class SeriesRef(BaseModel):
         unknown = sorted(str(key) for key in read if key not in cls.model_fields)
         if unknown:
             raise ValueError(
-                f"unknown key {', '.join(unknown)}; a series is vector_id, or product_id with "
-                "coordinate, or boc_series"
+                pick(
+                    call_lang(),
+                    f"unknown key {', '.join(unknown)}; a series is vector_id, or product_id with "
+                    "coordinate, or boc_series",
+                    f"clé inconnue {', '.join(unknown)} ; une série est vector_id, ou product_id "
+                    "avec coordinate, ou boc_series",
+                )
             )
         if "vector_id" in read:
             read["vector_id"] = vector_number(read["vector_id"])

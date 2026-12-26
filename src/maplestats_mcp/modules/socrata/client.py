@@ -486,6 +486,8 @@ async def query_dataset_rows(
     rows, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_ROWS_SECONDS, fetch)
     grouped_en = "; groups and aggregates computed by Socrata ($group)" if group else ""
     grouped_fr = " ; groupes et agrégats calculés par Socrata ($group)" if group else ""
+    # SODA gives no total, so a full page is the only sign that rows were left out.
+    full = len(rows) == limit
     return RowQueryResult(
         portal=portal,
         dataset_id=dataset_id,
@@ -513,6 +515,12 @@ async def query_dataset_rows(
                     "page has no fixed order: pass `order` on every page for stable paging)"
                     if default_order
                     else ""
+                )
+                + (
+                    f"; the page is full ({limit} rows), so more rows may match: ask for the "
+                    f"next page with offset={offset + limit}, or count them with select=count(*)"
+                    if full
+                    else ""
                 ),
                 f"lignes plafonnées à {constants.ROWS_LIMIT_MAX} par requête ; noms de "
                 f"colonnes et valeurs tels que publiés par le portail{grouped_fr}"
@@ -521,6 +529,13 @@ async def query_dataset_rows(
                     "(la première page n'a pas d'ordre fixe : indiquez `order` à chaque page "
                     "pour une pagination stable)"
                     if default_order
+                    else ""
+                )
+                + (
+                    f" ; la page est pleine ({limit} lignes), d'autres lignes peuvent donc "
+                    f"correspondre : demandez la page suivante avec offset={offset + limit}, ou "
+                    "comptez-les avec select=count(*)"
+                    if full
                     else ""
                 ),
             ),

@@ -70,4 +70,8 @@ PROVINCE_ALIASES: dict[str, str] = {
     "NWT": "NWT",
     "NU": "NU",
 }
+# A city whose name is in another region's: "Vancouver" matched only "Vancouver Island and
+# Coast" (ER5910). The city is in census division 5915, which Statistics Canada's economic
+# regions (SGC 2021 variant, read 2026-12-26) put in 5920, Lower Mainland--Southwest.
+CITY_REGIONS: dict[str, str] = {"vancouver": "ER5920"}
 NATIONAL_PROV_CODES = frozenset({"NAT", "NA"})

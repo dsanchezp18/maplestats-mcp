@@ -29,6 +29,20 @@ PRODUCT_COLUMNS = 16
 INGREDIENT_COLUMNS = 4
 MRL_COLUMNS = 5
 
+# Food and Drug Regulations, C.R.C., c. 870, B.15.002(1), as in force on 2026-12-07 (read in
+# Justice Canada's XML on 2026-12-26). B.15.002(2) exempts some agricultural chemicals.
+GENERAL_LIMIT = (
+    "No MRL matches; this does not mean that no limit applies. A food holding a pesticide for "
+    "which no MRL has been set on that food may have at most 0.1 ppm of it, with a few "
+    "exemptions (Food and Drug Regulations, B.15.002). Check the spelling of the names first"
+)
+GENERAL_LIMIT_FR = (
+    "Aucune LMR ne correspond ; cela ne veut pas dire qu'aucune limite ne s'applique. Un aliment "
+    "qui contient un pesticide sans LMR fixée pour cet aliment peut en contenir au plus 0,1 ppm, "
+    "sauf quelques exemptions (Règlement sur les aliments et drogues, B.15.002). Vérifiez "
+    "d'abord l'orthographe des noms"
+)
+
 LICENCE = (
     "Contains information licensed under the Open Government Licence - Canada "
     "(https://open.canada.ca/en/open-government-licence-canada). Source: Health Canada, "

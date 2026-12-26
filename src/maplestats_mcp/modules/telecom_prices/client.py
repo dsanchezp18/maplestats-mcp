@@ -54,7 +54,7 @@ from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.http import api_get
-from maplestats_mcp.shared.i18n import french_spacing, normalize_lang
+from maplestats_mcp.shared.i18n import fr_number, french_spacing, normalize_lang
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.rate_limiter import get_limiter
@@ -543,7 +543,7 @@ async def get_plan_prices(
             ),
             coverage=_text(
                 f"{len(rows):,} {service} averages, {years[0]}-{years[-1]}" if years else "no rows",
-                f"{len(rows):,} moyennes ({service}), {years[0]}-{years[-1]}"
+                f"{fr_number(len(rows))} moyennes ({service}), {years[0]}-{years[-1]}"
                 if years
                 else "aucune ligne",
                 lang,
@@ -922,7 +922,7 @@ async def get_city_plan_prices(
                 f"{len(rows):,} urban {service} prices in {len(names)} CMAs, {years[0]}-{years[-1]}"
                 if years
                 else "no rows",
-                f"{len(rows):,} prix urbains ({service}) dans {len(names)} RMR, "
+                f"{fr_number(len(rows))} prix urbains ({service}) dans {len(names)} RMR, "
                 f"{years[0]}-{years[-1]}"
                 if years
                 else "aucune ligne",

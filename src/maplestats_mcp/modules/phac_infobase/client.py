@@ -953,6 +953,19 @@ async def query(
     title, _, _ = _text(dataset, lang)
 
     wanted = [(_resolve(table.columns, k, lang), _fold(v)) for k, v in (filters or {}).items()]
+    for (column, folded), value in zip(wanted, (filters or {}).values(), strict=True):
+        # A value the column never holds ("Female" for "Females") came back as an empty
+        # success, as an unknown geography did; list the values it has.
+        if table.rows and not any(_fold(r.get(column, "")) == folded for r in table.rows):
+            values = format_choices(sorted({r.get(column, "") for r in table.rows} - {""}))
+            raise lang_error(
+                InvalidInput,
+                lang,
+                f"filter value {value!r} matches no {column!r} value in {dataset.id}. "
+                f"Values: {values}.",
+                f"la valeur de filtre {value!r} ne correspond à aucune valeur de {column!r} dans "
+                f"{dataset.id}. Valeurs : {values}.",
+            )
     matching = [r for r in table.rows if all(_fold(r.get(c, "")) == v for c, v in wanted)]
 
     geo_column = _first_present(table.columns, dataset.geo_columns)

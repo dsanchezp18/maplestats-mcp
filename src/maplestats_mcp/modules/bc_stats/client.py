@@ -22,7 +22,7 @@ from maplestats_mcp.shared.ckan import CkanConfig, action
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 from maplestats_mcp.shared.executor import run_parse
-from maplestats_mcp.shared.i18n import pick
+from maplestats_mcp.shared.i18n import fr_number, pick
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.licences import (
     LICENCES_FR,
@@ -296,9 +296,9 @@ async def _body(url: str, size_hint: int | None, lang: str = "en") -> tuple[byte
             UpstreamError,
             f"bc_stats: {url} is {size_hint:,} bytes; this tool reads files up to "
             f"{constants.MAX_FILE_BYTES:,}. Download it from the catalogue instead.",
-            f"bc_stats : {url} pèse {size_hint:,} octets ; cet outil lit les fichiers d'au "
-            f"plus {constants.MAX_FILE_BYTES:,} octets. Téléchargez-le plutôt depuis le "
-            "catalogue.".replace(",", " "),
+            f"bc_stats : {url} pèse {fr_number(size_hint)} octets ; cet outil lit les fichiers d'au "
+            f"plus {fr_number(constants.MAX_FILE_BYTES)} octets. Téléchargez-le plutôt depuis le "
+            "catalogue.",
             lang,
         )
 

@@ -50,6 +50,7 @@ from maplestats_mcp.modules.cra_digital_economy_registry.schemas import (
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.http import counted_once, new_client
 from maplestats_mcp.shared.i18n import french_spacing
 from maplestats_mcp.shared.rate_limiter import get_limiter
@@ -258,7 +259,8 @@ async def search_registrants(query: str = "", *, lang: str = "en") -> DigitalEco
         # Parsed here, not after the cache: an error or maintenance page answered
         # with HTTP 200 raises UpstreamError from the parse and is never cached,
         # where the raw text used to be kept for six hours and replayed.
-        return _parse_registrants(response.text, lang)
+        # In the parsing pool: about a second of CPU time that held every other call.
+        return await run_parse(_parse_registrants, response.text, lang)
 
     (all_registrants, skipped), was_cached = await cached_fetch(
         cache_key, constants.CACHE_TTL_SECONDS, fetch

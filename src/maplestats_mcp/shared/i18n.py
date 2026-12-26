@@ -139,9 +139,9 @@ def _space_missing(text: str) -> str:
     return _MISSING_PERCENT.sub(" %", text)
 
 
-def fr_number(value: int) -> str:
-    """1 234 567: a whole number with French no-break thousands spaces."""
-    return f"{value:,}".replace(",", NBSP)
+def fr_number(value: float, decimals: int = 0) -> str:
+    """1 234 567, or 1 234,50 with `decimals`: no-break thousands spaces, decimal comma."""
+    return f"{value:,.{decimals}f}".replace(",", NBSP).replace(".", ",")
 
 
 def pick(lang: str | None, en: str, fr: str) -> str:

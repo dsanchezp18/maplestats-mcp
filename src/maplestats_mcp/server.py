@@ -74,6 +74,7 @@ from maplestats_mcp.shared.dereference import CachedDereferenceMiddleware
 from maplestats_mcp.shared.duck_worker import clean_error
 from maplestats_mcp.shared.error_hints import ErrorHintMiddleware
 from maplestats_mcp.shared.errors import InvalidInput, ModuleUnavailable
+from maplestats_mcp.shared.i18n import call_lang, pick
 from maplestats_mcp.shared.private_logs import configure_private_logs
 from maplestats_mcp.shared.response_budget import (
     ResponseBudgetMiddleware,
@@ -541,8 +542,13 @@ class AnnotatedBM25SearchTransform(BM25SearchTransform):
         ) -> ToolResult:
             if name in {transform._call_tool_name, transform._search_tool_name}:
                 raise InvalidInput(
-                    f"'{name}' is called directly, not through call_tool; pass the name of a "
-                    "data tool that search_tools returned."
+                    pick(
+                        call_lang(),
+                        f"'{name}' is called directly, not through call_tool; pass the name of a "
+                        "data tool that search_tools returned.",
+                        f"'{name}' s'appelle directement, et non par call_tool ; passez le nom "
+                        "d'un outil de données renvoyé par search_tools.",
+                    )
                 )
             # As fastmcp's proxy does: the name comes from the model, so it may
             # reach only what the model could have found through search_tools.
@@ -558,16 +564,19 @@ class AnnotatedBM25SearchTransform(BM25SearchTransform):
                 switched = normalized_tool_name(name) if len(name) <= 200 else name
                 switch = TOOL_SWITCHES.get(switched)
                 if switch is not None and not switch() and switched not in PROFILE_SWITCHES:
-                    raise InvalidInput(
-                        f"{switched} is switched off on this server (it runs code or files "
-                        "the hosted server does not allow). For StatCan series use "
-                        "wds_get_data_from_vectors or wds_get_full_table_download instead."
-                    )
+                    raise InvalidInput(_switched_off(switched))
                 # A name is echoed back, so a 100,000-character one is cut (live 2026-11-03).
                 shown = name if len(name) <= 100 else name[:100] + "..."
                 close = _close_tool_names(name, catalog)
                 hint = f" Did you mean {', '.join(close)}?" if close else ""
-                raise NotFoundError(f"Unknown tool: {shown!r}.{hint}")
+                hint_fr = f" Vouliez-vous dire {', '.join(close)} ?" if close else ""
+                raise NotFoundError(
+                    pick(
+                        call_lang(),
+                        f"Unknown tool: {shown!r}.{hint}",
+                        f"Outil inconnu : {shown!r}.{hint_fr}",
+                    )
+                )
             return await _call_with_schema(ctx, tools[name], arguments, detail)
 
         tool = Tool.from_function(
@@ -579,6 +588,30 @@ class AnnotatedBM25SearchTransform(BM25SearchTransform):
         )
         _title_annotations(tool)
         return tool
+
+
+# The tool that reads the same source without SQL, by the prefix of a switched-off one.
+_WITHOUT_SQL = {
+    "eurostat_": ("Eurostat", "eurostat_get_data"),
+    "oecd_": ("OECD", "oecd_get_data"),
+}
+
+
+def _switched_off(name: str) -> str:
+    """What to do about a tool this server has switched off, in the call's language."""
+    source, instead = next(
+        (found for prefix, found in _WITHOUT_SQL.items() if name.startswith(prefix)),
+        ("StatCan", "wds_get_data_from_vectors or wds_get_full_table_download"),
+    )
+    source_fr = {"OECD": "de l'OCDE", "StatCan": "de Statistique Canada"}.get(source, f"d'{source}")
+    return pick(
+        call_lang(),
+        f"{name} is switched off on this server (it runs code or files the hosted server does "
+        f"not allow). Fix: for {source} series use {instead} instead.",
+        f"{name} est désactivé sur ce serveur (il exécute du code ou des fichiers que le serveur "
+        f"hébergé n'autorise pas). Solution : pour les séries {source_fr}, utilisez plutôt "
+        f"{instead.replace(' or ', ' ou ')}.",
+    )
 
 
 async def _call_with_schema(
@@ -603,10 +636,18 @@ async def _call_with_schema(
         if tool.name not in _LOAD_ERRORS:
             raise
         # `from None`: the "Unknown tool" error is not this one's cause.
+        reason = _LOAD_ERRORS[tool.name]
         raise ModuleUnavailable(
-            f"{tool.name} cannot run on this server: {_LOAD_ERRORS[tool.name]}. Fix: this is "
-            "a fault of the server, not of the arguments; use another tool for the same data "
-            "(search_tools), or say the server needs fixing. Do not answer from memory."
+            pick(
+                call_lang(),
+                f"{tool.name} cannot run on this server: {reason}. Fix: this is "
+                "a fault of the server, not of the arguments; use another tool for the same data "
+                "(search_tools), or say the server needs fixing. Do not answer from memory.",
+                f"{tool.name} ne peut pas fonctionner sur ce serveur : {reason}. Solution : c'est "
+                "un défaut du serveur, et non des arguments ; utilisez un autre outil pour les "
+                "mêmes données (search_tools), ou dites que le serveur doit être réparé. Ne "
+                "répondez pas de mémoire.",
+            )
         ) from None
     else:
         lang = str((arguments or {}).get("lang", "en"))

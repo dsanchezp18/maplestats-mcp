@@ -35,7 +35,7 @@ from maplestats_mcp.modules.research_awards.schemas import (
 from maplestats_mcp.shared.concurrency import gather_or_cancel
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamUnavailable
-from maplestats_mcp.shared.i18n import pick
+from maplestats_mcp.shared.i18n import fr_number, pick
 from maplestats_mcp.shared.licences import OGL_CANADA
 from maplestats_mcp.shared.limits import fit_to_budget, join_limits
 from maplestats_mcp.shared.models import Provenance
@@ -818,7 +818,7 @@ async def summarize(
                 f"Returned {ranked}; the other groups hold ${rest_amount:,.2f} in "
                 f"{rest_rows:,} payment rows (totals cover every group). Raise top_n or add a "
                 "filter",
-                f"Retour : {ranked} ; les autres totalisent {rest_amount:.2f} $ en {rest_rows} "
+                f"Retour : {ranked} ; les autres totalisent {fr_number(rest_amount, 2)} $ en {rest_rows} "
                 "lignes de paiement (les totaux couvrent tout). Augmentez top_n ou ajoutez un "
                 "filtre",
             )
