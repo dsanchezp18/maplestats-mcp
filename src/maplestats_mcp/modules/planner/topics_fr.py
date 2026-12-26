@@ -36,21 +36,83 @@ FR: dict[str, str] = {
         "prouve quel droit s'applique aujourd'hui."
     ),
     # New sources, 2026-11-29
-    "Research grants and awards": "Subventions et bourses de recherche",
+    "Research grants, and spending on research and development": (
+        "Subventions de recherche, et dépenses de recherche et développement"
+    ),
     # Provincial salary disclosures, 2026-12-11
     "Public-sector salary disclosures": "Divulgation des salaires du secteur public",
-    "BC public servants paid $75,000 or more: count, median and total pay by fiscal year or inferred role": (
-        "fonctionnaires de la C.-B. payés 75 000 $ ou plus : nombre, salaire médian et total "
-        "par exercice ou par catégorie déduite"
+    "people on a province's pay disclosure list: count, median and total pay by year, "
+    "jurisdiction='bc' (British Columbia), 'ab' (Alberta) or 'on' (Ontario's sunshine list)": (
+        "personnes inscrites sur la liste de divulgation des salaires d'une province : nombre, "
+        "salaire médian et total par année, jurisdiction='bc' (Colombie-Britannique), 'ab' "
+        "(Alberta) ou 'on' (Ontario)"
     ),
-    "BC public servants paid $75,000 or more by name, position title or pay": (
-        "fonctionnaires de la C.-B. payés 75 000 $ ou plus par nom, titre de poste ou salaire"
+    "rows of that list by position title, employer or pay (names are left out by default): "
+    "same jurisdiction": (
+        "lignes de cette liste par titre de poste, employeur ou salaire (les noms sont omis par "
+        "défaut) : même jurisdiction"
     ),
-    "The $75,000 listing threshold is nominal and never indexed, so part of the growth in the number listed is pay growth: deflate with CPI (wds_, table 18-10-0005-01) before comparing years. Role categories are inferred by MapleStats from titles.": (
-        "Le seuil de 75 000 $ est en dollars courants et jamais indexé : une partie de la "
-        "hausse du nombre de personnes listées tient à la croissance des salaires. Déflatez "
-        "avec l'IPC (wds_, tableau 18-10-0005-01) avant de comparer les années. Les catégories "
-        "d'emploi sont déduites des titres par MapleStats."
+    "Each list has its own threshold, so do not compare counts between provinces: $75,000 in "
+    "British Columbia and $100,000 in Ontario, both fixed, so part of the growth in the number "
+    "listed is pay growth (deflate with CPI, wds_, table 18-10-0005-01); Alberta's changes by "
+    "year. No other province's list is covered. Role categories are inferred by MapleStats from "
+    "titles.": (
+        "Chaque liste a son propre seuil : ne comparez pas les nombres entre provinces. Il est de "
+        "75 000 $ en Colombie-Britannique et de 100 000 $ en Ontario, sans indexation : une "
+        "partie de la hausse du nombre de personnes listées tient à la croissance des salaires "
+        "(déflatez avec l'IPC, wds_, tableau 18-10-0005-01) ; celui de l'Alberta change chaque "
+        "année. Aucune autre province n'est couverte. Les catégories d'emploi sont déduites des "
+        "titres par MapleStats."
+    ),
+    # Everyday subjects, 2026-12-26
+    "Births, deaths, marriages and divorces": "Naissances, décès, mariages et divorces",
+    "births (17-10-0016) and deaths (17-10-0006) by province and year, fertility rates "
+    "(13-10-0418), leading causes of death (13-10-0394); marriages (39-10-0055) and divorces "
+    "(39-10-0051), both to 2020": (
+        "naissances (17-10-0016) et décès (17-10-0006) par province et par année, taux de "
+        "fécondité (13-10-0418), principales causes de décès (13-10-0394) ; mariages "
+        "(39-10-0055) et divorces (39-10-0051), jusqu'en 2020"
+    ),
+    "Education: enrolment, graduates, tuition and attainment": (
+        "Éducation : effectifs, diplômés, frais de scolarité et niveau de scolarité"
+    ),
+    "postsecondary enrolments (37-10-0018) and graduates (37-10-0020), undergraduate tuition "
+    "fees (37-10-0120), educational attainment at ages 25 to 64 by province (37-10-0130)": (
+        "effectifs postsecondaires (37-10-0018) et diplômés (37-10-0020), frais de scolarité du "
+        "premier cycle (37-10-0120), niveau de scolarité des 25 à 64 ans par province (37-10-0130)"
+    ),
+    "Poverty, low income and food insecurity": (
+        "Pauvreté, faible revenu et insécurité alimentaire"
+    ),
+    "low-income statistics by age and family type (11-10-0135), poverty by demographic group "
+    "(11-10-0093), food insecurity (13-10-0835); none counts food bank visits": (
+        "statistiques du faible revenu selon l'âge et le type de famille (11-10-0135), pauvreté "
+        "par groupe démographique (11-10-0093), insécurité alimentaire (13-10-0835) ; aucun de "
+        "ces tableaux ne compte les visites aux banques alimentaires"
+    ),
+    "Tourism and international visitors": "Tourisme et visiteurs internationaux",
+    "visitors entering Canada by country of residence, monthly (24-10-0050), their trips and "
+    "spending (24-10-0064), tourism GDP (36-10-0234) and jobs (36-10-0232)": (
+        "visiteurs entrant au Canada par pays de résidence, chaque mois (24-10-0050), leurs "
+        "voyages et leurs dépenses (24-10-0064), PIB (36-10-0234) et emplois (36-10-0232) du "
+        "tourisme"
+    ),
+    "vehicles sold or registered: new motor vehicle sales by month (20-10-0085), new "
+    "registrations by quarter, fuel type and place (20-10-0025), all registered vehicles by "
+    "year, 2017 to 2025 (23-10-0308)": (
+        "véhicules vendus ou immatriculés : ventes mensuelles de véhicules automobiles neufs "
+        "(20-10-0085), nouvelles immatriculations par trimestre, type de carburant et lieu "
+        "(20-10-0025), ensemble des véhicules immatriculés par année, de 2017 à 2025 (23-10-0308)"
+    ),
+    "people killed in transport accidents, by year, Canada (13-10-0156, cause of death "
+    "V01-V99)": (
+        "personnes tuées dans des accidents de transport, par année, Canada (13-10-0156, cause "
+        "de décès V01-V99)"
+    ),
+    "spending on research and development by funder and performer (27-10-0273), and as a share "
+    "of GDP by province (27-10-0359)": (
+        "dépenses de recherche et développement par secteur de financement et d'exécution "
+        "(27-10-0273), et en part du PIB par province (27-10-0359)"
     ),
     # Legal Entity Identifiers, 2026-12-23
     "Parent companies and subsidiaries": "Sociétés mères et filiales",
@@ -952,9 +1014,11 @@ FR: dict[str, str] = {
     "Transport Canada vehicle recalls: make, model, year_from, year_to": (
         "rappels de véhicules de Transports Canada : make, model, year_from, year_to"
     ),
-    "collision and traffic datasets on provincial portals: portal='on', 'bc', 'qc'...": (
+    "collision and traffic datasets on provincial portals: portal='on', 'bc', 'qc'...; all "
+    "provinces, no longer updated: portal='federal', query='National Collision Database'": (
         "jeux de données sur les collisions et la circulation des portails provinciaux : "
-        "portal='on', 'bc', 'qc'..."
+        "portal='on', 'bc', 'qc'... ; toutes les provinces, sans mise à jour : "
+        "portal='federal', query='National Collision Database'"
     ),
     # Crime
     "Crime and public safety": "Criminalité et sécurité publique",

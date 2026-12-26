@@ -460,7 +460,15 @@ def _french(plan_out: QueryPlan) -> QueryPlan:
     # Translate after planning: step order and place scoring read the English
     # purposes, so the plan is the same in both languages, only worded in French.
     def steps(items: list[StepOut]) -> list[StepOut]:
-        return [step.model_copy(update={"purpose": to_french(step.purpose)}) for step in items]
+        return [
+            step.model_copy(
+                update={
+                    "purpose": to_french(step.purpose),
+                    "call": calls.in_french(step.tool, step.call),
+                }
+            )
+            for step in items
+        ]
 
     for topic in plan_out.topics:
         topic.label = to_french(topic.label)
@@ -566,10 +574,6 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
     scored = []
     if out_of_scope is None:
         for topic in TOPICS:
-            # A topic whose every step is a hidden tool (places, under MAPLE_GIS=0) would
-            # match a question and answer with no step.
-            if not any(_available(step) for step in topic.steps):
-                continue
             topic_text = _blank(text, topic.shadows)
             hits = [term.rstrip("*") for term in topic.terms if _matches(term, topic_text)]
             hits += _pattern_hits(topic, topic_text)
@@ -578,7 +582,9 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
             )
             if own_country and foreign not in hits:
                 hits.insert(0, str(foreign))
-            if hits:
+            # A topic left with no step (each serves another province, or is a hidden tool under
+            # MAPLE_GIS=0) would answer the question with nothing and hide the fallback.
+            if hits and _ordered(topic, topic_text, labels):
                 scored.append((len(hits), topic, hits, topic_text))
     if scored:
         # Once a topic matched, a place's side sources the question does not touch (Edmonton

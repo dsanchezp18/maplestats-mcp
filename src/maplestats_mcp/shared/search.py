@@ -19,7 +19,7 @@ import json
 import math
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from fastmcp.server.transforms.search import serialize_tools_for_output_json
@@ -35,6 +35,9 @@ _WORD = re.compile(r"[^\W_]{2,}")
 # the one about unemployment. Question words and pronouns ("comment",
 # "sont", "vous") are dropped for the same reason. Two-letter words that are
 # also codes (ma, ne, se, sa: US states, countries) are kept.
+# "how", "many" and "much" are the English "combien": left in, "How many nurses..."
+# was won by the tools whose text says "how many" (2026-12-26). A longer English
+# list ("the", "is", "what") was measured twice and lost.
 # site/assets/site.js keeps the same list (tests/test_search.py checks it).
 STOP_WORDS = frozenset(
     [
@@ -65,6 +68,7 @@ STOP_WORDS = frozenset(
         "est",
         "et",
         "etre",
+        "how",
         "ils",
         "je",
         "la",
@@ -73,8 +77,10 @@ STOP_WORDS = frozenset(
         "leur",
         "leurs",
         "lors",
+        "many",
         "mes",
         "mon",
+        "much",
         "nos",
         "notre",
         "nous",
@@ -230,7 +236,7 @@ def identifier_kinds(tool: Tool) -> str:
     return kinds
 
 
-def boosts_for(query: str, entries: Sequence[tuple[str, str]]) -> dict[int, tuple[float, str]]:
+def boosts_for(query: str, entries: Iterable[tuple[str, str]]) -> dict[int, tuple[float, str]]:
     """Positions to boost for the identifiers in `query`, from (tool name, identifier_kinds).
 
     site.js's `boosts` is the JavaScript twin; tests/test_site.py keeps them equal.
@@ -261,7 +267,9 @@ def boosts_for(query: str, entries: Sequence[tuple[str, str]]) -> dict[int, tupl
 
 def identifier_boosts(query: str, tools: Sequence[Tool]) -> dict[int, tuple[float, str]]:
     """Tool positions to boost for the identifiers in `query`: weight and reason."""
-    return boosts_for(query, [(tool.name, identifier_kinds(tool)) for tool in tools])
+    # A generator: identifier_kinds reads every description, two thirds of a search's time,
+    # and boosts_for goes through the entries only when the query holds an identifier.
+    return boosts_for(query, ((tool.name, identifier_kinds(tool)) for tool in tools))
 
 
 def apply_boosts(scores: list[float], boosts: dict[int, tuple[float, str]]) -> list[float]:
@@ -464,6 +472,9 @@ PROVINCE_TOOLS: tuple[tuple[str, str], ...] = (
     ("bcer_", "British Columbia"),
     ("bcgw_", "British Columbia"),
     ("drivebc_", "British Columbia"),
+    ("electricity_alberta_", "Alberta"),
+    ("electricity_ontario_", "Ontario"),
+    ("electricity_quebec_", "Quebec"),
     ("isq_", "Quebec"),
     ("nl_", "Newfoundland and Labrador"),
     ("nwt_", "Northwest Territories"),
@@ -528,10 +539,19 @@ def tool_place(name: str) -> list[str]:
     return []
 
 
+# Words as well as codes: "Tell us...", and the French "il y a eu". As in the planner's
+# FOREIGN_CODES they name a place only in capitals, unless the whole query is in lower case
+# ("us interest rates"), where the case says nothing.
+_CAPITAL_CUES = {"us": "US", "eu": "EU"}
+
+
 def query_words(query: str) -> set[str]:
-    """The query's tokens and its two- and three-letter words (us, eu, uk) for the cues."""
-    short = {w.lower() for w in re.findall(r"\b[A-Za-z]{2,3}\b", query)}
-    return set(tokenize(query)) | short
+    """The query's tokens and its two- and three-letter words (US, EU, uk) for the cues."""
+    typed = set(re.findall(r"\b[A-Za-z]{2,3}\b", query))
+    words = set(tokenize(query)) | {w.lower() for w in typed}
+    if query == query.lower():
+        return words
+    return words - {word for word, code in _CAPITAL_CUES.items() if code not in typed}
 
 
 def place_factors(query: str, names: Sequence[str]) -> dict[int, float]:
