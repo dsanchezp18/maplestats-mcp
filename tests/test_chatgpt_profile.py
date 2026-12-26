@@ -267,7 +267,10 @@ async def test_both_addresses_are_served_over_http(monkeypatch):
                 names[path] = found[1]
             # A spelling the limits do not know must not be served: they would be skipped.
             # Nor redirected: behind a TLS proxy the redirect pointed at plain http.
-            for path in ("/mcp//", "/mcp///", chatgpt.PATH + "//", chatgpt.PATH + "///"):
+            unknown = [
+                p + end for p in ("/mcp", chatgpt.PATH) for end in ("//", "///", "%0A", "/%0A")
+            ]
+            for path in unknown:
                 answer = await http.post(path, json=hello, headers=headers)
                 assert answer.status_code == 404, (path, answer.status_code)
         assert names["/mcp"] == names["/mcp/"] == "maplestats-mcp"
