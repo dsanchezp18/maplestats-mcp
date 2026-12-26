@@ -608,8 +608,16 @@ def as_of(files: Sequence[YearFile]) -> datetime | None:
 def coverage(spec: Jurisdiction, years: Sequence[int], lang: str) -> str:
     first, last = years[0], years[-1]
     name = spec.name_fr if lang == "fr" else spec.name_en
-    bar = spec.threshold_for(last) or spec.threshold
-    if spec.year_basis == "calendar":
+    bar = spec.threshold_for(last)
+    if spec.year_basis == "calendar" and bar is None:
+        return pick(
+            lang,
+            f"{name}, calendar years {first} to {last}; people paid at or above the threshold "
+            f"the publisher set (it does not state the {last} one).",
+            f"{name}, années civiles {first} à {last} ; personnes payées au moins le seuil fixé "
+            f"par l'éditeur (celui de {last} n'est pas publié).",
+        )
+    if spec.year_basis == "calendar" and bar is not None:
         return pick(
             lang,
             f"{name}, calendar years {first} to {last}; people paid ${bar:,} or more "
@@ -1084,8 +1092,9 @@ def check_band_width(band_width: int, lang: str) -> None:
         )
 
 
-def summary_threshold(spec: Jurisdiction, years: Sequence[int]) -> int:
-    return spec.threshold_for(years[-1]) or spec.threshold
+def summary_threshold(spec: Jurisdiction, years: Sequence[int]) -> int | None:
+    """The last year's own threshold; until 2026-12-25 Alberta's 2020 carried 2025's."""
+    return spec.threshold_for(years[-1])
 
 
 async def summarize(

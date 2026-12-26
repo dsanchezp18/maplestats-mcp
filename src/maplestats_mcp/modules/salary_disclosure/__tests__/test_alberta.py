@@ -121,6 +121,15 @@ async def test_summarize_by_year_uses_calendar_years_and_the_year_threshold(http
     assert summary.total_count == sum(g.count for g in summary.groups)
 
 
+async def test_a_year_without_a_stated_threshold_has_none(httpx_mock):
+    """Until 2026-12-25 a 2020 summary gave the 2025 threshold, 133,813."""
+    _serve(httpx_mock)
+    summary = await salary_summarize(jurisdiction="ab", fiscal_year_from=2019, fiscal_year_to=2020)
+    assert summary.threshold is None
+    assert "does not state the 2020 one" in str(summary.provenance.coverage)
+    assert "133,813 or more" not in str(summary.provenance)
+
+
 async def test_summarize_by_sector_groups_ministries(httpx_mock):
     _serve(httpx_mock)
     summary = await salary_summarize(jurisdiction="ab", group_by="sector", fiscal_year=2024)

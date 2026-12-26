@@ -3271,12 +3271,12 @@ def boc_context(case: dict[str, Any], lang: Lang) -> dict[str, str]:
     def fmt(v: float) -> str:
         return percent(v, lang, 2)
 
-    # Every day since 2015 would be thousands of rows; the rate only moves on
-    # announcement days, so the table lists those (and the first and last day).
+    # Every day since 2015 would be thousands of rows, so the table lists the days a new
+    # rate took effect, the business day after its announcement (and the first and last day).
     caption = (
-        "Bank of Canada target for the overnight rate: the first day, each day it changed, and the last day"
+        "Bank of Canada target for the overnight rate: the first day, each day a new rate took effect, and the last day"
         if lang == "en"
-        else "Taux cible du financement à un jour de la Banque du Canada : le premier jour, chaque jour où il a changé et le dernier jour"
+        else "Taux cible du financement à un jour de la Banque du Canada : le premier jour, chaque jour où un nouveau taux est entré en vigueur et le dernier jour"
     )
     return {
         "chart_boc": chart_table(
@@ -6751,13 +6751,14 @@ def _payroll_province(calls: list[dict[str, Any]], key: str, lang: Lang) -> dict
     }
     # The province's CPI, annual average (18-10-0005).
     vector = PAYROLL_PROVINCE_CPI[key]
-    cpi = next(
-        {int(o[0][:4]): o[1] for o in series["observations"] if o[1]}
+    cpi_series = next(
+        series
         for c in calls
         if c["name"] == "wds_get_data_from_vectors"
         for series in c["response"]["series"]
         if series["vector_id"] == vector
     )
+    cpi = {int(o[0][:4]): o[1] for o in cpi_series["observations"] if o[1]}
     years = sorted(summary["fiscal_years"])
     latest = years[-1]
     per_year: dict[int, dict[str, Any]] = {}
@@ -6778,6 +6779,14 @@ def _payroll_province(calls: list[dict[str, Any]], key: str, lang: Lang) -> dict
             # Multiply by this for dollars of the latest year.
             "f": cpi[latest] / cpi[y],
         }
+        # Alberta also lists people for a signed severance, at a base salary of $0 or of
+        # part of a year. Every bar it has set is above $100,000.
+        if key == "ab":
+            per_year[y]["low"] = sum(
+                row[by_band["columns"].index("count")]
+                for row in by_band["rows"]
+                if row[0] == y and row[by_band["columns"].index("band_from")] < 100_000
+            )
         if y in adjusted:
             per_year[y]["adj_bar"] = adjusted[y][0]
             per_year[y].update(adjusted[y][1])
@@ -6808,6 +6817,7 @@ def _payroll_province(calls: list[dict[str, Any]], key: str, lang: Lang) -> dict
         "sectors": sectors,
         "bands": bands,
         "ledger": searches.get(latest) or [],
+        "cpi": cpi_series,
         "threshold": summary["threshold"],
         "dataset_url": summary["dataset_url"],
         "rows_total": summary["total_count"],
@@ -6878,6 +6888,7 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "bar_word": "bar",
         "prov_bar_note": "Alberta sets it each year",
         "bar_unknown": "not stated",
+        "ab_low": "Alberta also lists people who signed a severance, whose base salary can be $0 or part of a year; they pull the mean and the median down. In {year}, {n} of the people listed have a base salary under $100,000.",
         "prov_hist": "{who}: people listed by salary band, {year}",
         "prov_largest": "Largest {groups}",
         "of_listed": "of people listed",
@@ -6961,6 +6972,7 @@ PAYROLL_JS_TEXT: dict[Lang, dict[str, str]] = {
         "bar_word": "seuil de",
         "prov_bar_note": "l'Alberta le fixe chaque année",
         "bar_unknown": "non précisé",
+        "ab_low": "L'Alberta inscrit aussi les personnes ayant signé une indemnité de départ, dont le salaire de base peut être de 0 $ ou ne couvrir qu'une partie de l'année; elles abaissent la moyenne et la médiane. En {year}, {n} des personnes inscrites ont un salaire de base inférieur à 100 000 $.",
         "prov_hist": "{who} : personnes inscrites par tranche de salaire, {year}",
         "prov_largest": "Plus grand {groups}",
         "of_listed": "des personnes inscrites",
@@ -7349,8 +7361,17 @@ def payroll_context(lang: Lang) -> dict[str, str]:
         "pay_ab_first": str(data["others"]["ab"]["years"][0]),
         "pay_on_first": str(data["others"]["on"]["years"][0]),
         "pay_ab_bar": money(data["others"]["ab"]["threshold"]),
+        "pay_ab_low": _payroll_low(data["others"]["ab"], lang),
         **others,
     }
+
+
+def _payroll_low(alberta: dict[str, Any], lang: Lang) -> str:
+    """The latest year's sentence on people listed below Alberta's bar."""
+    year = alberta["latest"]
+    text = PAYROLL_JS_TEXT[lang]["ab_low"]
+    n = number(alberta["per_year"][year]["low"], lang)
+    return esc(text.replace("{n}", n).replace("{year}", str(year)))
 
 
 def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, Any]:
@@ -7546,7 +7567,16 @@ def _payroll_others(others: dict[str, dict[str, Any]], lang: Lang) -> dict[str, 
             f'<a href="{esc(others[k]["dataset_url"])}">'
             f"{esc(PAYROLL_PROVINCE[k][lang]['source'])}</a>, "
             + ("via" if lang == "en" else "par")
-            + " <code>salary_summarize</code></span>"
+            + " <code>salary_summarize</code></span> "
+            f'<span class="case-source">{"Prices:" if lang == "en" else f"Prix{NBSP}:"} '
+            + ("Statistics Canada, " if lang == "en" else "Statistique Canada, ")
+            + _wds_cite(others[k]["cpi"], lang)
+            + (
+                f", {PAYROLL_PROVINCE[k][lang]['name']} CPI, all-items, annual average"
+                if lang == "en"
+                else f", IPC, {PAYROLL_PROVINCE[k][lang]['name']}, ensemble, moyenne annuelle"
+            )
+            + "</span>"
         )
         for k in PAYROLL_OTHERS
     }

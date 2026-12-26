@@ -48,7 +48,11 @@ def inline(text: str) -> str:
             out.append(f"<code>{escape(body.split(':. ', 1)[1], quote=False)}</code>")
         elif name == "help":
             out.append(inline(body.split(":", 1)[-1]))
+        elif name in ("ifin", "if", "in"):
+            out.append("<code>[if] [in]</code>" if name == "ifin" else f"<code>[{name}]</code>")
         elif name in CODE:
+            # {opt freq:uency(name)}: the colon only marks the shortest abbreviation.
+            body = re.sub(r"^(\w+):(\w+)", r"\1\2", body) if name == "opt" else body
             # {opt last(#)}: what is in the parentheses is for the user to fill in.
             option = re.fullmatch(r"([^({]+)\(([^){]+)\)", body) if name == "opt" else None
             shown = (

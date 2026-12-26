@@ -716,6 +716,8 @@
   }
   function provDraw() {
     provTiles();
+    var year = P().y[state.pyear];
+    if ("low" in year) setText("[data-prov-low]", fill(T.ab_low, { n: count(year.low), year: state.pyear }));
     provHist();
     provBars();
     provTrend();
@@ -1037,12 +1039,18 @@
   // Answers can come back out of order: only the newest search may draw.
   var searchId = 0;
   var submitted = null;
+  // The province whose rows the table holds: another one's never stay under a new heading.
+  var held = "bc";
   async function search(args) {
     var mine = ++searchId;
     submitted = args;
     stale = false;
     var prov = args.jurisdiction;
     ledger.setAttribute("aria-busy", "true");
+    if (prov !== held) {
+      body.innerHTML = '<tr><td colspan="4">' + esc(T.ledger_wait) + "</td></tr>";
+      held = prov;
+    }
     // On a phone the year column shows only when the rows can differ by year.
     ledger.classList.toggle("pay-all-years", !args.fiscal_year);
     status.classList.remove("is-down");

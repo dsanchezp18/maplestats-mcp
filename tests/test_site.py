@@ -204,6 +204,41 @@ def test_the_stata_page_shows_the_commands_own_help(
     assert not re.search(r"\{(cmd|it|opt|p_end|pstd|synopt|help)\b", page)
 
 
+def test_the_stata_page_shows_names_that_can_be_typed(built_site: Path) -> None:
+    """The colon in {opt freq:uency()} only marks an abbreviation: until 2026-12-25 the
+    page showed it, and dropped the [if] [in] of deflate."""
+    text = html.unescape(
+        re.sub(r"<[^>]+>", "", (built_site / "stata.html").read_text(encoding="utf-8"))
+    )
+    assert "frequency(name)" in text and "generate(newvarlist)" in text
+    assert "maplestats deflate varlist [if] [in]," in text
+
+
+@pytest.mark.parametrize(
+    ("path", "low", "prices"),
+    [
+        ("payroll.html", "signed a severance", "Ontario CPI, all-items"),
+        ("fr/payroll.html", "indemnité de départ, dont le salaire", "IPC, Ontario, ensemble"),
+    ],
+)
+def test_payroll_names_what_moves_the_other_provinces_figures(
+    built_site: Path, path: str, low: str, prices: str
+) -> None:
+    """Alberta lists severances at a base salary of $0, and real dollars have a source."""
+    page = (built_site / path).read_text(encoding="utf-8")
+    sentence = re.search(r"data-prov-low hidden>([^<]+)", page)
+    assert sentence and low in sentence[1] and re.search(r"\d", sentence[1])
+    assert prices in page
+
+
+def test_the_http_command_shows_the_token_it_makes(built_site: Path) -> None:
+    """The token was made inside the server's own command: nobody could sign in."""
+    page = (built_site / "connect.html").read_text(encoding="utf-8")
+    text = html.unescape(re.sub(r"<[^>]+>", "", page))
+    assert text.count('export MAPLE_AUTH_TOKEN="$(openssl rand -hex 32)"') == 2
+    assert text.count('echo "$MAPLE_AUTH_TOKEN"') == 2
+
+
 def test_statcan_page_counts_come_from_the_registry(modules: list[Any], built_site: Path):
     """statcan.html builds in both languages and shows the registry's StatCan counts.
 
