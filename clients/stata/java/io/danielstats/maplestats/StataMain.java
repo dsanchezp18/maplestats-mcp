@@ -47,6 +47,12 @@ public final class StataMain {
     // The sentence that says a page was full, which is no longer so once every page is read.
     private static final Pattern CAPPED = Pattern.compile("^[^.]*(capped at|plafonnées? à|limitées? à)[^.]*(\\.|$)", Pattern.CASE_INSENSITIVE);
 
+    // What a page says of its place among the rows: "showing rows 1 to 200 of 2120", with how to ask for more.
+    private static final Pattern PLACE = Pattern.compile("(?<=^|[.;] )(?:(?:showing (?:rows|records)|lignes) [\\d,.\\s]+ (?:to|à) "
+            + "[\\d,.\\s]+ (?:of|sur) [\\d,\\s]*\\d(?: correspondantes| matching(?: rows)?)?(?:[;,] page with [^.;]*)?"
+            + "|(?:Returned the first|Seules les [\\d,\\s]+ premi[èe]re?s) [^.;]*(?:; (?:raise|add|page|narrow|augmentez|ajoutez|précisez)[^.;]*)?)"
+            + "(?:\\.? *$|[.;] )", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
     // Kept between commands, so that a do-file opens one session and reads each schema once.
     private static Client client = null;
 
@@ -128,7 +134,7 @@ public final class StataMain {
     }
 
     private static String describeLink(String tool) {
-        return tool.matches("[a-z0-9_]+") ? "{stata maplestats describe " + tool + ":" + tool + "}" : plain(tool);
+        return tool.matches("[a-z0-9_]+") ? "{stata maplestats describe " + tool + asked(",") + ":" + tool + "}" : plain(tool);
     }
 
     // Subcommands ----------------------------------------------------------------
@@ -152,7 +158,7 @@ public final class StataMain {
                 SFIToolkit.displayln("");
                 paragraph(0, Text.of("(these are tools; for tables and series: ",
                         "(ce sont des outils ; pour des tableaux et des séries : ")
-                        + "{stata maplestats find " + words + ":maplestats find " + words + "})");
+                        + "{stata maplestats find " + words + asked(",") + ":maplestats find " + words + asked(",") + "})");
             }
             Macro.setLocal("ms_tools", String.join(" ", names));
             Macro.setLocal("ms_n", String.valueOf(found.size()));
@@ -245,8 +251,13 @@ public final class StataMain {
         }
     }
 
+    /** " lang(fr)" for a command this one suggests, unless the setting MAPLESTATS_LANG already says so. */
+    private static String asked(String before) {
+        return Text.french && !setting("MAPLESTATS_LANG", "en").equalsIgnoreCase("fr") ? before + " lang(fr)" : "";
+    }
+
     private static String tableLink(String table) {
-        return "{stata maplestats table " + table + ":" + table + "}";
+        return "{stata maplestats table " + table + asked(",") + ":" + table + "}";
     }
 
     // The series the last maplestats table chose, for the rows of a dataset with one per period.
@@ -373,7 +384,7 @@ public final class StataMain {
             Table.Dimension first = table.dimensions.get(0);
             example.append(" ").append(first.option).append("(").append(first.members.get(0).name).append(")");
         }
-        paragraph(4, "{cmd:" + plain(example + " last(24) clear") + "}");
+        paragraph(4, "{cmd:" + plain(example + " last(24)" + asked("") + " clear") + "}");
     }
 
     private static void list(Table table, Table.Dimension dimension, List<Table.Member> members, int most) {
@@ -382,7 +393,7 @@ public final class StataMain {
         }
         long more = (members == dimension.members ? dimension.count : members.size()) - most;
         if (more > 0) {
-            paragraph(8, "{stata maplestats table " + table.number + ", members(" + dimension.option + "):"
+            paragraph(8, "{stata maplestats table " + table.number + ", members(" + dimension.option + ")" + asked("") + ":"
                     + more + Text.of(" more", " de plus") + "}");
         }
     }
@@ -1116,7 +1127,7 @@ public final class StataMain {
             provenance.put("limits", untrimmed(limits(first)));
         }
         if (rows.size() >= total - start && provenance.containsKey("limits")) {
-            String left = CAPPED.matcher(limits(first)).replaceFirst("").trim();
+            String left = PLACE.matcher(CAPPED.matcher(limits(first)).replaceFirst("").trim()).replaceAll("").trim();
             provenance.put("limits", left.isEmpty() ? null : left);
         }
         return first;
@@ -1312,7 +1323,12 @@ public final class StataMain {
 
     /** The sources of the data in memory, for join() after they have been appended or merged. */
     public static int sources(String[] args) {
-        return guarded(() -> Macro.setLocal("ms_sources", Json.write(keptSources())));
+        return guarded(() -> {
+            List<Object> kept = keptSources();
+            Macro.setLocal("ms_sources", Json.write(kept));
+            Macro.setLocal("ms_lang", Text.french ? "fr" : "en");
+            Macro.setLocal("ms_read", kept.isEmpty() ? "" : Json.text(Json.object(kept.get(0)).get("read")));
+        });
     }
 
     /** After append or merge: the sources of both datasets, for `maplestats cite`. */

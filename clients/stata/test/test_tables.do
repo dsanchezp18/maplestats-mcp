@@ -293,6 +293,64 @@ maplestats vector v1111, from(2021) to(2021) transform(diff) append
 log close said
 assert strpos(fileread("`log'"), "in memory: as published") & _N == 24
 
+* The label says which transform made the values
+
+maplestats vector cpi=v1901 change=v1902, from(2020) to(2020) transform(diff) clear
+assert "`: variable label change'" == "T1902 (Percent, diff)"
+
+* With nothing in memory, append is a first load, so later sources share its dates
+
+clear
+maplestats vector cpi=v1111, from(2020m1) to(2020m3) append
+assert _N == 3 & "`: format date'" == "%tm" & "`: char _dta[_TStvar]'" == "date"
+assert "`: char _dta[maplestats_joined]'" == ""
+maplestats boc tb=MADEMB, last(6) append
+assert _N == 9 & c(k) == 3 & !missing(date)
+clear
+maplestats boc tb=MADEMB, last(6) append
+assert _N == 6 & c(k) == 2 & "`: char _dta[_TStvar]'" == "date"
+clear
+maplestats table 99-10-0001, geo(Alberta) products(1) last(3) names(p) append
+assert c(k) == 2 & "`: format date'" == "%tm"
+clear
+maplestats get boc_get_observations, series_names(MADEMB) recent(3) append
+assert _N == 6
+
+* merge keeps a variable of the same name, and gives it nothing of the new series
+
+clear
+quietly set obs 3
+generate date = tm(2020m1) + _n - 1
+format date %tm
+generate rate = 5
+capture noisily maplestats vector rate=v1121, from(2020m1) to(2020m3) merge
+assert _rc == 110 & _N == 3 & c(k) == 2 & `"`: char rate[]'"' == ""
+maplestats vector rate=v1121 other=v1131, from(2020m1) to(2020m3) merge
+assert rate == 5 & !missing(other) & `"`: char rate[]'"' == ""
+drop other
+
+* merge() counts the matches whatever becomes of _merge, and keeps new rows whole
+
+maplestats vector rate=v1121, from(2020m2) to(2020m5) merge(1:1 date, nogenerate)
+assert r(n_merged) == 2 & r(n_unmatched) == 3 & _N == 5 & c(k) == 2
+assert rate == 5 if date <= tm(2020m3)
+assert !missing(rate) & rate != 5 if date > tm(2020m3)
+maplestats vector a=v1111, from(2020m1) to(2020m4) merge(1:1 date, gen(mm))
+assert r(n_merged) == 4 & r(n_unmatched) == 1 & mm[5] == 1
+generate _merge = 1
+maplestats vector b=v1111, from(2020m1) to(2020m4) merge(1:1 date, keep(match) nogen)
+assert r(n_merged) == 4 & r(n_unmatched) == 0 & _merge == 1 & c(k) == 6
+
+* When assert() fails, the merged data stay, and so do both sources
+
+maplestats vector 2062810 2062811, last(3) clear
+capture noisily maplestats vector 2062815, last(12) merge(1:1 date, assert(match))
+assert _rc == 9 & _N == 12 & "`: char _dta[maplestats_joined]'" == "merge"
+log using "`log'", text replace name(said)
+maplestats cite
+log close said
+assert strpos(fileread("`log'"), "2062815") > 0
+
 * An outage is not a series the table lacks, and its answer is not kept
 
 log using "`log'", text replace name(said)
@@ -344,6 +402,8 @@ rename geography lieu
 replace lieu = "Alberta (fr)" if lieu == "Alberta"
 maplestats deflate wage, base(2020) by(lieu) generate(vrai) lang(fr)
 assert vrai == real
+assert "`: variable label vrai'" == "wage (dollars de 2020)"
+assert strpos("`: char vrai[note1]'", "Statistique Canada, tableau 18-10-0004-01, consulté le 20")
 rename lieu geography
 foreach name in unit value index {
     rename geography `name'
@@ -355,6 +415,7 @@ foreach name in unit value index {
 maplestats deflate wage if _n > 1, base(2020) geography(1) generate(coded) lang(en)
 assert missing(coded) == (_n == 1)
 assert strpos("`: char coded[note1]'", "All-items, Canada,")
+assert strpos("`: char coded[note1]'", ", read 20")
 drop coded
 generate week = _n
 format week %tw

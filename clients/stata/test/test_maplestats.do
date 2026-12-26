@@ -435,9 +435,9 @@ assert `"`saved'"' == ""
 * Tools that count their rows with max_rows, or with rows and start, have pages too
 
 maplestats get isq_get_table, table(1) max_rows(5) all clear
-assert _N == 25 & n == _n - 1
+assert _N == 25 & n == _n - 1 & "`r(limits)'" == "an FSA is a postal area."
 maplestats get ckan_search_datasets, portal(toronto) rows(5) all clear
-assert _N == 12 & n == _n - 1
+assert _N == 12 & n == _n - 1 & "`r(limits)'" == "Dates are in UTC."
 
 * A file name without a suffix gets one ----
 

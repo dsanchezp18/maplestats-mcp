@@ -1,5 +1,8 @@
 package io.danielstats.maplestats;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -75,7 +78,7 @@ public final class Cite {
         Map<String, Object> provenance = Tidy.provenance(payload);
         Map<String, String> pages = new LinkedHashMap<>();
         pages(payload, pages);
-        String day = Json.text(provenance.get("queried_at")).split("T")[0];
+        String day = day(Json.text(provenance.get("queried_at")));
         List<Object> out = new ArrayList<>();
         for (String citation : citations) {
             Map<String, Object> source = new LinkedHashMap<>();
@@ -87,6 +90,15 @@ public final class Cite {
             out.add(source);
         }
         return out;
+    }
+
+    /** The day it was here at that instant: the server's clock is UTC, already on the next day in the evening. */
+    private static String day(String instant) {
+        try {
+            return OffsetDateTime.parse(instant).atZoneSameInstant(ZoneId.systemDefault()).toLocalDate().toString();
+        } catch (DateTimeParseException error) {
+            return instant.split("T")[0];
+        }
     }
 
     /** The page of each citation's table, where the result gives one. */

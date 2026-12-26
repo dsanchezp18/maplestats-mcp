@@ -60,13 +60,25 @@ public final class Computed {
                 : Json.text(computed.get("formula")).replaceFirst("^(Computed by|Calculé par) MapleStats ?: ", "");
     }
 
+    /** "Persons in thousands, in thousands" names its scale twice. */
+    private static String unit(Map<String, Object> computed) {
+        return Json.text(computed.get("unit")).replaceFirst("(?i)^(.*\\b(?:in|en) (.+)), (?:in|en) \\2$", "$1");
+    }
+
+    /** The transform, for a label: "" when the values are levels. */
+    private static String transform(Map<String, Object> computed) {
+        String name = Json.text(computed.get("transform"));
+        return name.equals("level") ? "" : name;
+    }
+
     private List<Object> oneSeries(Map<String, Object> fields, Map<String, Object> computed, String time) {
         note(fields.containsKey("vector_id") ? "v" + Json.text(fields.get("vector_id")) : "", computed);
 
         // The computed unit names its scale: "Persons, in thousands".
         Map<String, Object> context = Json.object(fields.get("context"));
         if (!context.isEmpty()) {
-            context.put("unit", computed.get("unit"));
+            context.put("unit", unit(computed));
+            context.put("transform", transform(computed));
             context.put("frequency", computed.get("frequency"));
             context.put("computed", how(computed));
             context.remove("scale");
@@ -92,7 +104,8 @@ public final class Computed {
             note(name, computed);
             Map<String, Object> about = Json.object(Json.object(fields.get("series")).get(name));
             if (!about.isEmpty()) {
-                about.put("unit", computed.get("unit"));
+                about.put("unit", unit(computed));
+                about.put("transform", transform(computed));
                 about.put("frequency", computed.get("frequency"));
                 about.put("computed", how(computed));
             }
