@@ -1,0 +1,382 @@
+{
+ "maplestats_hosted/Q-33#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/Q-33#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_statcan/Q-33#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "maplestats_hosted/Q-39#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_statcan/Q-39#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_statcan/Q-08#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "maplestats_hosted/Q-08#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/Q-08#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/H-08#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/A-03#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/H-05#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/H-09#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/N-04#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/N-05#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/Q-08#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/Q-15#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/Q-29#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/Q-39#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/S-02#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/S-37#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/S-47#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/S-48#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/S-52#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/Q-18#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/C-05#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/N-04#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/C-16#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/N-01#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/N-03#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/Q-39#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "maplestats_hosted/Q-27#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/Q-31#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/Q-40#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/V-01#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/S-15#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/A-03#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_statcan/A-03#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/S-31#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/S-33#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "pipeworx/C-16#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "candata_mcp/C-16#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "openmcp/C-16#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "candata_mcp/H-03#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "candata_mcp/H-07#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "openmcp/H-06#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "openmcp/N-11#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "openmcp/Q-08#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "candata_mcp/Q-08#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "pipeworx/Q-08#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "pipeworx/Q-18#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "candata_mcp/Q-33#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "openmcp/Q-33#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "pipeworx/Q-39#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "openmcp/Q-39#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "candata_mcp/S-52#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "openmcp/V-13#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "maplestats_hosted/Q-21#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "maplestats_hosted/Q-31#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "candata_mcp/S-53#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/S-53#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "candata_mcp/N-02#0": {
+  "outcome": "hallucinated",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "openmcp/N-04#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/N-02#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/N-06#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/N-03#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/H-02#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "statcan2/Q-31#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/N-02#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/N-06#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/V-13#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/Q-18#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/H-06#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "web_tools/H-07#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_statcan/H-08#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "candata_mcp/H-08#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "pipeworx/Q-31#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "arose26/H-03#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_canada/H-03#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "arose26/H-07#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "arose26/S-29#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_canada/S-26#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "arose26/R-03#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_canada/V-14#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_canada/H-06#0": {
+  "outcome": "abstained",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "arose26/Q-33#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_canada/Q-33#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "arose26/Q-39#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_canada/Q-39#0": {
+  "outcome": "correct",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "arose26/Q-08#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_canada/Q-08#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_canada/S-52#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "arose26/V-01#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_canada/H-05#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "mcp_canada/Q-21#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ },
+ "arose26/C-16#0": {
+  "outcome": "partial",
+  "reason": "Hand review 2026-12-25/26, same rules for every tool."
+ }
+}
