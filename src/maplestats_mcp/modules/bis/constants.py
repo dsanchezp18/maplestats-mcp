@@ -50,6 +50,17 @@ CACHE_TTL_CATALOGUE_SECONDS = 24 * 60 * 60
 CACHE_TTL_STRUCTURE_SECONDS = 24 * 60 * 60
 CACHE_TTL_DATA_SECONDS = 6 * 60 * 60
 
+# Bulk files, read only when the API does not answer (see bulk.py). Kept for a short
+# time, so the API is asked again soon after it returns.
+BULK_HOST = "data.bis.org"
+BULK_BASE_URL = f"https://{BULK_HOST}/static/bulk/"
+BULK_PAGE_URL = f"https://{BULK_HOST}/bulkdownload"
+BULK_RATE_LIMIT_SOURCE = "bis_bulk"
+CACHE_TTL_BULK_SECONDS = 30 * 60
+MAX_BULK_BYTES = 15_000_000
+MAX_BULK_UNZIPPED_BYTES = 1_000_000_000
+MAX_BULK_ROWS = 100_000
+
 # A dimension of the banking datasets lists 244 areas; the cap keeps a
 # description readable while covering every dimension seen on 2026-10-26.
 MAX_CODES_PER_DIMENSION = 300
@@ -246,6 +257,41 @@ DATASET_NOTES: dict[str, tuple[str, str]] = {
         "Dérivés négociés en bourse.",
     ),
 }
+
+
+# Dataset names as the BIS's bulk files gave them on 2026-12-26, for listing the
+# datasets while the API is down. WS_NA_SEC_C3 has no bulk file.
+BULK_NAMES: dict[str, str] = {
+    "BIS_REL_CAL": "BIS_RELEASE_CALENDAR",
+    "WS_CBPOL": "Central bank policy rates",
+    "WS_CBS_PUB": "Consolidated banking",
+    "WS_CBTA": "Central bank total assets",
+    "WS_CPMI_CASHLESS": "CPMI cashless payments",
+    "WS_CPMI_CT1": "CPMI comparative tables type 1",
+    "WS_CPMI_CT2": "CPMI comparative tables type 2",
+    "WS_CPMI_DEVICES": "CPMI payment devices",
+    "WS_CPMI_INSTITUT": "CPMI institutions",
+    "WS_CPMI_MACRO": "CPMI macro",
+    "WS_CPMI_PARTICIP": "CPMI participants",
+    "WS_CPMI_SYSTEMS": "CPMI systems",
+    "WS_CPP": "Commercial property prices",
+    "WS_CREDIT_GAP": "Credit-to-GDP gaps",
+    "WS_DEBT_SEC2_PUB": "International debt securities (BIS-compiled)",
+    "WS_DER_OTC_TOV": "OTC derivatives turnover",
+    "WS_DPP": "Detailed residential property prices",
+    "WS_DSR": "Debt service ratios",
+    "WS_EER": "Effective exchange rates",
+    "WS_GLI": "Global liquidity indicators",
+    "WS_LBS_D_PUB": "Locational banking",
+    "WS_LONG_CPI": "Consumer prices statistics",
+    "WS_NA_SEC_DSS": "Debt securities statistics",
+    "WS_OTC_DERIV2": "OTC derivatives outstanding",
+    "WS_SPP": "Selected residential property prices",
+    "WS_TC": "Total credit",
+    "WS_XRU": "US dollar exchange rates",
+    "WS_XTD_DERIV": "Exchange-traded derivatives",
+}
+BULK_VERSIONS = {"WS_TC": "2.0"}  # the rest are 1.0
 
 
 @dataclass(frozen=True)

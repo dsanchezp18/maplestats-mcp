@@ -60,7 +60,7 @@ from typing import Any, NoReturn
 import httpx
 
 from tests.maple_test.build_key import drift
-from tests.maple_test.build_key_v4_test import _q, cite, pct, table_id, tv
+from tests.maple_test.build_key_v4_test import _q, bis, cite, pct, table_id, tv
 
 HERE = Path(__file__).resolve().parent
 KEY = HERE / "maple_test_v4_hard.json"
@@ -1614,12 +1614,10 @@ def eccc() -> list[dict[str, Any]]:
 def international() -> list[dict[str, Any]]:
     out = []
     url = f"{BIS}WS_EER/M.R.B.CA"
-    text = get(url, params={"startPeriod": "2026-06", "endPeriod": "2026-06", "format": "csv"}).text
-    rows = [line.split(",") for line in text.strip().splitlines()]
-    head, *data = rows
-    (row,) = [dict(zip(head, r, strict=False)) for r in data if r]
-    if row["TIME_PERIOD"] != "2026-06":
-        fail(f"BIS WS_EER: {row}")
+    rows = bis("WS_EER", "M.R.B.CA", "2026-06")
+    row = next((r for r in rows if r["TIME_PERIOD"] == "2026-06"), None)
+    if row is None:
+        fail("BIS WS_EER: no 2026-06 value")
     value = float(row["OBS_VALUE"])
     out.append(
         _q(
