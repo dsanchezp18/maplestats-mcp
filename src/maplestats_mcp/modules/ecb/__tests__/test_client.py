@@ -6,6 +6,7 @@ key of the wrong length and 404 for no data."""
 from __future__ import annotations
 
 import re
+import threading
 
 import pytest
 
@@ -331,3 +332,110 @@ async def test_stored_codes_are_bounded_and_the_note_says_what_was_searched(
 
     french = await client.describe_dataset("EXR", code_query="zorro", lang="fr")
     assert "320 premiers codes sur 353" in (french.provenance.limits or "")
+
+
+_KR_HEADER = (
+    "KEY,FREQ,REF_AREA,CURRENCY,PROVIDER_FM,INSTRUMENT_FM,PROVIDER_FM_ID,DATA_TYPE_FM,"
+    "TIME_PERIOD,OBS_VALUE,OBS_STATUS\n"
+)
+# Read from the ECB on 2026-12-26: the last changes of the deposit facility rate to June 2024.
+_DFR = _KR_HEADER + "".join(
+    f"FM.B.U2.EUR.4F.KR.DFR.LEV,B,U2,EUR,4F,KR,DFR,LEV,{day},{value},A\n"
+    for day, value in (("2023-08-02", 3.75), ("2023-09-20", 4), ("2024-06-12", 3.75))
+)
+FM_DATA = re.compile(re.escape(BASE + "data/FM/") + r".*")
+
+
+@pytest.fixture
+def fm(monkeypatch):
+    async def dataflow(dataset, lang):
+        return "FM", {"name": "Financial market data", "structure": "ECB_FMD2"}
+
+    async def structure(fid, info, lang):
+        dims = [{"id": f"D{i}", "name": f"D{i}", "codes": [], "total": 0} for i in range(7)]
+        found = client._Structure(dimensions=dims)
+        found.labels = {"CL_FREQ": {}, "CL_UNIT": {}, "CL_UNIT_MULT": {}}
+        return found, False
+
+    monkeypatch.setattr(client, "_dataflow", dataflow)
+    monkeypatch.setattr(client, "_structure", structure)
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "last_n", "expected"),
+    [
+        # Between two changes: the rate set on 2023-09-20 held throughout.
+        ("2024-01", "2024-05", None, ["2023-09-20"]),
+        # A window with a change also says which rate it began with.
+        ("2024", None, None, ["2023-09-20", "2024-06-12"]),
+        ("2024", None, 1, ["2024-06-12"]),
+        # A change on the first day is the rate in force that day.
+        ("2023-09-20", None, None, ["2023-09-20", "2024-06-12"]),
+        # Before the first row there is nothing to carry.
+        ("2023", None, 2, ["2023-09-20", "2024-06-12"]),
+    ],
+)
+async def test_key_rate_window_begins_with_the_rate_in_force(
+    fm, httpx_mock, start, end, last_n, expected
+):
+    """The series has a row only on the day a rate changes. January to May 2024 has none, and
+    the ECB's empty answer was reported as an outage of its portal."""
+    text = _DFR if end is None else _DFR.replace(_DFR.splitlines(True)[-1], "")
+    httpx_mock.add_response(url=FM_DATA, text=text)
+    result = await client.get_indicator(
+        "deposit_facility_rate", start_period=start, end_period=end, last_n=last_n
+    )
+    assert [r.date for r in result.rows] == expected
+    sent = httpx_mock.get_requests(url=FM_DATA)[0].url.params
+    assert "startPeriod" not in sent and sent.get("endPeriod") == end
+    info = result.series[0]
+    assert (info.first_period, info.observations) == (expected[0], len(expected))
+    carried = any("in force when the period began" in n for n in result.notes)
+    assert carried is (expected[0] < client._period_start(start))
+
+
+async def test_key_rate_note_is_in_french(fm, httpx_mock):
+    httpx_mock.add_response(url=FM_DATA, text=_DFR)
+    result = await client.get_indicator("deposit_facility_rate", start_period="2024", lang="fr")
+    assert any("taux en vigueur au début de la période" in n for n in result.notes)
+
+
+async def test_key_rate_window_in_the_future_or_reversed_is_no_data(fm, httpx_mock):
+    with pytest.raises(NotFound, match="in the future"):
+        await client.get_indicator("deposit_facility_rate", start_period="2999")
+    httpx_mock.add_response(url=FM_DATA, text="", headers={"content-type": "text/csv"})
+    with pytest.raises(NotFound, match="no values"):
+        await client.get_indicator(
+            "deposit_facility_rate", start_period="2024-05", end_period="2024-Q1"
+        )
+
+
+async def test_an_empty_csv_answer_to_a_window_is_no_values_not_an_outage(exr, httpx_mock):
+    """Live 2026-12-26, a window without observations is HTTP 200, text/csv, no body."""
+    httpx_mock.add_response(url=DATA, text="", headers={"content-type": "text/csv"})
+    with pytest.raises(NotFound, match="no values"):
+        await client.get_series(
+            "EXR", "D.CAD.EUR.SP00.A", start_period="2026-11-07", end_period="2026-11-08"
+        )
+    # The same body with no window asked for is still an outage.
+    httpx_mock.add_response(url=DATA, text="", headers={"content-type": "text/csv"})
+    with pytest.raises(UpstreamError, match="not CSV data"):
+        await client.get_series("EXR", "D.CAD.EUR.SP00.A", last_n=2)
+
+
+async def test_structure_is_parsed_off_the_event_loop(httpx_mock, monkeypatch):
+    """FM's structure is 23 MB; parsed in the coroutine it held every other request."""
+    parse, threads = client.parse_structure, []
+
+    def recording(*args):
+        threads.append(threading.current_thread().name)
+        return parse(*args)
+
+    monkeypatch.setattr(client, "parse_structure", recording)
+    httpx_mock.add_response(url=CATALOGUE, text=_CATALOGUE)
+    httpx_mock.add_response(url=STRUCTURE, text="<not-closed>")
+    with pytest.raises(UpstreamError, match="not readable XML"):
+        await client.describe_dataset("EXR")
+    httpx_mock.add_response(url=STRUCTURE, text=_STRUCTURE)
+    assert (await client.describe_dataset("EXR")).id == "EXR"
+    assert len(threads) == 2 and all(name.startswith("maple-parse") for name in threads)

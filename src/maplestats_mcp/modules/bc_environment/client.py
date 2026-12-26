@@ -49,6 +49,7 @@ from maplestats_mcp.shared import file_download, remote_zip
 from maplestats_mcp.shared.cache import cached_fetch, forget
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.http import api_get
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.models import Provenance
@@ -109,6 +110,9 @@ def _decode(body: bytes) -> str:
 
 
 def _rows(body: bytes) -> tuple[list[str], list[list[str]]]:
+    """Header and rows of a CSV. The files are up to 16 MB, and turning their rows into
+    readings costs more than splitting them, so each data tool does both in the parsing
+    pool (`run_parse`): on the event loop, one well held every other request for seconds."""
     reader = csv.reader(io.StringIO(_decode(body)))
     header = [h.strip() for h in next(reader, [])]
     return header, [[cell.strip() for cell in row] for row in reader if row]
@@ -121,6 +125,21 @@ def _float(text: str | None) -> float | None:
         return float(text)
     except ValueError:
         return None
+
+
+def _unknown_note(asked: list[str], available: list[str], lang: Lang) -> str | None:
+    """The note for names that are not columns of the file, when others were."""
+    known = {name.casefold() for name in available}
+    unknown = [name for name in asked if name.strip().casefold() not in known]
+    if not unknown:
+        return None
+    return pick(
+        lang,
+        f"Not in this station's file, so left out: {', '.join(unknown)}. "
+        f"It reports {', '.join(available)}.",
+        f"Absents du fichier de cette station, donc omis : {', '.join(unknown)}. "
+        f"Elle mesure {', '.join(available)}.",
+    )
 
 
 def _unparsed_note(count: int, what: str, lang: Lang) -> str | None:
@@ -477,14 +496,14 @@ async def get_air_station_data(
     found = await _resolve_air_station(station, lang)
     url = f"{constants.AIR_RAW}/Station/{found.ems_id}.csv"
     body, cached = await _file(url, constants.CACHE_TTL_HOURLY_SECONDS, lang)
-    header, rows = _rows(body)
+    header, rows = await run_parse(_rows, body)
     fixed = {"DATE_PST", "STATION", "EMS_ID", "LATITUDE", "LONGITUDE", "DATE_LOCAL", "DATE"}
-    columns = [c for c in header if c not in fixed]
+    columns = reported = [c for c in header if c not in fixed]
     if parameters:
-        wanted = {p.upper() for p in parameters}
-        columns = [c for c in columns if c.upper() in wanted]
+        wanted = {p.strip().casefold() for p in parameters}
+        columns = [c for c in reported if c.casefold() in wanted]
         if not columns:
-            available = ", ".join(c for c in header if c not in fixed)
+            available = ", ".join(reported)
             raise_typed(
                 NotFound,
                 pick(
@@ -494,26 +513,31 @@ async def get_air_station_data(
                 ),
                 lang,
             )
-    readings: list[AirReading] = []
-    for row in rows:
-        record = dict(zip(header, row, strict=False))
-        time_pst = record.get("DATE_PST", "")
-        if not _in_period(norm_time(time_pst), low, high):
-            continue
-        for column in columns:
-            value, code = _value(record.get(column))
-            readings.append(
-                AirReading(
-                    time_pst=time_pst,
-                    time_utc=_shift(time_pst, 8),
-                    station=found.name,
-                    ems_id=found.ems_id,
-                    parameter=column,
-                    value=value,
-                    unit=_unit_for(column, found.units),
-                    missing_code=code,
+
+    def read() -> list[AirReading]:
+        readings: list[AirReading] = []
+        for row in rows:
+            record = dict(zip(header, row, strict=False))
+            time_pst = record.get("DATE_PST", "")
+            if not _in_period(norm_time(time_pst), low, high):
+                continue
+            for column in columns:
+                value, code = _value(record.get(column))
+                readings.append(
+                    AirReading(
+                        time_pst=time_pst,
+                        time_utc=_shift(time_pst, 8),
+                        station=found.name,
+                        ems_id=found.ems_id,
+                        parameter=column,
+                        value=value,
+                        unit=_unit_for(column, found.units),
+                        missing_code=code,
+                    )
                 )
-            )
+        return readings
+
+    readings = await run_parse(read)
     kept, truncated = _newest(readings, limit)
     return AirSeries(
         station=found.name,
@@ -538,6 +562,7 @@ async def get_air_station_data(
                 "les colonnes _24 et _8 sont des moyennes mobiles dans l'unité du paramètre "
                 "de base.",
             ),
+            *filter(None, [_unknown_note(parameters or [], reported, lang)]),
         ],
         provenance=_provenance(
             url,
@@ -585,41 +610,46 @@ async def get_air_parameter_data(
     folder, name = codes[key]
     url = f"{constants.AIR_RAW}/{folder}/{name}.csv"
     body, cached = await _file(url, constants.CACHE_TTL_HOURLY_SECONDS, lang)
-    header, rows = _rows(body)
-    wanted = station.strip().casefold() if station else None
-    readings: list[AirReading] = []
-    seen: set[str] = set()
-    for row in rows:
-        record = dict(zip(header, row, strict=False))
-        ems = record.get("EMS_ID", "")
-        name_ = record.get("STATION_NAME", "")
-        if wanted and wanted != ems.casefold() and wanted not in name_.casefold():
-            continue
-        time_pst = record.get("DATE_PST", "")
-        if not _in_period(norm_time(time_pst), low, high):
-            continue
-        raw, raw_code = _value(record.get("RAW_VALUE"))
-        reported, reported_code = _value(record.get("REPORTED_VALUE"))
-        if latest_only:
-            # Rows are newest first per station; the first row with a value wins.
-            if ems in seen or (raw is None and reported is None):
+
+    def read() -> list[AirReading]:
+        header, rows = _rows(body)
+        wanted = station.strip().casefold() if station else None
+        readings: list[AirReading] = []
+        seen: set[str] = set()
+        for row in rows:
+            record = dict(zip(header, row, strict=False))
+            ems = record.get("EMS_ID", "")
+            name_ = record.get("STATION_NAME", "")
+            if wanted and wanted != ems.casefold() and wanted not in name_.casefold():
                 continue
-            seen.add(ems)
-        readings.append(
-            AirReading(
-                time_pst=time_pst,
-                time_utc=_shift(time_pst, 8),
-                station=name_,
-                ems_id=ems,
-                parameter=record.get("PARAMETER") or name,
-                value=reported if reported is not None else raw,
-                raw_value=raw,
-                unit=record.get("UNITS") or None,
-                instrument=record.get("INSTRUMENT") or None,
-                missing_code=reported_code or raw_code,
+            time_pst = record.get("DATE_PST", "")
+            if not _in_period(norm_time(time_pst), low, high):
+                continue
+            raw, raw_code = _value(record.get("RAW_VALUE"))
+            reported, reported_code = _value(record.get("REPORTED_VALUE"))
+            if latest_only:
+                # Rows are newest first per station; the first row with a value wins.
+                if ems in seen or (raw is None and reported is None):
+                    continue
+                seen.add(ems)
+            readings.append(
+                AirReading(
+                    time_pst=time_pst,
+                    time_utc=_shift(time_pst, 8),
+                    station=name_,
+                    ems_id=ems,
+                    parameter=record.get("PARAMETER") or name,
+                    value=reported if reported is not None else raw,
+                    raw_value=raw,
+                    unit=record.get("UNITS") or None,
+                    instrument=record.get("INSTRUMENT") or None,
+                    missing_code=reported_code or raw_code,
+                )
             )
-        )
-    readings.sort(key=lambda r: r.time_pst, reverse=True)
+        readings.sort(key=lambda r: r.time_pst, reverse=True)
+        return readings
+
+    readings = await run_parse(read)
     kept, truncated = _newest(readings, limit)
     return AirSeries(
         parameter=name,
@@ -899,35 +929,55 @@ async def get_snow_station_data(
             ),
             lang,
         )
-    header, rows = _rows(body)
-    measures = [c for c in header[7:] if not c.startswith(("Unit_", "Grade_"))]
+    header, rows = await run_parse(_rows, body)
+    measures = reported = [c for c in header[7:] if not c.startswith(("Unit_", "Grade_"))]
     if variables:
-        wanted = {v.casefold() for v in variables}
-        measures = [m for m in measures if m.casefold() in wanted]
-    readings: list[SnowReading] = []
-    unparsed = 0
-    for row in rows:
-        record = dict(zip(header, row, strict=False))
-        time = norm_time(record.get("DateTime", ""))
-        if not _in_period(time, low, high):
-            continue
-        for measure in measures:
-            if not record.get(measure):
-                continue
-            value = _float(record.get(measure))
-            unparsed += value is None
-            readings.append(
-                SnowReading(
-                    time_utc=time,
-                    station_id=record.get("Location ID", station_id),
-                    station_name=record.get("Location Name") or None,
-                    variable=measure,
-                    value=value,
-                    unit=record.get(f"Unit_{measure}") or None,
-                    grade=record.get(f"Grade_{measure}") or None,
-                )
+        wanted = {v.strip().casefold() for v in variables}
+        measures = [m for m in reported if m.casefold() in wanted]
+        if not measures:
+            available = ", ".join(
+                f"{m} ({constants.SNOW_VARIABLES[m][0]})" if m in constants.SNOW_VARIABLES else m
+                for m in reported
             )
-    readings.reverse()
+            raise_typed(
+                NotFound,
+                pick(
+                    lang,
+                    f"snow station {station_id} has none of {variables}; it reports {available}.",
+                    f"la station nivométrique {station_id} ne mesure aucun de {variables} ; elle "
+                    f"mesure {available}.",
+                ),
+                lang,
+            )
+
+    def read() -> list[SnowReading]:
+        readings: list[SnowReading] = []
+        for row in rows:
+            record = dict(zip(header, row, strict=False))
+            time = norm_time(record.get("DateTime", ""))
+            if not _in_period(time, low, high):
+                continue
+            for measure in measures:
+                if not record.get(measure):
+                    continue
+                value = _float(record.get(measure))
+                readings.append(
+                    SnowReading(
+                        time_utc=time,
+                        station_id=record.get("Location ID", station_id),
+                        station_name=record.get("Location Name") or None,
+                        variable=measure,
+                        value=value,
+                        unit=record.get(f"Unit_{measure}") or None,
+                        grade=record.get(f"Grade_{measure}") or None,
+                    )
+                )
+        readings.reverse()
+        return readings
+
+    readings = await run_parse(read)
+    # An empty cell is not a reading, so a null value is a cell whose text is no number.
+    unparsed = sum(r.value is None for r in readings)
     kept, truncated = _newest(readings, limit)
     return SnowSeries(
         file=url,
@@ -943,7 +993,13 @@ async def get_snow_station_data(
                 "bc_env_get_snow_readings avec une date de début pour les archives depuis 2003. "
                 "Les valeurs sont provisoires.",
             ),
-            *filter(None, [_unparsed_note(unparsed, pick(lang, "cells", "cellules"), lang)]),
+            *filter(
+                None,
+                [
+                    _unknown_note(variables or [], reported, lang),
+                    _unparsed_note(unparsed, pick(lang, "cells", "cellules"), lang),
+                ],
+            ),
         ],
         provenance=_provenance(
             url,
@@ -1016,7 +1072,7 @@ async def get_snow_readings(
     high = bound(end, end=True, lang=lang, name="end")
     current_url = f"{constants.SNOW_BASE}/{constants.SNOW_CURRENT[code]}"
     body, cached = await _file(current_url, constants.CACHE_TTL_HOURLY_SECONDS, lang)
-    header, rows = _rows(body)
+    header, rows = await run_parse(_rows, body)
     season_start = norm_time(rows[0][0]) if rows and rows[0] else None
     if low is None and high is not None and season_start is not None and high < season_start:
         # An end before the season with no start would mean reading the archive
@@ -1076,7 +1132,7 @@ async def get_snow_readings(
                 url, constants.CACHE_TTL_ARCHIVE_SECONDS, lang
             )
             cached = cached and archive_cached
-            archive_header, archive_rows = _rows(archive_body)
+            archive_header, archive_rows = await run_parse(_rows, archive_body)
         else:
             cached = False
             archive_header = await remote_header(url)
@@ -1126,31 +1182,38 @@ async def get_snow_readings(
     no_match: list[NotFound] = []
     # Per file: whether it has rows in the period, and whether it lacks the station.
     checked: list[tuple[bool, bool]] = []
-    for source_header, source_rows in sources:
-        in_period = [row for row in source_rows if row and _in_period(norm_time(row[0]), low, high)]
-        try:
-            columns = _pick_columns(_snow_columns(source_header), stations, lang)
-        except NotFound as exc:
-            # A station may exist in only one of the two files; whether that is an error
-            # depends on which file holds the period, decided after the loop.
-            no_match.append(exc)
-            checked.append((bool(in_period), True))
-            continue
-        checked.append((bool(in_period), False))
-        for row in in_period:
-            time = norm_time(row[0])
-            for index, station_id, name in columns:
-                cell = row[index] if index < len(row) else ""
-                if cell == "":
-                    continue
-                readings[(time, station_id)] = SnowReading(
-                    time_utc=time,
-                    station_id=station_id,
-                    station_name=name or None,
-                    variable=code,
-                    value=_float(cell),
-                    unit=unit,
-                )
+
+    def read() -> list[SnowReading]:
+        for source_header, source_rows in sources:
+            in_period = [
+                row for row in source_rows if row and _in_period(norm_time(row[0]), low, high)
+            ]
+            try:
+                columns = _pick_columns(_snow_columns(source_header), stations, lang)
+            except NotFound as exc:
+                # A station may exist in only one of the two files; whether that is an error
+                # depends on which file holds the period, decided after the loop.
+                no_match.append(exc)
+                checked.append((bool(in_period), True))
+                continue
+            checked.append((bool(in_period), False))
+            for row in in_period:
+                time = norm_time(row[0])
+                for index, station_id, name in columns:
+                    cell = row[index] if index < len(row) else ""
+                    if cell == "":
+                        continue
+                    readings[(time, station_id)] = SnowReading(
+                        time_utc=time,
+                        station_id=station_id,
+                        station_name=name or None,
+                        variable=code,
+                        value=_float(cell),
+                        unit=unit,
+                    )
+        return sorted(readings.values(), key=lambda r: (r.time_utc, r.station_id), reverse=True)
+
+    ordered = await run_parse(read)
     # An unknown station is an error when every file that has rows in the period lacks it
     # (with no rows anywhere in the period, when no file has it): a station only the
     # current file lists, asked for a period wholly inside the archive, is not "no data".
@@ -1158,10 +1221,9 @@ async def get_snow_readings(
     if all(relevant):
         raise no_match[0]
     # Counted on the readings kept: a cell the current file replaced is not in the result.
-    unparsed = sum(1 for r in readings.values() if r.value is None)
+    unparsed = sum(r.value is None for r in ordered)
     if note := _unparsed_note(unparsed, pick(lang, "cells", "cellules"), lang):
         notes.append(note)
-    ordered = sorted(readings.values(), key=lambda r: (r.time_utc, r.station_id), reverse=True)
     kept, truncated = _newest(ordered, limit)
     return SnowSeries(
         variable=code,
@@ -1201,33 +1263,42 @@ async def get_snow_surveys(
     name = "allmss_current.csv" if season == "current" else "allmss_archive.csv"
     url = f"{constants.SNOW_BASE}/{name}"
     body, cached = await _file(url, constants.CACHE_TTL_LIST_SECONDS, lang)
-    _, rows = _rows(body)
-    needle = query.strip().casefold() if query else None
-    surveys: list[SnowSurvey] = []
-    for row in rows:
-        if len(row) < 10:
-            continue
-        course, number = row[0], row[1]
-        if needle and needle not in course.casefold() and not number.casefold().startswith(needle):
-            continue
-        date = row[3].replace("/", "-")
-        if not _in_period(norm_time(date), low, high):
-            continue
-        surveys.append(
-            SnowSurvey(
-                course=course,
-                number=number,
-                elevation_m=_float(row[2]),
-                survey_date=date,
-                snow_depth_cm=_float(row[4]),
-                water_equivalent_mm=_float(row[5]),
-                survey_code=row[6] or None,
-                snow_line_m=_float(row[7]),
-                density_pct=_float(row[8]),
-                survey_period=row[9] or None,
+
+    def read() -> list[SnowSurvey]:
+        _, rows = _rows(body)
+        needle = query.strip().casefold() if query else None
+        surveys: list[SnowSurvey] = []
+        for row in rows:
+            if len(row) < 10:
+                continue
+            course, number = row[0], row[1]
+            if (
+                needle
+                and needle not in course.casefold()
+                and not number.casefold().startswith(needle)
+            ):
+                continue
+            date = row[3].replace("/", "-")
+            if not _in_period(norm_time(date), low, high):
+                continue
+            surveys.append(
+                SnowSurvey(
+                    course=course,
+                    number=number,
+                    elevation_m=_float(row[2]),
+                    survey_date=date,
+                    snow_depth_cm=_float(row[4]),
+                    water_equivalent_mm=_float(row[5]),
+                    survey_code=row[6] or None,
+                    snow_line_m=_float(row[7]),
+                    density_pct=_float(row[8]),
+                    survey_period=row[9] or None,
+                )
             )
-        )
-    surveys.sort(key=lambda s: (s.survey_date, s.number), reverse=True)
+        surveys.sort(key=lambda s: (s.survey_date, s.number), reverse=True)
+        return surveys
+
+    surveys = await run_parse(read)
     kept, truncated = _newest(surveys, limit)
     return SnowSurveyList(
         season=season,
@@ -1422,26 +1493,32 @@ async def get_well_levels(
             ),
             lang,
         )
-    header, rows = _rows(body)
-    levels: list[WellLevel] = []
-    for row in rows:
-        record = dict(zip(header, row, strict=False))
-        time = record.get("Time") or record.get("QualifiedTime") or ""
-        if not time or not _in_period(norm_time(time), low, high):
-            continue
-        levels.append(
+
+    def read() -> tuple[list[WellLevel], int]:
+        header, rows = _rows(body)
+        matching: list[tuple[str, str | None, str | None]] = []
+        for row in rows:
+            record = dict(zip(header, row, strict=False))
+            time = record.get("Time") or record.get("QualifiedTime") or ""
+            if time and _in_period(norm_time(time), low, high):
+                matching.append((time, record.get("Value"), record.get("Approval")))
+        # A well's whole record is over 200,000 rows: a model only for the rows returned.
+        levels = [
             WellLevel(
                 time=time,
-                depth_to_water_m=_float(record.get("Value")),
-                approval=record.get("Approval") or None,
+                depth_to_water_m=_float(value),
+                approval=approval or None,
             )
-        )
-    levels.reverse()
-    kept, truncated = _newest(levels, limit)
+            for time, value, approval in matching[: -limit - 1 : -1]
+        ]
+        return levels, len(matching)
+
+    kept, total = await run_parse(read)
+    truncated = total > limit
     return WellSeries(
         well_id=well_id,
         series=series,
-        total_matched=len(levels),
+        total_matched=total,
         truncated=truncated,
         levels=kept,
         provenance=_provenance(
@@ -1700,7 +1777,7 @@ async def get_hydrometric_data(
         if current and await remote_zip.remote_size(url) <= constants.MAX_FILE_BYTES:
             body, cached = await _file(url, constants.CACHE_TTL_HOURLY_SECONDS, lang)
             cached_all = cached_all and cached
-            _, rows = _rows(body)
+            _, rows = await run_parse(_rows, body)
             rows = [r for r in rows if r and r[0] == station_id]
         else:
             # Archives, and a current file past MAX_FILE_BYTES (Stage.csv

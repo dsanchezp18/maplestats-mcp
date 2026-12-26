@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from pathlib import Path
 
 import pytest
@@ -365,3 +366,37 @@ def test_weo_results_carry_a_projection_note():
     assert any("projections" in n for n in client._dataset_notes("WEO", "en"))
     assert any("projections" in n for n in client._dataset_notes("WEO_2026_APR_VINTAGE", "fr"))
     assert client._dataset_notes("CPI", "en") == []
+
+
+async def test_search_series_looks_past_the_first_200_series(httpx_mock):
+    """Live, BOP answers 735 series for Canada with the current account past the 500th: the
+    list was cut at 200 before the words were compared, so the search found nothing."""
+    _mock(httpx_mock, data=False)
+    xml = _bytes("data_cpi_can.xml").decode("utf-8")
+    match = re.search(r"<(\w+:)?Series .*?</(\w+:)?Series>", xml, re.DOTALL)
+    assert match is not None
+    series = match.group(0)
+    assert 'FREQUENCY="M"' in series
+    # The same key again would be the same series: vary the country, the words do not.
+    others = "".join(series.replace('"CAN"', f'"X{i:03d}"') for i in range(204))
+    last = series.replace('FREQUENCY="M"', 'FREQUENCY="Q"')
+    httpx_mock.add_response(url=CPI_DATA, content=xml.replace(series, others + last).encode())
+    found = await client.search_series("CPI", query="quarterly")
+    assert found.total_matches == 1 and len(found.series) == 1
+    assert found.series[0].key.endswith(".Q")
+    assert not any("first 200" in n for n in found.notes)
+    everything = await client.search_series("CPI")
+    assert everything.total_matches == 205 and len(everything.series) == 25
+
+
+async def test_the_data_file_is_parsed_off_the_event_loop(httpx_mock, monkeypatch):
+    parse, threads = client._parse_data, []
+
+    def recording(*args):
+        threads.append(threading.current_thread().name)
+        return parse(*args)
+
+    monkeypatch.setattr(client, "_parse_data", recording)
+    _mock(httpx_mock)
+    await client.search_series("CPI")
+    assert len(threads) == 1 and threads[0].startswith("maple-parse")

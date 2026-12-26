@@ -1628,7 +1628,12 @@ async def get_group_observations(
     group_detail = obj.get("groupDetail", {}) or {}
     observations = _observations_from_json(list_or_empty(obj, "observations"), path, lang)
     kept = _keep_latest(observations, windowless=not params)
-    series = _series_info_from_json(obj.get("seriesDetail", {}) or {})
+    # A group keeps its discontinued series, and `recent=1` answers each one's own last
+    # row: `bos` puts October 2022 beside the current quarter.
+    details = obj.get("seriesDetail", {}) or {}
+    series = await _with_status(
+        _series_info_from_json(details), details, observations, path, end_date, lang
+    )
     return GroupObservationsResult(
         # This endpoint's "groupDetail" has no "name" field - see this
         # module's docstring and schemas.py's.

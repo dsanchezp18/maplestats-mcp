@@ -60,6 +60,7 @@ from maplestats_mcp.shared.errors import (
     UpstreamError,
     UpstreamUnavailable,
 )
+from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.http import get_raw
 from maplestats_mcp.shared.i18n import fr_number, normalize_lang, pick
 from maplestats_mcp.shared.rate_limiter import get_limiter
@@ -394,7 +395,8 @@ async def _structure(fid: str, info: dict[str, str], lang: str) -> tuple[_Struct
             ),
         )
         try:
-            return parse_structure(response.content, fid, info["structure"])
+            # FM's structure is 23 MB: read on the event loop, it held every other request.
+            return await run_parse(parse_structure, response.content, fid, info["structure"])
         except (DefusedXmlException, SyntaxError) as exc:
             raise UpstreamError(f"the structure of {fid} is not readable XML: {exc}") from exc
 
@@ -536,6 +538,18 @@ def _period_start(period: str) -> str:
     return period if len(period) == 10 else f"{period}-01"
 
 
+def _period_end(period: str) -> str:
+    """The last day of an SDMX period, as text that sorts after every day in it."""
+    year, _, rest = period.partition("-")
+    if not rest or rest.startswith("W"):
+        return f"{year}-12-31"
+    if rest.startswith("Q"):
+        return f"{year}-{3 * int(rest[1]):02d}-31"
+    if rest.startswith("S"):
+        return f"{year}-{6 * int(rest[1]):02d}-31"
+    return period if len(period) == 10 else f"{period}-31"
+
+
 def _data_url(fid: str, key: str) -> str:
     return f"{constants.BASE_URL}data/{fid}/{key}"
 
@@ -627,9 +641,18 @@ async def _fetch_csv(
                 ),
             ),
         )
+        # A window with no observation is answered with HTTP 200, `Content-Type: text/csv`
+        # and an empty body, without the header (the deposit rate, January to May 2024,
+        # live 2026-12-26). Without a window an empty body is still an outage.
+        if (
+            not response.text.strip()
+            and ("startPeriod" in params or "endPeriod" in params)
+            and response.headers.get("content-type", "").startswith("text/csv")
+        ):
+            return []
         # detail=nodata lists series (their KEY and titles) and reads no observation.
         required = ("KEY",) if params.get("detail") == "nodata" else _OBSERVATION_COLUMNS
-        return _read_csv(response.text, required, url, lang)
+        return await run_parse(_read_csv, response.text, required, url, lang)
 
     return await cached_fetch(f"ecb:data:{fid}:{key}:{sorted(params.items())}", ttl, fetch)
 
@@ -865,6 +888,35 @@ async def get_series(
     )
 
 
+def _with_rate_in_force(
+    result: SeriesData, start: str, last_n: int | None, lang: str
+) -> SeriesData:
+    """Cut a key rate's changes to those since `start`, keeping the one in force that day."""
+    before = [r for r in result.rows if r.date < start]
+    rows = [r for r in result.rows if r.date >= start]
+    if before and not (rows and rows[0].date == start):
+        rows.insert(0, before[-1])
+    if last_n is not None:
+        rows = rows[-last_n:]
+    if rows[0].date < start:
+        result.notes.append(
+            pick(
+                lang,
+                "The series holds only the dates on which the rate changed. The row dated "
+                f"{rows[0].date} comes before start_period: it is the rate in force when the "
+                "period began.",
+                "La série ne contient que les dates de changement du taux. La ligne datée du "
+                f"{rows[0].date} précède start_period : c'est le taux en vigueur au début de la "
+                "période.",
+            )
+        )
+    series = result.series[0]
+    series.first_period = rows[0].date
+    series.observations = len(rows)
+    result.rows = rows
+    return result
+
+
 async def get_indicator(
     indicator: str,
     start_period: str | None = None,
@@ -888,7 +940,20 @@ async def get_indicator(
     if ".KR." in spec.key and start_period is None and last_n is None:
         # Key rates are recorded on the dates they change: ten changes, not ten days.
         last_n = 10
-    result = await get_series(spec.dataset, spec.key, start_period, end_period, last_n, lang=lang)
+    _check_periods(start_period, end_period, last_n, lang)
+    start = _period_start(start_period.strip()) if start_period and ".KR." in spec.key else None
+    today = datetime.now(UTC).date().isoformat()
+    if start and start <= min(today, _period_end(end_period.strip()) if end_period else today):
+        # A window between two changes holds no row, and one with a change says nothing of
+        # the rate before it: read the changes from the first one (60 from 1999 to June 2024).
+        result = await get_series(
+            spec.dataset, spec.key, None, end_period, constants.MAX_LAST_N, lang=lang
+        )
+        result = _with_rate_in_force(result, start, last_n, lang)
+    else:
+        result = await get_series(
+            spec.dataset, spec.key, start_period, end_period, last_n, lang=lang
+        )
     result.indicator = name
     result.indicator_label = pick(lang, spec.label_en, spec.label_fr)
     result.compare_with_canada = pick(lang, spec.pair_en, spec.pair_fr)

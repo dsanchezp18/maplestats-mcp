@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import re
+import threading
 
 import pytest
 
@@ -232,3 +233,48 @@ async def test_list_tables_reports_years_and_files(httpx_mock):
     assert (sea.first_year, sea.last_year, len(sea.files)) == (1990, 2024, 2)
     assert (fresh.first_year, fresh.last_year) == (2011, 2019)
     assert fresh.value_unit_published == "thousands of dollars"
+
+
+@pytest.mark.parametrize(
+    ("region", "lang", "url", "content", "quantity"),
+    [
+        ("Canada", "en", SEA_EN_URL, SEA_REGIONS + SEA_EN.split(b"\r\n", 1)[1], 70000.0),
+        ("atlantic", "en", SEA_EN_URL, SEA_REGIONS, 64521.929),
+    ],
+)
+async def test_a_region_total_asked_for_by_name_keeps_its_species(
+    httpx_mock, region, lang, url, content, quantity
+):
+    """Every Canada row is a region sum, so region="Canada" with include_totals=False, the
+    two things the tool's description recommends, returned nothing."""
+    _packages(httpx_mock)
+    httpx_mock.add_response(url=url, content=content)
+    result = await client.get_landings(year=2024, region=region, include_totals=False, lang=lang)
+    assert [(r.species, r.quantity_tonnes) for r in result.rows] == [("Lobster", quantity)]
+    limits = result.provenance.limits or ""
+    # The all-species row of Canada is still left out, and the note names only that kind.
+    assert ("left out 1 total rows" in limits) is (region == "Canada")
+    assert "repeat the provinces" not in limits
+
+
+async def test_freshwater_canada_without_its_total_row(httpx_mock):
+    _packages(httpx_mock)
+    httpx_mock.add_response(url=FW_URL.format(year=2019), content=FW_2019)
+    result = await client.get_landings(
+        "freshwater", year=2019, region="Canada", include_totals=False
+    )
+    assert [(r.region, r.species) for r in result.rows] == [("Canada", "Yellow Pickerel")]
+
+
+async def test_the_data_file_is_parsed_off_the_event_loop(httpx_mock, monkeypatch):
+    parse, threads = client.parse_sea_csv, []
+
+    def recording(*args):
+        threads.append(threading.current_thread().name)
+        return parse(*args)
+
+    monkeypatch.setattr(client, "parse_sea_csv", recording)
+    _packages(httpx_mock)
+    httpx_mock.add_response(url=SEA_EN_URL, content=SEA_EN)
+    await client.get_landings(year=2024)
+    assert len(threads) == 1 and threads[0].startswith("maple-parse")

@@ -9,6 +9,7 @@ empty cells, and archives sorted for range reads.
 from __future__ import annotations
 
 import re
+import threading
 
 import pytest
 
@@ -672,3 +673,63 @@ async def test_french_station_notes_and_errors(httpx_mock):
     assert result.notes[0].startswith("Données brutes non vérifiées")
     with pytest.raises(InvalidInput, match="Entrée invalide : limit doit être compris"):
         await bc_env_list_air_stations(limit=0, lang="fr")
+
+
+async def test_snow_variables_that_are_not_in_the_file_are_named(httpx_mock):
+    """variables=["SWE"] matched no column and came back as 0 readings: no snow this season."""
+    httpx_mock.add_response(url=f"{constants.SNOW_BASE}/SnowAll/1A12P.csv", content=SNOWALL)
+    with pytest.raises(NotFound, match=r"none of \['SWE'\].*SW \(Snow water equivalent\)"):
+        await bc_env_get_snow_station_data("1A12P", variables=["SWE"])
+    with pytest.raises(NotFound, match="ne mesure aucun de"):
+        await bc_env_get_snow_station_data("1A12P", variables=["SWE"], lang="fr")
+    some = await bc_env_get_snow_station_data("1A12P", variables=["sw", "snow depth"])
+    assert {r.variable for r in some.readings} == {"SW"}
+    assert any("left out: snow depth" in n for n in some.notes)
+    alone = await bc_env_get_snow_station_data("1A12P", variables=["sw"])
+    assert not any("left out" in n for n in alone.notes)
+
+
+async def test_air_parameters_that_are_not_in_the_file_are_named(httpx_mock):
+    httpx_mock.add_response(url=constants.AIR_STATIONS_URL, content=STATIONS_CSV)
+    httpx_mock.add_response(url=f"{AIR}/Station/E238212.csv", content=STATION_FILE)
+    result = await bc_env_get_air_station_data("E238212", ["PM25", "SO2"], lang="fr")
+    assert {r.parameter for r in result.readings} == {"PM25"}
+    assert any("donc omis" in n and "SO2" in n for n in result.notes)
+
+
+async def test_well_levels_keep_the_newest_and_count_every_match(httpx_mock):
+    rows = "\n".join(f'"{2000 + i}-01-01 00:00",{i},"Approved","OW002"' for i in range(20))
+    body = crlf(f'"Time","Value","Approval","myLocation"\n{rows}')
+    httpx_mock.add_response(url=f"{constants.WELL_BASE}/OW002-data.csv", content=body)
+    result = await bc_env_get_well_levels("OW002", series="all", start="2005", limit=3)
+    assert [x.depth_to_water_m for x in result.levels] == [19.0, 18.0, 17.0]
+    assert result.total_matched == 15 and result.truncated is True
+
+
+async def test_data_files_are_parsed_off_the_event_loop(httpx_mock, monkeypatch):
+    """A well's file is 10 MB and 200,000 rows: parsed in the coroutine, on every call since
+    only its bytes are cached, it held every other request for seconds."""
+    rows, period, threads = client._rows, client._in_period, set()
+
+    def recording(function):
+        def call(*args):
+            threads.add((function.__name__, threading.current_thread().name[:11]))
+            return function(*args)
+
+        return call
+
+    monkeypatch.setattr(client, "_rows", recording(rows))
+    monkeypatch.setattr(client, "_in_period", recording(period))
+    files = {
+        f"{constants.WELL_BASE}/OW002-recent.csv": WELL_RECENT,
+        f"{constants.SNOW_BASE}/SnowAll/1A12P.csv": SNOWALL,
+        f"{constants.SNOW_BASE}/SW.csv": SW_WIDE,
+        f"{AIR}/Air_Quality/PM25.csv": PM25_FILE,
+    }
+    for url, body in files.items():
+        httpx_mock.add_response(url=url, content=body)
+    await bc_env_get_well_levels("2", series="hourly")
+    await bc_env_get_snow_station_data("1A12P")
+    await bc_env_get_snow_readings("sw")
+    await bc_env_get_air_parameter_data("PM25")
+    assert threads == {("_rows", "maple-parse"), ("_in_period", "maple-parse")}

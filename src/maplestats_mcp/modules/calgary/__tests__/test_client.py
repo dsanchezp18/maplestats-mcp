@@ -233,3 +233,41 @@ async def test_population_unknown_community_is_not_found(httpx_mock):
 async def test_population_rejects_reversed_years():
     with pytest.raises(InvalidInput, match="précède"):
         await client.get_community_populations(start_year=2019, end_year=2010, lang="fr")
+
+
+def _population_answer(total, rows, seen):
+    def answer(request: httpx.Request) -> httpx.Response:
+        params = _params(request)
+        seen.append(params["$select"])
+        if params["$select"].startswith("count("):
+            return httpx.Response(200, json=[{"total": str(total)}])
+        return httpx.Response(200, json=rows)
+
+    return answer
+
+
+async def test_a_full_population_page_says_how_many_rows_follow(httpx_mock):
+    """2019 has 249 communities (live 2026-12-26); the default page stops at 100, in H, and
+    nothing in the answer said so."""
+    rows = [{"name": f"C{i:03d}", "census_year": "2019", "population": "10"} for i in range(100)]
+    seen: list[str] = []
+    httpx_mock.add_callback(_population_answer(249, rows, seen), url=_POPULATION, is_reusable=True)
+    httpx_mock.add_response(url=_VIEWS, json=_VIEW, is_reusable=True)
+    result = await client.get_community_populations(start_year=2019)
+    assert "100 of 249 matching rows, from offset 0" in (result.provenance.coverage or "")
+    assert "149 more matching rows follow" in (result.provenance.limits or "")
+    french = await client.get_community_populations(start_year=2019, lang="fr")
+    assert "149 autres lignes correspondantes suivent" in (french.provenance.limits or "")
+    await client.get_community_populations(by="total", limit=100)
+    assert seen[-1] == "count(distinct census_year) AS total"
+
+
+async def test_a_short_population_page_needs_no_count(httpx_mock):
+    rows = [{"name": "BRIDGELAND/RIVERSIDE", "census_year": "2019", "population": "6829"}]
+    seen: list[str] = []
+    httpx_mock.add_callback(_population_answer(1, rows, seen), url=_POPULATION, is_reusable=True)
+    httpx_mock.add_response(url=_VIEWS, json=_VIEW, is_reusable=True)
+    result = await client.get_community_populations(community="brd")
+    assert "1 of 1 matching rows" in (result.provenance.coverage or "")
+    assert "follow" not in (result.provenance.limits or "")
+    assert len(seen) == 1

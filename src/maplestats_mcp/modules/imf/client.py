@@ -70,6 +70,7 @@ from maplestats_mcp.shared import sdmx
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.http import decode_json, get_raw
 from maplestats_mcp.shared.i18n import fr_number, normalize_lang, pick
 from maplestats_mcp.shared.json_utils import list_or_empty
@@ -708,7 +709,7 @@ async def _fetch(
             lang=lang,
         )
         try:
-            return _parse_data(response.content, dims)
+            return await run_parse(_parse_data, response.content, dims)
         except UpstreamError as exc:
             raise_localized(
                 UpstreamError, f"{fid}: {exc}", f"{fid} : réponse illisible : {exc}", lang
@@ -895,16 +896,8 @@ async def search_series(
             lang,
         )
     notes = [_not_statcan(lang), *_dataset_notes(fid, lang)]
-    if len(fetched) > constants.MAX_SERIES:
-        notes.append(
-            pick(
-                lang,
-                f"Only the first {constants.MAX_SERIES} of {len(fetched)} series were read.",
-                f"Seules les {constants.MAX_SERIES} premières séries sur {len(fetched)} ont été "
-                "lues.",
-            )
-        )
-        fetched = fetched[: constants.MAX_SERIES]
+    # Every series is searched: BOP has 735 for Canada, and its current account comes
+    # after the 500th. `limit` cuts what matched, below.
     words = _tokens(query) if query else []
     infos = [_series_info(s) for s in fetched]
     if words:

@@ -9,7 +9,7 @@ import re
 
 import pytest
 
-from maplestats_mcp.modules.bis import client
+from maplestats_mcp.modules.bis import client, constants
 from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
@@ -409,3 +409,63 @@ async def test_a_valid_csv_after_blank_lines_is_read_not_reported_as_no_values(h
     _mock_dsr(httpx_mock, lead + _HEADER + _row("CA", "Canada", "H", "2025-Q2", 14.1))
     result = await client.get_series("WS_DSR", "Q.CA.H", last_n=1)
     assert [(o.period, o.value) for o in result.series[0].observations] == [("2025-Q2", 14.1)]
+
+
+_EER_HEADER = (
+    "STRUCTURE,STRUCTURE_ID,ACTION,FREQ:Frequency,EER_TYPE:Type,EER_BASKET:Basket,"
+    "REF_AREA:Reference area,TIME_PERIOD:Time period or range,OBS_VALUE:Observation Value,"
+    "UNIT_MEASURE:Unit of measure\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("lang", "said"), [("en", "change since the index's base period"), ("fr", "niveaux d'indice")]
+)
+async def test_a_rank_of_index_levels_says_what_it_ranks(httpx_mock, lang, said):
+    """An index level shows the change since a base period: "Canada ranks 2nd" on it was read
+    as the second strongest currency (or the second dearest homes)."""
+    catalogue = _catalogue()
+    catalogue["data"]["dataflows"].append(
+        {
+            "id": "WS_EER",
+            "name": "Effective exchange rates",
+            "version": "1.0",
+            "structure": _DSD_URN.replace("BIS_DSR", "BIS_EER"),
+        }
+    )
+    dims = [("FREQ", "F"), ("EER_TYPE", "T"), ("EER_BASKET", "B"), ("REF_AREA", "A")]
+    structure = {
+        "data": {
+            "dataStructures": [_dsd("BIS_EER", dims)],
+            "codelists": [
+                _codelist("F", [("M", "Monthly")]),
+                _codelist("T", [("R", "Real")]),
+                _codelist("B", [("B", "Broad")]),
+                _codelist("A", [("CA", "Canada"), ("US", "United States")]),
+            ],
+        }
+    }
+    httpx_mock.add_response(url=CATALOGUE, json=catalogue)
+    httpx_mock.add_response(url=STRUCTURE, json=structure)
+    httpx_mock.add_response(
+        url=DATA,
+        text=_EER_HEADER
+        + "".join(
+            f"dataflow,BIS:WS_EER(1.0): x,I,M: Monthly,R: Real,B: Broad,{area},2026-10,{value},x\n"
+            for area, value in (("CA: Canada", 98.5), ("US: United States", 110.2))
+        ),
+    )
+    result = await client.compare_countries(
+        "real_effective_exchange_rate", compare_with=["US"], lang=lang
+    )
+    assert result.canada_rank == 2
+    assert any(said in n for n in result.notes)
+
+
+def test_only_the_index_indicators_carry_the_rank_note():
+    index = {name for name, spec in constants.INDICATORS.items() if "(index" in spec.label_en}
+    assert index == {
+        "real_house_price_index",
+        "real_effective_exchange_rate",
+        "nominal_effective_exchange_rate",
+    }

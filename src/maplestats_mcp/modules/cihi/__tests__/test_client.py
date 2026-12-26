@@ -466,3 +466,19 @@ async def test_malformed_sitemap_raises_upstream_error(httpx_mock):
     httpx_mock.add_response(url=f"{constants.SITEMAP_URL}?page=1", text="<urlset>")
     with pytest.raises(UpstreamError, match="le plan du site"):
         await client._pairing("fr")
+
+
+async def test_place_and_filters_match_without_accents(httpx_mock):
+    """place="Quebec" matched no row where the table writes Québec, with no hint why."""
+    rows = [
+        ["Province/territory", "Québec", "2025–2026", 9.9],
+        ["Facility", "Montréal", "2025–2026", 8.8],
+        ["Province/territory", "Ontario", "2025–2026", 11.0],
+    ]
+    httpx_mock.add_response(url=_EN_PAGE_URL, text=_page(_EN_FILE, "30-Day Stroke"))
+    httpx_mock.add_response(url=_EN_FILE, content=_workbook(_HEADER, rows))
+    for place, published in (("Quebec", "Québec"), ("MONTREAL", "Montréal"), ("Québec", "Québec")):
+        data = await client.get_indicator_data(_SLUG, place=place)
+        assert [r["Place or organization"] for r in data.rows] == [published]
+    exact = await client.get_indicator_data(_SLUG, filters={"Place or organization": "quebec"})
+    assert exact.matching_rows == 1

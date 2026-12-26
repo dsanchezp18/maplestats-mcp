@@ -640,3 +640,31 @@ async def test_banking_and_financial_statistics_searches_the_table_groups(httpx_
     assert [g.name for g in everything.groups] == ["A4_RATES_MONTHLY", "C1_MONTHLY", "E1_MONTHLY"]
     assets = await client.search_groups("BFS chartered bank assets")
     assert [g.name for g in assets.groups] == ["C1_MONTHLY"]
+
+
+def _bos_group(observations):
+    detail = {"description": "", "metadata": {"frequency": "Quarterly"}}
+    return {
+        "groupDetail": {"label": "Business Outlook Survey", "description": ""},
+        "seriesDetail": {
+            "PASTSALES": {"label": "Past sales", **detail},
+            "FUTURESALES": {"label": "Future sales", **detail},
+        },
+        "observations": observations,
+    }
+
+
+async def test_group_observations_flag_a_discontinued_series(httpx_mock):
+    """`bos` with recent=1 answers the past-sales question, dropped in 2023, beside this
+    quarter's: its status stayed null here although get_observations gave it."""
+    path = f"{constants.BASE_URL}observations/group/bos/json"
+    old = {"d": "2022-10-01", "PASTSALES": {"v": "12"}}
+    new = {"d": "2026-07-01", "FUTURESALES": {"v": "20"}}
+    httpx_mock.add_response(url=f"{path}?recent=1", json=_bos_group([new, old]))
+    result = await client.get_group_observations("bos", recent=1)
+    past, future = result.series["PASTSALES"], result.series["FUTURESALES"]
+    assert (past.status, past.last_observation) == ("discontinued", date(2022, 10, 1))
+    assert "Discontinued" in (past.note or "")
+    assert (future.status, future.last_observation) == ("active", date(2026, 7, 1))
+    # Every series had a row: no second request.
+    assert len(httpx_mock.get_requests()) == 1
