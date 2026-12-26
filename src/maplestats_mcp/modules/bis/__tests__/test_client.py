@@ -5,11 +5,14 @@ among several, 404 for no data, and short keys the API would silently widen."""
 
 from __future__ import annotations
 
+import io
 import re
+import zipfile
 
 import pytest
 
-from maplestats_mcp.modules.bis import client
+from maplestats_mcp.modules.bis import bulk, client
+from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
@@ -232,10 +235,165 @@ async def test_no_data_404_is_not_found(httpx_mock):
         await client.get_series("WS_DSR", "Q.ZZ.P")
 
 
-async def test_server_errors_are_unavailable(httpx_mock):
+# The API down (every path answered 503 in late December 2026): bulk files stand in.
+
+BULK = re.compile(r"https://data\.bis\.org/static/bulk/\w+_csv_flat\.zip")
+
+
+@pytest.fixture
+def api_down(httpx_mock):
+    file_download.clear_cache()
     httpx_mock.add_response(url=CATALOGUE, status_code=503, is_reusable=True)
+    yield
+    file_download.clear_cache()
+
+
+def _zip(csv_text, dataset="WS_DSR"):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            zipfile.ZipInfo(f"{dataset}_csv_flat.csv", (2026, 12, 22, 9, 0, 0)), csv_text
+        )
+    return out.getvalue()
+
+
+_BULK_DSR = _HEADER + "".join(
+    _row(area, name, sector, period, value)
+    for area, name, base in (("CA", "Canada", 14.0), ("US", "United States", 8.0))
+    for sector in ("H", "P")
+    for period, value in (("2025-Q3", base), ("2025-Q4", base + 1), ("2026-Q1", base + 2))
+)
+
+
+async def test_api_down_series_come_from_the_bulk_file(httpx_mock, api_down):
+    httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR))
+    result = await client.get_series("ws_dsr", "Q.CA+US.H", start_period="2025-Q4")
+    assert [s.key for s in result.series] == ["Q.CA.H", "Q.US.H"]
+    assert [(o.period, o.value) for o in result.series[0].observations] == [
+        ("2025-Q4", 15.0),
+        ("2026-Q1", 16.0),
+    ]
+    assert result.dataset_name == "Debt service ratios"
+    assert result.series[0].unit == "Per cent"
+    assert "is not answering" in result.notes[0] and "2026-12-22" in result.notes[0]
+    assert result.csv_url == bulk.url("WS_DSR") == str(result.provenance.url)
+    # The file is downloaded once for every later question.
+    latest = await client.get_series("WS_DSR", "*.*.P", last_n=1, lang="fr")
+    assert [(s.key, s.latest_period) for s in latest.series] == [
+        ("Q.CA.P", "2026-Q1"),
+        ("Q.US.P", "2026-Q1"),
+    ]
+    assert latest.notes[0].startswith("L'API des statistiques de la BRI ne répond pas")
+    assert sum("static/bulk" in str(r.url) for r in httpx_mock.get_requests()) == 1
+
+
+async def test_api_down_keys_are_still_checked(httpx_mock, api_down):
+    httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR))
+    with pytest.raises(InvalidInput, match="needs 3 parts in the order FREQ.BORROWERS_CTY"):
+        await client.get_series("WS_DSR", "Q.CA")
+    with pytest.raises(NotFound, match="no values for key Q.ZZ.H"):
+        await client.get_series("WS_DSR", "Q.ZZ.H")
+
+
+async def test_api_down_describe_and_list(httpx_mock, api_down):
+    httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR))
+    described = await client.describe_dataset("WS_DSR")
+    assert described.key_template == "FREQ.BORROWERS_CTY.DSR_BORROWERS"
+    assert described.example_key == "Q.CA.*"
+    assert [(c.id, c.name) for c in described.dimensions[1].codes] == [
+        ("CA", "Canada"),
+        ("US", "United States"),
+    ]
+    assert "2026-12-22" in (described.provenance.coverage or "")
+    listed = await client.list_datasets()
+    versions = {d.id: d.version for d in listed.datasets}
+    assert versions["WS_TC"] == "2.0" and versions["WS_DSR"] == "1.0"
+    assert (listed.provenance.coverage or "").startswith("The BIS statistics API is not answering")
+
+
+async def test_api_down_comparison(httpx_mock, api_down):
+    httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR))
+    result = await client.compare_countries("household_debt_service_ratio", compare_with=["US"])
+    assert (result.canada_rank, result.rank_period) == (1, "2026-Q1")
+    assert "bulk download file" in result.notes[0]
+
+
+async def test_only_the_data_call_down_uses_the_bulk_file(httpx_mock):
+    file_download.clear_cache()
+    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
+    httpx_mock.add_response(url=STRUCTURE, json=_fix_positions(_dsr_structure()))
+    httpx_mock.add_response(url=DATA, status_code=503, is_reusable=True)
+    httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR))
+    result = await client.get_series("WS_DSR", "Q.CA.H", last_n=1)
+    assert result.series[0].latest_value == 16.0
+    assert result.csv_url == bulk.url("WS_DSR")
+    file_download.clear_cache()
+
+
+async def test_bulk_series_level_rows_fill_attributes(httpx_mock, api_down):
+    """WS_TC's file has attribute rows with an empty FREQ, after the observations."""
+    name = "dataflow,BIS:WS_DSR(1.0): Debt service ratios,I,"
+    text = (
+        _HEADER
+        + f"{name}Q: Quarterly,CA: Canada,H: Sector H,2026-Q1,100.0,,,\n"
+        + f'{name},CA: Canada,H: Sector H,,,"770: Percentage of GDP",0: Units,Canada - H\n'
+        + f'{name},US: United States,H: Sector H,,,"799: Other",0: Units,US - H\n'
+    )
+    httpx_mock.add_response(url=BULK, content=_zip(text))
+    result = await client.get_series("WS_DSR", "Q.CA.H")
+    assert result.series[0].unit == "Percentage of GDP"
+    assert result.series[0].title == "Canada - H"
+
+
+async def test_api_and_bulk_file_both_down(httpx_mock, api_down):
+    httpx_mock.add_response(url=BULK, status_code=404, is_reusable=True)
     with pytest.raises(UpstreamUnavailable, match="BIS statistics API did not answer"):
-        await client.list_datasets()
+        await client.get_series("WS_DSR", "Q.CA.H")
+
+
+async def test_api_down_without_a_usable_file(httpx_mock, api_down, monkeypatch):
+    # No bulk file for this dataset, so none is asked for.
+    with pytest.raises(UpstreamUnavailable, match="BIS statistics API did not answer"):
+        await client.describe_dataset("WS_NA_SEC_C3")
+    monkeypatch.setattr(client.constants, "MAX_BULK_BYTES", 10)
+    httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR), is_reusable=True)
+    with pytest.raises(UpstreamUnavailable, match="too large to read here.*WS_LBS_D_PUB_csv"):
+        await client.describe_dataset("WS_LBS_D_PUB")
+
+
+async def test_an_outage_page_is_not_read_as_a_bulk_file(httpx_mock, api_down):
+    httpx_mock.add_response(url=BULK, text="<html>Maintenance</html>")
+    with pytest.raises(UpstreamUnavailable, match="BIS statistics API did not answer"):
+        await client.get_series("WS_DSR", "Q.CA.H")
+
+
+async def test_bulk_row_cap(httpx_mock, api_down, monkeypatch):
+    monkeypatch.setattr(client.constants, "MAX_BULK_ROWS", 3)
+    httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR))
+    with pytest.raises(InvalidInput, match="can match up to 4 series"):
+        await client.get_series("WS_DSR", "*.*.*")
+    kept = await client.get_series("WS_DSR", "Q.CA.*", last_n=1)
+    assert len(kept.series) == 2
+
+
+@pytest.mark.parametrize(
+    ("period", "first", "last"),
+    [
+        ("2026", "2026-01-01", "2026-12-31"),
+        ("2026-Q1", "2026-01-01", "2026-03-31"),
+        ("2026-S2", "2026-07-01", "2026-12-31"),
+        ("2024-02", "2024-02-01", "2024-02-29"),
+        ("2026-W01", "2025-12-29", "2026-01-04"),
+        ("2026-09-30", "2026-09-30", "2026-09-30"),
+    ],
+)
+def test_period_spans(period, first, last):
+    span = bulk._span(period)
+    assert span is not None and [d.isoformat() for d in span] == [first, last]
+
+
+def test_unknown_period_has_no_span():
+    assert bulk._span("2026-13") is None and bulk._span("latest") is None
 
 
 async def test_bad_periods_are_refused_in_french():

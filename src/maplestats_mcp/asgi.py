@@ -14,6 +14,8 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from starlette.responses import PlainTextResponse
+
 from maplestats_mcp import __version__, config
 
 # Before the server module is imported: it reads the transport to describe the export tools
@@ -186,7 +188,11 @@ def with_profile(app, profile_app, path: str):
         if scope["type"] == "http" and scope["path"] in (path, f"{path}/"):
             await profile_app({**scope, "path": path}, receive, send)
             return
-        if scope["type"] == "http" and scope["path"] == "/mcp/":
+        if scope["type"] == "http":
+            # Nor any other path: the app's route also matches "/mcp" with a line break after it.
+            if scope["path"] not in ("/mcp", "/mcp/"):
+                await PlainTextResponse("Not Found", status_code=404)(scope, receive, send)
+                return
             scope = {**scope, "path": "/mcp"}
         await app(scope, receive, send)
 
