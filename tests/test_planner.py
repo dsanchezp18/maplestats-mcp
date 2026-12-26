@@ -445,7 +445,7 @@ def test_province_tools_stay_out_of_a_plan_for_other_provinces():
     assert _province_tools("air quality in Toronto") == set()
     assert _province_tools("lobbyists registered in Ontario") == set()
     assert _province_tools("oil production in Saskatchewan") == set()
-    assert _province_tools("wildfires in Vancouver") == {"bc_env_"}
+    assert _province_tools("wildfires in Vancouver") == {"bc_env_", "bcgw_"}
     assert _province_tools("wildfires in Ontario") == set()
 
 
@@ -454,8 +454,8 @@ def test_province_tools_stay_for_the_province_its_cities_or_no_place():
     assert _province_tools("road closures in BC") == {"bc_transit_", "drivebc_"}
     assert _province_tools("transit alerts in Victoria") == {"bc_transit_", "drivebc_"}
     assert _province_tools("lobbyists registered in Vancouver") == {"bc_lobbyists_"}
-    assert _province_tools("oil production in Alberta") == {"aer_"}
-    assert _province_tools("oil production in Calgary") == {"aer_"}
+    assert _province_tools("oil production in Alberta") == {"aer_", "electricity_alberta_"}
+    assert _province_tools("oil production in Calgary") == {"aer_", "electricity_alberta_"}
     assert _province_tools("wildfires in Edmonton") == {"ab_wildfire_"}
     assert _province_tools("transit alerts in Calgary and Vancouver") == {
         "bc_transit_",
@@ -463,7 +463,7 @@ def test_province_tools_stay_for_the_province_its_cities_or_no_place():
     }
     # A question that names no place keeps every province's tools.
     assert _province_tools("lobbying activity") == {"bc_lobbyists_"}
-    assert _province_tools("air quality") == {"ab_wildfire_", "bc_env_"}
+    assert _province_tools("air quality") == {"ab_wildfire_", "bc_env_", "bcgw_"}
 
 
 def test_a_place_without_a_known_province_keeps_province_tools(monkeypatch):

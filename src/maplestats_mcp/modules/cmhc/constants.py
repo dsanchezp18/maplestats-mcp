@@ -80,9 +80,9 @@ CSV_ENCODING = "cp1252"
 # "++".
 SUPPRESSED_VALUE_TOKENS = frozenset({"**", "++", "n/a"})
 
-# Confirmed live (and matching the reference R package's own
-# parse_numeric()): a bare "-" is CMHC's own notation for a real,
-# counted zero (e.g. zero housing starts in a small market that
-# period), not a missing/suppressed value - kept distinct from
-# SUPPRESSED_VALUE_TOKENS so it parses to 0.0, not None.
+# A bare "-" is CMHC's own notation for no units in the universe (and what
+# the reference R package's parse_numeric() reads as zero): a real, counted
+# zero in a table of counts (housing starts in a small market), so it is
+# kept apart from SUPPRESSED_VALUE_TOKENS and parses to 0.0 there. A table
+# of rents, rates, prices or durations gives null with the flag "-".
 NIL_VALUE_TOKENS = frozenset({"-"})

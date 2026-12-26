@@ -156,7 +156,8 @@ Otherwise the code depends on the CV (rows, %) and the rate itself
   from zero). Only in "% Change of Average Rent" tables. This server returns
   `value: null` with `flag: "++"`.
 - `-`: no units exist in the universe for this category. This server returns
-  `value: 0`.
+  `value: 0` in a table of counts, and `value: null` with `flag: "-"` for a
+  rent, a rate or a percentage.
 - `n/a`: not applicable or not available; returned as `value: null`.
 
 ## Secondary rental market
@@ -312,7 +313,8 @@ Sinon, le code dépend du CV (lignes, %) et du taux lui-même (colonnes, %) :
   différente de zéro). Seulement dans les tableaux de variation en % du
   loyer moyen. Ce serveur renvoie `value: null` avec `flag: "++"`.
 - `-` : aucun logement n'existe dans l'univers pour cette catégorie. Ce
-  serveur renvoie `value: 0`.
+  serveur renvoie `value: 0` dans un tableau de nombres, et `value: null` avec
+  `flag: "-"` pour un loyer, un taux ou un pourcentage.
 - `n/a` : sans objet ou non disponible ; renvoyé comme `value: null`.
 
 ## Marché locatif secondaire
@@ -522,7 +524,8 @@ logements).
 """
 
 # What each `flag` a returned cell can carry means, for TableDataResult.flag_legend.
-# A "-" cell (no units in the universe) parses to value 0 with no flag of its own.
+# A "-" cell (no units in the universe) is value 0 with no flag of its own in a table of
+# counts; only a rent, a rate or another measure carries the flag.
 FLAG_MEANINGS: dict[str, tuple[str, str]] = {
     "a": ("Excellent reliability", "fiabilité excellente"),
     "b": ("Very good reliability", "fiabilité très bonne"),
@@ -543,4 +546,8 @@ FLAG_MEANINGS: dict[str, tuple[str, str]] = {
         "Variation du loyer non statistiquement différente de zéro",
     ),
     "n/a": ("Not applicable or not available", "Sans objet ou non disponible"),
+    "-": (
+        "No units exist in the universe for this category; not a zero rent or rate",
+        "Aucun logement dans l'univers pour cette catégorie ; ni loyer ni taux nul",
+    ),
 }

@@ -38,6 +38,7 @@ from maplestats_mcp.modules.planner.topics import (
     FOREIGN_CODES,
     FOREIGN_PLACES,
     FOREIGN_SHADOWS,
+    STARTS_TERMS,
     TOPICS,
     UK_COVERED_TERMS,
     UK_PLACES,
@@ -117,6 +118,11 @@ _PROVINCE_TOOLS = {
     "ab_wildfire_": "Alberta",
     "aer_": "Alberta",
     "bcer_": "British Columbia",
+    "bcgw_": "British Columbia",
+    "oeb_": "Ontario",
+    "electricity_ontario_": "Ontario",
+    "electricity_quebec_": "Quebec",
+    "electricity_alberta_": "Alberta",
 }
 _PROVINCE_LABELS = frozenset(label for label, _ in PROVINCES.values())
 
@@ -203,7 +209,7 @@ def _place_score(step: PlanStep, labels: list[str]) -> int:
     return 0
 
 
-def _ordered(topic: Topic, text: str, labels: list[str]) -> list[StepOut]:
+def _ordered(topic: Topic, text: str, labels: list[str], french: bool = False) -> list[StepOut]:
     # Steps the question's own words point at come first (an earthquake
     # question starts with the earthquake tool), then steps for the place it
     # names; the sort is stable, so a chain of steps keeps its order.
@@ -219,7 +225,26 @@ def _ordered(topic: Topic, text: str, labels: list[str]) -> list[StepOut]:
     # A topic step may name `cues` too (a vacancy step for a vacancy question); like a place's
     # side source, it stays only when the question uses one.
     lean = [step for step in relevant if _side_trip_cued(step, text) and _place_cued(step, text)]
-    return [_step_out(step) for step in lean or relevant]
+    starts = any(_matches(term, text) for term in STARTS_TERMS)
+    level = None
+    if starts:
+        kinds = {"Province" if label in _PROVINCE_LABELS else "CMA" for label in labels}
+        level = "CMA" if "CMA" in kinds else "Province" if kinds else "Country"
+    adjusted = re.search(_ANNUAL_RATE, text) is not None
+    return [
+        StepOut(
+            tool=step.tool,
+            purpose=step.purpose,
+            call=calls.call_for(
+                step, calls.cmhc_values(step.tool, french, starts_level=level, adjusted=adjusted)
+            ),
+        )
+        for step in lean or relevant
+    ]
+
+
+# "Seasonally adjusted annual rate", in either language: CMHC's Starts (SAAR) table.
+_ANNUAL_RATE = r"\b(?:saar|dda|annual(?:ized)? rates?|annualized|taux annuels?)\b"
 
 
 def _step_out(step: PlanStep) -> StepOut:
@@ -238,6 +263,8 @@ def _for_places(step: PlanStep, labels: list[str]) -> bool:
     if not labels:
         return True
     if step.places and not _serves(step.places, labels):
+        return False
+    if step.national and not any(label in _PROVINCE_LABELS for label in labels):
         return False
     for prefix, places in _CITY_TOOLS.items():
         if step.tool.startswith(prefix):
@@ -366,10 +393,22 @@ def _dotted_codes(question: str) -> set[str]:
     return {abbreviation.replace(".", "").strip("-") for abbreviation in found}
 
 
+# "à Québec" is the city and "au Québec" the province. The accent on "à" is required: "a Quebec
+# company" is English. "RMR de Québec" and "région (métropolitaine) de Québec" are the city too.
+_CITY_OF_QUEBEC = re.compile(
+    r"(?<!\w)(?:à|(?:rmr|r[ée]gion(?: m[ée]tropolitaine)?|agglom[ée]ration) de)\s+qu[ée]bec(?!\w)",
+    re.IGNORECASE,
+)
+
+
 def _places(
     question: str, text: str, foreign: str | None = None, topical: bool = False
 ) -> list[PlaceMatch]:
-    words = _place_words(text)
+    # French settles the city by its preposition, which the normalized text has lost.
+    if _CITY_OF_QUEBEC.search(question):
+        words = _place_words(_normalize(_CITY_OF_QUEBEC.sub(" Quebec City", question)))
+    else:
+        words = _place_words(text)
     places: list[PlaceMatch] = []
     seen: set[str] = set()
     for alias, (label, steps) in CITIES.items():
@@ -379,6 +418,8 @@ def _places(
         if _named(alias, city_words) and label not in seen:
             seen.add(label)
             places.append(PlaceMatch(place=label, kind="city", steps=_steps(steps, text, topical)))
+    # "Quebec" alone is the province; "Quebec City" was taken as the city above.
+    words = _blank(words, ("quebec city", "ville de quebec"))
     province_keys = {key for key in PROVINCES if _named(key, words)}
     province_keys |= {target for alias, target in PROVINCE_ALIASES.items() if _named(alias, words)}
     # Codes count only in capitals as typed: "QC" and "NL", not French "nu". Dotted
@@ -388,9 +429,6 @@ def _places(
     province_keys |= {target for code, target in PROVINCE_CODES.items() if code in capitals}
     dotted = _dotted_codes(question)
     province_keys |= {target for code, target in DOTTED_CODES.items() if code in dotted}
-    # "Quebec" alone is the province; "Quebec City" was taken as the city above.
-    if "quebec" in province_keys and "Quebec City" in seen and words.count("quebec") == 1:
-        province_keys.discard("quebec")
     for key in sorted(province_keys):
         label, steps = PROVINCES[key]
         places.append(PlaceMatch(place=label, kind="province", steps=_steps(steps, text, topical)))
@@ -512,9 +550,10 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
             out_of_scope_fr(foreign)
             if french
             else (
-                f"The question is about {foreign}, outside Canada; this server holds Canadian "
-                "public data only, so no plan is given. Name a Canadian place, or ask about "
-                "trade, exchange rates or migration between Canada and that country."
+                f"The question is about {foreign}, outside Canada; plan_query plans Canadian "
+                "questions only. MapleStats also has a few international tools (Eurostat, ECB, "
+                "OECD, ILO, World Bank): find them with search_tools. Or name a Canadian place, "
+                "or ask about trade, exchange rates or migration between Canada and that country."
             )
         )
 
@@ -558,7 +597,7 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
             topic=topic.key,
             label=topic.label,
             matched_terms=hits,
-            steps=_ordered(topic, topic_text, labels),
+            steps=_ordered(topic, topic_text, labels, french),
             caveats=list(topic.caveats),
         )
         for _, topic, hits, topic_text in scored[:_MAX_TOPICS]
