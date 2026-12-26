@@ -471,3 +471,35 @@ async def test_v2_unreadable_value_is_no_value_not_a_crash(httpx_mock):
     httpx_mock.add_response(url=DATA, json=_data(rows))
     result = await client.get_canada_series("NY.GDP.MKTP.KD.ZG")
     assert [o.year for o in result.countries[0].observations] == [2024]
+
+
+PROFILE = "https://api.worldbank.org/v2/sources/2/country/CAN/metadata?format=json"
+
+
+def _profile(items: list[dict[str, str]]) -> dict:
+    variable = [{"id": "CAN", "metatype": items}]
+    return {"total": len(items), "source": [{"concept": [{"id": "Country", "variable": variable}]}]}
+
+
+async def test_canada_profile_names_its_fields(httpx_mock):
+    """Shaped on the live answer of 2026-12-26, whose ids drop the spaces of the names."""
+    items = [
+        {"id": "Latestpopulationcensus", "value": "2016"},
+        {"id": "Nationalaccountsreferenceyear", "value": "2020"},
+        {"id": "Newfield", "value": "x"},
+        {"id": "Latesttradedata", "value": ""},
+    ]
+    httpx_mock.add_response(url=PROFILE, json=_profile(items))
+    profile = await client.get_canada_profile()
+    assert [(i.field, i.value) for i in profile.items] == [
+        ("Latest population census", "2016"),
+        ("National accounts reference year", "2020"),
+        ("Newfield", "x"),
+    ]
+    assert "older than Canada's own" in (profile.provenance.coverage or "")
+
+
+async def test_canada_profile_without_canada_is_an_error(httpx_mock):
+    httpx_mock.add_response(url=PROFILE, json=_profile([]))
+    with pytest.raises(UpstreamError, match="nothing for Canada"):
+        await client.get_canada_profile()

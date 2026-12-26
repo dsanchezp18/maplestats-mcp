@@ -53,6 +53,19 @@ _CATALOGUE = {
 }
 
 
+_READ_PUBLISHED = client._published_totals
+
+
+@pytest.fixture(autouse=True)
+def no_published_totals(monkeypatch):
+    """Most tests are about the CSV rows; those on the published totals restore the reader."""
+
+    async def none():
+        return {}
+
+    monkeypatch.setattr(client, "_published_totals", none)
+
+
 @pytest.fixture
 def catalogue(httpx_mock):
     httpx_mock.add_response(
@@ -669,3 +682,71 @@ async def test_tables_are_read_and_summed_off_the_event_loop(live, monkeypatch):
     await client.query_table("ODP-PR-PT_IMMCAT", limit=2)
     assert len(threads) == 3
     assert all(name.startswith("maple-parse") for name in threads)
+
+
+# Laid out as EN_ODP-PR-Gender.xlsx on 2026-12-26: the year stands over its first month,
+# and '2015 Total' in the quarter row.
+_PUBLISHED = _workbook(
+    [
+        ["Canada - Admissions of Permanent Residents by Province/Territory and Gender"],
+        [""],
+        ["Province/Territory and Gender", None, "2015", None, None, None, None, "2016"],
+        [None, None, "Q1", None, None, None, "2015 Total", "Q1"],
+        [None, None, "Jan", "Feb", "Mar", "Q1 Total", None, "Jan"],
+        ["", "Female", "1,000", "1,300", "1,200", "3,500", "3,500", "9"],
+        ["Alberta Total", None, "1,900", "2,645", "2,500", "7,045", "7,045", "--"],
+        ["Quebec - Total", None, "2,090", "2,920", "3,000", "8,010", "8,010", "15"],
+        ["Total", None, "12,910", "16,440", "21,770", "51,120", "51,120", "20"],
+        ["Source: IRCC, October 31, 2026"],
+    ]
+)
+
+
+def test_published_totals_are_read_by_place_and_period():
+    totals = client.parse_published_totals(_PUBLISHED)
+    assert totals[("Alberta", "2015")] == 7045
+    assert totals[("Quebec", "2015-Q1")] == 8010
+    assert totals[("Canada", "2015-02")] == 16440
+    assert totals[("Alberta", "2016-01")] is None
+    assert {place for place, _ in totals} == {"Alberta", "Quebec", "Canada"}
+
+
+def test_a_published_workbook_with_another_layout_gives_no_totals():
+    assert client.parse_published_totals(_workbook([["Title"], ["Alberta Total", "5"]])) == {}
+
+
+async def test_a_permanent_resident_answer_carries_ircc_own_totals(
+    httpx_mock, catalogue, monkeypatch
+):
+    """Summed from the CSV, Alberta in 2025 was 51,515 against IRCC's 51,620 (2026-12-26)."""
+    monkeypatch.setattr(client, "_published_totals", _READ_PUBLISHED)
+    header = "EN_YEAR\tEN_QUARTER\tEN_MONTH\tEN_PROVINCE_TERRITORY\tFR_PROVINCE_TERRITOIRE\tTOTAL\n"
+    rows = "2015\tQ1\tJan\tAlberta\tAlberta\t1,890\n2015\tQ1\tJan\tQuebec\tQuébec\t2,080\n"
+    httpx_mock.add_response(url=_PR_URL, content=(header + rows).encode(), is_reusable=True)
+    httpx_mock.add_response(url=constants.PUBLISHED_TOTALS_URL, content=_PUBLISHED)
+    one = await client.query_table(
+        "ODP-PR-PT_IMMCAT", {"province_territory": "Alberta"}, period="year", group_by=[]
+    )
+    assert [(t.period, t.place, t.value) for t in one.published_totals] == [
+        ("2015", "Alberta", 7045)
+    ]
+    assert one.published_totals_url == constants.PUBLISHED_TOTALS_URL
+    assert "published total minus the parts" in one.note
+    each = await client.query_table("ODP-PR-PT_IMMCAT", period="month", lang="fr")
+    assert [(t.place, t.value) for t in each.published_totals] == [
+        ("Canada", 12910),
+        ("Alberta", 1900),
+        ("Québec", 2090),
+    ]
+    assert "total publié moins les parties" in each.note
+
+
+async def test_rows_are_still_given_when_the_published_totals_cannot_be_read(live, monkeypatch):
+    async def down():
+        raise UpstreamError("down")
+
+    monkeypatch.setattr(client, "_published_totals", down)
+    result = await client.query_table("ODP-PR-PT_IMMCAT", period="year", group_by=[])
+    assert result.rows
+    assert result.published_totals == []
+    assert "could not be read" in result.note

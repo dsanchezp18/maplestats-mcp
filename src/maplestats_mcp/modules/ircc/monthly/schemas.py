@@ -76,6 +76,12 @@ class IrccRow(BaseModel):
     )
 
 
+class IrccPublishedTotal(BaseModel):
+    period: str
+    place: str = Field(description="A province or territory, or Canada.")
+    value: int | None = Field(description="IRCC's published total; None when it shows '--'.")
+
+
 class IrccQueryResult(BaseModel):
     table_id: str
     title: str
@@ -83,6 +89,14 @@ class IrccQueryResult(BaseModel):
     returned_count: int
     total_matched: int = Field(description="Result rows before `limit`.")
     matched_cells: int = Field(description="File rows that passed the filters.")
+    published_totals: list[IrccPublishedTotal] = Field(
+        default_factory=list,
+        description=(
+            "IRCC's own totals of all permanent residents for the places and periods in the "
+            "answer (permanent resident tables only). Prefer them to a sum of rows."
+        ),
+    )
+    published_totals_url: str | None = None
     applied_filters: dict[str, str] = Field(
         default_factory=dict, description="File column -> English value actually matched."
     )

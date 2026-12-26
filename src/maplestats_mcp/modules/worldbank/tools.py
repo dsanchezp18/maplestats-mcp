@@ -15,6 +15,7 @@ from fastmcp.tools import tool
 
 from maplestats_mcp.modules.worldbank import client
 from maplestats_mcp.modules.worldbank.schemas import (
+    CanadaProfile,
     CanadaSeriesResult,
     IndicatorDetail,
     IndicatorSearchResult,
@@ -87,6 +88,28 @@ async def worldbank_get_indicator(indicator: str, lang: Lang = "en") -> Indicato
     l'OIT, parité de pouvoir d'achat, données internationales.
     """
     return await client.get_indicator(indicator, lang=lang)
+
+
+@tool
+async def worldbank_get_canada_profile(lang: Lang = "en") -> CanadaProfile:
+    """Get the World Bank's country metadata for Canada (WDI country profile).
+
+    Use for: what the World Development Indicators list about the country
+    itself rather than a data series: latest population census, latest
+    agricultural census, latest trade data, national accounts base and
+    reference year, System of National Accounts version, IMF data
+    dissemination standard, Balance of Payments manual, PPP survey year,
+    income group, region, currency unit and fiscal year note. This is the
+    WDICountry.csv table of the WDI bulk download. For a figure over time
+    use worldbank_get_canada_series.
+    Keywords: world bank, WDI country metadata, country profile, latest
+    census, national accounts reference year, SDDS Plus, income group,
+    statistical metadata.
+    Mots-clés : Banque mondiale, métadonnées du pays, profil de pays,
+    dernier recensement, année de référence des comptes nationaux, norme
+    de diffusion des données du FMI, NSDD Plus, groupe de revenu.
+    """
+    return await client.get_canada_profile(lang=lang)
 
 
 @tool

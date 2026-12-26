@@ -48,6 +48,10 @@ async def main() -> bool:
     print(f"OK: list_topics(fr) -> {topics_fr.topics[2].name}")
     ok &= topics_fr.topics[2].name != topics.topics[2].name
 
+    profile = await client.get_canada_profile()
+    print(f"OK: get_canada_profile -> {len(profile.items)} fields")
+    ok &= "Latest population census" in [i.field for i in profile.items]
+
     growth = await client.search_indicators("GDP growth")
     print("OK: search 'GDP growth' ->", [(i.id, i.name) for i in growth.indicators[:3]])
     ok &= "NY.GDP.MKTP.KD.ZG" in [i.id for i in growth.indicators[:5]]

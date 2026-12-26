@@ -170,6 +170,12 @@ async def search_datasets(
     )
 
 
+def _joined(value: Any) -> str | None:
+    """A custom metadata value, which is a list of names or one string."""
+    names = value if isinstance(value, list) else [value]
+    return "; ".join(str(n).strip() for n in names if n and str(n).strip()) or None
+
+
 async def get_dataset(dataset_id: str, lang: str = "en") -> DatasetDetail:
     """Get one Vancouver dataset's metadata, fields, and download links."""
     dataset_id = _dataset_id(dataset_id, lang)
@@ -185,6 +191,9 @@ async def get_dataset(dataset_id: str, lang: str = "en") -> DatasetDetail:
     dataset = result.get("dataset") or {}
     canonical_id = dataset.get("dataset_id") or dataset_id
     meta = (dataset.get("metas") or {}).get("default") or {}
+    # The City's own fields sit in `metas.custom`, each a list of names (checked live
+    # 2026-12-26): `data-owner` and `data-team`, shown on the dataset's page.
+    custom = (dataset.get("metas") or {}).get("custom") or {}
     return DatasetDetail(
         id=canonical_id,
         title=meta.get("title") or canonical_id,
@@ -194,6 +203,8 @@ async def get_dataset(dataset_id: str, lang: str = "en") -> DatasetDetail:
         license_name=meta.get("license") or None,
         license_url=meta.get("license_url") or None,
         publisher=meta.get("publisher") or None,
+        data_owner=_joined(custom.get("data-owner")),
+        data_team=_joined(custom.get("data-team")),
         update_frequency=meta.get("update_frequency") or None,
         records_count=get_or(meta, "records_count", 0),
         modified=parse_dt(meta.get("modified")),
