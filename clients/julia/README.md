@@ -30,6 +30,9 @@ metadata(usd_cad, "provenance").licence
 unemployment = get_data("wds_get_data_from_vectors"; vector_ids=[2062815], latest_n=12)
 metadata(unemployment, "citation")
 
+# `end` is a reserved word in Julia: write an argument of that name as var"end"
+get_data("earthquakes_search"; start="2026-01-01", var"end"="2026-01-31")
+
 # The raw result, as the server returns it (a JSON3.Object with every field)
 call_tool("boc_get_observations"; series_names=["FXUSDCAD"], recent=5)
 
@@ -57,11 +60,20 @@ and `"arguments"`, all with style `:note`. The rows of a SQL query tool
 (`wds_query_series`) are read by column name; a query that matches nothing gives an
 empty frame with those columns.
 
+With a tool's `transform` or `frequency`, the values MapleStats computes are in the
+column `transformed_value`, with `transformed_unit` and `transformed_formula`, and
+`value` stays as published. The Bank of Canada's are in one column per series
+(`transformed_fxusdcad`), with the unit and formula in `metadata(df, "left_out")`.
+When `frequency` combines months into quarters or years, each combined period is a row
+and there is no published `value`.
+
 `get_data` warns once when the server could not return some of the series, naming them,
-or when the result says rows were cut, quoting the limits.
-`metadata(df, "left_out")["failed"]` holds each refused series with its reason. A tool's
-standing limits do not warn: read them in `metadata(df, "provenance").limits`. A series
-without observations keeps one row.
+or when the result says rows were cut, quoting the limits. `metadata(df,
+"left_out")["failed"]` holds each refused series with its reason. A tool's standing
+limits do not warn: read them in `metadata(df, "provenance").limits`. A result that
+states only a total of matches, without saying how many rows it returned, does not warn:
+look for the total in `metadata(df, "left_out")`. A series without observations keeps
+one row.
 
 `get_data` and `call_tool` ask the server for `detail="full"`: every field the
 tool returns, the whole provenance and each list of rows as objects, so the

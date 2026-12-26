@@ -15,7 +15,12 @@ import pytest
 from conftest import FIXTURES, FakeServer, recorded
 
 from maplestats import Client, MapleStatsError, RateLimited
-from maplestats.tidy import clean_names, resolve_shared_notes, rows_and_left_out
+from maplestats.tidy import (
+    clean_names,
+    resolve_shared_notes,
+    rows_and_left_out,
+    with_computed_values,
+)
 
 
 def test_opens_one_session_and_proxies_through_call_tool(
@@ -587,6 +592,30 @@ def test_row_rule(name: str) -> None:
     assert left_out == case["left_out"]
 
 
+COMPUTED: dict[str, Any] = json.loads(
+    (FIXTURES / "computed_values.json").read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.parametrize("name", COMPUTED)
+def test_computed_values_are_put_on_the_rows(name: str) -> None:
+    # The same cases run in the R and Julia clients.
+    case = COMPUTED[name]
+    rows, left_out = rows_and_left_out(with_computed_values(case["payload"]))
+    assert rows == case["rows"]
+    assert left_out == case["left_out"]
+
+
+def test_get_data_gives_a_transform_as_a_numeric_column(
+    client: Client, server: FakeServer
+) -> None:
+    answer_with(server, COMPUTED["a_change_goes_on_its_published_row"]["payload"])
+    data = client.get_data("wds_get_data_from_vectors", transform="yoy_pct_change").data
+    assert data["value"].to_list() == [170.4, 169.3, 6.4]
+    assert data["transformed_value"].to_list() == [3.0852994555, None, None]
+    assert "transformed_points" not in data.columns
+
+
 def answer_with(server: FakeServer, payload: dict[str, Any]) -> None:
     """The fake server answers every tool call with `payload`."""
 
@@ -662,6 +691,11 @@ CUTS: list[tuple[dict[str, Any], str | None]] = [
     ({}, None),
     ({"truncated": True}, "The server cut the result (truncated is true)."),
     ({"has_more": True}, "The server cut the result (has_more is true)."),
+    (
+        {"returned_count": 2, "exceeded_transfer_limit": True},
+        "The server cut the result (exceeded_transfer_limit is true).",
+    ),
+    ({"returned_count": 2, "exceeded_transfer_limit": False}, None),
     ({"returned_count": 2, "total_matched": 5}, "2 of 5 rows returned."),
     ({"rows_matched": 5}, "2 of 5 rows returned."),
     ({"returned_count": 2, "total_matched": 2}, None),

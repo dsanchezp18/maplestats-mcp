@@ -7,7 +7,10 @@
 # ============================================================
 
 import json
+import random
 from types import SimpleNamespace
+
+import pytest
 
 import app as chat_app
 import results
@@ -115,7 +118,7 @@ def test_discovery_and_bad_results_add_nothing():
             ("wds_get_data_from_vectors", "not json"),
         ]
     )
-    assert out == {"data": [], "sources": []}
+    assert (out["data"], out["sources"]) == ([], [])
 
 
 def test_a_refetched_series_is_kept_once():
@@ -395,12 +398,14 @@ def _yoy_series(vector):
 
 def test_levels_give_way_to_computed_series_under_max_series():
     some = {**WDS_YOY, "series": [_yoy_series(v) for v in range(1, 6)]}
-    data = results.collect([("wds_get_data_from_vectors", some)])["data"]
+    out = results.collect([("wds_get_data_from_vectors", some)])
+    data = [s for s in out["data"] if not s.get("table_only")]
     assert len(data) == results.MAX_SERIES
     computed = [s for s in data if s["unit"] == "percent"]
     assert len(computed) == 5  # every computed series, and levels while room is left
     many = {**WDS_YOY, "series": [_yoy_series(v) for v in range(1, 9)]}
-    data = results.collect([("wds_get_data_from_vectors", many)])["data"]
+    out = results.collect([("wds_get_data_from_vectors", many)])
+    data = [s for s in out["data"] if not s.get("table_only")]
     assert len(data) == results.MAX_SERIES
     assert all(s["unit"] == "percent" for s in data)
 
@@ -616,3 +621,141 @@ def test_french_notation_is_read():
 
 def test_no_series_means_nothing_to_check():
     assert results.check_figures("Unemployment is 6.5%.", []) == []
+
+
+def _monthly(n, title="CPI", unit="2002=100", start=130.0):
+    rng = random.Random(42)
+    points, value = [], start
+    for i in range(n):
+        value += 0.25 + rng.uniform(-0.4, 0.4)
+        period = f"{2016 + i // 12}-{i % 12 + 1:02d}-01"
+        points.append({"period": period, "value": round(value, 1)})
+    return {"title": title, "unit": unit, "scale": None, "points": points}
+
+
+@pytest.mark.parametrize("months", [13, 25, 60, 120])
+def test_wrong_percentages_on_a_long_series_are_not_found(months):
+    """Every pair of 60 months was tried until 2026-12-26: 90 wrong figures of 90 were
+    marked computed, with a formula."""
+    data = [_monthly(months)]
+    stated = [f"{n / 10}%" for n in range(1, 100) if n % 10]
+    computed = [
+        text
+        for text in stated
+        if results.check_figures(f"Prices rose {text}.", data)[0]["status"]
+        == "computed"
+    ]
+    assert len(computed) <= 3  # month over month, year over year, since the first
+
+
+def test_the_usual_comparisons_and_the_named_periods_are_computed():
+    data = [_monthly(60)]
+    values = {p["period"][:7]: p["value"] for p in data[0]["points"]}
+
+    def change(later, earlier):
+        return f"{(values[later] / values[earlier] - 1) * 100:.2f}"
+
+    for later, earlier, words in (
+        ("2020-12", "2020-11", "Prices moved {}% in the month."),
+        ("2020-12", "2019-12", "Prices rose {}% over the year."),
+        ("2020-12", "2016-01", "Prices rose {}% since the first month."),
+        ("2019-11", "2017-08", "From August 2017 to November 2019 they rose {}%."),
+        ("2019-11", "2019-03", "Between March and November 2019 they rose {}%."),
+        ("2019-11", "2017-08", "D'août 2017 à novembre 2019, la hausse est de {}%."),
+        ("2019-07", "2018-07", "In Q3 2019 the annual rate was {}%."),
+    ):
+        answer = words.format(change(later, earlier))
+        (figure,) = results.check_figures(answer, data)
+        assert figure["status"] == "computed", answer
+        assert f"{later}-01 vs {earlier}-01" in figure["detail"]
+    # The same change is not in the data for an answer that names neither period.
+    assert (
+        results.check_figures(f"They rose {change('2019-11', '2017-08')}%.", data)[0][
+            "status"
+        ]
+        == "not_found"
+    )
+
+
+def test_the_operation_matches_the_unit():
+    data = [
+        {
+            "title": "Index",
+            "unit": "2002=100",
+            "points": [
+                {"period": "2025", "value": 160.0},
+                {"period": "2026", "value": 164.5},
+            ],
+        }
+    ]
+    assert results.check_figures("It rose 4.5 points.", data)[0]["status"] == "computed"
+    assert results.check_figures("It rose 4.5%.", data)[0]["status"] == "not_found"
+    assert (
+        results.check_figures("It rose 4.5 percent.", data)[0]["status"] == "not_found"
+    )
+    assert results.check_figures("It rose 2.8%.", data)[0]["status"] == "computed"
+    data[0]["unit"] = "Percent"  # the gap between two rates is often written with a %
+    assert results.check_figures("It rose 4.5%.", data)[0]["status"] == "computed"
+
+
+def test_the_check_tries_a_few_pairs_of_long_series():
+    data = [_monthly(120, f"Place {i}") for i in range(8)]
+    # 14,280 ordered pairs per series were tried and written out until 2026-12-26.
+    assert len(results._pairs(data, "Prices rose 77.7%.")) < 100
+
+
+def test_french_scales_are_read():
+    """The server writes the scale in the language of the call: milliers, unités."""
+    item = {
+        "vector_id": 2062811,
+        "context": {"unit": "Personnes en milliers", "scale": "milliers"},
+        "observations": [
+            {"ref_period": "2026-11-01", "value": 21124.0, "scale_multiplier": 1000}
+        ],
+    }
+    answer = "L'emploi était de 21,1 millions (21 124 000) en novembre 2026."
+    brief = json.loads(json.dumps(item))
+    del brief["observations"][0]["scale_multiplier"]  # a brief result has the word only
+    for shape in (item, brief):
+        payload = {"series": [shape], "provenance": {"source": "s", "url": "u"}}
+        data = results.collect([("wds_get_data_from_vectors", payload)])["returned"]
+        figures = results.check_figures(answer, data, "fr")
+        assert [f["status"] for f in figures] == ["match", "match"]
+    item["context"]["scale"] = "unités"
+    payload = {"series": [item], "provenance": {"source": "s", "url": "u"}}
+    (series,) = results.collect([("wds_get_data_from_vectors", payload)])["data"]
+    assert series["scale"] is None
+
+
+def _provinces(count, points=1):
+    return {
+        "series": [
+            {
+                "vector_id": 100 + i,
+                "context": {"series_title": f"Place {i}", "unit": "Percent"},
+                "observations": [
+                    {"ref_period": f"{1500 + p}", "value": 20.1 + i}
+                    for p in range(points)
+                ],
+            }
+            for i in range(count)
+        ],
+        "provenance": {"source": "statcan-wds", "url": "https://example.test"},
+    }
+
+
+def test_series_past_the_chart_stay_in_the_table_and_the_check():
+    out = results.collect([("wds_get_data_from_vectors", _provinces(10))])
+    drawn = [s["title"] for s in out["data"] if not s.get("table_only")]
+    assert drawn == [f"Place {i}" for i in range(2, 10)]
+    assert [s["title"] for s in out["data"][8:]] == ["Place 0", "Place 1"]
+    assert out["series_total"] == len(out["returned"]) == 10
+    figures = results.check_figures("The rate was 20.1%.", out["returned"])
+    assert figures[0]["status"] == "match"
+
+
+def test_the_table_holds_no_more_points_than_a_full_chart():
+    payload = _provinces(12, points=results.MAX_POINTS)
+    out = results.collect([("wds_get_data_from_vectors", payload)])
+    assert len(out["data"]) == results.MAX_SERIES
+    assert out["series_total"] == 12  # the page says that four are missing

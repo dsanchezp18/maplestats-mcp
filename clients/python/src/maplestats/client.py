@@ -24,6 +24,7 @@ from maplestats.tidy import (
     resolve_shared_notes,
     rows_and_left_out,
     warning_text,
+    with_computed_values,
 )
 
 DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp"
@@ -367,10 +368,14 @@ class Client:
         more rows as CSV text, which cannot be read as rows. Warns once when the
         server could not return some of the series or cut the rows. A tool's standing
         limits do not warn: read them in `provenance["limits"]`.
+
+        With a tool's `transform` or `frequency`, the values computed are in
+        `transformed_value` (the Bank's: `transformed_<series code>`); `value` stays
+        as published.
         """
         raw = self._tool(tool, arguments, "full")
         # Notes the server states once for several items are written back in.
-        payload = resolve_shared_notes(raw)
+        payload = with_computed_values(resolve_shared_notes(raw))
         warning = warning_text(payload)
         if warning:
             warnings.warn(f"{tool}: {warning}", stacklevel=2)

@@ -10,9 +10,10 @@ untouched, and this one holds the model API key.
 Under each answer, a panel with three tabs, modelled on Eurostat Assistant's chat
 (ainergy-hub/eurostat-assistant):
 
-- **Chart**: every series the tools returned, one line chart per unit (a bar when a
-  series has a single value).
-- **Table**: the same values, sortable and filterable, with a CSV download.
+- **Chart**: up to 8 of the series the tools returned, one line chart per unit (a bar when
+  a series has a single value).
+- **Table**: every series, as long as their points fit in what 8 full series may hold,
+  sortable and filterable, with a CSV download.
 - **Sources**: per series, the table number and title linked to the StatCan page, the
   vector, geography, unit, frequency and release date, the reading notes, the cautions
   for those tables, and the URL of every call behind the answer.
@@ -26,7 +27,8 @@ in the Table and Sources tabs); any other tool with provenance appears under Sou
 for a computed series (`transform="yoy_pct_change"` and the like), the panel draws the
 computed values in their own unit (percent, percentage points, an index) with the
 server's formula in the notes, and adds the published levels as a second series while
-there is room (at most 8 series per answer). The page draws the
+there is room under the 8. When the chart or the table leaves series out, a line under the
+panel says how many were returned, drawn and listed. The page draws the
 charts itself (inline SVG, no chart library) and builds every element from text, never
 from HTML in a result. The conversation is kept in the browser's local storage; **New
 chat** clears it. **Theme** switches light and dark.
@@ -34,12 +36,16 @@ chat** clears it. **Theme** switches light and dark.
 A fourth tab, **Figure check**, marks each number in the answer: *In the data* (a returned
 value rounds to it), *Computed* (a difference, percent change, share or ratio of two returned
 values does, with the formula) or *Not found* (neither does, which is not the same as wrong).
-`results.check_figures` runs in `run_turn` on the series already collected, so it makes no
-data call and no model call. A figure with no decimals can only be *In the data* or *Not
-found*, because among thousands of pairs an integer would match by chance; whole numbers
-under 10, years, table numbers and vector ids are not checked. The starter questions include
-three that depend on a distinction (annual average against December to December, constant
-against current dollars, a series that does not exist), taken from the GTA benchmark.
+`results.check_figures` runs in `run_turn` on every series the tools returned, so it makes no
+data call and no model call. It compares only pairs an answer is likely to mean: the latest
+period against the one before, a year earlier and the first, the periods the answer names,
+and two series at the same period. Trying every pair marked almost any wrong percentage as
+*Computed*. A percentage must come from a change, a share or a gap between two percentages. A
+figure with no decimals can only be *In the data* or *Not found*, because an integer would
+match by chance; whole numbers under 10, years, table numbers and vector ids are not checked.
+The starter questions include three that depend on a distinction (annual average against
+December to December, constant against current dollars, a series that does not exist), taken
+from the GTA benchmark.
 
 Under the panel, when the answer fetched data:
 
@@ -141,9 +147,11 @@ page.
 
 `/stats` answers with aggregate counts, as the MCP server's `/stats` does:
 
-- how each request to `/api/chat` ended: `answered`, `empty`, `failed`, `unavailable`,
-  `limited_address`, `limited_daily`, `limited_tokens` or `rejected`;
-- billed tokens by kind (`input`, `output`, `cache_write`, `cache_read`);
+- how each request to `/api/chat` ended: `answered`, `empty`, `failed`, `abandoned` (the
+  visitor left before the end), `unavailable`, `limited_address`, `limited_daily`,
+  `limited_tokens` or `rejected`;
+- billed tokens by kind (`input`, `output`, `cache_write`, `cache_read`), estimated from the
+  text received when a visitor leaves before the model reports them;
 - model calls, tool calls and tool errors, the tools by name, and the model's stop
   reasons;
 - the turn number of each question, and the p50 and p95 time to an answer;
