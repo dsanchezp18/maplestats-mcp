@@ -61,7 +61,8 @@ async def finance_frt_get_table(
     all provinces combined (31, 32), or G7 net debt (54). Rows are keyed by
     the published column names with the fiscal or calendar year first;
     units are listed in `info.units` (millions of dollars, per cent of
-    GDP) and footnotes in `notes`. `last` keeps only the most recent rows.
+    GDP), by column in `info.column_units` when a table has several, and
+    footnotes in `notes`. `last` keeps only the most recent rows.
     Keywords: federal budget balance by year, deficit history table,
     provincial deficit, net debt by province, federal revenue by source,
     program spending history, public accounts data, G7 government debt.

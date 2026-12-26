@@ -127,6 +127,94 @@ def test_the_file_wins_once_it_has_the_date():
     assert client.correct_rates(fixed) == fixed
 
 
+def _grouped(code: str, rows: list[tuple[str, float, str | None]]) -> list:
+    records = [_row(code, day, wage) | {"applies_to": note} for day, wage, note in rows]
+    return client._with_ends(records, date(2026, 12, 24))
+
+
+def _on(rates: list, day: str) -> list[float]:
+    asked = date.fromisoformat(day)
+    return [
+        r.wage for r in rates if r.effective_date <= asked and (r.until is None or asked <= r.until)
+    ]
+
+
+@pytest.mark.parametrize(("men", "women"), [("Men.", "Women."), ("Hommes.", "Femmes.")])
+def test_a_rate_ends_only_when_its_own_group_s_changes(men, women):
+    # Prince Edward Island's rows, 1966 to 1974, in both files.
+    rates = _grouped(
+        "PE",
+        [
+            ("1966-04-16", 1.10, men),
+            ("1968-07-01", 0.80, women),
+            ("1969-01-01", 0.85, women),
+            ("1969-07-01", 0.95, women),
+            ("1969-09-01", 1.25, men),
+            ("1972-07-01", 1.10, women),
+            ("1973-07-01", 1.30, women),
+            ("1973-07-01", 1.40, men),
+            ("1974-01-01", 1.65, None),
+        ],
+    )
+    assert _on(rates, "1969-08-01") == [1.10, 0.95]
+    assert _on(rates, "1970-01-01") == [0.95, 1.25]
+    assert rates[0].until == date(1969, 8, 31)
+    assert _on(rates, "1974-01-01") == [1.65]
+
+
+def test_a_zone_s_new_rate_leaves_the_other_zones_alone():
+    rates = _grouped(
+        "ON",
+        [
+            ("1965-01-01", 0.90, "Northern Ontario Zone. Existing rate as of January 1, 1965."),
+            ("1965-01-01", 0.95, "Women. Southern Ontario Zone."),
+            ("1965-01-01", 1.00, "Men. Southern Ontario Zone."),
+            ("1965-03-30", 1.00, "Women. Southern Ontario Zone"),
+            ("1965-12-27", 1.00, "Northern Ontario Zone."),
+            ("1969-01-01", 1.30, None),
+        ],
+    )
+    assert _on(rates, "1965-06-01") == [0.90, 1.00, 1.00]
+    assert [r.applies_to for r in rates if r.until == date(1968, 12, 31)] == [
+        "Men. Southern Ontario Zone.",
+        "Women. Southern Ontario Zone",
+        "Northern Ontario Zone.",
+    ]
+    assert _on(rates, "1969-01-01") == [1.30]
+    # A note on age or on "all regions" does not make a separate group.
+    alberta = _grouped(
+        "AB",
+        [
+            ("1965-01-01", 0.95, "Non-Urban areas. (Existing rate as of January 1, 1965)"),
+            ("1965-01-01", 1.00, "Urban centres over 5,000 population."),
+            ("1966-07-01", 1.00, "Applicable in all regions of the province."),
+            ("1967-08-01", 1.15, "Employees 16 years of age or older."),
+        ],
+    )
+    assert _on(alberta, "1966-01-01") == [0.95, 1.00]
+    assert _on(alberta, "1967-01-01") == [1.00]
+    assert _on(alberta, "1968-01-01") == [1.15]
+
+
+async def test_a_lone_group_rate_says_the_others_are_not_in_the_file(monkeypatch):
+    # The Northwest Territories, 1991 to 2003: only the rate far from the highways is given.
+    remote = "Employees 16 years of age or older in areas distant from the highway system"
+    rows = [
+        _row("NT", "1986-04-01", 5.0),
+        _row("NT", "1991-04-01", 7.0) | {"applies_to": remote},
+        _row("NT", "2003-12-28", 8.25),
+    ]
+
+    async def load(lang):
+        return rows, "https://open.canada.ca/en.csv", False
+
+    monkeypatch.setattr(client, "_load", load)
+    result = await client.get_rates(["NT"], date(1995, 1, 1))
+    assert [r.wage for r in result.rates] == [7.0]
+    assert "only this group's rate" in result.notes[0]
+    assert (await client.get_rates(["NT"], date(1990, 1, 1))).notes == []
+
+
 async def test_two_rates_for_one_date_are_both_given_and_marked(monkeypatch):
     # As the file is, without the correction: what a new pair would look like.
     monkeypatch.setattr(constants, "CORRECTIONS", ())

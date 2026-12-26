@@ -315,6 +315,10 @@ def parse_block(
         columns.append(name)
     # Units carry right until the next unit cell; one in column A covers all.
     unit_list = [units[k] for k in sorted(units)]
+
+    def unit_of(c: int) -> str | None:
+        return next((units[k] for k in sorted(units, reverse=True) if k <= c), None)
+
     used = [0] + [
         c
         for c in range(1, width)
@@ -324,6 +328,10 @@ def parse_block(
     for c in used:
         base = columns[c] or f"column {c + 1}"
         name, n = base, 2
+        # The same headings twice, once per unit (tables 17 and 46): "(2)" would read as a
+        # footnote beside their real "(1)", so the unit tells the second set apart.
+        if name in names and len(set(unit_list)) > 1 and unit_of(c):
+            name = base = f"{base} {unit_of(c)}"
         while name in names:
             name = f"{base} ({n})"
             n += 1
@@ -360,6 +368,11 @@ def parse_block(
         sheet=sheet,
         columns=names,
         units=unit_list,
+        column_units={
+            name: unit for name, c in zip(names[1:], used[1:], strict=True) if (unit := unit_of(c))
+        }
+        if len(set(unit_list)) > 1
+        else {},
         row_count=len(data),
         first_row=str(data[0][names[0]]) if data else None,
         last_row=str(data[-1][names[0]]) if data else None,
