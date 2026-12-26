@@ -7,3 +7,14 @@
   `wds_get_full_table_download` keep the periods `wds_query_table` keeps: `end_period="2019"`
   left out 2019/2020 in a table of school or fiscal years, and `start_period="2018-01"` left out
   2018 in an annual table.
+- `wds_query_table`: when Statistics Canada's file is behind its captcha and the slice is read
+  through WDS, `status` and `symbol` hold the file's codes (A to F, `..`, `0s`, `x`, `p`, `r`),
+  not only E, F and x; `coordinate` has the file's form (2.1.1); and the empty points WDS adds
+  after a series' last release are left out, as in the file.
+- Statistics Canada series of a table whose first dimension is a geography under another name
+  (37-10-0030's "Province of study") have their place in `context.geography` and in the
+  `geography` column of `wds_query_series`; `check_answer` checks it, and `calc_rank` keeps
+  Canada out of the ranking.
+- `wds_get_data_from_vectors` and the vector range tools return the series in the order asked:
+  a call soon after another one for the same vectors had that call's order. A repeated vector id
+  gives one series.

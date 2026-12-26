@@ -9,7 +9,7 @@ quoting, with a two-province, two-characteristic table and its real member ids.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -131,6 +131,9 @@ def table(monkeypatch, httpx_mock):
     monkeypatch.setattr(client, "check_file", check)
     monkeypatch.setattr(table_query, "list_members", members)
     monkeypatch.setattr(table_query, "MemberStream", _FakeStream)
+
+
+_RELEASED = datetime(2026, 11, 6, 13, 30, tzinfo=UTC)
 
 
 async def _query(sql: str, **kwargs):
@@ -316,6 +319,7 @@ async def test_a_blocked_file_is_rebuilt_from_wds(table, monkeypatch):
                             symbol_code=0,
                             status_code=0,
                             security_level_code=0,
+                            release_time=_RELEASED,
                         )
                     ],
                 )
@@ -450,6 +454,7 @@ async def test_both_routes_date_a_fiscal_year_alike(fiscal_table, monkeypatch):
                 symbol_code=0,
                 status_code=0,
                 security_level_code=0,
+                release_time=_RELEASED,
             )
             for n, year in enumerate((2018, 2019, 2020))
         ]
@@ -497,6 +502,7 @@ def _wds_series(pid, coordinate, vector, value=1.0, when=date(2026, 1, 1), perio
                 symbol_code=0,
                 status_code=0,
                 security_level_code=0,
+                release_time=_RELEASED,
             )
             for n in range(periods)
         ],
@@ -580,6 +586,25 @@ async def test_a_long_history_is_rebuilt_in_batches_the_inline_limit_accepts(
     assert result.source == "WDS by coordinate"
     assert result.rows == [[150]]
     assert len(batches) > 1 and max(batches) <= client.constants.INLINE_MAX_OBSERVATIONS
+
+
+async def test_the_rebuild_gives_the_files_status_symbol_and_periods(blocked_table, monkeypatch):
+    # 37-10-0030 on 2026-12-26: the file has STATUS "A", "0s" and ".." where the rebuild gave
+    # null. WDS also adds points without a release time, which the file does not have.
+    async def coords(pid, coordinates, latest_n):
+        series = _wds_series(pid, coordinates[0], 2062811, value=7.0, periods=2)
+        real, padded = series.observations
+        real.status_code, real.symbol_code = 3, 1
+        padded.status_code, padded.value, padded.release_time = 1, None, None
+        return _wds_data(pid, [series])
+
+    monkeypatch.setattr(client, "get_data_from_cube_pid_coords_and_latest_n_periods", coords)
+    result = await _query(
+        "SELECT ref_period, value, status, symbol, coordinate FROM obs",
+        members={"Geography": ["Canada"], "Labour force characteristics": ["Employment"]},
+    )
+    assert result.source == "WDS by coordinate"
+    assert result.rows == [["2026-01-01", 7.0, "A", "p", "1.3.1"]]
 
 
 async def test_a_batch_of_unpublished_combinations_does_not_sink_the_rebuild(

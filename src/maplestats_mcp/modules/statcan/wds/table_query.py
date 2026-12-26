@@ -551,6 +551,10 @@ async def _from_wds(
             parts = series.coordinate.split(".")
             labels = [naming[p].by_id.get(parts[p], "") for p in range(len(kept))]
             for o in series.observations:
+                # WDS pads a series up to the table's last period with ".." points that
+                # have no release time; the file leaves them out (wds_table.wds_write).
+                if o.release_time is None:
+                    continue
                 ref = str(o.ref_period.year) if yearly else o.ref_period.isoformat()
                 if not _in_window(rows._period(ref), first, last):
                     continue
@@ -560,7 +564,7 @@ async def _from_wds(
                         "GEO": labels[0],
                         **dict(zip(rows.dims[1:], labels[1:], strict=False)),
                         "VECTOR": f"v{series.vector_id}",
-                        "COORDINATE": series.coordinate,
+                        "COORDINATE": ".".join(parts[: len(kept)]),
                         "VALUE": "" if o.value is None else repr(o.value),
                         "SCALAR_ID": str(o.scalar_factor_code or 0),
                         "SCALAR_FACTOR": text(
@@ -575,8 +579,15 @@ async def _from_wds(
                             "",
                         ),
                         "DECIMALS": str(o.decimals),
-                        "STATUS": {7: "E", 8: "F"}.get(o.status_code, "")
+                        "STATUS": (
+                            {7: "E", 8: "F"}.get(o.status_code, "")
+                            if codes is None
+                            else text("status", "statusCode", "statusRepresentation", o.status_code)
+                        )
                         or ("x" if o.security_level_code == 1 else ""),
+                        "SYMBOL": text(
+                            "symbol", "symbolCode", "symbolRepresentation", o.symbol_code
+                        ),
                     },
                     pid,
                     table_id,
