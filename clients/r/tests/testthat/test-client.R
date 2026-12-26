@@ -676,6 +676,18 @@ test_that("refused series warn once", {
   )
 })
 
+test_that("figures repeated by an inner list warn", {
+  server <- local_fake_server()
+  case <- row_rules$an_inner_field_does_not_replace_the_outer_one
+  server$override <- answer_with(case$payload)
+  expect_warning(
+    data <- ms_get_data("research_awards_search", client = test_client()),
+    "own figures \\(amount\\) repeat"
+  )
+  expect_equal(data$institution, c("Polytechnique", "Polytechnique", "Laval"))
+  expect_equal(data$co_applicants_institution, c("UBC", "McGill", NA))
+})
+
 test_that("a call with only refused series warns", {
   server <- local_fake_server()
   server$override <- answer_with(

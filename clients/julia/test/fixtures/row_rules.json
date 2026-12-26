@@ -514,5 +514,95 @@
    ],
    "requested": 1
   }
+ },
+ "the_results_rows_win_over_a_list_as_long": {
+  "payload": {
+   "series": [
+    {
+     "series_id": "A",
+     "dimensions": [
+      {
+       "id": "D1",
+       "code": "x"
+      },
+      {
+       "id": "D2",
+       "code": "y"
+      }
+     ]
+    }
+   ],
+   "rows": [
+    {
+     "series_id": "A",
+     "date": "2026-12-22",
+     "value": 5.02
+    }
+   ],
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "series_id": "A",
+    "date": "2026-12-22",
+    "value": 5.02
+   }
+  ],
+  "left_out": {
+   "series": "[list]"
+  }
+ },
+ "an_inner_field_does_not_replace_the_outer_one": {
+  "payload": {
+   "awards": [
+    {
+     "institution": "Polytechnique",
+     "amount": 10,
+     "co_applicants": [
+      {
+       "institution": "UBC",
+       "name": "A"
+      },
+      {
+       "institution": "McGill",
+       "name": "B"
+      }
+     ]
+    },
+    {
+     "institution": "Laval",
+     "amount": 5,
+     "co_applicants": []
+    }
+   ],
+   "provenance": {
+    "source": "wds",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "institution": "Polytechnique",
+    "amount": 10,
+    "co_applicants.institution": "UBC",
+    "name": "A"
+   },
+   {
+    "institution": "Polytechnique",
+    "amount": 10,
+    "co_applicants.institution": "McGill",
+    "name": "B"
+   },
+   {
+    "institution": "Laval",
+    "amount": 5
+   }
+  ],
+  "left_out": {}
  }
 }

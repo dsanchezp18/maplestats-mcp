@@ -25,7 +25,7 @@ public final class Shape {
 
     /** What is kept of a Statistics Canada series, which comes with some 30 fields a row. */
     private static final List<String> MAIN = Arrays.asList(
-            "vector_id", "ref_period", "value", "level", "context.series_title", "context.geography", "context.unit",
+            "vector_id", "ref_period", "ref_period_span", "value", "level", "context.series_title", "context.geography", "context.unit",
             "context.scale", "context.frequency", "status", "symbol");
 
     /** Status and symbol texts that say nothing about a value. */
@@ -34,6 +34,7 @@ public final class Shape {
     /** Labels for the main fields, whose own names are the server's. */
     private static final Map<String, Supplier<String>> NAMES = Map.of(
             "vector_id", () -> Text.of("Vector number", "Numéro de vecteur"),
+            "ref_period_span", () -> Text.of("What the period covers", "Ce que couvre la période"),
             "context.series_title", () -> Text.of("Series title", "Titre de la série"),
             "context.geography", () -> Text.of("Geography", "Géographie"),
             "context.unit", () -> Text.of("Unit", "Unité"),
@@ -161,7 +162,10 @@ public final class Shape {
         List<String> kept = new ArrayList<>();
         if (vectors) {
             NAMES.forEach((field, name) -> labels.putIfAbsent(field, name.get()));
-            MAIN.stream().filter(fields::contains).forEach(kept::add);
+            // Most periods have one end, and nothing to say here.
+            boolean spans = rows.stream().anyMatch(row -> row.get("ref_period_span") != null);
+            MAIN.stream().filter(fields::contains)
+                    .filter(field -> spans || !field.equals("ref_period_span")).forEach(kept::add);
         } else {
             for (String field : fields) {
                 boolean empty = rows.stream().allMatch(row -> row.get(field) == null);

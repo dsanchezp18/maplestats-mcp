@@ -347,6 +347,8 @@ function get_data(tool::AbstractString; client::Client=default_client(), kwargs.
     payload = resolve_shared_notes(call_server_tool(client, String(tool), arguments))
     warning = warning_text(payload)
     warning === nothing || @warn "$(tool): $(warning)"
+    repeated = repeated_text(payload)
+    repeated === nothing || @warn "$(tool): $(repeated)"
     rows, left = rows_and_left_out(payload)
     frame = rows_to_frame(rows, column_names(payload, rows))
     metadata!(frame, "citation", result_citation(payload); style=:note)

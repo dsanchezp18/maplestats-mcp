@@ -1605,6 +1605,39 @@ def test_the_page_script_parses(tmp_path):
     assert checked.returncode == 0, checked.stderr
 
 
+def test_a_suppressed_value_has_no_bar(tmp_path):
+    """A value StatCan suppresses is written with its status: until 2026-12-25 the chart
+    drew it as a bar labelled 0."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    page = chat_app.PAGE.decode("utf-8")
+    bars = page[page.index("  const day = (period)") : page.index("  // 3. Table")]
+    script = tmp_path / "bars.js"
+    script.write_text(
+        "const svgEl = (tag, at) => ({ tag, at, kids: [], textContent: '',"
+        " setAttribute() {}, append(...k) { this.kids.push(...k); } });\n"
+        "const t = (k) => k, fmt = String, colour = () => 'red';\n"
+        + bars
+        + "const status = 'too unreliable to be published';\n"
+        "const s = (title, points) => ({ s: { title, points }, i: 0 });\n"
+        "const out = bars([s('A', [{ period: '2026-01-01', value: null, status }]),"
+        " s('B', [{ period: '2026-01-01', value: 5 }]), s('C', [])]);\n"
+        "console.log(JSON.stringify(out.kids.map((k) => [k.tag, k.textContent])));\n",
+        encoding="utf-8",
+    )
+    ran = subprocess.run(
+        [node, str(script)], capture_output=True, text=True, timeout=60, check=False
+    )
+    assert ran.returncode == 0, ran.stderr
+    assert json.loads(ran.stdout) == [
+        ["text", "too unreliable to be published (2026)"],
+        ["rect", ""],
+        ["text", "5 (2026)"],
+        ["text", "notAvailable"],
+    ]
+
+
 def test_the_page_reads_the_stream_route():
     page = chat_app.PAGE.decode("utf-8")
     assert "api/chat/stream" in page

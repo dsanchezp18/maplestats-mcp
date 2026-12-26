@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.2}{...}
+{* *! maplestats 0.6.3}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -336,7 +336,8 @@ fait du français la langue par défaut.
 {title:Remarques}
 
 {pstd}
-{bf:Lignes.} La plus longue liste du résultat devient les observations. Quand un outil
+{bf:Lignes.} Les lignes du résultat, ou sinon sa plus longue liste, deviennent les
+observations. Un message en rouge signale un montant répété sur plusieurs lignes. Quand un outil
 renvoie plusieurs séries, chaque observation de chaque série forme une ligne et porte les
 champs propres à sa série. Pour les séries de Statistique Canada, seuls les principaux
 champs sont gardés; {cmd:r(dropped)} nomme les autres et {opt allvars} les conserve. Une

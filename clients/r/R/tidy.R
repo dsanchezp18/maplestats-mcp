@@ -218,12 +218,66 @@ unwrap_result <- function(payload) {
   if (is.list(result) && is.null(names(result))) result else payload
 }
 
+# The result's own `rows` when it has them, else its longest list of objects.
+# A latest value (one row per series) lost to `series`, the list of the same
+# length that describes each one, until 2026-12-25.
+main_list <- function(payload, lists) {
+  rows <- if (is_object(payload)) payload[["rows"]] else NULL
+  if (is_record_list(rows)) {
+    return(rows)
+  }
+  lists[[which.max(purrr::map_int(lists, length))]]
+}
+
+# Inner lists that are the data of their parent: a repeated parent is wanted.
+data_lists <- c("observations", "values", "points", "data", "rows", "series")
+
+# The warning that a figure of the outer objects is on several rows, or NULL. An
+# award listed once per co-applicant has its amount on each of those rows.
+repeated_text <- function(payload) {
+  payload <- unwrap_result(payload)
+  is_query <- !is.null(query_table_path(payload))
+  lists <- if (is_query) list() else record_lists(payload)
+  if (length(lists) == 0) {
+    return(NULL)
+  }
+  best <- main_list(payload, lists)
+  keys <- best |>
+    purrr::map(\(row) names(row)[purrr::map_lgl(row, is_record_list)]) |>
+    unlist() |>
+    unique()
+  if (length(keys) == 0) {
+    return(NULL)
+  }
+  inner_size <- function(row, key) {
+    if (is_record_list(row[[key]])) length(row[[key]]) else 0L
+  }
+  sizes <- purrr::map_int(
+    keys,
+    \(key) sum(purrr::map_int(best, inner_size, key = key))
+  )
+  key <- keys[[which.max(sizes)]]
+  figures <- best |>
+    purrr::keep(\(row) inner_size(row, key) > 1) |>
+    purrr::map(\(row) names(row)[purrr::map_lgl(row, is.numeric)]) |>
+    unlist() |>
+    unique()
+  if (key %in% data_lists || length(figures) == 0) {
+    return(NULL)
+  }
+  paste0(
+    "Each of the ", length(best), " items has one row per entry of its `", key,
+    "`, so its own figures (", paste(utils::head(figures, 3), collapse = ", "),
+    ") repeat: keep one row per item before a sum."
+  )
+}
+
 # The table a result holds and what it leaves out. A query result (`columns`
 # with `rows` as lists of cells) is the table when there is one, else the
-# largest list of objects. When each object holds its own list of objects (a
-# series and its observations), every inner object is one row carrying the
-# outer fields; an outer object without any keeps one row. A result whose only
-# filled list is `failed` has no rows.
+# result's `rows`, else its largest list of objects. When each object holds its
+# own list of objects (a series and its observations), every inner object is one
+# row carrying the outer fields; an outer object without any keeps one row. A
+# result whose only filled list is `failed` has no rows.
 rows_and_left_out <- function(payload) {
   payload <- unwrap_result(payload)
   path <- query_table_path(payload)
@@ -242,7 +296,7 @@ rows_and_left_out <- function(payload) {
       nm = query_columns(payload, path)
     )
   } else if (length(lists) > 0) {
-    best <- lists[[which.max(purrr::map_int(lists, length))]]
+    best <- main_list(payload, lists)
     source <- best
   } else if (is_record_list(failed)) {
     # The source refused every series: there is no row, and `failed` says why.
@@ -276,20 +330,27 @@ rows_and_left_out <- function(payload) {
   )
   key <- child_keys[[which.max(child_sizes)]]
 
-  rows <- best |>
-    purrr::map(\(parent) {
-      outer <- flatten_record(parent[names(parent) != key])
-      inner <- children(parent, key)
+  outers <- purrr::map(
+    best,
+    \(parent) flatten_record(parent[names(parent) != key])
+  )
+  taken <- unique(unlist(purrr::map(outers, names)))
 
-      # An object with no inner rows keeps one row, so the series stays visible.
-      if (length(inner) == 0) {
-        return(list(outer))
-      }
-      purrr::map(
-        inner,
-        \(child) utils::modifyList(outer, flatten_record(child))
-      )
-    }) |>
+  rows <- purrr::map2(best, outers, \(parent, outer) {
+    inner <- children(parent, key)
+
+    # An object with no inner rows keeps one row, so the series stays visible.
+    if (length(inner) == 0) {
+      return(list(outer))
+    }
+    # An inner field with an outer field's name is told apart by its list.
+    purrr::map(inner, \(child) {
+      fields <- flatten_record(child)
+      shared <- names(fields) %in% taken
+      names(fields)[shared] <- paste0(key, ".", names(fields)[shared])
+      c(outer, fields)
+    })
+  }) |>
     purrr::list_flatten()
 
   list(rows = rows, left_out = left)

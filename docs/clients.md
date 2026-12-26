@@ -115,8 +115,9 @@ use a default one and take an optional client.
     `avg_2`). `columns` then does not count as left out.
   - When that `rows` is empty, the query matched nothing: there are no rows, and the
     clients' empty frame keeps the column names.
-  - Without a query result, the largest list of objects (searched four levels deep)
-    becomes the rows. Neither search enters `provenance`, `context` or `failed`, so a
+  - Without a query result, the result's own `rows` list of objects becomes the rows,
+    else the largest list of objects (searched four levels deep). A latest value, one
+    row per series, would otherwise lose to `series`, a list as long that describes them. Neither search enters `provenance`, `context` or `failed`, so a
     call that refused more series than it returned still gives the observations.
   - When there is no list of objects but `failed`, every series was refused: there are
     no rows, and `failed` is left out in full.
@@ -125,6 +126,10 @@ use a default one and take an optional client.
     fields. The inner list is the field with the most inner objects over all the
     outer ones, not only the first; ties go to the first field met. An outer object
     with no inner rows keeps one row, so a series without observations stays visible.
+    An inner field named like an outer one is prefixed with its list
+    (`co_applicants.institution`). When the outer objects hold figures and the inner
+    list is not their data (`observations`, `values`, `points`...), the clients warn
+    that those figures repeat: a sum would count them once per inner object.
   - Nested objects become dotted names and scalar lists become `"; "`-joined text.
   - The fields beside the rows are "left out": scalars with their value, lists and
     objects as `"[list]"` or `"[object]"`. The clients keep `failed` whole (each

@@ -348,6 +348,39 @@ local saved : dir "`plus'" dirs "partial"
 assert `"`saved'"' == ""
 global MAPLESTATS_URL "`url'"
 
+* A year from July to June keeps what it covers, in the rows and in the notes ----
+
+global MAPLESTATS_URL "`base'/span"
+maplestats get wds_get_data_from_vectors, vector_ids(1) latest_n(1) clear
+assert ref_period_span == "2025-07-01/2026-07-01"
+local found 0
+forvalues i = 1/`: char _dta[note0]' {
+    local found = `found' + (strpos("`: char _dta[note`i']'", "Note: Each period has two ends") == 1)
+}
+assert `found' == 1
+
+* The latest value of a series is the data, not the list that describes the series ----
+
+global MAPLESTATS_URL "`base'/latest"
+maplestats get fed_get_series, release(H15) clear
+assert _N == 1 & value == 5.02
+
+* An inner field does not replace the outer one of the same name ----
+
+global MAPLESTATS_URL "`base'/awards"
+maplestats get research_awards_search, limit(5) clear
+assert _N == 2 & place == "P" & inlist(partners_place, "Q", "R") & amount == 10
+
+* Every name for the count of matches is read ----
+
+global MAPLESTATS_URL "`base'/counted"
+maplestats get eccc_query_items, collection_id(x) clear
+assert _N == 2 & r(n_available) == 43
+global MAPLESTATS_URL "`base'/uncounted"
+maplestats get eccc_query_items, collection_id(x) all clear
+assert _N == 2
+global MAPLESTATS_URL "`url'"
+
 * A result with some of the rows says so, and all loads the rest ----
 
 maplestats get dfo_landings_get_landings, clear

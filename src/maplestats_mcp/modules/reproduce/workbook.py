@@ -546,6 +546,16 @@ def rows_from_payload(payload: Any) -> list[dict[str, Any]]:
     return rows_and_left_out(payload)[0]
 
 
+def _main_list(payload: Any, lists: list[list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """The result's own `rows` when it has them, else its longest list of objects.
+
+    A latest value (one row per series) lost to `series`, the list of the same length
+    that describes each one, until 2026-12-25.
+    """
+    rows = payload.get("rows") if isinstance(payload, dict) else None
+    return rows if _is_record_list(rows) else max(lists, key=len)
+
+
 def rows_and_left_out(payload: Any) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """`rows_from_payload`, plus the result's fields the rows leave out.
 
@@ -563,7 +573,7 @@ def rows_and_left_out(payload: Any) -> tuple[list[dict[str, Any]], dict[str, Any
         names = _number_repeats(table["columns"])
         best = [dict(zip(names, row, strict=True)) for row in source]
     elif lists:
-        source = best = max(lists, key=len)
+        source = best = _main_list(payload, lists)
     elif not isinstance(payload, dict):
         return [], {}
     elif _is_record_list(payload.get("failed")):
@@ -584,11 +594,17 @@ def rows_and_left_out(payload: Any) -> tuple[list[dict[str, Any]], dict[str, Any
         return row[key] if _is_record_list(row.get(key)) else []
 
     key = max(child_keys, key=lambda k: sum(len(children(row, k)) for row in best))
+    outers = [_flatten({k: v for k, v in parent.items() if k != key}) for parent in best]
+    taken = {name for outer in outers for name in outer}
     rows: list[dict[str, Any]] = []
-    for parent in best:
-        outer = _flatten({k: v for k, v in parent.items() if k != key})
+    for parent, outer in zip(best, outers, strict=True):
+        inner = [
+            # An inner field that shares an outer field's name is told apart by its list.
+            {f"{key}.{k}" if k in taken else k: v for k, v in _flatten(child).items()}
+            for child in children(parent, key)
+        ]
         # An object with no inner rows keeps one row, so the series stays visible.
-        rows += [{**outer, **_flatten(child)} for child in children(parent, key)] or [outer]
+        rows += [{**outer, **child} for child in inner] or [outer]
     return rows, left
 
 

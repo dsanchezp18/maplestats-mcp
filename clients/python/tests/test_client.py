@@ -615,6 +615,18 @@ def test_refused_series_warn_once(client: Client, server: FakeServer) -> None:
     ]
 
 
+def test_figures_repeated_by_an_inner_list_warn(
+    client: Client, server: FakeServer
+) -> None:
+    case = ROW_RULES["an_inner_field_does_not_replace_the_outer_one"]
+    answer_with(server, case["payload"])
+    with pytest.warns(UserWarning, match="own figures \\(amount\\) repeat") as caught:
+        data = client.get_data("research_awards_search").data
+    assert len(caught) == 1
+    assert data["institution"].to_list() == ["Polytechnique", "Polytechnique", "Laval"]
+    assert data["co_applicants_institution"].to_list() == ["UBC", "McGill", None]
+
+
 def test_a_call_with_only_refused_series_warns(
     client: Client, server: FakeServer
 ) -> None:

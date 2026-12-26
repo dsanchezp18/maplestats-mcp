@@ -662,6 +662,17 @@ end
         )
     end
 
+    @testset "figures repeated by an inner list warn" begin
+        server = FakeServer()
+        case = ROW_RULES.an_inner_field_does_not_replace_the_outer_one
+        server.override = answer_with(case.payload)
+        frame = @test_logs (:warn, r"own figures \(amount\) repeat") get_data(
+            "research_awards_search"; client=fake_client(server)
+        )
+        @test frame.institution == ["Polytechnique", "Polytechnique", "Laval"]
+        @test isequal(frame.co_applicants_institution, ["UBC", "McGill", missing])
+    end
+
     @testset "a call with only refused series warns" begin
         server = FakeServer()
         server.override = answer_with(ROW_RULES.only_refused_series_give_no_rows.payload)
