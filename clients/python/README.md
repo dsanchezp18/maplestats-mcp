@@ -56,10 +56,19 @@ fields into `parent_child` columns and cleans names to snake_case. It does not
 convert types: dates stay text. The rows of a SQL query tool (`wds_query_series`) are read by
 column name; a query that matches nothing gives an empty frame with those columns.
 
+With a tool's `transform` or `frequency`, the values MapleStats computes are in the
+column `transformed_value`, with `transformed_unit` and `transformed_formula`, and
+`value` stays as published. The Bank of Canada's are in one column per series
+(`transformed_fxusdcad`), with the unit and formula in `result.left_out`.
+When `frequency` combines months into quarters or years, each combined period is a row
+and there is no published `value`.
+
 `get_data` warns once when the server could not return some of the series, naming them,
 or when the result says rows were cut, quoting the limits. `result.left_out["failed"]`
 holds each refused series with its reason. A tool's standing limits do not warn: read
-them in `result.provenance["limits"]`. A series without observations keeps one row.
+them in `result.provenance["limits"]`. A result that states only a total of matches,
+without saying how many rows it returned, does not warn: look for the total in
+`result.left_out`. A series without observations keeps one row.
 
 `get_data` and `call_tool` ask the server for `detail="full"`: every field the
 tool returns, the whole provenance and each list of rows as objects, so the

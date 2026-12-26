@@ -49,6 +49,109 @@ def resolve_shared_notes(payload: Any) -> Any:
     return swap({k: v for k, v in payload.items() if k != "shared_notes"})
 
 
+def _all_matched(computed: Record, periods: set[Any]) -> bool:
+    """Whether each computed value has its own published row, among `periods`.
+
+    A quarter's average does not: its date is the quarter's first month.
+    """
+    combined = computed.get("aggregation") is not None and (
+        computed.get("periods_per_year") != computed.get("source_periods_per_year")
+    )
+    return not combined and all(
+        point.get("value") is None or not periods.isdisjoint(_periods(point))
+        for point in computed["points"]
+    )
+
+
+def _periods(row: Record) -> list[Any]:
+    """The ways a row names its period: WDS and the Bank by date, SDMX by period."""
+    return [row[k] for k in ("ref_period", "ref_date", "period") if row.get(k)]
+
+
+def _with_computed(node: Record) -> Record:
+    """One object whose `transformed` values are put on its rows."""
+    computed, rows = node.get("transformed"), node.get("observations")
+    if not isinstance(computed, dict) or not _is_record_list(rows):
+        return node
+    # StatCan has one computed series per object, the Bank one per series code.
+    one = "points" in computed
+    parts = {"value": computed} if one else computed
+    if not all(
+        isinstance(part, dict) and _is_record_list(part.get("points"))
+        for part in parts.values()
+    ):
+        return node
+    out = {k: v for k, v in node.items() if k != "transformed"}
+    for name, part in parts.items():
+        about = {k: v for k, v in part.items() if k != "points"}
+        out |= _flatten(about, "transformed." if one else f"transformed.{name}.")
+
+    def holds(row: Record, name: str) -> bool:
+        return one or name in (row.get("values") or {})
+
+    published = {
+        name: {p for row in rows if holds(row, name) for p in _periods(row)}
+        for name in parts
+    }
+    if all(_all_matched(part, published[name]) for name, part in parts.items()):
+        values = {
+            (name, period): point.get("value")
+            for name, part in parts.items()
+            for point in part["points"]
+            for period in _periods(point)
+        }
+        out["observations"] = [
+            {
+                **row,
+                "transformed": {
+                    name: next(
+                        (values[name, p] for p in _periods(row) if (name, p) in values),
+                        None,
+                    )
+                    for name in parts
+                    if holds(row, name)
+                },
+            }
+            for row in rows
+        ]
+        return out
+    # Quarters or years made of months: the computed periods are the rows.
+    if one:
+        out["observations"] = [
+            {
+                "ref_date": point.get("ref_date"),
+                "transformed": {k: v for k, v in point.items() if k != "ref_date"},
+            }
+            for point in computed["points"]
+        ]
+        return out
+    dates: dict[Any, Record] = {}
+    for name, part in parts.items():
+        for point in part["points"]:
+            dates.setdefault(point["ref_date"], {})[name] = point.get("value")
+    out["observations"] = [
+        {"ref_date": day, "transformed": dates[day]} for day in sorted(dates)
+    ]
+    return out
+
+
+def with_computed_values(payload: Any) -> Any:
+    """The payload with the values of `transform` or `frequency` on its rows.
+
+    The server states them apart from the published ones, in `transformed.points`,
+    which the row rule would write as text. Each goes on its published row, as
+    `transformed.value` (or `transformed.<series code>` for the Bank's series),
+    and `value` stays as published. Quarters or years combined from shorter periods
+    have no published row: they are the rows then, without a published `value`.
+    """
+    if not isinstance(payload, dict):
+        return payload
+    series = payload.get("series")
+    if isinstance(series, list) and _is_record_list(series):
+        payload = {**payload, "series": [_with_computed(item) for item in series]}
+    return _with_computed(payload)
+
+
 def _number_repeats(names: list[str]) -> list[str]:
     """The names, with a repeated one given the first free number from 2."""
     taken: set[str] = set()
@@ -370,7 +473,13 @@ def provenance(payload: Any) -> Record:
 
 # The fields that say rows were cut, as the server's result models name them. A flag
 # decides alone; without one, the count of matches is compared with the rows returned.
-_CUT_FLAGS = ("truncated", "has_more", "more_groups", "more_hits")
+_CUT_FLAGS = (
+    "truncated",
+    "has_more",
+    "more_groups",
+    "more_hits",
+    "exceeded_transfer_limit",
+)
 _MATCHED = (
     "matching_rows",
     "total_matched",

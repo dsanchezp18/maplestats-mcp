@@ -190,7 +190,10 @@ answer_with <- function(payload) {
       id = body$id,
       result = list(structuredContent = payload)
     )
-    json <- jsonlite::toJSON(reply, auto_unbox = TRUE, null = "null")
+    json <- jsonlite::toJSON(
+      reply,
+      auto_unbox = TRUE, null = "null", digits = NA
+    )
     sse_response(paste0("data: ", json, "\n\n"))
   }
 }

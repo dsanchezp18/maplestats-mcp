@@ -2,12 +2,18 @@
 # plus one live call when MAPLESTATS_LIVE=1.
 
 using MapleStats
-using MapleStats: clean_names, resolve_shared_notes, rows_and_left_out, rows_to_frame
+using MapleStats:
+    clean_names,
+    resolve_shared_notes,
+    rows_and_left_out,
+    rows_to_frame,
+    with_computed_values
 using JSON3
 using Test
 
 const FIXTURES = joinpath(@__DIR__, "fixtures")
 const ROW_RULES = JSON3.read(read(joinpath(FIXTURES, "row_rules.json"), String))
+const COMPUTED = JSON3.read(read(joinpath(FIXTURES, "computed_values.json"), String))
 const SESSION = "test-session"
 const REQUESTS = JSON3.read(read(joinpath(FIXTURES, "requests.json"), String))
 
@@ -643,6 +649,34 @@ end
         end
     end
 
+    @testset "computed values are put on the rows: $(name)" for (name, case) in
+                                                                pairs(COMPUTED)
+        # The same cases run in the Python and R clients.
+        rows, left = rows_and_left_out(with_computed_values(case.payload))
+        plain(record) = [string(k) => v for (k, v) in pairs(record)]
+        @test map(collect, rows) == map(plain, case.rows)
+        @test collect(left) == plain(case.left_out)
+    end
+
+    @testset "a transform is a numeric column" begin
+        server = FakeServer()
+        payload = COMPUTED.a_change_goes_on_its_published_row.payload
+        server.override = answer_with(payload)
+        # `end` is a reserved word: an argument of that name is written var"end".
+        frame = get_data(
+            "calc_cagr"; client=fake_client(server), transform="diff", var"end"="2026-11"
+        )
+        @test frame.value == [170.4, 169.3, 6.4]
+        @test isequal(frame.transformed_value, [3.0852994555, missing, missing])
+        @test !("transformed_points" in names(frame))
+        @test metadata(frame, "arguments")["end"] == "2026-11"
+    end
+
+    @testset "the README says how to write an argument called end" begin
+        readme = read(joinpath(@__DIR__, "..", "README.md"), String)
+        @test occursin("var\"end\"=", readme)
+    end
+
     @testset "refused series warn once" begin
         server = FakeServer()
         failed = ROW_RULES.failed_is_never_the_rows.payload
@@ -696,6 +730,8 @@ end
             Dict() => nothing,
             Dict("truncated" => true) => "The server cut the result (truncated is true).",
             Dict("has_more" => true) => "The server cut the result (has_more is true).",
+            Dict("returned_count" => 2, "exceeded_transfer_limit" => true) => "The server cut the result (exceeded_transfer_limit is true).",
+            Dict("returned_count" => 2, "exceeded_transfer_limit" => false) => nothing,
             Dict("returned_count" => 2, "total_matched" => 5) => "2 of 5 rows returned.",
             Dict("rows_matched" => 5) => "2 of 5 rows returned.",
             Dict("returned_count" => 2, "total_matched" => 2) => nothing,

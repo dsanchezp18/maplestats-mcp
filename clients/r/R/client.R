@@ -329,7 +329,8 @@ ms_search_tools <- function(query,
       if (is.null(t[["inputSchema"]])) {
         return(NA_character_)
       }
-      as.character(jsonlite::toJSON(t[["inputSchema"]], auto_unbox = TRUE))
+      jsonlite::toJSON(t[["inputSchema"]], auto_unbox = TRUE, digits = NA) |>
+        as.character()
     })
   )
 }
@@ -401,6 +402,10 @@ ms_call_tool <- function(tool,
 #' of the series or cut the rows. A tool's standing limits do not warn: read
 #' them in `attr(x, "provenance")$limits`.
 #'
+#' With a tool's `transform` or `frequency`, the values computed are in
+#' `transformed_value` (the Bank's: `transformed_<series code>`); `value` stays
+#' as published.
+#'
 #' @inheritParams ms_call_tool
 #' @return A tibble with attributes `citation` (character), `provenance`,
 #'   `left_out` (fields of the result beside the rows), `tool` and
@@ -411,7 +416,8 @@ ms_get_data <- function(tool, ..., client = ms_default_client()) {
 
   # Notes the server states once for several items are written back in.
   payload <- call_server_tool(client, call$tool, call$arguments, "full") |>
-    resolve_shared_notes()
+    resolve_shared_notes() |>
+    with_computed_values()
   warning <- warning_text(payload)
   if (!is.null(warning)) {
     rlang::warn(paste0(call$tool, ": ", warning), class = "maplestats_warning")

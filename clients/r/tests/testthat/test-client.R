@@ -651,6 +651,61 @@ for (name in names(row_rules)) {
   })
 }
 
+computed_values <- jsonlite::fromJSON(
+  fixture_path("computed_values.json"),
+  simplifyVector = FALSE
+)
+
+for (name in names(computed_values)) {
+  test_that(paste("computed values are put on the rows:", name), {
+    # The same cases run in the Python and Julia clients.
+    case <- computed_values[[name]]
+    tidy <- rows_and_left_out(with_computed_values(case$payload))
+    as_na <- function(record) purrr::map(record, \(value) value %||% NA)
+
+    expect_equal(tidy$rows, purrr::map(case$rows, as_na))
+    expect_equal(tidy$left_out, as_na(unname_empty(case$left_out)))
+  })
+}
+
+test_that("a transform is a numeric column", {
+  server <- local_fake_server()
+  server$override <- answer_with(
+    computed_values$a_change_goes_on_its_published_row$payload
+  )
+  data <- ms_get_data(
+    "wds_get_data_from_vectors",
+    transform = "yoy_pct_change",
+    client = test_client()
+  )
+
+  expect_equal(data$value, c(170.4, 169.3, 6.4))
+  expect_equal(data$transformed_value, c(3.0852994555, NA, NA))
+  expect_false("transformed_points" %in% names(data))
+})
+
+test_that("numbers inside a nested list keep every digit", {
+  path <- list(list(-114.0718831, 51.0447331), list(-114.0709999, 51.0451234))
+  payload <- list(rows = list(list(geometry = list(coordinates = path))))
+  row <- rows_and_left_out(payload)$rows[[1]]
+
+  expect_equal(
+    row[["geometry.coordinates"]],
+    "[[-114.0718831,51.0447331],[-114.0709999,51.0451234]]"
+  )
+})
+
+test_that("an input schema keeps every digit", {
+  server <- local_fake_server()
+  schema <- list(properties = list(share = list(maximum = 0.123456)))
+  server$override <- answer_with(
+    list(list(name = "a_tool", inputSchema = schema))
+  )
+  found <- ms_search_tools("a tool", client = test_client())
+
+  expect_match(found$input_schema, "0.123456", fixed = TRUE)
+})
+
 test_that("refused series warn once", {
   server <- local_fake_server()
   payload <- row_rules$failed_is_never_the_rows$payload
@@ -743,6 +798,11 @@ test_that("only cut rows quote the limits", {
     said(has_more = TRUE),
     cut("The server cut the result (has_more is true).")
   )
+  expect_equal(
+    said(returned_count = 2L, exceeded_transfer_limit = TRUE),
+    cut("The server cut the result (exceeded_transfer_limit is true).")
+  )
+  expect_length(said(returned_count = 2L, exceeded_transfer_limit = FALSE), 0)
   expect_equal(
     said(returned_count = 2L, total_matched = 5L),
     cut("2 of 5 rows returned.")
