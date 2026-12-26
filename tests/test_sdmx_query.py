@@ -9,12 +9,13 @@ values, and answered the same queries once narrowed).
 
 from __future__ import annotations
 
+import threading
 from datetime import date
 
 import pytest
 
 from maplestats_mcp.modules.statcan.wds import query_checks
-from maplestats_mcp.shared import sdmx_query
+from maplestats_mcp.shared import duck_sandbox, sdmx_query
 from maplestats_mcp.shared.errors import InvalidInput
 from maplestats_mcp.shared.sdmx_query import SliceDimension, SliceObservation, SliceSeries
 
@@ -202,3 +203,28 @@ def test_codes_are_checked_before_the_download():
 def test_only_one_read_only_select_is_accepted(sql):
     with pytest.raises(InvalidInput):
         sdmx_query.check_sql(sql)
+
+
+async def test_the_slice_is_laid_out_off_the_event_loop_and_encoded_once(monkeypatch):
+    threads: list[str] = []
+    encoded: list[int] = []
+    load, encode = sdmx_query._load, duck_sandbox._encode
+
+    def loading(*args):
+        threads.append(threading.current_thread().name)
+        return load(*args)
+
+    def encoding(values):
+        encoded.append(len(values))
+        return encode(values)
+
+    monkeypatch.setattr(sdmx_query, "_load", loading)
+    monkeypatch.setattr(duck_sandbox, "_encode", encoding)
+    # An aggregate, so a diagnostic runs before it over the same table.
+    sql = "SELECT geo, avg(value) FROM obs WHERE unit_code = 'PC' GROUP BY geo"
+    assert query_checks.plan(sql).diagnostic_sql
+    outcome = await _run(sql)
+    assert outcome.rows == [["DE", 1.55]]
+    assert len(threads) == 1 and threads[0].startswith("maple-parse")
+    dims, _ = _slice()
+    assert len(encoded) == len(sdmx_query.OBS_COLUMNS) + 2 * len(dims)

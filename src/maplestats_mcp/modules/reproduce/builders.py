@@ -131,7 +131,7 @@ def table_member_filters(
 
     A dimension is named as in the table's metadata, and `cube`, that metadata, gives the
     file's spelling of it and of its members (without it they are taken as written);
-    periods compare as text with REF_DATE, so they take its form.
+    a REF_DATE is kept by the first day of its period, as wds_query_table keeps it.
     """
     if members is not None and not isinstance(members, dict):
         raise call_error(
@@ -167,8 +167,8 @@ def table_member_filters(
         filters.append(Filter("in", [column], values))
     period = _PERIOD_COLUMN.get(lang, "REF_DATE")
     bounds: list[tuple[Op, Any, str]] = [
-        ("ge", start_period, "start_period"),
-        ("le", end_period, "end_period"),
+        ("since", start_period, "start_period"),
+        ("until", end_period, "end_period"),
     ]
     for op, value, name in bounds:
         if value is None:
@@ -182,9 +182,10 @@ def table_member_filters(
                 f"reçu {value!r}.",
             )
         text = str(value)
-        if op == "le":
-            # REF_DATE compares as text: "2025-03" > "2025", so an end of "2025" would drop
-            # 2025's months. Compare against the period's last day instead.
+        if op == "since":
+            text = f"{text}-01-01"[:10]
+        else:
+            # An end of "2025" keeps 2025's months: compare with the period's last day.
             text += {4: "-12-31", 7: "-31"}.get(len(text), "")
         filters.append(Filter(op, [period], text))
     return filters
@@ -1041,7 +1042,7 @@ def _r_transform(plan: _Plan) -> Code:
         "    index = {\n"
         "      inside <- x[points$date >= index_base[1] & points$date <= index_base[2]]\n"
         "      base <- if (length(inside) == 0 || anyNA(inside)) NA_real_ else mean(inside)\n"
-        "      ifelse(is.na(base) | base == 0, NA_real_, 100 * x / base)\n"
+        "      if (is.na(base) || base == 0) rep(NA_real_, length(x)) else 100 * x / base\n"
         "    },\n"
         "    # The period and the ma_window - 1 before it, by date: a gap makes it NA.\n"
         "    moving_average = rowMeans(do.call(cbind, lapply(seq_len(ma_window) - 1L, \\(k) {\n"

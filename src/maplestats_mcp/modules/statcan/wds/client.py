@@ -1097,7 +1097,8 @@ def _vector_data_set(
     Items come back in request order, but the cached copy is shared by every
     ordering of the same ids, so a failed envelope is labelled with the
     `vectorId` it echoes (confirmed live for FAILED envelopes), and only falls
-    back to its position in this call's list when it carries none.
+    back to its position in this call's list when it carries none. For the same
+    reason the series are put back in this call's order.
     """
     series: list[VectorSeries] = []
     failed: list[FailedVector] = []
@@ -1118,6 +1119,8 @@ def _vector_data_set(
                 else str(exc)
             )
             failed.append(FailedVector(vector_id=vector_id, reason=reason))
+    place = {vector_id: n for n, vector_id in enumerate(vector_ids)}
+    series.sort(key=lambda s: place.get(s.vector_id, len(place)))
     if not series and failed:
         raise NotFound(
             _m(
@@ -1154,6 +1157,7 @@ async def get_data_from_vectors_and_latest_n_periods(
     vector_ids: list[int], latest_n: int
 ) -> VectorDataSet:
     _check_vector_ids(vector_ids)
+    vector_ids = list(dict.fromkeys(vector_ids))  # a repeated id would double its rows
     if latest_n < 1:
         raise InvalidInput(_m("latest_n must be 1 or more.", "latest_n doit être 1 ou plus."))
     if latest_n > constants.QUERY_MAX_LATEST_N or (
@@ -1397,6 +1401,7 @@ async def get_bulk_vector_data_by_range(
     """
     method = "getBulkVectorDataByRange"
     _check_vector_ids(vector_ids)
+    vector_ids = list(dict.fromkeys(vector_ids))  # a repeated id would double its rows
     start = _release_datetime(start_release_datetime, "start_release_datetime", end=False)
     end = _release_datetime(end_release_datetime, "end_release_datetime", end=True)
     body = {
@@ -1435,6 +1440,7 @@ async def get_data_from_vector_by_reference_period_range(
     `YYYY-MM` with HTTP 406, so a month is widened to its first/last day."""
     method = "getDataFromVectorByReferencePeriodRange"
     _check_vector_ids(vector_ids)
+    vector_ids = list(dict.fromkeys(vector_ids))  # a repeated id would double its rows
     params = {
         "vectorIds": ",".join(str(v) for v in vector_ids),
         "startRefPeriod": _ref_period(start_ref_period, "start_ref_period", end=False),

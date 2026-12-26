@@ -332,14 +332,7 @@ def _asked_places(question: str) -> list[tuple[str, str]]:
 
 
 def _geography(ctx: _Ctx) -> tuple[dict, dict] | None:
-    return next(
-        (
-            (d, m)
-            for d, m in ctx.members
-            if str(d.get("dimensionNameEn", "")).startswith("Geograph")
-        ),
-        None,
-    )
+    return next(((d, m) for d, m in ctx.members if context.is_geography(d, m)), None)
 
 
 def _swap(coordinate: str, position: int, member_id: int) -> str:

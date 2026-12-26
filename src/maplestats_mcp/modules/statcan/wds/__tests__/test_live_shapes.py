@@ -457,6 +457,17 @@ async def test_failed_vector_keeps_its_id_when_the_cached_batch_is_asked_in_reve
     assert [s.vector_id for s in reversed_call.series] == [41690973]
 
 
+async def test_each_call_gets_its_series_once_and_in_its_own_order(httpx_mock):
+    # Until 2026-12-26 a call for [22, 11] after one for [11, 22] read the first call's order.
+    batch = [{"status": "SUCCESS", "object": {**_vector_object(), "vectorId": v}} for v in (11, 22)]
+    httpx_mock.add_response(url=f"{BASE}getDataFromVectorsAndLatestNPeriods", json=batch)
+    for asked, given in (([11, 22], [11, 22]), ([22, 11], [22, 11]), ([22, 11, 22], [22, 11])):
+        result = await client.get_data_from_vectors_and_latest_n_periods(asked, 1)
+        assert [s.vector_id for s in result.series] == given
+    (request,) = httpx_mock.get_requests(url=f"{BASE}getDataFromVectorsAndLatestNPeriods")
+    assert [r["vectorId"] for r in json.loads(request.content)] == [11, 22]
+
+
 async def test_failed_vector_without_an_echoed_id_falls_back_to_its_position(httpx_mock):
     httpx_mock.add_response(
         url=f"{BASE}getDataFromVectorsAndLatestNPeriods",

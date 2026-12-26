@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 
 import pytest
@@ -100,3 +102,37 @@ async def test_conversion_runs_once_in_a_child_and_the_cache_keeps_its_budget(
     newest = await table_store.local_table(other, strict=False, root=tmp_path, max_bytes=1)
     assert newest.exists() and not first.exists()
     assert not list(tmp_path.glob("*.part"))
+
+
+async def test_a_failed_conversion_is_not_kept_in_memory(tmp_path: Path, monkeypatch) -> None:
+    # A failed task keeps its exception's frames, which hold the file's bytes: until
+    # 2026-12-26 each refused file stayed in memory until the server restarted.
+    async def here(source: Path, target: Path, strict: bool) -> None:
+        table_store.convert(source, target, strict)
+
+    monkeypatch.setattr(table_store, "_convert_elsewhere", here)
+    with pytest.raises(UpstreamError):
+        await table_store.local_table(b'a,b\n"1"x,2\n', strict=True, root=tmp_path, max_bytes=10**9)
+    await asyncio.sleep(0)
+    assert table_store._conversions == {}
+
+
+async def test_a_killed_conversion_leaves_no_file_and_says_what_to_do(
+    tmp_path: Path, monkeypatch
+) -> None:
+    class Killed:
+        """A pool whose child the system stopped after it staged its rows."""
+
+        def __init__(self, **_: object) -> None: ...
+
+        def submit(self, _convert, _source: str, target: str, _strict: bool):
+            for suffix in (".jsonl.part", ".part"):
+                Path(target + suffix).write_bytes(b"{}")
+            raise BrokenProcessPool("A process in the process pool was terminated abruptly")
+
+        def shutdown(self) -> None: ...
+
+    monkeypatch.setattr(table_store, "ProcessPoolExecutor", Killed)
+    with pytest.raises(UpstreamError, match="lack of memory.*download the file"):
+        await table_store.local_table(CSV, strict=False, root=tmp_path, max_bytes=10**9)
+    assert list(tmp_path.iterdir()) == []

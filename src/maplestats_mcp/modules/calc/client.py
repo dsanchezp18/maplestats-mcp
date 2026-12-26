@@ -511,9 +511,12 @@ def _total_member(dimension: dict[str, Any], members: list[dict[str, Any]]) -> i
     roots = [m for m in members if m.get("parentMemberId") is None]
     if len(roots) == 1:
         return int(roots[0]["memberId"])
-    if str(dimension.get("dimensionNameEn") or "").strip().casefold() != "geography":
-        return None
-    canada = [m for m in roots if str(m.get("memberNameEn")).strip().casefold() == "canada"]
+    canada = [
+        m
+        for m in roots
+        if str(m.get("memberNameEn")).strip().casefold() == "canada"
+        and context.is_geography(dimension, m)
+    ]
     return int(canada[0]["memberId"]) if len(canada) == 1 else None
 
 

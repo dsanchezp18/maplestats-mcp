@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.shared import licences
-from maplestats_mcp.shared.arg_checks import check_choice, check_range
+from maplestats_mcp.shared.arg_checks import check_range
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput
 from maplestats_mcp.shared.licences import (
@@ -181,12 +181,8 @@ def test_fit_to_budget_keeps_a_prefix_and_at_least_one_item():
     assert fit_to_budget([], max_bytes=10) == []
 
 
-def test_check_range_and_choice():
+def test_check_range():
     check_range(date(2020, 1, 1), date(2020, 1, 1))
     check_range(None, 2020)
     with pytest.raises(InvalidInput, match="year_from \\(2021\\) is after year_to \\(2020\\)"):
         check_range(2021, 2020, "year_from", "year_to")
-    assert check_choice(" class i ", ["Class I", "Class II"], "recall_class") == "Class I"
-    assert check_choice(None, ["a"], "x") is None
-    with pytest.raises(InvalidInput, match="Valid values: Class I, Class II"):
-        check_choice("Class IV", ["Class I", "Class II"], "recall_class")

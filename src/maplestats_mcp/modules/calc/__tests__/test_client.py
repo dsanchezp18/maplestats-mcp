@@ -395,6 +395,10 @@ def test_the_total_of_a_dimension():
     assert total(geography, [*provinces, member(4, "Alberta")]) is None
     gender = [member(1, "Total - Gender"), member(2, "Men+", 1), member(3, "Women+", 1)]
     assert total({"dimensionNameEn": "Gender"}, gender) == 1
+    # 37-10-0030's first dimension: a place by its geoLevel, whatever its name.
+    study = {"dimensionNameEn": "Province of study", "dimensionPositionId": 1}
+    assert total(study, [{**member(1, "Canada"), "geoLevel": 0}, *provinces]) == 1
+    assert total(study, [member(1, "Canada"), *provinces]) is None
     # Two members leave nothing to rank without the total.
     assert total(geography, [member(1, "Canada"), member(2, "Ontario", 1)]) is None
 

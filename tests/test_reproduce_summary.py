@@ -18,11 +18,18 @@ from types import SimpleNamespace
 
 import pytest
 
-from maplestats_mcp.modules.reproduce import client, wds_table
+from maplestats_mcp.modules.reproduce import client, excel, sas, wds_table
 from maplestats_mcp.modules.reproduce.builders import full_table_spec, table_member_filters
-from maplestats_mcp.modules.reproduce.render import _PY_SUMMARY, RENDERERS, _py_filter
+from maplestats_mcp.modules.reproduce.render import (
+    _PY_SUMMARY,
+    RENDERERS,
+    _jl_filter,
+    _py_filter,
+    _r_filter,
+)
 from maplestats_mcp.modules.reproduce.spec import Filter, Spec
 from maplestats_mcp.modules.statcan.wds import client as wds_client
+from maplestats_mcp.modules.statcan.wds import table_query
 from maplestats_mcp.modules.statcan.wds.schemas import CubeDimension, DimensionMember
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
 
@@ -277,12 +284,93 @@ def _metadata(member_count: int | None = None):
     [("2025", "2025-12-31"), ("2025-03", "2025-03-31"), ("2025-03-15", "2025-03-15")],
 )
 def test_end_period_keeps_the_whole_last_period(end, bound):
-    # REF_DATE compares as text, and "2025-03" > "2025": an end of 2025 must keep 2025's months.
+    # "2025-03" > "2025" as text: an end of 2025 must keep 2025's months.
     spec = full_table_spec("18-10-0256-01", "en", None, None, end)
-    (last,) = [f for f in spec.filters if f.op == "le"]
+    (last,) = [f for f in spec.filters if f.op == "until"]
     assert last.value == bound
-    for kept in (end, end[:4] + "-12" if len(end) == 4 else end):
-        assert kept <= last.value
+
+
+# A REF_DATE with two ends and a bound longer than REF_DATE's own form were compared as
+# text until 2026-12-26: "2019/2020" > "2019-12-31" left the last school year of
+# 37-10-0018 out, and "2018" < "2018-01" the first year. The scripts now keep the rows
+# wds_query_table keeps.
+_WINDOWS = pytest.mark.parametrize(
+    "start, end, kept",
+    [
+        ("2018", "2019", ["2018/2019", "2019/2020", "2018", "2019", "2019-04/2020-03", "2019-12"]),
+        ("2018-01", "2019-12", ["2018/2019", "2019/2020", "2018", "2019", "2019-04/2020-03",
+                                "2019-12"]),
+        ("2019-04", None, ["2019-04/2020-03", "2020/2021", "2020", "2019-12", "2020-01-15"]),
+        (None, "2018-06-30", ["2017/2018", "2018/2019", "2018"]),
+    ],
+)  # fmt: skip
+_REF_DATES = [
+    "2017/2018", "2018/2019", "2019/2020", "2020/2021", "2018", "2019", "2020",
+    "2019-04/2020-03", "2019-12", "2020-01-15",
+]  # fmt: skip
+
+
+def _kept_by_wds_query_table(start, end):
+    first, last = table_query._bounds(start, end)
+    return [
+        p for p in _REF_DATES if table_query._in_window(table_query._ref_period(p), first, last)
+    ]
+
+
+@_WINDOWS
+def test_the_files_filter_keeps_the_periods_wds_query_table_keeps(start, end, kept):
+    pl = pytest.importorskip("polars")
+    assert sorted(kept) == sorted(_kept_by_wds_query_table(start, end))
+    data = pl.DataFrame({"REF_DATE": _REF_DATES})
+    for item in table_member_filters(None, start, end, "en"):
+        data = data.filter(eval(_py_filter(item), {"pl": pl}))
+    assert data["REF_DATE"].to_list() == _kept_by_wds_query_table(start, end)
+
+
+@pytest.mark.r_julia
+@_WINDOWS
+@pytest.mark.parametrize("language", ["r", "julia"])
+def test_the_r_and_julia_filters_keep_the_periods_wds_query_table_keeps(
+    language, start, end, kept, tmp_path
+):
+    binary = shutil.which("Rscript" if language == "r" else "julia")
+    if binary is None:
+        pytest.skip(f"{language} is not installed")
+    filters = table_member_filters(None, start, end, "en")
+    dates = ", ".join(f'"{p}"' for p in _REF_DATES)
+    if language == "r":
+        script = (
+            "library(dplyr)\nlibrary(stringr)\n"
+            f"data <- tibble(REF_DATE = c({dates})) |>\n"
+            f"  filter({', '.join(map(_r_filter, filters))})\n"
+            'cat(data$REF_DATE, sep = "\\n")\n'
+        )
+    else:
+        script = (
+            f'rows = [Dict("REF_DATE" => p) for p in [{dates}]]\n'
+            f"filter!(row -> {' && '.join(map(_jl_filter, filters))}, rows)\n"
+            'foreach(row -> println(row["REF_DATE"]), rows)\n'
+        )
+    path = tmp_path / ("keep.R" if language == "r" else "keep.jl")
+    path.write_text(script, encoding="utf-8")
+    run = subprocess.run(
+        [binary, str(path)], check=False, capture_output=True, text=True, timeout=600
+    )
+    assert run.returncode == 0, run.stderr[-3000:]
+    assert run.stdout.split() == _kept_by_wds_query_table(start, end)
+
+
+def test_the_sas_and_power_query_filters_compare_the_periods_first_day():
+    (since, until) = table_member_filters(None, "2018-01", "2019", "en")
+    spec = full_table_spec("37-10-0018-01", "en")
+    day = "substr(cats(scan(ref_date, 1, '/'), '-01-01'), 1, 10)"
+    assert sas._filter(since, spec) == [f"{day} >= '2018-01-01'"]
+    assert sas._filter(until, spec) == [f"{day} <= '2019-12-31'"]
+    day = (
+        'Text.Start(Text.BeforeDelimiter(AsText(Record.Field(_, "REF_DATE")), "/") & "-01-01", 10)'
+    )
+    assert excel._filter(since) == f'{day} >= "2018-01-01"'
+    assert excel._filter(until) == f'{day} <= "2019-12-31"'
 
 
 _R_WRITE = """
@@ -302,8 +390,17 @@ _REBUILD_BOUNDS = pytest.mark.parametrize(
         # An end of "2025" keeps 2025's months, as the zip route's filter does.
         (6, ["2024-12", "2025-01", "2025-12", "2026-01"], None, "2025", ["2025-01", "2025-12"]),
         (1, ["2025-03-15", "2025-03-31", "2025-04-01"], None, "2025-03", ["2025-03-15"]),
-        # "2020" sorts before "2020-06", so the zip route drops the year too.
+        # 2020 starts before 2020-06, so the zip route drops the year too.
         (12, ["2020", "2021"], "2020-06", None, ["2021"]),
+        # A school year is kept by its first side, and a month bound covers a year.
+        (
+            12,
+            ["2017/2018", "2018/2019", "2019/2020", "2020/2021"],
+            "2018",
+            "2019",
+            ["2018/2019", "2019/2020"],
+        ),
+        (12, ["2017", "2018", "2019", "2020"], "2018-01", "2019-12", ["2018", "2019"]),
     ],
 )
 _REBUILD_CODES = {"uom": [], "scalar": [], "status": [], "symbol": [], "securityLevel": []}
@@ -319,7 +416,8 @@ def _rebuild_input(periods):
     full = {4: "-01-01", 7: "-01", 10: ""}
     points = [
         {
-            "refPer": p + full[len(p)],
+            "refPer": p + full[len(p)] if "/" not in p else f"{p[:4]}-07-01",
+            "refPer2": f"{p[5:]}-06-30" if "/" in p else None,
             "releaseTime": "2026-01-20T08:30",
             "value": 1,
             "decimals": 0,
@@ -335,15 +433,11 @@ def _rebuild_input(periods):
 def _assert_kept_as_by_the_filter(output, periods, start, end, kept):
     lines = output.read_text(encoding="utf-8-sig").splitlines()[1:]
     rebuilt = [line.split(",")[0].strip('"') for line in lines]
-    by_filter = [
-        p
-        for p in periods
-        if all(
-            p >= f.value if f.op == "ge" else p <= f.value
-            for f in table_member_filters(None, start, end, "en")
-        )
-    ]
-    assert rebuilt == by_filter
+    pl = pytest.importorskip("polars")
+    by_filter = pl.DataFrame({"REF_DATE": periods})
+    for item in table_member_filters(None, start, end, "en"):
+        by_filter = by_filter.filter(eval(_py_filter(item), {"pl": pl}))
+    assert rebuilt == by_filter["REF_DATE"].to_list()
     assert set(kept) <= set(rebuilt)
 
 

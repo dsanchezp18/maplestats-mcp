@@ -33,22 +33,36 @@ CODE_SETS = {
         ],
         "symbol": [
             {"symbolCode": "0", "symbolDescEn": "none", "symbolDescFr": "aucun"},
-            {"symbolCode": "1", "symbolDescEn": "preliminary", "symbolDescFr": "provisoire"},
+            {
+                "symbolCode": "1",
+                "symbolRepresentationEn": "p",
+                "symbolDescEn": "preliminary",
+                "symbolDescFr": "provisoire",
+            },
         ],
         "status": [
             {"statusCode": "0", "statusDescEn": "normal", "statusDescFr": "normal"},
             {
                 "statusCode": "1",
+                "statusRepresentationEn": "..",
                 "statusDescEn": "not available for a specific reference period",
                 "statusDescFr": "indisponible pour une période de référence précise",
             },
             {
+                "statusCode": "3",
+                "statusRepresentationEn": "A",
+                "statusDescEn": "data quality: excellent",
+                "statusDescFr": "qualité des données : excellente",
+            },
+            {
                 "statusCode": "7",
+                "statusRepresentationEn": "E",
                 "statusDescEn": "use with caution",
                 "statusDescFr": "à utiliser avec prudence",
             },
             {
                 "statusCode": "8",
+                "statusRepresentationEn": "F",
                 "statusDescEn": "too unreliable to be published",
                 "statusDescFr": "trop peu fiable pour être publié",
             },

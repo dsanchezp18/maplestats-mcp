@@ -105,6 +105,10 @@ def _filter(item: Filter, nested: bool = False) -> str:
         return f"List.Contains({{{values}}}, Text.Lower(Text.Trim(AsText({cell}))))"
     if item.op == "starts":
         return f"Text.StartsWith(AsText({cell}), {m_text(str(item.value))})"
+    if item.op in ("since", "until"):
+        # The first day of the period: "2019/2020" and "2019" are 2019-01-01.
+        day = f'Text.Start(Text.BeforeDelimiter(AsText({cell}), "/") & "-01-01", 10)'
+        return f"{day} {'>=' if item.op == 'since' else '<='} {m_text(item.value)}"
     symbol = {"eq": "=", "ge": ">=", "le": "<="}[item.op]
     if isinstance(item.value, int | float) and not isinstance(item.value, bool):
         return f"(let n = AsNumber({cell}) in n <> null and n {symbol} {json.dumps(item.value)})"

@@ -458,3 +458,31 @@ def test_query_citation_leaves_out_vector_zero_too():
 
     assert query.citation(CENSUS_CELL) == "Statistics Canada. Table 98-10-0061-01."
     assert query.citation(RENT) == "Statistics Canada. Table 34-10-0133-01. Vector v3823103."
+
+
+@pytest.mark.parametrize(
+    ("geo_level", "expected"), [(2, "Newfoundland and Labrador"), (None, None)]
+)
+def test_the_geography_is_the_first_dimensions_place_whatever_its_name(geo_level, expected):
+    # 37-10-0030, vector 90469967 (metadata read live 2026-12-26). A first dimension
+    # without geoLevel is not a geography.
+    place = {"memberId": 2, "memberNameEn": "Newfoundland and Labrador", "geoLevel": geo_level}
+    cube = {
+        "productId": "37100030",
+        "dimension": [
+            {
+                "dimensionPositionId": 1,
+                "dimensionNameEn": "Province of study",
+                "member": [place],
+            },
+            {
+                "dimensionPositionId": 2,
+                "dimensionNameEn": "Level of study",
+                "member": [{"memberId": 1, "memberNameEn": "College", "geoLevel": None}],
+            },
+        ],
+    }
+    series = VectorSeries(
+        product_id=37100030, coordinate="2.1.1", vector_id=90469967, observations=[]
+    )
+    assert context._context_for(series, None, cube, None, "en").geography == expected

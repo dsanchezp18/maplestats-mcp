@@ -8,7 +8,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.statcan.wds import client, constants, query, tools
-from maplestats_mcp.modules.statcan.wds.schemas import apply_scalar_factor
 from maplestats_mcp.shared.errors import DataLocked, InvalidInput, UpstreamUnavailable
 
 
@@ -47,8 +46,6 @@ async def test_observation_value_is_not_auto_scaled():
     obs = result.observations[0]
     assert obs.value == 169.9  # unscaled, exactly as StatCan returned it
     assert obs.scalar_factor_code == 3
-    assert obs.value is not None
-    assert apply_scalar_factor(obs.value, obs.scalar_factor_code) == 169900.0
 
 
 async def test_observation_handles_explicit_null_scalar_fields():

@@ -551,6 +551,10 @@ async def _from_wds(
             parts = series.coordinate.split(".")
             labels = [naming[p].by_id.get(parts[p], "") for p in range(len(kept))]
             for o in series.observations:
+                # WDS pads a series up to the table's last period with ".." points that
+                # have no release time; the file leaves them out (wds_table.wds_write).
+                if o.release_time is None:
+                    continue
                 ref = str(o.ref_period.year) if yearly else o.ref_period.isoformat()
                 if not _in_window(rows._period(ref), first, last):
                     continue
@@ -560,7 +564,7 @@ async def _from_wds(
                         "GEO": labels[0],
                         **dict(zip(rows.dims[1:], labels[1:], strict=False)),
                         "VECTOR": f"v{series.vector_id}",
-                        "COORDINATE": series.coordinate,
+                        "COORDINATE": ".".join(parts[: len(kept)]),
                         "VALUE": "" if o.value is None else repr(o.value),
                         "SCALAR_ID": str(o.scalar_factor_code or 0),
                         "SCALAR_FACTOR": text(
@@ -575,8 +579,15 @@ async def _from_wds(
                             "",
                         ),
                         "DECIMALS": str(o.decimals),
-                        "STATUS": {7: "E", 8: "F"}.get(o.status_code, "")
+                        "STATUS": (
+                            {7: "E", 8: "F"}.get(o.status_code, "")
+                            if codes is None
+                            else text("status", "statusCode", "statusRepresentation", o.status_code)
+                        )
                         or ("x" if o.security_level_code == 1 else ""),
+                        "SYMBOL": text(
+                            "symbol", "symbolCode", "symbolRepresentation", o.symbol_code
+                        ),
                     },
                     pid,
                     table_id,
@@ -727,9 +738,10 @@ async def query_table(
                 "Aucune ligne du tableau ne correspond à `members` et aux périodes demandées.",
             )
         )
-    # Sorted by series then period, so the sandbox's run-length encoding packs every
-    # column that repeats within a series (titles, units, members).
-    rows.rows.sort(key=lambda r: (r[0], r[3], r[4] or date.min))
+    columns = [(name, kind) for name, kind, _ in query.OBS_COLUMNS]
+    columns += [(c, "VARCHAR") for c in dim_columns]
+    # Off the event loop: a slice may hold MAX_ROWS rows.
+    table = await run_in_pool(_obs_table, rows.rows, columns, with_codes)
     if hit is None:
         _keep(
             slice_key,
@@ -737,13 +749,6 @@ async def query_table(
                 list(rows.rows), rows.seen, source, source_url, time.monotonic(), rows.spans
             ),
         )
-    columns = [(name, kind) for name, kind, _ in query.OBS_COLUMNS]
-    columns += [(c, "VARCHAR") for c in dim_columns]
-    values = [list(col) for col in zip(*rows.rows, strict=True)]
-    for i, (name, _) in enumerate(columns):
-        if coded := with_codes.get(name):
-            values[i] = [coded.get(v, v) for v in values[i]]
-    table = duck_sandbox.Table(name="obs", columns=columns, values=values)
     findings = await _checks(table, text, rows, cube, dim_columns, pid)
     seconds_sql = query.query_time_limit()
     try:
@@ -873,6 +878,19 @@ async def query_table(
     )
 
 
+def _obs_table(
+    rows: list[Any], columns: list[tuple[str, str]], with_codes: Mapping[str, dict[str, str]]
+) -> duck_sandbox.Table:
+    # Sorted by series then period, so the sandbox's run-length encoding packs every
+    # column that repeats within a series (titles, units, members).
+    rows.sort(key=lambda r: (r[0], r[3], r[4] or date.min))
+    values = [list(col) for col in zip(*rows, strict=True)]
+    for i, (name, _) in enumerate(columns):
+        if coded := with_codes.get(name):
+            values[i] = [coded.get(v, v) for v in values[i]]
+    return duck_sandbox.Table(name="obs", columns=columns, values=values)
+
+
 async def _checks(
     table: duck_sandbox.Table,
     sql: str,
@@ -905,7 +923,7 @@ async def _checks(
         return query_checks.Findings()
     refs = {
         r[0]: query_checks.SeriesRef(vector_id=r[0], product_id=pid, coordinate=r[3], name=r[11])
-        for r in rows.rows
+        for r in {r[0]: r for r in rows.rows}.values()
     }
     findings = query_checks.evaluate(
         planned, result.rows, list(refs.values()), query_checks.hierarchy_from({pid: dict(cube)})

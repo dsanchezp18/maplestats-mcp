@@ -997,7 +997,7 @@ async def test_what_wds_serves_is_learned_for_a_later_block(httpx_mock):
 
 
 def test_only_the_challenge_triggers_a_fallback():
-    assert substitution.is_blocked(CloudflareChallenge("x"))
-    assert not substitution.is_blocked(CircuitOpen("paused"))
-    assert not substitution.is_blocked(UpstreamUnavailable("a timeout"))
-    assert not substitution.is_blocked(InvalidInput("bad"))
+    assert isinstance(CloudflareChallenge("x"), substitution.TRIGGERS)
+    assert not isinstance(CircuitOpen("paused"), substitution.TRIGGERS)
+    assert not isinstance(UpstreamUnavailable("a timeout"), substitution.TRIGGERS)
+    assert not isinstance(InvalidInput("bad"), substitution.TRIGGERS)

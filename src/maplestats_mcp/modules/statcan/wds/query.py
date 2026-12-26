@@ -45,6 +45,7 @@ from maplestats_mcp.modules.statcan.wds.schemas import (
 from maplestats_mcp.shared import duck_sandbox
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput
+from maplestats_mcp.shared.executor import run_in_pool
 from maplestats_mcp.shared.limits import join_limits
 
 # (name, DuckDB type, description). The order is the table's column order.
@@ -313,13 +314,14 @@ async def _hierarchy(series: list[VectorSeries]) -> query_checks.Hierarchy:
     return query_checks.hierarchy_from(cubes)
 
 
-async def _checks(series: list[VectorSeries], sql: str, seconds: float) -> query_checks.Findings:
+async def _checks(
+    series: list[VectorSeries], table: duck_sandbox.Table, sql: str, seconds: float
+) -> query_checks.Findings:
     """Refuse a query whose result would be wrong; the warnings for one that runs.
 
     See query_checks.py. A diagnostic that fails to run is skipped: the checks
     never stop a query that the sandbox would run.
     """
-    table = _table(series)
     values = {
         name: set(column)
         for (name, _, _), column in zip(OBS_COLUMNS, table.values, strict=True)
@@ -358,10 +360,9 @@ async def _checks(series: list[VectorSeries], sql: str, seconds: float) -> query
 
 
 async def _run(
-    series: list[VectorSeries], sql: str, row_cap: int, seconds: float
+    table: duck_sandbox.Table, sql: str, row_cap: int, seconds: float
 ) -> tuple[list[str], list[str], list[list[QueryCell]], bool]:
     """Load `obs` and run `sql` in a capped child process (shared/duck_sandbox.py)."""
-    table = _table(series)
     try:
         result = await duck_sandbox.run_query(
             [table],
@@ -437,8 +438,9 @@ async def query_series(
     described, context_note = await context.describe(list(data.series))
     seconds = query_time_limit()
     row_cap = constants.QUERY_ROW_CAP
-    findings = await _checks(described, text, seconds)
-    names, types, rows, truncated = await _run(described, text, row_cap, seconds)
+    table = await run_in_pool(_table, described)
+    findings = await _checks(described, table, text, seconds)
+    names, types, rows, truncated = await _run(table, text, row_cap, seconds)
     input_rows = sum(len(s.observations) for s in described)
     cap_note = client._m(
         f"result rows capped at {row_cap}"
