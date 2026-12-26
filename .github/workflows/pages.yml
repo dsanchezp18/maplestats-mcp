@@ -6,14 +6,19 @@ name: Website
 #
 # It runs after the CI workflow (ci.yml, name: CI) finishes a push to main,
 # and only if CI passed, so a commit that fails lint, types or the tests in
-# tests/test_site.py is never published. It builds the exact commit CI
-# tested (head_sha), not whatever main points to by then. workflow_run has
-# no path filter, so every green push to main rebuilds the site: a change to
-# scripts/site_charts.py, pyproject.toml or uv.lock is published as surely as
-# one to site/. workflow_dispatch rebuilds the current main by hand.
+# tests/test_site.py is never published. It builds the newest commit of main
+# that passed CI, which is not always the one whose CI just finished: nothing
+# orders the CI runs, and on 2026-12-23 a re-run for an older commit took the
+# new Stata page off the site for three hours. Runs of this workflow never
+# overlap (concurrency below), so the choice still holds when the site deploys.
+# workflow_run has no path filter, so every green push to main rebuilds the
+# site: a change to scripts/site_charts.py, pyproject.toml or uv.lock is
+# published as surely as one to site/. workflow_dispatch rebuilds the commit it
+# is started on, whatever CI said.
 #
 # The Pulse page (site/pulse.html) shows the latest economic figures, so the
-# site is also rebuilt every weekday after The Daily's 8:30 ET releases, and
+# site is also rebuilt every weekday after The Daily's 8:30 ET releases (the
+# same newest commit that passed CI, not main's tip), and
 # each build first re-records site/_data/cases/pulse.json (with
 # pulse_provincial.json and pulse_territorial.json, for its provinces and
 # territories) through the server's own tools. If a source does not answer
@@ -49,12 +54,34 @@ jobs:
        github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      actions: read  # the CI runs that passed, to choose the commit
+      contents: read
     outputs:
       pulse: ${{ steps.build.outputs.pulse }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || 'main' }}
+          fetch-depth: 0
+      # If GitHub does not list the runs, the job fails and the site stays as it is.
+      - name: Use the newest commit that passed CI
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          runs="repos/$GH_REPO/actions/workflows/ci.yml/runs"
+          gh api "$runs?branch=main&event=push&status=success&per_page=100" \
+            --jq '.workflow_runs[].head_sha' > "$RUNNER_TEMP/passed.txt"
+          commit=$(git rev-list --first-parent HEAD | grep -m 1 -Fxf "$RUNNER_TEMP/passed.txt") \
+            || commit=""
+          if [ -z "$commit" ]; then
+            echo "::error::None of the last 100 successful CI runs is for a commit of main"
+            exit 1
+          fi
+          echo "Building $commit; main is at $(git rev-parse HEAD)"
+          git checkout --detach "$commit"
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           python-version: "3.12"

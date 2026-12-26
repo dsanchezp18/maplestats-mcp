@@ -11,6 +11,9 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -54,3 +57,40 @@ def test_a_module_with_only_refusals_keeps_its_first_refusal():
         Step("b", "b_refuse_again", {"x": 2}, expect_error="worse"),
     ]
     assert [step.tool for step in smoke.quick_steps(steps)] == ["b_refuse"]
+
+
+async def test_an_unreachable_ourcommons_skips_only_its_own_steps(monkeypatch, capsys):
+    """A connection error in the probe ended the run before any module was checked."""
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def call_tool(self, name, arguments, **kwargs):
+            called.append(arguments["name"])
+            content = [smoke.TextContent(type="text", text="{}")]
+            return SimpleNamespace(is_error=False, content=content)
+
+    async def refuse(self, url, **kwargs):
+        raise httpx.ConnectError("All connection attempts failed")
+
+    async def loaded():
+        return False
+
+    called: list[str] = []
+    hosts: set[str] = set()
+    steps = [Step("ourcommons", "ourcommons_x", {}), Step("tc_recalls", "tc_x", {})]
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setattr(httpx.AsyncClient, "get", refuse)
+    monkeypatch.setattr(smoke, "Client", lambda server: FakeClient())
+    monkeypatch.setattr(smoke, "STEPS", steps)
+    monkeypatch.setattr(smoke, "DOWN_MODULES", {})
+    monkeypatch.setattr(smoke, "_eps_reloading", loaded)
+    monkeypatch.setattr(smoke, "note_skipped_host", hosts.add)
+    assert await smoke.main(set()) == smoke.SKIPPED_EXIT
+    assert called == ["tc_x"]
+    assert "SKIP ourcommons: not reachable" in capsys.readouterr().out
+    assert hosts == {"www.ourcommons.ca"}

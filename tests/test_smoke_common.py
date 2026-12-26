@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -13,6 +14,8 @@ import _smoke_common  # pyright: ignore[reportMissingImports]
 from _smoke_common import (  # pyright: ignore[reportMissingImports]
     SKIPPED_EXIT,
     is_upstream_outage,
+    note_skipped_host,
+    report_skipped_hosts,
     skip_outage,
     skip_reloading,
     verdict,
@@ -56,3 +59,33 @@ def test_a_failed_check_before_the_reload_still_fails(monkeypatch) -> None:
     monkeypatch.setattr(_smoke_common, "_skipped", [])
     skip_reloading("open.canada.ca DataStore", "grants")
     assert verdict("PROACTIVE DISCLOSURE", False) == 1
+
+
+def _breaker_with(monkeypatch, errors: dict[str, int]) -> None:
+    hosts = {host: {"errors": {"timeout": n}} for host, n in errors.items()}
+    monkeypatch.setattr(
+        _smoke_common, "BREAKER", SimpleNamespace(snapshot=lambda: {"hosts": hosts})
+    )
+
+
+def test_a_script_with_its_own_skips_still_names_its_hosts(monkeypatch, capsys) -> None:
+    """smoke_test and smoke_test_modules keep their own list of skips, so a source that
+    was down two weeks in a row never reached check_skipped_hosts."""
+    monkeypatch.setattr(_smoke_common, "_skipped", [])
+    monkeypatch.setattr(_smoke_common, "_skipped_hosts", set())
+    _breaker_with(monkeypatch, {"data.tc.gc.ca": 2, "www150.statcan.gc.ca/wds": 1, "ok.ca": 0})
+    note_skipped_host("www.ourcommons.ca")
+    report_skipped_hosts("smoke_test_modules")
+    assert capsys.readouterr().out.splitlines() == [
+        "SKIPHOST data.tc.gc.ca smoke_test_modules",
+        "SKIPHOST www.ourcommons.ca smoke_test_modules",
+        "SKIPHOST www150.statcan.gc.ca smoke_test_modules",
+    ]
+
+
+def test_a_recorded_outage_is_not_mixed_with_errors_that_passed(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(_smoke_common, "_skipped", ["the source"])
+    monkeypatch.setattr(_smoke_common, "_skipped_hosts", {"down.ca"})
+    _breaker_with(monkeypatch, {"retried.ca": 1})
+    report_skipped_hosts("smoke_test_x")
+    assert capsys.readouterr().out == "SKIPHOST down.ca smoke_test_x\n"

@@ -49,8 +49,11 @@ def failing_hosts(exc: BaseException) -> list[str]:
         if isinstance(host, str) and host:
             hosts.add(host)
         item = item.__cause__ or item.__context__
-    if hosts:
-        return sorted(hosts)
+    return sorted(hosts) if hosts else counted_hosts()
+
+
+def counted_hosts() -> list[str]:
+    """Every host this process's circuit breaker counted an error for."""
     # The breaker keys StatCan's www150 and www12 by path group ("www150.statcan.gc.ca/wds"),
     # and a CircuitOpen carries no request to name its host. check_skipped_hosts counts the
     # scripts per host, so reduce each key to its host: a whole-host outage is then one host
@@ -65,14 +68,23 @@ def failing_hosts(exc: BaseException) -> list[str]:
     )
 
 
+def note_skipped_host(host: str) -> None:
+    """Record a host that a script found down with a request of its own, which the
+    circuit breaker does not see."""
+    _skipped_hosts.add(host)
+
+
 def report_skipped_hosts(script: str, exc: BaseException | None = None) -> None:
     """Print `SKIPHOST <host> <script>` for each host this run's skips came from.
 
     smoke.yml greps these lines from the log into the job's skip file; the `skipped hosts`
     job counts the scripts per host (scripts/check_skipped_hosts.py). `exc` is an outage
-    that ended the run outside skip_outage.
+    that ended the run outside skip_outage. A script that keeps its own list of skips
+    (smoke_test, smoke_test_modules) never calls skip_outage: the breaker names its hosts.
     """
     hosts = set(_skipped_hosts) | (set(failing_hosts(exc)) if exc is not None else set())
+    if exc is None and not _skipped:
+        hosts.update(counted_hosts())
     for host in sorted(hosts):
         print(f"SKIPHOST {host} {script}")
 
