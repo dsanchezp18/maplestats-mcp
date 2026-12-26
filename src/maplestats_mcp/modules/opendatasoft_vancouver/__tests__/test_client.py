@@ -316,3 +316,19 @@ async def test_french_errors(httpx_mock):
     )
     with pytest.raises(NotFound, match="Aucune correspondance trouvée :"):
         await client.get_dataset("missing", lang="fr")
+
+
+async def test_get_dataset_names_the_data_team(httpx_mock):
+    """`metas.custom` holds the team shown on the dataset's page (checked live 2026-12-26)."""
+    team = "Arts, Culture, and Community Services - Social Policy and Projects Division"
+    custom = {"data-owner": ["City of Vancouver"], "data-team": [team], "note": None}
+    entry = {
+        "dataset": {
+            **_DATASET_DETAIL["dataset"],
+            "metas": {"default": _DATASET_META, "custom": custom},
+        }
+    }
+    httpx_mock.add_response(url=f"{_CATALOG_URL}/datasets/{_DATASET_ID}", json=entry)
+    detail = await client.get_dataset(_DATASET_ID)
+    assert detail.data_team == team
+    assert detail.data_owner == "City of Vancouver"

@@ -130,7 +130,7 @@ async def wds_search_cubes(
 @tool
 async def wds_get_cube_metadata(
     product_id: ProductId,
-    dimension: int | None = None,
+    dimension: int | str | None = None,
     member_query: str | None = None,
     member_limit: int = constants.MEMBER_LIMIT_DEFAULT,
     member_offset: int = 0,
@@ -147,7 +147,8 @@ async def wds_get_cube_metadata(
     dimension returns at most `member_limit` members (default 100) and
     at most `footnote_limit` distinct footnotes come back (default 10; a
     note WDS repeats under several ids comes once, with `same_text_ids`);
-    provenance.limits says what was cut. Narrow with `dimension` (a position, e.g. 1 for geography),
+    provenance.limits says what was cut. Narrow with `dimension` (its position or
+    its name, e.g. 1 or "Geography"),
     `member_query` (words in a member name) and `member_offset`.
     Keywords: statcan, metadata, dimensions, members, productId, cube,
     structure, footnotes, wds, coordinate, table number.
@@ -728,9 +729,12 @@ if config.get_query_series_enabled():
         latest_n: int | None = None,
         lang: Lang = "en",
     ) -> SeriesQueryResult:
-        """Run one read-only SQL query over a few StatCan series on the server
-        and get back only its result: a sum, an average by year, a ranking, a
-        peak, a comparison between series, instead of every observation.
+        """Run SQL (one SELECT ... FROM obs) over a few StatCan series and get only
+        its result. Main columns of obs: vector_id, ref_period (DATE), value,
+        geography, series_title.
+
+        Returns a sum, an average by year, a ranking, a peak or a comparison
+        between series, instead of every observation.
 
         Use for: computing from StatCan vectors without adding up hundreds of
         values yourself, e.g. the annual average CPI or unemployment rate, the
@@ -778,8 +782,11 @@ if config.get_query_series_enabled():
         end_period: str | None = None,
         lang: Lang = "en",
     ) -> TableQueryResult:
-        """Run one read-only SQL query over a whole StatCan table, or a slice of
-        it, on the server, and get back only its result.
+        """Run SQL (one SELECT ... FROM obs) over a StatCan table or a slice of it.
+        Main columns of obs: ref_period (DATE), value, geography, and each other
+        dimension in snake_case ("Age group" is age_group).
+
+        The query is read-only, runs on the server and returns only its result.
 
         Use for: questions across many series of one table that
         wds_query_series (20 vectors) cannot hold: every province by

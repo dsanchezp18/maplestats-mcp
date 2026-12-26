@@ -30,6 +30,7 @@ The query is sandboxed, each rule checked by hand against duckdb 2.0.0:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from maplestats_mcp import config
@@ -92,11 +93,11 @@ def query_time_limit() -> float:
     return min(constants.QUERY_MAX_SECONDS, max(1.0, config.get_tool_timeout_seconds() - 30.0))
 
 
-def _fix_hint() -> str:
+def _fix_hint(dimensions: Sequence[str] = ()) -> str:
+    names = ", ".join([OBS_COLUMN_NAMES, *dimensions])
     return client._m(
-        f"Query the table `obs`, whose columns are: {OBS_COLUMN_NAMES}. Example: {_EXAMPLE}",
-        f"Interrogez la table `obs`, dont les colonnes sont : {OBS_COLUMN_NAMES}. "
-        f"Exemple : {_EXAMPLE}",
+        f"Query the table `obs`, whose columns are: {names}. Example: {_EXAMPLE}",
+        f"Interrogez la table `obs`, dont les colonnes sont : {names}. Exemple : {_EXAMPLE}",
     )
 
 
@@ -211,9 +212,15 @@ def _columns(series: list[VectorSeries]) -> list[list[Any]]:
     return columns
 
 
-def _sandbox_error(error: duck_sandbox.SandboxError, seconds: float) -> InvalidInput:
-    """The child's failure as an InvalidInput that says what to change."""
+def _sandbox_error(
+    error: duck_sandbox.SandboxError, seconds: float, *, hint: str | None = None
+) -> InvalidInput:
+    """The child's failure as an InvalidInput that says what to change.
+
+    `hint` says how to query `obs` when it has columns beyond OBS_COLUMNS.
+    """
     kind, detail = error.kind, error.detail
+    hint = hint or _fix_hint()
     memory_mb = config.get_query_memory_mb()
     if kind == "timeout":
         return InvalidInput(
@@ -262,9 +269,9 @@ def _sandbox_error(error: duck_sandbox.SandboxError, seconds: float) -> InvalidI
         return InvalidInput(
             client._m(
                 f"The SQL tried to reach a file, URL or extension, which is disabled: {detail}. "
-                f"Only the table `obs` can be read. {_fix_hint()}",
+                f"Only the table `obs` can be read. {hint}",
                 f"Le SQL a tenté d'accéder à un fichier, une URL ou une extension, ce qui est "
-                f"désactivé : {detail}. Seule la table `obs` est lisible. {_fix_hint()}",
+                f"désactivé : {detail}. Seule la table `obs` est lisible. {hint}",
             )
         )
     if kind == "statement":
@@ -273,8 +280,8 @@ def _sandbox_error(error: duck_sandbox.SandboxError, seconds: float) -> InvalidI
     if kind == "sql":
         return InvalidInput(
             client._m(
-                f"The SQL failed in DuckDB: {detail}. {_fix_hint()}",
-                f"Le SQL a échoué dans DuckDB : {detail}. {_fix_hint()}",
+                f"The SQL failed in DuckDB: {detail}. {hint}",
+                f"Le SQL a échoué dans DuckDB : {detail}. {hint}",
             )
         )
     return InvalidInput(

@@ -59,12 +59,14 @@ import httpx
 
 from maplestats_mcp.modules.worldbank import constants
 from maplestats_mcp.modules.worldbank.schemas import (
+    CanadaProfile,
     CanadaSeriesResult,
     CountrySeries,
     IndicatorDetail,
     IndicatorSearchResult,
     IndicatorSummary,
     Observation,
+    ProfileItem,
     Topic,
     TopicList,
 )
@@ -438,6 +440,65 @@ async def get_indicator(indicator: str, lang: str = "en") -> IndicatorDetail:
             coverage=None
             if lang == "en"
             else "La définition n'existe qu'en anglais chez la Banque mondiale.",
+            licence=_licence(lang),
+            lang=lang,
+        ),
+    )
+
+
+async def get_canada_profile(lang: str = "en") -> CanadaProfile:
+    """WDI's country metadata for Canada (WDICountry.csv in the bulk download)."""
+    lang = _lang(lang)
+    url = (
+        f"{constants.BASE_URL}sources/{constants.WDI_SOURCE_ID}/country/{constants.CANADA}/metadata"
+    )
+
+    async def fetch() -> list[tuple[str, str]]:
+        payload = await _get(url, {"format": "json"}, constants.DATA_TIMEOUT_SECONDS, lang)
+        found: list[tuple[str, str]] = []
+        sources = list_or_empty(payload, "source") if isinstance(payload, dict) else []
+        for source in sources:
+            for concept in list_or_empty(source, "concept"):
+                for variable in list_or_empty(concept, "variable"):
+                    if variable.get("id") != constants.CANADA:
+                        continue
+                    for item in list_or_empty(variable, "metatype"):
+                        value = str(item.get("value") or "").strip()
+                        if item.get("id") and value:
+                            found.append((str(item["id"]), value))
+        if not found:
+            _raise(
+                UpstreamError,
+                "WDI country metadata: the World Bank API returned nothing for Canada.",
+                "métadonnées de pays des WDI : l'API de la Banque mondiale n'a rien renvoyé "
+                "pour le Canada.",
+                lang,
+            )
+        return found
+
+    fields, cached = await cached_fetch(
+        "worldbank:profile:CAN", constants.CACHE_TTL_CATALOGUE_SECONDS, fetch
+    )
+    return CanadaProfile(
+        country="Canada",
+        items=[
+            ProfileItem(field=constants.PROFILE_FIELDS.get(name) or name, value=value)
+            for name, value in fields
+        ],
+        provenance=make_provenance(
+            source=constants.SOURCE,
+            url=url + "?format=json",
+            cached=cached,
+            schema_name="worldbank.CanadaProfile",
+            freshness=_FRESHNESS[lang],
+            coverage=_text(
+                "What the World Bank lists for Canada, which can be older than Canada's own "
+                "sources (it listed the 2016 census as the latest on 2026-12-26).",
+                "Ce que la Banque mondiale indique pour le Canada, parfois plus ancien que les "
+                "sources canadiennes (le recensement de 2016 y était le plus récent le "
+                "2026-12-26) ; champs et valeurs en anglais.",
+                lang,
+            ),
             licence=_licence(lang),
             lang=lang,
         ),
