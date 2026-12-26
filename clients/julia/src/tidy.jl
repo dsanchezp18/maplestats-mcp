@@ -199,10 +199,14 @@ function with_computed(node)
     about = Record()
     for (name, part) in parts
         prefix = one ? "transformed." : "transformed.$(name)."
-        append!(about, flatten_record(filter(p -> first(p) != "points", entries(part)), prefix))
+        append!(
+            about, flatten_record(filter(p -> first(p) != "points", entries(part)), prefix)
+        )
     end
 
-    has_series(row, name) = one || any(p -> first(p) == name, entries(get_key(row, "values")))
+    function has_series(row, name)
+        return one || any(p -> first(p) == name, entries(get_key(row, "values")))
+    end
     matched = all(parts) do (name, part)
         published = (row_periods(row) for row in rows if has_series(row, name))
         return all_matched(part, Set(Iterators.flatten(published)))
@@ -226,9 +230,7 @@ function with_computed(node)
         # Quarters or years made of months: the computed periods are the rows.
         map(get_key(computed, "points")) do point
             rest = filter(p -> first(p) != "ref_date", entries(point))
-            return Record([
-                "ref_date" => get_key(point, "ref_date"), "transformed" => rest
-            ])
+            return Record(["ref_date" => get_key(point, "ref_date"), "transformed" => rest])
         end
     else
         combined_rows(parts)

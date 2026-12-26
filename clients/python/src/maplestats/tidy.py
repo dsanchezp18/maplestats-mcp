@@ -70,7 +70,7 @@ def _periods(row: Record) -> list[Any]:
 
 def _with_computed(node: Record) -> Record:
     """One object whose `transformed` values are put on its rows."""
-    computed, rows = node.get("transformed"), node.get("observations")
+    computed, rows = node.get("transformed"), node.get("observations") or []
     if not isinstance(computed, dict) or not _is_record_list(rows):
         return node
     # StatCan has one computed series per object, the Bank one per series code.
