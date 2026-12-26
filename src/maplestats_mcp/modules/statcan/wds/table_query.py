@@ -26,8 +26,8 @@ import csv
 import math
 import re
 import time
-from collections import OrderedDict
-from collections.abc import Mapping
+from collections import Counter, OrderedDict
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -151,6 +151,30 @@ def _number(text: str) -> float | None:
         return None
 
 
+class _Naming:
+    """The two spellings of one dimension's members, and the one obs uses.
+
+    StatCan's CSV writes "Manufacturing [31-33]" where the metadata has "Manufacturing" and
+    keeps 31-33 in classificationCode. Until 2026-12-25 the rows were matched on the bare
+    name alone, so a published member was answered with "no row of the table matches". obs
+    holds the metadata name, on both routes; two members with the same name keep their code.
+    """
+
+    def __init__(self, members: Sequence[Mapping[str, Any]], geography: bool) -> None:
+        names = [str(m.get("memberNameEn") or "") for m in members]
+        repeated = {name for name, n in Counter(names).items() if n > 1}
+        self.by_id: dict[str, str] = {}
+        self.by_file: dict[str, str] = {}  # the CSV's spelling -> obs's
+        self.coded: dict[str, str] = {}  # obs's spelling -> the CSV's
+        for member, name in zip(members, names, strict=True):
+            code = str(member.get("classificationCode") or "").strip()
+            label = f"{name} [{code}]" if code and not geography else name
+            used = label if name in repeated else name
+            self.by_id[str(member.get("memberId"))] = used
+            self.by_file[label] = used
+            self.coded[used] = label
+
+
 class _Slice:
     """The rows kept from the table, as obs rows plus one column per dimension."""
 
@@ -272,8 +296,9 @@ class _ParseState:
         rows: _Slice,
         pid: int,
         url: str,
+        naming: list[_Naming],
     ) -> None:
-        self.dims, self.keep = dims, keep
+        self.dims, self.keep, self.naming = dims, keep, naming
         self.first, self.last = _bounds(start, end)
         self.rows, self.pid, self.url = rows, pid, url
         self.table_id = context.table_number(pid)
@@ -300,6 +325,8 @@ class _ParseState:
             self.rows.seen += 1
             if not _in_window(self.rows._period(record[0]), self.first, self.last):
                 continue
+            for p, names in zip(self.positions, self.naming, strict=True):
+                record[p] = names.by_file.get(record[p], record[p])
             if any(
                 allowed is not None and record[p] not in allowed
                 for p, allowed in zip(self.positions, self.keep, strict=True)
@@ -333,6 +360,7 @@ async def _from_file(
     end: str | None,
     rows: _Slice,
     seconds: float,
+    naming: list[_Naming],
 ) -> str:
     """Stream the full-table CSV and keep the matching rows; the file's URL."""
     data = await client._get("getFullTableDownloadCSV", path_suffix=f"/{pid}/en")
@@ -341,13 +369,13 @@ async def _from_file(
     if await client.check_file(url) == "blocked":
         raise _Blocked
     try:
-        return await _from_file_by_range(url, pid, keep, dims, start, end, rows, seconds)
+        return await _from_file_by_range(url, pid, keep, dims, start, end, rows, seconds, naming)
     except RangeRefused:
         # StatCan's file servers honoured one ranged request in six after its outage of
         # 2026-11-21, answering the rest with the whole file: read it once, in order.
         rows.rows.clear()
         rows.seen = 0
-    state = _ParseState(dims, keep, start, end, rows, pid, url)
+    state = _ParseState(dims, keep, start, end, rows, pid, url, naming)
     stream = OnePassMember(
         url,
         lambda name: name.endswith(".csv") and "MetaData" not in name,
@@ -378,6 +406,7 @@ async def _from_file_by_range(
     end: str | None,
     rows: _Slice,
     seconds: float,
+    naming: list[_Naming],
 ) -> str:
     """The data CSV read by HTTP range, inflated as it arrives; RangeRefused when the host
     stops honouring ranges."""
@@ -400,7 +429,7 @@ async def _from_file_by_range(
         before_fetch=_FILE_LIMITER.acquire,
         prefetch=2,
     )
-    state = _ParseState(dims, keep, start, end, rows, pid, url)
+    state = _ParseState(dims, keep, start, end, rows, pid, url, naming)
     blocks = stream.blocks()
     try:
         async for block in blocks:
@@ -421,6 +450,7 @@ async def _from_wds(
     rows: _Slice,
     codes: Mapping[str, Any] | None,
     seconds: float,
+    naming: list[_Naming],
 ) -> str:
     """The slice rebuilt from WDS by coordinate, when the file is blocked; the WDS URL.
 
@@ -450,10 +480,6 @@ async def _from_wds(
     # run of calls.
     ids = [[str(m["memberId"]) for m in k] for k in kept]
     coordinates = [".".join([*combo, *["0"] * (10 - len(combo))]) for combo in _product(ids)]
-    names = {
-        position: {str(m["memberId"]): str(m.get("memberNameEn") or "") for m in k}
-        for position, k in enumerate(kept)
-    }
     # The file's UOM and SCALAR_FACTOR, from the member that carries the unit (the
     # dimension with hasUom) and the code sets, so both routes fill the same columns.
     units = {
@@ -503,7 +529,7 @@ async def _from_wds(
         # One coordinate comes back as the series itself; several, in `series`.
         for series in data.series or [data]:
             parts = series.coordinate.split(".")
-            labels = [names[p].get(parts[p], "") for p in range(len(kept))]
+            labels = [naming[p].by_id.get(parts[p], "") for p in range(len(kept))]
             for o in series.observations:
                 ref = str(o.ref_period.year) if yearly else o.ref_period.isoformat()
                 if not _in_window(rows._period(ref), first, last):
@@ -592,11 +618,12 @@ async def query_table(
     names = [str(d.get("dimensionNameEn") or "") for d in dimensions]
     # The CSV names the first (geography) dimension GEO and the others by their names.
     dims = ["GEO", *names[1:]]
+    naming = [_Naming(d.get("member") or [], geography=i == 0) for i, d in enumerate(dimensions)]
     keep: list[set[str] | None] = [
         None
         if len(k) == len(d.get("member") or [])
-        else {str(m.get("memberNameEn") or "") for m in k}
-        for k, d in zip(kept, dimensions, strict=True)
+        else {n.by_id[str(m.get("memberId"))] for m in k}
+        for k, d, n in zip(kept, dimensions, naming, strict=True)
     ]
     codes: dict[str, Any] | None
     try:
@@ -615,11 +642,19 @@ async def query_table(
     # Member names are known before the download: a misspelled one fails now, not
     # after reading the whole file.
     known = {
-        column: {str(m.get("memberNameEn") or "") for m in k}
-        for column, k in zip(dim_columns, kept, strict=True)
+        column: {n.by_id[str(m.get("memberId"))] for m in k}
+        for column, k, n in zip(dim_columns, kept, naming, strict=True)
     }
     known["geography"] = known[dim_columns[0]]
-    query_checks.check_literals(query_checks.plan(text, dim_columns).literals, known)
+    literals = query_checks.plan(text, dim_columns).literals
+    # A query that writes a member with its code gets that column spelled with codes.
+    with_codes: dict[str, dict[str, str]] = {}
+    for column, n in zip(dim_columns, naming, strict=True):
+        written = {value for name, value in literals if name == column}
+        if written & (set(n.coded.values()) - known[column]):
+            with_codes[column] = n.coded
+            known[column] = {n.coded[name] for name in known[column]}
+    query_checks.check_literals(literals, known)
     rows = _Slice(cube, dims, frequency)
     seconds = max(10.0, config.get_tool_timeout_seconds() - 40.0)
     slice_key = (
@@ -637,13 +672,13 @@ async def query_table(
         else:
             try:
                 source_url = await _from_file(
-                    pid, keep, dims, start_period, end_period, rows, seconds
+                    pid, keep, dims, start_period, end_period, rows, seconds, naming
                 )
                 source = "full-table file"
             except _Blocked:
                 rows.rows.clear()
                 source_url = await _from_wds(
-                    pid, cube, kept, start_period, end_period, rows, codes, seconds
+                    pid, cube, kept, start_period, end_period, rows, codes, seconds, naming
                 )
                 source = "WDS by coordinate"
     except _TooManyRows as exc:
@@ -687,6 +722,9 @@ async def query_table(
     columns = [(name, kind) for name, kind, _ in query.OBS_COLUMNS]
     columns += [(c, "VARCHAR") for c in dim_columns]
     values = [list(col) for col in zip(*rows.rows, strict=True)]
+    for i, (name, _) in enumerate(columns):
+        if coded := with_codes.get(name):
+            values[i] = [coded.get(v, v) for v in values[i]]
     table = duck_sandbox.Table(name="obs", columns=columns, values=values)
     findings = await _checks(table, text, rows, cube, dim_columns, pid)
     seconds_sql = query.query_time_limit()

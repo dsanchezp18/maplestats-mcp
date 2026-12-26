@@ -12,7 +12,6 @@ party and vote pairs (k1/v1 to k13/v13, largest first), and whose sheet
 
 from __future__ import annotations
 
-import unicodedata
 from datetime import date
 
 from pydantic import BaseModel, Field
@@ -25,6 +24,7 @@ from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.fr_typography import fr_or_en, lang_error
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.models import Provenance
+from maplestats_mcp.shared.place_names import closest_note, fold_name
 from maplestats_mcp.shared.rate_limiter import get_limiter
 from maplestats_mcp.shared.xlsx_sheets import open_workbook
 
@@ -85,8 +85,7 @@ class HistoricalResult(BaseModel):
 
 
 def _fold(text: str) -> str:
-    stripped = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in stripped if not unicodedata.combining(c)).casefold().strip()
+    return fold_name(text)
 
 
 # Postal codes, SGC codes and French names, each to a folded part of the province
@@ -108,7 +107,9 @@ _PROVINCE_NEEDLES = {
     ("nt", "nwt", "61", "territoires du nord-ouest"): "northwest territories",
     ("nu", "62"): "nunavut",
 }
-_PROVINCE_ALIASES = {alias: needle for keys, needle in _PROVINCE_NEEDLES.items() for alias in keys}
+_PROVINCE_ALIASES = {
+    _fold(alias): needle for keys, needle in _PROVINCE_NEEDLES.items() for alias in keys
+}
 
 
 def province_needle(province: str) -> str:
@@ -236,14 +237,18 @@ async def get_historical(
     if province:
         wanted = province_needle(province)
         rows = [r for r in rows if wanted in _fold(str(r.get("province_name") or ""))]
+    closest: str | None = None
     if constituency:
         wanted = _fold(constituency)
+        ridings = {str(r.get("constituency_name") or "") for r in rows}
         rows = [
             r
             for r in rows
             if wanted in _fold(str(r.get("constituency_name") or ""))
             or wanted in _fold(str(r.get("old_name") or ""))
         ]
+        if not rows:
+            closest = closest_note(constituency, ridings, lang)
     if party:
         wanted = _fold(party)
 
@@ -298,6 +303,7 @@ async def get_historical(
                 "ont corrigé les votes là où les chiffres de la source étaient incohérents.",
             ),
             limits=join_limits(
+                closest,
                 fr_or_en(
                     lang,
                     f"Showing rows {offset + 1} to {offset + len(page)} of {total}.",

@@ -207,3 +207,12 @@ async def test_redirect_to_an_unlisted_host_is_refused(httpx_mock):
     with pytest.raises(UpstreamError, match="evil.example"):
         await historical.get_historical()
     assert [r.url.host for r in httpx_mock.get_requests()] == ["borealisdata.ca"]
+
+
+async def test_hyphens_and_spaces_are_the_same_and_a_near_miss_is_named(workbook):
+    assert (await historical.get_historical(constituency="Old-Example")).total_ridings == 1
+    miss = await historical.get_historical(constituency="Avalonn")
+    assert miss.total_ridings == 0 and "AVALON" in (miss.provenance.limits or "")
+    # The province aliases hold hyphens of their own.
+    french = await historical.get_historical(province="Terre-Neuve-et-Labrador")
+    assert french.total_ridings == 1

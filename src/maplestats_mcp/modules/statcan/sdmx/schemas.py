@@ -53,6 +53,10 @@ class SdmxObservation(BaseModel):
     no symbol, public). Codes are the WDS ones and are decoded from getCodeSets."""
 
     period: str
+    ref_period_span: str | None = Field(
+        default=None,
+        description="start/end of a period with two ends: 2025 can be July 2025 to June 2026.",
+    )
     value: float | None = Field(
         description="As published, unscaled; null when StatCan has no value (see status)."
     )

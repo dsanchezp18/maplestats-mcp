@@ -79,6 +79,7 @@ from maplestats_mcp.shared.errors import (
     UpstreamUnavailable,
 )
 from maplestats_mcp.shared.http import api_get, get_raw
+from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
 _LIMITER = get_limiter(
@@ -339,6 +340,11 @@ async def _releases_from_archive(lang: str, limit: int) -> DailyReleaseList:
     )
 
 
+def _not_out_yet(day: date, today: date, url: str | None) -> bool:
+    """Whether a release is still to come: today's is out once it has an article."""
+    return day > today or (day == today and not url)
+
+
 async def search_archive(
     query: str = "",
     *,
@@ -397,7 +403,7 @@ async def search_archive(
                     release_date=entry_date,
                     title=title,
                     reference_period=reference_period,
-                    scheduled=entry_date >= today,
+                    scheduled=_not_out_yet(entry_date, today, relative_url),
                     url=f"{_ARCHIVE_HOST}{relative_url}" if relative_url else None,
                 ),
             )
@@ -499,7 +505,7 @@ def _calendar_entries(
                 title=item.get("title") or "",
                 reference_period=description if kind == "key_indicator" else None,
                 catalogue_number=item.get("pid") or None,
-                scheduled=release_date >= today,
+                scheduled=_not_out_yet(release_date, today, relative_url),
                 # Future indicator rows have url == "": the article does not exist yet.
                 url=f"{host_prefix}{relative_url}" if relative_url else None,
             )
@@ -796,7 +802,7 @@ async def _archive_history(
                 kind="daily_release",
                 title=title,
                 reference_period=period,
-                scheduled=when >= today,
+                scheduled=_not_out_yet(when, today, relative_url),
                 url=f"{_ARCHIVE_HOST}{relative_url}" if relative_url else None,
             )
         )
@@ -1197,8 +1203,9 @@ async def _article_html(article_id: str, url: str, tool: str) -> tuple[str, bool
     )
 
 
-async def _find_article(article: str, lang: str) -> str:
-    """The article URL for an id or URL, or for a release date or title found in the archive.
+async def _find_article(article: str, lang: str) -> tuple[str, str | None]:
+    """The article URL for an id or URL, or for a release date or title found in the archive,
+    and a note when a newer release of that title is due out today.
 
     /stats (2026-11-23) counted 27 of 69 calls rejected as invalid input; callers
     passed a release date ("2025-11-21") or a title ("Labour Force Survey, October
@@ -1206,7 +1213,7 @@ async def _find_article(article: str, lang: str) -> str:
     """
     text = article.strip()
     if _ARTICLE_ID.search(text) is not None or not text:
-        return text
+        return text, None
     try:
         day: date | None = date.fromisoformat(text)
     except ValueError:
@@ -1238,7 +1245,19 @@ async def _find_article(article: str, lang: str) -> str:
         )
     if found.note is None and published:
         # Newest first: a title shared by every month's release reads the latest one.
-        return published[0][0]
+        today = datetime.now(ZoneInfo(constants.CALENDAR_TIMEZONE)).date()
+        due = next((e for e in found.entries if e.scheduled and e.release_date == today), None)
+        note = (
+            say(
+                f"This is an earlier article: {due.title} is due out today ({today}) and has "
+                "no article yet",
+                f"Cet article est antérieur : {due.title} doit paraître aujourd'hui ({today}) "
+                "et n'a pas encore d'article",
+            )
+            if due and day is None
+            else None
+        )
+        return published[0][0], note
     raise InvalidInput(
         say(
             "statcan_daily:get_article: give a Daily article URL or id such as "
@@ -1255,7 +1274,8 @@ async def _find_article(article: str, lang: str) -> str:
 async def get_article(article: str, *, lang: str = "en") -> DailyArticle:
     """Read one Daily article in full: its sections, tables, charts and PDF link."""
     use_lang(lang)
-    article_id, url = _article_url(await _find_article(article, lang), lang)
+    wanted, earlier = await _find_article(article, lang)
+    article_id, url = _article_url(wanted, lang)
     html, was_cached = await _article_html(article_id, url, "get_article")
     parsed = _parse_article(html, url)
     return DailyArticle(
@@ -1267,16 +1287,19 @@ async def get_article(article: str, *, lang: str = "en") -> DailyArticle:
             url=url,
             cached=was_cached,
             schema_name="statcan_daily.DailyArticle",
-            limits=say(
-                "Text only: charts are listed by title. The release's own tables "
-                "(release_tables) hold the values as first published: read their rows with "
-                "statcan_daily_get_release_tables. For today's revised figures use the wds_ "
-                "tools on the tables listed in `tables`.",
-                "Texte seulement : les graphiques sont donnés par titre. Les tableaux du "
-                "communiqué (release_tables) contiennent les valeurs telles que publiées ce "
-                "jour-là : lisez leurs lignes avec statcan_daily_get_release_tables. Pour les "
-                "chiffres révisés d'aujourd'hui, utilisez les outils wds_ sur les tableaux de "
-                "`tables`.",
+            limits=join_limits(
+                earlier,
+                say(
+                    "Text only: charts are listed by title. The release's own tables "
+                    "(release_tables) hold the values as first published: read their rows with "
+                    "statcan_daily_get_release_tables. For today's revised figures use the wds_ "
+                    "tools on the tables listed in `tables`.",
+                    "Texte seulement : les graphiques sont donnés par titre. Les tableaux du "
+                    "communiqué (release_tables) contiennent les valeurs telles que publiées ce "
+                    "jour-là : lisez leurs lignes avec statcan_daily_get_release_tables. Pour les "
+                    "chiffres révisés d'aujourd'hui, utilisez les outils wds_ sur les tableaux de "
+                    "`tables`.",
+                ),
             ),
             lang=lang,
         ),

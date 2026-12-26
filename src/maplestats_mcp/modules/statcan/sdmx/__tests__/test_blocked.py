@@ -218,3 +218,26 @@ async def test_the_structure_comes_from_wds_and_says_why(
     structure = await client.get_structure(18100004)
     assert [d.dimension_id for d in structure.dimensions] == ["Geography"]
     assert "Web Data Service (WDS)" in (structure.provenance.coverage or "")
+
+
+async def test_a_july_to_june_year_says_what_it_covers(
+    httpx_mock, cloudflare_challenge, wds, monkeypatch
+):
+    # Births "2025" are those of July 2025 to June 2026 (17-10-0008, live 2026-12-25).
+    row = _row(date(2025, 1, 1), 370000.0)
+    row.ref_period_span = "2025-07-01/2026-07-01"
+
+    async def latest(pid, coordinates, latest_n):
+        series = _series("2.2", 41690973, [row])
+        return VectorData(**series.model_dump(), series=None, provenance=_PROVENANCE)
+
+    async def yearly(pid):
+        return {**_METADATA, "frequencyCode": 12}, True
+
+    monkeypatch.setattr(wds_client, "cube_metadata_raw", yearly)
+    monkeypatch.setattr(wds_client, "get_data_from_cube_pid_coords_and_latest_n_periods", latest)
+    httpx_mock.add_response(url=f"{_DATA_URL}2.2?lastNObservations=1", **cloudflare_challenge)
+    data = await client.get_data(18100004, "2.2", last_n_observations=1)
+    (point,) = data.series[0].observations
+    assert (point.period, point.ref_period_span) == ("2025", "2025-07-01/2026-07-01")
+    assert "2025/2026" in (data.provenance.limits or "")

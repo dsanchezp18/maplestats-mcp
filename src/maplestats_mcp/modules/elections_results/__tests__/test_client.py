@@ -266,3 +266,27 @@ async def test_party_filter_reads_the_elected_candidate_cell(httpx_mock):
         "Labrador",
         "Calgary Centre",
     }
+
+
+_DASHED = (
+    "Province,Electoral District Name/Nom de circonscription,"
+    "Electoral District Number/Numéro de circonscription,Candidate/Candidat\n"
+    'Ontario,"Toronto--Danforth",35109,"Julie Dabrusin ** Liberal/Libéral"\n'
+    'Ontario,"Toronto Centre/Toronto-Centre",35108,"Evan Solomon ** Liberal/Libéral"\n'
+).encode()
+
+
+@pytest.mark.parametrize(
+    "asked", ["Toronto-Danforth", "Toronto—Danforth", "Toronto–Danforth", "toronto danforth"]
+)
+async def test_a_riding_is_found_however_its_hyphen_is_written(httpx_mock, asked):
+    httpx_mock.add_response(url=_url(45, 12), content=_DASHED)
+    result = await client.get_table(45, "candidates", district=asked)
+    assert result.total_rows == 1, asked
+
+
+async def test_an_unknown_riding_names_the_closest(httpx_mock):
+    httpx_mock.add_response(url=_url(45, 12), content=_DASHED)
+    result = await client.get_table(45, "candidates", district="Toronto Danford")
+    assert result.total_rows == 0
+    assert "closest names are Toronto--Danforth" in (result.provenance.limits or "")

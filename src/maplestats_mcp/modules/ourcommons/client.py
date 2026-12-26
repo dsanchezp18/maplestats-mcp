@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import unicodedata
 from collections.abc import Callable
 from datetime import datetime
 from typing import Literal
@@ -33,6 +32,7 @@ from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.fr_typography import fr_or_en, lang_error
 from maplestats_mcp.shared.http import get_raw
+from maplestats_mcp.shared.place_names import fold_name
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
 Lang = Literal["en", "fr"]
@@ -46,8 +46,7 @@ _LIMITER = get_limiter(
 
 
 def _fold(text: str) -> str:
-    stripped = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in stripped if not unicodedata.combining(c)).casefold().strip()
+    return fold_name(text)
 
 
 Groups = tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]
@@ -61,7 +60,7 @@ def _needles(wanted: str, groups: Groups) -> tuple[str, ...]:
     """
     key = _fold(wanted)
     for values, aliases in groups:
-        if key in aliases:
+        if key in {_fold(alias) for alias in aliases}:
             return tuple(_fold(v) for v in values)
     found = [key]
     for values, _aliases in groups:

@@ -240,3 +240,9 @@ async def test_a_dataverse_outage_is_reported_as_one(httpx_mock, answer):
     httpx_mock.add_response(url=candidates.DATASET_FILE_URL, **answer)
     with pytest.raises(UpstreamUnavailable, match="Harvard Dataverse"):
         await candidates.get_candidates(election=30)
+
+
+async def test_an_unknown_riding_names_the_closest(dataset):
+    miss = await candidates.get_candidates(year=2000, riding="St. Johns West")
+    assert miss.total_candidates == 0
+    assert "ST. JOHN'S WEST" in (miss.provenance.limits or "")

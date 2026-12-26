@@ -33,6 +33,7 @@ from maplestats_mcp.modules.planner.schemas import (
 )
 from maplestats_mcp.modules.planner.topics import (
     CROSS_BORDER_TERMS,
+    CROSS_BORDER_TOPICS,
     FALLBACK_STEPS,
     FOREIGN_CODES,
     FOREIGN_PLACES,
@@ -498,7 +499,14 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
     border = any(_matches(term, text) for term in CROSS_BORDER_TERMS)
     uk_covered = foreign in UK_PLACES and any(_matches(term, text) for term in UK_COVERED_TERMS)
     us_covered = foreign in US_PLACES and any(_matches(term, text) for term in US_COVERED_TERMS)
-    crosses = border or uk_covered or us_covered
+    # "Permanent residents from India": people, money or measures between Canada and there.
+    canadian_subject = any(
+        _matches(term, text)
+        for topic in TOPICS
+        if topic.key in CROSS_BORDER_TOPICS
+        for term in topic.terms
+    )
+    crosses = border or uk_covered or us_covered or canadian_subject
     if foreign and not places and not crosses:
         out_of_scope = (
             out_of_scope_fr(foreign)

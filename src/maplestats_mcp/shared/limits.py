@@ -12,6 +12,7 @@ text); `join_limits` merges several notes into the one `limits` string.
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 from collections.abc import Callable, Sequence
@@ -119,14 +120,64 @@ _PERIOD_KEYS = ("ref_period", "reference_period", "ref_date", "period", "date", 
 
 
 def _ascending_by_period(items: list[Any]) -> bool:
-    first, last = items[0], items[-1]
-    if not isinstance(first, dict) or not isinstance(last, dict):
-        return False
+    """Whether the rows run from the oldest period to the latest, never going back.
+
+    The first and last rows alone were compared until 2026-12-25: rows listed series by
+    series passed, and the cut "to the most recent" dropped every country before Portugal.
+    """
+    periods = _periods(items)
+    return (
+        periods is not None
+        and periods[0] < periods[-1]
+        and all(a <= b for a, b in itertools.pairwise(periods))
+    )
+
+
+def _periods(items: list[Any]) -> list[str] | None:
+    """The rows' periods, None unless every row has one under the same field."""
+    if not all(isinstance(item, dict) for item in items):
+        return None
     for key in _PERIOD_KEYS:
-        start, end = first.get(key), last.get(key)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
-        if isinstance(start, str) and isinstance(end, str):
-            return start < end
-    return False
+        periods = [item.get(key) for item in items]
+        if all(isinstance(p, str) for p in periods):
+            return periods
+    return None
+
+
+# Fields that say which series a row of a flat table belongs to.
+_SERIES_KEYS = ("series_key", "vector_id", "series_id", "coordinate", "series")
+
+
+def _series_runs(items: list[Any]) -> list[list[Any]] | None:
+    """The rows of a flat table split by series, each oldest first; None for anything else."""
+    if _periods(items) is None:
+        return None
+    for key in _SERIES_KEYS:
+        if not all(isinstance(item.get(key), str | int) for item in items):
+            continue
+        runs = [list(rows) for _, rows in itertools.groupby(items, key=lambda r: r[key])]
+        if 1 < len(runs) == len({run[0][key] for run in runs}) and all(
+            len(run) == 1 or _ascending_by_period(run) for run in runs
+        ):
+            return runs
+    return None
+
+
+def _latest_of_each(runs: list[list[Any]], max_bytes: int) -> tuple[list[Any], int]:
+    """(rows, rows per series): the same number of latest rows of every series.
+
+    0 rows per series when not even one each fits: the latest row of the first series.
+    """
+    low, high = 0, max(len(run) for run in runs)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if json_size([row for run in runs for row in run[-middle:]]) <= max_bytes:
+            low = middle
+        else:
+            high = middle - 1
+    if low:
+        return [row for run in runs for row in run[-low:]], low
+    return fit_to_budget([run[-1] for run in runs], max_bytes, size=json_size), 0
 
 
 def response_max_bytes() -> int:
@@ -235,6 +286,11 @@ class Trimmed:
     total: int
     lists: int
     latest: bool = False  # the most recent rows were kept, not the first
+    # A flat table of several series: the latest rows kept of each (0: one row of the
+    # first `series_kept` series only).
+    per_series: int | None = None
+    series_kept: int = 0
+    series_total: int = 0
 
 
 def trim_payload(payload: dict[str, Any], max_bytes: int, reserve: int = 0) -> list[Trimmed]:
@@ -261,11 +317,18 @@ def trim_payload(payload: dict[str, Any], max_bytes: int, reserve: int = 0) -> l
         ceiling = _ceiling(group.sizes, group.size - (total - budget))
         kept = original = 0
         latest = False
+        cut = Trimmed(group.pattern, 0, 0, len(group.lists))
         for items, parent, size in zip(group.lists, group.parents, group.sizes, strict=True):
+            allowed = int(min(size, ceiling))
             tail = _ascending_by_period(items)
             latest = latest or tail
-            ordered = items[::-1] if tail else items
-            keep = fit_to_budget(ordered, int(min(size, ceiling)), size=json_size)
+            runs = None if tail or len(group.lists) > 1 else _series_runs(items)
+            if runs is not None and allowed < size:
+                keep, cut.per_series = _latest_of_each(runs, allowed)
+                cut.series_total = len(runs)
+                cut.series_kept = len(runs) if cut.per_series else len(keep)
+            else:
+                keep = fit_to_budget(items[::-1] if tail else items, allowed, size=json_size)
             original += len(items)
             kept += len(keep)
             if parent is not None:
@@ -274,11 +337,14 @@ def trim_payload(payload: dict[str, Any], max_bytes: int, reserve: int = 0) -> l
                         parent[key] = len(keep)
                 if parent.get("truncated") is False:
                     parent["truncated"] = True
-            if tail:
+            if cut.per_series is not None:
+                items[:] = keep
+            elif tail:
                 del items[: len(items) - len(keep)]
             else:
                 del items[len(keep) :]
         if kept == original:  # every list already down to one item
             break
-        trimmed.append(Trimmed(group.pattern, kept, original, len(group.lists), latest))
+        cut.kept, cut.total, cut.latest = kept, original, latest
+        trimmed.append(cut)
     return trimmed

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import pytest
 
 from maplestats_mcp.modules.statcan.daily import client, constants
@@ -242,3 +245,17 @@ async def test_get_releases_for_one_subject_behind_the_captcha_says_what_still_w
     httpx_mock.add_response(url=f"{constants.BASE_URL}/46-eng.atom", **cloudflare_challenge)
     with pytest.raises(CloudflareChallenge, match="subject='all'"):
         await client.get_releases("housing")
+
+
+async def test_todays_release_is_out_once_it_has_an_article(httpx_mock):
+    today = datetime.now(ZoneInfo(client.constants.CALENDAR_TIMEZONE)).date()
+    row = {"rid": "1", "date": f"{today} 00:00:01", "type": "release", "description": ""}
+    httpx_mock.add_response(
+        url=_ARCHIVE_URL,
+        json=[
+            {**row, "title": "Out", "url": "/daily-quotidien/261225/dq261225a-eng.htm"},
+            {**row, "title": "Not yet", "url": ""},
+        ],
+    )
+    result = await client.search_archive("")
+    assert {e.title: e.scheduled for e in result.entries} == {"Out": False, "Not yet": True}

@@ -375,6 +375,25 @@ def test_foreign_questions_are_out_of_scope(question: str):
     assert result.out_of_scope and not result.topics and not result.fallback_steps
 
 
+@pytest.mark.parametrize(
+    ("question", "topic"),
+    [
+        ("How many permanent residents came from India in 2025?", "immigration"),
+        ("Study permits issued to students from China", "immigration"),
+        ("Résidents permanents venus de France", "immigration"),
+        ("Visa processing time from Mexico", "immigration"),
+        ("Refugee claims from Mexico", "refugee_claims"),
+        ("Demandes d'asile du Mexique", "refugee_claims"),
+        ("Canadian sanctions on Russia", "sanctions"),
+    ],
+)
+def test_people_and_measures_between_canada_and_a_country_are_in_scope(question: str, topic: str):
+    # Until 2026-12-25 naming the country was enough to refuse the question.
+    result = client.plan(question)
+    assert result.out_of_scope is None, question
+    assert topic in {t.topic for t in result.topics}, question
+
+
 def test_uk_questions_outside_the_ons_presets_stay_out_of_scope():
     for question in ("Rents in Manchester, England", "Weather in England next week"):
         assert client.plan(question).out_of_scope, question

@@ -47,6 +47,7 @@ from maplestats_mcp.modules.statcan.sdmx.schemas import (
 from maplestats_mcp.modules.statcan.wds import client as wds_client
 from maplestats_mcp.modules.statcan.wds import constants as wds_constants
 from maplestats_mcp.modules.statcan.wds import transforms as wds_transforms
+from maplestats_mcp.modules.statcan.wds.auto_notes import span_note
 from maplestats_mcp.modules.statcan.wds.client import Legend
 from maplestats_mcp.modules.statcan.wds.transforms import TransformRequest
 from maplestats_mcp.shared.cache import cached_fetch
@@ -1055,6 +1056,39 @@ def _wds_period_range(params: dict[str, Any], metadata: dict[str, Any]) -> tuple
     return first.isoformat(), last.isoformat()
 
 
+_YEAR = re.compile(r"\d{4}")
+
+
+async def _add_spans(series: list[SdmxSeries]) -> None:
+    """What "2025" covers when its table runs July to June, which SDMX does not say.
+
+    WDS does: one call for the latest period of each series, whose months hold for the
+    others. Births "2025" are those of July 2025 to June 2026 (17-10-0008, 2026-12-25).
+    A hint: without WDS the data go back as SDMX sent them.
+    """
+    if not series or not all(_YEAR.fullmatch(o.period) for s in series for o in s.observations):
+        return
+    vectors = [s.vector_id for s in series if s.vector_id][: wds_constants.WDS_MAX_LIST]
+    if not vectors:
+        return
+    try:
+        latest = await wds_client.get_data_from_vectors_and_latest_n_periods(vectors, 1)
+    except (InvalidInput, NotFound, UpstreamError, UpstreamUnavailable):
+        return
+    spans = {
+        v.vector_id: (v.observations[-1].ref_period.year, v.observations[-1].ref_period_span)
+        for v in latest.series
+        if v.observations and v.observations[-1].ref_period_span
+    }
+    for s in series:
+        year, span = spans.get(s.vector_id or 0, (0, None))
+        for o in s.observations if span else []:
+            ends = [
+                f"{int(end[:4]) + int(o.period) - year}{end[4:]}" for end in str(span).split("/")
+            ]
+            o.ref_period_span = "/".join(ends)
+
+
 async def _series_from_wds(
     product_id: int, key: str, params: dict[str, Any], lang: str
 ) -> tuple[list[SdmxSeries], bool, str]:
@@ -1171,6 +1205,7 @@ async def _series_from_wds(
                 observations=[
                     SdmxObservation(
                         period=period_label(o.ref_period, ppy),
+                        ref_period_span=o.ref_period_span,
                         value=o.value,
                         # SDMX sends these attributes only when they flag something.
                         status_code=o.status_code or None,
@@ -1289,6 +1324,17 @@ async def get_data(
         series, any_series_truncated = _parse_data(
             root, max_rows=constants.MAX_ROWS, legend=legend, lang=lang
         )
+    if root is not None:
+        await _add_spans(series)
+    spanned = span_note(
+        (
+            (date(int(o.period), 1, 1), o.ref_period_span)
+            for s in series
+            for o in s.observations
+            if o.ref_period_span and _YEAR.fullmatch(o.period)
+        ),
+        lang,
+    )
     # Before the MAX_SERIES cut, so a member is not reported missing only
     # because its series fell past the cap.
     missing_note = await _missing_members_note(product_id, key, series, lang)
@@ -1313,6 +1359,8 @@ async def get_data(
     row_count = sum(len(s.observations) for s in series)
 
     notes: list[str] = []
+    if spanned:
+        notes.append(spanned.rstrip("."))
     if missing_note:
         notes.append(missing_note)
     if default_applied:

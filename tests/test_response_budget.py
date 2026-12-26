@@ -265,3 +265,49 @@ def test_rows_that_are_lists_are_cut_whole():
     assert [t.pattern for t in trimmed] == ["rows"]
     assert len(payload["rows"]) < 3_000
     assert {len(row) for row in payload["rows"]} == {len(columns)}
+
+
+def _flat(series: int, periods: int) -> list[dict[str, Any]]:
+    return [
+        {"series_key": f"S{s:03}", "period": f"{1900 + p}", "value": p, "pad": "x" * 60}
+        for s in range(series)
+        for p in range(periods)
+    ]
+
+
+def test_a_flat_table_of_series_keeps_the_latest_rows_of_every_series():
+    # Until 2026-12-25 the first and last rows alone were compared, so a table listed series
+    # by series lost whole countries and the note said "the most recent rows".
+    payload = {"rows": _flat(40, 100), "row_count": 4_000}
+    trimmed = trim_payload(payload, 60_000)
+    assert json_size(payload) <= 60_000
+    kept = {}
+    for row in payload["rows"]:
+        kept.setdefault(row["series_key"], []).append(row["period"])
+    assert len(kept) == 40
+    assert {len(p) for p in kept.values()} == {trimmed[0].per_series}
+    assert all(p[-1] == "1999" for p in kept.values())
+    note = response_budget.trim_note(trimmed, 60_000, "oecd_get_data", "en")
+    assert f"{trimmed[0].per_series} most recent rows of each of the 40 series" in note
+    french = response_budget.trim_note(trimmed, 60_000, "oecd_get_data", "fr")
+    assert "chacune des 40 séries" in french
+
+
+def test_too_many_series_say_how_many_have_no_row():
+    payload = {"rows": _flat(900, 3)}
+    trimmed = trim_payload(payload, 20_000)
+    assert {r["period"] for r in payload["rows"]} == {"1902"}
+    assert trimmed[0].per_series == 0 and trimmed[0].series_kept == len(payload["rows"])
+    note = response_budget.trim_note(trimmed, 20_000, "oecd_get_data", "en")
+    assert f"the other {900 - len(payload['rows'])} series have no row here" in note
+
+
+def test_rows_grouped_by_place_are_not_called_the_most_recent():
+    rows = [
+        {"place": f"P{s:03}", "year": f"{2000 + p}", "pad": "x" * 60}
+        for s in range(100)
+        for p in range(20)
+    ]
+    payload = {"rows": rows}
+    (cut,) = trim_payload(payload, 30_000)
+    assert not cut.latest and payload["rows"][0]["place"] == "P000"
