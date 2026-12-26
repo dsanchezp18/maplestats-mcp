@@ -1802,6 +1802,7 @@ reviewed it and had five questions reworded on 2026-12-05.
 | `runs_neutral/` | The answers, one file per tool. |
 | `overrides_neutral.json` | Human grade changes, as for v5. |
 | `results_neutral.json` and `results_neutral.md` | The graded report. |
+| `runs_neutral/2026-12-25_*` and `results_neutral_2026-12-25.md` | A rerun on December 25, 2026 with ten tools, and its reviewed grades. The report above covers December 6 only: to rebuild it, pass the December 6 run files to `grade`. |
 
 It is asked and graded exactly like v5: the same prompt (`PROMPTS["neutral"]` is v4's),
 the same JSON block, the same grader. No question is marked `extra_passes`, so each is
