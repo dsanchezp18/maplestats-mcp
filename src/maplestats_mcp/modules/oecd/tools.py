@@ -181,8 +181,11 @@ if config.get_query_series_enabled():
         end_period: str | None = None,
         lang: Lang = "en",
     ) -> DatasetQueryResult:
-        """Run one read-only SQL query over an OECD dataset, or a slice of it,
-        on the server, and get back only its result.
+        """Run SQL (one SELECT ... FROM obs) over an OECD dataset or a slice of
+        it. Main columns of obs: ref_period (DATE), value, geography, and each
+        dimension's code and label.
+
+        The query is read-only, runs on the server and returns only its result.
 
         Use for: questions across an OECD dataset's breadth that
         oecd_get_data (200 series) cannot hold: every member country ranked,

@@ -756,7 +756,7 @@ async def query_table(
             max_cell_chars=query.constants.QUERY_MAX_CELL_CHARS,
         )
     except duck_sandbox.SandboxError as exc:
-        raise query._sandbox_error(exc, seconds_sql) from exc
+        raise query._sandbox_error(exc, seconds_sql, hint=query._fix_hint(dim_columns)) from exc
     if undated := sum(1 for r in rows.rows if r[4] is None):
         # Such a row cannot be placed in time: a date filter or ORDER BY ref_period
         # would drop or misplace it without saying so.
