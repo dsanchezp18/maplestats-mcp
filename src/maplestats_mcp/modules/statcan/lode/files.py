@@ -30,7 +30,7 @@ from tenacity import retry, retry_if_exception, stop_after_attempt
 
 from maplestats_mcp.modules.statcan.lang import say
 from maplestats_mcp.modules.statcan.lode import constants
-from maplestats_mcp.shared import remote_zip
+from maplestats_mcp.shared import remote_zip, upstream_wait
 from maplestats_mcp.shared.capped_io import FileTooLarge, check_size, copy_capped
 from maplestats_mcp.shared.errors import (
     InvalidInput,
@@ -241,7 +241,7 @@ async def local_member(url: str, member: str, stamp: str = "") -> tuple[Path, bo
     if task is None or task.done():
         task = asyncio.create_task(_download(url, member, target))
         _downloads[key] = task
-    return await asyncio.shield(task), True
+    return await upstream_wait.shared(task), True
 
 
 # --- range previews -----------------------------------------------------

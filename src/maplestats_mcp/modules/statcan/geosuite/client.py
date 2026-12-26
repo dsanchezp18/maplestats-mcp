@@ -36,7 +36,7 @@ from maplestats_mcp.modules.statcan.geosuite.schemas import (
     GeoSuiteTableList,
 )
 from maplestats_mcp.modules.statcan.lang import current_lang, say, use_lang
-from maplestats_mcp.shared import file_download
+from maplestats_mcp.shared import file_download, upstream_wait
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
@@ -476,7 +476,7 @@ async def local_table(year: int, entry: dict[str, Any]) -> tuple[Path, bool]:
         task = asyncio.create_task(_download(constants.file_url(year, entry["path"]), target))
         _downloads[key] = task
     # A download that outlives the tool timeout keeps running, so a retry finds it done.
-    return await asyncio.shield(task), True
+    return await upstream_wait.shared(task), True
 
 
 # --- describe and query ----------------------------------------------------

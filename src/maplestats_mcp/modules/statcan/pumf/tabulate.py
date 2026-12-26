@@ -40,7 +40,7 @@ from maplestats_mcp.modules.statcan.pumf.schemas import (
     TableGroup,
     WeightedTable,
 )
-from maplestats_mcp.shared import duck, remote_zip
+from maplestats_mcp.shared import duck, remote_zip, upstream_wait
 from maplestats_mcp.shared.capped_io import FileTooLarge, check_size, copy_capped
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
@@ -272,7 +272,7 @@ async def local_data_file(
     # shield: if the tool call times out, the download still finishes for a retry.
     # The task returns its first member; a call that joined it for another
     # member it writes wants its own target.
-    await asyncio.shield(task)
+    await upstream_wait.shared(task)
     return target
 
 
