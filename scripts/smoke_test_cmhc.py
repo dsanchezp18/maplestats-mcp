@@ -56,6 +56,19 @@ async def _check_edmonton() -> bool:
     print(f"OK: Edmonton starts, ytd -> {ytd.rows[-1].period}: {ytd.rows[-1].values['All']}")
     ok &= bool(annual.aggregation_note and "MapleStats" in annual.aggregation_note)
     ok &= len(annual.rows) > 30 and all(len(r.period) == 4 for r in annual.rows)
+    # Canada's and the provinces' tables label their months "1990 January", not "Jan 1990".
+    for kind, place in (("Country", "1"), ("Province", "Alberta")):
+        total = await client.get_table_data(
+            "New Housing Construction",
+            "Starts (Actual)",
+            "1",
+            "TIMESERIES",
+            aggregate="annual",
+            geography_type=kind,
+            geography_id=place,
+        )
+        print(f"OK: {total.geography_name} starts, annual -> {total.rows[-1]}")
+        ok &= len(total.rows) > 30 and "10,000 people" in (total.aggregation_note or "")
     try:
         await client.get_table_data(
             "New Housing Construction",

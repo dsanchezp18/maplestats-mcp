@@ -38,7 +38,7 @@ def test_petrinex_reads_the_province_the_question_names(question, lang, jurisdic
     steps = _steps(question, "energy", lang)
     petrinex = [i for i, s in enumerate(steps) if s.tool == "petrinex_summarize_production"]
     assert len(petrinex) == 1 and petrinex[0] <= 1
-    assert json.loads(steps[petrinex[0]].call) == {"jurisdiction": jurisdiction}
+    assert json.loads(steps[petrinex[0]].call or "") == {"jurisdiction": jurisdiction}
     others = ("oeb_", "electricity_ontario_", "electricity_quebec_")
     assert not [s.tool for s in steps if s.tool.startswith(others)]
 
