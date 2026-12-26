@@ -22,7 +22,8 @@ async def gazette_list_issues(
     Use for: finding an issue date to open with gazette_get_issue. Part I
     (weekly, Saturdays) carries government notices, commission notices
     and proposed regulations; Part II (every second Wednesday) carries
-    registered regulations (SOR) and statutory instruments (SI).
+    registered regulations (SOR) and statutory instruments (SI). Extra
+    editions, published on other days, are listed with their `extra` number.
     Keywords: Canada Gazette, government notices, proposed regulations,
     regulations, SOR, orders in council, official publication, Part I.
     Mots-clés : Gazette du Canada, avis du gouvernement, projets de
@@ -41,7 +42,9 @@ async def gazette_get_issue(
     issue), grouped by section (government notices, commissions,
     proposed regulations, miscellaneous notices) with the department
     and act for Part I, or the SOR/SI instruments for Part II.
-    `issue_date` is YYYY-MM-DD from gazette_list_issues.
+    `issue_date` is YYYY-MM-DD from gazette_list_issues; for an extra
+    edition add its number (2026-12-21-x10). A date with extra editions
+    only opens them; without a date, the latest regular issue.
     Keywords: Canada Gazette issue, table of contents, notices,
     regulations, department, act, SOR, SI, publication date.
     Mots-clés : édition de la Gazette du Canada, table des matières,

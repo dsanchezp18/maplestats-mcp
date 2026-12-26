@@ -84,8 +84,9 @@ async def eps_summarize_occurrences(
     same filters as eps_list_occurrences. Counts are computed by the
     server over every matching row, not a sample.
 
-    Months come back in date order; other groupings largest first, up
-    to top groups (1-500). With group_by="month", each month carries
+    Months come back in date order, the latest ones when top is smaller
+    than their number; other groupings largest first, up to top groups
+    (1-500). With group_by="month", each month carries
     `partial`: the rolling "current" dataset starts and ends mid-month,
     so its first and last months are part-months (true) and should not be
     compared with full months; `data_from`/`data_to` give the dates the

@@ -385,8 +385,13 @@ async def summarize_occurrences(
         lang=lang,
     )
     fields = constants.GROUP_BY_FIELDS[group_by]
-    # Months read chronologically; everything else reads largest first.
-    order_by = "Reported_Year, Reported_Month" if group_by == "month" else f"{_COUNT_FIELD} DESC"
+    # The newest months, put back in date order below; everything else reads largest first.
+    # Oldest first, a small `top` returned months from a year ago as if they were the latest.
+    order_by = (
+        "Reported_Year DESC, Reported_Month DESC"
+        if group_by == "month"
+        else f"{_COUNT_FIELD} DESC"
+    )
     statistics = [
         {
             "statisticType": "count",
@@ -421,6 +426,10 @@ async def summarize_occurrences(
         end = _parse_iso_date(end_date, "end_date") if end_date else None
         data_from = max(d for d in (first, start) if d) if first or start else None
         data_to = min(d for d in (last, end) if d) if last or end else None
+        features = sorted(
+            features,
+            key=lambda f: [int(f["attributes"].get(field) or 0) for field in fields],
+        )
     groups = []
     partial_months: list[str] = []
     for feature in features:
@@ -440,6 +449,16 @@ async def summarize_occurrences(
             )
         )
     limits = pick(lang, f"at most {top} groups returned", f"au plus {top} groupes renvoyés")
+    left_out = total - sum(group.count for group in groups)
+    if group_by == "month" and len(groups) == top and left_out > 0:
+        oldest = "{Reported_Year}-{Reported_Month:02d}".format(**groups[0].keys)
+        limits += pick(
+            lang,
+            f"; the latest {top} months only: those before {oldest} are left out ({left_out} "
+            f"occurrences, data from {data_from}); raise top for them",
+            f" ; les {top} derniers mois seulement : ceux d'avant {oldest} ne sont pas montrés "
+            f"({left_out} incidents, données depuis le {data_from}) ; augmentez top pour les voir",
+        )
     if partial_months:
         limits += pick(
             lang,

@@ -123,6 +123,7 @@ async def test_get_issue_default_opens_latest_real_issue(httpx_mock):
 async def test_soft_404_page_is_not_found(httpx_mock):
     missing = "https://gazette.gc.ca/rp-pr/p1/2026/2026-09-24/html/index-eng.html"
     httpx_mock.add_response(url=missing, text=_SOFT_404_PAGE)
+    httpx_mock.add_response(url=_YEAR_P1, text=_YEAR_PAGE)
     with pytest.raises(NotFound):
         await client.get_issue(1, "2026-09-24")
     page = "https://gazette.gc.ca/rp-pr/p1/2026/2026-10-03/html/zzz-eng.html"
@@ -297,3 +298,95 @@ async def test_an_unchecked_read_does_not_poison_the_checked_issue_fetch(httpx_m
     await client.get_notice(_ISSUE_URL)
     issue = await client.get_issue(1, "2026-09-19")
     assert issue.notices
+
+
+# --- extra editions, as served 2026-12-26 -----------------------------------------------
+
+_YEAR_P1 = "https://gazette.gc.ca/rp-pr/p1/2026/index-eng.html"
+_YEAR_PAGE = """<main><table>
+<tr><td><a href="/rp-pr/p1/2026/2026-12-21-x10/html/extra10-eng.html">extra number 10</a></td>
+<td><a href="/rp-pr/p1/2026/2026-12-21-x10/pdf/g1-160x10.pdf">extra number 10 (203KB)</a></td></tr>
+<tr><td><a href="/rp-pr/p1/2026/2026-12-19/html/index-eng.html">number 51</a></td></tr>
+</table></main>"""
+_EXTRA_URL = "https://gazette.gc.ca/rp-pr/p1/2026/2026-12-21-x10/html/extra10-eng.html"
+_EXTRA_PAGE = """<main><h1 id="wb-cont">Canada Gazette, Part I, Volume 160, Extra Number 10</h1>
+<p>December 21, 2026</p><h2 id="e01">OFFICE OF THE CHIEF ELECTORAL OFFICER</h2>
+<h3>CANADA ELECTIONS ACT</h3><h4>Return of members elected at the by-elections</h4>
+<p>Notice is hereby given.</p>
+<h2 id="rias">EXPLANATORY NOTE</h2><h3>Proposal</h3><h4>Effects</h4></main>"""
+_FEED_EXTRAS = b"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
+<item><title>Canada Gazette - Part I, extra number 10</title>
+<link>https://gazette.gc.ca/rp-pr/p1/2026/2026-12-21-x10/html/extra10-eng.html</link></item>
+<item><title>Canada Gazette - 3rd Quarterly Index</title>
+<link>https://gazette.gc.ca/rp-pr/p1/2026/indexq3-eng.html</link></item>
+<item><title>Canada Gazette - Part I, December 19, 2026</title>
+<link>https://gazette.gc.ca/rp-pr/p1/2026/2026-12-19/html/index-eng.html</link></item>
+</channel></rss>"""
+
+
+async def test_extra_editions_are_listed_with_their_number(httpx_mock):
+    httpx_mock.add_response(url=constants.FEED_URL.format(part=1, lang="eng"), content=_FEED_EXTRAS)
+    result = await client.list_issues(1, limit=1)
+    assert [(i.date, i.extra) for i in result.issues] == [(date(2026, 12, 21), 10)]
+    assert result.total_in_feed == 2
+    assert "2 issues in the feed (1 of them extra editions)" in (result.provenance.limits or "")
+
+
+async def test_a_part_two_extra_edition_is_one_issue(httpx_mock):
+    # One feed item per instrument; the feed writes the folder with and without the hyphen.
+    links = ["2025-03-15x2/html/sor-dors107-eng.html", "2025-03-15x2/html/sor-dors108-eng.html"]
+    items = "".join(
+        f"<item><title>Extra number 2</title><link>https://gazette.gc.ca/rp-pr/p2/2025/{link}"
+        "</link></item>"
+        for link in links
+    )
+    feed = f"<rss><channel>{items}</channel></rss>".encode()
+    httpx_mock.add_response(url=constants.FEED_URL.format(part=2, lang="eng"), content=feed)
+    result = await client.list_issues(2)
+    assert [(i.date, i.extra) for i in result.issues] == [(date(2025, 3, 15), 2)]
+
+
+@pytest.mark.parametrize("issue_date", ["2026-12-21", "2026-12-21-x10"])
+async def test_get_issue_opens_an_extra_edition(httpx_mock, issue_date):
+    if issue_date == "2026-12-21":
+        regular = "https://gazette.gc.ca/rp-pr/p1/2026/2026-12-21/html/index-eng.html"
+        httpx_mock.add_response(url=regular, text=_SOFT_404_PAGE)
+    httpx_mock.add_response(url=_YEAR_P1, text=_YEAR_PAGE)
+    httpx_mock.add_response(url=_EXTRA_URL, text=_EXTRA_PAGE)
+    issue = await client.get_issue(1, issue_date)
+    assert (issue.date, issue.extra, issue.url) == (date(2026, 12, 21), 10, _EXTRA_URL)
+    notice, note = issue.notices
+    assert (note.title, note.act) == ("EXPLANATORY NOTE", None)
+    assert notice.title == "Return of members elected at the by-elections"
+    assert notice.organization == "OFFICE OF THE CHIEF ELECTORAL OFFICER"
+    assert notice.act == "CANADA ELECTIONS ACT"
+    httpx_mock.add_response(url=_EXTRA_URL, text=_EXTRA_PAGE)
+    text = await client.get_notice(notice.url)
+    assert "Notice is hereby given." in text.text
+
+
+async def test_every_instrument_of_a_part_two_extra_is_returned(httpx_mock):
+    base = "https://gazette.gc.ca/rp-pr/p2/2025/"
+    names = ["2025-03-24-x3/html/si-tr57-eng.html", "2025-03-24-x3/html/si-tr58-eng.html"]
+    links = "".join(f'<a href="/rp-pr/p2/2025/{name}">SI</a>' for name in names)
+    httpx_mock.add_response(url=base + "index-eng.html", text=f"<main>{links}</main>")
+    for name in names:
+        page = f"<main><h1>Proclamation {name[-10:-9]}</h1><h2 id='a'>A</h2></main>"
+        httpx_mock.add_response(url=base + name, text=page)
+    issue = await client.get_issue(2, "2025-03-24-x3")
+    assert [n.title for n in issue.notices] == ["Proclamation 7", "Proclamation 8"]
+    assert issue.extra == 3 and issue.url == base + "index-eng.html"
+
+
+async def test_an_extra_number_the_date_does_not_have_is_not_found(httpx_mock):
+    httpx_mock.add_response(url=_YEAR_P1, text=_YEAR_PAGE)
+    with pytest.raises(NotFound, match="extra edition number 9"):
+        await client.get_issue(1, "2026-12-21-x9")
+
+
+async def test_the_default_issue_is_the_latest_regular_one(httpx_mock):
+    httpx_mock.add_response(url=constants.FEED_URL.format(part=1, lang="eng"), content=_FEED_EXTRAS)
+    url = "https://gazette.gc.ca/rp-pr/p1/2026/2026-12-19/html/index-eng.html"
+    httpx_mock.add_response(url=url, text=_ISSUE)
+    issue = await client.get_issue(1)
+    assert issue.date == date(2026, 12, 19) and issue.extra is None
