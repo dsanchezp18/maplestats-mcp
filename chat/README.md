@@ -42,9 +42,10 @@ period against the one before, a year earlier and the first, the periods the ans
 and two series at the same period. Trying every pair marked almost any wrong percentage as
 *Computed*. A percentage must come from a change, a share or a gap between two percentages. A
 figure with no decimals can only be *In the data* or *Not found*, because an integer would
-match by chance; whole numbers under 10, years, table numbers and vector ids are not checked. The starter questions include
-three that depend on a distinction (annual average against December to December, constant
-against current dollars, a series that does not exist), taken from the GTA benchmark.
+match by chance; whole numbers under 10, years, table numbers and vector ids are not checked.
+The starter questions include three that depend on a distinction (annual average against
+December to December, constant against current dollars, a series that does not exist), taken
+from the GTA benchmark.
 
 Under the panel, when the answer fetched data:
 
@@ -147,7 +148,8 @@ page.
 `/stats` answers with aggregate counts, as the MCP server's `/stats` does:
 
 - how each request to `/api/chat` ended: `answered`, `empty`, `failed`, `abandoned` (the
-  visitor left before the end), `unavailable`, `limited_address`, `limited_daily`, `limited_tokens` or `rejected`;
+  visitor left before the end), `unavailable`, `limited_address`, `limited_daily`,
+  `limited_tokens` or `rejected`;
 - billed tokens by kind (`input`, `output`, `cache_write`, `cache_read`), estimated from the
   text received when a visitor leaves before the model reports them;
 - model calls, tool calls and tool errors, the tools by name, and the model's stop
