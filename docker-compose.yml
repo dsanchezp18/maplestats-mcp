@@ -3,6 +3,11 @@ services:
     build: .
     ports:
       - "${MAPLE_PORT:-8000}:${MAPLE_PORT:-8000}"
+    # Any other MAPLE_ variable: one NAME=value per line in .env. What is set under
+    # environment below wins over the file.
+    env_file:
+      - path: .env
+        required: false
     environment:
       MAPLE_HOST: "0.0.0.0"
       MAPLE_PORT: "${MAPLE_PORT:-8000}"

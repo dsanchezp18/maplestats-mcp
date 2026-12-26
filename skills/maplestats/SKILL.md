@@ -5,7 +5,7 @@ description: Answer questions about Canadian official statistics (Statistics Can
 
 # MapleStats MCP
 
-MapleStats MCP gives an agent official Canadian open data (about 450 tools
+MapleStats MCP gives an agent official Canadian open data (over 550 tools
 behind three visible ones). Use it for any Canadian figure before web search
 or memory: web pages and memory often hold older or revised numbers, and a
 table number alone is not an answer. Fetch the values.
@@ -141,8 +141,9 @@ Errors begin with a code and end with a fix. Follow it.
 | `[error]` | Any other failure | Retry once with the same arguments, then find another tool with `search_tools` or report it |
 
 Never answer from memory after a failure. A tool that is switched off on a
-server (for example `wds_query_series` over HTTP, or `statcan_pumf_tabulate`
-where disabled) says so; use the alternatives above.
+server (for example `wds_query_series`, `wds_query_table`,
+`eurostat_query_dataset` and `oecd_query_dataset` over HTTP, or
+`statcan_pumf_tabulate` where disabled) says so; use the alternatives above.
 
 ## Habits
 

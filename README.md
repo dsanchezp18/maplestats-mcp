@@ -274,8 +274,11 @@ MapleStats retrieves data directly from the original sources and returns
 values as published. When a result is trimmed, scaled, cleaned or computed,
 it says so in its `provenance` block or its notes; series values come
 unscaled, with the scale factor beside them. When a source is down or blocks
-the request, the tool returns an error, not a silent gap or a substitute
-value.
+the request, the tool returns an error, not a silent gap. Two exceptions are
+labelled in the result: the last good copy of something already fetched, with
+its date, and, when Statistics Canada blocks a series, the same series from
+another official source (`substituted_for` in `provenance`;
+`MAPLE_STATCAN_FALLBACK=0` turns this off).
 
 The risk is in the use. An AI assistant can pick the wrong table, geography
 or reference period, and the answers, summaries and analysis it writes are
@@ -444,7 +447,7 @@ sécurité"), and reports it.
 | `MAPLE_BREAKER_FAILURES` / `MAPLE_BREAKER_WINDOW_SECONDS` / `MAPLE_BREAKER_COOLDOWN_SECONDS` | `5` / `300` / `60` | Failures in a row, within the window, that pause a host, and how long before one probe request is sent |
 | `MAPLE_STATCAN_FALLBACK` | `1` | When Statistics Canada's Web Data Service answers a `wds_get_data_from_vectors`, `wds_get_data_from_cube_coord` or `wds_get_series_info` call with the Cloudflare challenge (and no last good copy is held), answer from another official source instead, labelled in `provenance` (source, url, `substituted_for`, caveats): StatCan's CCEI and shared SDMX spaces on api.statcan.gc.ca, the Bank of Canada's Valet API for the CPI vectors it carries, or the Alberta Economic Dashboard's copy of a table. StatCan is always asked first; `0` turns the substitutes off |
 | `MAPLE_PUMF_TABULATE` | `1` | `0` hides `statcan_pumf_tabulate` (it downloads whole PUMF ZIPs); search, listings and codebooks stay |
-| `MAPLE_QUERY_SERIES` | `1` locally, `0` over HTTP | `0` hides `wds_query_series` (server-side SQL): off by default when serving HTTP, since one query could use more memory than a small instance has |
+| `MAPLE_QUERY_SERIES` | `1` locally, `0` over HTTP | `0` hides the four server-side SQL tools (`wds_query_series`, `wds_query_table`, `eurostat_query_dataset`, `oecd_query_dataset`): off by default when serving HTTP, since one query could use more memory than a small instance has |
 | `MAPLE_GIS` | `1` | `0` runs a statistics-only profile from the same install: the 13 pure geospatial tools (`bcgw_*`, `eccc_coverages_*`, `nrcan_geo_*`, the three census boundary tools of `statcan_geo_*` and the two fire-perimeter tools) leave `search_tools`, `plan_query`, the server instructions and `docs://catalogue`, and a call by name reads as an unknown tool. Tools that serve rows or figures from a map service (ArcGIS Hub, ECCC observations, fire points) stay. Nothing is hidden by default |
 | `MAPLE_PRELOAD` | `0` locally, `1` over HTTP | `1` imports every module and builds the search index at startup, before the port opens, so the first calls after a start are not slow; off locally so desktop clients start fast |
 | `MAPLE_PUMF_MAX_CONCURRENT` | `2` | Microdata tabulations that run at once; the others wait. One can add about 400 MB of memory |

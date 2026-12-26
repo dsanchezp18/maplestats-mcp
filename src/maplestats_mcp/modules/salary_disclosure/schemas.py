@@ -172,10 +172,10 @@ class SalarySummary(BaseModel):
     jurisdiction: JurisdictionKey
     group_by: GroupBy
     fiscal_years: list[int] = Field(description="The fiscal years summarized.")
-    threshold: int = Field(
+    threshold: int | None = Field(
         description=(
             "Listing threshold of the latest year summarized, CAD (BC and Ontario: fixed, "
-            "never indexed; Alberta: set each year)."
+            "never indexed; Alberta: set each year, null for a year it does not state)."
         )
     )
     band_width: int | None = Field(
