@@ -212,3 +212,28 @@ def test_first_calls_counts_only_each_answers_first_call_to_a_tool():
         "first_call_rejected_tools": {"jobbank_get_wages": 1},
     }
     assert first_calls([{"tool_calls": []}])["first_call_rejected"] is None
+
+
+def test_tool_inputs_keeps_commands_urls_and_searches_in_order():
+    def use(name: str, **given: str) -> dict[str, Any]:
+        return {"type": "tool_use", "name": name, "input": given}
+
+    events = [
+        {"message": {"content": [use("WebSearch", query="valet api")]}},
+        {"message": {"content": "text"}},
+        {"message": {"content": [use("Bash", command="curl x"), use("WebFetch", url="https://y")]}},
+    ]
+    assert run.tool_inputs(events) == [
+        "WebSearch: valet api",
+        "Bash: curl x",
+        "WebFetch: https://y",
+    ]
+
+
+def test_only_the_api_agent_prompt_mentions_the_shell(
+    harness: list[str],
+):
+    api = inputs.read_manifest(run.run("api_agent", "m", run.REPO, None, "", version="v1"), "v1")
+    assert api is not None and "You have a shell" in api["system_prompt"]
+    assert "MapleStats" not in run.ARM_PROMPTS["api_agent"]
+    assert set(run.ARM_PROMPTS) == {"api_agent"}

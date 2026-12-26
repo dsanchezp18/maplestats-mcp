@@ -1913,6 +1913,18 @@ uv run python -m tests.maple_test grade --version v6
 uv run python -m tests.maple_test.score_v6
 ```
 
+### The api_agent arm: no MCP server, but a shell
+
+`api_agent` (added 2026-12-26) asks what MapleStats adds over a coding agent that calls the
+publishers' own APIs. The model keeps WebSearch and WebFetch and gets a shell with curl, jq and
+Python. The prompt is the shared one plus three sentences saying what the shell has; it names
+no publisher, endpoint or table. `api_shell.sh` runs each command as nobody, without
+this repository, the answer keys, other runs or any token. It needs root on Linux.
+
+Each answer keeps the commands, URLs and searches it used (`tool_inputs`). Before scoring,
+read them for MapleStats' server or this repository: an answer that used either is set aside.
+Claude Code itself adds a few lines about the machine and its proxy to the prompt, for every arm.
+
 ## Keys updated 2026-12-25
 
 The v1 to v5 keys were compared with their publishers on 2026-12-25, except the six BIS
