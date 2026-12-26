@@ -9,6 +9,8 @@ embedded data-table-model JSON rather than a hardcoded catalogue.
 from __future__ import annotations
 
 import csv
+import html
+import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -330,6 +332,9 @@ def test_parse_csv_export_keeps_blank_labels_without_a_total_label():
         ),
         ("1990 à 2025 En rangée / Appartements octobre", "1990 à 2025", None),
         ("décembre 2024", "décembre 2024", datetime(2024, 12, 1, tzinfo=UTC)),
+        # A quarterly table (5.7.1 in French, live 2026-12-26).
+        ("T1 1990 à T3 2026", "T1 1990 à T3 2026", datetime(2026, 9, 1, tzinfo=UTC)),
+        ("Q2 2026", "Q2 2026", datetime(2026, 6, 1, tzinfo=UTC)),
         # Not a period: no reference period rather than a wrong one.
         ("Row / Apartment", None, None),
         ("Spring 2025", None, None),
@@ -561,6 +566,23 @@ async def test_get_table_data_maps_ysod_500_to_not_found(httpx_mock):
         await client.get_table_data("Not A Real Category", "Nonsense", "2", "TIMESERIES")
 
 
+async def test_an_english_category_with_lang_fr_is_told_to_use_the_french_name(httpx_mock):
+    args = ("Primary Rental Market", "Average Rent ($)", "2", "TIMESERIES")
+    for _ in range(3):
+        httpx_mock.add_response(
+            url=(
+                f"{constants.BASE_URL}/fr/TableMapChart/TableMatchingCriteria"
+                f"?{httpx.QueryParams(_match_params(*args))}"
+            ),
+            status_code=500,
+            text="<html><head><title>Sequence contains no elements</title></head></html>",
+        )
+    with pytest.raises(NotFound) as caught:
+        await client.get_table_data(*args, lang="fr")
+    assert "cmhc_list_categories(lang='fr')" in str(caught.value)
+    assert "Marché locatif primaire" in str(caught.value)
+
+
 async def test_get_table_data_raises_not_found_when_model_missing(httpx_mock):
     httpx_mock.add_response(
         url=(
@@ -629,7 +651,7 @@ async def test_french_errors_and_provenance(httpx_mock):
         text=_PROVINCES_HTML,
     )
     provinces = await client.list_provinces(lang="fr")
-    assert (provinces.provenance.licence or "").startswith("Conditions d'utilisation de la SCHL")
+    assert (provinces.provenance.licence or "").startswith("Entente de licence avec la SCHL")
     assert "appelez reproduce_code" in provinces.provenance.reproduce
 
 
@@ -712,6 +734,26 @@ def test_parse_value_cell_french_keeps_special_tokens():
     cell = client._parse_value_cell("abc", "", "fr")
     assert cell.value is None
     assert cell.flag == "abc"
+
+
+@pytest.mark.parametrize(
+    ("category", "column", "value", "flag"),
+    [
+        ("Starts (Actual)", "Row", 0.0, None),
+        ("Rental Universe", "Total", 0.0, None),
+        # "-" is no units in the universe: neither a $0 rent nor a 0% vacancy rate.
+        ("Average Rent ($)", "Studio", None, "-"),
+        ("Taux d'inoccupation (%)", "Studio", None, "-"),
+        ("Length of Construction (in months)", "Row", None, "-"),
+        ("Summary Statistics", "Vacancy Rate (%)", None, "-"),
+    ],
+)
+def test_a_dash_is_a_zero_count_but_no_rent_or_rate(category, column, value, flag):
+    text = f"Title\nOctober 2026\n,{column},\nGander,-,\n"
+    _, rows, _ = client._parse_csv_export(text, category=category)
+    cell = rows[0].values[column]
+    assert (cell.value, cell.flag) == (value, flag)
+    assert ("-" in client._flag_legend(rows, "en")) is (flag == "-")
 
 
 async def test_get_table_data_french_export_reads_comma_as_decimal(httpx_mock):
@@ -1207,7 +1249,99 @@ def test_french_monthly_periods_are_read():
     assert client._monthly_period("août 2025") == (2025, 8)
     assert client._monthly_period("déc. 2025") == (2025, 12)
     assert client._monthly_period("Sep 2026") == (2026, 9)
-    assert client._monthly_period("2025 October") is None
+    # Canada's and the provinces' tables write the year first.
+    assert client._monthly_period("1990 January") == (1990, 1)
+    assert client._monthly_period("2026 novembre") == (2026, 11)
+    assert client._monthly_period("1990/T1") is None
+    assert client._monthly_period("2025") is None
+
+
+# The first and last lines of what HMIP exports for Canada's and Alberta's tables, with the
+# months of 2025 and January 2026 (labels, title and layout read live 2026-12-26).
+_STARTS_NAME = (
+    "Historical Starts by Dwelling Type (in Census Metropolitan Areas, Census Agglomerations, "
+    "and other selected municipalities with at least 10,000 people)"
+)
+
+
+def _mock_starts(httpx_mock, monkeypatch, *, lang, args, name, body, geography=("Country", "1")):
+    async def resolved(geography_type, geography_id, lang):
+        return geography
+
+    monkeypatch.setattr(client, "_resolve_geography", resolved)
+    model = {"TableId": "5.6.1", "GeographyTypeId": 1, "TableName": name, "GeograghyName": "X"}
+    params = _match_params(*args) | {"GeographyType": geography[0], "GeographyId": geography[1]}
+    httpx_mock.add_response(
+        url=(
+            f"{constants.BASE_URL}/{lang}/TableMapChart/TableMatchingCriteria"
+            f"?{httpx.QueryParams(params)}"
+        ),
+        text=f'<input data-table-model="{html.escape(json.dumps(model))}">',
+    )
+    httpx_mock.add_response(
+        url=f"{constants.BASE_URL}/{lang}/TableMapChart/ExportTable",
+        method="POST",
+        content=body.encode("cp1252"),
+    )
+
+
+@pytest.mark.parametrize("geography", [("Country", "1"), ("Province", "48")])
+async def test_national_and_provincial_starts_are_summed_and_say_their_coverage(
+    httpx_mock, monkeypatch, geography
+):
+    months = [*client._MONTH_NAMES["en"]]
+    body = "Title\nJanuary 2025 to January 2026\n,Single,Total,\n"
+    body += "".join(f'2025 {month},1,"1,000",\n' for month in months)
+    body += "2026 January,2,3,\n"
+    args = ("New Housing Construction", "Starts (Actual)", "1", "TIMESERIES")
+    _mock_starts(
+        httpx_mock,
+        monkeypatch,
+        lang="en",
+        args=args,
+        name=_STARTS_NAME,
+        body=body,
+        geography=geography,
+    )
+    result = await client.get_table_data(*args, aggregate="annual", geography_type=geography[0])
+    assert [(row.period, row.values["Total"].value) for row in result.rows] == [("2025", 12000.0)]
+    note = result.aggregation_note or ""
+    assert "centres of 10,000 people or more only" in note and "34-10-0158" in note
+    assert result.provenance.coverage == note
+    assert result.provenance.commercial_use == "allowed"
+
+
+async def test_the_french_starts_table_says_its_coverage_and_period(httpx_mock, monkeypatch):
+    args = (
+        "Marché du neuf",
+        "Mises en chantier d’habitations (données réelles)",
+        "1",
+        "TIMESERIES",
+    )
+    _mock_starts(
+        httpx_mock,
+        monkeypatch,
+        lang="fr",
+        args=args,
+        name="Données chronologiques : mises en chantier, selon le type de logements (régions "
+        "urbaines et régions rurales confondues)",
+        body="Titre\nT1 1990 à T3 2026\n,Total,\n1990/T1,39811,\n2026/T3,63641,\n",
+    )
+    result = await client.get_table_data(*args, lang="fr")
+    assert result.reference_period == "T1 1990 à T3 2026"
+    assert result.citation.endswith("T1 1990 à T3 2026.")
+    coverage = result.provenance.coverage or ""
+    assert "toutes les régions, urbaines et rurales" in coverage
+    assert "(lang='en')" in coverage and "mensuel" in coverage
+
+
+def test_a_city_table_has_no_coverage_note():
+    fields = ("1", "TIMESERIES")
+    kind = "MetropolitanMajorArea"
+    name = "Historical Starts by Dwelling Type"
+    assert client._coverage_note(name, "Starts (Actual)", kind, fields, "en") is None
+    vacancy = client._coverage_note("Vacancy", "Vacancy Rate (%)", "Country", fields, "en")
+    assert vacancy is None
 
 
 # ---- A 200 answer that is not the data (review fixes, 2026-11) ----------------------

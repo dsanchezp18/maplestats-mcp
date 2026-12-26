@@ -40,6 +40,8 @@ class PlanStep:
     # Edmonton Transit), and so may a topic's step that only one kind of question needs (the
     # job-vacancy tables); otherwise a topic's step cues are its `terms`, which order it.
     cues: tuple[str, ...] = ()
+    # A table of Canada and the provinces only: dropped when a question names only cities.
+    national: bool = False
 
 
 @dataclass(frozen=True)
@@ -463,6 +465,22 @@ CENSUS_SHELTER_STEP = (
 )
 
 
+# Ontario's Financial Information Return: a pattern, since a term also takes a plural and
+# "fir" would meet "fires".
+_FIR = r"\bfir\b"
+_OIL_GAS_TERMS = (
+    *("petrinex", "oil", "crude", "natural gas", "gas production", "wells"),
+    *("petrole", "gaz naturel", "puits"),
+)
+# A housing question about starts: its CMHC calls name the starts category (calls.py).
+STARTS_TERMS = ("housing start", "dwelling start", "home start", "mise en chantier")
+# The current population, or a year the 2021 Census cannot answer; "population active" is the
+# labour force.
+_RECENT_POPULATION = (
+    r"^(?!.*\b(?:census|recensement)\b)(?=.*\bpopulation\b(?! active))"
+    r".*\b(?:202[2-9]|20[3-9]\d|current|currently|now|today|latest|actuel\w*|aujourd'hui)\b"
+)
+
 TOPICS: tuple[Topic, ...] = (
     Topic(
         "housing",
@@ -536,6 +554,16 @@ TOPICS: tuple[Topic, ...] = (
                 "cmhc_dt_list_tables",
                 "CMHC's published Excel tables: category='rental-market' or "
                 "'household-characteristics'",
+            ),
+            PlanStep(
+                "wds_get_data_from_cube_coord",
+                "housing starts in all areas, monthly, seasonally adjusted at annual rates: "
+                "product_id=34-10-0158, coordinate=1 for Canada, or a province's id; CMHC's portal tables for Canada and "
+                "provinces cover only centres of 10,000 people or more",
+                STARTS_TERMS,
+                args=(("product_id", "34-10-0158"),),
+                cues=STARTS_TERMS,
+                national=True,
             ),
             PlanStep(
                 "wds_search_cubes",
@@ -1417,8 +1445,11 @@ TOPICS: tuple[Topic, ...] = (
             ),
             PlanStep(
                 "wds_search_cubes",
-                "quarterly population estimates and migration components (17-10-0009, 17-10-0040)",
+                "population estimates after the census: metro areas and agglomerations, July 1 "
+                "(17-10-0148); Canada and provinces only, quarterly (17-10-0009; migration "
+                "17-10-0040)",
                 ("population estimate", "estimates", "migration", "growth", "quarterly"),
+                (_RECENT_POPULATION,),
             ),
         ),
         (
@@ -1785,11 +1816,23 @@ TOPICS: tuple[Topic, ...] = (
                     r"\bwells?\b.*\b(bc|british columbia)\b",
                 ),
             ),
-            # Kept only when the question names a province Petrinex covers.
+            # One step for each province Petrinex covers, kept only when the question names it:
+            # the tool reads Alberta unless `jurisdiction` says otherwise.
             PlanStep(
                 "petrinex_summarize_production",
-                "Petrinex volumes",
-                cues=("petrinex", "alberta", "saskatchewan"),
+                "Alberta volumes (Petrinex)",
+                _OIL_GAS_TERMS,
+                args=(("jurisdiction", "AB"),),
+                places=("Alberta",),
+                cues=("petrinex", "alberta"),
+            ),
+            PlanStep(
+                "petrinex_summarize_production",
+                "Saskatchewan oil and gas volumes (Petrinex)",
+                _OIL_GAS_TERMS,
+                args=(("jurisdiction", "SK"),),
+                places=("Saskatchewan",),
+                cues=("petrinex", "saskatchewan"),
             ),
             PlanStep(
                 "sdmx_space_search",
@@ -1945,6 +1988,8 @@ TOPICS: tuple[Topic, ...] = (
             ),
         ),
         ("Use nrcan_geo_locate to turn a place name into coordinates for station searches.",),
+        # Towns named for a river: a question about their rents is not one about water.
+        shadows=("trois-rivieres", "riviere-du-loup"),
     ),
     Topic(
         "places",
@@ -2104,7 +2149,6 @@ TOPICS: tuple[Topic, ...] = (
             "municipal budget",
             "municipal spending",
             "financial information return",
-            "fir",
             "finances municipales",
             "rapport d'information financiere",
             "depenses municipales",
@@ -2178,11 +2222,11 @@ TOPICS: tuple[Topic, ...] = (
                     "municipal budget",
                     "municipal spending",
                     "financial information return",
-                    "fir",
                     "finances municipales",
                     "rapport d'information financiere",
                     "depenses municipales",
                 ),
+                (_FIR,),
             ),
             PlanStep(
                 "on_fir_compare",
@@ -2191,7 +2235,7 @@ TOPICS: tuple[Topic, ...] = (
             ),
         ),
         ("Federal fiscal years run April to March; match them to calendar-year data explicitly.",),
-        patterns=(_DEPARTMENT_SPENDING,),
+        patterns=(_DEPARTMENT_SPENDING, _FIR),
     ),
     Topic(
         "legislation",

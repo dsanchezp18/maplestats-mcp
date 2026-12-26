@@ -74,8 +74,8 @@ class QueryPlan(BaseModel):
     fallback_steps: list[SerializeAsAny[StepOut]] = Field(description="Only when no topic matched.")
     out_of_scope: str | None = Field(
         default=None,
-        description="Set when the question is about a place outside Canada that this server "
-        "has no data for; topics and fallback steps are then empty.",
+        description="Set when the question is about a place outside Canada that "
+        "plan_query does not plan (search_tools finds the international tools); topics and fallback steps are then empty.",
     )
     guidance: list[str]
     provenance: Provenance

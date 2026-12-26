@@ -98,7 +98,26 @@ def test_every_licence_text_has_a_commercial_use_class():
     for english, french in LICENCES_FR.items():
         assert commercial_use_for(french, "") == commercial_use_for(english, "")
     fr = make_provenance(source="cmhc", url="https://x", cached=False, schema_name="s", lang="fr")
-    assert "\u00a0" in (fr.licence or "") and fr.commercial_use == "not_allowed"
+    assert "\u00a0" in (fr.licence or "") and fr.commercial_use == "allowed"
+
+
+@pytest.mark.parametrize(
+    ("lang", "notices"),
+    [
+        (
+            "en",
+            ("Source: Canada Mortgage", "Adapted from Canada Mortgage", "hmip-terms-conditions"),
+        ),
+        ("fr", ("Source\u00a0: Société canadienne", "Adaptation de données", "entente-de-licence")),
+    ],
+)
+def test_the_cmhc_portal_carries_its_data_licence_and_notices(lang, notices):
+    portal = make_provenance(source="cmhc", url="x", cached=False, schema_name="s", lang=lang)
+    assert portal.commercial_use == "allowed"
+    assert all(notice in (portal.licence or "") for notice in notices)
+    # The Excel tables' pages name the website terms only.
+    excel = make_provenance(source="cmhc-dt", url="x", cached=False, schema_name="s", lang=lang)
+    assert excel.commercial_use == "not_allowed"
 
 
 @pytest.mark.parametrize(
