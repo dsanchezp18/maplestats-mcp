@@ -33,7 +33,13 @@ from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.http import get_raw
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.rate_limiter import get_limiter
-from maplestats_mcp.shared.xlsx_sheets import fix_dimensions, open_workbook
+from maplestats_mcp.shared.xlsx_sheets import (
+    fix_dimensions,
+    open_workbook,
+    sheet_rows,
+    xls_filled_rows,
+    xls_value,
+)
 
 _LIMITER = get_limiter(
     constants.RATE_LIMIT_SOURCE,
@@ -303,7 +309,7 @@ def _parse_xlsx(body: bytes) -> Workbook:
             # pads every row to it and runs into the parse deadline. The shared
             # helper resets both (xlsx_sheets.fix_dimensions, confirmed live).
             fix_dimensions(sheet)
-            for row in sheet.iter_rows(values_only=True):
+            for row in sheet_rows(sheet):
                 if len(rows) < constants.MAX_ROWS_PER_SHEET:
                     rows.append([_text(c) for c in row])
                 elif any(c is not None and _text(c) for c in row):
@@ -319,12 +325,13 @@ def _parse_xlsx(body: bytes) -> Workbook:
 def _parse_xls(body: bytes) -> Workbook:
     import xlrd
 
-    book = xlrd.open_workbook(file_contents=body)
+    book = xlrd.open_workbook(file_contents=body, formatting_info=True)
     sheets: dict[str, list[list[str]]] = {}
     cut: set[str] = set()
     for sheet in book.sheets():
         rows: list[list[str]] = []
-        for r in range(min(sheet.nrows, constants.MAX_ROWS_PER_SHEET)):
+        filled = xls_filled_rows(sheet)
+        for r in range(min(filled, constants.MAX_ROWS_PER_SHEET)):
             row: list[str] = []
             for c in range(sheet.ncols):
                 cell = sheet.cell(r, c)
@@ -334,11 +341,11 @@ def _parse_xls(body: bytes) -> Workbook:
                 elif cell.ctype == xlrd.XL_CELL_ERROR:
                     row.append("")
                 else:
-                    row.append(_text(cell.value))
+                    row.append(_text(xls_value(book, cell)))
             rows.append(row)
         if any(
             _text(v)
-            for r in range(constants.MAX_ROWS_PER_SHEET, sheet.nrows)
+            for r in range(constants.MAX_ROWS_PER_SHEET, filled)
             for v in sheet.row_values(r)
         ):
             cut.add(sheet.name)

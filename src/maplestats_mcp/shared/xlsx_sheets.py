@@ -11,8 +11,10 @@ legacy `.xls`) and is left as is.
 from __future__ import annotations
 
 import io
+import re
 import warnings
 import zipfile
+from collections.abc import Iterator
 from datetime import date, datetime
 from typing import Any
 
@@ -39,6 +41,58 @@ XLSX_MAX_INFLATED_BYTES = 400 * 1024 * 1024
 XLSX_MAX_PART_BYTES = 32 * 1024 * 1024
 # The members openpyxl parses whole inside load_workbook (plus xl/theme/*).
 _WHOLE_PARTS = frozenset({"xl/sharedStrings.xml", "xl/styles.xml", "xl/workbook.xml"})
+
+
+# In a number format, a quoted or escaped % is only printed; a bare one also multiplies
+# the stored number by 100.
+_FORMAT_LITERAL = re.compile(r'"[^"]*"|\\.')
+
+
+def percent_text(value: Any, number_format: str | None) -> str | None:
+    """A number Excel shows as a percentage, as shown: 0.147 is "14.7%". Else None.
+
+    The file stores the fraction, so without the sign a rate of 14.7% was read as 0.147
+    (Newfoundland and Labrador's tables, 2026-12-25). Digits are the stored ones, less
+    floating-point noise.
+    """
+    if not number_format or "%" not in number_format:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    if "%" not in _FORMAT_LITERAL.sub("", number_format):
+        return None
+    shown = float(f"{value * 100:.12g}")
+    return f"{int(shown) if shown.is_integer() else shown}%"
+
+
+def sheet_rows(worksheet: Any) -> Iterator[list[Any]]:
+    """A read-only sheet's values row by row, percentages as `percent_text` writes them."""
+    for row in worksheet.iter_rows():
+        yield [
+            c.value
+            if not isinstance(c.value, int | float)
+            else (percent_text(c.value, c.number_format) or c.value)
+            for c in row
+        ]
+
+
+def xls_value(book: Any, cell: Any) -> Any:
+    """An .xls cell's value, a percentage as `percent_text` writes it.
+
+    Needs a book opened with formatting_info=True.
+    """
+    if cell.ctype != 2 or cell.xf_index is None:  # 2: xlrd.XL_CELL_NUMBER
+        return cell.value
+    number_format = book.format_map.get(book.xf_list[cell.xf_index].format_key)
+    return percent_text(cell.value, number_format and number_format.format_str) or cell.value
+
+
+def xls_filled_rows(sheet: Any) -> int:
+    """Rows up to the last with content: with formatting_info, formatted blanks count too."""
+    for r in range(sheet.nrows - 1, -1, -1):
+        if any(kind not in (0, 6) for kind in sheet.row_types(r)):  # empty, blank
+            return r + 1
+    return 0
 
 
 def cell_text(value: Any) -> str:
@@ -160,7 +214,7 @@ def read_sheet(body: bytes, sheet: str, max_rows: int) -> tuple[list[list[str]],
         capped = False
         worksheet = workbook[sheet]
         fix_dimensions(worksheet)
-        for raw in worksheet.iter_rows(values_only=True):
+        for raw in sheet_rows(worksheet):
             if len(rows) >= max_rows:
                 capped = True
                 break

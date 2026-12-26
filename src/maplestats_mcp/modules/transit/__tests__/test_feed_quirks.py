@@ -164,12 +164,12 @@ async def test_live_shaped_up_express_feed_reads_through_every_tool(httpx_mock):
         "up_express", "UN", service_date="2026-10-11", start_time="07:00"
     )
     assert [(d.trip_id[-4:], d.local_time) for d in departures.departures] == [
-        ("4008", "08:07:00"),
         ("4109", "08:15:00"),
-        ("4110", "09:22:00"),
         ("4211", "09:30:00"),
-        ("4212", "10:37:00"),
     ]
+
+    # The trains from the airport end here, and nobody boards them.
+    assert "3 arrival(s) are left out" in (departures.provenance.limits or "")
 
     # Rows arrive in descending stop_sequence; the first departure is still sequence 1.
     summary = await client.get_route_summary("up_express", "UP", service_date="2026-10-11")
@@ -335,3 +335,25 @@ async def test_range_host_5xx_is_retried_then_typed(httpx_mock):
     # One HEAD, then the one-byte range fallback with its six attempts.
     methods = [r.method for r in httpx_mock.get_requests()]
     assert methods == ["HEAD"] + ["GET"] * 6
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_a_trip_s_last_stop_is_an_arrival(reverse):
+    header = b"trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type"
+    lines = [
+        b"T1,08:00:00,08:00:00,A,1,0",
+        b"T1,08:10:00,08:10:00,B,2,1",
+        b"T1,08:20:00,08:20:00,A,10,0",  # a loop back to its first stop
+        b"T2,09:00:00,09:00:00,A,1,0",
+    ]
+    if reverse:
+        lines.reverse()
+    found = gtfs.filter_stop_times(
+        lines, gtfs.column_indexes(header), stop_ids=frozenset({"A", "B"})
+    )
+    assert {(r.trip_id, r.stop_sequence): r.arrival_only for r in found} == {
+        ("T1", 1): False,
+        ("T1", 2): True,  # drop-off only
+        ("T1", 10): True,
+        ("T2", 1): False,  # its only row: nothing to tell
+    }

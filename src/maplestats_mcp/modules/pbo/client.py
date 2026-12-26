@@ -275,7 +275,11 @@ def _cell(value: Any, lang: str) -> Value:
         return _pick(value, lang) or None
     if isinstance(value, (int, float, bool)) or value is None:
         return value
-    return str(value)
+    # Markdown's escaped minus sign: "\-120" is -120.
+    text = str(value).replace("\\-", "-")
+    if text != value and re.fullmatch(r"-\d+(\.\d+)?", text):
+        return float(text) if "." in text else int(text)
+    return text
 
 
 def _unique_labels(labels: dict[Any, str]) -> dict[Any, str]:
@@ -368,7 +372,16 @@ def _table(slice_: dict[str, Any], lang: str) -> PboTable | None:
             for row in slice_.get("content") or []
             if isinstance(row, dict)
         ]
-        return PboTable(kind="table", columns=list(labels.values()), rows=rows, **common)
+        # Exactly as the source states them: a table often gives the unit on its first
+        # figure column only, and the others are not guessed.
+        units = {
+            labels[key]: unit
+            for key, v in variables.items()
+            if (unit := _pick((v or {}).get("unit"), lang))
+        }
+        return PboTable(
+            kind="table", columns=list(labels.values()), units=units, rows=rows, **common
+        )
     if kind == "html":
         soup = BeautifulSoup(_pick(slice_.get("content"), lang), "html.parser")
         if soup.find("table") is None:

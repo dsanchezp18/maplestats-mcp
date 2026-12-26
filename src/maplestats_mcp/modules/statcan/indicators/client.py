@@ -57,6 +57,23 @@ def _fold(text: str) -> str:
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
+def _signed_growth(growth_rate: dict[str, Any], lang: str) -> str | None:
+    """The growth text, with the minus sign the feed sometimes leaves to its arrow.
+
+    StatCan's page draws a down arrow beside "1.4%", and `arrow_direction` 2 is all that
+    says so here (1 is up, 0 no arrow; live 2026-12-25). Other entries write "-0.1%".
+    """
+    growth = _localized(growth_rate.get("growth"), lang)
+    if (
+        growth
+        and str(growth_rate.get("arrow_direction")) == "2"
+        and re.search(r"[1-9]", growth)
+        and not re.search(r"[-\u2212\u2013]", growth)
+    ):
+        return f"-{growth.strip()}"
+    return growth
+
+
 def _geo_from_text(value: str) -> int | None:
     """A feed code from a number, a province name or an abbreviation, else None."""
     text = value.strip()
@@ -279,7 +296,7 @@ async def get_indicators(
                 daily_title=_localized(entry.get("daily_title"), lang),
                 source_table=entry.get("source"),
                 release_date=entry.get("release_date"),
-                growth=_localized(growth_rate.get("growth"), lang),
+                growth=_signed_growth(growth_rate, lang),
                 growth_details=_localized(growth_rate.get("details"), lang),
             )
         )

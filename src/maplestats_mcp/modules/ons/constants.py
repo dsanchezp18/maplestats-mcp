@@ -112,6 +112,13 @@ _GDP_CANADA_FR = (
     "celle de l'ONS non."
 )
 
+# Which three months a monthly label of a rolling series covers. Checked 2026-12-25 on every
+# period published: the first group's middle months equal the ONS quarterly value of the same
+# series (223 of 223 quarters; vacancies 102 of 102), and the second group's growth rates are
+# those of the earnings levels (KAB9, KAI7) averaged over the three months ending in the label.
+THREE_MONTHS_CENTRED = frozenset({"MGSX", "LF24", "LF2S", "AP2Y"})
+THREE_MONTHS_ENDING = frozenset({"KAI9", "KAC3"})
+
 # Every series fetched live on 2026-11-08 (scripts/smoke_test_ons.py).
 INDICATORS: dict[str, Indicator] = {
     "cpi_inflation": Indicator(

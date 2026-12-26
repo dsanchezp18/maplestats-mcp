@@ -276,3 +276,47 @@ def test_the_scan_leaves_out_nulls_as_sql_does(op, value):
     assert aggregate._matches(condition, None, "text") is False
     assert aggregate._matches(condition, "Y", "text") is True
     assert aggregate._matches(condition, "X", "text") is False
+
+
+@pytest.mark.parametrize(
+    "cell, number",
+    [
+        # Laval's contracts write "9743,14" beside "9743": half the dollars were left out.
+        ("9743,14", 9743.14),
+        ("9743", 9743.0),
+        ("-0,5", -0.5),
+        ("1 234 567,89", 1234567.89),
+        ("1\u00a0234,5", 1234.5),
+        ("12 500", 12500.0),
+        ("1,234,567", 1234567.0),
+        ("1,234.56", 1234.56),
+        # A thousand in English, one and a bit in French: not guessed.
+        ("1,234", None),
+        ("0,234", 0.234),
+        ("n/a", None),
+        ("", None),
+    ],
+)
+def test_numbers_written_as_text(cell, number):
+    assert aggregate._number(cell) == number
+
+
+async def test_sql_reports_the_cells_it_could_not_read(httpx_mock):
+    _resource(httpx_mock, _COLLISIONS)
+    schema = {"fields": [{"id": "montant", "type": "text"}], "total": 4}
+    _schema(httpx_mock, schema)
+    httpx_mock.add_response(
+        url=re.compile(r".*/action/datastore_search_sql$"),
+        method="POST",
+        json=_ok({"fields": [], "records": [{"m0": 19486.28, "u0": "2"}]}),
+    )
+    result = await aggregate.datastore_aggregate(
+        "montreal",
+        _COLLISIONS,
+        metrics=["sum:montant"],
+        where=[Condition(column="montant", op=">=", value=0)],
+    )
+    assert result.groups == [{"sum:montant": 19486.28}]
+    assert result.skipped_values == {"sum:montant": 2}
+    assert "2 cell(s) not read as a number" in (result.provenance.limits or "")
+    assert "do not meet the > or < condition" in (result.provenance.limits or "")

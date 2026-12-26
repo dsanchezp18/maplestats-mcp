@@ -31,7 +31,12 @@ from urllib.parse import unquote, urlsplit
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 from maplestats_mcp.shared.executor import check_deadline
 from maplestats_mcp.shared.fr_typography import call_error
-from maplestats_mcp.shared.xlsx_sheets import SUSPICIOUS_SHEET_CELLS
+from maplestats_mcp.shared.xlsx_sheets import (
+    SUSPICIOUS_SHEET_CELLS,
+    sheet_rows,
+    xls_filled_rows,
+    xls_value,
+)
 from maplestats_mcp.shared.xlsx_sheets import cell_text as _shared_cell_text
 from maplestats_mcp.shared.xlsx_sheets import fix_dimensions as _fix_dimensions
 from maplestats_mcp.shared.xlsx_sheets import open_workbook as _open_xlsx
@@ -454,22 +459,22 @@ def _trim(row: list[str]) -> list[str]:
 
 
 def _xlsx_rows(sheet: Any) -> Iterator[list[str]]:
-    for index, raw in enumerate(sheet.iter_rows(values_only=True)):
+    for index, raw in enumerate(sheet_rows(sheet)):
         if index % _DEADLINE_EVERY == 0:
             check_deadline()
         yield _trim([cell_text(c) for c in raw])
 
 
-def _open_xls(body: bytes) -> Any:
+def _open_xls(body: bytes, *, formats: bool = False) -> Any:
     import xlrd
 
-    return xlrd.open_workbook(file_contents=body)
+    return xlrd.open_workbook(file_contents=body, formatting_info=formats)
 
 
 def _xls_rows(book: Any, sheet: Any) -> Iterator[list[str]]:
     import xlrd
 
-    for r in range(min(sheet.nrows, MAX_SCAN_ROWS + 1)):
+    for r in range(min(xls_filled_rows(sheet), MAX_SCAN_ROWS + 1)):
         if r % _DEADLINE_EVERY == 0:
             check_deadline()
         row: list[str] = []
@@ -481,7 +486,7 @@ def _xls_rows(book: Any, sheet: Any) -> Iterator[list[str]]:
             elif cell.ctype == xlrd.XL_CELL_ERROR:
                 row.append("")
             else:
-                row.append(cell_text(cell.value))
+                row.append(cell_text(xls_value(book, cell)))
         yield _trim(row)
 
 
@@ -607,12 +612,13 @@ def describe(body: bytes, fmt: FileFormat, only: str | None) -> tuple[int, list[
                 return len(book.sheetnames), summaries
             finally:
                 book.close()
-        book = _open_xls(body)
+        sizes = {s.name: (s.nrows, s.ncols) for s in _open_xls(body).sheets()}
+        book = _open_xls(body, formats=True)
         names = [n for n in book.sheet_names() if only is None or n == only]
         summaries = [
             _summary(
                 n,
-                (book.sheet_by_name(n).nrows, book.sheet_by_name(n).ncols),
+                sizes[n],
                 _xls_rows(book, book.sheet_by_name(n)),
             )
             for n in names[:MAX_DESCRIBED_SHEETS]
@@ -664,7 +670,7 @@ def scan(
                 return scan_rows(_xlsx_rows(worksheet), csv_like=False, **options)
             finally:
                 book.close()
-        book = _open_xls(body)
+        book = _open_xls(body, formats=True)
         return scan_rows(_xls_rows(book, book.sheet_by_name(sheet)), csv_like=False, **options)
     except (InvalidInput, UpstreamError):
         raise

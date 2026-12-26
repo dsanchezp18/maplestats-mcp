@@ -486,3 +486,23 @@ def test_cache_cap_survives_a_file_it_cannot_remove(monkeypatch, tmp_path, caplo
     assert not removable.exists()  # eviction went on past the locked file
     assert target.exists()
     assert "locked.csv" in caplog.text
+
+
+async def test_total_of_a_variable_is_its_weighted_sum(monkeypatch, tmp_path):
+    variables = [
+        PumfVariable(name="TOTINC", width=8, values=[]),
+        PumfVariable(name="WEIGHT", width=16, label="weight", values=[]),
+    ]
+    text = "TOTINC,WEIGHT\n40000,10\n60000,30\n88888888,10\n99999999,10\n"
+    arguments = {"rows": [], "value_variable": "TOTINC"}
+    table = await _tabulate_file(
+        monkeypatch, tmp_path, _OTHER_PUMF, text, variables, statistic="total", **arguments
+    )
+    # It used to answer 60, the number of people, under value_variable TOTINC.
+    assert [(c.estimate, c.unweighted_n) for c in table.cells] == [(2_200_000.0, 2)]
+    assert any("weighted sum of TOTINC, not a number of people" in n for n in table.notes)
+    assert any("the total leaves out TOTINC's reserve codes" in n for n in table.notes)
+    with pytest.raises(InvalidInput, match="takes no value_variable"):
+        await _tabulate_file(
+            monkeypatch, tmp_path, _OTHER_PUMF, text, variables, statistic="share", **arguments
+        )

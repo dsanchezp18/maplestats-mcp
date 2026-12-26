@@ -21,7 +21,8 @@ CACHE_TTL_FILE_SECONDS = 6 * 60 * 60
 
 ROWS_DEFAULT = 100
 ROWS_MAX = 2000
-DATE_COLUMNS = ("Date", "Year", "Année", "Annee")
+# "Week End" is the date of the weekly refinery runs; their French file keeps the name.
+DATE_COLUMNS = ("Date", "Week End", "Year", "Année", "Annee")
 # A file with a Year column and no Date column can carry the month beside it; the two give
 # each row a month span instead of a whole-year one.
 MONTH_COLUMNS = ("Month", "Mois")

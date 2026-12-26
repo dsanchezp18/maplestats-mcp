@@ -312,6 +312,9 @@ async def _scan_stop_times(
             _raise_missing_file(key, "stop_times.txt", lang)
         rows: list[gtfs.StopTimeRow] = []
         indexes: dict[str, int] | None = None
+        # The end of the batch before, so a trip cut by a batch boundary still shows its
+        # last stop: `held` lines are context, except the final one, not yet matched.
+        held: list[bytes] = []
         async with _SCANS:
             async for batch in stream_member_lines(
                 directory.url, member, blob=directory.blob, lang=lang
@@ -319,13 +322,29 @@ async def _scan_stop_times(
                 if indexes is None:
                     indexes = gtfs.column_indexes(batch[0])
                     batch = batch[1:]
+                if not batch:
+                    continue
+                lines = [*held, *batch]
                 rows.extend(
                     await run_in_pool(
                         gtfs.filter_stop_times,
-                        batch,
+                        lines,
                         indexes,
                         stop_ids=stop_ids,
                         trip_ids=trip_ids,
+                        start=max(len(held) - 1, 0),
+                        stop=len(lines) - 1,
+                    )
+                )
+                held = lines[-constants.TRIP_CONTEXT_LINES :]
+            if held and indexes is not None:
+                rows.extend(
+                    gtfs.filter_stop_times(
+                        held,
+                        indexes,
+                        stop_ids=stop_ids,
+                        trip_ids=trip_ids,
+                        start=len(held) - 1,
                     )
                 )
         return rows
@@ -1119,6 +1138,7 @@ async def get_stop_departures(
     )
 
     entries: list[tuple[int, bool, StopCall]] = []
+    arrivals = 0
     for call in calls:
         if route_record and call.trip.route_id != route_record.route_id:
             continue
@@ -1130,14 +1150,31 @@ async def get_stop_departures(
         if seconds is None:
             continue
         if call.trip.service_id in today and seconds >= from_seconds:
-            entries.append((seconds, False, call))
+            if call.row.arrival_only:
+                arrivals += 1
+            else:
+                entries.append((seconds, False, call))
         # A trip that began the previous service day and runs past 24:00.
         if (
             call.trip.service_id in yesterday
             and seconds >= 86400
             and seconds - 86400 >= from_seconds
         ):
-            entries.append((seconds - 86400, True, call))
+            if call.row.arrival_only:
+                arrivals += 1
+            else:
+                entries.append((seconds - 86400, True, call))
+    arrivals_note = (
+        pick(
+            lang,
+            f"{arrivals} arrival(s) are left out: trips that end here or only drop off, "
+            "which nobody can board.",
+            f"{arrivals} arrivée(s) ne sont pas listées : voyages qui se terminent ici ou n'y "
+            "font que descendre des passagers, et où l'on ne peut pas monter.",
+        )
+        if arrivals
+        else None
+    )
     entries.sort(key=lambda e: (e[0], e[2].trip.route_id, e[2].trip.trip_id))
 
     departures: list[Departure] = []
@@ -1173,7 +1210,10 @@ async def get_stop_departures(
             dir_cached and scan_cached,
             "transit.StopDepartures",
             lang,
-            extra_limits=" ".join(part for part in (family_cut, frequency_note) if part) or None,
+            extra_limits=" ".join(
+                part for part in (family_cut, frequency_note, arrivals_note) if part
+            )
+            or None,
         ),
     )
 

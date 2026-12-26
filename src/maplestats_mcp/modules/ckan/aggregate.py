@@ -51,9 +51,17 @@ _NUMERIC_TYPES = frozenset(
     }
 )  # fmt: skip
 _DATE_TYPES = frozenset({"date", "timestamp", "timestamptz", "time", "timetz"})
-# A number as text: optional sign, digits, optional decimals, spaces around allowed.
-_NUMBER = re.compile(r"^\s*[-+]?\d+(\.\d+)?\s*$")
-_SQL_NUMBER = r"^\s*[-+]?[0-9]+([.][0-9]+)?\s*$"
+# Numbers stored as text, in patterns that Python and PostgreSQL read alike. Laval's
+# contracts hold "9743,14" beside "9743": reading only the plain form left half of the
+# table's dollars out of a sum with no word about it (2026-12-25).
+_SPACES = " \u00a0\u202f"
+_NUMBER = r"^\s*[-+]?[0-9]+([.][0-9]+)?\s*$"
+# 1,234 is a thousand in English and one and a bit in French: never guessed.
+_AMBIGUOUS = r"^\s*[-+]?[1-9][0-9]{0,2},[0-9]{3}\s*$"
+# 9743,14 and 1 234 567,89 and 1 234.5: spaces out, comma to point.
+_FRENCH_NUMBER = rf"^\s*[-+]?([0-9]+,[0-9]+|[0-9]{{1,3}}([{_SPACES}][0-9]{{3}})+([.,][0-9]+)?)\s*$"
+# 1,234,567 and 1,234.56: commas out.
+_ENGLISH_NUMBER = r"^\s*[-+]?[0-9]{1,3}((,[0-9]{3})+[.][0-9]+|(,[0-9]{3}){2,})\s*$"
 _MAX_GROUP_COLUMNS = 5
 _MAX_METRICS = 10
 
@@ -77,8 +85,14 @@ def _number(value: Any) -> float | None:
         return None
     if isinstance(value, int | float):
         return float(value) if math.isfinite(value) else None
-    if isinstance(value, str) and _NUMBER.match(value):
+    if not isinstance(value, str) or re.match(_AMBIGUOUS, value):
+        return None
+    if re.match(_NUMBER, value):
         return float(value)
+    if re.match(_FRENCH_NUMBER, value):
+        return float(re.sub(rf"[{_SPACES}]", "", value).replace(",", "."))
+    if re.match(_ENGLISH_NUMBER, value):
+        return float(value.replace(",", ""))
     return None
 
 
@@ -181,9 +195,39 @@ def _num_literal(value: float) -> str:
 def _numeric_expr(column: str, kind: str) -> str:
     if kind in _NUMERIC_TYPES:
         return _ident(column)
-    # Text holding numbers: only cells that are plain numbers are cast.
+    # Text holding numbers: only cells read as one number are cast, as in _number().
+    col = f"{_ident(column)}::text"
+    french = col
+    for space in _SPACES:
+        french = f"REPLACE({french}, '{space}', '')"
+    return (
+        f"CASE WHEN {col} ~ '{_AMBIGUOUS}' THEN NULL "
+        f"WHEN {col} ~ '{_NUMBER}' THEN {col}::numeric "
+        f"WHEN {col} ~ '{_FRENCH_NUMBER}' THEN REPLACE({french}, ',', '.')::numeric "
+        f"WHEN {col} ~ '{_ENGLISH_NUMBER}' THEN REPLACE({col}, ',', '')::numeric END"
+    )
+
+
+def _reads_text(metric: _Metric, kinds: dict[str, str]) -> bool:
+    """Whether the metric reads numbers out of a text column, where a cell can be left out."""
+    if metric.column is None or metric.fn == "count":
+        return False
+    return kinds[metric.column] not in _NUMERIC_TYPES | _DATE_TYPES
+
+
+def _unread_sql(column: str, kind: str) -> str:
+    """True for a cell that holds something and is not read as a number."""
     col = _ident(column)
-    return f"CASE WHEN {col}::text ~ '{_SQL_NUMBER}' THEN {col}::text::numeric END"
+    return f"({col}::text ~ '[^[:space:]]' AND ({_numeric_expr(column, kind)}) IS NULL)"
+
+
+def _orders_text(cond: Condition, kind: str) -> bool:
+    """Whether the condition orders the numbers held in a text column."""
+    return (
+        cond.op in (">", ">=", "<", "<=")
+        and _number(cond.value) is not None
+        and kind not in _NUMERIC_TYPES | _DATE_TYPES
+    )
 
 
 def _value_sql(column: str, kind: str, value: Any, lang: str) -> str:
@@ -250,6 +294,11 @@ def build_sql(
 ) -> str:
     select = [_ident(c) for c in group_by]
     select += [f'{_metric_sql(m, kinds)} AS "m{i}"' for i, m in enumerate(metrics)]
+    # Cells left out, over the whole table: the window sums the groups LIMIT cuts too.
+    for i, m in enumerate(metrics):
+        if m.column is not None and _reads_text(m, kinds):
+            unread = f"SUM(CASE WHEN {_unread_sql(m.column, kinds[m.column])} THEN 1 ELSE 0 END)"
+            select.append(f'{f"SUM({unread}) OVER ()" if group_by else unread} AS "u{i}"')
     sql = f"SELECT {', '.join(select)} FROM {_ident(resource_id)}"
     if where:
         sql += " WHERE " + " AND ".join(_condition_sql(c, kinds[c.column], lang) for c in where)
@@ -667,6 +716,10 @@ async def datastore_aggregate(
                 }
                 for r in records
             ]
+            for i, m in enumerate(parsed):
+                unread = int(records[0].get(f"u{i}") or 0) if records else 0
+                if unread:
+                    skipped[m.label] = unread
     method = "sql" if rows is not None else "scan"
     first_params: dict[str, Any] | None = None
     if rows is None:
@@ -693,6 +746,8 @@ async def datastore_aggregate(
     elif matched is None and "count" in [m.label for m in parsed] and not more:
         matched = sum(int(r.get("count") or 0) for r in rows)
 
+    # A text cell that is not a number fails ">" and "<" whatever it says.
+    ordered = sorted({c.column for c in conditions if _orders_text(c, kinds[c.column])})
     limits = [
         pick(
             lang,
@@ -706,10 +761,22 @@ async def datastore_aggregate(
         sql_note,
         pick(
             lang,
-            f"{sum(skipped.values()):,} non-numeric cell(s) left out of the totals",
-            f"{sum(skipped.values()):,} cellule(s) non numérique(s) exclue(s) des totaux",
+            f"{sum(skipped.values()):,} cell(s) not read as a number and left out of the totals "
+            "(text, or a form such as 1,234 that is a thousand in English and a decimal in "
+            "French)",
+            f"{sum(skipped.values()):,} cellule(s) non lue(s) comme un nombre et exclue(s) des "
+            "totaux (du texte, ou une forme comme 1,234, un millier en anglais et une décimale "
+            "en français)",
         )
         if skipped
+        else None,
+        pick(
+            lang,
+            f"rows whose {ordered} is not readable as a number do not meet the > or < condition",
+            f"les lignes dont {ordered} ne se lit pas comme un nombre ne remplissent pas la "
+            "condition > ou <",
+        )
+        if ordered
         else None,
     ]
     path = "datastore_search_sql" if method == "sql" else "datastore_search"

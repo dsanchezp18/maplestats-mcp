@@ -131,6 +131,9 @@ class StopTimeRow(NamedTuple):
     departure: str
     stop_id: str
     stop_sequence: int
+    # Nobody can board here: the trip ends at this row, or the row is drop-off only
+    # (pickup_type 1). Worked out for a scan by stop only.
+    arrival_only: bool = False
 
 
 def column_indexes(header: bytes) -> dict[str, int]:
@@ -160,18 +163,50 @@ def _row_from(line: bytes, indexes: dict[str, int]) -> StopTimeRow | None:
         return None
 
 
+def _ends_trip(lines: list[bytes], at: int, row: StopTimeRow, indexes: dict[str, int]) -> bool:
+    """Whether `row` (lines[at]) has the highest stop_sequence of its trip.
+
+    Feeds write a trip's rows together, in either order (Kamloops writes them last stop
+    first), so the walk stops at the first row of another trip. A trip of one row is not
+    called an arrival: there is nothing to tell.
+    """
+    others = 0
+    for step in (1, -1):
+        i = at + step
+        while 0 <= i < len(lines):
+            other = _row_from(lines[i], indexes) if lines[i] else None
+            if other is None or other.trip_id != row.trip_id:
+                break
+            if other.stop_sequence > row.stop_sequence:
+                return False
+            others += 1
+            i += step
+    return others > 0
+
+
+def _drop_off_only(line: bytes, indexes: dict[str, int]) -> bool:
+    at = indexes.get("pickup_type")
+    if at is None:
+        return False
+    fields = _fields(line)
+    return at < len(fields) and fields[at].strip() == "1"
+
+
 def filter_stop_times(
     lines: list[bytes],
     indexes: dict[str, int],
     *,
     stop_ids: frozenset[str] | None = None,
     trip_ids: frozenset[str] | None = None,
+    start: int = 0,
+    stop: int | None = None,
 ) -> list[StopTimeRow]:
     """Rows of stop_times.txt for the given stops or trips (exactly one is given).
 
     A substring or prefix test runs first, in C, on every line; only the
     survivors are parsed, and their stop/trip id is re-checked on the parsed
     field, so an id that merely appears inside another column never matches.
+    Only lines[start:stop] are matched; the others are context for a trip's last stop.
     """
     if (stop_ids is None) == (trip_ids is None):
         raise ValueError("Pass exactly one of stop_ids or trip_ids.")
@@ -194,7 +229,8 @@ def filter_stop_times(
     # column order: otherwise each line is parsed and its trip_id checked.
     trip_first = indexes.get("trip_id") == 0
     found: list[StopTimeRow] = []
-    for line in lines:
+    for at in range(start, len(lines) if stop is None else stop):
+        line = lines[at]
         if not line:
             continue
         if needle is not None:
@@ -211,5 +247,9 @@ def filter_stop_times(
             continue
         if trip_ids is not None and row.trip_id not in trip_ids:
             continue
+        if stop_ids is not None and (
+            _drop_off_only(line, indexes) or _ends_trip(lines, at, row, indexes)
+        ):
+            row = row._replace(arrival_only=True)
         found.append(row)
     return found

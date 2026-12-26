@@ -120,9 +120,11 @@ if config.get_pumf_tabulate_enabled():
         Use for: population estimates from survey microdata, e.g. labour
         force status by province from the LFS, or mean hourly earnings. rows
         are up to 3 codebook variables to group by; filters keep only the
-        listed codes (e.g. {"PROV": ["48"]}); share gives percentages within
-        each group of all but the last row variable; mean leaves out records with
-        a special code (not applicable, not stated). Uses the survey weight
+        listed codes (e.g. {"PROV": ["48"]}). total counts people, or sums
+        value_variable (an amount, hours) when it is given; share gives
+        percentages within each group of all but the last row variable; mean
+        needs value_variable. Sums and means leave out records with a special
+        code (not applicable, not stated). Uses the survey weight
         (default: the codebook's main weight) and returns unweighted counts,
         flagging small cells. Standard errors and CVs follow the survey's user
         guide where verified: replicate weights (2021 Census individuals, EICS,

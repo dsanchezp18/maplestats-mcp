@@ -1066,8 +1066,8 @@ async def query_table(
     notes: list[str] = []
 
     wanted_places = _as_list(province)
+    isos = _match_jurisdictions(dataset, wanted_places, lang) if wanted_places else set()
     if wanted_places:
-        isos = _match_jurisdictions(dataset, wanted_places, lang)
         records = [r for r in records if r.iso in isos]
     if year_from is not None:
         records = [r for r in records if r.year >= year_from]
@@ -1083,6 +1083,7 @@ async def query_table(
         chosen_by_index[index] = _matching_labels(dataset, index, values, spec, lang)
     for index, allowed in chosen_by_index.items():
         records = [r for r in records if r.labels[index][0] in allowed]
+    before_drop = records
     if drop_missing:
         records = [r for r in records if r.value is not None]
     legend = constants.QUALIFIERS_FR if lang == "fr" else constants.QUALIFIERS_EN
@@ -1127,6 +1128,24 @@ async def query_table(
                         lang,
                         f"The sums include non-provincial jurisdictions {odd}.",
                         f"Les sommes comprennent des administrations non provinciales {odd}.",
+                    )
+                )
+            # Who the table covers for these categories in any year, asked places only.
+            covered = {
+                r.iso
+                for r in dataset.records
+                if (not wanted_places or r.iso in isos)
+                and all(r.labels[i][0] in allowed for i, allowed in chosen_by_index.items())
+            }
+            absent = _absent_jurisdictions(before_drop, covered)
+            if absent:
+                notes.append(
+                    fr_or_en(
+                        lang,
+                        "These sums are not complete: no figure in the file for "
+                        f"{'; '.join(absent)}.",
+                        "Ces sommes sont incomplètes : le fichier n'a aucun chiffre pour "
+                        f"{' ; '.join(absent)}.",
                     )
                 )
     if dataset.duplicate_groups:
@@ -1224,6 +1243,31 @@ def _plain(dataset: Dataset, records: list[Record], lang: Lang, unit: str | None
         )
         for r in ordered
     ]
+
+
+def _absent_jurisdictions(records: list[Record], covered: set[str]) -> list[str]:
+    """ "NB 2022-2024, 2019" for each province or territory with no figure in a summed year.
+
+    A province that has not reported has no row at all: the 2022-2024 totals of timber
+    revenue came without New Brunswick, and `n_missing` counted nothing (2026-12-25).
+    """
+    figures: dict[int, set[str]] = {r.year: set() for r in records}
+    for r in records:
+        if r.value is not None:
+            figures[r.year].add(r.iso)
+    out: list[str] = []
+    for iso in sorted(covered - {"GC", "NP"}):
+        years = sorted(year for year, present in figures.items() if iso not in present)
+        runs: list[list[int]] = []
+        for year in years:
+            if runs and year == runs[-1][1] + 1:
+                runs[-1][1] = year
+            else:
+                runs.append([year, year])
+        if runs:
+            spans = [str(a) if a == b else f"{a}-{b}" for a, b in runs]
+            out.append(f"{iso} {', '.join(spans)}")
+    return out
 
 
 def _aggregate(
