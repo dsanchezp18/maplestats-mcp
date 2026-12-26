@@ -22,7 +22,8 @@ from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, TooLarge, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.fr_typography import call_error
-from maplestats_mcp.shared.i18n import pick
+from maplestats_mcp.shared.i18n import call_lang, pick
+from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
 _TABULAR_ITEMS = {"CSV", "CSV Collection", "Microsoft Excel", "ZIP", "ZIP Archive"}
@@ -234,6 +235,9 @@ def _apply_scan(
     result.columns = scan.columns
     result.rows = scan.rows
     result.total_rows = scan.total_rows
+    result.provenance.limits = join_limits(
+        result.provenance.limits, *file_tables.page_notes(scan, call_lang())
+    )
     end = result.offset + len(scan.rows)
     if limit and end < scan.total_rows:
         result.next_offset = end

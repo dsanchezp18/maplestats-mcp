@@ -315,7 +315,7 @@ def _span(cell: Tag, attribute: str, cap: int) -> int:
     return min(cap, max(1, int(raw))) if len(raw) < 10 else cap
 
 
-def _html_grid(table: Tag) -> list[list[str]]:
+def html_grid(table: Tag) -> list[list[str]]:
     """Cell text of one <table>, rows as written but colspans and rowspans expanded.
 
     The cell text repeats across the columns of a colspan and down the rows of a
@@ -391,7 +391,7 @@ def _table(slice_: dict[str, Any], lang: str) -> PboTable | None:
             line
             for table in soup.find_all("table")
             if table.find_parent("table") is None
-            for line in _html_grid(table)
+            for line in html_grid(table)
         ]
         return PboTable(kind="html", cells=[c for c in cells if any(c)], **common)
     if kind == "kvlist" and not slice_.get("print_only"):

@@ -99,7 +99,10 @@ _NOTES = {
             "Ontario is not covered: its terms of use forbid scraping and limit copying to "
             "personal use (see 'blocked'). Federal results are in elections_results_."
         ),
-        "By-elections are not covered for any province.",
+        (
+            "By-elections are not covered for any province. In Quebec, the files of 2003 "
+            "(Champlain) and 1994 (Saint-Jean) carry the new election held after a tie."
+        ),
     ],
     "fr": [
         (
@@ -142,7 +145,11 @@ _NOTES = {
             "automatisée et limitent la copie à un usage personnel (voir « blocked »). Les résultats fédéraux "
             "sont dans elections_results_."
         ),
-        "Les élections partielles ne sont couvertes pour aucune province.",
+        (
+            "Les élections partielles ne sont couvertes pour aucune province. Au Québec, les "
+            "fichiers de 2003 (Champlain) et de 1994 (Saint-Jean) donnent la nouvelle élection "
+            "tenue après une égalité."
+        ),
     ],
 }
 
@@ -306,7 +313,33 @@ def _fr_int(number: int) -> str:
     return f"{number:,}".replace(",", NBSP)
 
 
-def _final(lang: str) -> str:
+def _new_election(election: constants.Election, districts: Iterable[str], lang: str) -> str | None:
+    """Says that one of `districts` carries the figures of a later vote, held after a tie."""
+    if election.province != "qc" or election.date not in constants.QC_NEW_ELECTIONS:
+        return None
+    district, held = constants.QC_NEW_ELECTIONS[election.date]
+    if district not in districts:
+        return None
+    return fr_or_en(
+        lang,
+        f"{district}: the vote of {election.date} was a tie, and the source file gives the "
+        f"figures of the new election held there on {held} (votes, electors, turnout, winner), "
+        "so any total that includes it mixes the two dates.",
+        f"{district} : le vote du {election.date} s'est soldé par une égalité, et le fichier "
+        f"source donne les chiffres de la nouvelle élection tenue le {held} (votes, électeurs, "
+        "participation, gagnant) ; tout total qui l'inclut mêle donc les deux dates.",
+    )
+
+
+def _final(lang: str, new_election: str | None = None) -> str:
+    if new_election:
+        return fr_or_en(
+            lang,
+            "Official results are final; by-elections are not included, except the new election "
+            "described in limits.",
+            "Les résultats officiels sont définitifs ; les élections partielles ne sont pas "
+            "incluses, sauf la nouvelle élection décrite dans limits.",
+        )
     return fr_or_en(
         lang,
         "Official results are final; by-elections are not included.",
@@ -494,6 +527,16 @@ async def get_results(
             )
         )
     truncated = offset + limit < total
+    new_election = _new_election(edition, seen, lang)
+    showing = (
+        fr_or_en(
+            lang,
+            f"Showing rows {offset + 1} to {offset + len(page)} of {total}.",
+            f"Lignes {offset + 1} à {offset + len(page)} sur {total}.",
+        )
+        if truncated
+        else None
+    )
     return ElectionResults(
         province=code,
         election_date=edition.date,
@@ -509,7 +552,7 @@ async def get_results(
             url=_source_url(edition),
             cached=cached,
             schema_name="elections_provincial.ElectionResults",
-            freshness=_final(lang),
+            freshness=_final(lang, new_election),
             coverage=fr_or_en(
                 lang,
                 f"{constants.PROVINCES[code][0]} general election of {edition.date}, "
@@ -519,17 +562,7 @@ async def get_results(
             ),
             limits=_limits(
                 code,
-                _english_only(
-                    code,
-                    lang,
-                    fr_or_en(
-                        lang,
-                        f"Showing rows {offset + 1} to {offset + len(page)} of {total}.",
-                        f"Lignes {offset + 1} à {offset + len(page)} sur {total}.",
-                    )
-                    if truncated
-                    else None,
-                ),
+                _english_only(code, lang, " ".join(filter(None, (new_election, showing))) or None),
                 lang,
             ),
             lang=lang,
@@ -574,6 +607,7 @@ async def get_seats(province: str, election: str | None = None, lang: Lang = "en
         for name in votes
     ]
     parties.sort(key=lambda p: (-p.seats, -p.votes))
+    new_election = _new_election(edition, {d.name for d in districts}, lang)
     return SeatSummary(
         province=code,
         election_date=edition.date,
@@ -590,9 +624,11 @@ async def get_seats(province: str, election: str | None = None, lang: Lang = "en
             schema_name="elections_provincial.SeatSummary",
             freshness=fr_or_en(
                 lang,
-                "Computed from the district rows; by-elections are not included.",
+                "Computed from the district rows; by-elections are not included"
+                + (", except the new election described in limits." if new_election else "."),
                 "Calculé à partir des lignes par circonscription ; les élections partielles ne "
-                "sont pas incluses.",
+                "sont pas incluses"
+                + (", sauf la nouvelle élection décrite dans limits." if new_election else "."),
             ),
             coverage=fr_or_en(
                 lang,
@@ -601,7 +637,8 @@ async def get_seats(province: str, election: str | None = None, lang: Lang = "en
             ),
             limits=_limits(
                 code,
-                fr_or_en(
+                (f"{new_election} " if new_election else "")
+                + fr_or_en(
                     lang,
                     "Independent candidates appear under the label each source uses."
                     + (

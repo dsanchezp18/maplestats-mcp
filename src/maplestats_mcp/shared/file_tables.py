@@ -21,7 +21,7 @@ import io
 import zipfile
 from collections import Counter
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, time
 from itertools import chain, islice
 from pathlib import PurePosixPath
@@ -31,6 +31,7 @@ from urllib.parse import unquote, urlsplit
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 from maplestats_mcp.shared.executor import check_deadline
 from maplestats_mcp.shared.fr_typography import call_error
+from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.xlsx_sheets import (
     SUSPICIOUS_SHEET_CELLS,
     sheet_rows,
@@ -55,6 +56,7 @@ PREVIEW_ROWS = 3
 PREVIEW_SCAN_ROWS = 40
 MAX_DESCRIBED_SHEETS = 25
 CELL_MAX_CHARS = 500
+NOTED_COLUMNS_MAX = 5
 ROWS_LIMIT_DEFAULT = 50
 HEADER_CANDIDATES_MAX = 5
 # Rows between checks of the parse budget (shared/executor.py): often enough
@@ -94,6 +96,43 @@ class ScanResult:
     rows: list[dict[str, str]]
     total_rows: int
     capped: bool
+    # Columns with a cell cut at CELL_MAX_CHARS on this page, and matching rows with filled
+    # cells past the last column. page_notes() says both. Not compared: table_store.query, whose
+    # one caller states the cut itself (arcgis_hub/files.py), fills neither.
+    cut_columns: list[str] = field(default_factory=list, compare=False)
+    wide_rows: int = field(default=0, compare=False)
+
+
+def page_notes(result: ScanResult, lang: str) -> list[str]:
+    """What a page leaves out of the file's cells, for the reader's `limits`."""
+    notes: list[str] = []
+    if result.cut_columns:
+        shown = ", ".join(repr(name) for name in result.cut_columns[:NOTED_COLUMNS_MAX])
+        more = len(result.cut_columns) - NOTED_COLUMNS_MAX
+        notes.append(
+            pick(
+                lang,
+                f"cells are cut at {CELL_MAX_CHARS} characters; longer ones on this page are in "
+                + shown
+                + (f" and {more} more columns" if more > 0 else ""),
+                f"les cellules sont coupées à {CELL_MAX_CHARS} caractères ; cette page en a de "
+                f"plus longues dans {shown}" + (f" et {more} autres colonnes" if more > 0 else ""),
+            )
+        )
+    if result.wide_rows:
+        width = len(result.all_columns)
+        notes.append(
+            pick(
+                lang,
+                f"{result.wide_rows} matching rows have cells past column {width}, the last one "
+                "found near the top of the file, and those cells are not shown: pass header_row "
+                "for the table lower down",
+                f"{result.wide_rows} lignes trouvées ont des cellules après la colonne {width}, "
+                "la dernière repérée en haut du fichier, et ces cellules ne sont pas montrées : "
+                "passez header_row pour le tableau situé plus bas",
+            )
+        )
+    return notes
 
 
 def decode(body: bytes) -> str:
@@ -349,6 +388,10 @@ def scan_rows(
     scanned = 0
     capped = False
     page: list[dict[str, str]] = []
+    cut: set[int] = set()
+    wide_rows = 0
+    # Columns the caller chose are all it asked for, unless `contains` matched past them.
+    every_cell = not columns or needle is not None
     for row in chain(after, iterator):
         if not any(row):
             continue
@@ -362,7 +405,10 @@ def scan_rows(
             continue
         if needle and not any(needle in cell.casefold() for cell in row):
             continue
+        if every_cell and len(row) > width and any(row[width:]):
+            wide_rows += 1
         if offset <= total < offset + limit:
+            cut.update(i for i in chosen if i < len(row) and len(row[i]) > CELL_MAX_CHARS)
             page.append(
                 {names[i]: (row[i][:CELL_MAX_CHARS] if i < len(row) else "") for i in chosen}
             )
@@ -374,6 +420,8 @@ def scan_rows(
         rows=page,
         total_rows=total,
         capped=capped,
+        cut_columns=[names[i] for i in chosen if i in cut],
+        wide_rows=wide_rows,
     )
 
 

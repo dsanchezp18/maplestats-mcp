@@ -38,6 +38,10 @@ class FrtTableInfo(BaseModel):
     sheet: str
     columns: list[str] = Field(default_factory=list)
     units: list[str] = Field(default_factory=list, description="Units stated in the header.")
+    column_units: dict[str, str] = Field(
+        default_factory=dict,
+        description="Unit of each column, given when the table has more than one unit.",
+    )
     row_count: int
     first_row: str | None = Field(default=None, description="First row label, e.g. '1966-67'.")
     last_row: str | None = None

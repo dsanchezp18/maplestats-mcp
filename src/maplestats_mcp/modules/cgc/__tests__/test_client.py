@@ -637,3 +637,28 @@ async def test_files_are_read_off_the_event_loop(httpx_mock, monkeypatch):
     await client.describe_exports()
     assert len(threads) == 2
     assert all(name.startswith("maple-parse") for name in threads)
+
+
+# The labels of September 2026 (live 2026-12-26): containers under one, terminals under the other.
+_KOREA = (
+    "2026,August,Wheat,X,5,CONTAINER,Vancouver,Asia,South Korea\r\n"
+    "2026,September,Wheat,X,12.5,CONTAINER,Vancouver,Asia,South Korea\r\n"
+    "2026,September,Wheat,X,32.6,TERMINALS,Vancouver,Asia,Republic of Korea\r\n"
+    "2026,September,Wheat,X,1,CONTAINER,Vancouver,Europe,Russian Federation\r\n"
+).encode("cp1252")
+
+
+@pytest.mark.parametrize("name", ["South Korea", "republic of korea"])
+async def test_a_destination_under_two_labels_is_read_whole(httpx_mock, name):
+    httpx_mock.add_response(url=constants.EXPORTS_URL_EN, content=EXPORTS + _KOREA)
+    result = await client.query_exports(destination=name, frequency="year", group_by=[])
+    assert [(r.period, r.ktonnes) for r in result.rows] == [("2026", 50.1)]
+    limits = result.provenance.limits or ""
+    assert "'Republic of Korea' + 'South Korea'" in limits
+    russia = await client.query_exports(destination="Russia")
+    assert russia.total_ktonnes == 1.0
+    assert "several labels" not in (russia.provenance.limits or "")
+    markets = await client.query_exports(frequency="year", group_by=["destination"])
+    assert "'Republic of Korea' + 'South Korea'" in (markets.provenance.limits or "")
+    grains = await client.query_exports(frequency="year", group_by=["grain"])
+    assert "several labels" not in (grains.provenance.limits or "")

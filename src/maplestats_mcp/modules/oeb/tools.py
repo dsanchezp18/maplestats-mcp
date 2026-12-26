@@ -95,7 +95,7 @@ async def oeb_query_dataset(
     distributor matches every word in the company name (current or historical
     name); year matches the Year/Fiscal Year column; fields keeps the company,
     year and the columns whose names contain each entry ("SAIDI",
-    "Total Customers"); where is {column: value}, exact match ignoring case
+    "Total Customers"); where is {column: value}, exact match ignoring case, numbers as numbers
     ({"Cause of Interruption": "Tree Contacts"}). dataset, file, release and
     sheet as in oeb_describe_dataset. Returns at most max_rows (1-1000) rows and
     the total count.

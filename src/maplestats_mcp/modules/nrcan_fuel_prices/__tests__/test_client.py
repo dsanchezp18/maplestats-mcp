@@ -9,7 +9,7 @@ in `headers`. The figures are the live ones for those dates.
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 
 import httpx
 import pytest
@@ -378,3 +378,17 @@ def test_module_and_tool_descriptions_say_nrcans_terms_apply():
         doc = fn.__doc__ or ""
         assert "NRCan's terms apply" in doc and "provenance.licence" in doc
         assert doc.index("provenance.licence") < doc.index("Keywords:")
+
+
+@pytest.mark.parametrize(
+    ("today", "unfinished"), [("2026-12-25", True), ("2026-12-31", True), ("2027-01-01", False)]
+)
+async def test_the_current_month_is_not_over(httpx_mock, monkeypatch, today, unfinished):
+    monkeypatch.setattr(client, "_today", lambda: date.fromisoformat(today))
+    _listing(httpx_mock)
+    rows = [("2026-11", "157.9", "-", "-", "-"), ("2026-12", "148.2", "-", "-", "-")]
+    caption = "Monthly Average Retail Prices for Regular Gasoline in 2026"
+    _year_page(httpx_mock, 2026, _table(caption, "Date", ["Canada"], rows))
+    result = await client.get_prices("regular", ["Canada"], "monthly", year=2026)
+    assert [r.period for r in result.rows] == ["2026-11", "2026-12"]
+    assert ("(2026-12) is not over" in (result.note or "")) is unfinished

@@ -499,3 +499,37 @@ def test_party_filter_splits_only_dotted_codes():
     # "M" is not a code of its own: the "-M" of the plain code "CPC-M" is not split off.
     assert client._party_filter("m", ["CPC-M"])(None, "CPC-M") is False
     assert client._party_filter("cpc-m", ["CPC-M"])(None, "CPC-M") is True
+
+
+@pytest.mark.parametrize(
+    ("election", "district", "held"),
+    [("2003", "Champlain", "2003-05-20"), ("1994", "Saint-Jean", "1994-10-24")],
+)
+@pytest.mark.parametrize("lang", ["en", "fr"])
+async def test_a_riding_voted_again_after_a_tie_is_dated(
+    httpx_mock, election, district, held, lang
+):
+    # The riding's figures in the 2003 file (live 2026-12-26), those of May 20, beside another.
+    ridings = [
+        {
+            "nomCirconscription": name,
+            "numeroCirconscription": number,
+            "candidats": [
+                {"abreviationPartiPolitique": "P.Q.", "nom": "A", "nbVoteTotal": 10073},
+                {"abreviationPartiPolitique": "P.L.Q.", "nom": "B", "nbVoteTotal": 9431},
+            ],
+        }
+        for number, name in enumerate((district, "Laviolette"))
+    ]
+    edition = client._election("qc", election)
+    body = json.dumps({"statistiques": {}, "circonscriptions": ridings}).encode()
+    httpx_mock.add_response(url=quebec.file_url(edition.source_key), content=body)
+    riding = await client.get_results("qc", election, district=district, lang=lang)
+    seats = await client.get_seats("qc", election, lang=lang)
+    for result in (riding, seats):
+        limits = result.provenance.limits or ""
+        assert district in limits and held in limits
+        assert "limits" in (result.provenance.freshness or "")
+    other = await client.get_results("qc", election, district="Laviolette", lang=lang)
+    assert held not in (other.provenance.limits or "")
+    assert "limits" not in (other.provenance.freshness or "")

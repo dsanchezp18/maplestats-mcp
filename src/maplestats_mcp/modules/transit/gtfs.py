@@ -115,6 +115,22 @@ def active_services(
     return services
 
 
+def calendar_window(
+    calendar: list[dict[str, str]], calendar_dates: list[dict[str, str]]
+) -> tuple[date | None, date | None]:
+    """First and last day for which the calendar files describe service."""
+    days = [
+        parsed
+        for row in calendar
+        for field in ("start_date", "end_date")
+        if (parsed := parse_gtfs_date(row.get(field)))
+    ]
+    # Added service only: a removal does not extend the timetable.
+    added = {row.get("date") for row in calendar_dates if row.get("exception_type") == "1"}
+    days += [parsed for stamp in added if (parsed := parse_gtfs_date(stamp))]
+    return (min(days), max(days)) if days else (None, None)
+
+
 def previous_day(day: date) -> date:
     return day - timedelta(days=1)
 

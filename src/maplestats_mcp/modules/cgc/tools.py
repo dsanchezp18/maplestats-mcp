@@ -166,7 +166,9 @@ async def cgc_exports_query(
     and `months` shows partial periods. Rows come in period order, largest
     first within a period; past `limit` the oldest periods are dropped.
     `total_ktonnes` sums every match. Thousands of tonnes. China is
-    'China P.R.' in the file ('China' also works). With `lang="fr"` names
+    'China P.R.' in the file ('China' also works); a country the file
+    spells several ways ('South Korea', 'Republic of Korea') is read whole
+    from any of its names, and the limits name the labels. With `lang="fr"` names
     are French: elevator 'Silos des Prairies', 'Silos Terminaux' or
     'Conteneurs', destination 'R.P. de Chine' ('Chine' also works), 'Japon',
     'États-Unis', and the unit is 'milliers de tonnes'; filters ignore case,

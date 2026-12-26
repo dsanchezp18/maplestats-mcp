@@ -15,7 +15,8 @@ class MinimumWageRate(BaseModel):
     jurisdiction: str = Field(description="Name as published.")
     effective_date: date = Field(description="First day of the rate.")
     until: date | None = Field(
-        description="Last day before the jurisdiction's next published rate; null for its latest."
+        description="Last day before the next published rate for the same people or area, or "
+        "for the whole jurisdiction; null for its latest."
     )
     wage: float | None = Field(description="Dollars per hour; null where the file has no figure.")
     applies_to: str | None = Field(

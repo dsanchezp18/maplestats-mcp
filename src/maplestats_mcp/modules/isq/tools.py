@@ -62,7 +62,7 @@ async def isq_get_table(
     group, year) are the first columns, and `rows` holds every choice, so
     keep the rows of the one you need. When a table states each row's unit, it is
     the 'Unité' column (e.g. '$/hab' or 'M$'). Static tables return `cells`
-    as published and an Excel link. Page through long tables with offset
+    (merged headings repeated over their columns) and an Excel link if any. Page through long tables with offset
     and max_rows. ISQ's data engine is French only: with lang 'en' the
     title follows the English page, but labels, units and notes stay French.
     Keywords: Quebec table data, ISQ values, time series, regional

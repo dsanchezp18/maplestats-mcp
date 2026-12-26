@@ -224,6 +224,22 @@ def _provenance(url: str, cached: bool, schema: str, coverage: str, limits: str 
     )
 
 
+def _value_covers(period: str | None, change_context: str | None, lang: Lang) -> str | None:
+    """The span of a tile's value where its reference period alone would mislead.
+
+    'Housing starts in all areas', Q3 2026, reads 6,648 units: the sum of the year's first
+    three quarters in StatCan table 34-10-0135-01 (1,741 + 2,759 + 2,148, read 2026-12-25).
+    The tile's only sign of it is that its change is year to date.
+    """
+    if not period or (change_context or "").casefold() != "year-to-date change":
+        return None
+    return pick(
+        lang,
+        f"Total from January to the end of {period}, not {period} alone.",
+        f"Total de janvier à la fin de la période ({period}), et non de cette période seule.",
+    )
+
+
 async def list_indicators(
     category: str | None = None, query: str | None = None, lang: Lang = "en"
 ) -> IndicatorList:
@@ -245,6 +261,9 @@ async def list_indicators(
                 subcategory=_clean(row.get("subcategory")),
                 reference_period=_clean(row.get("reference_period")),
                 value=_clean(row.get("value")),
+                value_covers=_value_covers(
+                    _clean(row.get("reference_period")), _clean(row.get("change_context")), lang
+                ),
                 data_type=_clean(row.get("data_type")),
                 change=_clean(row.get("change")),
                 change_context=_clean(row.get("change_context")),

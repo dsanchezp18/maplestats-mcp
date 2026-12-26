@@ -320,6 +320,24 @@ async def test_static_table_falls_back_to_other_language(httpx_mock):
     assert table.excel_url == f"{constants.SITE}/fr/fichier/population.xlsx"
 
 
+def test_static_table_puts_merged_headings_over_their_figures():
+    # Cut from the hay crop-condition page (2026-12-25): 'Conditions' sat over other columns.
+    cells = client.parse_static(
+        "<table><tr><td colspan='6'>Foin</td></tr>"
+        "<tr><td colspan='2'>Territoires</td><td colspan='2'>Récolte</td>"
+        "<td rowspan='2'>Conditions</td><td>I</td></tr>"
+        "<tr><td></td><td></td><td>Min.</td><td>Max.</td><td>Stade</td></tr>"
+        "<tr><td>-</td><td>Bas-Saint-Laurent</td><td>90</td><td>100</td><td>X</td><td>3</td></tr>"
+        "</table>"
+    )
+    assert cells == [
+        ["Foin"],
+        ["Territoires", "Territoires", "Récolte", "Récolte", "Conditions", "I"],
+        ["", "", "Min.", "Max.", "Conditions", "Stade"],
+        ["-", "Bas-Saint-Laurent", "90", "100", "X", "3"],
+    ]
+
+
 async def test_search_folds_accents_and_filters_language(httpx_mock):
     httpx_mock.add_response(url=constants.SITEMAP_URL, text=_SITEMAP, is_reusable=True)
     result = await client.search_tables("Québec MRC revenu", lang="all")

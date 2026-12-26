@@ -22,6 +22,11 @@ class Indicator(BaseModel):
     value: str | None = Field(
         default=None, description="Latest value as published, with units ('752,500 persons')."
     )
+    value_covers: str | None = Field(
+        default=None,
+        description="Set when the value is a year-to-date total, not the reference period's own "
+        "figure. Say so when quoting it.",
+    )
     data_type: str | None = Field(default=None, description="E.g. '(seasonally adjusted)'.")
     change: str | None = Field(default=None, description="E.g. '+0.1%' or '0.0 Pts.'.")
     change_context: str | None = Field(default=None, description="E.g. 'Month to Month Change'.")

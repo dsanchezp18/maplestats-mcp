@@ -12,6 +12,7 @@ parse pool (records.py).
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 import unicodedata
 from collections import Counter
@@ -730,6 +731,35 @@ def _year_match(record: dict[str, Cell], year: int) -> bool | None:
     return False if found else None
 
 
+_GROUPED = re.compile(r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?")
+_PLAIN = re.compile(r"-?(?:0|[1-9]\d*)?(?:[.,]\d+)?")
+
+
+def _as_number(value: Cell) -> float | None:
+    """A cell or a filter value as a number ('1.5', '1,500', '1,5', '$20', '4%'), else None.
+
+    A leading zero ('007') is a code, not a number.
+    """
+    if isinstance(value, int | float):
+        return float(value)
+    text = re.sub(r"[\s$%]", "", value or "").replace("\u2212", "-")
+    if _GROUPED.fullmatch(text):
+        return float(text.replace(",", ""))
+    if any(c.isdigit() for c in text) and _PLAIN.fullmatch(text):
+        return float(text.replace(",", "."))
+    return None
+
+
+def _cell_equals(cell: Cell, wanted: str) -> bool:
+    """Numbers compare as numbers: norm() drops the point and the sign, so 1.5 matched 15."""
+    if cell is None:
+        return False
+    number, target = _as_number(cell), _as_number(wanted)
+    if number is not None and target is not None:
+        return math.isclose(number, target, rel_tol=1e-9)
+    return norm(str(cell)) == norm(wanted)
+
+
 def _query_scan(
     body: bytes,
     fmt: str,
@@ -741,7 +771,7 @@ def _query_scan(
     max_rows: int,
 ) -> dict[str, Any]:
     tokens = _tokens(distributor) if distributor else []
-    where_norm = {norm(k): norm(v) for k, v in where.items()}
+    where_norm = {norm(k): v for k, v in where.items()}
     field_norms = [norm(f) for f in fields if norm(f)]
     seen_columns: list[str] = []
     seen_set: set[str] = set()
@@ -772,7 +802,7 @@ def _query_scan(
             for name, cell in record.items():
                 if key == norm(name) or key in norm(name):
                     matched_where.add(key)
-                    if cell is not None and norm(str(cell)) == value:
+                    if _cell_equals(cell, value):
                         hit = True
             if not hit:
                 keep = False

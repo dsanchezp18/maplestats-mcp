@@ -169,7 +169,7 @@ async def test_a_rowspan_cell_keeps_its_column_when_a_later_row_ends_before_it(h
 def _grid(html: str) -> list[list[str]]:
     table = BeautifulSoup(html, "html.parser").find("table")
     assert isinstance(table, Tag)
-    return client._html_grid(table)
+    return client.html_grid(table)
 
 
 def test_spans_are_counts_a_table_cannot_turn_into_millions_of_cells():

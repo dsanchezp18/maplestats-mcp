@@ -23,7 +23,6 @@ import re
 import unicodedata
 from collections import defaultdict
 from datetime import date, datetime, timedelta
-from itertools import pairwise
 from typing import Any, NoReturn
 from zoneinfo import ZoneInfo
 
@@ -204,6 +203,43 @@ async def _load(lang: str) -> tuple[list[dict[str, Any]], str, bool]:
     return rows, url, cached
 
 
+# The groups the file's notes split a jurisdiction's rate into, in either language. Any other
+# note (an age, a list of cities, "all regions") covers the jurisdiction's one series.
+_SEXES = {"women": r"\b(women|femmes)\b", "men": r"\b(men|hommes)\b"}
+_ZONES = {
+    "north": r"northern ontario|nord de l.ontario",
+    "south": r"southern ontario|sud de l.ontario",
+    "toronto": r"oshawa",
+    "rural": r"non-urba|\brura",
+    "urban": r"\burba",
+    "remote": r"distant from the highway|eloignees du reseau routier",
+}
+
+
+def _group(applies_to: str | None) -> tuple[str | None, str | None]:
+    """(sex, zone) a rate is limited to; None where its note does not limit it."""
+    text = _fold(applies_to or "")
+
+    def first(patterns: dict[str, str]) -> str | None:
+        return next((name for name, regex in patterns.items() if re.search(regex, text)), None)
+
+    return first(_SEXES), first(_ZONES)
+
+
+def _replaces(new: dict[str, Any], old: dict[str, Any]) -> bool:
+    """Whether `new` ends `old`: a later rate for the same group or for a wider one.
+
+    The women's rate of Prince Edward Island changed in 1968 and 1969 while the men's stood,
+    and only northern Ontario's changed in December 1965. A rate for one group after a rate
+    for everyone ends it, as the file then lists the groups one by one.
+    """
+    if new["effective_date"] <= old["effective_date"]:
+        return False
+    before, after = _group(old["applies_to"]), _group(new["applies_to"])
+    covers = all(now in (None, then) for now, then in zip(after, before, strict=True))
+    return covers or before == (None, None)
+
+
 def _with_ends(rows: list[dict[str, Any]], today: date) -> list[MinimumWageRate]:
     by_code: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in rows:
@@ -211,11 +247,10 @@ def _with_ends(rows: list[dict[str, Any]], today: date) -> list[MinimumWageRate]
     rates: list[MinimumWageRate] = []
     for code in constants.JURISDICTIONS:
         own = by_code.get(code, [])
-        dates = sorted({row["effective_date"] for row in own})
-        ends = {start: following - timedelta(days=1) for start, following in pairwise(dates)}
         for row in sorted(own, key=lambda r: r["effective_date"]):
             start = row["effective_date"]
-            until = ends.get(start)
+            following = [r["effective_date"] for r in own if _replaces(r, row)]
+            until = min(following) - timedelta(days=1) if following else None
             twins = [
                 other
                 for other in own
@@ -316,6 +351,17 @@ async def get_rates(
     if any(rate.code == "CA" for rate in matched):
         notes.append(pick(lang, _FEDERAL_EN, _FEDERAL_FR))
     for rate in matched:
+        alone = day and sum(other.code == rate.code for other in matched) == 1
+        if alone and _group(rate.applies_to) != (None, None):
+            notes.append(
+                pick(
+                    lang,
+                    f"{rate.jurisdiction}: ESDC's file gives only this group's rate for {day}, "
+                    f"not what applied to everyone else ({rate.applies_to}).",
+                    f"{rate.jurisdiction} : pour le {day}, le fichier d'EDSC ne donne que le taux "
+                    f"de ce groupe, pas celui des autres personnes ({rate.applies_to}).",
+                )
+            )
         if rate.conflicting:
             others = sorted(
                 {

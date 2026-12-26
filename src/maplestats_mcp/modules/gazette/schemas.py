@@ -12,6 +12,11 @@ from maplestats_mcp.shared.models import Provenance
 class Issue(BaseModel):
     part: int
     date: date
+    extra: int | None = Field(
+        default=None,
+        description="An extra edition's number; null for a regular issue. Open it with "
+        "gazette_get_issue and issue_date '<date>-x<number>'.",
+    )
     title: str
     url: str
 
@@ -19,7 +24,8 @@ class Issue(BaseModel):
 class IssueList(BaseModel):
     issues: list[Issue]
     total_in_feed: int = Field(
-        default=0, description="Issues in the RSS feed, before `limit` is applied."
+        default=0,
+        description="Issues in the RSS feed, extra editions included, before `limit` is applied.",
     )
     provenance: Provenance
 
@@ -35,6 +41,11 @@ class Notice(BaseModel):
 class IssueNotices(BaseModel):
     part: int
     date: date
+    extra: int | None = Field(
+        default=None,
+        description="The extra edition's number; null for a regular issue, or when the date has "
+        "several extra editions (each notice's url names its own).",
+    )
     url: str
     notices: list[Notice]
     provenance: Provenance
