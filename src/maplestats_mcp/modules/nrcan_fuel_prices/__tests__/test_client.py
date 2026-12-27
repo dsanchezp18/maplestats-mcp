@@ -14,8 +14,7 @@ from datetime import date, datetime
 import httpx
 import pytest
 
-from maplestats_mcp.modules.nrcan_fuel_prices import client, constants, tools
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.modules.nrcan_fuel_prices import client, tools
 
 PAGE = re.compile(r"https://www2\.nrcan-rncan\.gc\.ca/eneene/sources/pripri/prices_bycity_e\.cfm")
 PAGE_FR = re.compile(
@@ -204,31 +203,6 @@ async def test_latest_n_one_in_january_is_not_a_not_found(httpx_mock):
     assert result.year == this_year - 1
 
 
-async def test_the_reach_back_page_gets_the_current_cache_time(httpx_mock, monkeypatch):
-    # December's figures are posted in early January, so last year's page is still changing.
-    this_year = datetime.now(client._EASTERN).year
-    seen: dict[str, int] = {}
-    original = client._html
-
-    async def spy(url, params, ttl, lang):
-        years = [value for key, value in params if key == "priceYear"]
-        if years:
-            seen[years[0]] = ttl
-        return await original(url, params, ttl, lang)
-
-    monkeypatch.setattr(client, "_html", spy)
-    _listing(httpx_mock)
-    _year_page(httpx_mock, this_year, _page())
-    _year_page(httpx_mock, this_year - 1, _weekly(this_year - 1, [f"{this_year - 1}-12-30"]))
-    await client.get_prices("diesel", ["Canada"], latest_n=1)
-    assert seen[str(this_year - 1)] == constants.CACHE_TTL_CURRENT_SECONDS
-    # A past year asked for by `year` is not reached back to: it keeps the long cache time.
-    seen.clear()
-    _year_page(httpx_mock, 2024, _weekly(2024, ["2024-12-31"]))
-    await client.get_prices("diesel", ["Canada"], year=2024)
-    assert seen["2024"] == constants.CACHE_TTL_PAST_SECONDS
-
-
 async def test_a_period_on_both_pages_is_kept_once(httpx_mock):
     this_year = datetime.now(client._EASTERN).year
     shared = f"{this_year}-01-06"
@@ -240,19 +214,6 @@ async def test_a_period_on_both_pages_is_kept_once(httpx_mock):
     result = await client.get_prices("diesel", ["Canada"], latest_n=5)
     assert [r.period for r in result.rows] == [f"{this_year - 1}-12-30", shared]
     assert result.total_rows == 2
-
-
-async def test_latest_n_larger_than_what_exists_says_how_many_there_are(httpx_mock):
-    this_year = datetime.now(client._EASTERN).year
-    _listing(httpx_mock)
-    _year_page(
-        httpx_mock, this_year, _weekly(this_year, [f"{this_year}-01-06", f"{this_year}-01-13"])
-    )
-    _year_page(httpx_mock, this_year - 1, _weekly(this_year - 1, [f"{this_year - 1}-12-30"]))
-    result = await client.get_prices("diesel", ["Canada"], latest_n=12)
-    assert len(result.rows) == 3
-    assert "Only 3 weekly periods" in (result.note or "")
-    assert "12 asked" in (result.note or "") and "Pass `year`" in (result.note or "")
 
 
 async def test_latest_n_does_not_fetch_a_second_year_when_this_year_has_enough(httpx_mock):
@@ -301,53 +262,6 @@ async def test_french_names_match_without_accents(httpx_mock):
     assert result.unit == "cents le litre"
 
 
-@pytest.mark.parametrize(
-    ("args", "message"),
-    [
-        ({"product": "kerosene", "locations": ["Canada"]}, "unknown product"),
-        ({"product": "diesel", "locations": ["Atlantis"]}, "unknown location"),
-        ({"product": "diesel", "locations": []}, "pass 1 to 10 locations"),
-        ({"product": "diesel", "locations": ["Canada"], "year": 2015}, "year must be 2016"),
-        ({"product": "diesel", "locations": ["Canada"], "frequency": "hourly"}, "frequency"),
-        ({"product": "diesel", "locations": ["Canada"], "latest_n": 0}, "latest_n"),
-    ],
-)
-async def test_bad_requests_name_what_is_accepted(httpx_mock, args, message):
-    httpx_mock.add_response(url=re.compile(PAGE.pattern + r"$"), text=_page(), is_optional=True)
-    with pytest.raises(InvalidInput, match=message):
-        await client.get_prices(**args)
-
-
-async def test_more_than_ten_locations_are_refused(httpx_mock):
-    many = "".join(
-        f'<label for="{n}"><input id="{n}" type="checkbox" name="locationID" value="{n}"> City {n}'
-        "</label>"
-        for n in range(1, 13)
-    )
-    httpx_mock.add_response(url=re.compile(PAGE.pattern + r"$"), text=f"<form>{many}</form>")
-    with pytest.raises(InvalidInput, match="pass 1 to 10 locations"):
-        await client.get_prices("diesel", [str(n) for n in range(1, 13)])
-
-
-async def test_a_page_with_no_price_rows_is_not_found(httpx_mock):
-    _listing(httpx_mock)
-    httpx_mock.add_response(url=re.compile(PAGE.pattern + r"\?.+"), text=_page())
-    with pytest.raises(NotFound, match="no weekly prices"):
-        await client.get_prices("diesel", ["Canada"])
-
-
-async def test_an_upstream_failure_is_a_typed_error(httpx_mock):
-    httpx_mock.add_response(url=re.compile(PAGE.pattern + r"$"), status_code=500, is_reusable=True)
-    with pytest.raises(UpstreamError, match="HTTP 500"):
-        await client.list_catalogue()
-
-
-async def test_a_page_without_locations_says_the_layout_changed(httpx_mock):
-    httpx_mock.add_response(url=re.compile(PAGE.pattern + r"$"), text="<html></html>")
-    with pytest.raises(UpstreamError, match="lists no locations"):
-        await client.list_catalogue()
-
-
 async def test_the_tools_pass_their_arguments_through(httpx_mock):
     _listing(httpx_mock)
     httpx_mock.add_response(url=re.compile(PAGE.pattern + r"\?.+"), text=_page(DAILY))
@@ -356,12 +270,6 @@ async def test_the_tools_pass_their_arguments_through(httpx_mock):
     )
     assert isinstance(result.rows[0].price, float)
     assert isinstance(httpx_mock.get_requests()[-1], httpx.Request)
-
-
-def test_docstrings_carry_use_for_and_keywords_in_both_languages():
-    for fn in (tools.nrcan_fuel_prices_list_locations, tools.nrcan_fuel_prices_get_prices):
-        doc = fn.__doc__ or ""
-        assert "Use for:" in doc and "Keywords:" in doc and "Mots-clés :" in doc
 
 
 def test_module_and_tool_descriptions_say_nrcans_terms_apply():

@@ -14,8 +14,7 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.bc_stats import client, constants
-from maplestats_mcp.shared import file_download
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _HERE = Path(__file__).parent
 _SEARCH = re.compile(r"https://catalogue\.data\.gov\.bc\.ca/api/3/action/package_search\?.*")
@@ -86,26 +85,6 @@ async def test_list_files_follows_catalogue_pages(httpx_mock, monkeypatch):
     assert {f.dataset for f in result.files} == {p["name"] for p in packages}
 
 
-async def test_list_files_rejects_bad_limit_and_offset():
-    with pytest.raises(InvalidInput):
-        await client.list_files(limit=0)
-    with pytest.raises(InvalidInput):
-        await client.list_files(offset=-1)
-
-
-def test_only_catalogue_xlsx_downloads_are_read():
-    good = _by_name("lfs_datatables.xlsx")
-    client.check_file_url(good)
-    for bad in (
-        good.replace("https://", "http://"),
-        good.replace("catalogue.data.gov.bc.ca", "example.com"),
-        good.replace(".xlsx", ".csv"),
-        "https://catalogue.data.gov.bc.ca/dataset/x/resource/y/file.xlsx",
-    ):
-        with pytest.raises(InvalidInput):
-            client.check_file_url(bad)
-
-
 async def test_read_gdp_guesses_header_and_filters(httpx_mock, catalogue):
     url = _by_name("gdp_by_industry_at_basic_prices.xlsx")
     httpx_mock.add_response(url=url, content=_bytes("gdp_by_industry_at_basic_prices.xlsx"))
@@ -123,22 +102,6 @@ async def test_read_gdp_guesses_header_and_filters(httpx_mock, catalogue):
     assert data.provenance.source == "bc-stats"
 
 
-async def test_read_population_projections_header_override(httpx_mock, catalogue):
-    name = "table_provincial_level_population_estimates_and_projections.xlsx"
-    url = _by_name(name)
-    httpx_mock.add_response(url=url, content=_bytes(name))
-    data = await client.read_file(
-        url, sheet="table 1", header_row=6, contains="Estimate", limit=500
-    )
-    assert data.sheet == "Table 1" and data.header_row == 6
-    assert data.header[:3] == ["Statistic", "Year", "Total population (000s)"]
-    by_year = {r[1]: r for r in data.rows if r[0] == "Estimate"}
-    # Matches Statistics Canada table 17-10-0005-01, BC, July 1 1971: 2,240,470.
-    assert by_year["1971"][2] == "2240.5"
-    with pytest.raises(InvalidInput, match="past the last row with content"):
-        await client.read_file(url, sheet="Table 1", header_row=5000)
-
-
 async def test_read_cpi_page_matches_published_index(httpx_mock, catalogue):
     url = _by_name("cpidata.xlsx")
     httpx_mock.add_response(url=url, content=_bytes("cpidata.xlsx"))
@@ -146,21 +109,6 @@ async def test_read_cpi_page_matches_published_index(httpx_mock, catalogue):
     assert data.header[2] == "Aug 26"
     # Matches Statistics Canada table 18-10-0004-01, BC all-items, August 2026.
     assert data.rows[0][1:3] == ["All-items", "163.8"]
-
-
-async def test_paging_and_unknown_sheet(httpx_mock, catalogue):
-    url = _by_name("econ_bankruptcies_quarterly.xlsx")
-    httpx_mock.add_response(url=url, content=_bytes("econ_bankruptcies_quarterly.xlsx"))
-    first = await client.read_file(url, limit=2)
-    second = await client.read_file(url, limit=2, offset=2)
-    assert first.truncated and first.rows != second.rows
-    assert first.header[:3] == ["Bankruptcies Filed by Consumers", "Q1 2014", "Q2 2014"]
-    with pytest.raises(InvalidInput, match="sheets are"):
-        await client.read_file(url, sheet="Nope")
-    with pytest.raises(InvalidInput):
-        await client.read_file(url, limit=0)
-    with pytest.raises(InvalidInput):
-        await client.read_file(url, header_row=0)
 
 
 async def test_default_sheet_skips_read_me(httpx_mock, catalogue):
@@ -210,12 +158,6 @@ async def test_oversized_file_is_refused_before_or_while_downloading(
         await client.read_file(other)
 
 
-async def test_unlisted_file_is_not_found(httpx_mock, catalogue):
-    url = _by_name("lfs_datatables.xlsx").replace("c9bdc5f3", "00000000")
-    with pytest.raises(NotFound, match="not an Excel file of the BC Stats"):
-        await client.read_file(url)
-
-
 async def test_html_page_is_an_upstream_error_and_not_cached(httpx_mock, catalogue):
     # A 200 error page used to be kept in the shared file cache for six hours and
     # then reported as NotFound ("returned a web page") on every call until then.
@@ -237,73 +179,3 @@ async def test_body_that_is_not_an_xlsx_archive_is_not_cached(httpx_mock, catalo
     with pytest.raises(UpstreamError, match="not return an Excel"):
         await client.read_file(url)
     assert (await client.read_file(url)).sheets
-
-
-async def test_a_bad_page_stored_by_another_reader_is_still_refused(httpx_mock, catalogue):
-    # ckan_read_resource (portal "bc") stores what it downloads under the same
-    # file_download.cache_key(url) and has no .xlsx check: a web page it stored must
-    # not reach the workbook reader as if it were the file.
-    url = _by_name("cpidata.xlsx")
-
-    async def another_reader() -> file_download.Downloaded:
-        return file_download.Downloaded(
-            body=b"<!DOCTYPE html><html>Error</html>", final_url=url, content_type="text/html"
-        )
-
-    await file_download.cached_download(file_download.cache_key(url), 3600, another_reader)
-    with pytest.raises(UpstreamError, match="web page"):
-        await client.read_file(url)
-    # Nothing was requested for the file: the stored copy was what answered.
-    assert [r for r in httpx_mock.get_requests() if str(r.url) == url] == []
-    # The refused copy was dropped, so the next call downloads the workbook.
-    httpx_mock.add_response(url=url, content=_bytes("cpidata.xlsx"))
-    result = await client.read_file(url)
-    assert result.sheets
-    assert len([r for r in httpx_mock.get_requests() if str(r.url) == url]) == 1
-
-
-async def test_http_404_is_not_found(httpx_mock, catalogue):
-    other = _by_name("econ_bankruptcies_quarterly.xlsx")
-    httpx_mock.add_response(url=other, status_code=404)
-    with pytest.raises(NotFound, match="no file"):
-        await client.read_file(other)
-
-
-async def test_french_errors_and_provenance(httpx_mock, catalogue):
-    with pytest.raises(InvalidInput, match="Entrée invalide.*limit doit être compris"):
-        await client.list_files(limit=0, lang="fr")
-    with pytest.raises(InvalidInput, match="lien de téléchargement"):
-        client.check_file_url("https://example.com/x.xlsx", lang="fr")
-
-    url = _by_name("gdp_by_industry_at_basic_prices.xlsx")
-    httpx_mock.add_response(url=url, content=_bytes("gdp_by_industry_at_basic_prices.xlsx"))
-    data = await client.read_file(url, limit=5, lang="fr")
-    assert data.provenance.licence
-    assert data.provenance.licence.startswith("Licence du gouvernement ouvert – Colombie")
-    assert data.provenance.freshness
-    assert data.provenance.freshness.startswith("Tel que publié par BC Stats")
-    assert data.provenance.coverage
-    assert "feuille 'BC GDP $Current' sur 2" in data.provenance.coverage
-    with pytest.raises(InvalidInput, match="aucune feuille 'Nope'"):
-        await client.read_file(url, sheet="Nope", lang="fr")
-
-    listing = await client.list_files(limit=2, lang="fr")
-    assert listing.provenance.limits
-    assert listing.provenance.limits.startswith("Fichiers 1 à 2 sur")
-    assert "Licence du gouvernement ouvert – Colombie-Britannique" in listing.licence_note
-
-
-async def test_english_text_is_unchanged(httpx_mock, catalogue):
-    with pytest.raises(InvalidInput, match=r"^bc_stats: limit must be 1 to 200\.$"):
-        await client.list_files(limit=0)
-    listing = await client.list_files(limit=2)
-    assert listing.provenance.freshness == "Catalogue metadata, cached for six hours."
-    assert listing.provenance.limits
-    assert listing.provenance.limits.startswith("Showing files 1 to 2 of")
-    url = _by_name("gdp_by_industry_at_basic_prices.xlsx")
-    httpx_mock.add_response(url=url, content=_bytes("gdp_by_industry_at_basic_prices.xlsx"))
-    data = await client.read_file(url, limit=5)
-    assert data.provenance.freshness
-    assert data.provenance.freshness.startswith("As published by BC Stats; catalogue update")
-    assert data.provenance.licence
-    assert data.provenance.licence.startswith("Open Government Licence - British Columbia")

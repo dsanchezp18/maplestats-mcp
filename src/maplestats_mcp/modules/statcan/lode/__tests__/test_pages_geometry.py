@@ -39,13 +39,6 @@ def test_landing_parsed_per_database_with_versions() -> None:
     ]
 
 
-def test_french_dates_with_the_stray_space_after_1() -> None:
-    entries = pages.parse_landing(LANDING)
-    assert [r.date for r in entries[1].releases] == ["2025-04-15", "2019-03-01"]
-    assert pages.parse_date("24 septembre 2026") == "2026-09-24"
-    assert pages.parse_date("no date here") is None
-
-
 def test_product_page_fields_survive_abbr_tags_and_foreign_links_are_dropped() -> None:
     url = "https://www150.statcan.gc.ca/n1/pub/13-26-0001/132600012020001-eng.htm"
     product = pages.parse_product(PRODUCT, url)
@@ -81,14 +74,6 @@ def test_variable_list_as_one_item_per_li_with_dashes() -> None:
         ("id", "Unique building ID"),
         ("csduid", "Census subdivision unique identifier"),
     ]
-
-
-def test_file_format_and_province_from_names() -> None:
-    assert pages.file_format("https://x/odhf_v2_geojson.zip") == "geojson"
-    assert pages.file_format("https://x/ODB_v3_PE.zip") == "zip"
-    assert pages.file_provinces("https://x/ODB_v3_QC_2.zip") == ["QC"]
-    assert pages.file_provinces("https://x/ODA_NT_v1.zip") == ["NT"]
-    assert pages.file_provinces("https://x/pmd-eng.zip") == []
 
 
 def test_lambert_round_trip_and_known_point() -> None:

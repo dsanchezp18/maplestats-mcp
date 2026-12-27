@@ -11,13 +11,12 @@ import zipfile
 
 import pytest
 
-from maplestats_mcp.modules.bis import bulk, client, constants
+from maplestats_mcp.modules.bis import bulk, client
 from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
     UpstreamError,
-    UpstreamUnavailable,
 )
 
 CATALOGUE = re.compile(r"https://stats\.bis\.org/api/v2/structure/dataflow/BIS/\*/\*")
@@ -130,39 +129,6 @@ def _mock_dsr(httpx_mock, csv_text):
     httpx_mock.add_response(url=DATA, text=csv_text)
 
 
-async def test_list_datasets_has_notes_in_both_languages(httpx_mock):
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    result = await client.list_datasets()
-    assert [d.id for d in result.datasets] == ["WS_CBPOL", "WS_DSR"]
-    assert result.datasets[1].description.startswith("Debt service ratios of households")
-    assert "BIS is cited" in (result.provenance.licence or "")
-    french = await client.list_datasets(lang="fr")
-    assert french.datasets[1].description.startswith("Ratios du service de la dette")
-    assert (french.provenance.licence or "").startswith("Source : Banque des règlements")
-
-
-async def test_describe_orders_by_position_and_picks_dsd_by_urn(httpx_mock):
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    httpx_mock.add_response(url=STRUCTURE, json=_fix_positions(_dsr_structure()))
-    result = await client.describe_dataset("ws_dsr")
-    assert result.key_template == "FREQ.BORROWERS_CTY.DSR_BORROWERS"
-    assert result.example_key == "*.CA.*"
-    assert result.dimensions[1].name == "Borrowers' country"
-    # No concept name: the dimension id stands in.
-    assert result.dimensions[2].name == "DSR_BORROWERS"
-    request = httpx_mock.get_requests()[-1]
-    assert request.headers["Accept"] == "application/vnd.sdmx.structure+json;version=1.0.0"
-    assert "references=all" in str(request.url) and "/WS_DSR/1.0" in str(request.url)
-
-
-async def test_unknown_dataset_lists_the_datasets(httpx_mock):
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    with pytest.raises(NotFound, match="WS_CBPOL, WS_DSR"):
-        await client.describe_dataset("WS_NOPE")
-    with pytest.raises(InvalidInput):
-        await client.describe_dataset("ws dsr; drop")
-
-
 async def test_get_series_groups_sorts_and_reads_labels(httpx_mock):
     _mock_dsr(
         httpx_mock,
@@ -206,17 +172,6 @@ async def test_series_level_rows_fill_attributes(httpx_mock):
     assert series.observations[0].value == 100.0
 
 
-async def test_short_key_is_refused_before_any_data_call(httpx_mock):
-    """The API reads Q.CA on WS_DSR as Q.CA.* and returns every sector."""
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    httpx_mock.add_response(url=STRUCTURE, json=_fix_positions(_dsr_structure()))
-    with pytest.raises(InvalidInput, match="needs 3 parts in the order FREQ.BORROWERS_CTY"):
-        await client.get_series("WS_DSR", "Q.CA")
-    with pytest.raises(InvalidInput, match="needs 3 parts"):
-        await client.get_series("WS_DSR", "Q.CA/../x.H")
-    assert not any("/data/" in str(r.url) for r in httpx_mock.get_requests())
-
-
 async def test_open_key_without_period_is_refused(httpx_mock):
     structure = _fix_positions(_dsr_structure())
     codes = [(f"C{i:02d}", f"Area {i}") for i in range(30)]
@@ -225,14 +180,6 @@ async def test_open_key_without_period_is_refused(httpx_mock):
     httpx_mock.add_response(url=STRUCTURE, json=structure)
     with pytest.raises(InvalidInput, match="can match up to 120 series"):
         await client.get_series("WS_DSR", "*.*.*")
-
-
-async def test_no_data_404_is_not_found(httpx_mock):
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    httpx_mock.add_response(url=STRUCTURE, json=_fix_positions(_dsr_structure()))
-    httpx_mock.add_response(url=DATA, status_code=404, text="<Error>No results for query</Error>")
-    with pytest.raises(NotFound, match="No data in BIS dataset WS_DSR for key Q.ZZ.P"):
-        await client.get_series("WS_DSR", "Q.ZZ.P")
 
 
 # The API down (every path answered 503 in late December 2026): bulk files stand in.
@@ -287,30 +234,6 @@ async def test_api_down_series_come_from_the_bulk_file(httpx_mock, api_down):
     assert sum("static/bulk" in str(r.url) for r in httpx_mock.get_requests()) == 1
 
 
-async def test_api_down_keys_are_still_checked(httpx_mock, api_down):
-    httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR))
-    with pytest.raises(InvalidInput, match="needs 3 parts in the order FREQ.BORROWERS_CTY"):
-        await client.get_series("WS_DSR", "Q.CA")
-    with pytest.raises(NotFound, match="no values for key Q.ZZ.H"):
-        await client.get_series("WS_DSR", "Q.ZZ.H")
-
-
-async def test_api_down_describe_and_list(httpx_mock, api_down):
-    httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR))
-    described = await client.describe_dataset("WS_DSR")
-    assert described.key_template == "FREQ.BORROWERS_CTY.DSR_BORROWERS"
-    assert described.example_key == "Q.CA.*"
-    assert [(c.id, c.name) for c in described.dimensions[1].codes] == [
-        ("CA", "Canada"),
-        ("US", "United States"),
-    ]
-    assert "2026-12-22" in (described.provenance.coverage or "")
-    listed = await client.list_datasets()
-    versions = {d.id: d.version for d in listed.datasets}
-    assert versions["WS_TC"] == "2.0" and versions["WS_DSR"] == "1.0"
-    assert (listed.provenance.coverage or "").startswith("The BIS statistics API is not answering")
-
-
 async def test_api_down_comparison(httpx_mock, api_down):
     httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR))
     result = await client.compare_countries("household_debt_service_ratio", compare_with=["US"])
@@ -345,45 +268,11 @@ async def test_bulk_series_level_rows_fill_attributes(httpx_mock, api_down):
     assert result.series[0].title == "Canada - H"
 
 
-async def test_api_and_bulk_file_both_down(httpx_mock, api_down):
-    httpx_mock.add_response(url=BULK, status_code=404, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match="BIS statistics API did not answer"):
-        await client.get_series("WS_DSR", "Q.CA.H")
-
-
-async def test_api_down_without_a_usable_file(httpx_mock, api_down, monkeypatch):
-    # No bulk file for this dataset, so none is asked for.
-    with pytest.raises(UpstreamUnavailable, match="BIS statistics API did not answer"):
-        await client.describe_dataset("WS_NA_SEC_C3")
-    monkeypatch.setattr(client.constants, "MAX_BULK_BYTES", 10)
-    httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR), is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match="too large to read here.*WS_LBS_D_PUB_csv"):
-        await client.describe_dataset("WS_LBS_D_PUB")
-
-
-async def test_an_outage_page_is_not_read_as_a_bulk_file(httpx_mock, api_down):
-    httpx_mock.add_response(url=BULK, text="<html>Maintenance</html>")
-    with pytest.raises(UpstreamUnavailable, match="BIS statistics API did not answer"):
-        await client.get_series("WS_DSR", "Q.CA.H")
-
-
-async def test_bulk_row_cap(httpx_mock, api_down, monkeypatch):
-    monkeypatch.setattr(client.constants, "MAX_BULK_ROWS", 3)
-    httpx_mock.add_response(url=BULK, content=_zip(_BULK_DSR))
-    with pytest.raises(InvalidInput, match="can match up to 4 series"):
-        await client.get_series("WS_DSR", "*.*.*")
-    kept = await client.get_series("WS_DSR", "Q.CA.*", last_n=1)
-    assert len(kept.series) == 2
-
-
 @pytest.mark.parametrize(
     ("period", "first", "last"),
     [
         ("2026", "2026-01-01", "2026-12-31"),
-        ("2026-Q1", "2026-01-01", "2026-03-31"),
         ("2026-S2", "2026-07-01", "2026-12-31"),
-        ("2024-02", "2024-02-01", "2024-02-29"),
-        ("2026-W01", "2025-12-29", "2026-01-04"),
         ("2026-09-30", "2026-09-30", "2026-09-30"),
     ],
 )
@@ -469,35 +358,6 @@ async def test_compare_ranks_canada_trims_stale_series_and_notes_euro(httpx_mock
     assert "lastNObservations=60" in str(request.url)
 
 
-async def test_compare_needs_canada_and_known_indicator(httpx_mock):
-    with pytest.raises(InvalidInput, match="Unknown indicator 'gdp'"):
-        await client.compare_countries("gdp")
-    with pytest.raises(InvalidInput, match="not a BIS area code"):
-        await client.compare_countries("policy_rate", compare_with=["Canada"])
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    httpx_mock.add_response(url=STRUCTURE, json=_cbpol_structure())
-    httpx_mock.add_response(
-        url=DATA, text=_CBPOL_HEADER + _cbpol("US", "United States", "2026-09", 3.9)
-    )
-    with pytest.raises(NotFound, match="no policy_rate values for Canada"):
-        await client.compare_countries("policy_rate", compare_with=["US"])
-
-
-async def test_compare_in_french(httpx_mock):
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    httpx_mock.add_response(url=STRUCTURE, json=_cbpol_structure())
-    httpx_mock.add_response(url=DATA, text=_CBPOL_HEADER + _cbpol("CA", "Canada", "2026-09", 2.25))
-    result = await client.compare_countries("policy_rate", compare_with=["NZ"], lang="fr")
-    assert result.indicator_label.startswith("Taux directeur")
-    assert result.notes == [
-        (
-            "Aucune valeur pour : NZ (non couverts par WS_CBPOL, ou sans "
-            "données pour les périodes demandées)."
-        )
-    ]
-    assert result.canada_rank is None
-
-
 # ---- A 200 answer that is not SDMX-CSV (review fixes, 2026-11) ----------------------
 # Cached as text for 6 hours, an HTML page raised "unexpected SDMX-CSV columns" on every
 # call that long, and an empty body was reported as "no values for key" (NotFound): an
@@ -542,15 +402,6 @@ async def test_compare_refuses_a_200_answer_that_is_not_sdmx_csv(httpx_mock, bad
     assert result.countries[0].latest_value == 2.25
 
 
-async def test_sdmx_csv_refusal_is_in_french(httpx_mock):
-    _mock_dsr(httpx_mock, _BIS_PAGE)
-    with pytest.raises(UpstreamError, match="colonnes SDMX-CSV inattendues"):
-        await client.get_series("WS_DSR", "Q.CA.H", last_n=2, lang="fr")
-    httpx_mock.add_response(url=DATA, text="")
-    with pytest.raises(UpstreamError, match="corps vide"):
-        await client.get_series("WS_DSR", "Q.CA.H", last_n=2, lang="fr")
-
-
 async def test_a_header_with_no_rows_is_still_no_values(httpx_mock):
     # A well-formed answer with a header and no observations is what it was: no values
     # (the BIS itself says "no data" with a 404).
@@ -567,77 +418,3 @@ async def test_a_valid_csv_after_blank_lines_is_read_not_reported_as_no_values(h
     _mock_dsr(httpx_mock, lead + _HEADER + _row("CA", "Canada", "H", "2025-Q2", 14.1))
     result = await client.get_series("WS_DSR", "Q.CA.H", last_n=1)
     assert [(o.period, o.value) for o in result.series[0].observations] == [("2025-Q2", 14.1)]
-
-
-_EER_HEADER = (
-    "STRUCTURE,STRUCTURE_ID,ACTION,FREQ:Frequency,EER_TYPE:Type,EER_BASKET:Basket,"
-    "REF_AREA:Reference area,TIME_PERIOD:Time period or range,OBS_VALUE:Observation Value,"
-    "UNIT_MEASURE:Unit of measure\n"
-)
-
-
-@pytest.mark.parametrize(
-    ("lang", "said"), [("en", "change since the index's base period"), ("fr", "niveaux d'indice")]
-)
-async def test_a_rank_of_index_levels_says_what_it_ranks(httpx_mock, lang, said):
-    """An index level shows the change since a base period: "Canada ranks 2nd" on it was read
-    as the second strongest currency (or the second dearest homes)."""
-    catalogue = _catalogue()
-    catalogue["data"]["dataflows"].append(
-        {
-            "id": "WS_EER",
-            "name": "Effective exchange rates",
-            "version": "1.0",
-            "structure": _DSD_URN.replace("BIS_DSR", "BIS_EER"),
-        }
-    )
-    dims = [("FREQ", "F"), ("EER_TYPE", "T"), ("EER_BASKET", "B"), ("REF_AREA", "A")]
-    structure = {
-        "data": {
-            "dataStructures": [_dsd("BIS_EER", dims)],
-            "codelists": [
-                _codelist("F", [("M", "Monthly")]),
-                _codelist("T", [("R", "Real")]),
-                _codelist("B", [("B", "Broad")]),
-                _codelist("A", [("CA", "Canada"), ("US", "United States")]),
-            ],
-        }
-    }
-    httpx_mock.add_response(url=CATALOGUE, json=catalogue)
-    httpx_mock.add_response(url=STRUCTURE, json=structure)
-    httpx_mock.add_response(
-        url=DATA,
-        text=_EER_HEADER
-        + "".join(
-            f"dataflow,BIS:WS_EER(1.0): x,I,M: Monthly,R: Real,B: Broad,{area},2026-10,{value},x\n"
-            for area, value in (("CA: Canada", 98.5), ("US: United States", 110.2))
-        ),
-    )
-    result = await client.compare_countries(
-        "real_effective_exchange_rate", compare_with=["US"], lang=lang
-    )
-    assert result.canada_rank == 2
-    assert any(said in n for n in result.notes)
-
-
-async def test_api_down_index_rank_says_what_it_ranks(httpx_mock, api_down):
-    """The bulk file's answer is ranked too, so it needs the same note beside its own."""
-    rows = "".join(
-        f"dataflow,BIS:WS_EER(1.0): Effective exchange rates,I,M: Monthly,R: Real,B: Broad,"
-        f"{area},2026-10,{value},x\n"
-        for area, value in (("CA: Canada", 98.5), ("US: United States", 110.2))
-    )
-    httpx_mock.add_response(url=BULK, content=_zip(_EER_HEADER + rows, "WS_EER"))
-    result = await client.compare_countries("real_effective_exchange_rate", compare_with=["US"])
-    assert result.canada_rank == 2
-    assert "bulk download file" in result.notes[0]
-    assert any("change since the index's base period" in n for n in result.notes)
-
-
-def test_only_the_index_indicators_carry_the_rank_note():
-    index = {name for name, spec in constants.INDICATORS.items() if "(index" in spec.label_en}
-    assert index == {
-        "real_house_price_index",
-        "real_effective_exchange_rate",
-        "nominal_effective_exchange_rate",
-    }

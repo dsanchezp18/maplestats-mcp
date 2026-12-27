@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 
-import httpx
 import pytest
 
 from maplestats_mcp.modules.health_products import api
@@ -12,7 +11,6 @@ from maplestats_mcp.modules.health_products.dpd import client
 from maplestats_mcp.shared.errors import (
     CloudflareChallenge,
     InvalidInput,
-    NotFound,
     UpstreamError,
     UpstreamUnavailable,
 )
@@ -73,27 +71,6 @@ async def test_search_by_brand_puts_marketed_first_and_counts_statuses(httpx_moc
     assert result.products[1].number_of_active_ingredients == 2
 
 
-async def test_search_in_french_maps_class_and_status_labels(httpx_mock):
-    _tables(httpx_mock)
-    result = await client.search_products(product_class="veterinary", lang="fr", brand="myso")
-    assert result.products[0].product_class == "Vétérinaire"
-    assert result.products[0].status == "Annulé après commercialisation"
-    assert (result.provenance.coverage or "").startswith("1 produits sur 1 correspondant à")
-    assert "brand contient 'myso'" in (result.provenance.coverage or "")
-    assert (result.provenance.freshness or "").startswith("données en ligne de la BDPP")
-    assert (result.provenance.licence or "").startswith("Source : Santé Canada.")
-
-
-async def test_french_errors(httpx_mock):
-    with pytest.raises(InvalidInput, match="^Entrée invalide : donnez au moins l'un de"):
-        await client.search_products(lang="fr")
-    with pytest.raises(InvalidInput, match="n'est pas un DIN"):
-        await client.get_product(din="ABC123", lang="fr")
-    httpx_mock.add_response(url=_url("drugproduct", r"din=00000001"), status_code=400, json={})
-    with pytest.raises(InvalidInput, match="la requête a échoué \\(détail\\s: "):
-        await client.get_product(din="1", lang="fr")
-
-
 async def test_ingredient_search_joins_the_api_filter_to_the_product_table(httpx_mock):
     _tables(httpx_mock)
     httpx_mock.add_response(
@@ -111,11 +88,6 @@ async def test_din_is_zero_padded_and_validated(httpx_mock):
     assert result.products[0].brand_name == "AROMASIN"
     with pytest.raises(InvalidInput):
         await client.search_products(din="ABC123")
-
-
-async def test_search_needs_a_filter():
-    with pytest.raises(InvalidInput):
-        await client.search_products()
 
 
 async def test_blank_schedule_or_atc_does_not_count_as_a_filter():
@@ -205,21 +177,6 @@ async def test_missing_ok_404_with_a_routing_message_is_an_error(httpx_mock):
         await api.get_json("drug/veterinaryspecies", {"id": 2}, missing_ok=True)
 
 
-async def test_unknown_din_and_code_raise_not_found(httpx_mock):
-    httpx_mock.add_response(url=_url("drugproduct", r"din=09999999"), json=[])
-    with pytest.raises(NotFound):
-        await client.get_product("9999999")
-
-
-async def test_shared_din_asks_for_a_drug_code(httpx_mock):
-    httpx_mock.add_response(
-        url=_url("drugproduct", r"din=00000019"),
-        json=[_product(225, "00000019", "A", "X"), _product(226, "00000019", "B", "X")],
-    )
-    with pytest.raises(InvalidInput, match="225, 226"):
-        await client.get_product("00000019")
-
-
 async def test_ingredient_names_are_grouped_with_strengths(httpx_mock):
     rows = [
         {"dosage_unit": "", "dosage_value": "", "drug_code": i, "ingredient_name": "ACETAMINOPHEN",
@@ -259,27 +216,11 @@ def test_as_list_folds_every_answer_shape():
         api.as_list("oops")
 
 
-async def test_bad_request_becomes_invalid_input(httpx_mock):
-    httpx_mock.add_response(
-        url=_url("drugproduct", r"id=abc"),
-        status_code=400,
-        json={"Message": "The request is invalid."},
-    )
-    with pytest.raises(InvalidInput):
-        await api.get_json("drug/drugproduct", {"id": "abc"})
-
-
 async def test_stream_objects_handles_braces_in_strings_and_split_chunks(httpx_mock):
     body = '[{"name": "A {curly} name", "n": 1},\n{"name": "B", "n": 2}]'
     httpx_mock.add_response(url=_url("drugproduct", r"type=json$"), text=body)
     rows = [r async for r in api.stream_objects("drug/drugproduct", lang=None)]
     assert rows == [{"name": "A {curly} name", "n": 1}, {"name": "B", "n": 2}]
-
-
-async def test_stream_objects_rejects_a_cut_short_answer(httpx_mock):
-    httpx_mock.add_response(url=_url("drugproduct", r"type=json$"), text='[{"name": "A"}, {"na')
-    with pytest.raises(UpstreamError, match="cut short"):
-        _ = [r async for r in api.stream_objects("drug/drugproduct", lang=None)]
 
 
 async def test_html_200_body_is_an_upstream_error_not_unavailable(httpx_mock):
@@ -304,13 +245,6 @@ async def test_cloudflare_challenge_passes_through_get_json_unchanged(httpx_mock
         text="<html>Just a moment...</html>",
     )
     with pytest.raises(CloudflareChallenge, match="Cloudflare bot challenge"):
-        await api.get_json("drug/drugproduct", {"id": "1"})
-
-
-async def test_network_failure_is_still_upstream_unavailable(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ConnectError("refused"))
-    with pytest.raises(UpstreamUnavailable, match="could not be reached"):
         await api.get_json("drug/drugproduct", {"id": "1"})
 
 

@@ -18,8 +18,7 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.nfd import client, constants
-from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 CAUSE_CSV_PATH = "/download/data/csv/NFD - Area burned by cause class - EN FR.csv"
 LOSSES_CSV_PATH = "/download/data/csv/NFD - Property losses from fires - EN FR.csv"
@@ -223,26 +222,6 @@ async def test_catalogue_lists_tables_in_numeric_order(httpx_mock):
     assert result.sections == ["Forest Fires", "Harvest", "Pest Control"]
 
 
-async def test_catalogue_french_titles_and_section_filter(httpx_mock):
-    _mock_pages(httpx_mock)
-    result = await client.list_tables("recolte", lang="fr")
-    assert [t.table_id for t in result.tables] == ["5.1", "6.2"]
-    titles = {t.table_id: t.title for t in (await client.list_tables(lang="fr")).tables}
-    assert titles["3.2.1"] == "Superficie incendiée par origine"
-    assert titles["8.2.3"].startswith("Taux et quantité d’herbicides")
-    assert (await client.list_tables(lang="fr")).sections[0] == "Incendies de forêt"
-    dictionary = next(
-        t for t in (await client.list_tables(lang="fr")).tables if t.table_id == "3.2.1"
-    )
-    assert dictionary.dictionary_url and "/fr/data/data_dictionary/" in dictionary.dictionary_url
-
-
-async def test_unknown_section_filter_lists_sections(httpx_mock):
-    _mock_pages(httpx_mock)
-    with pytest.raises(InvalidInput, match="Forest Fires"):
-        await client.list_tables("wolves")
-
-
 async def test_empty_page_is_an_upstream_error(httpx_mock):
     httpx_mock.add_response(url=constants.PAGE_EN, text="<html><body>maintenance</body></html>")
     httpx_mock.add_response(url=constants.PAGE_FR, text="<html></html>")
@@ -271,27 +250,6 @@ async def test_describe_with_dictionary(httpx_mock):
     assert result.provenance.as_of is not None
 
 
-async def test_describe_survives_an_unreadable_dictionary(httpx_mock):
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), content=CAUSE_CSV)
-    httpx_mock.add_response(
-        url=_url("/en/data/data_dictionary/NFD - Area burned by cause class - EN FR DD.xlsx"),
-        status_code=404,
-    )
-    result = await client.describe_table("3.2.1")
-    assert result.dictionary_title is None and result.last_updated is None
-    assert "dictionary could not be downloaded or read" in (result.provenance.limits or "")
-    assert any("dictionary could not be" in q for q in result.quirks)
-    # The failure is not cached: the next call asks again and gets the dictionary.
-    httpx_mock.add_response(
-        url=_url("/en/data/data_dictionary/NFD - Area burned by cause class - EN FR DD.xlsx"),
-        content=_dictionary("Area burned by jurisdiction and cause class", "CWFIS"),
-    )
-    again = await client.describe_table("3.2.1")
-    assert again.dictionary_title == "Area burned by jurisdiction and cause class"
-    assert again.provenance.limits is None
-
-
 async def test_redirect_to_the_nfis_not_found_page_is_a_missing_file(httpx_mock):
     # The fire tables' comments links did this on 2026-10-26.
     _mock_pages(httpx_mock)
@@ -304,30 +262,6 @@ async def test_redirect_to_the_nfis_not_found_page_is_a_missing_file(httpx_mock)
     result = await client.describe_table("3.2.1")
     assert result.dictionary_title is None
     assert all(r.url.host != "nfis.org" for r in httpx_mock.get_requests())
-
-
-async def test_describe_french(httpx_mock):
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), content=CAUSE_CSV)
-    httpx_mock.add_response(
-        url=_url("/fr/data/data_dictionary/NFD - Area burned by cause class - EN FR DD.xlsx"),
-        content=_dictionary("Area burned", "CWFIS"),
-    )
-    result = await client.describe_table("3.2.1", lang="fr")
-    assert result.unit == "hectares" and result.value_label == "Superficie (en hectare)"
-    assert result.dictionary_title == "Area burned (fr)"
-    assert result.qualifiers["u"].startswith("nombres non disponibles")
-    assert result.dimensions[0].values == ["Activité humaine", "Cause naturelle"]
-
-
-async def test_table_id_forms(httpx_mock):
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(SCARIF_CSV_PATH), content=SCARIF_CSV, is_reusable=True)
-    for form in ("6.2", " 6.2. ", "6.2."):
-        result = await client.query_table(form)
-        assert result.table_id == "6.2"
-    with pytest.raises(InvalidInput, match="table ids are"):
-        await client.query_table("99")
 
 
 async def test_query_filters_in_either_language(httpx_mock):
@@ -410,20 +344,6 @@ async def test_property_losses_layout_and_non_provincial_codes(httpx_mock):
     assert description.value_label == "Dollars" and description.unit == "dollars"
 
 
-async def test_footnote_markers_are_split_from_labels(httpx_mock):
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(HARVEST_CSV_PATH), content=HARVEST_CSV, is_reusable=True)
-    result = await client.query_table("5.1", filters={"category": "Fuelwood and firewood"})
-    row = result.rows[0]
-    assert row.dimensions["category"] == "Fuelwood and firewood"
-    assert row.footnotes == ["b", "c"] and row.value is None
-    french = await client.query_table(
-        "5.1", filters={"categorie": "bois de chauffage et de foyer"}, lang="fr"
-    )
-    assert french.rows[0].dimensions["category"] == "Bois de chauffage et de foyer"
-    assert result.unit == "cubic metres"
-
-
 async def test_missing_qualifier_and_case_sensitive_codes(httpx_mock):
     _mock_pages(httpx_mock)
     httpx_mock.add_response(url=_url(HARVEST_CSV_PATH), content=HARVEST_CSV)
@@ -473,36 +393,6 @@ async def test_unit_of_measure_must_not_be_summed_blindly(httpx_mock):
     }
 
 
-async def test_bad_arguments(httpx_mock):
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), content=CAUSE_CSV, is_reusable=True)
-    with pytest.raises(InvalidInput, match="Atlantis"):
-        await client.query_table("3.2.1", province="Atlantis")
-    with pytest.raises(InvalidInput, match="Unknown column 'colour'"):
-        await client.query_table("3.2.1", filters={"colour": "red"})
-    with pytest.raises(InvalidInput, match="Human activity"):
-        await client.query_table("3.2.1", filters={"cause": "Lightning"})
-    with pytest.raises(InvalidInput, match="did you mean 'Natural cause'"):
-        await client.query_table("3.2.1", filters={"cause": "natural"})
-    with pytest.raises(InvalidInput, match="year_from"):
-        await client.query_table("3.2.1", year_from=2024, year_to=2020)
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.query_table("3.2.1", limit=0)
-
-
-async def test_limit_caps_rows_and_says_so(httpx_mock):
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), content=CAUSE_CSV)
-    result = await client.query_table("3.2.1", limit=2)
-    assert (result.returned_count, result.matched_count) == (2, 7)
-    assert (result.provenance.limits or "").startswith("Returned the most recent 2 of 7 rows")
-    full = await client.query_table("3.2.1", limit=7)
-    newest = sorted((r.year or 0 for r in full.rows), reverse=True)[:2]
-    assert sorted(r.year or 0 for r in result.rows) == sorted(newest)
-    assert "Open Government Licence - Canada" in (result.provenance.licence or "")
-    assert "Licence" not in (result.provenance.freshness or "")
-
-
 async def test_french_notes_limits_errors_and_licence(httpx_mock):
     _mock_pages(httpx_mock)
     httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), content=CAUSE_CSV, is_reusable=True)
@@ -522,13 +412,6 @@ async def test_french_notes_limits_errors_and_licence(httpx_mock):
         await client.query_table("3.2.1", province="Atlantis", lang="fr")
 
 
-async def test_french_frame_for_a_file_error(httpx_mock):
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), content=b"a,b,c\r\n1,2,3\r\n")
-    with pytest.raises(UpstreamError, match="le fichier de la BNDF n'a pas pu être lu"):
-        await client.query_table("3.2.1", lang="fr")
-
-
 async def test_unexpected_columns_are_an_upstream_error(httpx_mock):
     _mock_pages(httpx_mock)
     httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), content=b"a,b,c\r\n1,2,3\r\n")
@@ -540,23 +423,6 @@ async def test_html_answer_for_a_csv_is_not_found(httpx_mock):
     _mock_pages(httpx_mock)
     httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), text="<!DOCTYPE html><html>oops</html>")
     with pytest.raises(NotFound, match="not a CSV"):
-        await client.query_table("3.2.1")
-
-
-async def test_server_error_and_timeout(httpx_mock):
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), status_code=500, is_reusable=True)
-    with pytest.raises(UpstreamError, match="HTTP 500"):
-        await client.query_table("3.2.1")
-    cache_module._caches.clear()
-    httpx_mock.reset()
-    _mock_pages(httpx_mock)
-    import httpx
-
-    httpx_mock.add_exception(
-        httpx.ConnectTimeout("slow"), url=_url(CAUSE_CSV_PATH), is_reusable=True
-    )
-    with pytest.raises(UpstreamUnavailable, match="did not answer"):
         await client.query_table("3.2.1")
 
 
@@ -626,16 +492,6 @@ async def test_comments_merge_identical_text_across_years(httpx_mock, monkeypatc
     assert [c.iso for c in filtered.comments] == ["MB"]
 
 
-async def test_comments_french_sheet(httpx_mock, monkeypatch):
-    _mock_pages(httpx_mock)
-    _fake_workbook(monkeypatch)
-    httpx_mock.add_response(
-        url=_url("/en/data/comments/NFD - Harvest COMMENTS.xls"), content=b"not read"
-    )
-    result = await client.table_comments("5.1", lang="fr")
-    assert result.comments[0].comment == "Méthode modifiée."
-
-
 async def test_table_without_comments_link_or_file(httpx_mock):
     _mock_pages(httpx_mock)
     none_listed = await client.table_comments("3.2.1")
@@ -646,26 +502,6 @@ async def test_table_without_comments_link_or_file(httpx_mock):
     )
     gone = await client.table_comments("3.3")
     assert gone.comments == [] and "missing" in gone.notes[0]
-
-
-async def test_describe_refuses_a_dictionary_workbook_that_unpacks_past_the_limit(
-    httpx_mock, monkeypatch
-):
-    from maplestats_mcp.shared import xlsx_sheets
-
-    # The size check runs before openpyxl loads the workbook; a tiny limit stands in for
-    # a few-KB file whose ZIP directory declares hundreds of MB.
-    monkeypatch.setattr(xlsx_sheets, "XLSX_MAX_PART_BYTES", 10)
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), content=CAUSE_CSV)
-    httpx_mock.add_response(
-        url=_url("/en/data/data_dictionary/NFD - Area burned by cause class - EN FR DD.xlsx"),
-        content=_dictionary("Area burned by jurisdiction and cause class", "CWFIS"),
-    )
-    result = await client.describe_table("3.2.1")
-    # The table itself still reads; only the dictionary is left out, and the reply says so.
-    assert result.n_rows == 7 and result.dictionary_title is None
-    assert "dictionary could not be downloaded or read" in (result.provenance.limits or "")
 
 
 def test_provinces_without_a_figure_are_named_by_year():

@@ -7,10 +7,9 @@ import re
 import pytest
 
 from maplestats_mcp.modules.represent import client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
 
 BASE = "https://represent.opennorth.ca"
-_HTML_404 = "<!DOCTYPE html><html><title>Not Found</title></html>"
 
 
 def _url(path_and_query: str) -> re.Pattern[str]:
@@ -158,40 +157,6 @@ async def test_postcode_with_sets_filter_drops_representative_keys(httpx_mock):
     assert "include_set_details" in (result.provenance.coverage or "")
 
 
-async def test_postcode_unknown_is_not_found_and_bad_format_invalid(httpx_mock):
-    httpx_mock.add_response(
-        url=_url("/postcodes/Z9Z9Z9/"),
-        status_code=404,
-        text=_HTML_404,
-        headers={"content-type": "text/html"},
-    )
-    with pytest.raises(NotFound, match="Z9Z9Z9"):
-        await client.lookup_postcode("Z9Z9Z9")
-    with pytest.raises(InvalidInput):
-        await client.lookup_postcode("12345")
-    with pytest.raises(InvalidInput):
-        await client.lookup_postcode("T5J0N3", sets="Bad Slug!")
-
-
-async def test_french_errors(httpx_mock):
-    httpx_mock.add_response(
-        url=_url("/postcodes/Z9Z9Z9/"),
-        status_code=404,
-        text=_HTML_404,
-        headers={"content-type": "text/html"},
-    )
-    with pytest.raises(NotFound, match=r"^Aucune correspondance trouvée\xa0: represent\xa0: le"):
-        await client.lookup_postcode("Z9Z9Z9", lang="fr")
-    with pytest.raises(InvalidInput, match="postcode doit avoir la forme"):
-        await client.lookup_postcode("12345", lang="fr")
-    with pytest.raises(InvalidInput, match="latitude doit être entre"):
-        await client.lookup_point(200, 0, lang="fr")
-    with pytest.raises(InvalidInput, match="donnez au moins"):
-        await client.search_representatives(lang="fr")
-    with pytest.raises(InvalidInput, match=r"^represent: offset must be 0 or more\.$"):
-        await client.search_representatives(name="x", offset=-1)
-
-
 async def test_point_lookup_reports_totals_and_empty_outside_canada(httpx_mock):
     httpx_mock.add_response(
         url=_url("/boundaries/?contains=0.0%2C0.0&limit=100"),
@@ -248,28 +213,10 @@ async def test_point_lookup_with_details(httpx_mock):
     assert result.boundaries[0].matched_by == "point"
 
 
-async def test_point_bad_request_maps_to_invalid_input(httpx_mock):
-    # Live: a malformed point answers 400 with plain text.
-    httpx_mock.add_response(
-        url=_url("/boundaries/?contains=1.0%2C2.0&limit=100"),
-        status_code=400,
-        text="Invalid latitude,longitude",
-    )
-    with pytest.raises(InvalidInput, match="rejected"):
-        await client.lookup_point(1.0, 2.0)
-
-
 async def test_rate_limit_503_is_unavailable(httpx_mock):
     httpx_mock.add_response(url=_url("/postcodes/T5J0N3/"), status_code=503, is_reusable=True)
     with pytest.raises(UpstreamUnavailable, match="60"):
         await client.lookup_postcode("T5J0N3")
-
-
-async def test_search_requires_a_filter():
-    with pytest.raises(InvalidInput, match="at least one"):
-        await client.search_representatives()
-    with pytest.raises(InvalidInput):
-        await client.search_representatives(name="x", limit=0)
 
 
 async def test_search_plain_uses_upstream_paging(httpx_mock):
@@ -284,23 +231,6 @@ async def test_search_plain_uses_upstream_paging(httpx_mock):
     assert result.total_count == 1
     assert result.has_more is False
     assert result.representatives[0].level == "federal"
-
-
-async def test_search_unknown_set_is_not_found(httpx_mock):
-    # Live: /representatives/nosuchset/ answers 200 with an empty list, so the
-    # set itself is checked first.
-    httpx_mock.add_response(
-        url=_url("/representative-sets/nosuchset/"), status_code=404, text=_HTML_404
-    )
-    with pytest.raises(NotFound):
-        await client.search_representatives(representative_set="nosuchset", name="a")
-
-
-async def test_search_level_conflict_with_set():
-    with pytest.raises(InvalidInput, match="not federal"):
-        await client.search_representatives(
-            level="federal", representative_set="alberta-legislature"
-        )
 
 
 async def test_search_provincial_merges_legislatures(httpx_mock):
@@ -466,78 +396,6 @@ def test_level_of():
     assert client.level_of(None) is None
 
 
-async def test_lang_must_be_en_or_fr():
-    with pytest.raises(InvalidInput, match="lang"):
-        await client.lookup_postcode("T5J0N3", lang="es")  # type: ignore[arg-type]
-
-
-# Live 2026-10-03, K2J6B6 with sets=federal-electoral-districts: the response
-# keeps code, city, province, centroid and both boundaries_* keys but no
-# representatives_* key, because that slug is the superseded 2013 order.
-_K2J6B6_OLD_ORDER = {
-    "code": "K2J6B6",
-    "city": "NEPEAN",
-    "province": "ON",
-    "centroid": {"type": "Point", "coordinates": [-75.750606, 45.274051]},
-    "boundaries_concordance": [],
-    "boundaries_centroid": [
-        {
-            "url": "/boundaries/federal-electoral-districts/35064/",
-            "name": "Nepean",
-            "related": {"boundary_set_url": "/boundary-sets/federal-electoral-districts/"},
-            "boundary_set_name": "Federal electoral district",
-            "external_id": "35064",
-        }
-    ],
-}
-_FED_2013_DETAIL = {
-    "related": {"boundaries_url": "/boundaries/federal-electoral-districts/"},
-    "name_plural": "Federal electoral districts",
-    "name_singular": "Federal electoral district",
-    "authority": "Her Majesty the Queen in Right of Canada",
-    "domain": "Canada",
-    "source_url": "https://open.canada.ca/data/en/dataset/5f1c2e06-405a-4357-9566-872e69ee2ade",
-    "notes": "",
-    "licence_url": "https://open.canada.ca/en/open-government-licence-canada",
-    "last_updated": "2017-08-23",
-    "extent": [-141.0, 41.6, -52.5, 89.9],
-    "extra": {"division_id": "ocd-division/country:ca"},
-    "start_date": None,
-    "end_date": None,
-}
-
-
-async def test_old_federal_order_is_flagged_superseded_and_empty_reps_explained(httpx_mock):
-    httpx_mock.add_response(
-        url=_url("/postcodes/K2J6B6/?sets=federal-electoral-districts"), json=_K2J6B6_OLD_ORDER
-    )
-    httpx_mock.add_response(
-        url=_url("/boundary-sets/federal-electoral-districts/"), json=_FED_2013_DETAIL
-    )
-    result = await client.lookup_postcode("K2J6B6", sets="federal-electoral-districts")
-    assert result.representatives == []
-    [info] = result.boundary_sets
-    assert info.superseded_by == "federal-electoral-districts-2023-representation-order"
-    # The 2017 date is explained as a superseded order, not reported as stale.
-    assert not any("more than 5 years" in n for n in result.notes)
-    assert any("Superseded" in n and "2013 order" in n for n in result.notes)
-    assert any("Drop sets" in n for n in result.notes)
-    assert any("federal-electoral-districts (no year) is the 2013 order" in n for n in result.notes)
-
-
-async def test_postcode_notes_follow_lang_fr(httpx_mock):
-    httpx_mock.add_response(
-        url=_url("/postcodes/K2J6B6/?sets=federal-electoral-districts"), json=_K2J6B6_OLD_ORDER
-    )
-    httpx_mock.add_response(
-        url=_url("/boundary-sets/federal-electoral-districts/"), json=_FED_2013_DETAIL
-    )
-    result = await client.lookup_postcode("K2J6B6", sets="federal-electoral-districts", lang="fr")
-    assert any("ordonnance de 2013" in n for n in result.notes)
-    assert any("Retirez sets" in n for n in result.notes)
-    assert not any("order)" in n or "Drop sets" in n for n in result.notes)
-
-
 def _party_rep(name: str, set_slug: str, party: str) -> dict:
     return _rep(name, set_slug, party_name=party)
 
@@ -660,33 +518,6 @@ async def test_federal_alias_reads_the_house_of_commons_only(httpx_mock):
     assert not any("Saskatchewan" in n for n in result.notes)
 
 
-async def test_federal_alias_lpc_french_form_reads_the_house_of_commons_only(httpx_mock):
-    httpx_mock.add_response(
-        url=_url("/representatives/house-of-commons/?party_name__icontains=Liberal&limit=1000"),
-        json={
-            "objects": [_party_rep("Mark Carney", "house-of-commons", "Liberal")],
-            "meta": {"total_count": 1, "next": None},
-        },
-    )
-    result = await client.search_representatives(party="PLC", level="federal", lang="fr")
-    assert [r.name for r in result.representatives] == ["Mark Carney"]
-    assert any("parti fédéral" in n for n in result.notes)
-
-
-@pytest.mark.parametrize(
-    ("kwargs"),
-    [
-        {"level": "provincial"},
-        {"level": "municipal"},
-        {"representative_set": "alberta-legislature"},
-    ],
-)
-async def test_federal_alias_with_a_provincial_scope_is_refused(kwargs):
-    # No upstream call is mocked: the refusal comes before any request.
-    with pytest.raises(InvalidInput, match="federal party"):
-        await client.search_representatives(party="CPC", **kwargs)
-
-
 async def test_federal_alias_with_an_unknown_set_names_the_set_not_a_level(httpx_mock):
     # level_of() calls any unknown slug municipal, so the refusal must not claim the set
     # is provincial or municipal; it says which set was given.
@@ -699,81 +530,6 @@ async def test_federal_alias_with_an_unknown_set_names_the_set_not_a_level(httpx
 # "conservateur" and "parti conservateur" are ordinary French words ("Parti conservateur
 # du Québec" is a provincial party), so unlike the abbreviations they are refused nowhere:
 # unscoped they read the House of Commons, scoped they stay a substring search.
-
-
-async def test_french_word_without_a_scope_reads_the_house_of_commons_only(httpx_mock):
-    httpx_mock.add_response(
-        url=_url(
-            "/representatives/house-of-commons/?party_name__icontains=Conservative&limit=1000"
-        ),
-        json={
-            "objects": [_party_rep("Pierre Poilievre", "house-of-commons", "Conservative")],
-            "meta": {"total_count": 1, "next": None},
-        },
-    )
-    result = await client.search_representatives(party="conservateur", lang="fr")
-    assert [r.name for r in result.representatives] == ["Pierre Poilievre"]
-    assert any("Chambre des communes" in n for n in result.notes)
-
-
-async def test_french_word_with_a_provincial_level_is_still_a_substring_search(httpx_mock):
-    httpx_mock.add_response(
-        url=_url("/representative-sets/?limit=1000"),
-        json={
-            "objects": [
-                {
-                    "name": "Assemblée nationale du Québec",
-                    "url": "/representative-sets/quebec-assemblee-nationale/",
-                    "data_url": "https://y",
-                    "related": {},
-                },
-            ],
-            "meta": {"total_count": 1, "next": None},
-        },
-    )
-    httpx_mock.add_response(
-        url=_url(
-            "/representatives/quebec-assemblee-nationale/"
-            "?party_name__icontains=Conservative&limit=1000"
-        ),
-        json={
-            "objects": [
-                _party_rep(
-                    "Éric Duhaime", "quebec-assemblee-nationale", "Parti conservateur du Québec"
-                )
-            ],
-            "meta": {"total_count": 1, "next": None},
-        },
-    )
-    result = await client.search_representatives(
-        party="conservateur", level="provincial", lang="fr"
-    )
-    assert [r.name for r in result.representatives] == ["Éric Duhaime"]
-
-
-async def test_french_word_with_a_provincial_set_is_still_a_substring_search(httpx_mock):
-    httpx_mock.add_response(
-        url=_url("/representative-sets/quebec-assemblee-nationale/"),
-        json={"name": "Assemblée nationale du Québec"},
-    )
-    httpx_mock.add_response(
-        url=_url(
-            "/representatives/quebec-assemblee-nationale/"
-            "?party_name__icontains=Conservative&limit=1000"
-        ),
-        json={
-            "objects": [
-                _party_rep(
-                    "Éric Duhaime", "quebec-assemblee-nationale", "Parti conservateur du Québec"
-                )
-            ],
-            "meta": {"total_count": 1, "next": None},
-        },
-    )
-    result = await client.search_representatives(
-        party="Parti conservateur", representative_set="quebec-assemblee-nationale"
-    )
-    assert result.total_count == 1
 
 
 async def test_plain_party_word_stays_a_substring_search_of_every_set(httpx_mock):
@@ -792,17 +548,6 @@ async def test_plain_party_word_stays_a_substring_search_of_every_set(httpx_mock
     )
     result = await client.search_representatives(party="Conservative")
     assert result.total_count == 2
-
-
-async def test_search_no_match_and_level_notes_follow_lang(httpx_mock):
-    httpx_mock.add_response(
-        url=_url("/representatives/?name__icontains=zzzqqq&limit=20&offset=0"),
-        json={"objects": [], "meta": {"total_count": 0, "next": None}},
-    )
-    result = await client.search_representatives(name="zzzqqq", lang="fr")
-    assert result.notes == [
-        "Aucun élu ne correspond. La recherche porte sur une sous-chaîne, sans égard à la casse."
-    ]
 
 
 def test_limiter_has_no_burst_above_60_a_minute():

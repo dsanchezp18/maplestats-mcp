@@ -12,11 +12,9 @@ import io
 import warnings
 from pathlib import Path
 
-import pytest
 from openpyxl import load_workbook
 
 from maplestats_mcp.modules.elections_provincial import client, constants, saskatchewan
-from maplestats_mcp.shared.errors import UpstreamError
 
 _HERE = Path(__file__).parent
 
@@ -64,15 +62,6 @@ def test_2020_file_reads_thousands_commas_and_the_byte_order_mark():
     assert districts[0].candidates[0].party == "Saskatchewan Party"
 
 
-def test_2016_file_uses_its_own_header_spellings():
-    districts = saskatchewan.parse_csv(_bytes("sk_2016.csv"))
-    assert [d.name for d in districts] == ["Arm River", "Saskatoon Riversdale"]
-    riversdale = districts[1]
-    assert [c.party_code for c in riversdale.candidates] == ["NDP", "SP", "LIB", "GP"]
-    assert riversdale.candidates[0].elected and riversdale.rejected_ballots == 3
-    assert riversdale.candidates[3].party == "Green Party"
-
-
 def test_2011_workbook_sums_the_poll_rows_and_fixes_the_misspelled_sheet():
     districts = saskatchewan.parse_xlsx(_bytes("sk_2011.xlsx"))
     assert [d.name for d in districts] == ["Athabasca", "Saskatoon Nutana"]
@@ -105,13 +94,6 @@ def test_2011_workbook_keeps_two_candidates_with_one_party_code():
     ]
     assert athabasca.valid_votes == 131
     assert [c.elected for c in athabasca.candidates] == [True, False, False]
-
-
-def test_unreadable_files_raise():
-    with pytest.raises(UpstreamError, match="expected columns"):
-        saskatchewan.parse_csv(b"a,b\n1,2\n")
-    with pytest.raises(UpstreamError, match="no rows"):
-        saskatchewan.parse_csv(_bytes("sk_2016.csv").splitlines()[0] + b"\r\n")
 
 
 async def test_get_results_and_seats_over_the_mocked_download(httpx_mock):

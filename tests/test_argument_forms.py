@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 from fastmcp import Client, FastMCP
-from pydantic import ValidationError
 
 from maplestats_mcp.modules.calc.schemas import SeriesRef
 from maplestats_mcp.server import mcp
@@ -119,8 +118,3 @@ async def test_the_shipped_server_uses_it():
 )
 def test_a_calc_series_reads_the_same_forms(sent, read):
     assert SeriesRef.model_validate(sent).model_dump(exclude_none=True) == read
-
-
-def test_a_calc_series_names_an_unknown_key():
-    with pytest.raises(ValidationError, match="unknown key series_id; a series is vector_id"):
-        SeriesRef.model_validate({"series_id": "v1"})

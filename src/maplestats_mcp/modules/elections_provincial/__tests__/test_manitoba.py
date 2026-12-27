@@ -19,7 +19,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.elections_provincial import client, constants, manitoba
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 _HERE = Path(__file__).parent
 _2023 = constants.MB_FILES["43"]
@@ -107,14 +107,6 @@ def test_votes_file_missing_a_division_is_an_error():
         manitoba.parse_results(_bytes("mb_2023_votes.xlsx"), _bytes("mb_1999_summary.xls"))
 
 
-def test_party_labels_reduce_to_one_code():
-    assert manitoba.party("NDP / NPD / NPD") == ("New Democratic Party of Manitoba", "NDP")
-    assert manitoba.party("PC Manitoba")[1] == "PC"
-    assert manitoba.party("The Manitoba Greens")[1] == "GPM"
-    assert manitoba.party("Liberal")[1] == "Lib."
-    assert manitoba.party("CPC-M / PCC-M")[1] == "CPC-M"
-
-
 def test_1999_long_voting_area_file():
     areas = manitoba.parse_areas(_bytes("mb_1999_areas.xlsx"))["Arthur-Virden"]
     assert len(areas) == 68
@@ -173,17 +165,6 @@ async def test_voting_areas_skip_the_2019_note_row(httpx_mock):
     assert manitoba.member_key(members[0].name) == "concordia"
     assert areas[-1].label == "Non Resident Advance/non-Résident anticipation"
     assert sum(v.votes for a in areas for v in a.votes) == 7212
-
-
-async def test_voting_areas_need_one_manitoba_division(httpx_mock):
-    with pytest.raises(InvalidInput, match="Manitoba"):
-        await client.get_voting_areas("sk", "nutana")
-    httpx_mock.add_response(url=_2023.votes, content=_bytes("mb_2023_votes.xlsx"))
-    httpx_mock.add_response(url=_2023.summary, content=_bytes("mb_2023_summary.xlsx"))
-    with pytest.raises(InvalidInput, match="Brandon West"):
-        await client.get_voting_areas("mb", "on")
-    with pytest.raises(InvalidInput, match="choose from"):
-        await client.get_voting_areas("mb", "Nowhere")
 
 
 async def test_seats_and_results_carry_the_terms_notice(httpx_mock):

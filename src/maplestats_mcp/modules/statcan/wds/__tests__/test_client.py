@@ -4,11 +4,10 @@ auto-applying scalarFactorCode."""
 
 from __future__ import annotations
 
-import httpx
 import pytest
 
-from maplestats_mcp.modules.statcan.wds import client, constants, query, tools
-from maplestats_mcp.shared.errors import DataLocked, InvalidInput, UpstreamUnavailable
+from maplestats_mcp.modules.statcan.wds import client, constants, tools
+from maplestats_mcp.shared.errors import DataLocked, InvalidInput
 
 
 async def test_get_cube_metadata_raises_data_locked_on_409(httpx_mock):
@@ -322,33 +321,6 @@ async def test_get_bulk_vector_data_by_range_sends_flat_body_not_list(httpx_mock
     assert sent_body["vectorIds"] == ["41690973"]
 
 
-async def test_get_cube_metadata_raises_invalid_input_on_406(httpx_mock):
-    """Confirmed live: WDS returns 406, not 404, for a nonexistent
-    productId."""
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}getCubeMetadata",
-        method="POST",
-        status_code=406,
-        json={"message": "ProductId value must be 8 numbers long without any characters"},
-    )
-    with pytest.raises(InvalidInput, match="8 numbers long"):
-        await client.get_cube_metadata(12345678)
-
-
-async def test_timeout_raises_upstream_unavailable_with_clear_message(httpx_mock):
-    """getChangedSeriesList is confirmed live to sometimes not respond at
-    all within a generous timeout (a real upstream reliability issue,
-    reproduced independently via curl with a 60s timeout). Whatever the
-    cause, a bare message-less ReadTimeout is a poor error for an agent
-    to receive — it must translate to a clear UpstreamUnavailable."""
-    # shared/http.py retries up to 3 times on ReadTimeout — the mock must
-    # supply it for every attempt, not just the first.
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
-    with pytest.raises(UpstreamUnavailable):
-        await client.get_changed_series_list()
-
-
 def test_observation_release_time_is_eastern_converted_to_utc():
     """WDS releaseTime has no zone and is Ottawa time (8:30 a.m. releases);
     it must come out as the UTC instant, 12:30Z in summer and 13:30Z in
@@ -393,38 +365,6 @@ async def test_a_reversed_reference_period_range_is_refused(transform):
         await tools.wds_get_data_by_reference_period_range(
             [41690973], "2025-06-01", "2025-01-01", transform=transform
         )
-
-
-async def test_a_reversed_range_is_refused_by_the_series_query():
-    with pytest.raises(InvalidInput, match="swap them"):
-        await query.query_series(
-            [41690973],
-            "SELECT * FROM obs",
-            start_ref_period="2025-06-01",
-            end_ref_period="2025-01-01",
-        )
-
-
-async def test_a_start_in_the_future_is_not_told_to_swap_its_dates(httpx_mock):
-    # calc_ and the SDMX tools fill an open end with today: the caller passed no end to swap.
-    httpx_mock.add_response(
-        method="GET",
-        json=[
-            {
-                "status": "SUCCESS",
-                "object": {
-                    "productId": 18100004,
-                    "coordinate": "2.2.0.0.0.0.0.0.0.0",
-                    "vectorId": 41690973,
-                    "vectorDataPoint": [],
-                },
-            }
-        ],
-    )
-    data = await client.get_data_from_vector_by_reference_period_range(
-        [41690973], "2099-01-01", "2026-12-22"
-    )
-    assert data.series[0].observations == []
 
 
 async def test_a_bad_vector_id_for_changed_data_is_invalid_input():

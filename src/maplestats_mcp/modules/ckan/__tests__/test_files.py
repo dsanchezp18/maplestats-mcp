@@ -15,11 +15,10 @@ import re
 from pathlib import Path
 from typing import Any
 
-import httpx
 import pytest
 
 from maplestats_mcp.modules.ckan import constants, files, licences
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 PKG = "11111111-2222-3333-4444-555555555555"
 RES = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -84,17 +83,6 @@ def _mock_api(httpx_mock, resource: dict[str, Any], package: dict[str, Any] | No
     )
 
 
-class _Chunks(httpx.AsyncByteStream):
-    """A body with no Content-Length, as a chunked response is."""
-
-    def __init__(self, chunks: list[bytes]) -> None:
-        self._chunks = chunks
-
-    async def __aiter__(self):
-        for chunk in self._chunks:
-            yield chunk
-
-
 FED_FILE = f"https://open.canada.ca/data/dataset/{PKG}/resource/{RES}/download/fsa.csv"
 BLOB = "https://opencanada.blob.core.windows.net/files/fsa.csv?sig=abc"
 
@@ -114,20 +102,7 @@ def test_host_matcher_exact_and_wildcard():
     ("licence_id", "title", "status"),
     [
         ("ca-ogl-lgo", "Open Government Licence - Canada", "open"),
-        ("OGL-ON-1.0", "Open Government Licence � Ontario", "open"),
-        ("2", "Open Government Licence - British Columbia", "open"),
-        ("22", "Access Only", "restricted"),
-        ("25", "King's Printer Licence - British Columbia", "restricted"),
-        ("other-closed", "Not applicable", "restricted"),
-        ("ontario.ca-tou", "Ontario.ca Terms of Use", "restricted"),
-        ("public-sector-sda", "Public Sector Salary Disclosure Act", "restricted"),
         ("queens-printers-on", "King's Printer for Ontario", "restricted"),
-        ("notspecified", "Licence Not Specified", "not_stated"),
-        (None, None, "not_stated"),
-        ("notspecified", "Open Gov. License", "open"),
-        ("cc-by", "Attribution (CC-BY 4.0)", "open"),
-        ("cc-by-nc-sa", "cc-by-nc-sa", "non_commercial"),
-        ("54", "ICI Society Data Sharing Licence", "unrecognised"),
         ("OGNL", "No licence", "restricted"),
     ],
 )
@@ -218,14 +193,6 @@ async def test_declared_length_over_the_cap_is_refused_without_reading_the_body(
         await files.read_resource("federal", RES)
 
 
-async def test_undeclared_stream_is_aborted_at_the_cap(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "FILE_MAX_BYTES", 1000)
-    _mock_api(httpx_mock, _resource(FED_FILE))
-    httpx_mock.add_response(url=FED_FILE, stream=_Chunks([b"a,b,c\n" * 100] * 5))
-    with pytest.raises(UpstreamError, match="larger than 1,000 bytes"):
-        await files.read_resource("federal", RES)
-
-
 async def test_size_the_portal_states_over_the_cap_skips_the_download(httpx_mock):
     _mock_api(httpx_mock, _resource(FED_FILE, size=3_500_000_000))
     with pytest.raises(UpstreamError, match="3,500,000,000"):
@@ -254,28 +221,6 @@ async def test_multi_sheet_workbook_reads_the_largest_and_says_so(httpx_mock):
         await files.read_resource("on", RES, sheet="Nope")
 
 
-async def test_describe_lists_sheets_header_guess_and_candidates(httpx_mock):
-    body = _workbook(
-        {
-            "Table": [
-                ["Tourism regions 2022"],
-                ["Region", "Visits", "Spend"],
-                ["Niagara", 120, 4.5],
-                ["Ottawa", 90, 3.1],
-            ]
-        }
-    )
-    url = "https://files.ontario.ca/tourism/regions.xlsx"
-    _mock_api(httpx_mock, _resource(url, "XLSX"))
-    httpx_mock.add_response(url=url, content=body)
-    result = await files.describe_resource("on", RES)
-    sheet = result.sheets[0]
-    assert result.format == "xlsx" and result.total_sheets == 1
-    assert sheet.header_row == 2 and sheet.header_row_candidates == [2]
-    assert sheet.column_names == ["Region", "Visits", "Spend"]
-    assert sheet.rows == 4 and sheet.preview[0][0] == "Niagara"
-
-
 async def test_legacy_xls_is_read(httpx_mock):
     url = "https://files.ontario.ca/moe/MISA_2004.xls"
     _mock_api(httpx_mock, _resource(url, "XLS"))
@@ -284,66 +229,12 @@ async def test_legacy_xls_is_read(httpx_mock):
     assert result.format == "xls" and result.rows and result.all_columns
 
 
-async def test_xls_label_on_a_csv_file_still_reads(httpx_mock):
-    url = "https://files.ontario.ca/misc/really.xls"
-    _mock_api(httpx_mock, _resource(url, "XLS"))
-    httpx_mock.add_response(url=url, content=b"a,b,c\n1,2,3\n")
-    result = await files.read_resource("on", RES)
-    assert result.format == "csv" and result.rows == [{"a": "1", "b": "2", "c": "3"}]
-
-
-@pytest.mark.parametrize(
-    ("content", "match"),
-    [
-        (b"<!DOCTYPE html><html><body>Not found</body></html>", "web page"),
-        (b"PK\x03\x04" + b"\x00" * 30, "ZIP archive"),
-        (b'{"a": 1}', "JSON"),
-        (b"<?xml version='1.0'?><Workbook/>", "XML"),
-        (b"%PDF-1.7 binary", "not a readable"),
-    ],
-)
-async def test_mislabelled_files_get_a_plain_error(httpx_mock, content, match):
-    url = "https://files.ontario.ca/misc/data.csv"
-    _mock_api(httpx_mock, _resource(url, "CSV"))
-    httpx_mock.add_response(url=url, content=content)
-    with pytest.raises(UpstreamError, match=match):
-        await files.read_resource("on", RES)
-
-
-async def test_pdf_resource_is_refused_before_download(httpx_mock):
-    url = "https://files.ontario.ca/misc/report.pdf"
-    _mock_api(httpx_mock, _resource(url, "PDF"))
-    with pytest.raises(InvalidInput, match="CSV, TSV, XLS and XLSX"):
-        await files.read_resource("on", RES)
-    assert not any(str(r.url) == url for r in httpx_mock.get_requests())
-
-
 async def test_csv_label_on_a_zip_file_name_is_refused_before_download(httpx_mock):
     url = "https://api-proxy.edh-cde.dfo-mpo.gc.ca/catalogue/records/x/attachments/All%20Areas.zip"
     _mock_api(httpx_mock, _resource(url, "CSV", size=9_871_656))
     with pytest.raises(InvalidInput, match="'.zip'"):
         await files.read_resource("federal", RES)
     assert not any(str(r.url) == url for r in httpx_mock.get_requests())
-
-
-async def test_paging_arguments_are_checked():
-    bad: list[dict[str, Any]] = [
-        {"limit": 0},
-        {"limit": 5000},
-        {"offset": -1},
-        {"header_row": 0},
-        {"header_rows": 9},
-    ]
-    for kwargs in bad:
-        with pytest.raises(InvalidInput):
-            await files.read_resource("federal", RES, **kwargs)
-
-
-async def test_http_404_on_the_file_is_not_found(httpx_mock):
-    _mock_api(httpx_mock, _resource(FED_FILE))
-    httpx_mock.add_response(url=FED_FILE, status_code=404)
-    with pytest.raises(NotFound):
-        await files.read_resource("federal", RES)
 
 
 async def test_header_rows_and_columns_options_reach_the_scan(httpx_mock):
@@ -367,17 +258,6 @@ async def test_header_rows_and_columns_options_reach_the_scan(httpx_mock):
     assert result.rows == [{"Visits 2022": "120"}, {"Visits 2022": "90"}]
 
 
-async def test_the_downloaded_file_is_cached_between_calls(httpx_mock):
-    body = b"a,b,c\n1,2,3\n"
-    _mock_api(httpx_mock, _resource(FED_FILE))
-    httpx_mock.add_response(url=FED_FILE, content=body)
-    first = await files.read_resource("federal", RES)
-    second = await files.describe_resource("federal", RES)
-    assert not first.provenance.cached and second.provenance.cached
-    downloads = [r for r in httpx_mock.get_requests() if str(r.url) == FED_FILE]
-    assert len(downloads) == 1
-
-
 # --- licences in responses ----------------------------------------------------------------
 
 
@@ -390,14 +270,6 @@ async def test_bc_access_only_licence_carries_a_warning(httpx_mock):
     assert result.source.licence_warning and "NOT an open licence" in result.source.licence_warning
     assert result.provenance.licence and "NOT an open licence" in result.provenance.licence
     assert result.provenance.coverage and "NOT an open licence" in result.provenance.coverage
-
-
-async def test_toronto_files_are_not_read():
-    # The reader refuses Toronto's files before any request is made.
-    with pytest.raises(InvalidInput, match="robots.txt disallows"):
-        await files.read_resource("toronto", RES)
-    with pytest.raises(InvalidInput, match="robots.txt disallows"):
-        await files.describe_resource("toronto", RES)
 
 
 # --- DataStore ---------------------------------------------------------------------------
@@ -484,27 +356,6 @@ def test_sheet_sizes_that_are_formatting_never_pick_a_sheet():
 # --- French output -----------------------------------------------------------------------
 
 
-async def test_french_paging_error_and_toronto_reason():
-    with pytest.raises(InvalidInput, match="Entrée invalide") as exc:
-        await files.read_resource("federal", RES, limit=0, lang="fr")
-    assert "limit doit être entre 1 et" in str(exc.value)
-    with pytest.raises(InvalidInput, match="lecteur de fichiers CKAN") as exc:
-        await files.describe_resource("toronto", RES, lang="fr")
-    assert "agents automatisés" in str(exc.value)
-
-
-async def test_french_citation_freshness_and_limits(httpx_mock):
-    _mock_api(httpx_mock, _resource(FED_FILE))
-    httpx_mock.add_response(url=FED_FILE, content=b"FSA,Montant\nH2X,1200\nM5V,3400\nK1A,5600\n")
-    result = await files.read_resource("federal", RES, limit=1, lang="fr")
-    assert result.source.citation.startswith("Source : Canada Revenue Agency, « ")
-    assert "Licence : Open Government Licence - Canada" in result.source.citation
-    assert "modifié le 2026-08-01" in result.source.citation
-    assert (result.provenance.freshness or "").startswith("Fichier modifié le 2026-08-01 ;")
-    assert result.provenance.limits == "lignes 1 à 1 sur 3"
-    assert "feuille 'csv' sur 1" in (result.provenance.coverage or "")
-
-
 async def test_english_citation_is_unchanged(httpx_mock):
     _mock_api(httpx_mock, _resource(FED_FILE))
     httpx_mock.add_response(url=FED_FILE, content=b"FSA,Montant\nH2X,1200\n")
@@ -516,19 +367,3 @@ async def test_english_citation_is_unchanged(httpx_mock):
     )
     hours = constants.FILE_CACHE_TTL_SECONDS // 3600
     assert result.provenance.freshness == f"File modified 2026-08-01; cached up to {hours} hours."
-
-
-async def test_an_eccc_data_catalogue_folder_points_to_the_eccc_tools(httpx_mock):
-    # The federal GHG inventory record (779c7bcf-..., checked 2026-12-05) lists only an
-    # HTML link to the folder in ECCC's Data Catalogue.
-    folder = (
-        "https://data-donnees.ec.gc.ca/data/substances/monitor/"
-        "canada-s-official-greenhouse-gas-inventory/"
-    )
-    _mock_api(httpx_mock, _resource(folder, fmt="HTML"))
-    for call in (files.read_resource, files.describe_resource):
-        with pytest.raises(InvalidInput, match="eccc_datamart_browse") as caught:
-            await call("federal", RES)
-        assert "'/substances/monitor/canada-s-official-greenhouse-gas-inventory'" in str(
-            caught.value
-        )

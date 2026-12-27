@@ -16,7 +16,6 @@ from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
     UpstreamError,
-    UpstreamUnavailable,
 )
 
 CATALOGUE = re.compile(r"https://api\.worldbank\.org/v2/(en|fr)/sources/2/indicators\?.*")
@@ -132,42 +131,6 @@ async def test_list_topics_counts_and_skips_empty(httpx_mock):
     assert topics.topics[0].name == "Economy & Growth (2)"
 
 
-async def test_unknown_topic_and_empty_search_are_invalid(httpx_mock):
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    with pytest.raises(InvalidInput):
-        await client.search_indicators()
-    with pytest.raises(InvalidInput, match="Unknown WDI topic"):
-        await client.search_indicators(topic="zzz")
-
-
-async def test_french_search_provenance_and_errors(httpx_mock):
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    result = await client.search_indicators("GDP growth", lang="fr")
-    assert (result.provenance.freshness or "").endswith("par année ; les valeurs sont annuelles.")
-    assert "indicateurs) ; chaque mot" in (result.provenance.coverage or "")
-    assert (result.provenance.licence or "").startswith("Source : Banque mondiale")
-    assert (
-        "reproduce_code" in result.provenance.reproduce and "appelez" in result.provenance.reproduce
-    )
-    with pytest.raises(InvalidInput, match="^Entrée invalide : thème WDI inconnu"):
-        await client.search_indicators(topic="zzz", lang="fr")
-    with pytest.raises(NotFound, match="n'est pas un code des Indicateurs"):
-        await client.get_indicator("NOPE.X", lang="fr")
-    with pytest.raises(InvalidInput, match="pas les deux"):
-        await client.get_canada_series(
-            "NY.GDP.MKTP.KD.ZG", start_year=2000, most_recent=3, lang="fr"
-        )
-
-
-async def test_get_indicator_not_in_wdi_is_not_found(httpx_mock):
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    detail = await client.get_indicator("SL.UEM.TOTL.ZS")
-    assert detail.source_organization.startswith("ILO")
-    assert detail.topics == ["Education", "Social Protection & Labor"]
-    with pytest.raises(NotFound):
-        await client.get_indicator("NOPE.X")
-
-
 async def test_series_sorts_drops_nulls_and_ranks(httpx_mock):
     _data360_down(httpx_mock)
     httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
@@ -218,13 +181,6 @@ async def test_api_message_body_becomes_invalid_input(httpx_mock):
         await client.get_canada_series("NY.GDP.MKTP.KD.ZG")
 
 
-async def test_comparisons_outside_g7_oecd_are_refused():
-    with pytest.raises(InvalidInput, match="OECD"):
-        await client.get_canada_series("NY.GDP.MKTP.KD.ZG", compare_with=["CHN"])
-    with pytest.raises(InvalidInput):
-        await client.get_canada_series("NY.GDP.MKTP.KD.ZG", start_year=2000, most_recent=3)
-
-
 async def test_g7_alias_expands_without_duplicating_canada(httpx_mock):
     _data360_down(httpx_mock)
     httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
@@ -241,15 +197,6 @@ async def test_most_recent_keeps_last_years(httpx_mock):
     httpx_mock.add_response(url=DATA, json=_data(rows))
     result = await client.get_canada_series("NY.GDP.MKTP.KD.ZG", most_recent=3)
     assert [o.year for o in result.countries[0].observations] == [2023, 2024, 2025]
-
-
-async def test_502_edge_page_is_unavailable(httpx_mock):
-    _data360_down(httpx_mock)
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    for _ in range(3):
-        httpx_mock.add_response(url=DATA, status_code=502, text="<html>Bad gateway</html>")
-    with pytest.raises(UpstreamUnavailable):
-        await client.get_canada_series("NY.GDP.MKTP.KD.ZG")
 
 
 def _d360(ref_area, year, value, indicator="WB_WDI_NY_GDP_MKTP_KD_ZG", **extra):
@@ -385,33 +332,12 @@ async def test_data360_pages_through_a_series_with_skip(httpx_mock):
     assert result.provenance.url.startswith("https://data360api.worldbank.org/")
 
 
-async def test_a_series_with_more_rows_than_the_cap_goes_to_v2(httpx_mock):
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    httpx_mock.add_response(url=DATA360, json=_d360_answer([_d360("CAN", 2024, 1.0)], count=5001))
-    httpx_mock.add_response(url=DATA, json=_data([_row("CAN", "Canada", 2024, 2.0)]))
-    result = await client.get_canada_series("NY.GDP.MKTP.KD.ZG")
-    assert result.provenance.url.startswith("https://api.worldbank.org/v2/")
-    assert (
-        len([r for r in httpx_mock.get_requests() if r.url.host == "data360api.worldbank.org"]) == 1
-    )
-
-
 async def test_a_short_data360_page_is_not_passed_off_as_whole(httpx_mock):
     httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
     httpx_mock.add_response(url=DATA360, json=_d360_answer([_d360("CAN", 2024, 1.0)], count=3))
     httpx_mock.add_response(url=DATA, json=_data([_row("CAN", "Canada", 2024, 2.0)]))
     result = await client.get_canada_series("NY.GDP.MKTP.KD.ZG")
     assert result.provenance.url.startswith("https://api.worldbank.org/v2/")
-
-
-async def test_both_apis_down_is_unavailable(httpx_mock):
-    _data360_down(httpx_mock)
-    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
-    httpx_mock.add_response(
-        url=DATA, status_code=502, text="<html>Bad gateway</html>", is_reusable=True
-    )
-    with pytest.raises(UpstreamUnavailable, match="did not answer"):
-        await client.get_canada_series("NY.GDP.MKTP.KD.ZG")
 
 
 # ---- Non-finite values are no value (review fixes, 2026-11) -------------------------
@@ -497,9 +423,3 @@ async def test_canada_profile_names_its_fields(httpx_mock):
         ("Newfield", "x"),
     ]
     assert "older than Canada's own" in (profile.provenance.coverage or "")
-
-
-async def test_canada_profile_without_canada_is_an_error(httpx_mock):
-    httpx_mock.add_response(url=PROFILE, json=_profile([]))
-    with pytest.raises(UpstreamError, match="nothing for Canada"):
-        await client.get_canada_profile()

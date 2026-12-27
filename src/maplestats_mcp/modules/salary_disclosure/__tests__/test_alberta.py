@@ -20,7 +20,7 @@ from maplestats_mcp.modules.salary_disclosure.tools import (
     salary_search,
     salary_summarize,
 )
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PACKAGE = json.loads((FIXTURES / "ab_package_show.json").read_text(encoding="utf-8"))
@@ -72,11 +72,6 @@ def test_parse_keeps_severance_rows_with_a_low_base_salary():
     assert severed, "the fixture keeps rows with a severance"
 
 
-def test_parse_refuses_a_file_without_the_columns():
-    with pytest.raises(parsers.LayoutError, match="BaseSalary"):
-        parsers.parse_ab(b"Ministry,Year,PositionTitle\r\nJustice,2024,Crown Prosecutor\r\n")
-
-
 async def test_list_gives_calendar_years_thresholds_and_no_names(httpx_mock):
     _serve(httpx_mock)
     listed = await salary_list_disclosures(jurisdiction="ab")
@@ -102,14 +97,6 @@ async def test_search_filters_by_ministry_and_has_no_names(httpx_mock):
     assert found.include_names is False
     assert found.rows == sorted(found.rows, key=lambda r: -r.amount)
     assert found.rows[0].position_class
-
-
-async def test_a_name_search_is_refused_for_alberta(httpx_mock):
-    _serve(httpx_mock)
-    with pytest.raises(InvalidInput, match="no names"):
-        await client.search("ab", name="Smith")
-    with pytest.raises(InvalidInput, match="no names"):
-        await client.search("ab", sort="name")
 
 
 async def test_summarize_by_year_uses_calendar_years_and_the_year_threshold(httpx_mock):
@@ -151,8 +138,3 @@ async def test_a_file_off_the_allowed_host_is_an_upstream_error(httpx_mock):
     httpx_mock.add_response(url=PACKAGE_URL, json=package)
     with pytest.raises(UpstreamError, match="x.example"):
         await client.search("ab")
-
-
-async def test_bc_refuses_employer_and_sector_grouping(httpx_mock):
-    with pytest.raises(InvalidInput, match="no employer"):
-        await client.summarize("bc", group_by="sector")

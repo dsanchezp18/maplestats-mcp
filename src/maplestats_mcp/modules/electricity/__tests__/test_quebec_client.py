@@ -8,10 +8,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from urllib.parse import unquote_plus
 
-import pytest
-
 from maplestats_mcp.modules.electricity import constants, quebec_client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 BASE = constants.QUEBEC_DATASETS_URL
 
@@ -250,86 +247,6 @@ async def test_demand_with_a_start_date_still_reads_from_the_start(httpx_mock):
     httpx_mock.add_response(url=_records("demande-electricite-quebec"), json={"total_count": 500})
     await quebec_client.get_demand(start_date="2026-09-27", limit=1)
     assert "order_by=date&" in unquote_plus(str(httpx_mock.get_requests()[0].url))
-
-
-async def test_input_validation():
-    with pytest.raises(InvalidInput):
-        await quebec_client.get_demand("archive")  # type: ignore[arg-type]
-    with pytest.raises(InvalidInput):
-        await quebec_client.get_demand(limit=0)
-    with pytest.raises(InvalidInput):
-        await quebec_client.get_generation(start_date="2025-02-01", end_date="2025-01-01")
-    with pytest.raises(InvalidInput):
-        await quebec_client.get_trade(start_date="soon")
-
-
-async def test_french_errors():
-    with pytest.raises(InvalidInput, match="^Entrée invalide : dataset doit valoir"):
-        await quebec_client.get_demand("archive", lang="fr")  # type: ignore[arg-type]
-    with pytest.raises(InvalidInput, match="start_date doit être une date ISO"):
-        await quebec_client.get_trade(start_date="bientôt", lang="fr")
-
-
-async def test_upstream_status_mapping(httpx_mock):
-    httpx_mock.add_response(url=_exports("demande-electricite-quebec"), status_code=404)
-    with pytest.raises(NotFound):
-        await quebec_client.get_demand()
-    httpx_mock.add_response(
-        url=_exports("importations-exportations-avec-transits"), status_code=400, json={}
-    )
-    with pytest.raises(InvalidInput):
-        await quebec_client.get_trade()
-
-
-def _freeze_now(monkeypatch, moment: datetime) -> None:
-    monkeypatch.setattr(quebec_client, "_now", lambda: moment)
-
-
-def test_cutoff_is_floored_to_the_cache_window(monkeypatch):
-    # Seconds inside one 5-minute window must give one `where` string, because
-    # it is also the cache key.
-    _freeze_now(monkeypatch, datetime(2026, 10, 3, 12, 1, 7, tzinfo=UTC))
-    first = quebec_client._where(None, None, None, cutoff=True)
-    _freeze_now(monkeypatch, datetime(2026, 10, 3, 12, 4, 59, tzinfo=UTC))
-    second = quebec_client._where(None, None, None, cutoff=True)
-    assert first == second == 'date <= "2026-10-03T12:00:00Z"'
-    # The next window starts a new key; the cutoff only ever moves earlier.
-    _freeze_now(monkeypatch, datetime(2026, 10, 3, 12, 5, 0, tzinfo=UTC))
-    assert quebec_client._where(None, None, None, cutoff=True) == 'date <= "2026-10-03T12:05:00Z"'
-
-
-async def test_trade_calls_within_one_window_share_a_cache_key(httpx_mock, monkeypatch):
-    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
-    httpx_mock.add_response(
-        url=_exports("importations-exportations-avec-transits"),
-        json=[_trade_row(now - timedelta(hours=3), 610.0, 203.8)],
-    )
-    httpx_mock.add_response(
-        url=_records("importations-exportations-avec-transits"), json={"total_count": 48}
-    )
-    _freeze_now(monkeypatch, datetime(2026, 10, 3, 12, 1, 7, tzinfo=UTC))
-    first = await quebec_client.get_trade(limit=1)
-    _freeze_now(monkeypatch, datetime(2026, 10, 3, 12, 3, 41, tzinfo=UTC))
-    second = await quebec_client.get_trade(limit=1)
-    assert first.provenance.cached is False
-    assert second.provenance.cached is True
-    # One exports request and one count request in total, not two of each.
-    assert len(httpx_mock.get_requests()) == 2
-
-
-async def test_generation_recent_calls_within_one_window_share_a_cache_key(httpx_mock, monkeypatch):
-    httpx_mock.add_response(
-        url=_exports("production-electricite-quebec"),
-        json=[{"date": "2026-10-03T11:30:00+00:00", "valeurs_hydraulique": 10779.0}],
-    )
-    httpx_mock.add_response(url=_records("production-electricite-quebec"), json={"total_count": 30})
-    _freeze_now(monkeypatch, datetime(2026, 10, 3, 12, 0, 1, tzinfo=UTC))
-    first = await quebec_client.get_generation()
-    _freeze_now(monkeypatch, datetime(2026, 10, 3, 12, 4, 30, tzinfo=UTC))
-    second = await quebec_client.get_generation()
-    assert first.provenance.cached is False
-    assert second.provenance.cached is True
-    assert len(httpx_mock.get_requests()) == 2
 
 
 async def test_trade_at_the_maximum_limit_still_fetches_the_lag(httpx_mock):

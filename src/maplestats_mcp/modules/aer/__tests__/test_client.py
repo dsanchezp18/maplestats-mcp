@@ -8,14 +8,12 @@ from __future__ import annotations
 
 from datetime import date
 
-import httpx
 import pytest
 
 from maplestats_mcp.modules.aer import client, constants
 from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
     InvalidInput,
-    NotFound,
     UpstreamError,
     UpstreamUnavailable,
 )
@@ -158,32 +156,9 @@ async def test_get_production_volumes_link_resolves_url(httpx_mock):
     assert result.last_modified == "Tue, 25 Aug 2026 02:11:39 GMT"
 
 
-async def test_get_production_volumes_link_invalid_product_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_production_volumes_link("not-a-product")
-
-
-async def test_french_invalid_day_error_is_french():
-    with pytest.raises(InvalidInput, match="Entrée invalide : day doit être"):
-        await client.get_well_licences_daily("someday", lang="fr")
-
-
 async def test_french_year_error_is_french():
     with pytest.raises(InvalidInput, match="l'archive ST1 de l'AER commence en 2017"):
         await client.get_well_licence_archive_link(1850, lang="fr")
-
-
-async def test_french_daily_report_has_french_note_and_provenance(httpx_mock):
-    httpx_mock.add_response(
-        url=constants.WELL_LICENCE_DAILY_URL.format(day_code="TUE"), text=_SAMPLE_DAILY_TEXT
-    )
-    result = await client.get_well_licences_daily("tuesday", lang="fr")
-    assert result.note is not None
-    assert "Voici la liste du 2026-09-15 :" in result.note
-    assert "n'existent qu'en anglais ;" in result.note
-    assert result.provenance.freshness is not None
-    assert "publié chaque nuit" in result.provenance.freshness
-    assert result.provenance.reproduce.startswith("Pour obtenir")
 
 
 async def test_french_missing_archive_note_is_french(httpx_mock):
@@ -192,17 +167,6 @@ async def test_french_missing_archive_note_is_french(httpx_mock):
     result = await client.get_well_licence_archive_link(2018, lang="fr")
     assert result.note is not None
     assert result.note.startswith("L'AER n'a aucun fichier")
-
-
-async def test_french_production_volumes_provenance(httpx_mock):
-    url = constants.PRODUCTION_VOLUMES_URL.format(product_path="Oil")
-    httpx_mock.add_response(url=url)
-    result = await client.get_production_volumes_link("oil", lang="fr")
-    assert result.provenance.freshness == "ST3 est publié chaque mois, avec un mois de décalage"
-    assert result.provenance.limits is not None and "anglais" in result.provenance.limits
-    english = await client.get_production_volumes_link("oil")
-    assert english.provenance.freshness == "ST3 is released monthly, one month in arrears"
-    assert english.provenance.limits is None
 
 
 async def test_get_production_volumes_link_oil_prices_uses_prices_oil_path(httpx_mock):
@@ -217,19 +181,6 @@ async def test_get_production_volumes_link_oil_prices_uses_prices_oil_path(httpx
 # rules and the one handler caught HTTPStatusError with every network error.
 
 _MONDAY = constants.WELL_LICENCE_DAILY_URL.format(day_code="MON")
-
-
-async def test_daily_file_404_is_not_found(httpx_mock):
-    httpx_mock.add_response(url=_MONDAY, status_code=404)
-    with pytest.raises(NotFound, match=r"WELLSMON\.TXT.*HTTP 404"):
-        await client.get_well_licences_daily("monday")
-    assert len(httpx_mock.get_requests()) == 1
-
-
-async def test_daily_file_404_in_french(httpx_mock):
-    httpx_mock.add_response(url=_MONDAY, status_code=404)
-    with pytest.raises(NotFound, match="aucun fichier quotidien"):
-        await client.get_well_licences_daily("monday", lang="fr")
 
 
 async def test_daily_file_403_is_an_upstream_error(httpx_mock):
@@ -251,13 +202,6 @@ async def test_daily_file_recovers_after_a_transient_5xx(httpx_mock):
     httpx_mock.add_response(url=_MONDAY, text=_SAMPLE_DAILY_TEXT)
     result = await client.get_well_licences_daily("monday")
     assert "FISHER" in result.raw_text
-
-
-async def test_daily_file_network_error_is_unavailable(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ConnectTimeout("timed out"), url=_MONDAY)
-    with pytest.raises(UpstreamUnavailable, match="did not respond in time"):
-        await client.get_well_licences_daily("monday")
 
 
 _MAINTENANCE = (

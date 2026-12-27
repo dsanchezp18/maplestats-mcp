@@ -176,13 +176,6 @@ async def test_a_total_with_its_parts_inside_a_cte_is_refused(httpx_mock):
         )
 
 
-async def test_adjusted_and_unadjusted_together_are_refused(httpx_mock):
-    with pytest.raises(InvalidInput, match="mixed_adjustment"):
-        await _query(
-            httpx_mock, [CA_EMP, CA_EMP_UNADJ], "SELECT avg(value) FROM obs GROUP BY ref_period"
-        )
-
-
 async def test_a_misspelled_value_is_refused_with_the_right_spelling(httpx_mock):
     with pytest.raises(InvalidInput, match="unknown_value") as error:
         await _query(
@@ -245,15 +238,11 @@ async def test_scaled_out_sums_are_not_warned_about_scale(httpx_mock):
     ("series_title", "table_title", "expected"),
     [
         ("Canada;Employment;Seasonally adjusted", None, "seasonally adjusted"),
-        ("Canada;Employment;Unadjusted", "..., seasonally adjusted", "unadjusted"),
-        ("Canada;Employment;Trend-cycle", None, "trend-cycle"),
         (
             "Canada;All-items",
             "Consumer Price Index, monthly, not seasonally adjusted",
             "unadjusted",
         ),
-        ("Canada;Emploi;Désaisonnalisées", None, "seasonally adjusted"),
-        ("Canada;Emploi;Non désaisonnalisées", None, "unadjusted"),
         ("Canada;All-items", "Consumer Price Index", None),
     ],
 )

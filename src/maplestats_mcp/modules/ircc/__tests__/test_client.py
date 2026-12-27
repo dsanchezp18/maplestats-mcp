@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.ircc import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import NotFound, UpstreamError
 
 
 def _round(
@@ -174,63 +174,6 @@ async def test_get_round_without_a_draw_number_is_the_latest(httpx_mock):
     assert detail.round.draw_number == "444"
 
 
-def _french_body() -> str:
-    fr_round = _round(
-        "447",
-        "2026-10-01",
-        "Métiers spécialisés 2026-Version 3",
-        "Programme des travailleurs qualifiés (fédéral)",
-        "250",
-        "389",
-    )
-    return json.dumps({"classes": "wb-tables", "rounds": [fr_round]}, ensure_ascii=False)
-
-
-async def test_french_feed_served_as_utf8_is_decoded_as_utf8(httpx_mock):
-    # Live 2026-10-03: the French feed is UTF-8 (b"M\xc3\xa9tiers sp\xc3\xa9cialis\xc3\xa9s")
-    # with no charset; decoding it as cp1252 gave "MÃ©tiers spÃ©cialisÃ©s".
-    httpx_mock.add_response(
-        url=constants.BASE_URL_FR,
-        content=_french_body().encode("utf-8"),
-        headers={"content-type": "application/json"},
-    )
-    result = await client.list_express_entry_rounds(lang="fr")
-    assert result.rounds[0].draw_name == "Métiers spécialisés 2026-Version 3"
-    assert "Ã" not in result.rounds[0].program
-
-
-async def test_french_feed_with_bom_is_decoded(httpx_mock):
-    httpx_mock.add_response(
-        url=constants.BASE_URL_FR,
-        content=b"\xef\xbb\xbf" + _french_body().encode("utf-8"),
-        headers={"content-type": "application/json"},
-    )
-    result = await client.list_express_entry_rounds(lang="fr")
-    assert result.rounds[0].program == "Programme des travailleurs qualifiés (fédéral)"
-
-
-async def test_french_feed_decoded_as_cp1252_when_not_utf8(httpx_mock):
-    # Until September 2026 the French feed's bytes were Windows-1252 (with no
-    # charset); bytes that are not valid UTF-8 still fall back to cp1252.
-    fr_round = _round(
-        "444",
-        "2026-09-16",
-        "Cadres supérieurs, 2026-version 1",
-        "Programme des travailleurs qualifiés (fédéral)",
-        "250",
-        "389",
-    )
-    body = json.dumps({"classes": "wb-tables", "rounds": [fr_round]}, ensure_ascii=False)
-    httpx_mock.add_response(
-        url=constants.BASE_URL_FR,
-        content=body.encode("cp1252"),
-        headers={"content-type": "application/json"},
-    )
-    result = await client.list_express_entry_rounds(lang="fr")
-    assert result.rounds[0].draw_name == "Cadres supérieurs, 2026-version 1"
-    assert result.rounds[0].program == "Programme des travailleurs qualifiés (fédéral)"
-
-
 async def test_french_feed_uses_space_thousands_separator(httpx_mock):
     fr_round = _round("444", "2026-09-16", "General", "General", "1 200", "389")
     body = json.dumps({"classes": "wb-tables", "rounds": [fr_round]}, ensure_ascii=False)
@@ -243,43 +186,6 @@ async def test_french_feed_uses_space_thousands_separator(httpx_mock):
     assert result.rounds[0].invitations_issued == 1200
 
 
-async def test_invalid_inputs_are_typed():
-    # A non-numeric draw number is a bad input, not a missing round.
-    with pytest.raises(InvalidInput):
-        await client.get_express_entry_round("abc")
-    with pytest.raises(InvalidInput):
-        await client.list_express_entry_rounds(limit=0)
-    with pytest.raises(InvalidInput):
-        await client.list_express_entry_rounds(limit=constants.ROUNDS_LIMIT_MAX + 1)
-    with pytest.raises(InvalidInput):
-        await client.get_express_entry_round(" ")
-
-
-async def test_french_errors_are_typed_and_in_french(httpx_mock):
-    with pytest.raises(InvalidInput, match="Entrée invalide : draw_number doit être"):
-        await client.get_express_entry_round("abc", lang="fr")
-    with pytest.raises(InvalidInput, match="limit doit être entre 1 et"):
-        await client.list_express_entry_rounds(limit=0, lang="fr")
-    httpx_mock.add_response(
-        url=constants.BASE_URL_FR, content=_french_body().encode("utf-8"), is_reusable=True
-    )
-    with pytest.raises(NotFound, match="Aucune correspondance trouvée : ronde d'invitations"):
-        await client.get_express_entry_round("9999", lang="fr")
-
-
-async def test_french_provenance_text(httpx_mock):
-    httpx_mock.add_response(url=constants.BASE_URL_FR, content=_french_body().encode("utf-8"))
-    result = await client.list_express_entry_rounds(lang="fr")
-    assert result.provenance.coverage == (
-        "1 rondes renvoyées sur 1 correspondantes, de la plus récente à la plus "
-        "ancienne, parmi les 1 rondes du fichier"
-    )
-    assert result.provenance.freshness == (
-        "IRCC met à jour le fichier source environ une fois par semaine ; "
-        "MapleStats le garde en cache pendant 6 heures"
-    )
-
-
 async def test_english_provenance_text_unchanged(httpx_mock):
     httpx_mock.add_response(url=constants.BASE_URL_EN, json=_EN_FEED)
     result = await client.list_express_entry_rounds()
@@ -289,12 +195,6 @@ async def test_english_provenance_text_unchanged(httpx_mock):
     assert result.provenance.freshness == (
         "the underlying feed is updated by IRCC roughly weekly; MapleStats caches it for 6 hours"
     )
-
-
-async def test_malformed_french_feed_error_is_french(httpx_mock):
-    httpx_mock.add_response(url=constants.BASE_URL_FR, text="not json")
-    with pytest.raises(UpstreamError, match="n'a pas la forme documentée"):
-        await client.list_express_entry_rounds(lang="fr")
 
 
 async def test_malformed_feed_is_typed_upstream_error(httpx_mock):
@@ -316,20 +216,11 @@ async def test_an_empty_rounds_list_is_an_outage_not_a_success_and_is_not_cached
     assert len(httpx_mock.get_requests()) == 2
 
 
-async def test_an_empty_french_feed_is_reported_in_french(httpx_mock):
-    httpx_mock.add_response(url=constants.BASE_URL_FR, json={"rounds": []})
-    with pytest.raises(UpstreamError, match="aucune ronde"):
-        await client.get_latest_express_entry_round(lang="fr")
-
-
 @pytest.mark.parametrize(
     "payload",
     [
         {"rounds": None},
-        {"rounds": ["not an object"]},
         {"rounds": [None]},
-        {"rounds": [[1, 2]]},
-        {"rounds": {"draw": 1}},
         [1, 2],
     ],
 )

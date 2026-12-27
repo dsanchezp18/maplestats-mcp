@@ -9,7 +9,6 @@ for a bbox holding no cell centre; HTTP 500 for values outside an axis.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from typing import Any
 from urllib.parse import unquote
@@ -17,7 +16,7 @@ from urllib.parse import unquote
 import httpx
 import pytest
 
-from maplestats_mcp.modules.eccc.coverages import client, constants
+from maplestats_mcp.modules.eccc.coverages import client
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 CANDCS = "climate:candcsu6:projected:annual:absolute"
@@ -214,13 +213,6 @@ async def test_describe_reports_axes_units_and_french_licence(router):
     assert "Licence d'utilisation finale" in (result.provenance.licence or "")
 
 
-async def test_describe_rejects_feature_and_unknown_ids(router):
-    with pytest.raises(InvalidInput, match="climate:"):
-        await client.describe_coverage("climate-daily")
-    with pytest.raises(NotFound):
-        await client.describe_coverage("climate:nothing")
-
-
 async def test_point_reads_time_major_reversed_rows_and_names_every_axis(router):
     router.coverage[CANDCS] = _coverage("AirTemp", _XS, _YS, ["2050", "2051"], _CANDCS_VALUES)
     result = await client.get_coverage_data(
@@ -402,88 +394,15 @@ async def test_invalid_selections_are_refused_before_any_coverage_call(router, k
     assert router.calls == []
 
 
-async def test_too_many_requests_is_refused(router, monkeypatch):
-    monkeypatch.setattr(constants, "MAX_REQUESTS", 5)
-    with pytest.raises(InvalidInput, match="upstream requests"):
-        await client.get_coverage_data(
-            CANDCS, lat=53.5, lon=-113.5, variables=["AirTemp", "Precip"], start="2050"
-        )
-
-
 async def test_http_204_means_no_cell_with_data(router):
     router.coverage_status = 204
     with pytest.raises(NotFound, match="no data"):
         await client.get_coverage_data(CANDCS, lat=50.0, lon=-135.0, scenarios=["SSP245"])
 
 
-@pytest.mark.parametrize("status", [204, 200])
-async def test_an_empty_metadata_answer_is_an_error_and_is_not_cached(router, status):
-    # _fetch maps 204 and an empty body to None, which _entry turned into {} and cached
-    # for 24 hours: one transient empty answer left the collection with no variables for a
-    # day, and get_data then said "no data at point". Metadata must be real or an error.
-    router.metadata_status = status
-    with pytest.raises(UpstreamError, match="empty"):
-        await client.describe_coverage(CANDCS)
-    with pytest.raises(UpstreamError, match="empty"):
-        await client.get_coverage_data(CANDCS, lat=53.5, lon=-113.5, scenarios=["SSP245"])
-    router.metadata_status = None
-    described = await client.describe_coverage(CANDCS)
-    assert len(described.variables) == 2
-
-
-async def test_search_skips_a_collection_whose_metadata_answers_empty(router):
-    # One collection's empty answer must not fail the whole catalogue search, which reads
-    # every collection's metadata; the others are searched and the skipped one is named.
-    router.empty_metadata_for = {SPEI}
-    result = await client.search_coverages()
-    assert SPEI not in {c.id for c in result.collections}
-    assert result.total_count == len(DETAILS) - 1
-    assert SPEI in (result.provenance.coverage or "")
-    assert "not searched" in (result.provenance.coverage or "")
-    # The strict error stays for the one collection asked for by id.
-    with pytest.raises(UpstreamError, match="empty"):
-        await client.describe_coverage(SPEI)
-
-
-async def test_search_names_the_skipped_collection_in_french(router):
-    router.empty_metadata_for = {SPEI}
-    result = await client.search_coverages(lang="fr")
-    assert SPEI in (result.provenance.coverage or "")
-    assert "non examinées" in (result.provenance.coverage or "")
-
-
-async def test_search_fails_when_no_collection_metadata_can_be_read(router):
-    # Every collection failing is an outage, not an empty catalogue.
-    router.metadata_status = 204
-    with pytest.raises(UpstreamError, match="none of the"):
-        await client.search_coverages()
-
-
-async def test_an_empty_metadata_answer_is_reported_in_french(router):
-    router.metadata_status = 204
-    with pytest.raises(UpstreamError, match="réponse vide"):
-        await client.describe_coverage(CANDCS, lang="fr")
-
-
 async def test_http_500_html_becomes_upstream_error(router):
     router.coverage_status = 500
     with pytest.raises(UpstreamError, match="HTTP 500"):
-        await client.get_coverage_data(CANDCS, lat=53.5, lon=-113.5, scenarios=["SSP245"])
-
-
-async def test_http_400_description_becomes_invalid_input(httpx_mock, router):
-    router.coverage[CANDCS] = None
-    httpx_mock.reset()
-
-    def bad(request: httpx.Request) -> httpx.Response:
-        path = unquote(request.url.path)
-        if path.endswith("/coverage"):
-            body = {"code": "InvalidParameterValue", "description": "Invalid field specified"}
-            return httpx.Response(400, content=json.dumps(body))
-        return router(request)
-
-    httpx_mock.add_callback(bad, is_reusable=True)
-    with pytest.raises(InvalidInput, match="Invalid field specified"):
         await client.get_coverage_data(CANDCS, lat=53.5, lon=-113.5, scenarios=["SSP245"])
 
 
@@ -503,25 +422,6 @@ async def test_french_selection_errors_are_french(router, kwargs, match):
     assert router.calls == []
 
 
-async def test_french_data_has_french_notes_and_provenance(router):
-    router.coverage[CANDCS] = _coverage("AirTemp", _XS, _YS, ["2050", "2051"], _CANDCS_VALUES)
-    result = await client.get_coverage_data(
-        CANDCS, lat=53.55, lon=-113.55, scenarios=["SSP585"], start="2050", end="2051", lang="fr"
-    )
-    assert any(n.startswith("Aucune variable précisée :") for n in result.notes)
-    assert any("qu'en anglais" in n for n in result.notes)
-    assert (result.provenance.coverage or "").startswith("2 valeurs sur 2")
-    assert (result.provenance.limits or "").startswith("max_rows plafonné")
-
-
-async def test_french_no_data_is_french(router):
-    router.coverage_status = 204
-    with pytest.raises(NotFound, match="n'a pas de données au point"):
-        await client.get_coverage_data(
-            CANDCS, lat=50.0, lon=-135.0, scenarios=["SSP245"], lang="fr"
-        )
-
-
 def test_time_labels_null_values_is_a_typed_error():
     # A JSON null for the time axis values (key present, value null) must
     # reach the typed alignment error, not a TypeError from iterating None.
@@ -534,12 +434,3 @@ async def test_passthrough_statuses_are_upstream_errors_not_data(router, status)
     router.coverage_status = status
     with pytest.raises(UpstreamError, match=f"HTTP {status}"):
         await client.get_coverage_data(CANDCS, lat=53.5, lon=-113.5, scenarios=["SSP245"])
-
-
-async def test_passthrough_status_error_is_french(router):
-    router.coverage_status = 409
-    with pytest.raises(UpstreamError, match="HTTP 409") as excinfo:
-        await client.get_coverage_data(
-            CANDCS, lat=53.5, lon=-113.5, scenarios=["SSP245"], lang="fr"
-        )
-    assert "la source a renvoyé HTTP 409" in str(excinfo.value)

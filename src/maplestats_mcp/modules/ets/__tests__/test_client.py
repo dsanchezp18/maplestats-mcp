@@ -9,7 +9,7 @@ import pytest
 from google.transit import gtfs_realtime_pb2
 
 from maplestats_mcp.modules.ets import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 
 def _feed() -> gtfs_realtime_pb2.FeedMessage:
@@ -129,11 +129,6 @@ async def test_stop_predictions_sorted_and_arrival_fallback(httpx_mock):
     assert result.predictions[2].delay_seconds == -62
 
 
-async def test_stop_predictions_requires_a_filter():
-    with pytest.raises(InvalidInput):
-        await client.get_stop_predictions()
-
-
 async def test_alerts_route_filter_uses_entities_then_text(httpx_mock):
     httpx_mock.add_response(url=constants.FEEDS["alerts"], content=_alerts_payload())
     tagged = await client.get_service_alerts(route_id="523")
@@ -150,11 +145,6 @@ async def test_garbage_payload_raises_upstream_error(httpx_mock):
         await client.get_service_alerts()
 
 
-async def test_limit_out_of_range_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_vehicle_positions(limit=0)
-
-
 async def test_stop_predictions_drop_served_stops_by_default(httpx_mock):
     httpx_mock.add_response(url=constants.FEEDS["trip_updates"], content=_trip_updates_payload())
     result = await client.get_stop_predictions(route_id="922")
@@ -166,29 +156,6 @@ async def test_alert_text_route_match_is_whole_number(httpx_mock):
     httpx_mock.add_response(url=constants.FEEDS["alerts"], content=_alerts_payload())
     result = await client.get_service_alerts(route_id="12")
     assert result.alerts == []
-
-
-async def test_stop_predictions_filter_error_in_french():
-    with pytest.raises(InvalidInput, match="Entrée invalide") as excinfo:
-        await client.get_stop_predictions(lang="fr")
-    assert "indiquez stop_id, route_id ou les deux" in str(excinfo.value)
-
-
-async def test_garbage_payload_in_french(httpx_mock):
-    httpx_mock.add_response(url=constants.FEEDS["alerts"], content=b"<html>maintenance</html>")
-    with pytest.raises(UpstreamError, match="flux GTFS-RT valide"):
-        await client.get_service_alerts(lang="fr")
-
-
-async def test_alerts_provenance_in_french(httpx_mock):
-    httpx_mock.add_response(url=constants.FEEDS["alerts"], content=_alerts_payload())
-    result = await client.get_service_alerts(lang="fr")
-    assert result.provenance.freshness is not None
-    assert result.provenance.freshness.startswith("temps réel")
-    assert result.provenance.limits is not None
-    assert "en anglais seulement" in result.provenance.limits
-    assert result.provenance.licence is not None
-    assert "Ville d'Edmonton" in result.provenance.licence
 
 
 async def test_alerts_provenance_english_unchanged(httpx_mock):

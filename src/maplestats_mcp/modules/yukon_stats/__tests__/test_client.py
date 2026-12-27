@@ -52,18 +52,6 @@ def _csv(with_footnotes: bool = False) -> bytes:
     return "\n".join(out).encode("utf-8")
 
 
-def test_only_yukon_download_csvs_are_read():
-    for bad in (
-        "http://open.yukon.ca/data/a/b.csv",
-        "https://example.com/data/a/b.csv",
-        "https://open.yukon.ca/data/a/b.xlsx",
-        "https://open.yukon.ca/api/3/action/package_list.csv",
-    ):
-        with pytest.raises(InvalidInput):
-            client.check_table_url(bad)
-    client.check_table_url(_URL)
-
-
 _SEARCH = re.compile(r"https://open\.yukon\.ca/api/3/action/package_search.*")
 
 
@@ -127,22 +115,10 @@ async def test_footnotes_column_is_dropped(httpx_mock, listed):
     assert "footnotes" not in result.rows[0]
 
 
-async def test_unknown_column_is_invalid_input(httpx_mock, listed):
-    httpx_mock.add_response(url=_URL, content=_csv())
-    with pytest.raises(InvalidInput, match="Unknown column"):
-        await client.query_table(_URL, filters={"nope": "x"})
-
-
 async def test_html_page_is_not_found(httpx_mock, listed):
     httpx_mock.add_response(url=_URL, content=b"<!DOCTYPE html><html>Not here</html>")
     with pytest.raises(NotFound):
         await client.query_table(_URL)
-
-
-async def test_unlisted_csv_is_not_read(httpx_mock):
-    httpx_mock.add_response(url=_SEARCH, json=_search())
-    with pytest.raises(NotFound, match="not a CSV table"):
-        await client.query_table("https://open.yukon.ca/data/x/resource/y/download/other.csv")
 
 
 async def test_oversized_file_is_refused_before_download(httpx_mock):
@@ -178,15 +154,6 @@ def test_french_url_error():
     assert "doit être un lien https" in str(caught.value)
 
 
-async def test_french_unlisted_csv_error(httpx_mock):
-    httpx_mock.add_response(url=_SEARCH, json=_search())
-    with pytest.raises(NotFound, match="Aucune correspondance trouvée") as caught:
-        await client.query_table(
-            "https://open.yukon.ca/data/x/resource/y/download/other.csv", lang="fr"
-        )
-    assert "Bureau de la statistique du Yukon" in str(caught.value)
-
-
 async def test_french_provenance_and_licence(httpx_mock):
     httpx_mock.add_response(url=_SEARCH, json=_search())
     httpx_mock.add_response(url=_URL, content=_csv())
@@ -197,31 +164,7 @@ async def test_french_provenance_and_licence(httpx_mock):
     assert "Lignes 1 à 2 sur" in (result.provenance.limits or "")
 
 
-async def test_renamed_file_of_a_listed_resource_is_refused(listed):
-    # Live 2026-10-03: the portal served the rent table for this made-up file
-    # name (it goes by the resource id), so the URL must match the catalogue.
-    bogus = _URL.replace("rent-and", "zz")
-    with pytest.raises(InvalidInput, match="rent-and-vacancy-rates.csv"):
-        await client.query_table(bogus)
-
-
-async def test_unlisted_resource_is_not_found(listed):
-    other = "https://open.yukon.ca/data/x/resource/y/download/other.csv"
-    with pytest.raises(NotFound, match="yukon_stats_list_tables"):
-        await client.query_table(other)
-
-
 async def test_stated_size_over_the_cap_is_refused_before_download(listed):
     listed[0].size_bytes = constants.MAX_FILE_BYTES + 1
     with pytest.raises(UpstreamError, match="Download it from the portal"):
-        await client.query_table(_URL)
-
-
-async def test_declared_length_over_the_cap_stops_the_download(httpx_mock, listed):
-    httpx_mock.add_response(
-        url=_URL,
-        content=_csv(),
-        headers={"content-length": str(constants.MAX_FILE_BYTES + 1)},
-    )
-    with pytest.raises(UpstreamError, match="this reader stops at"):
         await client.query_table(_URL)

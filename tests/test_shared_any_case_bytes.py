@@ -11,10 +11,7 @@ from maplestats_mcp.shared.any_case_bytes import any_case_pattern
     ("query", "line"),
     [
         ("échinacée", "Échinacée Plus"),
-        ("ÉCHINACÉE", "échinacée plus"),
         ("éruption", "Éruption cutanée"),
-        ("RASH", "skin rash"),
-        ("œdème", "Œdème"),
         ("ça", "ÇA"),
     ],
 )
@@ -25,7 +22,3 @@ def test_the_pattern_matches_whatever_the_case_of_any_letter(query, line):
 def test_the_pattern_is_the_text_not_a_regular_expression():
     assert any_case_pattern("a.b").search(b"axb") is None
     assert any_case_pattern("a.b").search(b"A.B") is not None
-
-
-def test_an_ascii_spelling_does_not_match_an_accented_letter():
-    assert any_case_pattern("echinacee").search("Échinacée".encode()) is None

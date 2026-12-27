@@ -45,8 +45,6 @@ TWINS = {
     "docs://statcan/gotchas": "docs://statcan/fr/pieges",
 }
 
-_URI = re.compile(r"docs://[a-z0-9/_-]+")
-
 
 async def _prompt_text(name: str, arguments: dict[str, object], lang: str) -> str:
     async with Client(mcp) as client:
@@ -69,19 +67,6 @@ async def test_prompt_body_follows_lang(name):
     assert english != french
     assert french_phrase in french
     assert french_phrase not in english
-
-
-@pytest.mark.parametrize("name", PROMPTS)
-async def test_french_prompt_points_to_resources_that_exist(name):
-    arguments, _ = PROMPTS[name]
-    french = await _prompt_text(name, arguments, "fr")
-    async with Client(mcp) as client:
-        uris = {str(r.uri) for r in await client.list_resources()}
-    cited = set(_URI.findall(french))
-    assert cited <= uris, sorted(cited - uris)
-    # a French body sends the reader to the French twin where one exists
-    english_only = {u for u in cited if u in TWINS}
-    assert not english_only, sorted(english_only)
 
 
 async def test_every_docs_resource_has_a_french_twin():

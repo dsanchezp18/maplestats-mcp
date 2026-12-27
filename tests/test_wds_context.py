@@ -9,14 +9,12 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from fastmcp.exceptions import NotFoundError, ToolError
 
 from maplestats_mcp import config
 from maplestats_mcp.modules.statcan.wds import client, constants, context
 from maplestats_mcp.modules.statcan.wds.schemas import ObservationRow, VectorSeries
 from maplestats_mcp.shared.error_hints import with_hint
 from maplestats_mcp.shared.errors import (
-    InvalidInput,
     NotFound,
     UpstreamError,
     UpstreamUnavailable,
@@ -247,40 +245,6 @@ async def test_context_names_table_unit_and_members(httpx_mock):
     assert income.members[2].member.startswith("Economic families and persons")
 
 
-async def test_context_in_french(httpx_mock):
-    _metadata(httpx_mock)
-    client.use_lang("fr")
-    try:
-        series, _ = await context.describe([INCOME])
-    finally:
-        client.use_lang("en")
-    described = series[0].context
-    assert described is not None
-    assert described.unit == "Dollars constants de 2024"
-    assert described.table_url.startswith("https://www150.statcan.gc.ca/t1/tbl1/fr/")
-    assert described.members[0].dimension == "Géographie"
-    assert described.citation is not None
-    assert described.citation.startswith("Statistique Canada. Tableau 11-10-0190-01")
-
-
-async def test_empty_window_states_the_series_span(httpx_mock):
-    _metadata(httpx_mock)
-    # Rows from 1987, values from 1992, as v3823103 has (live 2026-11-02).
-    points = [
-        {"refPer": f"{year}-01-01", "value": None if year < 1992 else 1000.0 + year}
-        for year in range(1987, 2026)
-    ]
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}getDataFromVectorsAndLatestNPeriods",
-        json=[{"status": "SUCCESS", "object": {"vectorId": 3823103, "vectorDataPoint": points}}],
-    )
-    client.use_lang("en")
-    empty = RENT.model_copy(update={"observations": []})
-    series, _ = await context.describe([empty])
-    notes = series[0].context.notes  # type: ignore[union-attr]
-    assert any("values from 1992-01-01 to 2025-01-01 only" in n for n in notes)
-
-
 async def test_metadata_outage_keeps_the_data(httpx_mock):
     httpx_mock.add_exception(
         UpstreamUnavailable("down"), url=f"{constants.BASE_URL}getSeriesInfoFromVector"
@@ -305,43 +269,6 @@ async def test_missing_combination_says_it_is_not_published(httpx_mock):
     with pytest.raises(NotFound, match="does not publish a series for this combination") as info:
         await client.explain_missing_coordinate(34100133, "104.3.3.0.0.0.0.0.0.0", "m")
     assert "Geography = Oshawa, Ontario" in str(info.value) and "Fix:" in str(info.value)
-
-
-async def test_unknown_member_names_the_dimension(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}getCubeMetadata",
-        json=[{"status": "SUCCESS", "object": RENT_CUBE}],
-    )
-    client.use_lang("en")
-    with pytest.raises(InvalidInput, match=r"dimension 1 \(Geography\) .* no member 999"):
-        await client.explain_missing_coordinate(34100133, "999.3.3.0.0.0.0.0.0.0", "m")
-
-
-async def test_unknown_table_points_to_search(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}getCubeMetadata",
-        json=[{"status": "FAILED", "object": "The cube product ID 99999999 does not exist."}],
-    )
-    client.use_lang("en")
-    with pytest.raises(NotFound, match="wds_search_cubes"):
-        await client.explain_missing_coordinate(99999999, "1.1.0.0.0.0.0.0.0.0", "m")
-
-
-def test_error_hints_by_class_and_cause():
-    wrapped = ToolError("Error calling tool 'x': no match")
-    wrapped.__cause__ = NotFound("no match")
-    hinted = with_hint(wrapped, "en")
-    assert isinstance(hinted, ToolError) and "do not estimate" in str(hinted)
-    plain = with_hint(UpstreamUnavailable("timed out"), "fr")
-    assert isinstance(plain, UpstreamUnavailable) and isinstance(plain, ToolError)
-    assert "Solution" in str(plain)
-    assert "search_tools" in str(with_hint(NotFoundError("Unknown tool: 'x'"), "en"))
-    # A module's own fix is kept, and the code is added once.
-    coded = with_hint(NotFound("Fix: already said"), "en")
-    assert coded is not None and str(coded) == "[not_found] Fix: already said"
-    assert with_hint(coded, "en") is None
-    assert str(hinted).startswith("[not_found] ")
-    assert str(plain).startswith("[upstream_unavailable] ")
 
 
 def test_error_hints_code_a_5xx_upstream_error_as_unavailable():

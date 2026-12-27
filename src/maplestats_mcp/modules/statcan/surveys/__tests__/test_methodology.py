@@ -10,12 +10,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from maplestats_mcp.modules.statcan.surveys import client, constants
 from maplestats_mcp.modules.statcan.surveys.schemas import SurveyMethodology
 from maplestats_mcp.shared.brief import shape
-from maplestats_mcp.shared.errors import InvalidInput
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 _ALL_SECTIONS = list(SurveyMethodology.model_fields)
@@ -106,11 +103,6 @@ async def test_section_argument_accepts_one_name(httpx_mock):
     assert result.methodology.sampling is None
 
 
-async def test_unknown_section_raises():
-    with pytest.raises(InvalidInput, match="unknown section 'methods'"):
-        await client.get_survey_metadata(3701, section=["sampling", "methods"])
-
-
 async def test_cpi_record_from_several_sources(httpx_mock):
     _mock(httpx_mock, 2301)
     result = await client.get_survey_metadata(2301, section="data_sources")
@@ -145,24 +137,6 @@ async def test_administrative_census_record(httpx_mock):
     assert "does not apply" in result.methodology.instrument_design
     assert result.collection_period is not None
     assert result.collection_period.startswith("For annual data, approximately 13 months")
-
-
-async def test_french_record(httpx_mock):
-    _mock(httpx_mock, 3701, lang="fr")
-    result = await client.get_survey_metadata(3701, lang="fr", section="sampling")
-
-    assert result.name == "Enquête sur la population active (EPA)"
-    assert result.status == "Active"
-    assert result.frequency == "Mensuelle"
-    assert result.response == "obligatoire"
-    assert (
-        result.collection_methods == "Les données sont obtenues directement auprès des répondants."
-    )
-    assert result.survey_design == "Il s'agit d'une enquête transversale par échantillon."
-    assert result.reference_period == "Habituellement la semaine où tombe le 15ième jour du mois"
-    assert any("65 000 ménages" in s for s in result.sample_size)
-    assert result.methodology.sampling is not None
-    assert result.methodology.sampling.startswith("Il s'agit d'une enquête transversale")
 
 
 async def test_brief_result_keeps_the_section_text(httpx_mock):

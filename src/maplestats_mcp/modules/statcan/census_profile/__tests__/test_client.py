@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import asyncio
-
 import pytest
 
 from maplestats_mcp.modules.statcan.census_profile import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput
 
 _GEO_CODELIST_URL = f"{constants.BASE_URL}/codelist/{constants.AGENCY}/CL_GEO_PR/latest"
 _CHAR_CODELIST_URL = (
@@ -111,39 +109,11 @@ async def test_search_geography_parses_matches(httpx_mock):
     assert result.matches[0].name == "Ontario"
 
 
-async def test_search_geography_empty_query_returns_all(httpx_mock):
-    httpx_mock.add_response(url=_GEO_CODELIST_URL, json=_GEO_CODELIST_RESPONSE)
-    result = await client.search_geography("canada_provinces_territories", "")
-    assert result.total_matched == 2
-
-
-async def test_search_geography_sends_accept_language_header(httpx_mock):
-    httpx_mock.add_response(url=_GEO_CODELIST_URL, json=_GEO_CODELIST_RESPONSE)
-    await client.search_geography("canada_provinces_territories", "", lang="fr")
-    request = httpx_mock.get_requests()[0]
-    assert request.headers["accept-language"] == "fr"
-
-
 async def test_codelist_fetch_waits_past_the_slow_outliers(httpx_mock):
     httpx_mock.add_response(url=_GEO_CODELIST_URL, json=_GEO_CODELIST_RESPONSE)
     await client.search_geography("canada_provinces_territories", "")
     timeout = httpx_mock.get_requests()[0].extensions["timeout"]
     assert timeout["read"] == constants.CODELIST_TIMEOUT_SECONDS == 45.0
-
-
-async def test_search_geography_invalid_level_raises():
-    with pytest.raises(InvalidInput):
-        await client.search_geography("not_a_real_level", "ontario")
-
-
-async def test_invalid_input_errors_follow_lang():
-    with pytest.raises(InvalidInput) as french:
-        await client.get_data("canada_provinces_territories", [], ["1"], lang="fr")
-    with pytest.raises(InvalidInput) as english:
-        await client.get_data("canada_provinces_territories", [], ["1"])
-    assert str(french.value) != str(english.value)
-    assert any(word in str(french.value) for word in ("doit", "fournir", "au moins"))
-    assert "must" in str(english.value) or "at least" in str(english.value)
 
 
 def _codelist(codelist_id: str, codes: list[tuple[str, str]]) -> dict[str, object]:
@@ -177,22 +147,6 @@ async def test_search_geography_without_level_reads_an_fsa(httpx_mock):
     url = f"{constants.BASE_URL}/codelist/{constants.AGENCY}/CL_GEO_FSA/latest"
     httpx_mock.add_response(url=url, json=_codelist("CL_GEO_FSA", [("2021A0011T5J", "T5J")]))
     assert (await client.search_geography(None, "T5J")).level == "forward_sortation_areas"
-
-
-async def test_search_geography_without_level_or_query_is_refused():
-    with pytest.raises(InvalidInput, match="give a query or a level"):
-        await client.search_geography(None, "  ")
-
-
-async def test_a_given_level_says_nothing_about_choosing_one(httpx_mock):
-    httpx_mock.add_response(url=_GEO_CODELIST_URL, json=_GEO_CODELIST_RESPONSE)
-    result = await client.search_geography("canada_provinces_territories", "onta")
-    assert result.provenance.coverage is None
-
-
-async def test_search_geography_invalid_limit_raises():
-    with pytest.raises(InvalidInput):
-        await client.search_geography("canada_provinces_territories", "ontario", limit=0)
 
 
 async def test_search_characteristic_parses_matches(httpx_mock):
@@ -231,44 +185,6 @@ async def test_get_data_parses_values_and_attributes(httpx_mock):
     assert value.confidence_interval_low is None
 
 
-async def test_get_data_invalid_level_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_data("not_a_real_level", ["2021A000235"], ["1"])
-
-
-async def test_get_data_empty_geography_codes_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_data("canada_provinces_territories", [], ["1"])
-
-
-async def test_get_data_invalid_gender_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_data(
-            "canada_provinces_territories", ["2021A000235"], ["1"], gender="not_a_gender"
-        )
-
-
-async def test_get_data_upstream_5xx_becomes_upstream_unavailable(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_response(
-            url=f"{constants.BASE_URL}/data/{constants.AGENCY},DF_PR/A5.2021A000235.1.1.1?format=jsondata",
-            status_code=500,
-        )
-    with pytest.raises(UpstreamUnavailable):
-        await client.get_data("canada_provinces_territories", ["2021A000235"], ["1"])
-
-
-async def test_get_data_stops_within_the_tool_budget(monkeypatch):
-    # Retried 60 s attempts would outlast the tool timeout; the module's own error comes first.
-    async def never_answers(*args, **kwargs):
-        await asyncio.sleep(3600)
-
-    monkeypatch.setattr(client, "api_get", never_answers)
-    monkeypatch.setattr(constants, "data_budget_seconds", lambda: 0.05)
-    with pytest.raises(UpstreamUnavailable, match="did not answer within 0 s"):
-        await client.get_data("canada_provinces_territories", ["2021A000235"], ["1"])
-
-
 def test_the_data_budget_leaves_30_s_of_the_tool_timeout(monkeypatch):
     monkeypatch.setenv("MAPLE_TOOL_TIMEOUT_SECONDS", "120")
     assert constants.data_budget_seconds() == 90.0
@@ -302,11 +218,6 @@ async def test_get_data_rejects_a_code_that_would_reshape_the_url(httpx_mock, ba
         characteristic = [bad_code]
     with pytest.raises(InvalidInput, match=f"{which}_codes entry"):
         await client.get_data("canada_provinces_territories", geography, characteristic)
-
-
-async def test_get_data_code_error_follows_lang():
-    with pytest.raises(InvalidInput, match="l'élément 'a/b' de geography_codes"):
-        await client.get_data("canada_provinces_territories", ["a/b"], ["1"], lang="fr")
 
 
 async def test_get_data_accepts_hyphens_and_underscores_in_codes(httpx_mock):

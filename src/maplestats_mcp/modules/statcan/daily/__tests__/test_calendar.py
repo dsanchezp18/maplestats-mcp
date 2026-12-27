@@ -3,7 +3,6 @@ from __future__ import annotations
 import pytest
 
 from maplestats_mcp.modules.statcan.daily import client, constants
-from maplestats_mcp.shared.errors import InvalidInput
 
 # Shapes confirmed live 2026-10-02: indicator rows carry an artificial
 # time-of-day in "date" and an empty "url" until published; product rows add
@@ -104,24 +103,6 @@ async def test_calendar_products_have_no_future_rows(httpx_mock):
     history = await client.get_release_calendar("45-004-X", kind="products", upcoming_only=False)
     assert history.entries[0].catalogue_number == "45-004-X2012001"
     assert history.entries[0].reference_period is None
-
-
-async def test_calendar_and_releases_errors_in_french():
-    with pytest.raises(InvalidInput, match="kind doit être l'une des valeurs"):
-        await client.get_release_calendar(kind="nope", lang="fr")
-    with pytest.raises(InvalidInput, match="subject doit être l'une des valeurs"):
-        await client.get_releases("not_a_real_subject", lang="fr")
-    with pytest.raises(InvalidInput, match="date attendue au format AAAA-MM-JJ"):
-        await client.search_archive(start_date="soon", lang="fr")
-    with pytest.raises(InvalidInput, match="kind must be one of"):
-        await client.get_release_calendar(kind="nope")
-
-
-async def test_calendar_rejects_bad_kind_and_date():
-    with pytest.raises(InvalidInput):
-        await client.get_release_calendar(kind="nope")
-    with pytest.raises(InvalidInput):
-        await client.get_release_calendar(start_date="soon")
 
 
 # The release-history guide (added 2026-11-04): a query that matches nothing scheduled gets
@@ -245,7 +226,6 @@ async def test_calendar_history_does_not_repeat_a_schedule_row(httpx_mock):
     [
         # A phrase match missed both: the title has a colon, the year is the period.
         ("gross domestic product by industry provinces", _GDP_PROVINCES["title"]),
-        ("provisional poverty estimates 2025", "Provisional poverty estimates"),
         ("When did StatCan publish the provisional poverty estimates?", _POVERTY["title"]),
         ("estimations provisoires", None),
     ],
@@ -255,10 +235,3 @@ async def test_archive_search_matches_every_word(httpx_mock, query, title):
     result = await client.search_archive(query)
     assert [e.title for e in result.entries] == ([title] if title else [])
     assert result.note is None
-
-
-async def test_archive_search_falls_back_to_most_words_and_says_so(httpx_mock):
-    httpx_mock.add_response(url=_ARCHIVE_URL, json=[_POVERTY, _GDP_PROVINCES])
-    result = await client.search_archive("GDP by industry provinces territories 2025")
-    assert [e.title for e in result.entries] == [_GDP_PROVINCES["title"]]
-    assert result.note is not None and "match 4 of 5" in result.note

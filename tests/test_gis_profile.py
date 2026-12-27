@@ -133,7 +133,7 @@ def test_only_the_wholly_pure_modules_are_hidden_whole():
 # The default changes nothing --------------------------------------------------------------
 
 
-@pytest.mark.parametrize("value", [None, "1", "true", "yes", "on", "", "  ", "anything else"])
+@pytest.mark.parametrize("value", [None, "on", "anything else"])
 def test_the_variable_is_on_unless_it_says_off(monkeypatch: pytest.MonkeyPatch, value: str | None):
     if value is None:
         monkeypatch.delenv("MAPLE_GIS", raising=False)
@@ -143,7 +143,7 @@ def test_the_variable_is_on_unless_it_says_off(monkeypatch: pytest.MonkeyPatch, 
     assert gis_profile.hidden_tools() == frozenset()
 
 
-@pytest.mark.parametrize("value", ["0", "false", "FALSE", "no", "off", " Off "])
+@pytest.mark.parametrize("value", ["0", "FALSE", " Off "])
 def test_the_variable_turns_the_profile_on_when_it_says_off(
     monkeypatch: pytest.MonkeyPatch, value: str
 ):

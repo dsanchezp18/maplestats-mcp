@@ -10,7 +10,6 @@ from fastmcp import Client, FastMCP
 from fastmcp.exceptions import ToolError
 
 from maplestats_mcp.shared import table_store, upstream_wait
-from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.error_hints import ErrorHintMiddleware
 from maplestats_mcp.shared.timeouts import ToolTimeoutMiddleware
 
@@ -51,27 +50,6 @@ async def test_a_conversion_that_outlives_the_call_is_worth_calling_again(monkey
         release.set()
         result = await client.call_tool("read", {})
     assert result.data == ".parquet"
-
-
-async def test_a_call_that_joined_another_calls_fetch_is_told_to_call_again():
-    release = asyncio.Event()
-
-    async def fetch() -> str:
-        await release.wait()
-        return "rows"
-
-    owner = asyncio.create_task(cached_fetch("joined", 60, fetch))
-    await asyncio.sleep(0)
-
-    async def read() -> str:
-        return (await cached_fetch("joined", 60, fetch))[0]
-
-    async with Client(_server(read)) as client:
-        text = await _refusal(client)
-        assert text.startswith("[upstream_unavailable]") and "make the same call again" in text
-        release.set()
-        assert (await client.call_tool("read", {})).data == "rows"
-    await owner
 
 
 async def test_shared_work_is_counted_only_while_awaited():

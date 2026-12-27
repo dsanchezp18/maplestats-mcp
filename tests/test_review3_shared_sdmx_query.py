@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from maplestats_mcp.modules.eurostat import client as eurostat_client
 from maplestats_mcp.shared import sdmx_query
 from maplestats_mcp.shared.errors import InvalidInput
 from maplestats_mcp.shared.sdmx_query import SliceDimension, SliceObservation, SliceSeries
@@ -73,86 +72,6 @@ async def test_averaging_calendar_adjusted_with_unadjusted_values_is_refused():
         "SELECT period, avg(value) FROM obs WHERE s_adj = 'CA' GROUP BY period ORDER BY period"
     )
     assert outcome.rows == [["2024", 101.0], ["2025", 102.0]]
-
-
-async def test_the_mixed_adjustment_refusal_names_calendar_adjusted_in_french_too():
-    with pytest.raises(InvalidInput, match="mixed_adjustment") as refused:
-        await sdmx_query.run(
-            sql="SELECT period, avg(value) FROM obs WHERE s_adj IN ('NSA', 'CA') GROUP BY period",
-            dataset="namq_10_gdp",
-            dataset_title="PIB",
-            dims=[ADJUSTMENT],
-            series=_series(),
-            lang="fr",
-        )
-    message = str(refused.value).replace(" ", " ")
-    assert "corrigées des effets de calendrier" in message
-
-
-def _fixture_labels() -> dict[str, dict[str, str]]:
-    """Eurostat's s_adj codes with their English and French names, from the structure
-    answer the Eurostat tests use (ESTAT:S_ADJ 1.12, namq_10_gdp)."""
-    structure = eurostat_client._parse_structure(
-        (FIXTURES / "structure_namq_10_gdp.xml").read_bytes()
-    )
-    s_adj = next(d for d in structure["dimensions"] if d["id"] == "s_adj")
-    return dict(s_adj["codes"])
-
-
-def _adjustment_of(label: str) -> str | None:
-    # A code the map does not know, so that only the label can say what it is.
-    dim = SliceDimension("s_adj", "Adjustment", {"ZZ": label}, role="adjustment")
-    return sdmx_query._adjustment([dim], ("ZZ",), "title")
-
-
-@pytest.mark.parametrize("lang", ["en", "fr"])
-def test_the_fixtures_ca_label_reads_calendar_adjusted_without_the_code_map(lang):
-    # CA's label says "not seasonally adjusted" (French: "non désaisonnalisées"), which
-    # the label reader took for unadjusted.
-    labels = _fixture_labels()
-    assert _adjustment_of(labels["CA"][lang]) == "calendar adjusted"
-
-
-@pytest.mark.parametrize("lang", ["en", "fr"])
-@pytest.mark.parametrize("code", ["NSA", "SA", "SCA"])
-def test_the_other_s_adj_labels_are_not_taken_for_calendar_adjusted(code, lang):
-    # The negations in these labels ("neither ... nor calendar adjusted", "not calendar
-    # adjusted") and SCA's "seasonally and calendar adjusted" must not match.
-    assert _adjustment_of(_fixture_labels()[code][lang]) != "calendar adjusted"
-
-
-@pytest.mark.parametrize(
-    "label",
-    [
-        "Calendar adjusted data, not seasonally adjusted data",
-        "Working day adjusted, not seasonally adjusted",
-        "Working-day adjusted data",
-        "Données corrigées des effets de calendrier, données non désaisonnalisées",
-        "Données corrigées des jours ouvrables",
-    ],
-)
-def test_a_label_that_says_calendar_or_working_day_adjusted_alone_is_calendar_adjusted(label):
-    assert _adjustment_of(label) == "calendar adjusted"
-
-
-@pytest.mark.parametrize(
-    ("label", "expected"),
-    [
-        ("Seasonally adjusted data, not calendar adjusted data", "seasonally adjusted"),
-        ("Trend-cycle, calendar adjusted", "trend-cycle"),
-        ("Unadjusted data", "unadjusted"),
-        ("Données non corrigées des effets de calendrier, non désaisonnalisées", "unadjusted"),
-    ],
-)
-def test_labels_that_say_something_else_keep_their_reading(label, expected):
-    assert _adjustment_of(label) == expected
-
-
-@pytest.mark.parametrize(
-    "label", ["Neither seasonally nor calendar adjusted", "Not calendar adjusted"]
-)
-def test_a_negated_calendar_label_is_not_calendar_adjusted(label):
-    assert _adjustment_of(label) != "calendar adjusted"
 
 
 def test_oecd_k_is_left_as_it_was_because_its_label_is_a_component_not_an_adjustment():

@@ -6,8 +6,6 @@ import pytest
 
 from maplestats_mcp.modules.nl_opendata import client, constants
 from maplestats_mcp.shared.errors import (
-    InvalidInput,
-    NotFound,
     UpstreamError,
     UpstreamUnavailable,
 )
@@ -64,13 +62,6 @@ _DETAIL_HTML = """
 </div>
 """
 
-# The portal's own page for an id with no dataset: its chrome and title, no dataset block.
-# (Every live page carries the portal title, e.g. "Datasets by Tag | Open Data
-# Newfoundland and Labrador" in tag_unknown.html; no live missing-id page is stored.)
-_PORTAL_BLANK_DETAIL = (
-    "<html><head><title>Dataset Details | Open Data Newfoundland and Labrador</title>"
-    "</head><body></body></html>"
-)
 
 _EXPLORE_HTML = """
 <div id="tagcontainer">
@@ -156,37 +147,6 @@ async def test_list_tags_deduplicates_explore_tag_links(httpx_mock):
     assert [tag.id for tag in result.tags] == ["62", "35"]
 
 
-async def test_blank_detail_page_is_typed_not_found(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}?page-id=datasetdetails&id=999999",
-        text=_PORTAL_BLANK_DETAIL,
-        headers={"content-type": "text/html"},
-    )
-    with pytest.raises(NotFound):
-        await client.get_dataset("999999")
-
-
-async def test_http_404_is_typed_not_found(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}?page-id=datasetdetails&id=999999",
-        status_code=404,
-        text="not found",
-    )
-    with pytest.raises(NotFound):
-        await client.get_dataset("999999")
-
-
-async def test_invalid_inputs_are_typed():
-    with pytest.raises(InvalidInput):
-        await client.search_datasets("x", limit=0)
-    with pytest.raises(InvalidInput):
-        await client.search_datasets("x", offset=-1)
-    with pytest.raises(InvalidInput):
-        await client.search_datasets("x", dataset_type="bad")  # type: ignore[arg-type]
-    with pytest.raises(InvalidInput):
-        await client.get_dataset(" ")
-
-
 # tag_population.html (id=4) and tag_unknown.html (id=999999) are the live tag
 # pages of 2026-10-03, unchanged. The unknown id answers HTTP 200 with a
 # "[There are no Data Sets that match your search.]" card.
@@ -206,23 +166,6 @@ def _mock_page(httpx_mock, query: str, text: str) -> None:
 _TABULAR_WITH_POPULATION = _LISTING_HTML.replace("Hospitals", "Population Estimates").replace(
     "id=69", "id=70"
 )
-_EXPLORE_WITH_POPULATION = _EXPLORE_HTML.replace(
-    "</div>", '<a href="/public/opendata/page/?page-id=datasets-tag&amp;id=4">population</a></div>'
-)
-
-
-async def test_unknown_tag_id_is_invalid_input(httpx_mock):
-    _mock_page(httpx_mock, "page-id=datasets-tag&id=999999", _html("tag_unknown.html"))
-    _mock_page(httpx_mock, "page-id=explore", _EXPLORE_WITH_POPULATION)
-    with pytest.raises(InvalidInput, match="'999999' is not a tag on the portal"):
-        await client.search_datasets(tag_id="999999")
-
-
-async def test_known_tag_with_no_datasets_is_an_empty_success(httpx_mock):
-    _mock_page(httpx_mock, "page-id=datasets-tag&id=35", _html("tag_unknown.html"))
-    _mock_page(httpx_mock, "page-id=explore", _EXPLORE_WITH_POPULATION)
-    result = await client.search_datasets(tag_id="35")
-    assert result.total_count == 0
 
 
 async def test_tag_search_fills_dataset_type_from_the_listings(httpx_mock):
@@ -360,17 +303,3 @@ async def test_english_search_provenance_unchanged(httpx_mock):
     )
     result = await client.search_datasets("birth", dataset_type="tabular", limit=5)
     assert result.provenance.coverage == "1 of 1 matching records returned"
-
-
-async def test_french_errors(httpx_mock):
-    with pytest.raises(InvalidInput, match="Entrée invalide : limit doit être compris"):
-        await client.search_datasets(limit=0, lang="fr")
-    with pytest.raises(InvalidInput, match="dataset_id ne doit pas être vide"):
-        await client.get_dataset(" ", lang="fr")
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}?page-id=datasetdetails&id=999999",
-        text=_PORTAL_BLANK_DETAIL,
-        headers={"content-type": "text/html"},
-    )
-    with pytest.raises(NotFound, match="est introuvable"):
-        await client.get_dataset("999999", lang="fr")

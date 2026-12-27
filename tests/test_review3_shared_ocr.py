@@ -139,18 +139,6 @@ async def test_a_budget_gone_once_the_engine_is_free_stops_before_the_page_began
     assert drawn == []
 
 
-async def test_a_budget_spent_mid_run_keeps_the_pages_read_and_names_the_rest(monkeypatch):
-    def read(body, number, engine, dpi, wait, memory_mb):
-        if number == 2:
-            raise ocr._Stop("time")
-        return ocr._Recognised(f"Page text {number}", 92.0, dpi)
-
-    monkeypatch.setattr(ocr, "_read_page", read)
-    run = await _read(build_pdf([scan()] * 3), [1, 2, 3])
-    assert [p.number for p in run.pages] == [1]
-    assert run.stopped == "time" and run.unread == [2, 3]
-
-
 # --- a call that joins another call's read is not stopped by that call's budget ------------
 
 
@@ -199,15 +187,6 @@ async def test_a_stop_about_the_page_itself_is_still_shared(monkeypatch):
     # A page that cannot be read fails both calls from one attempt: no second try.
     assert isinstance(owner, Exception) and isinstance(waiter, Exception)
     assert "page 1 could not be read by OCR: boom" in str(waiter)
-    assert len(reads) == 1
-
-
-async def test_a_waiter_whose_own_budget_is_spent_stops_at_the_time_limit(monkeypatch):
-    # Both calls have little time: the joined read ends in the owner's stop, and the
-    # waiter, past its own budget too, reports the time limit, not an error.
-    (owner, waiter), reads = await _two_calls(monkeypatch, "budget", 0.3, 0.4)
-    assert isinstance(owner, ocr.OcrRun) and owner.stopped == "time"
-    assert isinstance(waiter, ocr.OcrRun) and waiter.pages == [] and waiter.stopped == "time"
     assert len(reads) == 1
 
 

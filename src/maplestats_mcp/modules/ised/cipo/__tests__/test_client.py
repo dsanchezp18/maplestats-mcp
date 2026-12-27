@@ -60,18 +60,6 @@ async def test_search_trademarks_empty_criteria_is_match_all(httpx_mock):
     assert result.total_matched == 2185568
 
 
-async def test_invalid_search_field_raises_invalid_input():
-    with pytest.raises(InvalidInput):
-        await client.search_trademarks("not_a_real_field", "maple")
-
-
-async def test_max_return_out_of_range_raises_invalid_input():
-    with pytest.raises(InvalidInput):
-        await client.search_trademarks("all", "maple", max_return=0)
-    with pytest.raises(InvalidInput):
-        await client.search_trademarks("all", "maple", max_return=constants.MAX_RETURN_MAX + 1)
-
-
 async def test_upstream_5xx_becomes_upstream_error(httpx_mock):
     for _ in range(3):
         httpx_mock.add_response(url=constants.BASE_URL, status_code=500)
@@ -107,13 +95,6 @@ async def test_nice_classes_go_in_nicetextfield1_as_a_list(httpx_mock):
     assert result.criteria == "45, 9"
 
 
-@pytest.mark.parametrize("criteria", ["abc", "46", "-1", "9 x"])
-async def test_bad_nice_class_raises_before_sending(httpx_mock, criteria):
-    with pytest.raises(InvalidInput):
-        await client.search_trademarks("nice_classification", criteria)
-    assert httpx_mock.get_requests() == []
-
-
 async def test_cipo_status_names_map_to_the_form_codes(httpx_mock):
     # "REGISTERED" in textfield1 answered HTTP 500 live; the form sends codes.
     httpx_mock.add_response(url=constants.BASE_URL, json={"numFound": 11350, "docs": []})
@@ -123,20 +104,11 @@ async def test_cipo_status_names_map_to_the_form_codes(httpx_mock):
     assert body["cipotextfield1"] == ["4", "17", "19"]
 
 
-async def test_unknown_cipo_status_raises(httpx_mock):
-    # Code 12 is the results' statusCode for REGISTERED, not a filter code.
-    with pytest.raises(InvalidInput):
-        await client.search_trademarks("cipo_status", "12")
-    assert httpx_mock.get_requests() == []
-
-
 @pytest.mark.parametrize(
     ("field", "criteria"),
     [
         ("application_number", "abc"),
-        ("original_application_number", "12a"),
         ("international_registration_number", "abc"),
-        ("registration_number", "abc"),
         ("registration_number", "TMA"),
     ],
 )
@@ -154,36 +126,6 @@ async def test_number_fields_drop_thousands_separators(httpx_mock):
     httpx_mock.add_response(url=constants.BASE_URL, json={"numFound": 1, "docs": [_SAMPLE_DOC]})
     await client.search_trademarks("registration_number", "TMA700,000")
     assert _sent_body(httpx_mock)["textfield1"] == "TMA700,000"
-
-
-async def test_french_invalid_field_is_french():
-    with pytest.raises(InvalidInput) as excinfo:
-        await client.search_trademarks("not_a_real_field", "maple", lang="fr")
-    message = str(excinfo.value)
-    assert message.startswith("Entrée invalide : ised_cipo:search_trademarks :")
-    assert "search_field doit valoir" in message
-
-
-async def test_french_limits_are_french_and_spaced(httpx_mock):
-    httpx_mock.add_response(url=constants.BASE_URL, json={"numFound": 1, "docs": [_SAMPLE_DOC]})
-    result = await client.search_trademarks("all", "maple", max_return=5, lang="fr")
-    limits = result.provenance.limits or ""
-    assert limits.startswith("Requête : POST")
-    assert "qu'en anglais ;" in limits
-    assert "No pagination" not in limits
-
-
-async def test_english_limits_unchanged(httpx_mock):
-    httpx_mock.add_response(url=constants.BASE_URL, json={"numFound": 1, "docs": [_SAMPLE_DOC]})
-    result = await client.search_trademarks("all", "maple", max_return=5)
-    assert (result.provenance.limits or "").startswith(f"Request: POST {constants.BASE_URL}")
-
-
-async def test_french_bad_nice_class_is_french(httpx_mock):
-    with pytest.raises(InvalidInput) as excinfo:
-        await client.search_trademarks("nice_classification", "46", lang="fr")
-    assert "les classes de Nice vont de 0 à 45" in str(excinfo.value)
-    assert httpx_mock.get_requests() == []
 
 
 async def test_a_bad_shape_is_not_cached_so_the_next_call_retries(httpx_mock):

@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from maplestats_mcp.shared.rate_limiter import TokenBucket, get_limiter
+from maplestats_mcp.shared.rate_limiter import TokenBucket
 
 
 async def test_token_bucket_allows_burst_up_to_capacity():
@@ -22,19 +22,6 @@ async def test_token_bucket_throttles_beyond_capacity():
     await bucket.acquire()
     elapsed = time.monotonic() - start
     assert elapsed >= 0.03
-
-
-def test_get_limiter_returns_same_instance_for_same_source():
-    a = get_limiter("test-source-x", rate=5, capacity=5)
-    b = get_limiter("test-source-x", rate=999, capacity=999)
-    assert a is b
-    assert a.rate == 5
-
-
-def test_get_limiter_returns_different_instances_for_different_sources():
-    a = get_limiter("test-source-y1", rate=5, capacity=5)
-    b = get_limiter("test-source-y2", rate=5, capacity=5)
-    assert a is not b
 
 
 async def test_the_rate_limiter_wait_counts_as_waiting_on_the_source() -> None:

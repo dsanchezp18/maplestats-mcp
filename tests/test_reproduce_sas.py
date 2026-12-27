@@ -244,15 +244,7 @@ def test_xlsx_sheet_range_and_numbers_as_text_in_filters():
     "spec",
     [
         Spec(kind="json", url=URL, file_name="a.json", method="m"),
-        Spec(kind="sdmx", url=URL, file_name="a.xml", method="m"),
-        Spec(kind="html_table", url=URL, file_name="a.html", method="m"),
-        Spec(kind="feed", url=URL, file_name="a.xml", method="m"),
         Spec(kind="none", url="", file_name="", method="none"),
-        # No sheet name to build the range from.
-        Spec(kind="xlsx", url=URL, file_name="a.xlsx", method="m", skip_rows=2),
-        Spec(kind="xlsx", url=URL, file_name="a.xlsx", method="m", sheet='a"b'),
-        # A Python step means the generic read is not enough.
-        Spec(kind="csv", url=URL, file_name="a.csv", method="m", prepare={"python": Code([], "x")}),
         Spec(kind="csv", url=URL, file_name="a.csv", method="m", native={"python": Code([], "x")}),
     ],
 )

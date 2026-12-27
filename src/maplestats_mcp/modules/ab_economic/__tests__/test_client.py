@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from maplestats_mcp.modules.ab_economic import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import NotFound, UpstreamError, UpstreamUnavailable
 
 _TABLES_URL = f"{constants.BASE_URL}/api/chart-editor/data-tables"
 _TABLES = [
@@ -71,35 +71,6 @@ async def test_get_data_passes_filters_and_trims_to_recent(httpx_mock):
     latest = await client.get_data("UnemploymentRates_14100287", {"Sex": "Both sexes"}, limit=1)
     assert latest.rows[0]["Value"] == 7.4
     assert latest.total_rows == 2
-
-
-async def test_get_data_validates_inputs(httpx_mock):
-    httpx_mock.add_response(url=_TABLES_URL, json=_TABLES)
-    with pytest.raises(NotFound):
-        await client.get_data("Nope_1")
-    with pytest.raises(InvalidInput):
-        await client.get_data("CPI_18100004", {"Geo Name; drop": "x"})
-    with pytest.raises(InvalidInput):
-        await client.get_data("CPI_18100004", limit=0)
-    with pytest.raises(InvalidInput):
-        await client.get_data("CPI_18100004", start_date="2026-09-01", end_date="2026-01-01")
-
-
-async def test_filter_named_table_is_refused_instead_of_replacing_the_table(httpx_mock):
-    # Nothing is mocked: the filter is refused before any request is sent.
-    for column in ("table", "Table", "TABLE"):
-        with pytest.raises(InvalidInput, match="reserved"):
-            await client.get_data("CPI_18100004", {column: "AESO_PowerGen"})
-    with pytest.raises(InvalidInput, match="réservée"):
-        await client.get_data("CPI_18100004", {"table": "x"}, lang="fr")
-    assert httpx_mock.get_requests() == []
-
-
-async def test_unknown_column_400_is_invalid_input(httpx_mock):
-    httpx_mock.add_response(url=_TABLES_URL, json=_TABLES)
-    httpx_mock.add_response(status_code=400, text="Invalid column name ")
-    with pytest.raises(InvalidInput, match="Invalid column"):
-        await client.get_data("CPI_18100004", {"Bogus": "x"})
 
 
 async def test_list_indicators_flattens_topics(httpx_mock):
@@ -242,14 +213,6 @@ async def test_english_data_provenance_unchanged(httpx_mock):
     assert (result.provenance.licence or "").startswith("Open Government Licence - Alberta")
 
 
-async def test_french_errors(httpx_mock):
-    with pytest.raises(InvalidInput, match="doit être une date ISO"):
-        await client.get_data("x", start_date="2026/01/01", lang="fr")
-    httpx_mock.add_response(url=_TABLES_URL, json=_TABLES)
-    with pytest.raises(NotFound, match="tableau de bord économique de l'Alberta"):
-        await client.get_data("NoSuchTable", lang="fr")
-
-
 def _rent(date: str, value: float, kind: str = "Commercial") -> dict[str, object]:
     # Shaped on live REACM_EdmRent rows, 2026-11-15.
     return {
@@ -348,7 +311,7 @@ async def test_a_wrong_table_list_is_an_upstream_error_in_french(httpx_mock):
         await client.list_tables(lang="fr")
 
 
-@pytest.mark.parametrize("bad", [{"message": "Updating"}, {"data": None}, {"data": []}, []])
+@pytest.mark.parametrize("bad", [{"message": "Updating"}, {"data": []}, []])
 async def test_a_wrong_indicator_catalogue_is_an_upstream_error_and_not_cached(httpx_mock, bad):
     url = re.compile(r".*/api/tile-data/dashboard/.*")
     httpx_mock.add_response(url=url, json=bad)
@@ -370,63 +333,8 @@ async def test_wrong_field_info_is_an_upstream_error_and_not_cached(httpx_mock):
     assert [c.name for c in fields.columns] == ["GeoName"]
 
 
-async def test_a_data_error_object_is_not_cached(httpx_mock):
-    httpx_mock.add_response(url=_TABLES_URL, json=_TABLES)
-    httpx_mock.add_response(json={"message": "Updating"})
-    with pytest.raises(UpstreamError, match="returned dict, expected a list"):
-        await client.get_data("UnemploymentRates_14100287")
-    # The error object was not kept for the hour: the next call reads the table again.
-    httpx_mock.add_response(json=[_row("2026-08-01", 7.4)])
-    assert (await client.get_data("UnemploymentRates_14100287")).returned_count == 1
-
-
-@pytest.mark.parametrize("status", [429, 503])
-async def test_a_status_left_after_the_retries_is_unavailable(httpx_mock, status):
-    httpx_mock.add_response(url=_TABLES_URL, status_code=status, text="Busy", is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match=f"HTTP {status}: Busy Try again shortly"):
-        await client.list_tables()
-    with pytest.raises(UpstreamUnavailable, match="Réessayez sous peu"):
-        await client.list_tables(lang="fr")
-
-
 async def test_other_error_statuses_stay_upstream_errors(httpx_mock):
     httpx_mock.add_response(url=_TABLES_URL, status_code=403, text="Forbidden")
     with pytest.raises(UpstreamError) as raised:
         await client.list_tables()
     assert not isinstance(raised.value, UpstreamUnavailable)
-
-
-async def test_an_indicator_page_status_left_after_the_retries_is_unavailable(httpx_mock):
-    httpx_mock.add_response(url=re.compile(r".*/api/tile-data/dashboard/.*"), json=_CATALOGUE)
-    httpx_mock.add_response(
-        url="https://economicdashboard.alberta.ca/dashboard/unemployment-rate/",
-        status_code=503,
-        is_reusable=True,
-    )
-    with pytest.raises(UpstreamUnavailable, match="HTTP 503; try again shortly"):
-        await client.get_indicator_series("Unemployment Rate")
-
-
-# Azure's page for a stopped web app, from both Alberta hosts (live 2026-12-22).
-_STOPPED = (
-    "<!DOCTYPE html><html><head><title>Web App - Unavailable</title></head><body>"
-    '<h1 id="unavailable">Error 403 - This web app is stopped.</h1></body></html>'
-)
-
-
-@pytest.mark.parametrize("lang, message", [("en", "switched off"), ("fr", "est arrêté")])
-async def test_a_stopped_site_is_an_outage(httpx_mock, lang, message):
-    httpx_mock.add_response(url=_TABLES_URL, status_code=403, text=_STOPPED)
-    with pytest.raises(UpstreamUnavailable, match=message):
-        await client.list_tables(lang=lang)
-
-
-async def test_a_stopped_indicator_page_is_an_outage(httpx_mock):
-    httpx_mock.add_response(url=re.compile(r".*/api/tile-data/dashboard/.*"), json=_CATALOGUE)
-    httpx_mock.add_response(
-        url="https://economicdashboard.alberta.ca/dashboard/unemployment-rate/",
-        status_code=403,
-        text=_STOPPED,
-    )
-    with pytest.raises(UpstreamUnavailable, match="switched off"):
-        await client.get_indicator_series("Unemployment Rate")

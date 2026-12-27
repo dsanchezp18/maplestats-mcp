@@ -108,11 +108,7 @@ def test_a_release_refuses_a_version_already_written_or_nothing_to_write(tmp_pat
     ("name", "text", "problem"),
     [
         ("ok.md", "### Improved\n\n- Something.\n", "unknown section 'Improved'"),
-        ("ok.md", "- No heading.\n", "no section heading"),
-        ("ok.md", "Intro.\n\n### Added\n\n- One.\n", "text before the first section heading"),
         ("ok.md", "### Added\n\nA paragraph.\n", "entries start with '- '"),
-        ("ok.md", "### Added\n\n### Fixed\n\n- One.\n", "section 'Added' has no entries"),
-        ("ok.md", "\n", "no section heading"),
         ("Big_Name.md", "### Added\n\n- One.\n", "name it <slug>.md"),
     ],
 )

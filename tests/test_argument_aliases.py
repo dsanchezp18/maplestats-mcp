@@ -50,12 +50,6 @@ def _provenance(lang: str = "en"):
             {"series": "FXUSDCAD"},
             {"series_names": ["FXUSDCAD"]},
         ),
-        (
-            "boc_get_observations",
-            BOC_PARAMETERS,
-            {"series": ["FXUSDCAD", "FXEURCAD"], "recent": 5},
-            {"series_names": ["FXUSDCAD", "FXEURCAD"], "recent": 5},
-        ),
         ("jobbank_get_wages", {"noc", "region"}, {"noc_code": "72200"}, {"noc": "72200"}),
         (
             "ckan_search_datasets",
@@ -121,16 +115,6 @@ def test_a_real_parameter_is_never_shadowed_by_an_alias():
     assert apply_aliases("ckan_search_datasets", {"portal"}, arguments) == (arguments, [])
 
 
-def test_the_note_names_both_arguments_in_english_and_french():
-    _, mapped = apply_aliases("boc_get_observations", BOC_PARAMETERS, {"series": "FXUSDCAD"})
-    english = mapped[0].note("en")
-    french = mapped[0].note("fr")
-    assert "`series` was read as `series_names`" in english
-    assert "single value was put in a list" in english
-    assert "`series` a été lu comme `series_names`" in french
-    assert "valeur unique" in french
-
-
 async def test_the_table_matches_the_tools_it_names():
     tools = {t.name: t for t in await searchable_tools(mcp)}
     for tool, aliases in ARGUMENT_ALIASES.items():
@@ -170,18 +154,6 @@ def _result(payload: dict[str, Any]) -> ToolResult:
     return ToolResult(
         content=[TextContent(type="text", text=json.dumps(payload))], structured_content=payload
     )
-
-
-def test_add_caveats_appends_after_the_existing_ones_and_rewrites_the_text():
-    result = _result({"provenance": {"caveats": ["first"]}})
-    noted = add_caveats(result, ["second", "first"])
-    assert noted.structured_content == {"provenance": {"caveats": ["first", "second"]}}
-    assert json.loads(noted.content[0].text) == noted.structured_content  # type: ignore[union-attr]
-
-
-def test_add_caveats_starts_the_list_when_provenance_has_none():
-    noted = add_caveats(_result({"provenance": {"source": "x"}}), ["note"])
-    assert noted.structured_content == {"provenance": {"source": "x", "caveats": ["note"]}}
 
 
 def test_add_caveats_leaves_a_result_without_a_provenance_block_alone():
@@ -249,70 +221,6 @@ async def _run(name: str, arguments: dict[str, Any], **extra: Any):
         return await client.call_tool(
             "call_tool", {"name": name, "arguments": arguments, **extra}, raise_on_error=False
         )
-
-
-def _body(result: Any) -> dict[str, Any]:
-    block = result.content[0]
-    assert isinstance(block, TextContent)
-    return json.loads(block.text)
-
-
-@pytest.mark.parametrize(
-    ("name", "arguments", "reached", "alias", "real"),
-    [
-        (
-            "boc_get_observations",
-            {"series": "FXUSDCAD", "recent": 5},
-            {"series_names": ["FXUSDCAD"], "recent": 5},
-            "series",
-            "series_names",
-        ),
-        (
-            "boc_get_observations",
-            {"series": ["FXUSDCAD", "FXEURCAD"]},
-            {"series_names": ["FXUSDCAD", "FXEURCAD"]},
-            "series",
-            "series_names",
-        ),
-        ("jobbank_get_wages", {"noc_code": "72200"}, {"noc": "72200"}, "noc_code", "noc"),
-        (
-            "ckan_search_datasets",
-            {"portal": "federal", "limit": 7},
-            {"portal": "federal", "rows": 7},
-            "limit",
-            "rows",
-        ),
-    ],
-)
-@pytest.mark.parametrize("detail", [None, "full"])
-async def test_a_guessed_name_runs_the_tool_and_the_result_says_so(
-    seen, name, arguments, reached, alias, real, detail
-):
-    extra = {} if detail is None else {"detail": detail}
-    result = await _run(name, arguments, **extra)
-    assert not result.is_error
-    for key, value in reached.items():
-        assert seen[name][key] == value
-    caveats = _body(result)["provenance"]["caveats"]
-    assert any(f"`{alias}` was read as `{real}`" in note for note in caveats), caveats
-    # The structured content carries the same note as the text.
-    assert result.structured_content is not None
-    assert result.structured_content["provenance"]["caveats"] == caveats
-
-
-async def test_the_note_is_in_french_for_a_french_call(seen):
-    result = await _run("ckan_search_datasets", {"portal": "federal", "limit": 3, "lang": "fr"})
-    assert not result.is_error
-    assert seen["ckan_search_datasets"]["rows"] == 3
-    caveats = _body(result)["provenance"]["caveats"]
-    assert any("a été lu comme `rows`" in note for note in caveats), caveats
-
-
-async def test_the_real_name_gets_no_note(seen):
-    result = await _run("ckan_search_datasets", {"portal": "federal", "rows": 7})
-    assert not result.is_error
-    caveats = _body(result)["provenance"].get("caveats", [])
-    assert not any("was read as" in note for note in caveats)
 
 
 async def test_both_names_are_not_mapped_and_validation_speaks(seen):

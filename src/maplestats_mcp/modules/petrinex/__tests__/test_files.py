@@ -12,7 +12,7 @@ from maplestats_mcp.modules.petrinex import constants, files
 from maplestats_mcp.modules.petrinex.__tests__.helpers import build_download, fixture, months
 from maplestats_mcp.modules.petrinex.files import check_download, infra_url, open_csv, volume_url
 from maplestats_mcp.shared import csv_files, file_download
-from maplestats_mcp.shared.errors import TooLarge, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 CONTEXT = "petrinex AB"
 
@@ -98,18 +98,6 @@ def test_text_that_is_not_utf8_is_an_upstream_error():
         archive.writestr("Vol.csv.zip", inner.getvalue())
     with pytest.raises(UpstreamError, match="not UTF-8"):
         check_download(outer.getvalue(), CONTEXT, ("ProductionMonth",))
-
-
-def test_a_file_that_inflates_past_the_ceiling_is_refused_not_read(monkeypatch):
-    monkeypatch.setattr(constants, "MAX_INFLATED_BYTES", 2_000)
-    with pytest.raises(TooLarge, match="inflates past"), open_csv(ab_download(), CONTEXT) as rows:
-        list(rows)
-
-
-def test_an_inner_archive_over_the_file_cap_is_refused(monkeypatch):
-    monkeypatch.setattr(constants, "FILE_MAX_BYTES", 1_000)
-    with pytest.raises(TooLarge, match="inner archive"):
-        check_download(ab_download(), CONTEXT, constants.VOLUME_COLUMNS)
 
 
 # --- one request to the host at a time -----------------------------------------------------

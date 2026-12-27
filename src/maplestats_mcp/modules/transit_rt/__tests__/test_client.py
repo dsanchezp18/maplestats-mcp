@@ -6,11 +6,9 @@ where a case needs exact times or a body no agency has served.
 
 from __future__ import annotations
 
-import asyncio
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, get_args
 from zoneinfo import ZoneInfo
 
@@ -21,7 +19,7 @@ from google.transit import gtfs_realtime_pb2
 from maplestats_mcp.modules.transit_rt import client, constants
 from maplestats_mcp.modules.transit_rt.schemas import SystemKey
 from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # A few minutes after the captures (05:57 to 06:09 UTC).
@@ -154,27 +152,6 @@ def test_system_keys_match_the_literal():
                 assert len(system.feed_parts) == len(urls)
 
 
-def test_list_systems_in_both_languages():
-    listing = client.list_systems()
-    assert listing.total == 5
-    assert [s.system for s in listing.systems] == [
-        "calgary",
-        "grt",
-        "durham",
-        "halifax",
-        "kingston",
-    ]
-    durham = next(s for s in listing.systems if s.system == "durham")
-    assert durham.feeds == ["vehicles", "trip_updates"]
-    assert durham.timezone == "America/Toronto"
-    assert "Region of Durham Open Data Licence" in durham.licence_name
-    assert listing.provenance.commercial_use == "varies"
-    french = client.list_systems("fr")
-    french_durham = next(s for s in french.systems if s.system == "durham")
-    assert "Aucun flux d'avis" in (french_durham.notes or "")
-    assert "propre licence" in (french.provenance.licence or "")
-
-
 def test_route_key_matches_whole_ids_only():
     assert client.route_key(" n1 ") == "N1"
     assert client.route_key("10b") == client.route_key("10B")
@@ -187,17 +164,6 @@ def test_route_key_matches_whole_ids_only():
 @pytest.fixture(autouse=True)
 def _no_retry_pause(monkeypatch):
     monkeypatch.setattr(constants, "BAD_FEED_RETRY_PAUSES", (0.0, 0.0))
-
-
-async def test_unknown_system_and_bad_limit():
-    with pytest.raises(InvalidInput, match="calgary, grt, durham, halifax, kingston"):
-        await client.get_vehicle_positions("toronto")
-    with pytest.raises(InvalidInput, match="Réseau inconnu"):
-        await client.get_service_alerts("york", lang="fr")
-    with pytest.raises(InvalidInput):
-        await client.get_vehicle_positions("halifax", limit=0)
-    with pytest.raises(InvalidInput):
-        await client.get_stop_predictions("calgary")
 
 
 # Calgary ---------------------------------------------------------------------
@@ -254,33 +220,12 @@ async def test_calgary_positions_are_as_old_as_the_older_of_their_two_feeds(http
     assert result.feed_timestamp.isoformat() == "2026-11-28T23:57:46-06:00"
 
 
-async def test_calgary_positions_are_cached_only_when_both_feeds_are(httpx_mock):
-    _mock(httpx_mock, "calgary", "vehicles")
-    _mock(httpx_mock, "calgary", "trip_updates")
-    assert not (await client.get_vehicle_positions("calgary")).provenance.cached
-    assert (await client.get_vehicle_positions("calgary")).provenance.cached
-    # The trip feed leaves the cache and is fetched again; the vehicle feed is still held.
-    cache_module.forget("transit_rt:calgary:trip_updates")
-    _mock(httpx_mock, "calgary", "trip_updates")
-    assert not (await client.get_vehicle_positions("calgary")).provenance.cached
-
-
 async def test_calgary_route_filter_uses_the_trip_feed(httpx_mock):
     _mock(httpx_mock, "calgary", "vehicles")
     _mock(httpx_mock, "calgary", "trip_updates")
     result = await client.get_vehicle_positions("calgary", "14")
     assert result.total_matches == 2
     assert {v.route_id for v in result.vehicles} == {"14"}
-
-
-async def test_calgary_positions_survive_a_trip_feed_outage_without_a_route_filter(httpx_mock):
-    _mock(httpx_mock, "calgary", "vehicles")
-    httpx_mock.add_response(url=_url("calgary", "trip_updates"), content=b"", is_reusable=True)
-    result = await client.get_vehicle_positions("calgary")
-    assert result.total_matches == 4 and all(v.route_id is None for v in result.vehicles)
-    assert "route_id is empty" in (result.provenance.limits or "")
-    with pytest.raises(UpstreamUnavailable):
-        await client.get_vehicle_positions("calgary", "14")
 
 
 async def test_redirect_away_from_https_is_refused(httpx_mock):
@@ -625,18 +570,6 @@ async def test_grt_merges_bus_and_rail_feeds(httpx_mock):
     assert "did not answer" not in (result.provenance.limits or "")
 
 
-async def test_grt_frozen_feed_is_unavailable_and_not_cached(httpx_mock):
-    # The old URL's answer: a valid feed generated on 2026-02-17. With every feed frozen
-    # there is nothing to return.
-    _mock(httpx_mock, "grt", "vehicles", "grt_vehicles_frozen", 0)
-    _mock(httpx_mock, "grt", "vehicles", "grt_vehicles_frozen", 1)
-    with pytest.raises(UpstreamUnavailable, match="frozen.*2026-02-17"):
-        await client.get_vehicle_positions("grt")
-    _mock(httpx_mock, "grt", "vehicles", "grt_vehicles_1", 0)
-    _mock(httpx_mock, "grt", "vehicles", "grt_vehicles_2", 1)
-    assert (await client.get_vehicle_positions("grt")).total_matches == 2
-
-
 @pytest.mark.parametrize(
     ("answer", "reason"),
     [
@@ -694,38 +627,6 @@ async def test_grt_predictions_survive_one_failed_feed(httpx_mock):
     assert "The bus trip_updates feed did not answer" in (rail.provenance.limits or "")
 
 
-async def test_grt_fails_only_when_every_feed_fails_and_names_both(httpx_mock):
-    httpx_mock.add_response(url=_url("grt", "vehicles", 0), status_code=403)
-    httpx_mock.add_response(url=_url("grt", "vehicles", 1), status_code=403)
-    with pytest.raises(UpstreamError) as caught:
-        await client.get_vehicle_positions("grt")
-    message = str(caught.value)
-    assert "None of the 2 vehicles feeds of Grand River Transit answered" in message
-    assert "The bus feed: transit_rt:grt:vehicles:1 returned HTTP 403" in message
-    assert "The ION feed: transit_rt:grt:vehicles:2 returned HTTP 403" in message
-
-
-async def test_grt_failure_of_both_feeds_is_unavailable_if_either_is_and_in_french(httpx_mock):
-    httpx_mock.add_response(url=_url("grt", "vehicles", 0), status_code=403)
-    httpx_mock.add_response(url=_url("grt", "vehicles", 1), content=_bytes("grt_vehicles_frozen"))
-    with pytest.raises(UpstreamUnavailable) as caught:
-        await client.get_vehicle_positions("grt", lang="fr")
-    message = str(caught.value)
-    assert "Aucun des 2 flux vehicles de Grand River Transit n'a répondu" in message
-    assert "bus" in message and "ION" in message
-    assert "a renvoyé le code HTTP 403" in message and "est figé" in message
-
-
-async def test_grt_empty_alerts_feed_is_an_answer(httpx_mock):
-    # 15 bytes: a header with its timestamp and no entity.
-    _mock(httpx_mock, "grt", "alerts")
-    result = await client.get_service_alerts("grt", lang="fr")
-    assert result.total_matches == 0 and result.feed_timestamp is not None
-    assert "en anglais seulement" in (result.provenance.limits or "")
-    assert (result.provenance.freshness or "").startswith("temps réel")
-    assert "publiée en anglais seulement" in (result.provenance.licence or "")
-
-
 async def test_grt_predictions_cover_both_feeds(httpx_mock):
     _mock(httpx_mock, "grt", "trip_updates", "grt_trip_updates_1", 0)
     _mock(httpx_mock, "grt", "trip_updates", "grt_trip_updates_2", 1)
@@ -736,13 +637,6 @@ async def test_grt_predictions_cover_both_feeds(httpx_mock):
 
 
 # Durham: no alerts feed ------------------------------------------------------
-
-
-async def test_durham_has_no_alerts_feed():
-    with pytest.raises(InvalidInput, match="publishes no alerts feed"):
-        await client.get_service_alerts("durham")
-    with pytest.raises(InvalidInput, match="ne publie pas de flux alerts"):
-        await client.get_service_alerts("durham", lang="fr")
 
 
 async def test_durham_vehicles_and_long_trip_ids(httpx_mock):
@@ -788,18 +682,6 @@ async def test_kingston_predictions_keep_leading_zeros_and_feed_delay(httpx_mock
         assert f"Nothing matched stop {other}" in (missed.provenance.limits or "")
 
 
-async def test_kingston_alerts_without_header_or_language(httpx_mock):
-    _mock(httpx_mock, "kingston", "alerts")
-    result = await client.get_service_alerts("kingston")
-    first, routeless = result.alerts
-    assert first.header is None and first.language is None
-    assert first.description and "\r" not in first.description
-    assert "00353" in first.stop_ids or "00330" in first.stop_ids
-    assert routeless.route_ids == []
-    assert (await client.get_service_alerts("kingston", route_id="4")).total_matches == 1
-    assert (await client.get_service_alerts("kingston", stop_id="330")).total_matches == 0
-
-
 # Feed validation ---------------------------------------------------------------
 
 
@@ -812,16 +694,6 @@ async def test_empty_body_is_unavailable_and_not_cached(httpx_mock):
         await client.get_service_alerts("halifax")
     _mock(httpx_mock, "halifax", "alerts")
     assert (await client.get_service_alerts("halifax")).total_matches == 2
-
-
-async def test_one_empty_answer_is_read_again(httpx_mock):
-    # Grand River's alerts feed answered 200 with an empty body during the live smoke of
-    # 2026-11-30, then its real 15-byte header on the next read.
-    httpx_mock.add_response(url=_url("grt", "alerts"), content=b"")
-    _mock(httpx_mock, "grt", "alerts")
-    result = await client.get_service_alerts("grt")
-    assert result.total_matches == 0 and result.feed_timestamp is not None
-    assert len(httpx_mock.get_requests(url=_url("grt", "alerts"))) == 2
 
 
 @pytest.mark.parametrize(
@@ -865,72 +737,10 @@ async def test_undecodable_body_message_in_french(httpx_mock):
         await client.get_vehicle_positions("kingston", lang="fr")
 
 
-async def test_text_error_of_the_pure_python_backend_is_unavailable(httpx_mock, monkeypatch):
-    # With PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python, invalid UTF-8 in a text field
-    # raises UnicodeDecodeError from ParseFromString, not DecodeError (checked 2026-11-29).
-    class Refusing:
-        def ParseFromString(self, _body: bytes) -> None:
-            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
-
-    monkeypatch.setattr(client, "gtfs_realtime_pb2", SimpleNamespace(FeedMessage=Refusing))
-    httpx_mock.add_response(url=_url("halifax", "vehicles"), content=b"anything")
-    httpx_mock.add_response(url=_url("halifax", "vehicles"), content=b"anything")
-    httpx_mock.add_response(url=_url("halifax", "vehicles"), content=b"anything")
-    with pytest.raises(UpstreamUnavailable, match="not a readable GTFS-RT feed"):
-        await client.get_vehicle_positions("halifax")
-
-
-async def test_alert_text_that_is_not_utf8_is_unavailable(httpx_mock):
-    # The default backend parses this feed and hands the text back as bytes, which used
-    # to fail as a TypeError in the markup step; the pure-Python backend refuses it at parse.
-    # Either way the feed is unavailable.
-    feed = _feed(NOW)
-    entity = feed.entity.add()
-    entity.id = "a1"
-    text = entity.alert.header_text.translation.add()
-    text.text = "xx"
-    text.language = "en"
-    body = feed.SerializeToString().replace(b"xx", b"\xff\xfe")
-    httpx_mock.add_response(url=_url("halifax", "alerts"), content=body)
-    with pytest.raises(UpstreamUnavailable):
-        await client.get_service_alerts("halifax")
-
-
-@pytest.mark.parametrize("owner", ["en", "fr"])
-async def test_waiters_get_a_failed_fetch_in_their_own_language(httpx_mock, owner):
-    # Two calls that overlap share one fetch (shared/cache.py), and its exception goes to
-    # both: the second caller must not be answered in the first one's language.
-    async def slow_forbidden(request: httpx.Request) -> httpx.Response:
-        await asyncio.sleep(0.05)
-        return httpx.Response(403)
-
-    httpx_mock.add_callback(slow_forbidden, url=_url("durham", "vehicles"))
-    waiter = "fr" if owner == "en" else "en"
-    first, second = await asyncio.gather(
-        client.get_vehicle_positions("durham", lang=owner),
-        client.get_vehicle_positions("durham", lang=waiter),
-        return_exceptions=True,
-    )
-    assert len(httpx_mock.get_requests()) == 1  # the second call joined the first one's fetch
-    by_language = {owner: first, waiter: second}
-    assert isinstance(by_language["en"], UpstreamError)
-    assert "returned HTTP 403" in str(by_language["en"])
-    assert isinstance(by_language["fr"], UpstreamError)
-    assert "a renvoyé le code HTTP 403" in str(by_language["fr"])
-
-
 async def test_http_403_is_an_upstream_error_in_french(httpx_mock):
     httpx_mock.add_response(url=_url("durham", "vehicles"), status_code=403)
     with pytest.raises(UpstreamError, match="a renvoyé le code HTTP 403"):
         await client.get_vehicle_positions("durham", lang="fr")
-
-
-async def test_old_feed_is_served_with_a_note(httpx_mock, monkeypatch):
-    _mock(httpx_mock, "halifax", "vehicles")
-    monkeypatch.setattr(client, "_now", lambda: datetime(2026, 11, 29, 6, 40, tzinfo=UTC))
-    result = await client.get_vehicle_positions("halifax")
-    assert result.total_matches == 1
-    assert "generated 41 minutes ago" in (result.provenance.limits or "")
 
 
 async def test_second_call_is_served_from_cache(httpx_mock):

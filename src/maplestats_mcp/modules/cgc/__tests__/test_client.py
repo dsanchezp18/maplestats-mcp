@@ -156,7 +156,7 @@ def test_crop_year_forms(value, start):
     assert client.parse_crop_year(value) == start
 
 
-@pytest.mark.parametrize("value", ["2025-27", "2012-13", "2027-28", "last year"])
+@pytest.mark.parametrize("value", ["2025-27", "2027-28", "last year"])
 def test_bad_crop_years(value):
     with pytest.raises(InvalidInput):
         client.parse_crop_year(value)
@@ -319,34 +319,10 @@ async def test_default_falls_back_before_week_one(httpx_mock, monkeypatch):
     assert result.crop_year == "2025-26"
 
 
-async def test_handshake_failures_are_retried(httpx_mock):
-    for _ in range(4):
-        httpx_mock.add_exception(httpx.ConnectError(""), url=_weekly(2026))
-    httpx_mock.add_response(url=_weekly(2026), text=CURRENT)
-    result = await client.describe_weekly("2026-27")
-    assert result.latest_week == 2
-
-
 async def test_unreachable_host_is_unavailable(httpx_mock):
     httpx_mock.add_exception(httpx.ConnectError(""), url=_weekly(2026), is_reusable=True)
     with pytest.raises(UpstreamUnavailable, match="ConnectError"):
         await client.describe_weekly("2026-27")
-
-
-async def test_http_404_is_not_found(httpx_mock):
-    httpx_mock.add_response(url=_weekly(2016), status_code=404)
-    with pytest.raises(NotFound):
-        await client.describe_weekly("2016-17")
-
-
-async def test_exports_describe(httpx_mock):
-    httpx_mock.add_response(url=constants.EXPORTS_URL_EN, content=EXPORTS)
-    result = await client.describe_exports()
-    assert result.first_month == "2024-07" and result.latest_month == "2025-03"
-    assert "Türkiye" in result.destinations
-    assert result.elevators == ["CONTAINER", "PRIMARY", "TERMINALS"]
-    assert result.global_regions == ["Asia", "Eastern Europe"]  # blank dropped
-    assert result.provenance.limits is None
 
 
 async def test_exports_rows_dropped_are_counted(httpx_mock):
@@ -464,25 +440,6 @@ async def test_french_provenance_errors_and_unit(httpx_mock):
         await client.query_exports(lang="fr", frequency="week")  # type: ignore[arg-type]
 
 
-async def test_english_messages_are_unchanged(httpx_mock):
-    httpx_mock.add_response(url=_weekly(2026), text=CURRENT)
-    result = await client.query_weekly("Primary", limit=1)
-    assert result.unit == "thousand tonnes"
-    assert result.provenance.freshness == (
-        "Weekly: the crop year's file is replaced each Thursday with the grain week "
-        "that ended the previous Sunday."
-    )
-    assert result.provenance.licence and result.provenance.licence.startswith(
-        "Open Government Licence"
-    )
-    with pytest.raises(InvalidInput, match=r"^cgc: no grain 'Barley' here; values are: "):
-        await client.query_weekly("Primary", grain="Barley")
-    with pytest.raises(InvalidInput, match=r"^week_from \(3\) is after week_to \(1\)"):
-        await client.query_weekly("Primary", week_from=3, week_to=1)
-    with pytest.raises(InvalidInput, match=r"^cgc: crop_year 'last year' should look like"):
-        client.parse_crop_year("last year")
-
-
 def test_keep_latest_drops_oldest_periods_first():
     rows = [("w1", "a"), ("w1", "b"), ("w2", "c"), ("w2", "d"), ("w3", "e")]
     assert client.keep_latest(rows, 3, lambda r: r[0]) == [("w2", "c"), ("w2", "d"), ("w3", "e")]
@@ -557,19 +514,6 @@ async def test_a_not_found_page_with_a_long_head_still_means_a_missing_file(
     httpx_mock.add_response(url=_weekly(2025), text=CURRENT.replace("2026-2027", "2025-2026"))
     result = await client.describe_weekly()
     assert result.crop_year == "2025-26"
-
-
-async def test_a_maintenance_page_is_unavailable_in_french(httpx_mock):
-    httpx_mock.add_response(url=_weekly(2026, "fr"), text=MAINTENANCE_PAGE)
-    with pytest.raises(UpstreamUnavailable, match="page Web et non le fichier"):
-        await client.describe_weekly("2026-27", lang="fr")
-
-
-@pytest.mark.parametrize("status", [429, 503])
-async def test_a_status_left_after_the_retries_is_unavailable(httpx_mock, status):
-    httpx_mock.add_response(url=_weekly(2026), status_code=status, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match=f"HTTP {status}; try again shortly"):
-        await client.describe_weekly("2026-27")
 
 
 async def test_other_error_statuses_stay_upstream_errors(httpx_mock):

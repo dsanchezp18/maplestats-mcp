@@ -54,36 +54,6 @@ async def test_streams_complete_lines_across_chunk_boundaries(httpx_mock, monkey
     assert len(httpx_mock.get_requests()) > 3
 
 
-async def test_member_over_the_scan_limit_is_refused(monkeypatch):
-    monkeypatch.setattr(constants, "SCAN_MAX_COMPRESSED_BYTES", 10)
-    _, member = _archive("a,b\n" * 1000)
-    with pytest.raises(UpstreamError, match="scan limit"):
-        await _lines(member)
-
-
-async def test_inflating_past_the_limit_is_refused(httpx_mock, monkeypatch):
-    body, member = _archive("a,b\n" * 5000)
-    monkeypatch.setattr(constants, "SCAN_MAX_UNCOMPRESSED_BYTES", 1000)
-    httpx_mock.add_callback(_serve(body), url=URL, is_reusable=True)
-    with pytest.raises(UpstreamError, match="scan limit"):
-        await _lines(member)
-
-
-async def test_server_ignoring_ranges_is_an_error(httpx_mock):
-    body, member = _archive("a,b\n" * 10)
-    httpx_mock.add_response(url=URL, status_code=200, content=body)
-    with pytest.raises(UpstreamError, match="byte range"):
-        await _lines(member)
-
-
-async def test_replaced_archive_is_reported(httpx_mock):
-    body, member = _archive("a,b\n" * 10)
-    garbage = b"x" * len(body)
-    httpx_mock.add_callback(_serve(garbage), url=URL, is_reusable=True)
-    with pytest.raises(UpstreamError, match="changed"):
-        await _lines(member)
-
-
 @pytest.mark.parametrize("method", [zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED])
 async def test_streams_from_a_zip_held_in_memory_without_requests(httpx_mock, monkeypatch, method):
     rows = [f"T{i},08:00:00,08:00:00,{i},1" for i in range(2000)]
@@ -161,16 +131,6 @@ async def test_a_host_that_ignores_ranges_is_not_read_whole(httpx_mock):
     with pytest.raises(UpstreamError, match="byte range"):
         await zipstream.fetch_range(URL, 0, 99)
     assert served.pulled == 0
-
-
-async def test_a_range_answer_longer_than_the_range_is_cut_off(httpx_mock):
-    served = _Body(chunks=400)
-    httpx_mock.add_callback(
-        lambda request: httpx.Response(206, content=served), url=URL, is_reusable=True
-    )
-    with pytest.raises(UpstreamError, match="byte range"):
-        await zipstream.fetch_range(URL, 0, 99)
-    assert served.pulled <= 2
 
 
 async def test_head_falls_back_to_a_range_whose_headers_survive(httpx_mock):

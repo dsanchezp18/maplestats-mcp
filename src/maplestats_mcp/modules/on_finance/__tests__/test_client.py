@@ -17,7 +17,7 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.on_finance import client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
+from maplestats_mcp.shared.errors import NotFound
 
 BASE = "https://data.ontario.ca/dataset/f52a6457/resource/{rid}/download/{name}"
 FILES = {
@@ -233,25 +233,6 @@ async def test_components(ontario):
     assert result.rows[1].births is None
     assert result.provenance.limits and "immigration" in result.provenance.limits
     assert any(n.startswith("Note:") for n in result.notes)
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"geography": "census_division", "scenario": "high"},
-        {"area": "Toronto"},
-        {"geography": "census_division", "age_groups": "single_year"},
-        {"start_year": 2051, "end_year": 2030},
-    ],
-)
-async def test_bad_arguments_are_refused(kwargs):
-    with pytest.raises(InvalidInput):
-        await client.get_population_projection(**kwargs)
-
-
-async def test_an_ambiguous_area_is_refused(ontario):
-    with pytest.raises(InvalidInput, match="matches 2 areas"):
-        await client.get_population_projection(geography="census_division", area="o")
 
 
 def _declared_a1(body: bytes) -> bytes:

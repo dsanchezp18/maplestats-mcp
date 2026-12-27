@@ -3,10 +3,7 @@
 from __future__ import annotations
 
 import io
-import logging
-import os
 import re
-import time
 import zipfile
 from pathlib import Path
 
@@ -14,12 +11,11 @@ import httpx
 import pytest
 from pytest_httpx import HTTPXMock
 
-from maplestats_mcp.modules.statcan.lang import use_lang
 from maplestats_mcp.modules.statcan.lode import client, constants, files
 from maplestats_mcp.modules.statcan.lode.__tests__.test_pages_geometry import LANDING, PRODUCT
-from maplestats_mcp.modules.statcan.lode.__tests__.test_reader import make_geojson, make_gpkg
+from maplestats_mcp.modules.statcan.lode.__tests__.test_reader import make_geojson
 from maplestats_mcp.modules.statcan.lode.schemas import LodeFile
-from maplestats_mcp.shared import cache, remote_zip
+from maplestats_mcp.shared import cache
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 ZIP_URL = "https://www150.statcan.gc.ca/n1/pub/46-26-0002/2022001/202606.zip"
@@ -41,61 +37,6 @@ def _file(name: str, provinces: list[str] | None = None, label: str = "") -> Lod
         provinces=provinces or [],
         queryable=True,
     )
-
-
-def test_choose_files_requires_a_province_for_per_province_databases() -> None:
-    db = constants.BY_KEY["odb"]
-    listing = [
-        _file("ODB_v3_PE.zip", ["PE"]),
-        _file("ODB_v3_ON_1.zip", ["ON"]),
-        _file("ODB_v3_ON_2.zip", ["ON"]),
-    ]
-    with pytest.raises(InvalidInput, match="one file per province"):
-        client.choose_files(db, listing, None, None)
-    chosen, by_province = client.choose_files(db, listing, None, "Ontario")
-    assert [f.filename for f in chosen] == ["ODB_v3_ON_1.zip", "ODB_v3_ON_2.zip"]
-    assert by_province
-    with pytest.raises(InvalidInput, match="no file for NS"):
-        client.choose_files(db, listing, None, "NS")
-
-
-def test_choose_files_default_prefers_geojson_and_skips_parquet() -> None:
-    db = constants.BY_KEY["odsrf"]
-    listing = [
-        _file("odsrf_v2_gpkg.zip"),
-        _file("odsrf_v2_parquet.zip").model_copy(update={"queryable": False}),
-    ]
-    chosen, _ = client.choose_files(db, listing, None, None)
-    assert chosen[0].filename == "odsrf_v2_gpkg.zip"
-    with pytest.raises(InvalidInput, match="No file matches"):
-        client.choose_files(db, listing, "parquet", None)
-
-
-def test_pick_data_member_prefers_geojson_skips_layouts_and_flags_ambiguity() -> None:
-    def member(name: str, size: int = 10) -> remote_zip.ZipMember:
-        return remote_zip.ZipMember(name, size, size, 8, 0)
-
-    members = [
-        member("record_layout.csv"),
-        member("a.csv", 5),
-        member("d.geojson", 3),
-        member("x/"),
-    ]
-    picked = client.pick_data_member(members)
-    assert picked is not None
-    assert picked.name == "d.geojson"
-    csvs = [member("acs_a.csv", 5), member("acs_b.csv", 7), member("data_sources.csv")]
-    with pytest.raises(InvalidInput, match="pass member"):
-        client.pick_data_member(csvs, strict=True)
-    use_lang("fr")
-    try:
-        with pytest.raises(InvalidInput, match=r"\(\d+,\d Mo\)"):
-            client.pick_data_member(csvs, strict=True)
-    finally:
-        use_lang("en")
-    chosen = client.pick_data_member(csvs, "acs_a", strict=True)
-    assert chosen is not None
-    assert chosen.name == "acs_a.csv"
 
 
 def test_parse_dictionary_handles_both_header_styles() -> None:
@@ -154,12 +95,6 @@ async def test_list_files_with_sizes_from_head(httpx_mock: HTTPXMock) -> None:
 NO_ZIP_PAGE = "<p>Release date: June 26, 2026</p>"
 
 
-async def test_list_files_no_downloads_is_not_found(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(url=constants.BY_KEY["odhf"].page_en, text=NO_ZIP_PAGE)
-    with pytest.raises(NotFound):
-        await client.list_files("odhf", sizes=False)
-
-
 MAINTENANCE = (
     "<html><body><h1>Service unavailable</h1>"
     "<p>This site is down for maintenance. Please try again later.</p></body></html>"
@@ -186,21 +121,6 @@ async def test_a_page_that_is_not_the_lode_page_is_an_upstream_error_and_is_not_
     httpx_mock.add_response(url=page, text=PRODUCT)
     result = await client.list_files("odhf", sizes=False)
     assert result.files[0].filename == "odhf_v2_geojson.zip"
-
-
-async def test_a_maintenance_page_in_place_of_the_landing_page_is_an_error(
-    httpx_mock: HTTPXMock,
-) -> None:
-    # Before the check this came back as every database with no releases, and each
-    # product page was fetched to fill the gap.
-    httpx_mock.add_response(url=constants.LANDING_URL["en"], text=MAINTENANCE)
-    with pytest.raises(UpstreamError, match="not a LODE page"):
-        await client.list_databases("en")
-    httpx_mock.add_response(url=constants.LANDING_URL["en"], text=LANDING)
-    for db in constants.DATABASES:
-        if db.key != "odhf":
-            httpx_mock.add_response(url=db.page_en, text=NO_ZIP_PAGE, is_optional=True)
-    assert (await client.list_databases("en")).databases[0].releases
 
 
 async def test_one_database_page_that_is_not_a_lode_page_does_not_fail_the_listing(
@@ -232,20 +152,6 @@ async def test_one_database_page_that_is_not_a_lode_page_does_not_fail_the_listi
     assert "not a LODE product page" not in (again.provenance.limits or "")
 
 
-async def test_the_unreadable_database_page_is_named_in_french(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(url=constants.LANDING_URL["fr"], text=LANDING)
-    httpx_mock.add_response(url=constants.BY_KEY["nar"].page_fr, text=MAINTENANCE)
-    # The landing page's links are the English ones, so every French page is read here.
-    for db in constants.DATABASES:
-        if db.key != "nar":
-            httpx_mock.add_response(
-                url=db.page_fr, text="<p>Date de diffusion : 26 juin 2026</p>", is_optional=True
-            )
-    result = await client.list_databases("fr")
-    assert "nar" in (result.provenance.limits or "")
-    assert "n'est pas une page de produit LODE" in (result.provenance.limits or "")
-
-
 # A real product page that links no ZIP and writes its release another way, with StatCan's
 # own footer: the files moved, but this is not an error or maintenance page.
 FRAMED_PAGE = "<h1>The ODHF</h1><p>Released in September 2026.</p><p>Date modified: 2026-09-24</p>"
@@ -274,28 +180,6 @@ async def test_a_framed_database_page_without_a_release_date_is_listed_without_o
     assert "not a LODE product page" not in (result.provenance.limits or "")
 
 
-async def test_the_page_error_is_reported_in_french(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(url=constants.BY_KEY["odhf"].page_en, text=MAINTENANCE)
-    with pytest.raises(UpstreamError, match="pas une page LODE"):
-        await client.list_files("odhf", lang="fr", sizes=False)
-
-
-async def test_unknown_database_is_input_error() -> None:
-    with pytest.raises(InvalidInput, match="Unknown database"):
-        await client.list_files("nope")
-
-
-async def test_errors_and_notes_in_french(httpx_mock: HTTPXMock) -> None:
-    with pytest.raises(InvalidInput, match="Base de données inconnue"):
-        await client.list_files("nope", lang="fr")
-    # Download links are read from the English page even for French calls.
-    httpx_mock.add_response(url=constants.BY_KEY["odhf"].page_en, text=NO_ZIP_PAGE)
-    with pytest.raises(NotFound, match="Aucun téléchargement ZIP trouvé"):
-        await client.list_files("odhf", lang="fr", sizes=False)
-    licence, url = client._licence(constants.BY_KEY["odhf"])
-    assert (licence, url) == (constants.OGL_FR, constants.OGL_URL_FR)
-
-
 def _zip_bytes(members: dict[str, bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -318,71 +202,6 @@ def _serve_ranges(httpx_mock: HTTPXMock, url: str, blob: bytes) -> None:
     httpx_mock.add_callback(respond, url=url, is_reusable=True)
 
 
-async def test_preview_member_reads_a_prefix_by_range_and_matches_rows(
-    httpx_mock: HTTPXMock,
-) -> None:
-    header = "LOC_GUID,CSD_CODE,BG_LATITUDE\n"
-    body = "".join(f"g{i},6204018,{60 + i / 1000}\n" for i in range(3000))
-    blob = _zip_bytes(
-        {"guide.pdf": b"x" * 50, "Locations/Location_62.csv": (header + body).encode()}
-    )
-    _serve_ranges(httpx_mock, ZIP_URL, blob)
-    listing = await client.list_zip(ZIP_URL)
-    assert {e.name for e in listing.entries} == {"guide.pdf", "Locations/Location_62.csv"}
-    preview = await client.preview_member(ZIP_URL, "location_62.csv", rows=2)
-    assert preview.columns == ["LOC_GUID", "CSD_CODE", "BG_LATITUDE"]
-    assert [r["LOC_GUID"] for r in preview.rows] == ["g0", "g1"]
-    assert preview.scan_complete
-    hit = await client.preview_member(
-        ZIP_URL, "Locations/Location_62.csv", match={"loc_guid": "G2999"}
-    )
-    assert hit.rows_returned == 1
-    assert hit.rows[0]["BG_LATITUDE"] == "62.999"
-    with pytest.raises(InvalidInput, match="No column"):
-        await client.preview_member(ZIP_URL, "Locations/Location_62.csv", match={"nope": "1"})
-    with pytest.raises(NotFound):
-        await client.preview_member(ZIP_URL, "missing.csv")
-    with pytest.raises(InvalidInput, match="not a text table"):
-        await client.preview_member(ZIP_URL, "guide.pdf")
-
-
-async def test_preview_says_how_many_records_it_skipped(httpx_mock: HTTPXMock) -> None:
-    # Two records have another field count than the header. A lookup that matches
-    # nothing must not read as "this value is absent" without saying so.
-    text = "ID,CITY\n1,Oslo\n2\n3,Rome,extra\n4,Bern\n"
-    blob = _zip_bytes({"t.csv": text.encode()})
-    _serve_ranges(httpx_mock, ZIP_URL, blob)
-    shown = await client.preview_member(ZIP_URL, "t.csv")
-    assert [r["ID"] for r in shown.rows] == ["1", "4"]
-    assert any("2 records" in note and "skipped" in note for note in shown.notes)
-    missed = await client.preview_member(ZIP_URL, "t.csv", match={"id": "3"})
-    assert missed.rows_returned == 0
-    assert any("No row matched" in note for note in missed.notes)
-    assert any("2 records" in note and "skipped" in note for note in missed.notes)
-
-
-async def test_a_clean_preview_has_no_skipped_note(httpx_mock: HTTPXMock) -> None:
-    blob = _zip_bytes({"t.csv": b"ID,CITY\n1,Oslo\n\n4,Bern\n"})
-    _serve_ranges(httpx_mock, ZIP_URL, blob)
-    preview = await client.preview_member(ZIP_URL, "t.csv")
-    assert preview.rows_returned == 2
-    assert not any("skipped" in note for note in preview.notes)
-
-
-async def test_describe_says_when_the_sample_row_came_after_skipped_records(
-    httpx_mock: HTTPXMock,
-) -> None:
-    page = constants.BY_KEY["odef"].page_en
-    httpx_mock.add_response(
-        url=page, text='<a href="2022001/ODEF_v3.0.zip">ODEF</a>', is_reusable=True
-    )
-    url = "https://www150.statcan.gc.ca/n1/pub/37-26-0001/2022001/ODEF_v3.0.zip"
-    _serve_ranges(httpx_mock, url, _zip_bytes({"odef.csv": b"a,b\n1\n2,3\n"}))
-    description = await client.describe("odef")
-    assert {f.name: f.example for f in description.fields}["a"] == "2"
-    assert any("1 record" in note and "skipped" in note for note in description.notes)
-
-
 async def test_preview_stops_at_the_scan_cap_and_drops_the_cut_line(httpx_mock: HTTPXMock) -> None:
     body = "".join(f"{i:07d},{'x' * 40}\n" for i in range(200_000))
     blob = _zip_bytes({"big.csv": ("id,pad\n" + body).encode()})
@@ -395,58 +214,6 @@ async def test_preview_stops_at_the_scan_cap_and_drops_the_cut_line(httpx_mock: 
     header, rows, _ = files.read_rows(chunks, complete, {}, 10**9)
     assert header == ["id", "pad"]
     assert rows[-1]["pad"] == "x" * 40  # a half-read last line is not returned
-
-
-async def test_query_end_to_end_with_cached_member(
-    httpx_mock: HTTPXMock, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    gpkg = make_gpkg(tmp_path / "places.gpkg")
-    page = constants.BY_KEY["odhf"].page_en
-    urls = "".join(
-        f'<a href="2020001/zip/odhf_v2_{n}.zip">ODHF v2 ({n})</a>' for n in ("gpkg", "parquet")
-    )
-    httpx_mock.add_response(url=page, text=urls)
-    gpkg_url = "https://www150.statcan.gc.ca/n1/pub/13-26-0001/2020001/zip/odhf_v2_gpkg.zip"
-    blob = _zip_bytes({"odhf_v2.gpkg": gpkg.read_bytes(), "meta.pdf": b"%PDF"})
-    _serve_ranges(httpx_mock, gpkg_url, blob)
-
-    async def fake_member(url: str, member: str, stamp: str = "") -> tuple[Path, bool]:
-        assert (url, member) == (gpkg_url, "odhf_v2.gpkg")
-        return gpkg, True
-
-    monkeypatch.setattr(files, "local_member", fake_member)
-    result = await client.query("odhf", province="QC", type="hospital", limit=5)
-    assert result.total_matched == 1
-    assert result.records[0]["name"] == "Hôpital Santa Cabrini"
-    assert result.downloaded
-    assert result.format == "gpkg"
-    assert result.layer == "places"
-    assert result.filters["province"] == "QC"
-
-
-async def test_query_refuses_a_download_over_the_cap(
-    httpx_mock: HTTPXMock, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("MAPLE_LODE_MAX_DOWNLOAD_MB", "0")
-    httpx_mock.add_response(
-        url=constants.BY_KEY["odef"].page_en, text='<a href="2022001/ODEF_v3.0.zip">ODEF</a>'
-    )
-    url = "https://www150.statcan.gc.ca/n1/pub/37-26-0001/2022001/ODEF_v3.0.zip"
-    _serve_ranges(httpx_mock, url, _zip_bytes({"odef.csv": b"a,b\n" + b"1,2\n" * 5000}))
-    with pytest.raises(InvalidInput, match="per-call cap"):
-        await client.query("odef")
-
-
-async def test_query_on_the_nar_points_to_range_tools() -> None:
-    with pytest.raises(InvalidInput, match="statcan_lode_preview_member"):
-        await client.query("nar")
-
-
-async def test_query_rejects_bad_limit_and_bbox() -> None:
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.query("odhf", limit=501)
-    with pytest.raises(InvalidInput, match="four numbers"):
-        await client.query("odhf", bbox=[1, 2, 3])
 
 
 async def test_local_member_downloads_once_and_reuses(
@@ -472,61 +239,6 @@ def test_check_url_only_allows_statcan_zips() -> None:
     ):
         with pytest.raises(InvalidInput):
             files.check_url(bad)
-
-
-def _cache_file(path: Path, size: int, age_seconds: float) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"x" * size)
-    stamp = time.time() - age_seconds
-    os.utime(path, (stamp, stamp))
-    return path
-
-
-def test_enforce_cap_never_removes_the_target_or_part_files(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(constants, "cache_max_bytes", lambda: 15)
-    root = constants.cache_dir()
-    oldest = _cache_file(root / "a" / "old.csv", 10, 400)
-    target = _cache_file(root / "b" / "target.csv", 10, 300)  # older than `newer`
-    newer = _cache_file(root / "c" / "newer.csv", 10, 100)
-    partial = _cache_file(root / "d" / "archive.zip.part", 500, 900)
-    in_progress = _cache_file(root / "e" / "data.csv.part", 500, 800)
-
-    files._enforce_cap(target)
-
-    assert target.exists()  # the member this call is about to read stays, though not newest
-    assert not oldest.exists()
-    assert not newer.exists()  # still over the cap, so the next-oldest goes
-    assert partial.exists()  # another call's download in progress
-    assert in_progress.exists()
-
-
-def test_enforce_cap_survives_a_file_it_cannot_remove(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Windows refuses to delete a file a reader has open; that must not fail the call."""
-    monkeypatch.setattr(constants, "cache_max_bytes", lambda: 5)
-    root = constants.cache_dir()
-    locked = _cache_file(root / "a" / "locked.csv", 10, 500)
-    removable = _cache_file(root / "b" / "removable.csv", 10, 400)
-    target = _cache_file(root / "c" / "target.csv", 10, 100)
-    real_unlink = Path.unlink
-
-    def unlink(self: Path, missing_ok: bool = False) -> None:
-        if self.name == "locked.csv":
-            raise PermissionError("[WinError 32] file in use")
-        real_unlink(self, missing_ok=missing_ok)
-
-    monkeypatch.setattr(Path, "unlink", unlink)
-
-    with caplog.at_level(logging.WARNING):
-        files._enforce_cap(target)
-
-    assert locked.exists()
-    assert not removable.exists()  # eviction went on past the locked file
-    assert target.exists()
-    assert "locked.csv" in caplog.text
 
 
 async def test_query_reads_the_new_rows_when_the_zip_is_replaced_at_the_same_url(

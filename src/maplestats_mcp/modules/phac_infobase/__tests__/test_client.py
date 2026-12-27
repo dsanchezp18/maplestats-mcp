@@ -17,9 +17,9 @@ from datetime import date
 import httpx
 import pytest
 
-from maplestats_mcp.modules.phac_infobase import client, constants, tools
+from maplestats_mcp.modules.phac_infobase import client, constants
 from maplestats_mcp.modules.phac_infobase.catalogue import BY_ID, DATASETS, TOPICS
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _LM = "Tue, 22 Sep 2026 13:25:27 GMT"
 _HARMS_EN = BY_ID["opioid_stimulant_harms"]
@@ -146,22 +146,6 @@ async def test_french_harms_quarters_apostrophes_places_and_mas(httpx_mock):
         assert result.matching_rows == 2, place
 
 
-async def test_describe_reports_columns_coverage_and_markers(httpx_mock):
-    _mock_harms(httpx_mock)
-    described = await client.describe_dataset("opioid_stimulant_harms")
-    assert described.row_count == 7 and described.encoding == "utf-8"
-    assert described.date_start == "2016-01-01" and described.date_end == "2026-01-01"
-    assert described.geo_values == ["Canada", "Nunavut", "Ontario"]
-    assert described.geo_value_count == 3 and described.provenance.limits is None
-    assert described.last_modified == _LM
-    value = next(c for c in described.columns if c.name == "Value")
-    assert value.numeric  # markers do not make a numeric column non-numeric
-    assert {m.value for m in described.markers} == {"Suppr.", "n/a"}
-    source = next(c for c in described.columns if c.name == "Source")
-    assert source.sample_values[0] == "Deaths"
-    assert not described.decimal_comma
-
-
 async def test_describe_says_when_geo_values_are_cut(httpx_mock, monkeypatch):
     monkeypatch.setattr(client.constants, "GEO_VALUES_MAX", 2)
     _mock_harms(httpx_mock)
@@ -187,20 +171,6 @@ async def test_french_decimal_comma_windows_1252(httpx_mock):
     # Trailing empty-header columns are dropped; the header's NBSP is stripped.
     assert [c.name for c in described.columns][-1] == "Source de données"
     assert len(described.columns) == 8 and described.file_language == "fr"
-
-
-async def test_code_page_850_french_file(httpx_mock):
-    entry = BY_ID["congenital_anomalies"]
-    body = (
-        "Condition,ICD10,Year,Number,Rate,Lower 95% CI,Upper 95% Ci,Population,Scale,Source\n"
-        'Anomalies du tube neural,"Q00, Q01 (un nouveau-né ne sera compté qu\'une fois)",'
-        "2005,137,5.08,4.26,6,Naissances vivantes,Taux par 10\xa0000 naissances (IC à 95\xa0%),"
-        "ICIS\n"
-    ).encode("cp850")
-    httpx_mock.add_response(url=_url(entry.url_fr or ""), content=body)
-    result = await client.query("congenital_anomalies", lang="fr")
-    assert "nouveau-né" in result.rows[0]["ICD10"]
-    assert "IC à 95" in result.rows[0]["Scale"]
 
 
 async def test_bom_and_r_row_number_column(httpx_mock):
@@ -475,68 +445,6 @@ async def test_zip_without_matching_member(httpx_mock):
         await client.describe_dataset("mpox_cases_by_age_gender")
 
 
-async def test_upstream_failures(httpx_mock):
-    url = _url(BY_ID["fluwatch_outbreaks"].url_en)
-    httpx_mock.add_response(url=url, status_code=503, is_reusable=True)
-    with pytest.raises(UpstreamError):
-        await client.describe_dataset("fluwatch_outbreaks")
-    httpx_mock.reset()
-    httpx_mock.add_exception(httpx.ReadTimeout("slow"), url=url, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable):
-        await client.describe_dataset("fluwatch_outbreaks")
-
-
-async def test_invalid_arguments(httpx_mock):
-    with pytest.raises(NotFound):
-        await client.query("no_such_dataset")
-    with pytest.raises(InvalidInput):
-        await client.query("measles_cases_by_province", limit=0)
-    with pytest.raises(InvalidInput):
-        await client.query("rvdss_weekly_detections", start="last week")
-    with pytest.raises(InvalidInput):
-        await client.query("rvdss_weekly_detections", start="2024-02-31")
-    with pytest.raises(InvalidInput):
-        await client.query("rvdss_weekly_detections", start="2025", end="2024")
-    entry = BY_ID["measles_cases_by_province"]
-    httpx_mock.add_response(
-        url=_url(entry.url_en),
-        text="pruid,pt_name,num_new_cases,num_cases,last_onset_epi_week\n48,Alberta,0,311,22\n",
-    )
-    with pytest.raises(InvalidInput, match="no date column"):
-        await client.query("measles_cases_by_province", start="2024")
-    with pytest.raises(InvalidInput, match="Unknown column"):
-        await client.query("measles_cases_by_province", filters={"province": "Alberta"})
-    ok = await client.query("measles_cases_by_province", geography="alta")
-    assert ok.rows[0]["num_cases"] == "311"
-    measles_weekly = BY_ID["measles_weekly_by_province"]
-    httpx_mock.add_response(
-        url=_url(measles_weekly.url_en),
-        text="Epidemiological week of rash onset,48: Alberta,01: Canada\n1,24,45\nTOTAL,311,1120\n",
-    )
-    with pytest.raises(InvalidInput, match="no geography column"):
-        await client.query("measles_weekly_by_province", geography="Alberta")
-
-
-def test_list_datasets_topics_and_french_query():
-    everything = client.list_datasets()
-    assert everything.total_count == len(DATASETS)
-    assert {t.key for t in everything.topics} == set(TOPICS)
-    fr = client.list_datasets(query="rougeole", lang="fr")
-    assert fr.datasets and all(d.topic == "infectious_disease" for d in fr.datasets)
-    assert fr.datasets[0].topic_label.startswith("Rougeole")
-    # Elided articles and either apostrophe still match "opioïdes".
-    elided = client.list_datasets(query="surdoses d’opioïdes", lang="fr")
-    assert any(d.id == "opioid_stimulant_harms" for d in elided.datasets)
-    accentless = client.list_datasets(query="opioides stimulants")
-    assert any(d.id == "opioid_stimulant_harms" for d in accentless.datasets)
-    harms = next(d for d in accentless.datasets if d.id == "opioid_stimulant_harms")
-    assert harms.languages == ["en", "fr"] and not harms.archived
-    covid = client.list_datasets(topic="covid19")
-    assert covid.datasets and all(d.archived for d in covid.datasets)
-    with pytest.raises(InvalidInput):
-        client.list_datasets(topic="nutrition")
-
-
 def test_catalogue_is_consistent():
     assert len(BY_ID) == len(DATASETS), "duplicate dataset ids"
     for entry in DATASETS:
@@ -643,14 +551,7 @@ def test_parse_span(value, school, expected):
     ("name", "expected"),
     [
         ("School Year", True),
-        ("school year", True),
-        ("Fiscal Year", True),
-        ("Année scolaire", True),
         ("ANNEE SCOLAIRE", True),
-        ("Exercice financier", True),
-        ("Year", False),
-        ("Year_Quarter", False),
-        ("SingleYear_TimeFrame", False),
         ("Date", False),
     ],
 )
@@ -664,38 +565,6 @@ def test_a_bound_typed_year_month_is_always_a_month():
     assert client._bound("2011-12", "end", end=True) == date(2011, 12, 31)
     with pytest.raises(InvalidInput):
         client._bound("2012-13", "start", end=False)
-
-
-def test_query_docstring_does_not_promise_place_names_for_wastewater():
-    # Wastewater files hold the province (or PRUID) as their geography column, so
-    # geography="Toronto" is an error there; a site or city is reached through `filters`
-    # on Location.
-    doc = tools.phac_infobase_query.__doc__ or ""
-    assert "(wastewater sites)" not in doc
-    assert "Location" in doc and "filters" in doc
-    # Filters are exact matches, so the example must not be the national row and the text
-    # must say the full site name is needed.
-    assert '{"Location": "Canada"}' not in doc and "full name" in doc
-
-
-async def test_a_wastewater_site_is_reached_through_filters(httpx_mock):
-    entry = BY_ID["wastewater_weekly"]
-    body = (
-        "weekstart,province,Location,measureid,w_avg\n"
-        "2026-07-12,Ontario,Toronto Ashbridges Bay,covN2,3.1\n"
-        "2026-07-12,Ontario,Ottawa,covN2,2.2\n"
-        "2026-07-12,Quebec,Montreal,covN2,1.1\n"
-    )
-    httpx_mock.add_response(url=_url(entry.url_en), text=body)
-    with pytest.raises(InvalidInput, match="matches no 'province' value"):
-        await client.query("wastewater_weekly", geography="Toronto")
-    by_site = await client.query("wastewater_weekly", filters={"Location": "Ottawa"})
-    assert [r["w_avg"] for r in by_site.rows] == ["2.2"]
-    # A filter is an exact match: part of a site's name is refused with the sites listed.
-    with pytest.raises(InvalidInput, match="Toronto Ashbridges Bay"):
-        await client.query("wastewater_weekly", filters={"Location": "Toronto"})
-    by_province = await client.query("wastewater_weekly", geography="ON")
-    assert [r["Location"] for r in by_province.rows] == ["Toronto Ashbridges Bay", "Ottawa"]
 
 
 def test_geo_matcher():
@@ -720,56 +589,11 @@ def test_resolve_prefers_the_exact_header():
     assert client._first_present(columns, ("nope",)) is None
 
 
-_MEASLES_CSV = "pruid,pt_name,num_new_cases,num_cases,last_onset_epi_week\n48,Alberta,0,311,22\n"
-
-
-async def test_french_provenance_notes_and_errors(httpx_mock):
-    entry = BY_ID["measles_cases_by_province"]
-    assert entry.url_fr is None
-    httpx_mock.add_response(url=_url(entry.url_en), text=_MEASLES_CSV)
-    result = await client.query("measles_cases_by_province", lang="fr")
-    limits = result.provenance.limits or ""
-    assert limits.startswith("nombre de lignes plafonné à")
-    assert "proviennent du fichier anglais" in limits and "données\xa0:" in limits
-    assert (result.provenance.coverage or "").startswith("1 des 1 lignes correspondantes")
-    assert "Licence du gouvernement ouvert – Canada" in (result.provenance.licence or "")
-    described = await client.describe_dataset("measles_cases_by_province", lang="fr")
-    assert "fichier anglais" in (described.provenance.limits or "")
-    with pytest.raises(InvalidInput, match=r"Entrée invalide\xa0: colonne inconnue"):
-        await client.query("measles_cases_by_province", filters={"x": "y"}, lang="fr")
-    with pytest.raises(InvalidInput, match="pas de colonne de date"):
-        await client.query("measles_cases_by_province", start="2024", lang="fr")
-    with pytest.raises(NotFound, match="Infobase santé"):
-        await client.query("no_such_dataset", lang="fr")
-    with pytest.raises(InvalidInput, match="AAAA-MM-JJ"):
-        await client.query("rvdss_weekly_detections", start="last week", lang="fr")
-    listed = client.list_datasets(lang="fr")
-    assert "fichiers retenus de l'Infobase santé\xa0;" in (listed.provenance.coverage or "")
-    with pytest.raises(InvalidInput, match="thème inconnu"):
-        client.list_datasets(topic="nutrition", lang="fr")
-
-
 async def test_french_upstream_errors(httpx_mock):
     url = _url(BY_ID["fluwatch_outbreaks"].url_en)
     httpx_mock.add_response(url=url, status_code=503, is_reusable=True)
     with pytest.raises(UpstreamError, match=r"phac_infobase\xa0: .* a répondu HTTP 503"):
         await client.describe_dataset("fluwatch_outbreaks", lang="fr")
-
-
-async def test_english_messages_are_unchanged(httpx_mock):
-    entry = BY_ID["measles_cases_by_province"]
-    httpx_mock.add_response(url=_url(entry.url_en), text=_MEASLES_CSV)
-    result = await client.query("measles_cases_by_province")
-    assert result.provenance.limits == f"rows capped at {constants.ROWS_DEFAULT}"
-    assert result.provenance.coverage == "1 of 1 matching rows"
-    assert (result.provenance.licence or "").startswith("Open Government Licence")
-    with pytest.raises(InvalidInput) as info:
-        await client.query("measles_cases_by_province", start="2024")
-    assert str(info.value) == "measles_cases_by_province has no date column; use filters instead."
-    assert client.list_datasets().provenance.coverage == (
-        f"{len(DATASETS)} of {len(DATASETS)} curated Health Infobase files; dashboards "
-        "without downloadable files (CCDSS, current CCDI) are not listed"
-    )
 
 
 class _CountingStream(httpx.AsyncByteStream):

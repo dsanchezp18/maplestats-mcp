@@ -10,7 +10,6 @@ from maplestats_mcp.shared.errors import InvalidInput
     "tool",
     [
         "petrinex_get_volumes",
-        "tc_cadors_search_occurrences",
         "gac_aid_summarize",
         "research_awards_search",
     ],

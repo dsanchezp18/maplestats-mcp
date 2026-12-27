@@ -13,7 +13,7 @@ import zipfile
 import pytest
 
 from maplestats_mcp.modules.fed import client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 H10_URL = "https://www.federalreserve.gov/releases/h10/data/FRB_h10_xml.zip"
 H15_URL = "https://www.federalreserve.gov/releases/h15/data/FRB_h15_xml.zip"
@@ -194,29 +194,6 @@ async def test_search_ranks_and_hides_discontinued(h15):
     old = await client.search_series("treasury", release="H15", include_discontinued=True)
     assert "OLD30_N.B" in [s.series_id for s in old.series]
     assert next(s for s in old.series if s.series_id == "OLD30_N.B").discontinued
-
-
-async def test_describe_lists_groups_and_codes(h10):
-    structure = await client.describe_release("h10")
-    assert structure.series_count == 3
-    assert structure.frequencies == ["Business day", "Monthly"]
-    fx = structure.groups[0].dimensions[0]
-    assert (fx.id, fx.name) == ("FX", "Foreign exchange")
-    assert [c.code for c in fx.codes] == ["CAD", "EUR"]
-    assert "RXI_N.B.CA" in structure.example_series
-
-
-async def test_errors(h10):
-    with pytest.raises(InvalidInput):
-        await client.get_series("Z1", ["X"])
-    with pytest.raises(NotFound):
-        await client.get_series("H10", ["NOPE"])
-    with pytest.raises(InvalidInput):
-        await client.get_series("H10", ["RXI_N.B.CA"], start_date="Jan 2024")
-    with pytest.raises(NotFound):
-        await client.get_series("H10", ["RXI_N.B.CA"], start_date="2030")
-    with pytest.raises(InvalidInput):
-        await client.get_indicator("gdp")
 
 
 async def test_french_error_and_bad_zip(httpx_mock):

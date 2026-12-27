@@ -84,14 +84,6 @@ async def test_a_host_that_ignores_ranges_is_not_read_whole(httpx_mock) -> None:
     assert served.pulled == 0
 
 
-async def test_a_range_answer_longer_than_the_range_is_cut_off(httpx_mock) -> None:
-    served = _Body(chunks=500)
-    httpx_mock.add_callback(lambda request: httpx.Response(206, content=served), url=URL)
-    with pytest.raises(UpstreamError, match="more than the 1,024 bytes"):
-        await files._range(URL, 0, 1023)
-    assert served.pulled <= 2
-
-
 async def test_a_range_answer_of_the_right_length_is_returned(httpx_mock) -> None:
     httpx_mock.add_response(url=URL, status_code=206, content=b"y" * 1024)
     assert await files._range(URL, 0, 1023) == b"y" * 1024

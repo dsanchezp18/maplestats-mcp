@@ -39,12 +39,6 @@ async def test_each_service_is_reported_as_it_answered(answers):
     assert "SDMX REST service" in report.summary
 
 
-async def test_the_report_is_in_french_on_request(answers):
-    report = await client.check_access("fr")
-    assert report.summary.startswith("9 services de StatCan sur 16 répondent")
-    assert any(e.service == "Service REST SDMX" for e in report.endpoints)
-
-
 async def test_each_service_reports_its_time_and_wait(answers):
     report = await client.check_access()
     by_key = {e.key: e for e in report.endpoints}

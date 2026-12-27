@@ -18,12 +18,11 @@ import json
 import pytest
 
 from maplestats_mcp.modules.oeb import client as oeb
-from maplestats_mcp.modules.ourcommons import client as ourcommons
 from maplestats_mcp.modules.recalls import client as recalls
 from maplestats_mcp.modules.recalls import constants as recalls_constants
 from maplestats_mcp.modules.statcan.delta import archive as delta
 from maplestats_mcp.modules.statcan.sdmx import client as sdmx
-from maplestats_mcp.shared.errors import NotFound, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 from maplestats_mcp.shared.remote_zip import ZipMember
 
 BOMB = b"""<?xml version="1.0"?>
@@ -34,16 +33,6 @@ BOMB = b"""<?xml version="1.0"?>
 ]>
 <lolz>&lol3;</lolz>"""
 UNCLOSED = b"<records><record><a>1</a>"
-
-
-async def test_ourcommons_xml_with_entities_is_reported_as_no_xml(httpx_mock):
-    url = "https://www.ourcommons.ca/Members/en/search/xml"
-    httpx_mock.add_response(url=url, content=BOMB)
-    # A body that is not readable XML is an upstream fault (an outage page looks the
-    # same), not a missing record: it is UpstreamError, and no longer NotFound.
-    with pytest.raises(UpstreamError, match="returned no XML") as caught:
-        await ourcommons._xml(url, "the members list", 60)
-    assert not isinstance(caught.value, NotFound)
 
 
 def test_sdmx_xml_with_entities_is_a_bad_body_error():

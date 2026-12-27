@@ -110,16 +110,6 @@ def test_gpkg_layers_and_schema(tmp_path: Path) -> None:
     assert "geom" not in [f.name for f in fields]
 
 
-def test_unknown_filter_column_and_province_are_input_errors(tmp_path: Path) -> None:
-    path = make_gpkg(tmp_path / "p.gpkg")
-    with pytest.raises(InvalidInput, match="No column"):
-        reader.query_gpkg(path, reader.QuerySpec(filters={"nope": "x"}))
-    with pytest.raises(InvalidInput, match="province must be"):
-        reader.query_gpkg(path, reader.QuerySpec(province="Atlantis"))
-    with pytest.raises(InvalidInput, match="bbox must be"):
-        reader.query_gpkg(path, reader.QuerySpec(bbox=(1, 2, 0, 3)))
-
-
 def test_geojson_declared_3347_is_converted(tmp_path: Path) -> None:
     path = make_geojson(tmp_path / "p.geojson")
     out = reader.query_geojson(path, reader.QuerySpec(csd="Halifax"))

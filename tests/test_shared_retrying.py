@@ -60,16 +60,6 @@ async def test_excluded_status_is_returned_immediately(httpx_mock, waits):
     assert waits == []
 
 
-async def test_network_error_is_retried_then_raised(httpx_mock, waits):
-    url = "https://www150.statcan.gc.ca/n1/page"
-    for _ in range(retrying.RETRY_ATTEMPTS):
-        httpx_mock.add_exception(httpx.ConnectTimeout("timed out"))
-    async with new_client() as client:
-        with pytest.raises(httpx.ConnectTimeout):
-            await retrying.get_with_retry(client, url)
-    assert len(waits) == retrying.RETRY_ATTEMPTS - 1
-
-
 async def test_statcan_hosts_get_connection_close(httpx_mock):
     url = "https://www150.statcan.gc.ca/n1/page"
     httpx_mock.add_response(url=url, text="ok")

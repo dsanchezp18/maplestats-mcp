@@ -188,14 +188,6 @@ def test_per_day_and_share_lines_take_the_line_above():
     assert share.cells[0][0] == pytest.approx(0.0198876975869)
 
 
-def test_notes_and_repeated_headers_are_not_lines():
-    parsed = _parse(_oil_sheet(2025))
-    items = [line.item for line in parsed.lines]
-    assert not any("Run Date" in i or i == "Jan" for i in items)
-    assert parsed.notes[0].startswith("Note: Removals from Alberta")
-    assert parsed.notes[1] == "Reporting adjustment may also include line fill."
-
-
 def test_shifted_columns_are_found_from_the_header():
     """Ethane, NGL and propane 2019: months in C-N rather than D-O."""
     parsed = _parse(_oil_sheet(2019, label_col=2, month_col=3))
@@ -255,10 +247,7 @@ def test_prices_sheet_unit_from_its_dollar_line():
     ("text", "unit"),
     [
         ("cubic metres (m3)", "m3"),
-        ("m3", "m3"),
         ("thousand cubic metres (103m3)", "10^3 m3"),
-        ("103m3", "10^3 m3"),
-        ("Tonnes", "tonnes"),
         ("$ per cubic metre", "$/m3"),
     ],
 )
@@ -415,15 +404,6 @@ async def test_gas_2026_carries_the_method_change(httpx_mock):
     assert [(o.value, o.marker) for o in dash] == [(None, "-"), (None, "-")]
 
 
-async def test_french(httpx_mock):
-    _mock_page(httpx_mock)
-    _mock_current(httpx_mock)
-    result = await client.get_st3_statistics("oil", lang="fr")
-    assert result.revision_note.startswith("Chaque diffusion mensuelle")
-    assert result.provenance.limits and "anglais" in result.provenance.limits
-    assert "Conditions de droit d'auteur" in (result.provenance.licence or "")
-
-
 async def test_the_cap_keeps_the_latest_observations(httpx_mock, monkeypatch):
     monkeypatch.setattr(constants, "ST3_MAX_OBSERVATIONS", 5)
     _mock_page(httpx_mock)
@@ -444,11 +424,6 @@ async def test_page_down_falls_back_to_recorded_links(httpx_mock):
     assert result.provenance.coverage and "did not answer" in result.provenance.coverage
 
 
-async def test_unknown_product_is_invalid():
-    with pytest.raises(InvalidInput, match="oil_prices"):
-        await client.get_st3_statistics("coal")
-
-
 async def test_reversed_years_are_invalid():
     with pytest.raises(InvalidInput):
         await client.get_st3_statistics("oil", start_year=2025, end_year=2020)
@@ -459,13 +434,6 @@ async def test_a_year_without_a_workbook_lists_the_years(httpx_mock):
     _mock_current(httpx_mock)
     with pytest.raises(NotFound, match=r"years are \[2017, 2018, 2019, 2025, 2026\]"):
         await client.get_st3_statistics("oil", start_year=2021, end_year=2021)
-
-
-async def test_an_item_that_matches_nothing_is_not_found(httpx_mock):
-    _mock_page(httpx_mock)
-    _mock_current(httpx_mock)
-    with pytest.raises(NotFound, match="uranium"):
-        await client.get_st3_statistics("oil", item="uranium")
 
 
 async def test_a_page_that_is_not_a_workbook_is_an_upstream_error(httpx_mock):

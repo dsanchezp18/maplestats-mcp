@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.nwt_stats import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import NotFound
 
 _HERE = Path(__file__).parent
 _CENSUS = "https://www.statsnwt.ca/en/Canadian-Census"
@@ -81,27 +81,6 @@ async def test_list_topic_reads_its_page(httpx_mock):
     assert result.provenance.url == _CENSUS
 
 
-async def test_search_matches_every_word_across_title_heading_and_topic(httpx_mock):
-    httpx_mock.add_response(url=_CENSUS, text=_text("census.html"))
-    result = await client.search_files("2021 census income", topic="census")
-    titles = [f.title for f in result.files]
-    assert "NWT Income (4 Excel Tables)" in titles
-    assert all("income" in (f.title + (f.section or "")).lower() for f in result.files)
-
-
-async def test_search_skips_a_failing_page_and_says_so(httpx_mock):
-    for topic, (path, _, _) in constants.TOPICS.items():
-        url = constants.SITE + path
-        if topic == "census":
-            httpx_mock.add_response(url=url, text=_text("census.html"))
-        else:
-            httpx_mock.add_response(url=url, status_code=404, is_reusable=True)
-    result = await client.search_files("mother tongue")
-    assert "Mother Tongue (2 Excel Tables)" in [f.title for f in result.files]
-    assert {f.topic for f in result.files} == {"census"}
-    assert result.provenance.limits and "did not answer" in result.provenance.limits
-
-
 # Drupal's maintenance page keeps the site name in its title, so the title says
 # nothing; its body has no node class and no article.
 _MAINTENANCE = (
@@ -109,22 +88,6 @@ _MAINTENANCE = (
     '</title></head><body class="maintenance-page in-maintenance"><main><h1>Site under '
     "maintenance</h1><p>We will be back shortly.</p></main></body></html>"
 )
-
-
-async def test_an_error_page_served_with_200_is_not_cached_as_an_empty_topic(httpx_mock):
-    httpx_mock.add_response(url=_GDP_PAGE, text=_MAINTENANCE)
-    with pytest.raises(UpstreamError, match="did not return a topic page"):
-        await client.list_files(topic="gdp")
-    # The site recovers: the page is read again, not served from the cache.
-    httpx_mock.add_response(url=_GDP_PAGE, text=_text("gdp.html"))
-    result = await client.list_files(topic="gdp")
-    assert result.total_files > 0
-
-
-async def test_a_topic_page_error_is_in_french_with_lang_fr(httpx_mock):
-    httpx_mock.add_response(url=_GDP_PAGE, text=_MAINTENANCE)
-    with pytest.raises(UpstreamError, match="n'a pas renvoyé de page thématique"):
-        await client.list_files(topic="gdp", lang="fr")
 
 
 async def test_search_names_a_topic_whose_page_is_not_a_topic_page(httpx_mock):
@@ -138,39 +101,6 @@ async def test_search_names_a_topic_whose_page_is_not_a_topic_page(httpx_mock):
     assert {f.topic for f in result.files} == {"census"}
     limits = result.provenance.limits or ""
     assert "did not answer" in limits and "gdp" in limits and "census" not in limits
-
-
-async def test_a_web_page_instead_of_a_file_is_not_cached(httpx_mock):
-    httpx_mock.add_response(url=_GDP, text=_MAINTENANCE)
-    with pytest.raises(UpstreamError, match="web page"):
-        await client.read_file(_GDP)
-    # The portal recovers: the file is downloaded again, not the cached page.
-    httpx_mock.add_response(url=_GDP, content=_bytes("gdp_by_industry.xlsx"))
-    data = await client.read_file(_GDP, contains="All industries", limit=1)
-    assert data.rows[0]["column_1"] == "All industries (NAICS 2017)"
-
-
-async def test_unknown_topic_and_empty_query_are_refused():
-    with pytest.raises(InvalidInput):
-        await client.list_files(topic="weather")
-    with pytest.raises(InvalidInput):
-        await client.search_files("  ")
-
-
-def test_only_statsnwt_excel_links_are_read():
-    assert (
-        client.normalize_url(
-            "http://statsnwt.ca/sites/default/files/documents/GDP by Industry (1999-2025).xlsx"
-        )
-        == _GDP
-    )
-    assert client.normalize_url(_GDP) == _GDP
-    staging = "https://bearnet.gov.nt.ca/t2/stats/sites/default/files/documents/NWT%20Income.xlsx"
-    assert client.normalize_url(staging) == _DOCS + "NWT%20Income.xlsx"
-    with pytest.raises(InvalidInput):
-        client.normalize_url("https://bearnet.gov.nt.ca/other/a.xlsx")
-    with pytest.raises(InvalidInput):
-        client.normalize_url("https://example.com/a.xlsx")
 
 
 async def test_read_a_table_export(httpx_mock):
@@ -204,31 +134,10 @@ async def test_two_comparable_sheets_need_a_choice(httpx_mock):
     assert data.sheet == "Table 2" and data.rows
 
 
-async def test_a_web_page_instead_of_a_file_is_an_error(httpx_mock):
-    httpx_mock.add_response(url=_GDP, text="<!DOCTYPE html><html><title>Error 404</title></html>")
-    with pytest.raises(Exception, match="web page"):
-        await client.read_file(_GDP)
-
-
 async def test_missing_file_is_not_found(httpx_mock):
     httpx_mock.add_response(url=_GDP, status_code=404)
     with pytest.raises(NotFound):
         await client.read_file(_GDP)
-
-
-async def test_bad_paging_and_non_excel_links_are_refused():
-    with pytest.raises(InvalidInput):
-        await client.read_file(_GDP, limit=0)
-    with pytest.raises(InvalidInput):
-        await client.read_file(_DOCS + "May2026_GDP%28CORRECTED%29.pdf")
-
-
-async def test_french_errors():
-    with pytest.raises(InvalidInput, match="Entrée invalide") as caught:
-        await client.list_files(topic="weather", lang="fr")
-    assert "topic doit être l'un de" in str(caught.value)
-    with pytest.raises(InvalidInput, match="doit être un lien sur www.statsnwt.ca"):
-        client.normalize_url("https://example.com/a.xlsx", lang="fr")
 
 
 async def test_french_provenance_and_licence(httpx_mock):

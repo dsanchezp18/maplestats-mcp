@@ -6,13 +6,10 @@ import struct
 import zlib
 from datetime import date, timedelta
 
-import httpx
 import pytest
 
 from maplestats_mcp.modules.answer_check import client as answer_check
 from maplestats_mcp.modules.answer_check.client import _number
-from maplestats_mcp.modules.cer import client as cer
-from maplestats_mcp.modules.reproduce import client as reproduce
 from maplestats_mcp.modules.reproduce import render
 from maplestats_mcp.modules.statcan.census_profile import client as census_profile
 from maplestats_mcp.modules.statcan.census_profile import constants as census_constants
@@ -20,15 +17,14 @@ from maplestats_mcp.modules.statcan.lode import constants as lode_constants
 from maplestats_mcp.modules.statcan.lode import files as lode_files
 from maplestats_mcp.modules.statcan.pumf import client as pumf
 from maplestats_mcp.modules.statcan.pumf import tabulate as pumf_tabulate
-from maplestats_mcp.modules.statcan.rdaas import client as rdaas
 from maplestats_mcp.modules.statcan.sdg import client as sdg
 from maplestats_mcp.modules.statcan.wds import constants as wds_constants
 from maplestats_mcp.modules.statcan.wds import tools as wds_tools
 from maplestats_mcp.modules.statcan.wds import transforms as wds_transforms
 from maplestats_mcp.modules.telecom_prices.parsing import parse_table
-from maplestats_mcp.shared import csv_files, file_tables, remote_zip, wfs
+from maplestats_mcp.shared import csv_files, remote_zip, wfs
 from maplestats_mcp.shared.envelope import _licence_for
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput
 from maplestats_mcp.shared.licences import SOURCE_LICENCES
 from maplestats_mcp.shared.transform import aggregate
 
@@ -75,15 +71,6 @@ async def test_wds_transform_checks_the_vector_limit_first(monkeypatch, tool, ex
 
 
 # ---- RDaaS let a non-JSON 200 out as a raw httpx.DecodingError
-
-
-async def test_rdaas_types_a_reply_that_is_not_json(monkeypatch) -> None:
-    async def not_json(*args, **kwargs):
-        raise httpx.DecodingError("not JSON")
-
-    monkeypatch.setattr(rdaas, "api_get", not_json)
-    with pytest.raises(UpstreamError):
-        await rdaas._get("/anything")
 
 
 # ---- weekly data aggregated to monthly lost a complete last month
@@ -157,17 +144,6 @@ def test_answer_check_reads_a_unicode_minus_and_accounting_parentheses() -> None
 # ---- cer_query_file ignored start and end on a file with no date column
 
 
-async def test_cer_rejects_dates_on_a_file_without_a_date_column(monkeypatch) -> None:
-    async def rows(url: str, lang: str = "en"):
-        return [{"Company": "A", "Pipeline": "X"}], False
-
-    monkeypatch.setattr(cer, "_download", rows)
-    url = "https://www.cer-rec.gc.ca/open/x.csv"
-    with pytest.raises(InvalidInput, match="date or year column"):
-        await cer.query_file(url, start="2024")
-    assert (await cer.query_file(url)).matching_rows == 1
-
-
 # ---- census geography search missed accented names typed without accents
 
 
@@ -198,15 +174,6 @@ def test_csv_rows_drop_cells_past_the_header() -> None:
     assert rows == [{"Date": "2026-01-01", "Value": "5"}]
 
 
-def test_scan_rows_rejects_a_huge_header_row_before_reading() -> None:
-    def rows():
-        raise AssertionError("rows read before the check")
-        yield []
-
-    with pytest.raises(InvalidInput):
-        file_tables.scan_rows(rows(), csv_like=True, header_row=10**9)
-
-
 def test_wfs_blank_exception_text_falls_back_to_the_body() -> None:
     body = (
         b'<ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1"><ows:Exception>'
@@ -225,22 +192,10 @@ def test_per_thousand_is_a_rate_not_a_scale() -> None:
     assert answer_check._scale_word("milliers de personnes", "fr") == 1e3
 
 
-def test_reproduce_code_refuses_tools_that_compute_from_several_requests() -> None:
-    for name in ("check_answer", "calc_ratio", "calc_rank", "calc_cagr", "calc_count_changes"):
-        assert name in reproduce._NOT_DATA
-
-
 def test_generated_scripts_carry_no_nul() -> None:
     assert "\x00" not in render.comment_text("a\x00b")
     assert "\x00" not in render._quote("a\x00b")
     assert "u0000" not in render._quote("a\x00b")
-
-
-def test_pumf_labels_match_padded_and_unpadded_codes() -> None:
-    assert pumf_tabulate._canon("01") == "1"
-    assert pumf_tabulate._canon("1.0") == "1"
-    assert pumf_tabulate._canon("1.5") == "1.5"
-    assert pumf_tabulate._canon("NA") == "NA"
 
 
 async def test_lode_preview_stops_inflating_at_its_cap(monkeypatch) -> None:

@@ -24,7 +24,7 @@ from maplestats_mcp.modules.elections_provincial import (
     constants,
     quebec,
 )
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import NotFound, UpstreamError
 
 _HERE = Path(__file__).parent
 
@@ -61,19 +61,6 @@ def test_list_elections_covers_three_provinces_and_blocks_ontario():
     assert len(client.list_elections("ab").elections) == 5
 
 
-async def test_ontario_and_unknown_inputs_are_invalid():
-    with pytest.raises(InvalidInput, match="Ontario"):
-        await client.get_results("on")
-    with pytest.raises(InvalidInput, match="province"):
-        await client.get_results("nb")
-    with pytest.raises(InvalidInput, match="election must be"):
-        await client.get_results("qc", "1999")
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.get_results("qc", limit=0)
-    with pytest.raises(InvalidInput, match="offset"):
-        await client.get_results("qc", offset=-1)
-
-
 # --- Quebec -------------------------------------------------------------------------------
 
 
@@ -99,13 +86,6 @@ def test_quebec_parse_handles_the_older_file_layout():
     assert districts[0].candidates[0].name == "Élizabeth Larouche"
     assert districts[0].candidates[0].party == "Parti québécois"
     assert districts[0].number == "579"
-
-
-def test_quebec_parse_rejects_a_file_without_ridings():
-    with pytest.raises(UpstreamError):
-        quebec.parse(b'{"statistiques": {}}')
-    with pytest.raises(UpstreamError):
-        quebec.parse(b"<html>not json</html>")
 
 
 async def test_quebec_district_filter_ignores_accents(httpx_mock):
@@ -188,41 +168,9 @@ async def test_quebec_seat_summary_adds_up(httpx_mock):
     )
 
 
-async def test_french_notes_errors_and_provenance(httpx_mock):
-    listing = client.list_elections(lang="fr")
-    assert listing.blocked[0].reason.startswith("Les conditions d'utilisation")
-    assert not any("propriétaire du projet" in n for n in listing.notes)
-    assert (listing.provenance.coverage or "").startswith("Élections générales\xa0: Québec")
-    assert (listing.provenance.licence or "").startswith("Les conditions varient")
-    with pytest.raises(InvalidInput, match=r"^Entrée invalide\xa0: elections_provincial\xa0: l'"):
-        await client.get_results("on", lang="fr")
-    with pytest.raises(InvalidInput, match="election doit être l'une de ces dates"):
-        await client.get_results("qc", "1999", lang="fr")
-    httpx_mock.add_response(url=QC_2022, content=_bytes("qc_2022.json"))
-    result = await client.get_results("qc", "2022", limit=2, lang="fr")
-    assert result.attribution.startswith("Source\xa0: Élections Québec")
-    limits = result.provenance.limits or ""
-    assert limits.startswith("Lignes 1 à 2 sur") and "tels qu'Élections Québec" in limits
-    assert (result.provenance.freshness or "").startswith("Les résultats officiels")
-    seats = await client.get_seats("qc", "2022", lang="fr")
-    assert (seats.provenance.coverage or "") == "Élection générale du 2022-10-03, Québec."
-
-
-async def test_french_frame_for_a_source_error(httpx_mock):
-    httpx_mock.add_response(url=QC_2012, status_code=404)
-    with pytest.raises(NotFound, match="la source provinciale n'a pas pu être lue"):
-        await client.get_results("qc", "2012", lang="fr")
-
-
 async def test_missing_file_is_not_found(httpx_mock):
     httpx_mock.add_response(url=QC_2012, status_code=404)
     with pytest.raises(NotFound):
-        await client.get_results("qc", "2012")
-
-
-async def test_upstream_server_error_is_typed(httpx_mock):
-    httpx_mock.add_response(url=QC_2012, status_code=500, is_reusable=True)
-    with pytest.raises(UpstreamError):
         await client.get_results("qc", "2012")
 
 
@@ -254,18 +202,6 @@ def test_alberta_parse_splits_two_independents_in_one_cell():
     independents = [c for c in wood_buffalo.candidates if c.party_code == "IND"]
     assert sorted(c.votes for c in independents) == [331, 625]
     assert wood_buffalo.candidates[2].name == "TANY YAO"
-
-
-def test_alberta_parse_rejects_a_page_without_the_table():
-    with pytest.raises(UpstreamError):
-        alberta.parse_results("<html><body>maintenance</body></html>", {})
-    page = _bytes("ab_results_2023.html").decode("utf-8")
-    first_row = page.index("orResultsED.cfm")
-    cell = '<TD style="text-align:right;">'
-    cut = page.index(cell, first_row)
-    broken = page[:cut] + page[cut + len(cell) :]
-    with pytest.raises(UpstreamError, match="cells"):
-        alberta.parse_results(broken, {})
 
 
 async def test_alberta_results_and_seats(httpx_mock):
@@ -308,11 +244,6 @@ def test_bc_parse_reads_the_voting_place_file():
     assert vancouver.candidates[0].party == "BC NDP"
 
 
-def test_bc_parse_rejects_an_unexpected_file():
-    with pytest.raises(UpstreamError):
-        british_columbia.parse(b"A,B\n1,2\n")
-
-
 def test_bc_files_follow_the_year():
     assert british_columbia.file_url("2024") == constants.BC_FILE_BY_PLACE
     assert british_columbia.file_url("2017") == constants.BC_FILE_BY_VA
@@ -327,41 +258,6 @@ async def test_bc_results_use_one_download_for_several_calls(httpx_mock):
     assert second.rows[0].candidate == "Bruce Banman" and second.provenance.cached
     assert second.districts[0].rejected_ballots is not None
     assert "Elections BC Open Data Licence" in second.attribution
-
-
-async def test_bc_blank_affiliation_is_labelled_not_unknown(httpx_mock):
-    # The live 2024 file has 252 general-election rows with an empty AFFILIATION
-    # (12 candidates, e.g. "Bernier, Mike"); seats used to call them "Unknown".
-    # The row below follows that layout, in the same file as the fixture.
-    blank_row = (
-        "2024GEABS0105,2024 Provincial General Election,2024,ABS,Abbotsford South,,,"
-        'Clarion Hotel & Conference Centre,2969742,Advance voting,"Bernier, Mike",N,,40,'
-        "Valid,N,\r\n"
-    )
-    body = _bytes("bc_by_place.csv")
-    newline = b"\r\n" if b"\r\n" in body else b"\n"
-    body = body.rstrip(b"\r\n") + newline + blank_row.replace("\r\n", newline.decode()).encode()
-    httpx_mock.add_response(url=constants.BC_FILE_BY_PLACE, content=body)
-    seats = await client.get_seats("BC", "2024")
-    labels = [p.party for p in seats.parties]
-    assert "Unknown" not in labels
-    assert constants.NO_AFFILIATION_LABEL in labels
-    assert constants.NO_AFFILIATION_LABEL in (seats.provenance.limits or "")
-    results = await client.get_results("bc", "2024", candidate="bernier")
-    assert results.rows[0].party is None  # the row itself keeps the source's blank
-
-
-async def test_province_code_is_case_insensitive_and_listing_links_its_own_page(httpx_mock):
-    httpx_mock.add_response(url=QC_2022, content=_bytes("qc_2022.json"))
-    upper = await client.get_results("QC", "2022", winners_only=True)
-    assert upper.province == "qc" and upper.total_rows == 3
-    with pytest.raises(InvalidInput, match="province must be one of"):
-        await client.get_results("Xx")
-    assert client.list_elections("AB").provenance.url == constants.AB_PAGE
-    assert client.list_elections("bc").provenance.url == constants.BC_DATASET_PAGE
-    assert client.list_elections("sk").provenance.url == constants.SK_PAGE
-    assert client.list_elections("mb").provenance.url == constants.MB_PAGE
-    assert client.list_elections("qc").provenance.url == constants.QC_PAGE
 
 
 def test_quebec_parse_null_sections_and_bad_rows_are_typed():

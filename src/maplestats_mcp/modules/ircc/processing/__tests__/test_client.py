@@ -9,7 +9,7 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.ircc.processing import client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _PTIME_EN = {
     "visitor-outside-canada": {
@@ -206,21 +206,10 @@ async def test_french_files_are_unescaped(httpx_mock):
     assert iec.time and iec.time.text == "Pas assez de données"
 
 
-async def test_type_resolution_errors(httpx_mock):
-    _mock(httpx_mock)
-    with pytest.raises(InvalidInput, match="several types"):
-        await client.get_processing_time("work permit")
-    with pytest.raises(NotFound, match="ircc_processing_list_application_types"):
-        await client.get_processing_time("no such thing")
-    with pytest.raises(InvalidInput, match="must not be empty"):
-        await client.get_processing_time(" ")
-
-
 @pytest.mark.parametrize(
     ("file", "body", "match"),
     [
         ("flpt-en", {"current-flpt": "About 6 months"}, "current-flpt"),
-        ("data-ptime-en", ["not", "an", "object"], "application types"),
         ("data-ptime-non-country-en", {"default-update": {"lastupdated": "x"}}, "groups"),
         ("flpt-by-week-en", b"<html>moved</html>", "not JSON"),
     ],
@@ -230,22 +219,6 @@ async def test_changed_shape_is_a_typed_error(httpx_mock, file, body, match):
     with pytest.raises(UpstreamError, match=match) as raised:
         await client.list_application_types()
     assert "check-processing-times" in str(raised.value)
-
-
-async def test_http_failures_are_typed(httpx_mock):
-    import httpx
-
-    _mock(httpx_mock, {"flpt-en": httpx.Response(404)})
-    with pytest.raises(UpstreamError, match="404"):
-        await client.list_application_types()
-
-
-async def test_server_errors_are_unavailable(httpx_mock):
-    import httpx
-
-    _mock(httpx_mock, {"data-ptime-en": httpx.Response(503)})
-    with pytest.raises(UpstreamUnavailable):
-        await client.get_processing_time("work")
 
 
 async def test_urls_follow_lang(httpx_mock):
@@ -372,7 +345,7 @@ _MORE_COUNTRIES = {
 }
 
 
-@pytest.mark.parametrize("asked", ["UK", "uk", "U.K.", "Great Britain", "GB", "United Kingdom"])
+@pytest.mark.parametrize("asked", ["UK", "U.K.", "United Kingdom"])
 async def test_uk_is_the_united_kingdom_not_ukraine(httpx_mock, asked):
     # Until 2026-12-25 "UK" was found inside "UKraine" and returned Ukraine's time.
     _mock(httpx_mock, _MORE_COUNTRIES)

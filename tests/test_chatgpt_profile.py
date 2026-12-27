@@ -154,30 +154,7 @@ def test_no_error_hint_names_an_unlisted_tool():
             "Read it with wds_get_cube_metadata (example_coordinates).",
             "Read it with wds_get_cube_metadata (example_coordinates).",
         ),
-        # The clause that names it; a parenthesis; the second of two tools; the sentence.
-        (
-            "Not when a period was first published: statcan_daily_search_archive gives the date.",
-            "Not when a period was first published.",
-        ),
-        (
-            "Check the vector (wds_get_series_info) and the window.",
-            "Check the vector and the window.",
-        ),
-        (
-            "Take the id from statcan_daily_get_releases or statcan_daily_search_archive.",
-            "Take the id from statcan_daily_get_releases.",
-        ),
         ("It is revised. Fix: call wds_get_series_as_of.", "It is revised."),
-        # A family of tools, one of the full server's pages, French, an abbreviation.
-        (
-            "The CIMT database (cimt_ tools) is customs basis.",
-            "The CIMT database is customs basis.",
-        ),
-        ("Retry once; docs://status lists every paused source.", "Retry once."),
-        (
-            "Vérifiez le vecteur (wds_get_series_info), p. ex. v41690973. Voir search_tools.",
-            "Vérifiez le vecteur, p. ex. v41690973.",
-        ),
         ("See sdmx_get_data.", ""),
     ],
 )

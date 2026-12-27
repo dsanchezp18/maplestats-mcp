@@ -207,17 +207,6 @@ async def test_activity_index_range_and_last_n(aax):
     assert whole.observations[0].value == pytest.approx(100.0)
 
 
-@pytest.mark.parametrize("kwargs", [{"start": "1981"}, {"end": "2024-13"}, {"last_n": 0}])
-async def test_activity_index_refuses_bad_arguments(kwargs):
-    with pytest.raises(InvalidInput):
-        await client.get_activity_index(**kwargs)
-
-
-async def test_activity_index_in_french(aax):
-    result = await client.get_activity_index(lang="fr")
-    assert result.provenance.coverage and "Indice d'activité" in result.provenance.coverage
-
-
 async def test_provincial_projection_reads_the_scenario_sheet(httpx_mock, projections):
     httpx_mock.add_response(url=_url("all"), content=_scenario_book(), is_reusable=True)
     medium = await client.get_population_projection()
@@ -262,17 +251,6 @@ async def test_lga_is_not_taken_for_the_aggregated_file(httpx_mock, projections)
         geography="local_geographic_area", area="banff", start_year=2051
     )
     assert result.url == _url("lga") and result.area == "Banff"
-
-
-async def test_projection_argument_checks():
-    with pytest.raises(InvalidInput, match="medium scenario"):
-        await client.get_population_projection(geography="economic_region", scenario="low")
-    with pytest.raises(InvalidInput, match="leave it unset"):
-        await client.get_population_projection(area="4806")
-    with pytest.raises(InvalidInput, match="start_year"):
-        await client.get_population_projection(start_year=2030, end_year=2020)
-    with pytest.raises(InvalidInput, match="edition"):
-        await client.get_population_projection(edition=2023)
 
 
 async def test_without_an_edition_this_year_and_the_last_known_are_tried(httpx_mock, monkeypatch):

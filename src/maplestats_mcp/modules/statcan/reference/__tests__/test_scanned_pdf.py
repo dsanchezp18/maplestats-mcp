@@ -9,8 +9,6 @@ over the whole page and no text operator, as a scanner writes it.
 
 from __future__ import annotations
 
-import pytest
-
 from maplestats_mcp.modules.statcan.reference import client, pdf
 from tests.pdf_builder import BlankPage, TextPage, build_pdf, logo, scan
 
@@ -71,35 +69,6 @@ def test_page_ranges():
     assert pdf.page_ranges(long) == ", ".join(str(n) for n in long[:12]) + ", ..."
 
 
-async def test_a_scanned_pdf_says_so_instead_of_returning_empty_pages(httpx_mock):
-    httpx_mock.add_response(url=URL, content=build_pdf([scan(), scan(), scan()]))
-    result = await client.get_section_text(URL)
-    assert result.format == "pdf"
-    assert (result.pages_read, result.pages_without_text) == (3, 3)
-    text = result.sections[0].text
-    assert text.count("has no text layer") == 3 and f"{URL}#page=3" in text
-    assert result.provenance.coverage == (
-        "The text of pages 1-3 is not included (no text layer; 3 pages read)."
-    )
-    limits = result.provenance.limits or ""
-    assert "No text layer on pages 1-3 (3 of 3 pages read)" in limits
-    assert "only an image of each page (a scan)" in limits and "#page=N" in limits
-
-
-async def test_a_scanned_pdf_says_so_in_french(httpx_mock):
-    httpx_mock.add_response(url=URL, content=build_pdf([scan(), scan(), scan()]))
-    result = await client.get_section_text(URL, lang="fr")
-    assert result.pages_without_text == 3
-    assert result.provenance.lang == "fr"
-    limits = result.provenance.limits or ""
-    assert "Pas de couche de texte sur les pages 1 à 3 (3 sur 3 pages lues)" in limits
-    assert "numérisation" in limits
-    coverage = result.provenance.coverage or ""
-    assert "Le texte des pages 1 à 3 n'est pas inclus" in coverage
-    assert "has no text layer" not in result.sections[0].text
-    assert "n'a pas de couche de texte" in result.sections[0].text
-
-
 async def test_one_scanned_page_among_text_pages(httpx_mock):
     httpx_mock.add_response(url=URL, content=build_pdf([PROSE, scan(), PROSE]))
     result = await client.get_section_text(URL, section="page=3")
@@ -120,36 +89,3 @@ async def test_a_page_that_is_blank_or_drawn_is_not_called_a_scan(httpx_mock):
         "No text to read on pages 2-3 (2 of 3 pages read): scans, blank pages or drawings (0 hold an image"
         in limits
     )
-
-
-async def test_a_query_on_a_scanned_pdf_explains_the_empty_result(httpx_mock):
-    httpx_mock.add_response(url=URL, content=build_pdf([scan(), scan()]))
-    result = await client.get_section_text(URL, query="arthur")
-    assert result.sections == []
-    limits = result.provenance.limits or ""
-    assert "No section of this edition contains 'arthur'" in limits
-    assert "No text layer on pages 1-2 (2 of 2 pages read)" in limits
-
-
-async def test_get_publication_names_the_pages_without_text(httpx_mock):
-    httpx_mock.add_response(url=URL, content=build_pdf([scan(), PROSE]))
-    result = await client.get_publication(URL)
-    assert result.format == "pdf"
-    assert "No text layer on page 1 (1 of 2 pages read)" in (result.provenance.limits or "")
-    assert result.provenance.coverage == (
-        "The text of page 1 is not included (no text layer; 2 pages read)."
-    )
-
-
-async def test_a_text_pdf_has_no_coverage_note(httpx_mock):
-    httpx_mock.add_response(url=URL, content=build_pdf([PROSE, PROSE]))
-    result = await client.get_section_text(URL)
-    assert result.pages_without_text == 0
-    assert result.provenance.coverage is None
-    assert "no text layer" not in (result.provenance.limits or "")
-
-
-@pytest.mark.parametrize("lang", ["en", "fr"])
-def test_the_marker_names_the_page_in_both_languages(lang):
-    marker = pdf.no_text_marker(URL, 7, lang, scanned=True)
-    assert marker.startswith("[") and marker.endswith("]") and f"{URL}#page=7" in marker

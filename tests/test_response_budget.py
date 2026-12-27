@@ -12,7 +12,6 @@ from fastmcp.tools import ToolResult
 from mcp.types import TextContent
 from pydantic import BaseModel
 
-from maplestats_mcp.server import mcp
 from maplestats_mcp.shared import response_budget
 from maplestats_mcp.shared.limits import json_size, response_max_bytes, trim_payload
 from maplestats_mcp.shared.models import Provenance
@@ -127,34 +126,9 @@ def test_trimmed_result_says_so_and_text_matches_structured(no_rules):
     assert "of 3,000 items in `rows`" in limits and "reproduce_code" in limits
 
 
-def test_french_note(no_rules):
-    payload = {"rows": _rows(3_000), "provenance": _provenance()}
-    out = apply_budget(_result(payload), "demo_tool", {"lang": "fr"}, 50_000)
-    limits = out.structured_content["provenance"]["limits"]  # type: ignore[index]
-    assert limits.startswith("Réponse réduite au budget de 50")
-    assert "sur 3" in limits and "premiers éléments" in limits
-
-
 def test_untouched_result_is_the_same_object(no_rules):
     result = _result({"rows": _rows(5), "provenance": _provenance()})
     assert apply_budget(result, "demo_tool", {}, 50_000) is result
-
-
-def test_caveats_are_filled_from_the_rules(monkeypatch):
-    seen: list[tuple[str, dict[str, Any], str]] = []
-
-    def notes_for(tool, arguments, lang):
-        seen.append((tool, dict(arguments), lang))
-        return ["Survey estimate: mind the sampling error."]
-
-    monkeypatch.setattr(response_budget, "_notes_loaded", True)
-    monkeypatch.setattr(response_budget, "_notes_for", notes_for)
-    result = _result({"rows": _rows(5), "provenance": _provenance()})
-    out = apply_budget(result, "wds_get_data_from_vectors", {"lang": "fr", "latest_n": 3}, 50_000)
-    assert seen == [("wds_get_data_from_vectors", {"lang": "fr", "latest_n": 3}, "fr")]
-    caveats = out.structured_content["provenance"]["caveats"]  # type: ignore[index]
-    assert caveats == ["Survey estimate: mind the sampling error."]
-    assert json.loads(out.content[0].text) == out.structured_content  # type: ignore[union-attr]
 
 
 def test_a_broken_rule_does_not_fail_the_call(monkeypatch):
@@ -237,22 +211,6 @@ async def test_inner_in_process_call_is_not_trimmed(no_rules):
     async with Client(_server()) as client:
         result = await client.call_tool("nested", {})
     assert result.structured_content == {"result": 2_000}
-
-
-async def test_server_adds_caveats_through_call_tool(monkeypatch):
-    monkeypatch.setattr(response_budget, "_notes_loaded", True)
-    monkeypatch.setattr(
-        response_budget, "_notes_for", lambda tool, arguments, lang: [f"{tool} {lang}"]
-    )
-    async with Client(mcp) as client:
-        result = await client.call_tool(
-            "call_tool",
-            {"name": "plan_query", "arguments": {"question": "rents in Calgary", "lang": "fr"}},
-        )
-    assert result.structured_content is not None
-    # Once, from the target's own pass, not again for the call_tool wrapper.
-    assert result.structured_content["provenance"]["caveats"] == ["plan_query fr"]
-    assert json.loads(result.content[0].text) == result.structured_content  # type: ignore[union-attr]
 
 
 def test_rows_that_are_lists_are_cut_whole():

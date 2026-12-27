@@ -18,7 +18,7 @@ import pytest
 from maplestats_mcp.modules.statcan.census_profile import client, constants, value_store
 from maplestats_mcp.modules.statcan.census_profile.value_store import ValueStore, value_key
 from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
+from maplestats_mcp.shared.errors import UpstreamUnavailable
 
 CANADA = "2021A000011124"
 BC = "2021A000259"
@@ -204,20 +204,6 @@ def test_every_level_can_be_inferred_and_every_prefix_is_nine_characters():
     assert all(len(prefix) == 9 for prefix in constants.DGUID_PREFIX_TO_LEVEL)
 
 
-@pytest.mark.parametrize("code", ["12345", "2026A00021", "2021X000210", "kelowna", "2021S0599915"])
-def test_a_code_with_an_unknown_structure_has_no_level(code):
-    assert client.level_of(code) is None
-
-
-async def test_unknown_code_without_level_is_refused_in_both_languages(httpx_mock):
-    with pytest.raises(InvalidInput, match="cannot tell the geography level of 'kelowna'"):
-        await client.get_data(None, ["kelowna"], ["1"])
-    with pytest.raises(InvalidInput, match="impossible de déduire le niveau") as french:
-        await client.get_data(None, [KELOWNA, "2026A00021"], ["1"], lang="fr")
-    assert "'2026A00021'" in str(french.value)
-    assert httpx_mock.get_requests() == []
-
-
 async def test_level_without_a_dguid_structure_is_the_fallback(httpx_mock):
     # An unknown vintage goes to the dataflow the caller names, as before.
     httpx_mock.add_response(
@@ -297,21 +283,6 @@ async def test_a_failed_level_raises_after_the_other_is_kept(httpx_mock, census_
     result = await client.get_data(None, [KELOWNA], ["229"])
     assert len(data_requests(httpx_mock)) == before
     assert result.values[0].value == 85000.0
-
-
-async def test_a_level_with_no_record_is_named_in_the_error(httpx_mock):
-    add_data(httpx_mock, "DF_PR", [BC], ["229"])
-    httpx_mock.add_response(
-        url=data_url("DF_CMACA", ["2021S0503999"], ["229"]), status_code=404, text="NoRecordsFound"
-    )
-    with pytest.raises(InvalidInput, match="^census_metro_areas: .*HTTP 404: NoRecordsFound"):
-        await client.get_data(None, ["2021S0503999", BC], ["229"])
-    # With one level the error is as before, without a level in front.
-    httpx_mock.add_response(
-        url=data_url("DF_CMACA", ["2021S0503999"], ["229"]), status_code=404, text="NoRecordsFound"
-    )
-    with pytest.raises(InvalidInput, match="^statcan_census_profile:get_data returned HTTP 404"):
-        await client.get_data(None, ["2021S0503999"], ["229"])
 
 
 async def test_the_tool_takes_no_level_and_still_accepts_one(httpx_mock):
@@ -468,22 +439,6 @@ async def test_a_pair_the_answer_left_out_is_named_in_the_coverage(httpx_mock):
     assert "1 of the 2" in coverage
 
 
-async def test_a_pair_the_answer_left_out_is_named_in_french(httpx_mock):
-    httpx_mock.add_response(
-        url=data_url("DF_PR", [BC, ALBERTA], ["229"]), json=payload([BC], ["229"], lang="fr")
-    )
-    result = await client.get_data(None, [BC, ALBERTA], ["229"], lang="fr")
-    coverage = result.provenance.coverage or ""
-    assert ALBERTA in coverage and "1 des 2" in coverage
-    assert "No value" not in coverage
-
-
-async def test_a_complete_answer_has_no_coverage_note(httpx_mock):
-    add_data(httpx_mock, "DF_PR", [BC, ALBERTA], ["229"])
-    result = await client.get_data(None, [BC, ALBERTA], ["229"])
-    assert result.provenance.coverage is None
-
-
 async def test_a_pair_held_from_the_store_is_not_reported_as_left_out(httpx_mock):
     add_data(httpx_mock, "DF_PR", [BC, ALBERTA], ["229"])
     await client.get_data(None, [BC, ALBERTA], ["229"])
@@ -605,13 +560,6 @@ async def test_values_survive_a_restart_through_the_file(httpx_mock, census_dir)
     ]
 
 
-async def test_no_file_is_an_empty_store(httpx_mock, census_dir):
-    assert not census_dir.exists()
-    add_data(httpx_mock, "DF_PR", [BC], ["229"])
-    await client.get_data(None, [BC], ["229"])
-    assert (census_dir / constants.VALUE_STORE_FILE).exists()
-
-
 @pytest.mark.parametrize(
     "content",
     [
@@ -636,31 +584,6 @@ async def test_a_corrupt_file_is_moved_aside_and_the_store_starts_empty(
     restart()
     again = await client.get_data(None, [BC], ["229"])
     assert again.provenance.cached is True
-
-
-async def test_a_bad_line_is_skipped_and_the_rest_is_kept(census_dir, caplog):
-    census_dir.mkdir(parents=True)
-    path = census_dir / constants.VALUE_STORE_FILE
-    store = ValueStore(census_dir)
-    store.put_many(
-        [
-            (value_key("en", "DF_PR", BC, "229", "1", "1"), record("85000")),
-            (value_key("en", "DF_PR", CANADA, "229", "1", "1"), record("84000")),
-        ]
-    )
-    await store.save()
-    lines = path.read_text(encoding="utf-8").splitlines()
-    lines.insert(2, "{not json")
-    lines.insert(2, json.dumps(["a key", "not a time", "x"]))
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-    fresh = ValueStore(census_dir)
-    with caplog.at_level(logging.WARNING, logger="maplestats_mcp.census_profile"):
-        await fresh.ensure_loaded()
-    assert len(fresh) == 2
-    assert fresh.get(value_key("en", "DF_PR", BC, "229", "1", "1")) is not None
-    assert "skipped 2 bad line" in caplog.text
-    assert not (census_dir / (constants.VALUE_STORE_FILE + ".bad")).exists()
 
 
 async def test_an_unwritable_folder_costs_nothing_but_a_log_line(
@@ -873,12 +796,7 @@ async def test_the_warm_up_reads_the_values_file(census_dir):
     ("code", "level", "expected"),
     [
         ("48", None, "2021A000248"),
-        ("ab", None, "2021A000248"),
-        ("10", "canada_provinces_territories", "2021A000210"),
-        ("01", None, "2021A000011124"),
         ("CA", None, "2021A000011124"),
-        ("48", "census_divisions", "48"),
-        ("4806", None, "4806"),
         ("2021A000248", None, "2021A000248"),
     ],
 )

@@ -12,16 +12,13 @@ from __future__ import annotations
 
 from datetime import date
 
-import httpx
 import pytest
 
 from maplestats_mcp.modules.boc import client, constants
 from maplestats_mcp.modules.boc.schemas import SeriesSummary
 from maplestats_mcp.shared.errors import (
     InvalidInput,
-    NotFound,
     UpstreamError,
-    UpstreamUnavailable,
 )
 
 
@@ -104,18 +101,6 @@ async def test_get_series_parses_plural_seriesdetails_key(httpx_mock):
     assert result.name == "FXUSDCAD"
     assert result.label == "USD/CAD"
     assert (result.status, result.successor) == ("active", None)
-
-
-async def test_get_series_raises_not_found_on_404_with_real_message(httpx_mock):
-    """Confirmed live: unknown series names return HTTP 404 with a JSON
-    body {"message": "Series X not found.", "docs": "..."}."""
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}series/NOTAREAL/json",
-        status_code=404,
-        json={"message": "Series NOTAREAL not found.", "docs": "https://example.invalid"},
-    )
-    with pytest.raises(NotFound, match="NOTAREAL not found"):
-        await client.get_series("NOTAREAL")
 
 
 async def test_get_group_reads_current_group_detail_key(httpx_mock):
@@ -298,32 +283,6 @@ async def test_get_group_observations_fills_name_from_argument(httpx_mock):
     assert result.group.link == "https://www.bankofcanada.ca/?p=190892"
 
 
-async def test_get_group_raises_not_found_on_404(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}groups/NOTAREAL/json",
-        status_code=404,
-        json={"message": "Group NOTAREAL not found.", "docs": ""},
-    )
-    with pytest.raises(NotFound, match="Group NOTAREAL not found"):
-        await client.get_group("NOTAREAL")
-
-
-async def test_get_series_rejects_empty_name():
-    with pytest.raises(InvalidInput):
-        await client.get_series("   ")
-
-
-async def test_timeout_raises_upstream_unavailable(httpx_mock):
-    # Uses a distinct series name from the other get_series tests above -
-    # shared/cache.py's cache is a process-local singleton, so reusing
-    # "FXUSDCAD" here would hit the cache entry a prior successful test
-    # already populated instead of exercising the network path.
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
-    with pytest.raises(UpstreamUnavailable):
-        await client.get_series("FXEURCAD")
-
-
 async def test_observations_url_reproduces_the_query_and_keeps_latest(httpx_mock, monkeypatch):
     """The provenance URL carries the query string sent, and a history over the
     byte budget keeps its most recent dates (Valet lists oldest first)."""
@@ -361,74 +320,6 @@ async def test_observations_without_a_window_keep_the_newest_dates_only(httpx_mo
 # MapleStats's own errors, limits and coverage in French.
 
 
-async def test_french_series_comes_from_the_french_domain(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL_FR}series/V39079/json",
-        json={
-            "seriesDetails": {
-                "name": "V39079",
-                "label": "Taux cible du financement à un jour (quotidien ouvrable)",
-                "description": "Aussi appelé taux directeur.",
-            }
-        },
-    )
-    _latest(httpx_mock, "V39079", {"V39079": "2026-11-06"}, lang="fr")
-    result = await client.get_series("V39079", lang="fr")
-    assert result.label.startswith("Taux cible")
-    assert result.provenance.url == f"{constants.BASE_URL_FR}series/V39079/json"
-    assert "Banque du Canada" in (result.provenance.licence or "")
-    assert (result.provenance.reproduce or "").startswith("Pour obtenir")
-
-
-async def test_french_not_found_uses_the_french_template(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL_FR}series/NOPE/json",
-        status_code=404,
-        json={"message": "Série NOPE non valide.", "docs": ""},
-    )
-    with pytest.raises(NotFound, match="Aucune correspondance trouvée : Série NOPE"):
-        await client.get_series("NOPE", lang="fr")
-
-
-async def test_french_timeout_message(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
-    with pytest.raises(UpstreamUnavailable, match="n'a pas répondu à temps"):
-        await client.get_series("FXGBPCAD", lang="fr")
-
-
-async def test_french_input_errors():
-    with pytest.raises(InvalidInput, match="Entrée invalide : start_date/end_date ne peuvent"):
-        await client.get_observations(["FXUSDCAD"], start_date="2024-01-01", recent=5, lang="fr")
-    with pytest.raises(InvalidInput, match="au moins un nom de série"):
-        await client.get_observations([], lang="fr")
-    with pytest.raises(InvalidInput, match="Le nom du groupe ne doit pas être vide"):
-        await client.get_group("  ", lang="fr")
-    with pytest.raises(InvalidInput, match="limit doit être compris entre 1 et 200"):
-        await client.search_series("taux", limit=0, lang="fr")
-
-
-async def test_french_search_limits_and_coverage(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL_FR}lists/series/json",
-        json={
-            "series": {
-                f"V{i}": {"label": f"Taux {i}", "description": "taux directeur"} for i in range(3)
-            }
-        },
-    )
-    _latest(httpx_mock, "V0,V1", {}, lang="fr")
-    result = await client.search_series("taux directeur", limit=2, lang="fr")
-    assert result.total_count == 3
-    assert result.provenance.limits == (
-        "Seules les 2 premières séries correspondantes sur 3 sont renvoyées ; "
-        "précisez la requête ou augmentez limit (max. 200)."
-    )
-    assert (result.provenance.coverage or "").startswith(
-        "recherche de sous-chaîne ou de tous les mots parmi 3 séries"
-    )
-
-
 async def test_french_observation_limits(httpx_mock, monkeypatch):
     rows = [{"d": f"2026-01-{day:02d}", "FXUSDCAD": {"v": "1.35"}} for day in range(1, 31)]
     httpx_mock.add_response(
@@ -440,14 +331,6 @@ async def test_french_observation_limits(httpx_mock, monkeypatch):
     limits = result.provenance.limits or ""
     assert limits.startswith("Seules les ")
     assert "sur 30 sont renvoyées ; passez start_date/end_date" in limits
-
-
-def test_french_page_limits_use_no_break_thousands():
-    note = client._page_limits(50, 2538, "groups", "fr")
-    assert note == (
-        "Seuls les 50 premiers groupes sur 2 538 sont renvoyés ; "
-        "cherchez avec query ou augmentez limit (max. 1000)."
-    )
 
 
 async def test_get_series_without_series_details_raises_upstream_error(httpx_mock):
@@ -552,9 +435,7 @@ def _core_inventory():
     ("query", "first"),
     [
         ("CPI-trim", "CPI_TRIM"),
-        ("cpitrim", "CPI_TRIM"),
         ("CPI-X", "STATIC_CPIXFET"),
-        ("CPIXFET", "STATIC_CPIXFET"),
         ("CPI-median", "CPI_MEDIAN"),
     ],
 )

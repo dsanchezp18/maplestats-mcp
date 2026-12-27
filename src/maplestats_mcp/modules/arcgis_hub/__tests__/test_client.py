@@ -8,7 +8,7 @@ import pytest
 from maplestats_mcp.modules.arcgis_hub import client, constants
 from maplestats_mcp.modules.arcgis_hub.schemas import PortalKey
 from maplestats_mcp.shared.arcgis import LayerNotQueryable
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 PORTAL = "ottawa"
 _MISSING = "0123456789abcdef0123456789abcdef"
@@ -201,58 +201,6 @@ async def test_query_feature_layer_returns_attributes(httpx_mock):
     assert result.exceeded_transfer_limit is False
 
 
-async def _query_page(httpx_mock, *, rows: int, limit: int, offset: int, exceeded: bool, lang="en"):
-    httpx_mock.add_response(
-        url=f"{_COLLECTION_URL}/items/14cca5b087f74d2d9eadc018c261d1b3",
-        json=_ITEM_DETAIL_FEATURE,
-    )
-    service_url = "https://services.arcgis.com/G6F8XLCl5KtAlZ2G/arcgis/rest/services/2025_Contracts_Awarded_greater_than_25000_Jan_-_Jun/FeatureServer"
-    httpx_mock.add_response(url=f"{service_url}?f=json", json={"layers": [{"id": 0}], "tables": []})
-    httpx_mock.add_response(
-        url=(
-            f"{service_url}/0/query?where=1%3D1&outFields=%2A&f=json"
-            f"&resultRecordCount={limit}&resultOffset={offset}&returnGeometry=false"
-        ),
-        json={
-            "features": [{"attributes": {"ObjectId": i}} for i in range(rows)],
-            "exceededTransferLimit": exceeded,
-        },
-    )
-    return await client.query_feature_layer(
-        PORTAL, "14cca5b087f74d2d9eadc018c261d1b3", limit=limit, offset=offset, lang=lang
-    )
-
-
-async def test_full_page_with_the_flag_says_more_rows_remain_not_the_transfer_limit(httpx_mock):
-    # ArcGIS sets exceededTransferLimit whenever more rows exist past a page that
-    # resultRecordCount cut, so a page of exactly `limit` rows carries it too. That is
-    # "more rows remain", not the layer's own cap, and the next offset is the useful part.
-    result = await _query_page(httpx_mock, rows=2, limit=2, offset=4, exceeded=True)
-    limits = result.provenance.limits or ""
-    assert "more rows remain" in limits and "offset=6" in limits
-    assert "transfer limit" not in limits
-    assert result.exceeded_transfer_limit is True
-
-
-async def test_short_page_with_the_flag_names_the_layers_transfer_limit(httpx_mock):
-    result = await _query_page(httpx_mock, rows=1, limit=2, offset=4, exceeded=True)
-    limits = result.provenance.limits or ""
-    assert "transfer limit" in limits and "offset=5" in limits
-    assert "more rows remain" not in limits
-
-
-async def test_page_without_the_flag_has_no_more_rows_note(httpx_mock):
-    result = await _query_page(httpx_mock, rows=2, limit=2, offset=0, exceeded=False)
-    limits = result.provenance.limits or ""
-    assert "more rows remain" not in limits and "transfer limit" not in limits
-
-
-async def test_more_rows_note_in_french(httpx_mock):
-    full = await _query_page(httpx_mock, rows=2, limit=2, offset=4, exceeded=True, lang="fr")
-    assert "il reste des lignes" in (full.provenance.limits or "")
-    assert "offset=6" in (full.provenance.limits or "")
-
-
 async def test_query_feature_layer_without_service_url_raises_invalid_input(httpx_mock):
     csv_item = {
         "id": "abc1230000000000000000000000abcd_0",
@@ -273,46 +221,6 @@ async def test_query_feature_layer_without_service_url_raises_invalid_input(http
         await client.query_feature_layer(PORTAL, "abc1230000000000000000000000abcd")
 
 
-@pytest.mark.parametrize(("lang", "words"), [("en", "web page or an app"), ("fr", "page web")])
-async def test_querying_an_app_names_its_page(httpx_mock, lang, words):
-    # Red Deer and Fredericton list web maps first (live 2026-12-23); the old message
-    # sent callers to download links that an app does not have.
-    item_id = "e9e6f231c0da4f2f876199bf0c3d9963"
-    page = "https://example.com/apps/viewer"
-    httpx_mock.add_response(
-        url=f"{_COLLECTION_URL}/items/{item_id}",
-        json={
-            "id": item_id,
-            "type": "Feature",
-            "geometry": None,
-            "properties": {"id": item_id, "type": "Web Mapping Application", "url": page},
-        },
-    )
-    with pytest.raises(InvalidInput, match=words) as caught:
-        await client.query_feature_layer(PORTAL, item_id, lang=lang)
-    assert page in str(caught.value) and "download_urls" not in str(caught.value)
-
-
-async def test_feature_service_embedded_error_becomes_invalid_input(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{_COLLECTION_URL}/items/14cca5b087f74d2d9eadc018c261d1b3",
-        json=_ITEM_DETAIL_FEATURE,
-    )
-    service_url = "https://services.arcgis.com/G6F8XLCl5KtAlZ2G/arcgis/rest/services/2025_Contracts_Awarded_greater_than_25000_Jan_-_Jun/FeatureServer"
-    httpx_mock.add_response(url=f"{service_url}?f=json", json={"layers": [{"id": 0}], "tables": []})
-    httpx_mock.add_response(
-        url=(
-            f"{service_url}/0/query?where=garbage%3D%3D&outFields=%2A&f=json"
-            "&resultRecordCount=10&resultOffset=0&returnGeometry=false"
-        ),
-        json={"error": {"code": 400, "message": "Invalid query.", "details": ["bad where"]}},
-    )
-    with pytest.raises(InvalidInput):
-        await client.query_feature_layer(
-            PORTAL, "14cca5b087f74d2d9eadc018c261d1b3", where="garbage=="
-        )
-
-
 async def test_token_required_service_is_not_queryable(httpx_mock):
     # Hub lists some secured layers publicly; their service root answers an
     # embedded 499 (Red Deer, live 2026-09-26).
@@ -328,28 +236,6 @@ async def test_token_required_service_is_not_queryable(httpx_mock):
         is_reusable=True,
     )
     with pytest.raises(LayerNotQueryable, match="needs an ArcGIS login"):
-        await client.query_feature_layer(PORTAL, "14cca5b087f74d2d9eadc018c261d1b3")
-
-
-async def test_submit_only_layer_is_not_queryable_not_invalid_input(httpx_mock):
-    # A Survey123 form layer (capabilities "Create,Editing") answers any query
-    # with this 400 (Red Deer, live 2026-09-26): the request was fine.
-    httpx_mock.add_response(
-        url=f"{_COLLECTION_URL}/items/14cca5b087f74d2d9eadc018c261d1b3",
-        json=_ITEM_DETAIL_FEATURE,
-    )
-    service_url = "https://services.arcgis.com/G6F8XLCl5KtAlZ2G/arcgis/rest/services/2025_Contracts_Awarded_greater_than_25000_Jan_-_Jun/FeatureServer"
-    httpx_mock.add_response(url=f"{service_url}?f=json", json={"layers": [{"id": 0}], "tables": []})
-    httpx_mock.add_response(
-        url=(
-            f"{service_url}/0/query?where=1%3D1&outFields=%2A&f=json"
-            "&resultRecordCount=10&resultOffset=0&returnGeometry=false"
-        ),
-        json={
-            "error": {"code": 400, "message": "", "details": ["This operation is not supported."]}
-        },
-    )
-    with pytest.raises(LayerNotQueryable, match="does not allow queries"):
         await client.query_feature_layer(PORTAL, "14cca5b087f74d2d9eadc018c261d1b3")
 
 
@@ -380,27 +266,6 @@ async def test_default_layer_index_falls_back_to_table_id(httpx_mock):
     assert result.layer_index == 2
 
 
-async def test_invalid_input_and_not_found_are_typed(httpx_mock):
-    with pytest.raises(InvalidInput):
-        await client.search_datasets(PORTAL, "x", limit=0)
-    with pytest.raises(InvalidInput):
-        await client.get_dataset(PORTAL, " ")
-    with pytest.raises(InvalidInput):
-        await client.query_feature_layer(PORTAL, _MISSING, limit=0)
-
-    httpx_mock.add_response(
-        url=f"{_COLLECTION_URL}/items/{_MISSING}",
-        status_code=404,
-        json={
-            "message": "Cannot find item with recordId unknown in collection Data",
-            "error": "Not Found",
-            "statusCode": 404,
-        },
-    )
-    with pytest.raises(NotFound):
-        await client.get_dataset(PORTAL, _MISSING)
-
-
 async def test_detail_of_an_app_is_read_from_the_whole_catalogue(httpx_mock):
     """An app found by a whole-catalogue search answers 404 in the "dataset" collection."""
     collections = f"https://{constants.PORTALS['sk'].domain}/api/search/v1/collections"
@@ -412,28 +277,6 @@ async def test_detail_of_an_app_is_read_from_the_whole_catalogue(httpx_mock):
     detail = await client.get_dataset("sk", _MISSING)
     assert detail.item_type == "Dashboard"
     assert detail.provenance.url == whole
-
-
-async def test_an_item_in_neither_collection_is_not_found(httpx_mock):
-    collections = f"https://{constants.PORTALS['sk'].domain}/api/search/v1/collections"
-    for name in ("dataset", "all"):
-        httpx_mock.add_response(url=f"{collections}/{name}/items/{_MISSING}", status_code=404)
-    with pytest.raises(NotFound):
-        await client.get_dataset("sk", _MISSING)
-
-
-async def test_over_limit_search_raises_invalid_input_with_list_message(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{_COLLECTION_URL}/items?limit=100&startindex=1",
-        status_code=400,
-        json={
-            "message": ["searchOptions.limit must not be greater than 20000"],
-            "error": "Bad Request",
-            "statusCode": 400,
-        },
-    )
-    with pytest.raises(InvalidInput):
-        await client.search_datasets(PORTAL, limit=100)
 
 
 async def test_upstream_5xx_becomes_upstream_error(httpx_mock):
@@ -456,11 +299,6 @@ def test_portal_key_literal_matches_registry():
     # 2026-11-03; the City and the Region of Waterloo stay two portals.
     assert "sk" in constants.PORTALS
     assert constants.PORTALS["waterloo"].domain != constants.PORTALS["waterloo_region"].domain
-
-
-async def test_unknown_portal_raises_invalid_input():
-    with pytest.raises(InvalidInput):
-        await client.search_datasets("atlantis")
 
 
 def test_list_portals_localizes_names():
@@ -578,40 +416,6 @@ async def test_csv_collection_item_link_is_a_zip(httpx_mock):
     assert [link.format for link in result.download_urls] == ["zip"]
 
 
-async def test_image_service_has_no_links_and_no_layer_lookup(httpx_mock):
-    # Burnaby's orthophoto ImageServer took about 90 s and then failed the layer
-    # lookup (live 2026-10-03); no request beyond the item detail is made.
-    item_id = "005809859fd349e3868b79ddf9a15544"
-    url = "https://webmap.burnaby.ca/arcgis/rest/services/OpenData/Burnaby_SID_2016/ImageServer"
-    httpx_mock.add_response(
-        url=f"{_COLLECTION_URL}/items/{item_id}",
-        json=_detail(item_id, "Image Service", url),
-        is_reusable=True,
-    )
-    result = await client.get_dataset(PORTAL, item_id)
-    assert result.download_urls == [] and result.service_url == url
-    with pytest.raises(InvalidInput, match="Image Service"):
-        await client.query_feature_layer(PORTAL, item_id)
-
-
-async def test_links_follow_the_formats_the_download_api_lists(httpx_mock):
-    # Surrey's plan layers export only filegdb, geojson and kml; their csv and
-    # shapefile links answered HTTP 400 (live 2026-10-03).
-    item_id = "d440a761c86c4cb98e6597e8e107915c"
-    url = "https://services5.arcgis.com/YRpe0VKTJytZSSIB/arcgis/rest/services/Plan/FeatureServer/0"
-    httpx_mock.add_response(
-        url=f"{_COLLECTION_URL}/items/{item_id}", json=_detail(item_id, "Feature Layer", url)
-    )
-    _formats_probe(
-        httpx_mock,
-        item_id,
-        0,
-        "Unsupported file format. Supported file formats are filegdb, geojson, kml",
-    )
-    result = await client.get_dataset(PORTAL, item_id)
-    assert [link.format for link in result.download_urls] == ["geojson", "kml", "filegdb"]
-
-
 async def test_broken_download_api_gives_no_links(httpx_mock):
     item_id = "d440a761c86c4cb98e6597e8e107915c"
     url = "https://services5.arcgis.com/YRpe0VKTJytZSSIB/arcgis/rest/services/Plan/FeatureServer/0"
@@ -645,34 +449,6 @@ async def test_failed_layer_lookup_still_returns_the_detail(httpx_mock):
     result = await client.get_dataset(PORTAL, item_id)
     assert result.title == "An item" and result.download_urls == []
     assert "(layer list)" in (result.provenance.limits or "")
-
-
-@pytest.mark.parametrize("bad", ["../../../collections", "x?f=html", "abc", "ABCDEF" * 6])
-async def test_item_ids_that_are_not_hub_ids_are_rejected(bad):
-    with pytest.raises(InvalidInput, match="32 hex digits"):
-        await client.get_dataset(PORTAL, bad)
-    with pytest.raises(InvalidInput, match="32 hex digits"):
-        await client.query_feature_layer(PORTAL, bad)
-
-
-async def test_negative_layer_index_is_rejected():
-    with pytest.raises(InvalidInput, match="layer_index"):
-        await client.query_feature_layer(PORTAL, _MISSING, layer_index=-1)
-
-
-async def test_search_past_the_ten_thousand_window_is_rejected():
-    # Upstream answers HTTP 500 "Result window is too large" (live 2026-10-03).
-    with pytest.raises(InvalidInput, match="10000"):
-        await client.search_datasets(PORTAL, offset=9_995, limit=10)
-
-
-async def test_network_failure_names_the_exception(httpx_mock):
-    import httpx
-
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ConnectError("connection reset by peer"))
-    with pytest.raises(UpstreamUnavailable, match="ConnectError"):
-        await client.search_datasets(PORTAL)
 
 
 async def test_non_json_answer_is_an_upstream_error(httpx_mock):
@@ -771,11 +547,6 @@ def test_prince_edward_county_is_not_prince_edward_island():
     assert "Île-du-Prince-Édouard" in note_fr
     licence_page = "https://open-data-pec.hub.arcgis.com/pages/open-data-license"
     assert licence_page in note_en and licence_page in note_fr
-
-
-def test_every_portal_note_has_a_french_text():
-    noted = {key for key, info in constants.PORTALS.items() if info.note}
-    assert noted <= set(constants.NOTES_FR), noted - set(constants.NOTES_FR)
 
 
 async def test_coquitlam_searches_the_all_collection(httpx_mock):

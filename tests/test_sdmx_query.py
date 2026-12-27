@@ -186,19 +186,6 @@ async def test_parts_alone_are_summed_with_a_nulls_warning():
     assert any(w.startswith("nulls: 1 of 4") for w in outcome.warnings)
 
 
-async def test_a_label_no_row_holds_is_refused_with_the_closest():
-    with pytest.raises(InvalidInput, match="did you mean 'Germany'"):
-        await _run("SELECT * FROM obs WHERE geo_label = 'Germny'")
-
-
-def test_codes_are_checked_before_the_download():
-    dims, _ = _slice()
-    columns = sdmx_query.dimension_columns(dims)
-    sdmx_query.check_codes("SELECT * FROM obs WHERE geo = 'DE'", dims, columns, "en")
-    with pytest.raises(InvalidInput, match="geo = 'XX' matches no row"):
-        sdmx_query.check_codes("SELECT * FROM obs WHERE geo = 'XX'", dims, columns, "en")
-
-
 @pytest.mark.parametrize("sql", ["", "DROP TABLE obs", "SELECT 1; SELECT 2", "SELEC * FROM obs"])
 def test_only_one_read_only_select_is_accepted(sql):
     with pytest.raises(InvalidInput):

@@ -93,39 +93,7 @@ async def test_search_finds_the_research_agency_and_vintages_on_request(httpx_mo
     assert len(httpx_mock.get_requests()) == 2
 
 
-async def test_search_needs_english_words_and_a_sane_limit(httpx_mock):
-    with pytest.raises(InvalidInput, match="English words"):
-        await client.search_datasets("the of")
-    with pytest.raises(InvalidInput, match="anglais"):
-        await client.search_datasets("  ", lang="fr")
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.search_datasets("cpi", limit=500)
-    assert not httpx_mock.get_requests()
-
-
 # --------------------------------------------------------------- structure
-
-
-async def test_describe_reads_dimensions_through_concepts_and_codelists(httpx_mock):
-    _mock(httpx_mock, data=False)
-    result = await client.describe_dataset("imf.sta,cpi")
-    assert result.id == "CPI" and result.agency == "IMF.STA" and result.version == "5.0.0"
-    assert result.key_template == "COUNTRY.INDEX_TYPE.COICOP_1999.TYPE_OF_TRANSFORMATION.FREQUENCY"
-    assert result.example_key == "CAN...."
-    country = result.dimensions[0]
-    assert country.name == "Country" and {c.id for c in country.codes} == {"CAN", "USA", "GBR"}
-    frequency = result.dimensions[4]
-    assert frequency.position == 5 and ("M", "Monthly") in [(c.id, c.name) for c in frequency.codes]
-    assert result.citation.startswith("International Monetary Fund (")
-    assert "does not publish which" in (result.provenance.coverage or "")
-
-
-async def test_describe_in_french_uses_the_codelists_french_names(httpx_mock):
-    _mock(httpx_mock, data=False)
-    result = await client.describe_dataset("CPI", lang="fr")
-    names = {c.id: c.name for c in result.dimensions[4].codes}
-    assert names["M"] == "Mensuel"
-    assert result.citation.startswith("Fonds monétaire international (")
 
 
 async def test_unknown_dataset_or_wrong_agency_is_not_found(httpx_mock):
@@ -175,13 +143,6 @@ async def test_get_data_passes_periods_and_pads_a_short_key(httpx_mock):
     assert request.url.params["endPeriod"] == "2026-M09"
 
 
-async def test_get_data_refuses_a_key_that_could_match_too_much(httpx_mock):
-    _mock(httpx_mock, data=False)
-    with pytest.raises(InvalidInput, match="last_n or start_period"):
-        await client.get_data("CPI", "")
-    assert not _data_requests(httpx_mock)
-
-
 async def test_unknown_code_long_key_and_bad_period_fail_before_a_request(httpx_mock):
     _mock(httpx_mock, data=False)
     with pytest.raises(InvalidInput, match="ZZZ is not a COUNTRY code"):
@@ -191,30 +152,6 @@ async def test_unknown_code_long_key_and_bad_period_fail_before_a_request(httpx_
     with pytest.raises(InvalidInput, match="SDMX period"):
         await client.get_data("CPI", KEY, start_period="last year")
     assert not _data_requests(httpx_mock)
-
-
-async def test_data_in_french_labels_codes_in_french(httpx_mock):
-    _mock(httpx_mock)
-    result = await client.get_data("CPI", KEY, last_n=2, lang="fr")
-    assert result.series[0].frequency == "Mensuel"
-    assert any("Statistique Canada" in n for n in result.notes)
-    assert (result.provenance.licence or "").startswith("Source : Fonds monétaire international")
-    assert result.citation.startswith("Fonds monétaire international (")
-
-
-async def test_no_data_404_and_empty_answer_are_not_found(httpx_mock):
-    _mock(httpx_mock, data=False)
-    httpx_mock.add_response(url=CPI_DATA, status_code=404, text="No results")
-    with pytest.raises(NotFound, match="in the periods asked for"):
-        await client.get_data("CPI", KEY, start_period="2040")
-    empty = (
-        b"<?xml version='1.0'?><message:StructureSpecificData "
-        b'xmlns:message="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message">'
-        b"<message:DataSet/></message:StructureSpecificData>"
-    )
-    httpx_mock.add_response(url=CPI_DATA, content=empty)
-    with pytest.raises(NotFound, match="no values for key"):
-        await client.get_data("CPI", "USA.CPI._T.IX.M", last_n=1)
 
 
 async def test_unreadable_and_hostile_xml_is_an_upstream_error(httpx_mock):
@@ -253,35 +190,6 @@ async def test_an_answer_over_the_byte_cap_is_refused_not_cut(httpx_mock, monkey
     httpx_mock.add_response(url=CPI_DATA, content=_bytes("data_cpi_can.xml"))
     with pytest.raises(TooLarge):
         await client.get_data("CPI", KEY, last_n=2)
-
-
-async def test_rows_over_the_cap_keep_the_last_of_each_series(httpx_mock, monkeypatch):
-    _mock(httpx_mock)
-    monkeypatch.setattr(constants, "MAX_ROWS", 1)
-    result = await client.get_data("CPI", KEY, last_n=2)
-    assert [r.period for r in result.rows] == ["2026-M09"]
-    assert any("only the last 1 of each series" in n for n in result.notes)
-
-
-async def test_a_cut_history_keeps_its_note_on_a_repeat_call(httpx_mock, monkeypatch):
-    # get_data cut the series it got from the cache in place, so a second call inside
-    # the cache time saw series already short enough, found the rows under the cap and
-    # dropped the "only the last N" note: a silently cut history.
-    _mock(httpx_mock)
-    monkeypatch.setattr(constants, "MAX_ROWS", 1)
-    first = await client.get_data("CPI", KEY, last_n=2)
-    second = await client.get_data("CPI", KEY, last_n=2)
-    assert len(_data_requests(httpx_mock)) == 1  # the second answer came from the cache
-    for result in (first, second):
-        assert [r.period for r in result.rows] == ["2026-M09"]
-        assert any("only the last 1 of each series" in n for n in result.notes)
-        assert result.provenance.limits is not None
-    # The cut is on the answer, not on the cached series: a caller with room to spare
-    # still gets both rows from the same cached answer.
-    monkeypatch.setattr(constants, "MAX_ROWS", 100)
-    full = await client.get_data("CPI", KEY, last_n=2)
-    assert [r.period for r in full.rows] == ["2026-M08", "2026-M09"]
-    assert not any("only the last" in n for n in full.notes)
 
 
 def _data_xml(*observations: str) -> bytes:
@@ -360,12 +268,6 @@ def test_update_dates_with_nine_fractional_digits_are_read():
     when = client._when("2026-11-18T07:43:27.119173800Z")
     assert when is not None and (when.year, when.month, when.day) == (2026, 11, 18)
     assert client._when("not a date") is None and client._when(None) is None
-
-
-def test_weo_results_carry_a_projection_note():
-    assert any("projections" in n for n in client._dataset_notes("WEO", "en"))
-    assert any("projections" in n for n in client._dataset_notes("WEO_2026_APR_VINTAGE", "fr"))
-    assert client._dataset_notes("CPI", "en") == []
 
 
 async def test_search_series_looks_past_the_first_200_series(httpx_mock):

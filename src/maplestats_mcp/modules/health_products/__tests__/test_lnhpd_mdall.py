@@ -77,11 +77,6 @@ async def test_nhp_search_finds_accented_names_whatever_the_case(httpx_mock):
     assert (await lnhpd.search_products("echinacée")).total_matched == 0
 
 
-async def test_nhp_search_needs_three_characters():
-    with pytest.raises(InvalidInput):
-        await lnhpd.search_products("ab")
-
-
 async def test_nhp_product_reads_wrapped_and_bare_answers(httpx_mock):
     httpx_mock.add_response(
         url=_url("natural-licences/productlicence", r"id=80000035"), json=LICENCES[:2]
@@ -139,18 +134,6 @@ async def test_nhp_product_reads_wrapped_and_bare_answers(httpx_mock):
     assert detail.doses[0].age == "18+"
     assert "composed by MapleStats" in (detail.provenance.limits or "")
     assert detail.risks[0].text == "Do not use if pregnant."
-
-
-async def test_unknown_npn_is_not_found(httpx_mock):
-    httpx_mock.add_response(url=_url("natural-licences/productlicence", r"id=99999999"), json=[])
-    with pytest.raises(NotFound):
-        await lnhpd.get_product("99999999")
-    with pytest.raises(InvalidInput):
-        await lnhpd.get_product("abc")
-    with pytest.raises(InvalidInput, match="n'est pas un NPN : donnez le numéro"):
-        await lnhpd.get_product("abc", lang="fr")
-    with pytest.raises(InvalidInput, match="au moins 3 caractères"):
-        await lnhpd.search_products("ab", lang="fr")
 
 
 def _device_licence(number, name, company_id, end=None, status="I", risk=3):

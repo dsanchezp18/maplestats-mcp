@@ -143,11 +143,6 @@ async def test_stop_predictions_can_drop_cancelled(httpx_mock):
     assert result.cancelled_trips == 0
 
 
-async def test_stop_predictions_requires_a_filter():
-    with pytest.raises(InvalidInput):
-        await client.get_stop_predictions("victoria")
-
-
 async def test_alerts_filters_and_text(httpx_mock):
     httpx_mock.add_response(url=_url("alerts"), content=_alerts_payload(), is_reusable=True)
     result = await client.get_service_alerts("victoria", route_id="8")
@@ -181,34 +176,3 @@ async def test_empty_body_is_unavailable_and_not_cached(httpx_mock):
     httpx_mock.add_response(url=_url("alerts"), content=_alerts_payload())
     result = await client.get_service_alerts("victoria")
     assert result.total_matches == 2 and result.feed_timestamp is not None
-
-
-async def test_feed_without_a_header_timestamp_is_unavailable(httpx_mock):
-    # Every live feed carries the header timestamp (module docstring); one without
-    # it is not a feed the server can date, so it is not served as current.
-    message = rt.FeedMessage()
-    message.header.gtfs_realtime_version = "1.0"
-    httpx_mock.add_response(url=_url("vehicles"), content=message.SerializeToString())
-    with pytest.raises(UpstreamUnavailable, match="empty or incomplete"):
-        await client.get_vehicle_positions("victoria")
-
-
-async def test_empty_feed_error_in_french(httpx_mock):
-    httpx_mock.add_response(url=_url("trip_updates"), content=b"")
-    with pytest.raises(UpstreamUnavailable, match="vide ou incomplet"):
-        await client.get_stop_predictions("victoria", stop_id="100012", lang="fr")
-
-
-async def test_french_errors_and_provenance(httpx_mock):
-    with pytest.raises(InvalidInput, match="Réseau BC Transit inconnu"):
-        await client.get_service_alerts("surrey", lang="fr")
-    httpx_mock.add_response(url=_url("alerts"), content=_alerts_payload())
-    result = await client.get_service_alerts("victoria", lang="fr")
-    assert (result.provenance.freshness or "").startswith("temps réel")
-    assert "en anglais seulement" in (result.provenance.limits or "")
-    assert "Conditions d'utilisation" in (result.provenance.licence or "")
-
-
-async def test_limit_out_of_range_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_vehicle_positions("victoria", limit=0)

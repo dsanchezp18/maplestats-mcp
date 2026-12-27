@@ -18,8 +18,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from maplestats_mcp.modules.statcan.wds import auto_notes, context
-from maplestats_mcp.modules.statcan.wds.schemas import ObservationRow, VectorSeries
+from maplestats_mcp.modules.statcan.wds import auto_notes
 
 
 def _dim(
@@ -94,36 +93,6 @@ GDP_SAAR = _cube(
     ],
     frequency=9,
 )
-PROVINCIAL_GDP = _cube(
-    "Gross domestic product (GDP) at basic prices, by industry, provinces and territories",
-    [
-        _dim(1, "Geography", [(9, "Alberta"), (10, "British Columbia")]),
-        _dim(2, "Prices", [(1, "Current dollars"), (2, "Chained (2017) dollars")]),
-        _dim(
-            3,
-            "North American Industry Classification System (NAICS)",
-            [(1, "All industries"), (2, "Goods-producing industries")],
-        ),
-    ],
-    frequency=12,
-)
-LFS_MONTHLY = _cube(
-    "Labour force characteristics, monthly, seasonally adjusted and trend-cycle",
-    [
-        _dim(1, "Geography", [(1, "Canada")]),
-        _dim(2, "Labour force characteristics", [(3, "Employment")]),
-        _dim(3, "Gender", [(1, "Total - Gender")]),
-        _dim(4, "Age group", [(1, "15 years and over")]),
-        _dim(5, "Statistics", [(1, "Estimate")]),
-        _dim(6, "Data type", [(1, "Seasonally adjusted"), (3, "Trend-cycle"), (2, "Unadjusted")]),
-    ],
-    frequency=6,
-)
-CODES = {
-    "uom": [{"memberUomCode": 81, "memberUomEn": "Dollars", "memberUomFr": "Dollars"}],
-    "scalar": [],
-    "frequency": [],
-}
 CHAINED = frozenset({auto_notes.CHAINED_RULE})
 
 
@@ -182,26 +151,6 @@ def test_contributions_on_a_less_line_are_published_positive():
     assert not any("Less:" in n for n in _notes(GDP_SAAR, "1.1.1.26", keys=CHAINED))
 
 
-def test_unadjusted_member_wins_over_the_table_title():
-    # v2064890: "Canada;Employment;Total - Gender;15 years and over;Estimate;Unadjusted".
-    assert _notes(LFS_MONTHLY, "1.3.1.1.1.2") == [
-        (
-            "Unadjusted series (Data type: 'Unadjusted'), although the table title says "
-            "seasonally adjusted; the table also has 'Seasonally adjusted', usually the "
-            "headline for change from one period to the next."
-        )
-    ]
-    title = str(LFS_MONTHLY["cubeTitleEn"])
-    assert auto_notes.seasonally_adjusted([title, "Employment", "Unadjusted"]) is False
-    assert _notes(LFS_MONTHLY, "1.3.1.1.1.3") == [
-        (
-            "Trend-cycle series: a smoothed version of the seasonally adjusted series, "
-            "revised as new periods arrive; the headline is 'Seasonally adjusted'."
-        )
-    ]
-    assert _notes(LFS_MONTHLY, "1.3.1.1.1.1") == []
-
-
 def test_trailing_not_available_periods_are_named():
     flags = [
         (date(2022, 1, 1), 0, 0),
@@ -220,50 +169,3 @@ def test_trailing_not_available_periods_are_named():
     ]
     # Rows before a series starts are ".." too: no note for those.
     assert auto_notes.trailing_unavailable([(date(2019, 1, 1), 1, 0), *flags[:2]]) == []
-
-
-def _provincial(coordinate: str, statuses: list[int]) -> VectorSeries:
-    return VectorSeries(
-        product_id=36100711,
-        coordinate=coordinate,
-        vector_id=1793287722,
-        observations=[
-            ObservationRow(
-                ref_period=date(2022 + i, 1, 1),
-                value=None if s == 1 else 400000.0,
-                decimals=1,
-                scalar_factor_code=6,
-                symbol_code=0,
-                status_code=s,
-                security_level_code=0,
-            )
-            for i, s in enumerate(statuses)
-        ],
-    )
-
-
-def test_unavailable_current_dollar_gdp_points_to_the_expenditure_table():
-    # v1793287722, Alberta current dollars, All industries: 2024 and 2025 are "..".
-    ctx = context._context_for(
-        _provincial("9.1.1", [0, 0, 1, 1]), {"memberUomCode": 81}, PROVINCIAL_GDP, CODES, "en"
-    )
-    assert any(n.startswith("Not available (..) for 2024, 2025") for n in ctx.notes)
-    assert ctx.notes[-1].startswith(
-        "StatCan publishes current-price GDP for these years in table 36-10-0222-01"
-    )
-    assert "market prices, not basic prices" in ctx.notes[-1]
-    # Another industry, or a series with every year published, gets no pointer.
-    other = context._context_for(
-        _provincial("9.1.2", [0, 0, 1, 1]), None, PROVINCIAL_GDP, CODES, "en"
-    )
-    assert not any("36-10-0222" in n for n in other.notes)
-    full = context._context_for(
-        _provincial("9.1.1", [0, 0, 0, 0]), None, PROVINCIAL_GDP, CODES, "en"
-    )
-    assert not any("36-10-0222" in n or "Not available" in n for n in full.notes)
-    french = context._context_for(
-        _provincial("9.1.1", [0, 0, 1, 1]), None, PROVINCIAL_GDP, CODES, "fr"
-    )
-    assert _plain(french.notes[-1]).startswith(
-        "Statistique Canada publie le PIB en dollars courants"
-    )

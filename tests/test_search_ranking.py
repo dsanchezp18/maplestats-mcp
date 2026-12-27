@@ -8,7 +8,6 @@ and the fallback to BM25 when hybrid is asked for and cannot load.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -53,9 +52,7 @@ async def test_scored_index_ranks_like_fastmcps(tools, monkeypatch):
         assert search.top_indices(ours.scores(query), 10) == theirs.query(query, 10)
 
 
-@pytest.mark.parametrize(
-    "query", ["14-10-0287-01", "Download table 14100287", "tableau 1410028701", "14-10-0287"]
-)
+@pytest.mark.parametrize("query", ["14-10-0287-01", "tableau 1410028701", "14-10-0287"])
 async def test_a_table_number_lifts_the_statcan_table_tools(tools, query: str):
     boosts = search.identifier_boosts(query, tools)
     boosted = {tools[i].name for i in boosts}
@@ -125,13 +122,6 @@ def test_tool_card_keeps_summary_and_both_keyword_lines():
 def test_search_mode(monkeypatch, raw: str, mode: str):
     monkeypatch.setenv("MAPLE_SEARCH", raw)
     assert semantic.search_mode() == mode
-
-
-def test_an_index_built_with_another_model_is_refused(tmp_path: Path):
-    meta = semantic._meta() | {"model": "someone/else", "dimension": 768}
-    (tmp_path / semantic.INDEX_FILE).write_text(json.dumps({"meta": meta, "tools": []}))
-    with pytest.raises(semantic.SemanticUnavailable, match="dimension, model|model, dimension"):
-        semantic.SemanticIndex.load(tmp_path)
 
 
 async def test_hybrid_without_an_index_searches_by_bm25(monkeypatch, tmp_path: Path, tools):

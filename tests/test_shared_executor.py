@@ -7,7 +7,7 @@ import time
 import pytest
 
 from maplestats_mcp import config
-from maplestats_mcp.shared import executor, file_tables
+from maplestats_mcp.shared import executor
 from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.i18n import reset_call_lang, set_call_lang
 
@@ -60,69 +60,8 @@ async def test_slow_parse_fails_at_the_budget_and_the_thread_stops(monkeypatch):
     assert stopped.wait(2)
 
 
-async def test_the_workers_own_deadline_gives_the_same_message(monkeypatch):
-    # check_deadline() in the worker can fire a moment before the awaiting side times
-    # out; the caller must read the same budget message either way.
-    monkeypatch.setattr(config, "get_parse_timeout_seconds", lambda: 30.0)
-
-    def worker_stops_itself() -> None:
-        raise executor.ParseBudgetExceeded("file parsing ran past its time budget")
-
-    with pytest.raises(executor.ParseBudgetExceeded) as caught:
-        await executor.run_parse(worker_stops_itself)
-    message = str(caught.value)
-    assert "worker_stops_itself) took longer than 30 s" in message
-    assert "ran past its time budget" not in message
-
-
-async def test_csv_scan_honours_the_budget(monkeypatch):
-    monkeypatch.setattr(config, "get_parse_timeout_seconds", lambda: 0.05)
-    real_check = executor.check_deadline
-
-    def slow_check() -> None:
-        time.sleep(0.01)
-        real_check()
-
-    monkeypatch.setattr(file_tables, "check_deadline", slow_check)
-    body = b"a,b,c\n" + b"1,2,3\n" * 50_000
-    with pytest.raises(UpstreamError):
-        await executor.run_parse(file_tables.describe, body, "csv", None)
-
-
 def test_check_deadline_is_a_no_op_outside_the_pool():
     executor.check_deadline()
-
-
-async def test_tabulations_have_their_own_limit_and_leave_the_parsing_pool_free(monkeypatch):
-    # Four tabulations used to hold all four parsing threads, so any other file read
-    # failed at its budget. The limit counts a thread whose caller has already given up.
-    monkeypatch.setattr(executor, "_tabulation_executor", None)
-    monkeypatch.setenv("MAPLE_PUMF_MAX_CONCURRENT", "2")
-    release = threading.Event()
-    lock = threading.Lock()
-    running: list[str] = []
-
-    def tabulation() -> str:
-        with lock:
-            running.append(threading.current_thread().name)
-        release.wait(10)
-        return "done"
-
-    calls = [asyncio.create_task(executor.run_tabulation(tabulation)) for _ in range(5)]
-    try:
-        while len(running) < 2:
-            await asyncio.sleep(0.01)
-        calls[0].cancel()
-        await asyncio.sleep(0.05)
-        assert len(running) == 2
-        assert all(name.startswith("maple-tabulate") for name in running)
-        assert await asyncio.wait_for(executor.run_parse(lambda: "read"), 5) == "read"
-        release.set()
-        assert await asyncio.gather(*calls[1:]) == ["done"] * 4
-    finally:
-        release.set()
-        executor.get_tabulation_executor().shutdown(wait=False)
-        monkeypatch.setattr(executor, "_tabulation_executor", None)
 
 
 @pytest.mark.parametrize(

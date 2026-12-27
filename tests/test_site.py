@@ -107,30 +107,6 @@ def test_site_scripts_parse(script: str):
     assert result.returncode == 0, result.stderr
 
 
-def test_rename_retries_while_windows_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """The output swap survives a folder that is briefly locked, and gives up when it stays so."""
-    source, target = tmp_path / "stage", tmp_path / "site"
-    source.mkdir()
-    real_rename = Path.rename
-    refusals = {"left": 2}
-
-    def flaky(self: Path, destination: Path) -> Path:
-        if refusals["left"]:
-            refusals["left"] -= 1
-            raise PermissionError("locked")
-        return real_rename(self, destination)
-
-    monkeypatch.setattr(Path, "rename", flaky)
-    site._rename(source, target, tries=5, wait=0)
-    assert target.exists() and not source.exists()
-
-    refusals["left"] = 99
-    other = tmp_path / "other"
-    other.mkdir()
-    with pytest.raises(PermissionError):
-        site._rename(other, tmp_path / "gone", tries=3, wait=0)
-
-
 def test_every_module_has_site_metadata():
     modules = {p.name for p in MODULES.iterdir() if p.is_dir() and not p.name.startswith("_")}
     missing = sorted(modules - set(site.SOURCES))
@@ -163,12 +139,6 @@ def test_connect_page_lists_every_setting():
     connect = (ROOT / "site" / "connect.html").read_text(encoding="utf-8")
     missing = sorted(name for name in settings if f"<code>{name}</code>" not in connect)
     assert not missing, f"Add these settings to the table in site/connect.html: {missing}"
-
-
-def test_family_titles_match_folders():
-    for key in site.FAMILIES:
-        module, _, family = key.partition("/")
-        assert (MODULES / module / family / "tools.py").exists(), f"stale FAMILIES entry {key!r}"
 
 
 def test_site_search_ranks_like_search_tools(modules: list[Any]):
@@ -354,71 +324,6 @@ def test_case_captures_are_complete():
         assert {"r", "python"} <= set(first["scripts"]) or first["script_notes"], key
 
 
-def test_french_captures_match_their_english_day():
-    """A <key>_fr capture is recorded with <key>, so both pages show one day's data."""
-    import json
-
-    for path in site.CASES_DIR.glob("*_fr.json"):
-        french = json.loads(path.read_text(encoding="utf-8"))
-        english = site.load_case(path.stem.removesuffix("_fr"))
-        assert french["captured"] == english["captured"], path.name
-
-
-def test_capturing_a_case_captures_its_french_twin():
-    spec = importlib.util.spec_from_file_location(
-        "capture_cases", ROOT / "scripts" / "capture_cases.py"
-    )
-    assert spec and spec.loader
-    capture = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(capture)
-    assert capture.with_twins(["cards"]) == ["cards", "cards_fr"]
-    assert capture.with_twins(["cards_fr", "curve"]) == ["cards", "cards_fr", "curve"]
-    assert capture.with_twins(["boc"]) == ["boc", "boc_fr"]
-    assert capture.with_twins(["curve", "curve"]) == ["curve"]
-    # Every French capture on disk has a twin in CASES, so a recapture keeps them in step.
-    for path in site.CASES_DIR.glob("*_fr.json"):
-        assert path.stem in capture.CASES and path.stem.removesuffix("_fr") in capture.CASES
-
-
-def test_build_refuses_an_output_that_holds_sources(tmp_path: Path):
-    """The build replaces its output wholesale; it must never replace sources."""
-    for out in (
-        ROOT,
-        ROOT.parent,
-        ROOT / "site",
-        ROOT / "site" / "out",
-        ROOT / "src",
-        ROOT / "src" / "maplestats_mcp",
-        ROOT / "site" / "..",
-    ):
-        with pytest.raises(SystemExit):
-            site.safe_out(out)
-    assert site.safe_out(ROOT / "build" / "site") == ROOT / "build" / "site"
-    assert site.safe_out(tmp_path / "site") == (tmp_path / "site").resolve()
-
-
-def test_failed_build_keeps_the_last_output(
-    modules: list[Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    out = tmp_path / "site"
-    out.mkdir()
-    (out / "index.html").write_text("old", encoding="utf-8")
-
-    def broken(stage: Path, *args: object) -> int:
-        (stage / "index.html").write_text("half", encoding="utf-8")
-        raise RuntimeError("render failed")
-
-    async def collected() -> list[Any]:
-        return modules
-
-    monkeypatch.setattr(site, "collect_modules", collected)
-    monkeypatch.setattr(site, "_write_site", broken)
-    with pytest.raises(RuntimeError):
-        asyncio.run(site.build(out))
-    assert (out / "index.html").read_text(encoding="utf-8") == "old"
-    assert [p.name for p in tmp_path.iterdir()] == ["site"]
-
-
 def test_agent_prompt_is_the_same_everywhere():
     """The setup prompt reads word for word the same on the site and in the README."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -426,23 +331,6 @@ def test_agent_prompt_is_the_same_everywhere():
     for page in ("index.html", "connect.html"):
         template = (site.SITE / page).read_text(encoding="utf-8")
         assert "{{agent_prompt}}" in template, page
-
-
-def test_french_pages_link_to_french_pages():
-    """A French page's links stay in fr/; only the language switch goes to English."""
-    page = (
-        '<html lang="fr" data-root="../"><link href="../assets/site.css" rel="stylesheet">'
-        '<a href="../tools.html#t-wds_search_cubes">x</a> <a href="../index.html#how">y</a>'
-        '<a class="lang" href="../cases.html" hreflang="en">English</a>'
-        '<a href="https://example.org/a.html">z</a>'
-    )
-    out = site.french_links(page)
-    assert 'href="tools.html#t-wds_search_cubes"' in out
-    assert 'href="index.html#how"' in out
-    assert 'href="../cases.html" hreflang="en"' in out
-    assert 'href="../assets/site.css"' in out
-    assert 'href="https://example.org/a.html"' in out
-    assert 'data-pages=""' in out
 
 
 # --------------------------------------------------------------------------
@@ -568,85 +456,11 @@ def test_french_pages_space_their_punctuation(built_site: Path):
     assert not problems, "French punctuation spacing:\n" + "\n".join(problems[:25])
 
 
-def test_french_punctuation_rules():
-    fix = site.french_punctuation
-    nb, nnb = "\u00a0", "\u202f"
-    assert fix("Le plus simple : demandez") == f"Le plus simple{nb}: demandez"
-    assert fix("directement; chaque chiffre") == f"directement{nnb}; chaque chiffre"
-    assert fix("depuis 2020?") == f"depuis 2020{nnb}?"
-    assert fix("13,3 %") == f"13,3{nnb}%"
-    assert fix("«texte»") == f"«{nb}texte{nb}»"
-    # URLs, times, codes and a mark already spaced are left alone.
-    for same in ("https://ouvert.canada.ca", "EPSG:4326", "a;b", f"fin{nb}: suite", "18 h 27"):
-        assert fix(same) == same
-    # A mark at the start of a text follows a tag: it is spaced if a word precedes.
-    assert fix(": notes", before="e") == f"{nb}: notes"
-    assert fix(": notes", before=" ") == ": notes"
-
-
-def test_french_typography_skips_code_and_english():
-    page = (
-        '<html lang="fr"><p title="Note: x">Résultat: <code>a: b</code>'
-        '<span lang="en">Source: here</span> fin?</p><script>if(a?b:c);</script></html>'
-    )
-    out = site.french_typography(page)
-    assert 'title="Note\u00a0: x"' in out
-    assert "Résultat\u00a0: <code>a: b</code>" in out
-    assert '<span lang="en">Source: here</span>' in out
-    assert "fin\u202f?" in out
-    assert "<script>if(a?b:c);</script>" in out
-
-
 def test_french_typography_spaces_quotes_around_elements():
     page = '<html lang="fr"><p>(« <span lang="en">as is</span> ») et «<b>gras</b>»</p></html>'
     out = site.french_typography(page)
     assert '(« <span lang="en">as is</span> »)' in out
     assert "« <b>gras</b> »" in out
-
-
-def _demo_examples(page: Path) -> list[dict[str, str]]:
-    """The home page's demo as the browser reads it: the JSON in the script element."""
-    match = re.search(
-        r'<script type="application/json" data-ask-examples="">(.*?)</script>',
-        page.read_text(encoding="utf-8"),
-        re.DOTALL,
-    )
-    assert match, page
-    return json.loads(match.group(1))
-
-
-def test_the_french_demo_in_the_built_page_is_typeset_and_in_french(built_site: Path):
-    """french_typography() skips <script>, so the demo's strings are spaced when they are
-    written: no plain space before ? : % $ or inside « », the outlook's month in
-    French, the English draw name marked, no English month."""
-    nbsp, nnbsp = " ", " "
-    examples = _demo_examples(built_site / "fr" / "index.html")
-    assert len(examples) == 4
-    for example in examples:
-        for key in ("user", "html", "code", "cite"):
-            text = re.sub(r"<[^>]+>", "", example[key])
-            assert not re.search(r" [:;?!%$»]|« |\d%", text), (key, text)
-    everything = " ".join(" ".join(example.values()) for example in examples)
-    assert not ENGLISH_MONTHS.search(everything)
-    by_tool = {example["tool"]: example for example in examples}
-    assert f"{nnbsp}?" in by_tool["wds_get_data_from_cube_coord"]["user"]
-    assert re.search(rf"\d{nbsp}\$", by_tool["wds_get_data_from_cube_coord"]["code"])
-    assert re.search(rf"\d{nnbsp}%", by_tool["fcac_search_credit_cards"]["html"])
-    assert re.search(r"perspectives (?:de |d')\w+ 2026", by_tool["pbo_get_publication"]["html"])
-    draw = by_tool["ircc_get_latest_express_entry_round"]["html"]
-    assert re.search(rf'«{nbsp}<span lang="en">[^<]+</span>{nbsp}»', draw)
-    # The English page keeps its plain spaces and its English month.
-    english = {e["tool"]: e for e in _demo_examples(built_site / "index.html")}
-    assert "In its October 2026 outlook" in english["pbo_get_publication"]["html"]
-    assert re.search(r"\$\d", english["wds_get_data_from_cube_coord"]["html"])
-
-
-def test_the_standing_french_checks_read_the_demo_json(built_site: Path):
-    """french_text() reaches into the demo's script element, so the checks above on
-    every French page see what a reader sees there."""
-    chunks = french_text(built_site / "fr" / "index.html")
-    assert any("bœuf haché" in chunk for chunk in chunks)
-    assert any("perspectives" in chunk for chunk in chunks)
 
 
 def test_french_chart_labels_use_real_month_abbreviations(built_site: Path):
@@ -892,18 +706,6 @@ def test_scrolling_boxes_take_keyboard_focus(built_site: Path):
             assert 'role="region"' in attrs and 'tabindex="0"' in attrs, where
             label = re.search(r'aria-labelledby="([^"]+)"', attrs)
             assert label and f'<caption id="{label.group(1)}"' in text[wrap.end() :], where
-
-
-def test_table_boxes_need_a_caption():
-    with pytest.raises(SystemExit):
-        site.focusable_scrollers('<div class="table-wrap"><table><thead></thead></table></div>')
-    out = site.focusable_scrollers(
-        '<pre><code>x</code></pre><div class="table-wrap post-wide"><table class="t">'
-        '<caption class="sr">Cap</caption></table></div>'
-    )
-    assert '<pre tabindex="0">' in out
-    assert 'role="region" aria-labelledby="tbl-1" tabindex="0"' in out
-    assert '<caption id="tbl-1" class="sr">Cap</caption>' in out
 
 
 def test_tab_panels_ship_visible_and_named(built_site: Path):

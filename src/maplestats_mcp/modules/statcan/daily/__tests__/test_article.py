@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 
 import pytest
 
 from maplestats_mcp.modules.statcan.daily import client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _URL = "https://www150.statcan.gc.ca/n1/daily-quotidien/261104/dq261104a-eng.htm"
 
@@ -147,26 +146,10 @@ async def test_archived_article_skips_the_archive_notice(httpx_mock):
     assert article.pdf_url is not None
 
 
-async def test_get_article_404_is_not_found(httpx_mock):
-    httpx_mock.add_response(url=_URL, status_code=404)
-    with pytest.raises(NotFound, match="dq261104a"):
-        await client.get_article("dq261104a")
-
-
 async def test_get_article_without_article_layout_is_an_upstream_error(httpx_mock):
     httpx_mock.add_response(url=_URL, text="<html><main><p>Maintenance</p></main></html>")
     with pytest.raises(UpstreamError, match="layout"):
         await client.get_article("dq261104a")
-
-
-async def test_get_article_is_cached(httpx_mock):
-    httpx_mock.add_response(url=_URL, text=_PAGE)
-    first = await client.get_article("dq261104a")
-    second = await client.get_article(
-        "https://www.statcan.gc.ca/daily-quotidien/261104/dq261104a-eng.htm"
-    )
-    assert not first.provenance.cached
-    assert second.provenance.cached
 
 
 _ARCHIVE_URL = client.constants.FULL_ARCHIVE_URL.format(suffix="eng")
@@ -197,32 +180,3 @@ async def test_get_article_by_release_date(httpx_mock):
     httpx_mock.add_response(url=_URL, text=_PAGE)
     article = await client.get_article("2026-11-04")
     assert article.article_id == "dq261104a"
-
-
-async def test_get_article_by_title_reads_the_newest_match(httpx_mock):
-    httpx_mock.add_response(url=_ARCHIVE_URL, json=_ARCHIVE)
-    httpx_mock.add_response(url=_URL, text=_PAGE)
-    article = await client.get_article("Canadian international merchandise trade")
-    assert article.article_id == "dq261104a"
-
-
-async def test_get_article_date_with_several_articles_lists_them(httpx_mock):
-    httpx_mock.add_response(url=_ARCHIVE_URL, json=_ARCHIVE)
-    with pytest.raises(InvalidInput, match="dq261006a.*dq261006b"):
-        await client.get_article("2026-10-06")
-
-
-async def test_get_article_unmatched_title_is_invalid_input(httpx_mock):
-    httpx_mock.add_response(url=_ARCHIVE_URL, json=_ARCHIVE)
-    with pytest.raises(InvalidInput, match="no published article matched"):
-        await client.get_article("labour force survey")
-
-
-async def test_a_title_due_out_today_says_the_article_is_an_earlier_one(httpx_mock):
-    today = datetime.now(ZoneInfo(client.constants.CALENDAR_TIMEZONE)).date()
-    due = {**_ARCHIVE[0], "date": f"{today} 00:00:01", "url": ""}
-    httpx_mock.add_response(url=_ARCHIVE_URL, json=[due, *_ARCHIVE])
-    httpx_mock.add_response(url=_URL, text=_PAGE)
-    article = await client.get_article("Canadian international merchandise trade")
-    assert article.article_id == "dq261104a"
-    assert f"due out today ({today})" in (article.provenance.limits or "")

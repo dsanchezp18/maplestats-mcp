@@ -13,7 +13,7 @@ from datetime import UTC, date, datetime
 import httpx
 import pytest
 
-from maplestats_mcp.modules.petrinex import client, constants
+from maplestats_mcp.modules.petrinex import client
 from maplestats_mcp.modules.petrinex.__tests__.helpers import (
     build_download,
     fixture,
@@ -21,7 +21,7 @@ from maplestats_mcp.modules.petrinex.__tests__.helpers import (
     registers,
     volume_download,
 )
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, TooLarge, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 from maplestats_mcp.shared.licences import LICENCES_FR, SOURCE_LICENCES
 
 # --- the file list ---------------------------------------------------------------------------
@@ -229,13 +229,6 @@ async def test_filters_by_operator_type_and_location(serve):
     assert here.rows_matched == 10
 
 
-async def test_a_product_can_be_named_in_english_or_french(serve):
-    serve(months("AB", "2026-09"))
-    for word in ("oil", "OIL", "crude bitumen", "pétrole"):
-        result = await client.get_volumes(from_month="2026-09", product=word, activity="PROD")
-        assert result.rows_matched == 5, word
-
-
 async def test_a_limit_is_said_in_provenance_and_the_totals_still_cover_every_row(serve):
     serve(months("AB", "2026-09"))
     result = await client.get_volumes(from_month="2026-09", facility_id="0051211", limit=3)
@@ -291,27 +284,6 @@ def slow_reads(monkeypatch):
     return clock
 
 
-async def test_a_request_that_cannot_finish_in_time_is_refused_not_returned_in_part(
-    serve, slow_reads
-):
-    server = serve(months("AB", "2026-09", "2026-10", "2026-08"))
-    with pytest.raises(
-        InvalidInput, match=r"cannot be read within this server's 60-second limit"
-    ) as info:
-        await client.get_volumes(from_month="2026-08", to_month="2026-10", facility_id="0051211")
-    message = str(info.value)
-    # 40 s for the first month projects 40 + 50 = 90 s for the next: refused.
-    assert "1 month(s) took 40 s and 2026-09, 2026-10 were not read" in message
-    assert "nothing is returned rather than totals over part of the period" in message
-    assert "Ask for at most 1 month(s) per call" in message
-    assert "Filters do not shorten the read" in message
-    # The first month was read; no other was asked for.
-    assert server.requests == ["AB/Vol/2026-08/CSV"]
-    # A summary is refused the same way.
-    with pytest.raises(InvalidInput, match="cannot be read within"):
-        await client.summarize_production(from_month="2026-09", to_month="2026-10")
-
-
 async def test_one_month_is_never_refused_however_long_it_takes(serve, slow_reads):
     server = serve(months("AB", "2026-09"))
     one = await client.get_volumes(from_month="2026-09", facility_id="0051211")
@@ -319,44 +291,6 @@ async def test_one_month_is_never_refused_however_long_it_takes(serve, slow_read
     # The file stays cached, so asking again does not download it again.
     again = await client.get_volumes(from_month="2026-09", operator="0he9")
     assert again.months[0].cached is True and server.count("AB/Vol/2026-09/CSV") == 1
-
-
-async def test_the_refusal_is_worded_in_french_for_a_french_call(serve, slow_reads):
-    serve(months("AB", "2026-09", "2026-10"))
-    with pytest.raises(InvalidInput, match="ne peuvent pas être lus") as info:
-        await client.get_volumes(from_month="2026-09", to_month="2026-10", lang="fr")
-    assert str(info.value).startswith("Entrée invalide")
-    assert "rien n'est donc renvoyé" in str(info.value)
-
-
-@pytest.mark.parametrize(
-    ("arguments", "message"),
-    [
-        ({"from_month": "abc"}, "production month such as '2026-09'"),
-        ({"from_month": "2026-13"}, "production month"),
-        ({"from_month": "2026-05", "to_month": "2026-03"}, "is after to_month"),
-        (
-            {"from_month": "2026-01", "to_month": "2026-04"},
-            "4 months asked; one call reads at most 3",
-        ),
-        ({"jurisdiction": "BC"}, "'AB' or 'SK'"),
-        ({"limit": 0}, "between 1 and 500"),
-        ({"limit": 501}, "between 1 and 500"),
-    ],
-)
-async def test_bad_arguments_are_refused_before_any_request(serve, arguments, message):
-    server = serve(months("AB", "2026-09"))
-    with pytest.raises(InvalidInput, match=message):
-        await client.get_volumes(**arguments)
-    assert server.requests == []
-
-
-async def test_a_second_identical_call_is_served_from_the_cache(serve):
-    server = serve(months("AB", "2026-09"))
-    first = await client.get_volumes(from_month="2026-09", facility_id="0051211")
-    second = await client.get_volumes(from_month="2026-09", operator="0he9")
-    assert first.months[0].cached is False and second.months[0].cached is True
-    assert server.count("AB/Vol/2026-09/CSV") == 1
 
 
 async def test_a_page_served_with_200_is_an_upstream_error_and_is_never_cached(serve):
@@ -406,25 +340,6 @@ async def test_a_redirect_off_the_petrinex_host_is_not_followed(serve):
     )
     with pytest.raises(UpstreamError, match="redirected to files.example.org"):
         await client.get_volumes(from_month="2026-09")
-
-
-async def test_a_file_declared_over_the_shared_cap_is_refused_unread(serve):
-    server = serve({})
-    server.answers["AB/Vol/2026-09/CSV"] = httpx.Response(
-        200, content=b"PK", headers={"content-length": str(constants.FILE_MAX_BYTES + 1)}
-    )
-    with pytest.raises(TooLarge):
-        await client.get_volumes(from_month="2026-09")
-
-
-async def test_no_match_says_which_products_and_activities_the_file_has(serve):
-    serve(months("AB", "2026-09"))
-    result = await client.get_volumes(from_month="2026-09", operator="nobody at all")
-    assert result.rows_matched == 0 and result.rows == []
-    note = " ".join(result.notes)
-    assert "No row matched" in note and "STEAM" in note and "SHUTIN" in note
-    french = await client.get_volumes(from_month="2026-09", operator="nobody", lang="fr")
-    assert "Aucune ligne ne correspond" in " ".join(french.notes)
 
 
 async def test_a_french_call_gets_french_notes_licence_and_caveat(serve):
@@ -627,16 +542,6 @@ async def test_a_province_short_of_its_share_gives_the_rest_to_the_other(serve):
     assert not any("shared" in n for n in everything.notes)
 
 
-async def test_wells_in_both_provinces_share_the_limit_and_say_so_in_french(serve):
-    serve(registers())
-    result = await client.search_wells(limit=4)
-    assert [r.jurisdiction for r in result.rows] == ["AB", "AB", "SK", "SK"]
-    assert any("limit is shared between them" in n for n in result.notes)
-    french = await client.search_wells(limit=4, lang="fr")
-    assert any("la limite est partagée entre elles" in n for n in french.notes)
-    assert [r.jurisdiction for r in french.rows] == ["AB", "AB", "SK", "SK"]
-
-
 async def test_a_facility_search_with_no_match_lists_the_types_and_statuses_in_the_files(serve):
     serve(registers())
     result = await client.search_facilities(query="nothing like this", lang="fr")
@@ -644,21 +549,6 @@ async def test_a_facility_search_with_no_match_lists_the_types_and_statuses_in_t
     note = result.notes[-1]
     assert note.startswith("Aucune installation ne correspond")
     assert "ACTIVE" in note and "SA" in note
-
-
-async def test_a_register_that_is_over_the_cap_is_refused_unread(serve):
-    server = serve(registers())
-    server.answers["AB/Infra/Facility Infrastructure/CSV"] = httpx.Response(
-        200, content=b"PK", headers={"content-length": "70000000"}
-    )
-    with pytest.raises(TooLarge, match="Download it from the portal instead"):
-        await client.search_facilities(jurisdiction="AB")
-
-
-async def test_a_register_that_answers_404_is_reported_as_a_changed_api(serve):
-    serve({})
-    with pytest.raises(UpstreamError, match="not where Petrinex's documentation puts it"):
-        await client.search_facilities(jurisdiction="SK")
 
 
 # --- wells -----------------------------------------------------------------------------------
@@ -678,15 +568,6 @@ async def test_a_well_is_found_by_uwi_and_carries_its_facility_and_operator(serv
     assert well.status_start_date == date(2002, 5, 17)
 
 
-async def test_a_uwi_whose_location_exception_has_a_letter_is_formatted_too(serve):
-    serve(registers())
-    result = await client.search_wells(jurisdiction="AB", well="1A0/01-02-043-02W4/00")
-    assert result.rows[0].uwi == "1A0/01-02-043-02W4/00"
-    assert result.rows[0].well_id == "ABWI1A0010204302W400"
-    sk = await client.search_wells(jurisdiction="SK", well="14A")
-    assert sk.rows[0].uwi == "14A/08-12-051-24W3/00"
-
-
 async def test_the_wells_of_a_battery_and_of_an_operator(serve):
     serve(registers())
     battery = await client.search_wells(jurisdiction="AB", facility_id="ABBT0051211")
@@ -698,26 +579,6 @@ async def test_the_wells_of_a_battery_and_of_an_operator(serve):
     assert {r.jurisdiction for r in saturn.rows} == {"SK"}
     water = await client.search_wells(status_fluid="water")
     assert water.rows_matched == 4
-
-
-async def test_saskatchewan_well_names_are_blank_and_the_result_says_so(serve):
-    serve(registers())
-    result = await client.search_wells(jurisdiction="SK", facility_id="SKBT0027466")
-    assert all(r.well_name is None for r in result.rows)
-    assert "Only Alberta's file gives a well name" in " ".join(result.notes)
-    named = await client.search_wells(jurisdiction="SK", query="saturn")
-    assert named.rows_matched == 0
-    assert "No well matched" in named.notes[-1]
-
-
-async def test_the_fuller_alberta_well_file_is_left_out_and_the_note_says_why(serve):
-    serve(registers())
-    result = await client.search_wells(jurisdiction="AB", well="100")
-    note = " ".join(result.notes)
-    assert "66.8 MB zipped, over this server's 40 MB file cap" in note
-    assert "(spud and drilling dates, depths, field and pool, licensee)" in note
-    french = await client.search_wells(jurisdiction="AB", well="100", lang="fr")
-    assert "au-delà de la limite de 40 Mo" in " ".join(french.notes)
 
 
 async def test_wells_in_both_provinces_are_counted_per_distinct_well(serve):

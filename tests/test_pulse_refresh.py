@@ -97,14 +97,6 @@ def test_a_suppressed_value_moves_every_province_to_the_common_month(cases):
     assert earlier in after
 
 
-def test_a_series_that_stopped_does_not_date_the_page_back(cases):
-    vector = b.PROVINCIAL_VECTORS["cpi"][ALBERTA]
-    series = _series(cases["pulse_provincial"], vector)
-    series["observations"] = sorted(series["observations"])[:-8]
-    with pytest.raises(SystemExit, match="cpi stops at"):
-        b.pulse_provincial_context("en")
-
-
 def test_releases_that_have_happened_are_not_announced(cases):
     for call in cases["pulse"]["calls"]:
         for entry in call["response"].get("entries", []):

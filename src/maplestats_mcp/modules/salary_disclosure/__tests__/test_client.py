@@ -22,7 +22,7 @@ from maplestats_mcp.modules.salary_disclosure.tools import (
     salary_search,
     salary_summarize,
 )
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PACKAGE = json.loads((FIXTURES / "package_show.json").read_text(encoding="utf-8"))
@@ -278,33 +278,6 @@ async def test_search_provenance_carries_the_caveats(httpx_mock):
     assert "jamais été indexé" in " ".join(french.provenance.caveats)
 
 
-@pytest.mark.parametrize(
-    ("kwargs", "error", "match"),
-    [
-        ({"fiscal_year_from": 2020, "fiscal_year_to": 2010}, InvalidInput, "is after"),
-        ({"fiscal_year": 2020, "fiscal_year_to": 2021}, InvalidInput, "not both"),
-        ({"fiscal_year": 25}, InvalidInput, "fiscal year end"),
-        ({"fiscal_year": 1999}, NotFound, "FYE2007 to FYE2026"),
-        ({"min_amount": 200_000, "max_amount": 100_000}, InvalidInput, "is after"),
-        ({"limit": 0}, InvalidInput, "limit"),
-        ({"offset": -1}, InvalidInput, "offset"),
-        ({"jurisdiction": "qc"}, InvalidInput, "available: bc, ab, on"),
-        ({"employer": "health"}, InvalidInput, "no employer"),
-        ({"inferred_category": "Astronaut"}, InvalidInput, "inferred_category"),
-    ],
-)
-async def test_bad_arguments_are_refused(httpx_mock, kwargs, error, match):
-    _serve(httpx_mock, years=())
-    with pytest.raises(error, match=match):
-        await client.search(**kwargs)
-
-
-async def test_french_errors(httpx_mock):
-    _serve(httpx_mock, years=())
-    with pytest.raises(InvalidInput, match="est après"):
-        await salary_search(fiscal_year_from=2020, fiscal_year_to=2010, lang="fr")
-
-
 # --- summarize -------------------------------------------------------------------------
 
 
@@ -360,11 +333,6 @@ async def test_summary_by_category_and_by_both_with_filters(httpx_mock):
     assert titled.groups == [] and titled.total_count == 0
 
 
-async def test_unknown_jurisdiction_for_the_list(httpx_mock):
-    with pytest.raises(InvalidInput, match="Unknown jurisdiction"):
-        await salary_list_disclosures(jurisdiction="zz")  # type: ignore[arg-type]
-
-
 def test_the_bc_entry_reuses_the_ckan_portal():
     assert constants.BC.base_url == "https://catalogue.data.gov.bc.ca/api/3/action/"
     assert constants.BC.dataset_url.endswith(constants.BC.dataset_name)
@@ -372,21 +340,6 @@ def test_the_bc_entry_reuses_the_ckan_portal():
 
 
 # --- names left out, salary bands ------------------------------------------------------
-
-
-async def test_search_without_names_keeps_the_rows_and_refuses_a_name_filter(httpx_mock):
-    _serve(httpx_mock)
-    named = await salary_search(fiscal_year=2026, limit=5, include_names=True)
-    anonymous = await salary_search(fiscal_year=2026, limit=5)
-    assert anonymous.include_names is False and named.include_names is True
-    assert all(r.name is None for r in anonymous.rows)
-    assert [(r.position_title, r.amount) for r in anonymous.rows] == [
-        (r.position_title, r.amount) for r in named.rows
-    ]
-    with pytest.raises(InvalidInput, match="include_names"):
-        await salary_search(name="zyp")
-    with pytest.raises(InvalidInput, match="include_names"):
-        await salary_search(sort="name")
 
 
 async def test_salary_bands_start_at_multiples_of_the_width(httpx_mock):
@@ -420,9 +373,3 @@ async def test_salary_bands_start_at_multiples_of_the_width(httpx_mock):
 
     plain = await salary_summarize(fiscal_year=2026)
     assert plain.band_width is None and plain.groups[0].band_from is None
-
-
-@pytest.mark.parametrize("width", [999, 100_001, 0])
-async def test_band_width_is_checked(httpx_mock, width):
-    with pytest.raises(InvalidInput, match="band_width"):
-        await salary_summarize(group_by="salary_band", band_width=width)

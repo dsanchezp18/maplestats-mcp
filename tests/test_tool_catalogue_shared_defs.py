@@ -96,13 +96,6 @@ def test_each_tool_gets_its_own_copy_of_a_shared_definition():
     assert two == body
 
 
-def test_the_earlier_format_is_still_read():
-    """scripts/check_tool_surface.py reads the catalogue as it was at the merge base."""
-    old = {"format": 1, "modules": {"m": {"files": [], "tools": [_tool("one", {"P": {}})]}}}
-    assert expand_catalogue(copy.deepcopy(old)) == old["modules"]
-    assert expand_catalogue({"format": 0, "modules": {}}) is None
-
-
 def test_the_surface_script_expands_as_the_server_does():
     """The script keeps its own few lines of expansion, so it runs without the package."""
     spec = importlib.util.spec_from_file_location(

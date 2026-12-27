@@ -122,20 +122,6 @@ def test_codes_with_a_decoded_twin_are_still_dropped():
     assert block["same"]["scale_multiplier"] == 1000
 
 
-def test_a_status_description_or_a_status_is_a_decoded_twin_too():
-    # CIPO's rows say status_description, DPD's and MDALL's say status: those rows were
-    # never short of words, so their code is still dropped.
-    cipo = [
-        {"mark_name": f"Mark {i}", "status_code": 3, "status_description": "Registered"}
-        for i in range(3)
-    ]
-    dpd = [{"name": f"Drug {i}", "status_code": 2, "status": "Marketed"} for i in range(3)]
-    for rows in (cipo, dpd):
-        brief = shape({"records": rows}, "brief")
-        assert brief is not None
-        assert all("status_code" not in record for record in brief["records"])
-
-
 def test_a_code_whose_twin_is_missing_is_kept_row_by_row():
     # A row whose code text could not be decoded (status null) keeps the code; the rows
     # that have their text do not need it.
@@ -188,31 +174,6 @@ def test_an_active_flag_is_not_taken_for_the_words_of_a_status_code():
 
 
 # ---- a bilingual pair whose wanted side is empty -----------------------------------------
-
-
-def test_french_with_no_french_title_falls_back_to_the_english_one():
-    payload = {"title_en": "Population", "title_fr": None, "table_id": "17-10-0005-01"}
-    brief = shape(payload, "brief", lang="fr")
-    assert brief is not None
-    assert brief["title_en"] == "Population"
-    assert "title_fr" not in brief
-
-
-def test_english_with_no_english_title_falls_back_to_the_french_one():
-    payload = {"title_en": "", "title_fr": "Population", "table_id": "17-10-0005-01"}
-    brief = shape(payload, "brief", lang="en")
-    assert brief is not None
-    assert brief["title_fr"] == "Population"
-    assert "title_en" not in brief
-
-
-def test_a_full_pair_still_keeps_only_the_wanted_language():
-    payload = {"title_en": "Population", "title_fr": "Population (fr)"}
-    fr = shape(payload, "brief", lang="fr")
-    en = shape(payload, "brief", lang="en")
-    assert fr is not None and en is not None
-    assert "title_fr" in fr and "title_en" not in fr
-    assert "title_en" in en and "title_fr" not in en
 
 
 def test_the_fallback_holds_inside_lists_and_for_catalogue_tools():

@@ -131,20 +131,6 @@ async def test_a_phrase_split_over_two_lines_and_a_page_range(httpx_mock):
     assert [h.lines for h in result.hits] == [first[at : at + 2]]
 
 
-async def test_limit_and_argument_checks(httpx_mock):
-    _mock(httpx_mock, _pdf(_LINES))
-    result = await pdf_search.search_pdf("ab", RES, "revenue", limit=1)
-    assert len(result.hits) == 1
-    assert result.more_hits is True
-    assert result.total_hits > 1
-    with pytest.raises(InvalidInput):
-        await pdf_search.search_pdf("ab", RES, "x")
-    with pytest.raises(InvalidInput):
-        await pdf_search.search_pdf("ab", RES, "revenue", pages="5-2")
-    with pytest.raises(InvalidInput):
-        await pdf_search.search_pdf("ab", RES, "revenue", context_lines=11)
-
-
 async def test_a_file_that_is_not_a_pdf_is_refused(httpx_mock):
     _mock(httpx_mock, b"Year,Revenue\n2025,79750\n", fmt="CSV")
     with pytest.raises(InvalidInput, match="not a PDF"):

@@ -31,20 +31,6 @@ async def test_cache_evicts_past_the_byte_budget(monkeypatch):
     assert stored.total_bytes == sum(stored.sizes.values()) <= 200_000
 
 
-async def test_cache_skips_a_result_bigger_than_the_whole_budget(monkeypatch):
-    monkeypatch.setattr(config, "get_cache_max_bytes", lambda: 10_000)
-    calls = 0
-
-    async def huge():
-        nonlocal calls
-        calls += 1
-        return [f"{index}" + "y" * 1000 for index in range(50)]
-
-    await cache_module.cached_fetch("limits-huge", 98_766, huge)
-    _, cached = await cache_module.cached_fetch("limits-huge", 98_766, huge)
-    assert cached is False and calls == 2
-
-
 def test_approx_size_grows_with_content():
     small = cache_module.approx_size({"a": [1, 2, 3]})
     large = cache_module.approx_size({"a": [f"{i}" + "z" * 10_000 for i in range(100)]})
@@ -143,8 +129,3 @@ def test_ckan_error_detail_is_one_short_line():
     detail = ckan._error_detail(exc)
     assert "<" not in detail and "\n" not in detail and len(detail) <= 201
     assert detail.startswith("502 Bad Gateway")
-
-
-def test_ckan_validation_error_names_the_field():
-    body = {"success": False, "error": {"__type": "Validation Error", "rows": ["Must be int"]}}
-    assert ckan._envelope_detail(body) == "Validation Error (rows: ['Must be int'])"

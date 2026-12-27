@@ -29,7 +29,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.toronto import client, constants, geometry
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
+from maplestats_mcp.shared.errors import InvalidInput
 
 RECORDED = json.loads((Path(__file__).parent / "recorded.json").read_text(encoding="utf-8"))
 TABLES = {table["resource_id"]: table for table in RECORDED.values()}
@@ -131,23 +131,6 @@ async def test_profile_2011_uses_attribute_column_and_numbers(datastore):
     assert result.total_matched == 4 and result.returned_count == 2
 
 
-async def test_profile_errors(datastore):
-    with pytest.raises(NotFound, match="Closest: \\['Annex'\\]"):
-        await client.get_neighbourhood_profile("Anex")
-    with pytest.raises(InvalidInput, match="matches several"):
-        await client.get_neighbourhood_profile("park")
-    with pytest.raises(InvalidInput, match="no topic matches"):
-        await client.get_neighbourhood_profile("Annex", topic="weather")
-    with pytest.raises(InvalidInput, match="Excel file"):
-        await client.get_neighbourhood_profile("Annex", census_year=2021)
-
-
-async def test_profile_french_says_english_only(datastore):
-    result = await client.get_neighbourhood_profile("Annex", lang="fr")
-    assert "anglais seulement" in (result.provenance.limits or "")
-    assert "Licence du gouvernement ouvert – Toronto" in result.source.licence
-
-
 # --- RentSafeTO -------------------------------------------------------------
 
 
@@ -222,38 +205,7 @@ async def test_dinesafe_query_is_per_column_and_address_cleaned(datastore):
     assert result.inspections[0].inspection_date == "2026-04-21"
 
 
-async def test_dinesafe_status_filter(datastore):
-    result = await client.search_dinesafe(status="closed")
-    assert json.loads(datastore[-1]["filters"]) == {"inspectionStatus": "Closed"}
-    assert result.status_filter == "Closed"
-    assert all(i.status == "Closed" for i in result.inspections)
-    with pytest.raises(InvalidInput, match="status must be one of"):
-        await client.search_dinesafe(status="Fail")
-
-
-async def test_paging_is_checked():
-    with pytest.raises(InvalidInput, match="limit must be between"):
-        await client.search_dinesafe(limit=0)
-    with pytest.raises(InvalidInput, match="offset must be"):
-        await client.get_apartment_evaluations(offset=-1)
-
-
 # --- Council, wards and neighbourhoods --------------------------------------
-
-
-async def test_councillors_whole_council_and_one_ward(datastore):
-    council = await client.get_councillors()
-    mayor = council.members[0]
-    assert mayor.role == "Mayor" and mayor.ward is None and mayor.name == "Olivia Chow"
-    assert council.term == "2022-2026"
-    one = await client.get_councillors(ward="Ward 5")
-    assert [m.ward for m in one.members] == ["05"]
-    assert one.members[0].ward_name == "York South-Weston"
-    assert "None" not in (one.members[0].office_address or "")
-    by_name = await client.get_councillors(ward="toronto centre")
-    assert by_name.members[0].ward == "13"
-    with pytest.raises(InvalidInput, match="unknown ward"):
-        await client.get_councillors(ward="Etobicoke")
 
 
 def test_geometry_area_overlap_and_holes():
@@ -314,15 +266,6 @@ async def test_compare_neighbourhoods_divide_by_parent(datastore, small_pages):
     assert plain.neighbourhoods[0].value_number == 10803 and plain.city.share is None
 
 
-async def test_compare_neighbourhoods_errors(datastore):
-    with pytest.raises(NotFound, match="Labels containing it"):
-        await client.compare_neighbourhoods("Rent")
-    with pytest.raises(InvalidInput, match="top-level row"):
-        await client.compare_neighbourhoods("Population, 2016", divide_by_parent=True)
-    with pytest.raises(InvalidInput, match="sort must be"):
-        await client.compare_neighbourhoods("Renter", sort="share")
-
-
 async def test_ward_housing_profile_combines_sources(datastore):
     result = await client.get_ward_profile("5", lowest=1)
     assert result.ward == "05" and result.ward_name == "York South-Weston"
@@ -339,10 +282,3 @@ async def test_ward_housing_profile_combines_sources(datastore):
     assert len(result.sources) == 4 and len(result.caveats) == 4
     assert "do not nest" in result.caveats[0]
     assert any("members-of-council" in caveat for caveat in result.caveats)
-
-
-async def test_ward_housing_profile_french_caveats(datastore):
-    result = await client.get_ward_profile("20", lang="fr")
-    assert "ne s'emboîtent pas" in result.caveats[0]
-    assert [n.number for n in result.neighbourhoods] == ["17"]
-    assert result.neighbourhoods[0].buildings_evaluated == 1

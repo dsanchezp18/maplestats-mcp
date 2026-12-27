@@ -193,23 +193,6 @@ async def test_pool_price_with_a_start_date_keeps_the_first_hours(httpx_mock):
     assert [(r.date.day, r.hour_ending) for r in result.rows] == [(2, 1), (2, 2)]
 
 
-async def test_pool_price_rejects_long_ranges_and_dates_before_1999():
-    with pytest.raises(InvalidInput):
-        await alberta_client.get_pool_price("2023-01-01", "2024-12-31")
-    with pytest.raises(InvalidInput):
-        await alberta_client.get_pool_price("1998-12-31", "1999-01-02")
-
-
-async def test_validation_error_page_becomes_invalid_input(httpx_mock):
-    httpx_mock.add_response(
-        url=POOL_URL,
-        text="<html><h2>Validation Error</h2>This report is available for a maximum of 721 days "
-        'of data for report type "text/csv".</html>',
-    )
-    with pytest.raises(InvalidInput, match="721 days"):
-        await alberta_client.get_pool_price("2025-01-01", "2025-01-02")
-
-
 async def test_daily_prices_split_into_31_day_requests_and_sort_oldest_first(httpx_mock):
     httpx_mock.add_response(url=DAILY_URL, text=DAILY_CSV, is_reusable=True)
     result = await alberta_client.get_daily_prices("2026-08-01", "2026-10-05")

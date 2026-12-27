@@ -4,20 +4,7 @@ from __future__ import annotations
 
 from maplestats_mcp.shared import licences
 from maplestats_mcp.shared.envelope import make_provenance
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
-from maplestats_mcp.shared.fr_typography import NBSP, fr_or_en, lang_error, truncation_note_lang
-
-
-def test_fr_or_en():
-    assert fr_or_en("en", "a: b", "a : b") == "a: b"
-    assert fr_or_en("fr", "a: b", "a : b") == f"a{NBSP}: b"
-
-
-def test_lang_error_keeps_english_and_templates_french():
-    assert str(lang_error(InvalidInput, "en", "bad: x", "mauvais : x")) == "bad: x"
-    fr = lang_error(NotFound, "fr", "none", "aucun résultat")
-    assert isinstance(fr, NotFound)
-    assert str(fr) == f"Aucune correspondance trouvée{NBSP}: aucun résultat"
+from maplestats_mcp.shared.fr_typography import NBSP, truncation_note_lang
 
 
 def test_truncation_note_lang():

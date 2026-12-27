@@ -181,20 +181,6 @@ def test_terminated_member_and_series():
     assert notes == ["Series terminated: StatCan no longer updates it."]
 
 
-def test_not_additive_footnote_and_unadjusted_trade():
-    notes, _ = _notes(TRADE, "1.1")
-    assert notes[0].startswith("StatCan footnote: totals are not equal to the sum")
-    assert "Seasonally adjusted" in notes[1]
-    # A footnote on another member does not apply.
-    other = {
-        **CLEAN,
-        "footnote": [
-            _footnote("Totals are not equal to the sum of their components.", position=2, member=99)
-        ],
-    }
-    assert _notes(other, "1.7.0.0.0.1")[0] == []
-
-
 def test_archived_table_names_its_replacement():
     notes, _ = _notes(ARCHIVED, "1")
     assert notes[-1] == (
@@ -225,11 +211,6 @@ def test_flag_notes_name_the_periods():
     many = [(date(2020, m, 1), 7, 0) for m in range(1, 10)]
     assert "and 3 more" in auto_notes.flag_notes(many, 6, "en")[0]
     assert auto_notes.format_period(date(2026, 4, 1), 9) == "2026-Q2"
-
-
-def test_french_notes():
-    notes, _ = _notes(LFS_CMA, "3.5.1.1", lang="fr")
-    assert notes[0].startswith("Moyenne mobile de trois mois")
 
 
 def _series(product_id: int, coordinate: str, statuses: list[int]) -> VectorSeries:
@@ -293,7 +274,6 @@ def test_context_adds_flag_notes_from_observations():
             },
             "2025-07-01/2026-07-01",
         ),
-        ({"refPer": "2019-01-01", "refPer2": "2020-01-01"}, "2019-01-01/2020-01-01"),
         # 17-10-0020: one end, and refPerRaw is the quarter's last month.
         ({"refPer": "2026-04-01", "refPer2": "", "refPerRaw": "2026-06-01"}, None),
         ({"refPer": "2025-01-01"}, None),

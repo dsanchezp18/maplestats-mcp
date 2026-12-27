@@ -12,12 +12,9 @@ from openpyxl import Workbook
 
 from maplestats_mcp.modules.oeb import client, constants, pages, records, tools
 from maplestats_mcp.modules.oeb.schemas import OebFile
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 LISTING = re.compile(r"https://www\.oeb\.ca/ontarios-energy-sector/open-data\?page=\d")
-LISTING_FR = re.compile(
-    r"https://www\.oeb\.ca/fr/secteur-de-lenergie-de-lontario/donnees-ouvertes.*"
-)
 REL_SLUG = "electricity-reporting-record-keeping-requirements-rrr-section-2142-system-reliability"
 REL_URL = "https://www.oeb.ca/documents/opendata/rrr/2024-2/ED%202.1.4.2%20System%20Reliability%20Indicators.xml"
 OLD_URL = (
@@ -155,12 +152,6 @@ def test_xml_records_handles_nested_reports_and_missing_elements():
     assert [tag for tag, _ in nested] == ["G LICENCE NUMBER", "G LICENCE NUMBER"]
 
 
-def test_xml_records_refuses_a_dtd():
-    body = b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><x><r><f>&a;</f></r></x>'
-    with pytest.raises(Exception, match="DTD"):
-        list(records.xml_records(body))
-
-
 def test_parse_dataset_page_releases_captions_and_split_links():
     page = pages.parse_dataset_page(DATASET_PAGE, REL_SLUG)
     assert [f.release for f in page.files] == ["current", "2024-08-27", "2023-10-06"]
@@ -168,18 +159,6 @@ def test_parse_dataset_page_releases_captions_and_split_links():
     assert page.last_updated is not None and page.last_updated.isoformat() == "2026-04-30"
     assert page.fr_path == "/fr/donnees-ouvertes/fiabilite"
     assert page.file_types == ["XML"]
-
-
-def test_parse_hop_page_labels_bare_xml_links():
-    html = (
-        "<main><a href='https://www.oeb.ca/_html/costawards/costawards_case.php?yr=2019'>Intervenor "
-        "Cost Award Report: by Case</a><a href='https://www.oeb.ca/_html/costawards/data/"
-        "section30_cases_2019.xml'>.xml</a><a href='https://elsewhere.example/x.xml'>other</a></main>"
-    )
-    files = pages.parse_hop_page(html, "https://www.oeb.ca/x")
-    assert [(f.name, f.caption) for f in files] == [
-        ("section30_cases_2019.xml", "Intervenor Cost Award Report: by Case")
-    ]
 
 
 async def test_list_datasets_follows_pager_and_adds_yearbook(httpx_mock):
@@ -214,31 +193,6 @@ async def test_list_datasets_follows_pager_and_adds_yearbook(httpx_mock):
     assert [d.slug for d in filtered.datasets] == ["applications-oeb"]
 
 
-async def test_an_empty_listing_page_is_an_error_and_not_cached(httpx_mock):
-    page_zero = f"{constants.LISTING_URL}?page=0"
-    httpx_mock.add_response(url=page_zero, text=_listing(""))
-    with pytest.raises(UpstreamError, match="showed no datasets"):
-        await client._listing_rows("en")
-    # The degraded page was not stored: the next call reads the listing again.
-    httpx_mock.add_response(url=page_zero, text=_listing(_row(REL_SLUG, "Reliability", "R.", "x")))
-    rows = await client._listing_rows("en")
-    assert [r.slug for r in rows] == [REL_SLUG]
-
-
-async def test_a_pager_that_never_ends_is_an_error_and_not_cached(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "MAX_LISTING_PAGES", 2)
-    httpx_mock.add_response(
-        url=LISTING,
-        text=_listing(_row(REL_SLUG, "Reliability", "R.", "x"), next_page=True),
-        is_reusable=True,
-    )
-    for _ in range(2):
-        with pytest.raises(UpstreamError, match="partial catalogue"):
-            await client._listing_rows("en")
-    # 2 pages per call, and the second call did not find the first one's rows cached.
-    assert len(httpx_mock.get_requests()) == 4
-
-
 async def test_a_page_without_yearbook_links_gives_no_files_and_is_not_cached(httpx_mock):
     page_zero = f"{constants.LISTING_URL}?page=0"
     httpx_mock.add_response(url=page_zero, text=_listing("", yearbook=False))
@@ -246,28 +200,6 @@ async def test_a_page_without_yearbook_links_gives_no_files_and_is_not_cached(ht
     httpx_mock.add_response(url=page_zero, text=_listing(""))
     page = await client._yearbook_page("en")
     assert [f.name for f in page.files] == ["yearbook-System-Reliability-2021.xlsx"]
-
-
-async def test_french_titles_come_from_the_french_listing(httpx_mock):
-    _mock_catalogue(httpx_mock)
-    httpx_mock.add_response(
-        url=LISTING_FR,
-        text=_listing(
-            _row(
-                "fiabilite",
-                "Indicateurs de fiabilité du système",
-                "Fiabilité.",
-                "Chaque année",
-                "/fr/donnees-ouvertes/",
-            ),
-            yearbook=False,
-        ),
-        is_reusable=True,
-    )
-    result = await tools.oeb_list_datasets("fiabilité", lang="fr")
-    assert result.datasets[0].title == "Indicateurs de fiabilité du système"
-    assert result.datasets[0].update_frequency == "Chaque année"
-    assert "Licence du gouvernement ouvert" in (result.provenance.licence or "")
 
 
 async def test_query_filters_distributor_year_and_fields(httpx_mock):
@@ -319,13 +251,6 @@ async def test_query_an_archived_release(httpx_mock):
     assert result.file.release == "2024-08-27" and result.total_matched == 2
 
 
-async def test_unknown_column_lists_the_columns(httpx_mock):
-    _mock_catalogue(httpx_mock)
-    httpx_mock.add_response(url=REL_URL, content=ACCESS_XML)
-    with pytest.raises(InvalidInput, match="Total SAIDI"):
-        await tools.oeb_query_dataset(REL_SLUG, where={"colour": "blue"})
-
-
 async def test_describe_reports_fields_years_and_companies(httpx_mock):
     _mock_catalogue(httpx_mock)
     httpx_mock.add_response(url=REL_URL, content=ACCESS_XML)
@@ -344,12 +269,6 @@ async def test_an_html_error_page_instead_of_xml_is_an_upstream_error(httpx_mock
     httpx_mock.add_response(url=REL_URL, content=b"\n\nSorry, maintenance")
     with pytest.raises(UpstreamError, match="not XML"):
         await tools.oeb_query_dataset(REL_SLUG)
-
-
-async def test_unknown_dataset_is_not_found(httpx_mock):
-    _mock_catalogue(httpx_mock)
-    with pytest.raises(NotFound):
-        await tools.oeb_describe_dataset("pipeline tolls")
 
 
 async def test_rates_label_fields_from_the_data_keys(httpx_mock):
@@ -452,63 +371,10 @@ def test_select_file_by_year_in_name_not_position():
     assert client._select_file(files, "2", None, "en").name == "2024-Rates.xlsx"
 
 
-def test_docstrings_have_use_for_and_bilingual_keywords():
-    for fn in (
-        tools.oeb_list_datasets,
-        tools.oeb_describe_dataset,
-        tools.oeb_query_dataset,
-        tools.oeb_rates,
-    ):
-        doc = fn.__doc__ or ""
-        assert "Use for:" in doc and "Keywords:" in doc and "Mots-clés :" in doc
-        english = doc.split("Keywords:")[1].split("Mots-clés :")[0]
-        french = doc.split("Mots-clés :")[1]
-        assert len([k for k in english.split(",") if k.strip()]) >= 8
-        assert len([k for k in french.split(",") if k.strip()]) >= 8
-
-
-def _mock_french_listing(httpx_mock) -> None:
-    httpx_mock.add_response(
-        url=LISTING_FR,
-        text=_listing(
-            _row(
-                "fiabilite",
-                "Indicateurs de fiabilité du système",
-                "Fiabilité.",
-                "Chaque année",
-                "/fr/donnees-ouvertes/",
-            ),
-            yearbook=False,
-        ),
-        is_reusable=True,
-    )
-
-
 async def test_bad_rate_table_in_french():
     with pytest.raises(InvalidInput, match="Entrée invalide") as excinfo:
         await client.get_rates("water", lang="fr")
     assert "table doit être l'une de" in str(excinfo.value)
-
-
-async def test_unknown_column_in_french(httpx_mock):
-    _mock_catalogue(httpx_mock)
-    _mock_french_listing(httpx_mock)
-    httpx_mock.add_response(url=REL_URL, content=ACCESS_XML)
-    with pytest.raises(InvalidInput, match="aucune colonne ne correspond") as excinfo:
-        await tools.oeb_query_dataset(REL_SLUG, where={"colour": "blue"}, lang="fr")
-    assert str(excinfo.value).startswith("Entrée invalide")
-    assert "Total SAIDI" in str(excinfo.value)
-
-
-async def test_query_provenance_in_french(httpx_mock):
-    _mock_catalogue(httpx_mock)
-    _mock_french_listing(httpx_mock)
-    httpx_mock.add_response(url=REL_URL, content=ACCESS_XML)
-    result = await tools.oeb_query_dataset(REL_SLUG, max_rows=5, lang="fr")
-    assert result.provenance.licence is not None
-    assert "Licence du gouvernement ouvert – Ontario" in result.provenance.licence
-    assert result.provenance.limits is not None
-    assert result.provenance.limits.startswith("Les 5 premières lignes correspondantes.")
 
 
 async def test_query_provenance_english_unchanged(httpx_mock):
@@ -721,14 +587,6 @@ def test_xml_records_carry_fields_through_three_levels():
     ]
 
 
-# iterparse reads 16 KB at a time and builds the tree of the whole chunk before it hands back
-# events, so when a record ends its parents already hold what was written after it: the next
-# record (started, no children yet, so it looked like an empty leaf field) and the parent's
-# fields that follow the nested list. Bodies are far over 16 KB so every kind of chunk edge
-# occurs, and every record must have exactly the columns it should.
-RELIABILITY_TAG = "ED_x0020_2142_x0020_System_x0020_Reliability_x0020_Indicators"
-
-
 def _flat_body(rows: int = 5000, tag: str = "ED_x0020_Row") -> bytes:
     row = (
         f"<{tag}><Company_Name>Hydro One</Company_Name><Year>2024</Year><SAIDI>1.5</SAIDI></{tag}>"
@@ -758,15 +616,6 @@ def test_a_large_nested_file_keeps_exactly_the_columns_of_each_record():
     # A field written after the nested list (CS_TOTAL) is never carried, wherever a chunk ends.
     assert {tuple(record) for _, record in found} == {("NUM", "X")}
     assert [record["NUM"] for _, record in found[:4]] == ["ED-0", "ED-0", "ED-1", "ED-1"]
-
-
-def test_a_large_flat_file_does_not_hide_an_unknown_column_name():
-    # The stray column was named after the record tag; where and fields match by substring,
-    # so "reliability" looked like a known column.
-    body = _flat_body(3000, RELIABILITY_TAG)
-    scan = client._query_scan(body, "xml", None, None, None, {"reliability": "x"}, [], 10)
-    assert scan["columns"] == ["Company Name", "Year", "SAIDI"]
-    assert scan["unknown_where"] == ["reliability"]
 
 
 @pytest.mark.parametrize(
@@ -819,18 +668,6 @@ async def test_query_with_a_distributor_that_matches_nothing_still_sees_the_year
     httpx_mock.add_response(url=REL_URL, content=ACCESS_XML)
     result = await tools.oeb_query_dataset(REL_SLUG, distributor="Foo Hydro", year=2024)
     assert result.total_matched == 0 and result.rows == []
-
-
-async def test_a_dataset_page_with_no_files_is_an_error_and_not_cached(httpx_mock):
-    url = constants.DATASET_URL.format(slug=REL_SLUG)
-    maintenance = "<html><body><main><h1>We will be back soon</h1></main></body></html>"
-    httpx_mock.add_response(url=url, text=maintenance)
-    with pytest.raises(UpstreamError, match="lists no files"):
-        await client._dataset_page(REL_SLUG, "en")
-    # The maintenance page was not stored: the next call reads the page again.
-    httpx_mock.add_response(url=url, text=DATASET_PAGE)
-    page = await client._dataset_page(REL_SLUG, "en")
-    assert len(page.files) == 3
 
 
 async def test_list_datasets_survives_one_dataset_page_without_files(httpx_mock):

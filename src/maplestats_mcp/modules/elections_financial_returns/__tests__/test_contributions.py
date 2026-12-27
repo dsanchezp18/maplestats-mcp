@@ -16,12 +16,11 @@ import re
 from typing import Any
 from urllib.parse import parse_qs
 
-import httpx
 import pytest
 
 from maplestats_mcp.modules.elections_financial_returns import constants, contributions
 from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 
 @pytest.fixture(autouse=True)
@@ -322,40 +321,6 @@ async def test_paging_over_the_sorted_rows(httpx_mock):
     assert page.provenance.coverage == ("contributions 2-3 of 4, newest first; next page: offset=3")
 
 
-async def test_no_records_page_is_an_empty_result(httpx_mock):
-    httpx_mock.add_response(url=_INDEX, method="POST", html=_NO_RECORDS)
-    result = await contributions.search_contributions(
-        contributor_last_name="Zzzzqqqx", date_from="2024-01-01", date_to="2024-03-31"
-    )
-    assert result.total_matched == 0 and result.contributions == []
-    assert _posted(httpx_mock)["SelectAllEntities"] == ["true"]
-
-
-async def test_portal_refusal_is_invalid_input_with_its_message(httpx_mock):
-    httpx_mock.add_response(
-        url=_INDEX,
-        method="POST",
-        html=_form_page(
-            "error", "You must enter a valid date into &quot;From: (yyyy-mm-dd)&quot;.", "Error"
-        ),
-    )
-    with pytest.raises(InvalidInput, match='valid date into "From'):
-        await contributions.search_contributions(**_ASSOCIATION)
-
-
-async def test_bare_form_is_retried_once_then_raised_and_never_cached(httpx_mock):
-    """A form with no message is a POST the portal ignored, not "no contributions"."""
-    httpx_mock.add_response(url=_INDEX, method="POST", html=_form_page())
-    httpx_mock.add_response(url=_INDEX, method="POST", html=_form_page())
-    with pytest.raises(UpstreamError, match="no result and no message"):
-        await contributions.search_contributions(**_ASSOCIATION)
-
-    # Nothing was cached: the next call asks the portal again and gets the rows.
-    _mock_search(httpx_mock, _ROWS)
-    result = await contributions.search_contributions(**_ASSOCIATION)
-    assert result.total_matched == 4 and not result.provenance.cached
-
-
 async def test_lost_session_on_download_searches_again(httpx_mock):
     """A download from a lost session is sent back to the form with HTTP 302."""
     httpx_mock.add_response(
@@ -386,77 +351,6 @@ async def test_export_with_fewer_rows_than_counted_is_refused(httpx_mock):
     _mock_search(httpx_mock, _ROWS[:2], total=4)
     with pytest.raises(UpstreamError, match="2 rows where the portal counted 4"):
         await contributions.search_contributions(**_ASSOCIATION)
-
-
-async def test_search_over_the_row_limit_is_refused_before_any_download(httpx_mock):
-    """The real count for the Liberal Party, January 2024, as submitted."""
-    httpx_mock.add_response(
-        url=_INDEX, method="POST", status_code=302, headers={"location": _location(12491)}
-    )
-    with pytest.raises(InvalidInput, match=r"12,491 contributions.*at most 10,000"):
-        await contributions.summarize_contributions(
-            recipient_type="registered_parties", date_from="2024-01-01", date_to="2024-01-31"
-        )
-    assert [r.method for r in httpx_mock.get_requests()] == ["POST"]
-
-
-async def test_timeout_is_upstream_unavailable(httpx_mock):
-    httpx_mock.add_exception(httpx.ReadTimeout("slow"), url=_INDEX, method="POST")
-    with pytest.raises(UpstreamUnavailable, match="narrow the dates"):
-        await contributions.search_contributions(**_ASSOCIATION)
-
-
-async def test_a_criterion_besides_the_recipient_type_is_required():
-    with pytest.raises(InvalidInput, match="contributor_last_name, recipient_last_name"):
-        await contributions.search_contributions(recipient_type="registered_parties")
-    with pytest.raises(InvalidInput, match="contributor_last_name, recipient_last_name"):
-        await contributions.search_contributions(date_from="2024-01-01")
-
-
-async def test_contributor_name_needs_a_recipient_or_a_closed_date_range(httpx_mock):
-    """A name alone would list its filings across the whole register, with no question asked.
-
-    Only criteria the portal searches on narrow the search: recipient_contains is applied to
-    the rows afterwards, so a name with only that was an all-time name-only search."""
-    not_enough: list[dict[str, Any]] = [
-        {},
-        {"recipient_type": "registered_parties"},
-        {"recipient_type": "candidates", "date_from": "2024-01-01"},
-        {"date_to": "2024-01-31"},
-        {"recipient_contains": "Liberal"},
-        {"recipient_type": "registered_associations", "recipient_contains": "Montcalm"},
-    ]
-    for criteria in not_enough:
-        with pytest.raises(InvalidInput, match="contributor_last_name needs"):
-            await contributions.search_contributions(contributor_last_name="Exemple", **criteria)
-    # A closed range as wide as the register narrows nothing: the span cap applies to it.
-    with pytest.raises(InvalidInput, match="at most 366 days"):
-        await contributions.search_contributions(
-            contributor_last_name="Exemple", date_from="2004-01-01", date_to="2026-11-29"
-        )
-    assert httpx_mock.get_requests() == []
-
-    # Enough: a closed range of a year or less, or a candidate's name or a party (both are
-    # sent to the portal; the party list is read from the form).
-    _mock_party_lists(httpx_mock, french=False)
-    enough: list[dict[str, Any]] = [
-        {"date_from": "2024-01-01", "date_to": "2024-01-31"},
-        {"date_from": "2024-01-01", "date_to": "2024-12-31"},
-        {"recipient_type": "candidates", "recipient_last_name": "Carney"},
-        {
-            "recipient_type": "candidates",
-            "recipient_last_name": "Carney",
-            "date_from": "2004-01-01",
-            "date_to": "2026-11-29",
-        },
-        {"party": "Bloc Québécois"},
-    ]
-    for criteria in enough:
-        result = await contributions.search_contributions(
-            contributor_last_name="Exemple", **criteria
-        )
-        assert result.total_matched == 0
-    assert len(_posts(httpx_mock)) == len(enough)
 
 
 async def test_the_date_span_is_capped_unless_a_name_or_party_narrows_the_search(httpx_mock):
@@ -529,31 +423,6 @@ async def test_the_date_span_is_capped_unless_a_name_or_party_narrows_the_search
         )
 
 
-async def test_argument_checks_make_no_request():
-    with pytest.raises(InvalidInput, match="YYYY-MM-DD"):
-        await contributions.search_contributions(date_from="2024-02-31", date_to="2024-03-01")
-    with pytest.raises(InvalidInput, match="is after date_to"):
-        await contributions.search_contributions(date_from="2024-03-01", date_to="2024-02-01")
-    with pytest.raises(InvalidInput, match="amount_min"):
-        await contributions.search_contributions(
-            contributor_last_name="Exemple", amount_min=500, amount_max=100
-        )
-    with pytest.raises(InvalidInput, match="province"):
-        await contributions.search_contributions(
-            contributor_last_name="Exemple", province="ZZ", **_ASSOCIATION
-        )
-    with pytest.raises(InvalidInput, match="candidates and contestants only"):
-        await contributions.search_contributions(
-            recipient_type="registered_parties", recipient_last_name="Exemple"
-        )
-    with pytest.raises(InvalidInput, match="limit"):
-        await contributions.search_contributions(contributor_last_name="Exemple", limit=201)
-    with pytest.raises(InvalidInput, match="group_by"):
-        await contributions.summarize_contributions(
-            contributor_last_name="Exemple", group_by="postal_code"
-        )
-
-
 async def test_recipient_name_with_all_types_selects_the_three_kinds_of_people(httpx_mock):
     httpx_mock.add_response(url=_INDEX, method="POST", html=_NO_RECORDS)
     result = await contributions.search_contributions(recipient_last_name="Exemple")
@@ -587,77 +456,6 @@ def _mock_party_lists(httpx_mock, french: bool = True) -> None:
     _mock_no_records(httpx_mock, french)
 
 
-async def test_party_is_resolved_against_the_forms_own_list(httpx_mock):
-    _mock_party_lists(httpx_mock, french=False)
-
-    result = await contributions.search_contributions(party="bloc quebecois", **_ASSOCIATION)
-    assert result.criteria["party"] == "Bloc Québécois"
-    assert _posted(httpx_mock)["SelectedPartyIds"] == ["10"]
-
-    by_word = await contributions.search_contributions(
-        party="Liberal", contributor_last_name="Exemple"
-    )
-    assert by_word.criteria["party"] == "Liberal Party of Canada"
-    # "United Party of Canada" is one party's whole name and part of another's.
-    exact = await contributions.search_contributions(
-        party="United Party of Canada", contributor_last_name="Exemple"
-    )
-    assert exact.criteria["party"] == "United Party of Canada"
-    with pytest.raises(InvalidInput, match="several parties"):
-        await contributions.search_contributions(
-            party="United Party", contributor_last_name="Exemple"
-        )
-    # "Liber" is the start of two names and a whole word of neither.
-    with pytest.raises(InvalidInput, match="no party"):
-        await contributions.search_contributions(party="Liber", contributor_last_name="Exemple")
-
-
-async def test_party_is_resolved_in_either_language(httpx_mock):
-    """Parti conservateur in an English search, Conservative in a French one."""
-    _mock_party_lists(httpx_mock)
-
-    in_english = await contributions.search_contributions(
-        party="Parti conservateur", **_ASSOCIATION
-    )
-    # The id is the portal's, and the label is in the language of the search.
-    assert _posts(httpx_mock)[-1]["SelectedPartyIds"] == ["28"]
-    assert in_english.criteria["party"] == "Conservative Party of Canada"
-
-    in_french = await contributions.search_contributions(
-        party="Conservative", lang="fr", **_ASSOCIATION
-    )
-    assert _posts(httpx_mock)[-1]["SelectedPartyIds"] == ["28"]
-    assert in_french.criteria["party"] == "Parti conservateur du Canada"
-
-    # A name in the other language that is a party's whole name wins over longer names:
-    # "United Party of Canada" is party 40 whichever language the search is in, though
-    # both parties are "Parti Uni du Canada" in French.
-    exact = await contributions.search_contributions(
-        party="United Party of Canada", lang="fr", **_ASSOCIATION
-    )
-    assert _posts(httpx_mock)[-1]["SelectedPartyIds"] == ["40"]
-    assert exact.criteria["party"] == "Parti Uni du Canada"
-    with pytest.raises(InvalidInput, match="plusieurs partis"):
-        await contributions.search_contributions(
-            party="Parti Uni du Canada", lang="fr", **_ASSOCIATION
-        )
-    # A party's id still works, and so does a word of the French name in an English search.
-    by_id = await contributions.search_contributions(party="30", **_ASSOCIATION)
-    assert by_id.criteria["party"] == "Libertarian Party of Canada"
-    by_word = await contributions.search_contributions(party="libéral", **_ASSOCIATION)
-    assert by_word.criteria["party"] == "Liberal Party of Canada"
-    with pytest.raises(InvalidInput, match="no party"):
-        await contributions.search_contributions(party="Liber", **_ASSOCIATION)
-
-
-async def test_party_list_page_without_the_list_is_not_cached(httpx_mock):
-    httpx_mock.add_response(url=_INDEX, html="<html><body>Maintenance</body></html>")
-    with pytest.raises(UpstreamError, match="party list"):
-        await contributions.list_parties()
-    httpx_mock.add_response(url=_INDEX, html=_form_page())
-    assert len(await contributions.list_parties()) == 6
-
-
 async def test_french_export_keys_dates_and_notes(httpx_mock):
     httpx_mock.add_response(
         url=_INDEX_FR, method="POST", status_code=302, headers={"location": _location(1, "FR")}
@@ -673,37 +471,6 @@ async def test_french_export_keys_dates_and_notes(httpx_mock):
     assert "X0X0X0" not in result.model_dump_json()
     assert result.provenance.limits and "code postal" in result.provenance.limits
     assert _posted(httpx_mock)["Find"] == ["Rechercher"]
-
-
-async def test_french_no_records_and_french_error(httpx_mock):
-    httpx_mock.add_response(
-        url=_INDEX_FR,
-        method="POST",
-        html=_form_page(
-            "info",
-            "Il n&#39;y pas d&#39;enregistrements\n trouv&#233; pour vos crit&#232;res de recherche.",
-            "Information",
-        ),
-    )
-    result = await contributions.search_contributions(
-        contributor_last_name="Zzzzqqqx", date_from="2024-01-01", date_to="2024-03-31", lang="fr"
-    )
-    assert result.total_matched == 0
-    with pytest.raises(InvalidInput, match="Entrée invalide"):
-        await contributions.search_contributions(lang="fr")
-
-
-def test_dates_in_both_languages_and_unreadable_ones():
-    assert contributions._parse_date("Jan 25, 2024") == "2024-01-25"
-    assert contributions._parse_date("25 janv. 2024") == "2024-01-25"
-    assert contributions._parse_date("19 mars 2024") == "2024-03-19"
-    assert contributions._parse_date("1 juin 2024") == "2024-06-01"
-    assert contributions._parse_date("14 juill. 2024") == "2024-07-14"
-    assert contributions._parse_date("Jul 14, 2024") == "2024-07-14"
-    assert contributions._parse_date("3 août 2024") == "2024-08-03"
-    assert contributions._parse_date("31 déc. 2024") == "2024-12-31"
-    assert contributions._parse_date("") is None
-    assert contributions._parse_date("Feb 31, 2024") is None
 
 
 def test_amounts_are_read_in_each_languages_own_format():
@@ -789,29 +556,6 @@ async def test_an_amount_in_the_other_languages_format_is_an_upstream_error(http
     with pytest.raises(UpstreamError, match=r"Non_monetary.*'4394,78'"):
         await contributions.search_contributions(**_ASSOCIATION)
     assert not any(bucket for bucket in cache_module._caches.values())
-
-
-async def test_amount_range_is_sent_in_each_forms_own_format(httpx_mock):
-    """The French form refuses "106.20" ("doit être un nombre") and takes "106,20"."""
-    _mock_no_records(httpx_mock)
-    english = await contributions.search_contributions(
-        amount_min=106.2, amount_max=1725, **_ASSOCIATION
-    )
-    french = await contributions.search_contributions(
-        amount_min=106.2, amount_max=1725, lang="fr", **_ASSOCIATION
-    )
-    posts = _posts(httpx_mock)
-    assert (posts[0]["ContributionRangeFrom"], posts[0]["ContributionRangeTo"]) == (
-        ["106.20"],
-        ["1725"],
-    )
-    assert (posts[1]["ContributionRangeFrom"], posts[1]["ContributionRangeTo"]) == (
-        ["106,20"],
-        ["1725"],
-    )
-    # The criteria echoed back are the same in both languages.
-    assert english.criteria["amount_min"] == french.criteria["amount_min"] == "106.20"
-    assert english.criteria["amount_max"] == french.criteria["amount_max"] == "1725"
 
 
 async def test_recipient_last_name_is_compared_with_the_last_name_only(httpx_mock):

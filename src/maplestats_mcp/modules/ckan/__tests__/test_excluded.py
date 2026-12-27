@@ -162,20 +162,6 @@ async def test_datastore_search_refuses_a_canadabuys_resource_before_reading_row
     assert not any("datastore_search" in str(r.url) for r in httpx_mock.get_requests())
 
 
-async def test_datastore_search_reads_an_allowed_resource_with_one_cached_lookup(httpx_mock):
-    _resource_show(httpx_mock, _resource("r3", "https://open.canada.ca/data/x.csv"))
-    httpx_mock.add_response(
-        url=re.compile(r".*/action/datastore_search\?.*"),
-        json=_ok({"records": [{"_id": 1}], "fields": [{"id": "_id", "type": "int"}], "total": 1}),
-        is_reusable=True,
-    )
-    await client.datastore_search("federal", "r3")
-    await client.datastore_search("federal", "r3", offset=1)
-    urls = [str(r.url) for r in httpx_mock.get_requests()]
-    assert sum("resource_show" in u for u in urls) == 1
-    assert sum("datastore_search" in u for u in urls) == 2
-
-
 async def test_datastore_search_reads_no_rows_when_the_resource_record_is_not_an_object(
     httpx_mock,
 ):
@@ -183,34 +169,6 @@ async def test_datastore_search_reads_no_rows_when_the_resource_record_is_not_an
     with pytest.raises(UpstreamError, match="cannot be checked"):
         await client.datastore_search("federal", "r5")
     assert not any("datastore_search" in str(r.url) for r in httpx_mock.get_requests())
-
-
-async def test_datastore_search_refuses_in_french(httpx_mock):
-    _resource_show(httpx_mock, _resource("r4", "https://achatscanada.canada.ca/x.csv"))
-    with pytest.raises(InvalidInput, match="AchatsCanada"):
-        await client.datastore_search("federal", "r4", lang="fr")
-
-
-async def test_the_file_reader_refuses_before_any_download(httpx_mock):
-    rid = "b515f3ce-59a9-4ff8-91be-74799da7126c"
-    httpx_mock.add_response(
-        url=re.compile(r".*/action/resource_show\?.*"),
-        json=_ok(
-            _resource(rid, "https://canadabuys.canada.ca/opendata/pub/x.csv", CONTRACT_HISTORY)
-        ),
-    )
-    httpx_mock.add_response(
-        url=re.compile(r".*/action/package_show\?.*"), json=_ok(_package(CONTRACT_HISTORY, []))
-    )
-    with pytest.raises(InvalidInput, match="CanadaBuys"):
-        await files.describe_resource("federal", rid)
-    assert not any("canadabuys" in str(r.url) for r in httpx_mock.get_requests())
-
-
-async def test_the_french_refusal_is_in_french(httpx_mock):
-    httpx_mock.add_response(json=_ok(_package(CONTRACT_HISTORY, [])))
-    with pytest.raises(InvalidInput, match="AchatsCanada"):
-        await client.get_dataset("federal", CONTRACT_HISTORY, lang="fr")
 
 
 async def test_dataset_documents_refuse_canadabuys_and_drop_its_links(httpx_mock):

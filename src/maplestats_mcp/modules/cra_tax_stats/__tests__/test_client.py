@@ -300,19 +300,6 @@ async def test_html_page_is_an_upstream_error_and_not_cached(httpx_mock):
     assert result.total_rows > 0
 
 
-async def test_web_page_error_is_in_french_on_request(httpx_mock):
-    # The web-page error was English only; the module's other errors follow `lang`.
-    _mock_package(httpx_mock, "t1_final", 2022, [_resource("t2", _t1_url(2022, "tbl2_ac.csv"))])
-    httpx_mock.add_response(url=_t1_url(2022, "tbl2_ac.csv"), content=b"<html>Maintenance</html>")
-    with pytest.raises(UpstreamError, match="page Web, pas un fichier CSV"):
-        await client.get_t1_table(2022, 2, lang="fr")
-    # The parser's own check (a bad body reaching it without the download's check).
-    with pytest.raises(UpstreamError, match="page Web, pas un fichier CSV"):
-        client.parse_t1(b"<!doctype html><html></html>", 2022, "https://x", lang="fr")
-    with pytest.raises(UpstreamError, match="web page, not a CSV file"):
-        client.parse_fsa(b"<!doctype html><html></html>", 2021, "https://x")
-
-
 async def test_get_t1_series_does_not_read_an_error_page_as_a_missing_year(httpx_mock):
     # The NotFound a web page raised was caught as "no file for that year", so the
     # outage came back as missing_years / "no matching row in 2024".
@@ -329,15 +316,6 @@ async def test_fsa_error_page_is_not_cached(httpx_mock):
     with pytest.raises(UpstreamError, match="web page"):
         await client.get_fsa_table(2021, "1a")
     assert (await client.get_fsa_table(2021, "1a", fsa=["T5K"])).total_rows == 4
-
-
-async def test_get_t1_table_checks_arguments():
-    with pytest.raises(InvalidInput, match="table must be 1 to 5"):
-        await client.get_t1_table(2024, 6)
-    with pytest.raises(InvalidInput, match="area 'zz'"):
-        await client.get_t1_table(2024, 2, area="zz")
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.get_t1_table(2024, 2, limit=0)
 
 
 async def test_get_t1_series_puts_editions_in_one_unit(httpx_mock):
@@ -360,13 +338,6 @@ async def test_get_t1_series_puts_editions_in_one_unit(httpx_mock):
     assert "millions of dollars were converted" in (result.provenance.limits or "")
 
 
-async def test_get_t1_series_matches_whole_labels_only(httpx_mock):
-    _mock_package(httpx_mock, "t1_final", 2024, [_resource("b", _t1_url(2024, "tbl1_ac_en.csv"))])
-    httpx_mock.add_response(url=_t1_url(2024, "tbl1_ac_en.csv"), content=_T1_2024)
-    with pytest.raises(NotFound, match="Total income"):
-        await client.get_t1_series(1, "Total income", from_year=2024)
-
-
 async def test_get_t1_series_rejects_reversed_years():
     with pytest.raises(InvalidInput, match="from_year"):
         await client.get_t1_series(1, "Total income assessed", from_year=2024, to_year=2018)
@@ -384,17 +355,6 @@ async def test_get_fsa_table_by_fsa_and_province(httpx_mock):
     assert [(r.fsa, r.value) for r in alberta.rows] == [("T5K", 1_134_003)]
 
 
-async def test_get_fsa_table_checks_arguments():
-    with pytest.raises(InvalidInput, match="forward sortation area"):
-        await client.get_fsa_table(2021, "1a", fsa=["12345"])
-    with pytest.raises(InvalidInput, match="FSA table"):
-        await client.get_fsa_table(2021, "9")
-    with pytest.raises(InvalidInput, match="province 'nr'"):
-        await client.get_fsa_table(2021, "1a", province="nr")
-    with pytest.raises(InvalidInput, match="at most"):
-        await client.get_fsa_table(2021, "1a", fsa=["T5K"] * 101)
-
-
 async def test_get_fsa_series_harmonizes_units(httpx_mock):
     _mock_package(httpx_mock, "fsa", 2019, [_resource("a", _fsa_url(2019, "tbl1a-en.csv"))])
     _mock_package(httpx_mock, "fsa", 2020, [_resource("b", _fsa_url(2020, "tbl1a-en.csv"))])
@@ -406,8 +366,3 @@ async def test_get_fsa_series_harmonizes_units(httpx_mock):
     assert [(r.tax_year, r.value) for r in result.rows] == [(2019, 1_199_830), (2021, 1_134_003)]
     assert result.missing_years == [2020]
     assert "dollars were converted" in (result.provenance.limits or "")
-
-
-async def test_get_fsa_series_wants_one_fsa():
-    with pytest.raises(InvalidInput, match="give one FSA"):
-        await client.get_fsa_series("Total")

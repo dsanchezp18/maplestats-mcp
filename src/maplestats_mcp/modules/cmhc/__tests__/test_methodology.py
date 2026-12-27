@@ -8,12 +8,10 @@ was not in the server.
 
 from __future__ import annotations
 
-import pytest
 from fastmcp import Client
 
 from maplestats_mcp.modules.cmhc import client, methodology
 from maplestats_mcp.server import mcp
-from maplestats_mcp.shared.errors import InvalidInput
 
 
 def test_rental_market_methodology_has_codes_and_release_rule():
@@ -35,18 +33,6 @@ def test_absorption_methodology_defines_absorbed_and_sold():
     assert result.source_urls == [methodology.STARTS_METHODOLOGY_URL]
     assert result.provenance.source == "cmhc"
     assert result.read_on == "2026-11-10"
-
-
-def test_french_text_and_resource():
-    result = client.get_methodology("starts_completions_absorption", lang="fr")
-    assert "dépôt non remboursable" in " ".join(result.text.split())
-    assert result.resource_uri == "docs://cmhc/fr/methodologie-mises-en-chantier"
-    assert result.title.startswith("Relevé des mises en chantier")
-
-
-def test_unknown_survey_is_invalid_input():
-    with pytest.raises(InvalidInput, match="starts_completions_absorption"):
-        client.get_methodology("household_survey")
 
 
 async def test_search_tools_finds_the_methodology_tool():

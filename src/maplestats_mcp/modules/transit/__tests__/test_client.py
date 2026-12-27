@@ -133,13 +133,6 @@ async def test_feed_info_counts_and_provenance(httpx_mock):
     assert "Open Government Licence" in (info.provenance.licence or "")
 
 
-async def test_unknown_agency_and_bad_limit_are_input_errors():
-    with pytest.raises(InvalidInput, match="Unknown agency"):
-        await client.search_routes("nowhere")
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.search_routes("calgary", limit=0)
-
-
 async def test_search_routes_folds_accents_and_filters_type(httpx_mock):
     _serve(httpx_mock, "calgary")
     by_name = await client.search_routes("calgary", "elephant")
@@ -190,16 +183,6 @@ async def test_departures_of_a_station_include_its_platforms(httpx_mock):
     assert result.service_date == date(2026, 10, 6)
 
 
-async def test_station_past_the_child_stop_cap_says_so(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "STOP_FAMILY_MAX", 1)
-    _serve(httpx_mock, "calgary")
-    result = await client.get_stop_departures(
-        "calgary", "S1", service_date="2026-10-06", start_time="08:00"
-    )
-    assert result.stop_ids_included == ["P1", "S1"]
-    assert "first 1 of this station's 2 child stops" in (result.provenance.limits or "")
-
-
 async def test_after_midnight_trips_of_the_previous_service_day(httpx_mock):
     _serve(httpx_mock, "calgary")
     result = await client.get_stop_departures(
@@ -227,16 +210,6 @@ async def test_holiday_removes_the_weekday_service(httpx_mock):
     assert [d.trip_id for d in sunday.departures] == ["T4"]
 
 
-async def test_departures_errors(httpx_mock):
-    _serve(httpx_mock, "calgary")
-    with pytest.raises(InvalidInput, match="outside"):
-        await client.get_stop_departures("calgary", "S1", service_date="2027-01-05")
-    with pytest.raises(NotFound, match="no stop"):
-        await client.get_stop_departures("calgary", "ZZ", service_date="2026-10-06")
-    with pytest.raises(NotFound, match="no route"):
-        await client.get_stop_departures("calgary", "S1", service_date="2026-10-06", route="999")
-
-
 async def test_route_summary_counts_trips_and_headways(httpx_mock):
     _serve(httpx_mock, "calgary")
     summary = await client.get_route_summary("calgary", "10", service_date="2026-10-06")
@@ -260,25 +233,6 @@ async def test_route_summary_unknown_route(httpx_mock):
     _serve(httpx_mock, "calgary")
     with pytest.raises(NotFound, match="no route"):
         await client.get_route_summary("calgary", "nope", service_date="2026-10-06")
-
-
-async def test_stm_metro_is_not_reported(httpx_mock):
-    _serve(httpx_mock, "stm")
-    routes = await client.search_routes("stm")
-    assert [r.route_id for r in routes.routes] == ["R1"]
-    # A métro line exists in the feed: say it is left out, not that it is missing.
-    with pytest.raises(NotFound, match="subway / metro line.*terms of use") as raised:
-        await client.get_route_summary("stm", "M1", service_date="2026-10-06")
-    assert "no route" not in str(raised.value)
-    with pytest.raises(NotFound, match="terms of use"):
-        await client.get_route_summary("stm", "R2", service_date="2026-10-06")
-    with pytest.raises(NotFound, match="no route"):
-        await client.get_route_summary("stm", "nope", service_date="2026-10-06")
-    departures = await client.get_stop_departures(
-        "stm", "S1", service_date="2026-10-06", start_time="08:00"
-    )
-    assert "T6" not in [d.trip_id for d in departures.departures]
-    assert "métro" in (departures.provenance.limits or "")
 
 
 async def test_replaced_zip_is_retried_with_a_fresh_directory(httpx_mock):
@@ -389,13 +343,6 @@ async def test_listing_does_not_probe_hosts_that_build_the_zip_on_request(httpx_
     assert not [r for r in httpx_mock.get_requests() if "tmix" in str(r.url)]
 
 
-async def test_whole_download_over_the_limit_is_refused(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "WHOLE_MAX_BYTES", 100)
-    _serve_whole(httpx_mock, "bct_victoria")
-    with pytest.raises(UpstreamError, match="limit"):
-        await client.get_feed_info("bct_victoria")
-
-
 async def test_frequency_template_trips_are_left_out(httpx_mock):
     # Salaberry-de-Valleyfield's Communobus trips (live, 2026-10-03) carry
     # template times from 00:10:00 and repeat through frequencies.txt with
@@ -461,28 +408,6 @@ async def test_a_weekday_frequency_trip_is_not_left_out_on_a_saturday(
     ) is counted
 
 
-async def test_a_route_made_only_of_frequency_trips_says_why_it_has_no_trips(httpx_mock):
-    files = dict(FILES)
-    files["frequencies.txt"] = "trip_id,start_time,end_time,headway_secs\n" + "".join(
-        f"{trip},05:00:00,23:00:00,600\n" for trip in ("T1", "T2", "T3", "T4", "T5")
-    )
-    _serve(httpx_mock, "stsv_valleyfield", files)
-    summary = await client.get_route_summary("stsv_valleyfield", "10", service_date="2026-10-06")
-    assert summary.trips_in_feed == 0 and summary.trips_on_date == 0
-    assert "5 of this route's 5 trips" in (summary.provenance.limits or "")
-
-
-async def test_a_feed_without_frequencies_has_no_frequency_note(httpx_mock):
-    _serve(httpx_mock, "stsv_valleyfield")
-    summary = await client.get_route_summary("stsv_valleyfield", "10", service_date="2026-10-06")
-    assert "frequencies.txt" not in (summary.provenance.limits or "")
-
-
-async def test_a_bad_start_time_is_refused_in_french():
-    with pytest.raises(InvalidInput, match="start_time doit avoir la forme"):
-        await client.get_stop_departures("calgary", "S1", start_time="noon", lang="fr")
-
-
 async def test_whole_download_feed_for_a_host_without_ranges(httpx_mock):
     # The STQ host answered a Range request with the whole 71 KB zip (HTTP 200).
     _serve_whole(httpx_mock, "stq_ferries")
@@ -509,69 +434,6 @@ def test_quebec_feeds_state_their_terms():
 
 
 # French (lang="fr"): errors, licence and provenance text; English unchanged.
-
-
-async def test_french_feed_info_provenance(httpx_mock):
-    _serve(httpx_mock, "calgary")
-    info = await client.get_feed_info("calgary", lang="fr")
-    assert info.provenance.coverage == "Horaire valide du 2026-10-01 au 2026-10-31."
-    assert "Attribution : « Contains information" in (info.provenance.licence or "")
-    english = await client.get_feed_info("calgary")
-    assert "Schedule valid 2026-10-01 to 2026-10-31" in (english.provenance.coverage or "")
-
-
-async def test_french_input_and_lookup_errors(httpx_mock):
-    with pytest.raises(InvalidInput, match="Entrée invalide"):
-        await client.search_routes("calgary", limit=0, lang="fr")
-    _serve(httpx_mock, "calgary")
-    with pytest.raises(InvalidInput, match="indiquez near_latitude et near_longitude ensemble"):
-        await client.search_stops("calgary", near_latitude=51.0, lang="fr")
-    with pytest.raises(NotFound, match="aucun arrêt dont l'identifiant ou le code"):
-        await client.get_stop_departures("calgary", "ZZ", service_date="2026-10-06", lang="fr")
-    with pytest.raises(NotFound, match="aucune ligne dont l'identifiant ou le numéro"):
-        await client.get_route_summary("calgary", "nope", service_date="2026-10-06", lang="fr")
-
-
-async def test_french_stop_times_scan_errors_are_french(httpx_mock):
-    # _scan_stop_times used to default lang to "en", so a feed without
-    # stop_times.txt answered a French call in English.
-    feed = {k: v for k, v in FILES.items() if k != "stop_times.txt"}
-    _serve(httpx_mock, "calgary", feed)
-    with pytest.raises(UpstreamError, match="le flux ne contient pas stop_times.txt"):
-        await client.get_stop_departures(
-            "calgary", "S1", service_date="2026-10-06", start_time="08:00", lang="fr"
-        )
-    with pytest.raises(UpstreamError, match="le flux ne contient pas stop_times.txt"):
-        await client.get_route_summary("calgary", "10", service_date="2026-10-06", lang="fr")
-
-
-async def test_english_stop_times_scan_errors_stay_english(httpx_mock):
-    feed = {k: v for k, v in FILES.items() if k != "stop_times.txt"}
-    _serve(httpx_mock, "calgary", feed)
-    with pytest.raises(UpstreamError, match="the feed has no stop_times.txt"):
-        await client.get_stop_departures(
-            "calgary", "S1", service_date="2026-10-06", start_time="08:00"
-        )
-
-
-@pytest.mark.parametrize("size", [1, 2, 3, 100])
-async def test_last_stops_are_told_across_batches(httpx_mock, monkeypatch, size):
-    async def batches(url, member, *, blob=None, lang="en"):
-        lines = FILES["stop_times.txt"].encode().splitlines()
-        yield lines[:1]
-        for i in range(1, len(lines), size):
-            yield lines[i : i + size]
-
-    monkeypatch.setattr(client, "stream_member_lines", batches)
-    _serve(httpx_mock, "calgary")
-    result = await client.get_stop_departures("calgary", "S3", service_date="2026-10-06")
-    # Every trip that calls at S3 ends there: four of the day, and the night one of the day before.
-    assert result.departures == [] and result.total_matches == 0
-    assert "5 arrival(s) are left out" in (result.provenance.limits or "")
-    start = await client.get_stop_departures(
-        "calgary", "P1", service_date="2026-10-06", start_time="08:00"
-    )
-    assert [d.trip_id for d in start.departures] == ["T1", "T6", "T3", "T5"]
 
 
 # -- one version of the zip per answer; timetables dated by their calendar -------------

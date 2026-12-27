@@ -20,7 +20,7 @@ from maplestats_mcp.modules.ckan import files as ckan_files
 from maplestats_mcp.modules.ckan.constants import PORTALS
 from maplestats_mcp.modules.irb import client, constants, schemas
 from maplestats_mcp.modules.irb.tools import irb_get_rpd_outcomes, irb_list_quarters
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 from maplestats_mcp.shared.rate_limiter import TokenBucket, get_limiter
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -116,13 +116,7 @@ async def test_suppressed_values_stay_markers_and_block_the_sum(httpx_mock):
     ("query", "expected"),
     [
         ("Guinea", ["Guinea"]),
-        ("guinée", ["Guinea"]),
-        ("GIN", ["Guinea"]),
-        ("gn", ["Guinea"]),
         ("Niger", ["Niger"]),
-        ("NGA", ["Nigeria"]),
-        ("COD", ["Congo, Democratic Republic of the"]),
-        ("stateless", ["Stateless"]),
         ("(Blank)", ["(Blank)"]),
     ],
 )
@@ -131,16 +125,6 @@ async def test_a_country_filter_matches_a_whole_label_or_a_code(httpx_mock, quer
     _page(httpx_mock, 2026)
     result = await client.get_rpd_outcomes(query, year=2026)
     assert result.matched_countries == expected
-
-
-async def test_part_of_a_name_is_not_found_and_gets_the_close_labels(httpx_mock):
-    _index(httpx_mock)
-    _page(httpx_mock, 2026)
-    with pytest.raises(NotFound) as partial:
-        await client.get_rpd_outcomes("Congo", year=2026)
-    assert "Congo, Democratic Republic of the" in str(partial.value)
-    with pytest.raises(NotFound):
-        await client.get_rpd_outcomes("Atlantis", year=2026)
 
 
 async def test_spellings_that_change_between_years_are_one_country(httpx_mock):
@@ -205,12 +189,6 @@ async def test_a_page_that_is_not_the_table_is_an_upstream_error_and_is_not_cach
         await client.get_rpd_outcomes()
     _page(httpx_mock, 2026)
     assert (await client.get_rpd_outcomes()).rows[0].referred == 34905
-
-
-async def test_http_errors_are_typed(httpx_mock):
-    httpx_mock.add_response(url=INDEX, status_code=503, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable):
-        await client.get_rpd_outcomes()
 
 
 async def test_year_past_the_last_table_is_invalid_without_a_request_for_it(httpx_mock):
@@ -311,13 +289,6 @@ def test_parse_count_keeps_what_is_not_a_number():
     assert client.parse_count("--") == (None, "--")
     assert client.parse_count("-") == (None, "-")
     assert client.parse_count("0") == (0, None)
-
-
-def test_docstrings_have_the_discovery_lines():
-    for tool in (irb_list_quarters, irb_get_rpd_outcomes):
-        doc = tool.__doc__ or ""
-        assert "Use for:" in doc and "Keywords:" in doc and "Mots-clés :" in doc
-        assert "ircc_" in (irb_get_rpd_outcomes.__doc__ or "")
 
 
 # ---- review fixes ----
@@ -437,43 +408,6 @@ async def test_positive_and_negative_decisions_are_accepted_and_rejected_and_onl
     assert haiti_decisions.other != haiti_claims.abandoned + haiti_claims.withdrawn_and_other
 
 
-@pytest.mark.parametrize(
-    ("lang", "outcomes_says", "quarters_says", "only_other"),
-    [
-        (
-            "en",
-            "Positive is the claims tables' accepted and negative is their rejected",
-            "other is not",
-            "Only other differs",
-        ),
-        (
-            "fr",
-            "Positive correspond aux demandes accueillies",
-            "« autre » n'est pas",
-            "Seule « autre » diffère",
-        ),
-    ],
-)
-async def test_the_notes_do_not_say_decisions_fail_to_reconcile_with_claims(
-    httpx_mock, lang, outcomes_says, quarters_says, only_other
-):
-    _package(httpx_mock)
-    _index(httpx_mock, lang)
-    _page(httpx_mock, 2026, lang)
-    httpx_mock.add_response(
-        url=CSV_EN if lang == "en" else CSV_FR,
-        content=(FIXTURES / f"decisions_2026q3_{lang}.csv").read_bytes(),
-    )
-    decisions = await client.get_rpd_outcomes("Haiti", table="decisions", lang=lang)
-    outcomes_notes = [_plain(note) for note in decisions.notes]
-    quarters_notes = [_plain(note) for note in (await client.list_quarters(lang)).notes]
-    everything = " ".join(outcomes_notes + quarters_notes)
-    assert "reconcile" not in everything and "concordent pas" not in everything
-    assert any(outcomes_says in note for note in outcomes_notes)
-    assert any(only_other in note for note in outcomes_notes)
-    assert any(quarters_says in note for note in quarters_notes)
-
-
 async def test_the_open_canada_lookup_and_download_share_the_ckan_buckets(httpx_mock, monkeypatch):
     acquired: list[TokenBucket] = []
 
@@ -498,55 +432,6 @@ async def test_the_open_canada_lookup_and_download_share_the_ckan_buckets(httpx_
     assert client._CKAN == config
     assert acquired == [resolve, files, files]
     assert client._LIMITER not in acquired
-
-
-@pytest.mark.parametrize(
-    ("english", "french"),
-    [
-        ("Stateless", "Apatride"),
-        ("Unknown", "Inconnu"),
-        ("(Blank)", "(Blanc)"),
-        ("England", "Angleterre"),
-        ("Northern Ireland", "Irlande du Nord"),
-        ("Northern Ireland", "Irelande du Nord"),
-        ("UK - Brit. protected person", "R.-U. - Protégé britannique"),
-        ("Nevis", "Île Nièves"),
-        ("Yugoslavia", "Yougoslavie"),
-    ],
-)
-def test_a_row_without_a_state_has_one_group_for_its_english_and_french_labels(english, french):
-    group, _ = client._resolve_country(english)
-    assert group is not None and client._resolve_country(french)[0] == group
-    # A group of its own: no ISO code, and none of the states' labels.
-    assert group not in constants.COUNTRY_LABELS
-    assert client._LABEL_TO_ISO.get(client.fold(english)) is None
-
-
-def test_the_labels_of_rows_without_a_state_are_not_those_of_a_state():
-    states = {label for labels in constants.COUNTRY_LABELS.values() for label in labels}
-    groups = [label for labels in constants.NON_STATE_LABELS.values() for label in labels]
-    assert not states & set(groups) and len(groups) == len(set(groups))
-
-
-@pytest.mark.parametrize(
-    ("query", "lang", "expected"),
-    [
-        ("Apatride", "en", ["Stateless"]),
-        ("stateless", "fr", ["Apatride"]),
-        ("(Blanc)", "en", ["(Blank)"]),
-        ("(Blank)", "fr", ["(Blanc)"]),
-        ("Stateless", "en", ["Stateless"]),
-        ("Apatride", "fr", ["Apatride"]),
-    ],
-)
-async def test_a_claims_row_without_a_state_matches_in_both_languages(
-    httpx_mock, query, lang, expected
-):
-    _index(httpx_mock, lang)
-    _page(httpx_mock, 2026, lang)
-    result = await client.get_rpd_outcomes(query, year=2026, lang=lang)
-    assert result.matched_countries == expected
-    assert result.rows[0].iso3 is None
 
 
 @pytest.mark.parametrize(

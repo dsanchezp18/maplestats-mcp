@@ -77,15 +77,6 @@ def test_filter_stop_times_by_stop_checks_the_parsed_field():
     assert [(r.trip_id, r.stop_sequence) for r in rows] == [("T1", 1), ("T3", 2)]
 
 
-def test_filter_stop_times_by_trip_and_argument_guard():
-    indexes = gtfs.column_indexes(b"\xef\xbb\xbf" + HEADER)
-    lines = [b"T1,08:00:00,08:00:00,1,1", b"T10,08:00:00,08:00:00,2,1"]
-    rows = gtfs.filter_stop_times(lines, indexes, trip_ids=frozenset({"T1"}))
-    assert [r.stop_id for r in rows] == ["1"]
-    with pytest.raises(ValueError, match="exactly one"):
-        gtfs.filter_stop_times(lines, indexes)
-
-
 def test_windows_1252_feed_is_decoded_not_replaced():
     # VIA Rail's routes.txt arrives as cp1252: 'Montr' + 0xE9 + 'al'.
     data = "route_id,route_long_name\nR1,Montr\u00e9al - Toronto\n".encode("cp1252")

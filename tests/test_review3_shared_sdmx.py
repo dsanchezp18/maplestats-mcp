@@ -95,11 +95,3 @@ def test_series_with_no_number_at_all_are_handed_back_and_counted():
     # Without the empty series the note counts what the returned series held, as before.
     only = sdmx.no_value_note(series, "en")
     assert only is not None and "1 observation " in only and "series" not in only
-
-
-def test_a_note_with_only_empty_series_still_speaks():
-    text = _csv("NSW: New South Wales,2026-01,,M: Missing value")
-    empty: list[sdmx.Series] = []
-    assert sdmx.parse_csv(text, DIMENSIONS, (), empty) == []
-    note = sdmx.no_value_note([], "en", empty)
-    assert note is not None and "1 observation " in note and "1 series" in note

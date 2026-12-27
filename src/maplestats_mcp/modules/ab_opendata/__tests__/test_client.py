@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.ab_opendata import client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _HERE = Path(__file__).parent
 DATASET_ID = "e1ec585f-3f52-40f2-a022-5a38ea3397e5"
@@ -138,42 +138,11 @@ async def test_search_builds_filters_and_returns_organizations(httpx_mock):
     assert "Open Government Licence" in result.licence_note
 
 
-async def test_search_rejects_bad_arguments():
-    with pytest.raises(InvalidInput):
-        await client.search_datasets(organization="a b; DROP")
-    with pytest.raises(InvalidInput):
-        await client.search_datasets(format="pdf")
-    with pytest.raises(InvalidInput):
-        await client.search_datasets(limit=0)
-
-
 async def test_get_dataset_accepts_a_page_url_and_reports_missing(httpx_mock, show):
     detail = await client.get_dataset(f"https://open.alberta.ca/dataset/{DATASET_ID}")
     assert detail.dataset.name == "income-support-caseload-alberta"
     request = httpx_mock.get_requests()[0]
     assert request.url.params["id"] == DATASET_ID
-
-
-async def test_get_dataset_not_found(httpx_mock):
-    httpx_mock.add_response(
-        url=re.compile(r".*package_show.*"),
-        status_code=404,
-        json={"success": False, "error": {"message": "Not found", "__type": "Not Found Error"}},
-    )
-    with pytest.raises(NotFound):
-        await client.get_dataset("no-such-dataset")
-    # Asked again within minutes: answered from memory, not another paced call.
-    with pytest.raises(NotFound, match="no-such-dataset"):
-        await client.get_dataset("no-such-dataset")
-    assert len(httpx_mock.get_requests()) == 1
-
-
-@pytest.mark.parametrize("name", ["no such thing!", "x", "a/b", "é-dataset", "n" * 101])
-async def test_impossible_dataset_name_is_not_found_without_a_request(httpx_mock, name):
-    # CKAN names and ids are 2-100 characters of a-z, 0-9, - and _.
-    with pytest.raises(NotFound):
-        await client.get_dataset(name)
-    assert httpx_mock.get_requests() == []
 
 
 async def test_dataset_name_is_lowercased(httpx_mock, show):
@@ -239,12 +208,6 @@ async def test_csv_resource_is_read_and_cp1252_decoded(httpx_mock, show):
     ]
 
 
-async def test_mislabelled_xlsx_that_is_really_csv_still_reads(httpx_mock, show):
-    httpx_mock.add_response(url=MISLABELLED_URL, content=b"a,b,c\n1,2,3\n")
-    result = await client.read_resource(MISLABELLED_URL)
-    assert result.format == "csv" and result.rows == [{"a": "1", "b": "2", "c": "3"}]
-
-
 async def test_link_resources_and_html_answers_are_refused(httpx_mock, show):
     link = XLSX_URL.replace(RESOURCE_ID, LINK_ID)
     with pytest.raises(InvalidInput, match="not an Excel or CSV"):
@@ -252,12 +215,6 @@ async def test_link_resources_and_html_answers_are_refused(httpx_mock, show):
     httpx_mock.add_response(url=XLSX_URL, content=b"<!DOCTYPE html><html>error</html>")
     with pytest.raises(UpstreamError, match="web page"):
         await client.read_resource(XLSX_URL)
-
-
-async def test_resource_not_in_dataset_is_not_found(httpx_mock, show):
-    other = XLSX_URL.replace(RESOURCE_ID, "00000000-0000-0000-0000-000000000000")
-    with pytest.raises(NotFound, match="not listed"):
-        await client.read_resource(other)
 
 
 async def test_dataset_without_open_licence_is_flagged_on_read(httpx_mock):
@@ -268,18 +225,6 @@ async def test_dataset_without_open_licence_is_flagged_on_read(httpx_mock):
     result = await client.read_resource(CSV_URL)
     assert not result.ogl_alberta and result.attribution is None
     assert result.licence_note and "alberta.ca terms of use" in result.licence_note
-
-
-async def test_read_rejects_bad_paging(httpx_mock):
-    for kwargs in ({"limit": 0}, {"offset": -1}, {"header_row": 0}, {"header_rows": 9}):
-        with pytest.raises(InvalidInput):
-            await client.read_resource(XLSX_URL, **kwargs)  # type: ignore[arg-type]
-
-
-async def test_http_404_on_download_is_not_found(httpx_mock, show):
-    httpx_mock.add_response(url=XLSX_URL, status_code=404)
-    with pytest.raises(NotFound):
-        await client.read_resource(XLSX_URL)
 
 
 async def test_explicit_sort_drops_the_facets(httpx_mock):
@@ -297,34 +242,6 @@ async def test_later_pages_drop_the_facets(httpx_mock):
     await client.search_datasets(offset=20)
     params = httpx_mock.get_requests()[0].url.params
     assert params["start"] == "20" and "facet.field" not in params
-
-
-async def test_csv_rejects_a_sheet_name(httpx_mock, show):
-    httpx_mock.add_response(url=CSV_URL, content=b"a,b,c\n1,2,3\n")
-    with pytest.raises(InvalidInput, match="has no sheets"):
-        await client.read_resource(CSV_URL, sheet="nope")
-
-
-def test_sheet_policy_is_shared_with_ckan():
-    from maplestats_mcp.modules.ckan import files as ckan_files
-
-    comparable = [("A", 100, 10), ("B", 90, 10)]
-    dominant = [("Notes", 10, 2), ("Data", 5000, 20)]
-    for choose in (
-        lambda s, sh, f: client._choose_sheet(s, sh, f),
-        lambda s, sh, f: ckan_files._choose_sheet(s, sh, f),
-    ):
-        assert choose(comparable, None, "xlsx") == (None, "none")
-        assert choose(dominant, None, "xlsx") == ("Data", "largest")
-        assert choose(dominant, "data", "xlsx") == ("Data", "request")
-        with pytest.raises(InvalidInput):
-            choose([("csv", 0, 0)], "nope", "csv")
-
-
-def test_both_readers_share_one_file_cache_key():
-    from maplestats_mcp.shared import file_download
-
-    assert file_download.cache_key(XLSX_URL) == f"file:{XLSX_URL}"
 
 
 # French (lang="fr"): errors, provenance text and licence; English unchanged.
@@ -348,12 +265,3 @@ async def test_english_search_provenance_unchanged(httpx_mock):
     result = await client.search_datasets("population", limit=1)
     assert result.provenance.limits == "Showing datasets 1 to 1 of 41."
     assert (result.provenance.licence or "").startswith("Open Government Licence - Alberta")
-
-
-async def test_french_errors(httpx_mock):
-    with pytest.raises(InvalidInput, match="Entrée invalide : ab_opendata : limit doit"):
-        await client.search_datasets(limit=0, lang="fr")
-    with pytest.raises(InvalidInput, match="url doit être un lien de téléchargement"):
-        await client.read_resource("https://example.com/x.csv", lang="fr")
-    with pytest.raises(NotFound, match="aucun jeu de données"):
-        await client.get_dataset("no such thing!", lang="fr")

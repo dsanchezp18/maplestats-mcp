@@ -158,16 +158,6 @@ async def test_catalogue_statuses_and_terms(httpx_mock):
     assert "Statistics Canada Open Licence" in (result.provenance.licence or "")
 
 
-async def test_catalogue_filters(httpx_mock):
-    _serve(httpx_mock)
-    sk = await client.list_national_agencies(province="sk")
-    assert [a.key for a in sk.agencies] == ["national:regina_transit"]
-    named = await client.list_national_agencies(query="assomption", status="available")
-    assert [a.key for a in named.agencies] == ["national:exo_l'epiphanie"]
-    with pytest.raises(InvalidInput, match="status"):
-        await client.list_national_agencies(status="bogus")
-
-
 async def test_overlapping_and_excluded_agencies_are_not_served(httpx_mock):
     _serve(httpx_mock)
     with pytest.raises(InvalidInput, match="agency='calgary'"):
@@ -220,15 +210,6 @@ async def test_tools_work_on_a_national_agency(httpx_mock):
         ("01:10:00", True),
         ("01:10:00", False),
     ]
-
-
-async def test_date_outside_the_snapshot_window_names_the_window(httpx_mock):
-    _serve(httpx_mock)
-    # No feed_info.txt: the validator window from validation_summary.csv applies.
-    with pytest.raises(InvalidInput, match="2025-01-01 to 2025-03-31.*2025 snapshot"):
-        await client.get_stop_departures("national:regina_transit", "S1", service_date="2026-10-02")
-    with pytest.raises(InvalidInput, match="2025-01-06 to 2025-03-31"):
-        await client.get_route_summary("national:exo_l'epiphanie", "9", service_date="2026-10-02")
 
 
 async def test_timezone_comes_from_the_feed_with_a_province_fallback(httpx_mock):

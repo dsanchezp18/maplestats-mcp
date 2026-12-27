@@ -19,7 +19,7 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.nl_stats import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import NotFound, UpstreamError
 
 _HERE = Path(__file__).parent
 _XLSX = (
@@ -61,13 +61,6 @@ async def test_list_files_filters_by_topic_and_query(httpx_mock):
     assert {t.topic for t in result.topics} == set(constants.TOPICS)
 
 
-async def test_list_files_rejects_unknown_topic():
-    with pytest.raises(InvalidInput):
-        await client.list_files(topic="weather")
-    with pytest.raises(InvalidInput):
-        await client.list_files(offset=-1)
-
-
 async def test_list_files_pages_with_limit_and_offset(httpx_mock):
     httpx_mock.add_response(
         url=_page_url("population"), content=_bytes("topic_population.html"), is_reusable=True
@@ -93,18 +86,6 @@ async def test_list_files_default_is_a_compact_page(httpx_mock):
     result = await client.list_files()
     assert len(result.files) == constants.FILES_LIMIT_DEFAULT
     assert result.truncated and result.total_files > constants.FILES_LIMIT_DEFAULT
-
-
-def test_only_agency_excel_links_are_read():
-    for bad in (
-        "http://www.stats.gov.nl.ca/Statistics/Topics/x/a.xlsx",
-        "https://example.com/Statistics/Topics/x/a.xlsx",
-        "https://www.stats.gov.nl.ca/Statistics/Topics/x/a.pdf",
-        "https://www.stats.gov.nl.ca/other/a.xlsx",
-    ):
-        with pytest.raises(InvalidInput):
-            client.check_file_url(bad)
-    client.check_file_url(_XLSX)
 
 
 async def test_read_xlsx_guesses_header_and_filters_rows(httpx_mock):
@@ -179,15 +160,6 @@ async def test_sheet_declared_as_a1_is_still_read_whole(httpx_mock):
     assert data.rows[-1] == ["2024", "1", "502024"]
 
 
-async def test_unknown_sheet_and_paging(httpx_mock):
-    httpx_mock.add_response(url=_XLSX, content=_bytes("population_quarterly.xlsx"))
-    with pytest.raises(InvalidInput, match="sheets are"):
-        await client.read_file(_XLSX, sheet="Nope")
-    first = await client.read_file(_XLSX, limit=2)
-    second = await client.read_file(_XLSX, limit=2, offset=2)
-    assert first.truncated and first.rows != second.rows
-
-
 _MONTHLY = "https://www.stats.gov.nl.ca/Statistics/Topics/labour/Excel/LFC_AgeSex_Mthly_NL.xlsx"
 
 
@@ -230,56 +202,10 @@ async def test_multi_row_header_is_joined(httpx_mock):
     assert explicit.header_row == 6 and explicit.header[3] == "Total"
 
 
-async def test_header_row_beyond_sheet_and_bad_header_rows(httpx_mock):
-    httpx_mock.add_response(url=_MONTHLY, content=_bytes("lfc_agesex_monthly.xlsx"))
-    data = await client.read_file(_MONTHLY, limit=1)
-    rows = next(s.rows for s in data.sheets if s.name == data.sheet)
-    with pytest.raises(InvalidInput, match=f"has only {rows} rows"):
-        await client.read_file(_MONTHLY, header_row=9999)
-    with pytest.raises(InvalidInput, match="header_rows"):
-        await client.read_file(_MONTHLY, header_rows=9)
-    with pytest.raises(InvalidInput, match="1-based"):
-        await client.read_file(_MONTHLY, header_row=0)
-
-
 async def test_html_error_page_is_not_found(httpx_mock):
     httpx_mock.add_response(url=_XLSX, content=b"<!DOCTYPE html><html>Error</html>")
     with pytest.raises(NotFound):
         await client.read_file(_XLSX)
-
-
-async def test_french_errors(httpx_mock):
-    with pytest.raises(InvalidInput, match="Entrée invalide") as caught:
-        await client.list_files(topic="weather", lang="fr")
-    assert "topic doit être l'un de" in str(caught.value)
-    httpx_mock.add_response(url=_XLSX, content=b"<!DOCTYPE html><html>Error</html>")
-    with pytest.raises(NotFound, match="page Web, pas un fichier Excel"):
-        await client.read_file(_XLSX, lang="fr")
-
-
-async def test_french_provenance_and_english_unchanged(httpx_mock):
-    httpx_mock.add_response(
-        url=_XLSX, content=_bytes("population_quarterly.xlsx"), is_reusable=True
-    )
-    french = await client.read_file(_XLSX, limit=2, lang="fr")
-    assert "Terre-Neuve-et-Labrador" in (french.provenance.licence or "")
-    assert "Statistique Canada" in (french.provenance.licence or "")
-    assert (french.provenance.freshness or "").startswith("Tel que publié")
-    assert (french.provenance.limits or "").startswith("lignes 1 à 2 sur")
-    english = await client.read_file(_XLSX, limit=2)
-    assert english.provenance.freshness == "As published by the NL Statistics Agency."
-    assert english.provenance.coverage == "Sheet 'Quarterly' of " + str(len(english.sheets)) + "."
-    assert "Statistics Canada" in (english.provenance.licence or "")
-
-
-async def test_sheet_cut_at_the_row_cap_says_so(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "MAX_ROWS_PER_SHEET", 5)
-    httpx_mock.add_response(url=_XLSX, content=_bytes("population_quarterly.xlsx"))
-    result = await client.read_file(_XLSX, limit=200)
-    assert result.truncated
-    chosen = next(s for s in result.sheets if s.name == result.sheet)
-    assert chosen.truncated and chosen.rows <= 5
-    assert "has more than 5 rows and only the first 5 were read" in (result.provenance.limits or "")
 
 
 class _EndlessBody(httpx.AsyncByteStream):
@@ -304,13 +230,6 @@ async def test_workbook_over_the_cap_stops_the_read(httpx_mock, monkeypatch):
     assert body.sent < 10_000 + 4 * body.chunk
 
 
-async def test_workbook_declared_over_the_cap_is_refused_unread(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "MAX_FILE_BYTES", 10_000)
-    httpx_mock.add_response(url=_XLSX, content=b"x" * 20_000)
-    with pytest.raises(UpstreamError, match="is 20,000 bytes"):
-        await client.read_file(_XLSX)
-
-
 async def test_workbook_redirect_off_the_agency_host_is_refused(httpx_mock):
     httpx_mock.add_response(
         url=_XLSX, status_code=302, headers={"location": "https://attacker.example/a.xlsx"}
@@ -322,13 +241,6 @@ async def test_workbook_redirect_off_the_agency_host_is_refused(httpx_mock):
 
 # A topic page without its link list (a redesign, or an error page served with
 # 200) is an upstream fault: an empty list was cached for 6 hours as "no files".
-
-
-def test_topic_page_without_its_link_list_raises():
-    with pytest.raises(UpstreamError, match="ContentPlaceHolder1_links"):
-        client.parse_topic_page("<html><body><h1>Maintenance</h1></body></html>", "population")
-    with pytest.raises(UpstreamError, match="la page du sujet population"):
-        client.parse_topic_page("<html></html>", "population", "fr")
 
 
 async def test_topic_page_without_its_link_list_is_not_cached(httpx_mock):

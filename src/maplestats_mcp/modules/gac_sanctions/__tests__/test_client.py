@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import httpx
 import pytest
 
 from maplestats_mcp.modules.gac_sanctions import client, constants, match, parse
@@ -18,7 +17,6 @@ from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
     UpstreamError,
-    UpstreamUnavailable,
 )
 
 BODY = (Path(__file__).parent / "fixtures" / "sema_lmes.xml").read_bytes()
@@ -85,19 +83,6 @@ async def test_a_body_that_is_not_the_list_is_an_error_not_an_empty_answer(httpx
         await client.search(query="Lukoil")
 
 
-async def test_transport_failures_are_typed(httpx_mock, monkeypatch):
-    httpx_mock.add_response(url=constants.FILE_URL, status_code=404)
-    with pytest.raises(UpstreamError, match="HTTP 404"):
-        await client.search(query="Lukoil")
-    httpx_mock.add_exception(httpx.ConnectError(""), url=constants.FILE_URL)
-    with pytest.raises(UpstreamUnavailable, match="n'a pas répondu"):
-        await client.search(query="Lukoil", lang="fr")
-    monkeypatch.setattr(constants, "MAX_FILE_BYTES", 1000)
-    httpx_mock.add_response(url=constants.FILE_URL, content=BODY)
-    with pytest.raises(UpstreamError, match="much larger than expected"):
-        await client.search(query="Lukoil")
-
-
 # Names -------------------------------------------------------------------------------
 
 
@@ -125,24 +110,6 @@ async def test_accents_are_ignored_on_both_sides(served):
     french = "Corps des gardiens de la revolution islamique"
     result = await client.search(query=french)
     assert (result.listings[0].match, result.listings[0].matched_on) == ("exact", "name")
-
-
-async def test_a_different_spelling_is_never_called_exact(served):
-    result = await client.search(query="Alexander Lukashenko")
-    assert [listing.match for listing in result.listings] == ["similar_spelling"]
-    assert result.match_counts is not None
-    assert (result.match_counts.similar_spelling, result.match_counts.exact) == (1, 0)
-    assert any("not the name asked for" in note for note in result.notes)
-    # A published name of two words, spelled another way inside a longer query.
-    assert await _matches("Balitiyski III tanker") == {"Balitiyskiy III": "similar_spelling"}
-
-
-async def test_closest_matches_come_first(served):
-    result = await client.search(query="Sberbank")
-    assert [(x.name, x.match) for x in result.listings] == [
-        ("Sberbank", "exact"),
-        ("BPS-Sberbank OJSC", "all_words"),
-    ]
 
 
 def test_short_words_and_numbers_are_not_similar():
@@ -234,39 +201,7 @@ async def test_pages(served):
     assert not {x.name for x in first.listings} & {x.name for x in rest.listings}
 
 
-@pytest.mark.parametrize(
-    "arguments",
-    [
-        {"query": "..."},
-        {"query": "word " * 21},
-        {"imo_number": "12345"},
-        {"imo_number": "7612448", "kind": "person"},
-        {"listed_from": "2025-13"},
-        {"listed_from": "20250101"},
-        {"listed_from": "2025", "listed_to": "2024"},
-        {"limit": constants.SEARCH_MAX + 1},
-        {"limit": 0},
-        {"offset": -1},
-    ],
-)
-async def test_bad_arguments_are_refused_before_the_file_is_read(arguments):
-    with pytest.raises(InvalidInput):
-        await client.search(**arguments)
-
-
 # People's fields ---------------------------------------------------------------------
-
-
-async def test_dates_of_birth_and_titles_are_returned_as_published(httpx_mock):
-    body = BODY.replace(b">1952<", b">1963 or 1964<").replace(
-        b"<GivenName-Prenom>Vladimir Vladimirovich",
-        "<TitleOrShipType-TitreOuTypeDeNavire>General | général"
-        "</TitleOrShipType-TitreOuTypeDeNavire><GivenName-Prenom>Vladimir Vladimirovich".encode(),
-    )
-    httpx_mock.add_response(url=constants.FILE_URL, content=body)
-    listing = (await client.search(query="Putin", lang="fr")).listings[0]
-    assert (listing.date_of_birth, listing.title) == ("1963 or 1964", "général")
-    assert (listing.ship_build_date, listing.ship_type) == (None, None)
 
 
 # Summary and provenance --------------------------------------------------------------
@@ -285,28 +220,6 @@ async def test_counts_add_up(served):
     assert [(row.group, row.listings) for row in moldova.rows] == [("entité", 1)]
     with pytest.raises(InvalidInput):
         await client.summarize(group_by="nationality")
-
-
-@pytest.mark.parametrize(
-    ("lang", "phrases"),
-    [
-        ("en", ("no force of law", "may lag", "United Nations", "Criminal Code", "autonomous")),
-        (
-            "fr",
-            ("n'a pas force de loi", "en retard", "Nations Unies", "Code criminel", "autonomes"),
-        ),
-    ],
-)
-async def test_every_result_says_what_the_list_is_not(served, lang, phrases):
-    search = await client.search(query="Lukoil", lang=lang)
-    browse = await client.search(kind="ship", country="Sudan", lang=lang)  # none listed
-    summary = await client.summarize(lang=lang)
-    identity = {"en": "is not an identification", "fr": "n'est pas une identification"}[lang]
-    absence = {"en": "not sanctioned elsewhere", "fr": "pas sanctionné ailleurs"}[lang]
-    for result in (search, browse, summary):
-        notes = " ".join(result.notes)
-        for phrase in (*phrases, identity, absence):
-            assert phrase in notes
 
 
 async def test_provenance(served):

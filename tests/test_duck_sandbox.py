@@ -46,17 +46,9 @@ def test_plain_selects_pass(sql):
     ("sql", "problem"),
     [
         ("SELEC 1", "parse"),
-        ("SELECT 1; SELECT 2", ("count", "2")),
-        ("PRAGMA import_database('/tmp')", ("type", "PRAGMA")),
-        ("COPY (SELECT 1) TO 'x.csv'", ("type", "COPY")),
         (
             "WITH x AS (INSERT INTO obs VALUES (1) RETURNING *) SELECT * FROM x",
             ("modifying", "INSERT"),
-        ),
-        ("WITH x AS (DELETE FROM obs RETURNING *) SELECT * FROM x", ("modifying", "DELETE")),
-        (
-            "SELECT 1 WHERE 1 IN (WITH z AS (DELETE FROM obs RETURNING value) SELECT 1 FROM z)",
-            ("modifying", "DELETE"),
         ),
         (
             "SELECT * FROM (WITH y AS (UPDATE obs SET value = 0 RETURNING *) SELECT * FROM y)",

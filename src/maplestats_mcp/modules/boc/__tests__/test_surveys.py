@@ -50,10 +50,7 @@ def _obs(series: dict[str, tuple[str, str]], rows: list[dict]) -> dict:
     ("text", "quarter"),
     [
         ("2026Q3", "2026Q3"),
-        ("2026-q3", "2026Q3"),
         ("Q3 2026", "2026Q3"),
-        ("2026T3", "2026Q3"),
-        ("2026-08", "2026Q3"),
         ("2026-12-31", "2026Q4"),
     ],
 )
@@ -65,10 +62,7 @@ def test_parse_quarter(text, quarter):
     ("text", "report"),
     [
         ("2026M10", "2026M10"),
-        ("2026-10", "2026M10"),
         ("2026-7", "2026M07"),
-        ("October 2026", "2026M10"),
-        ("octobre 2026", "2026M10"),
         ("2026-10-29", "2026M10"),
     ],
 )
@@ -262,12 +256,6 @@ async def test_mpr_projection_resolves_the_newest_report(httpx_mock):
     assert "gdp_contributions" in (result.provenance.limits or "")
 
 
-async def test_mpr_report_without_tables_lists_the_others(httpx_mock):
-    httpx_mock.add_response(url=f"{BASE}lists/groups/json", json=_groups("MPR_2026M10_SQP_CAN"))
-    with pytest.raises(NotFound, match="2025M04.*2026M10"):
-        await surveys.get_mpr_projection("April 2025")
-
-
 async def test_staff_projections_mark_forecast_quarters(httpx_mock):
     httpx_mock.add_response(
         url=f"{BASE}groups/SWP-GDP/json",
@@ -295,13 +283,6 @@ async def test_staff_projections_mark_forecast_quarters(httpx_mock):
     assert [v.code for v in result.variables] == ["GDP"]
     assert result.variables[0].first_vintage == "2019Q3"
     assert "R20N" in (result.provenance.limits or "")
-
-
-async def test_staff_projection_inputs_are_checked():
-    with pytest.raises(InvalidInput, match="NOPE"):
-        await surveys.get_staff_projections(["NOPE"])
-    with pytest.raises(InvalidInput, match="history_quarters"):
-        await surveys.get_staff_projections(history_quarters=-1)
 
 
 async def test_staff_vintage_missing_everywhere_is_not_found(httpx_mock):

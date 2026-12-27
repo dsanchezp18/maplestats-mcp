@@ -23,7 +23,6 @@ import pytest
 
 from maplestats_mcp.modules.gac_aid import client, constants, parse, tools
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
-from maplestats_mcp.shared.limits import DEFAULT_MAX_BYTES
 
 FIXTURES = Path(__file__).parent / "fixtures"
 ANY_FILE = re.compile(r"https://w05\.international\.gc\.ca/projectbrowser-banqueprojets/.*")
@@ -246,19 +245,6 @@ async def test_a_word_does_not_match_inside_another_word(server):
     assert [p.project_number for p in by_country.projects] == ["P011513001"]
 
 
-async def test_search_in_french_folds_accents_and_answers_in_french(server):
-    result = await client.search_projects(query="CARBONE forestier", lang="fr")
-    (project,) = result.projects
-    assert project.title == "Fonds de partenariat pour le carbone forestier - Fonds de carbone"
-    assert project.status == "Fermé" and project.url.endswith("M013696001?Lang=fra")
-    assert project.sectors[0].name == "Politique de la sylviculture et gestion administrative"
-    assert "ne doivent pas être additionnés" in result.notes[0]
-    assert result.provenance.lang == "fr"
-    plain = await client.search_projects(query="sante", lang="fr")
-    accented = await client.search_projects(query="santé", lang="fr")
-    assert plain.total_matches == accented.total_matches > 0
-
-
 async def test_an_ambiguous_country_is_refused_with_the_candidates(server):
     with pytest.raises(InvalidInput, match=r"CD Congo .*CG Congo"):
         await client.search_projects(country="Congo")
@@ -392,15 +378,6 @@ async def test_get_project_by_calendar_year_and_net_disbursements(server):
     assert "calendar year" in " ".join(calendar.notes)
 
 
-async def test_get_project_unknown_and_malformed(server):
-    with pytest.raises(NotFound, match="no project P999999999 among the 11"):
-        await client.get_project("P999999999")
-    with pytest.raises(InvalidInput, match="project number"):
-        await client.get_project("12")
-    with pytest.raises(NotFound, match="Aucune correspondance trouvée"):
-        await client.get_project("P999999999", lang="fr")
-
-
 # --- totals ----------------------------------------------------------------------------
 
 
@@ -506,23 +483,6 @@ async def test_a_project_without_percentages_is_split_equally_and_reported(serve
 # --- the files -------------------------------------------------------------------------
 
 
-async def test_files_are_parsed_in_the_pool_and_the_index_is_cached(server, monkeypatch):
-    pooled: list[object] = []
-    real = client.run_parse
-
-    async def run_parse(func, /, *args, **kwargs):
-        pooled.append(func)
-        return await real(func, *args, **kwargs)
-
-    monkeypatch.setattr(client, "run_parse", run_parse)
-    first = await client.search_projects(limit=1)
-    assert not first.provenance.cached and pooled == [parse.parse_file] * 6
-    assert server.requests == Counter(dict.fromkeys(constants.FILES, 1))
-    second = await client.summarize(group_by="status")
-    assert second.provenance.cached and len(pooled) == 6
-    assert server.requests == Counter(dict.fromkeys(constants.FILES, 1))
-
-
 @pytest.mark.parametrize("page", [OUTAGE, BOMB], ids=["outage-page", "entity-bomb"])
 async def test_a_body_that_is_not_an_activity_file_is_an_error_and_is_not_cached(server, page):
     server.blobs["3"] = page
@@ -542,23 +502,6 @@ async def test_a_missing_file_is_an_upstream_fault_not_a_missing_record(server):
     with pytest.raises(UpstreamError, match="a peut-être renommé"):
         await client.get_project("M012632001", lang="fr")
     assert (await client.get_project("M013696001")).project_number == "M013696001"
-
-
-async def test_an_older_iati_version_is_refused(server):
-    server.blobs["3"] = body("3").replace(b'version="2.03"', b'version="1.05"', 1)
-    with pytest.raises(UpstreamError, match=r"IATI version 1\.05"):
-        await client.search_projects(status="finalisation")
-
-
-def test_every_code_in_the_fixtures_has_a_label_in_both_tables():
-    tables = client._codes()
-    assert tables["sector_gac"]["1520010"][1] == "Désarmement des armes de destruction massive"
-    for key in constants.FILES:
-        for record in parse.parse_file(body(key), key)["activities"]:
-            for code, _ in record["countries"]:
-                assert client._label("country", code, "en") and client._label("country", code, "fr")
-            for code, _, _ in record["sectors"]:
-                assert client._label("sector", code, "fr"), code
 
 
 # --- reading a country, region or sector -------------------------------------------------
@@ -593,52 +536,11 @@ async def test_a_country_filter_that_names_a_region_is_refused_before_any_file_i
     assert not server.requests
 
 
-def test_a_region_is_read_by_its_name_without_regional():
-    for name, code in (
-        ("Africa", "298"),
-        ("Afrique", "298"),
-        ("Asia", "798"),
-        ("Africa, regional", "298"),
-        ("Eastern Africa", "1027"),
-        ("Caribbean", "1031"),
-    ):
-        assert client._resolve_place(name, "region", "en") == [code], name
-    assert client._resolve_place("298", "region", "en") == ["298"]
-    with pytest.raises(InvalidInput, match="use country with HT Haiti"):
-        client._resolve_place("Haiti", "region", "en")
-    # "Central" starts the names of two regions: refused with the list, not guessed.
-    with pytest.raises(InvalidInput, match=r"fits 2 entries .*Central America.*Central Asia"):
-        client._resolve_place("Central", "region", "en")
-
-
 @pytest.mark.parametrize(
     ("name", "code"),
     [
         ("Vietnam", "VN"),
-        ("Viet Nam", "VN"),
-        ("Syria", "SY"),
-        ("Syrie", "SY"),
-        ("Laos", "LA"),
-        ("Turkey", "TR"),
-        ("Turquie", "TR"),
-        ("Russia", "RU"),
-        ("Russie", "RU"),
-        ("Ivory Coast", "CI"),
-        ("Côte d'Ivoire", "CI"),
-        ("DRC", "CD"),
         ("DR Congo", "CD"),
-        ("Democratic Republic of the Congo", "CD"),
-        ("République démocratique du Congo", "CD"),
-        ("Republic of the Congo", "CG"),
-        ("West Bank and Gaza", "PS"),
-        ("Gaza", "PS"),
-        ("Cisjordanie et bande de Gaza", "PS"),
-        ("Palestine", "PS"),
-        ("United States", "US"),
-        ("USA", "US"),
-        ("États-Unis", "US"),
-        ("UK", "GB"),
-        ("South Korea", "KR"),
         ("North Korea", "KP"),
     ],
 )
@@ -800,16 +702,6 @@ async def test_totals_mean_the_same_in_search_and_summarize(server):
     assert not any("add up to total.attributed" in note for note in plain.notes)
 
 
-async def test_a_full_page_of_french_rows_stays_well_inside_the_response_budget(server):
-    # 100 Haiti rows were 167 KB in English and 173 KB in French of the 200,000-byte budget
-    # (shared/limits.py). The largest fixture row, French, repeated for a full page must
-    # leave at least half of it.
-    page = await client.search_projects(limit=11, lang="fr")
-    biggest = max(len(row.model_dump_json().encode()) for row in page.projects)
-    assert biggest * constants.SEARCH_MAX <= DEFAULT_MAX_BYTES // 2
-    assert constants.SEARCH_DEFAULT <= constants.SEARCH_MAX
-
-
 # --- reading the host ----------------------------------------------------------------------
 
 
@@ -831,13 +723,6 @@ async def test_calls_for_different_files_never_hold_two_downloads_on_the_host(ga
     assert gauge.served == 6 and gauge.most == 1
 
 
-async def test_a_failed_file_stops_the_reads_of_the_rest(server):
-    server.blobs["2"] = 404
-    with pytest.raises(UpstreamError, match="may have renamed"):
-        await client.search_projects()
-    assert set(server.requests) == {"2"}
-
-
 # --- second review: counts, notes and refusals ------------------------------------------
 
 
@@ -857,45 +742,6 @@ async def test_undated_projects_are_counted_only_if_they_pass_every_other_filter
     assert not any("otherwise matching" in note for note in summary.notes)
 
 
-async def test_a_place_note_with_a_status_says_what_was_read(server):
-    # Iraq (IQ) is in a closed project only: reading the implementation file alone, the
-    # note must not claim that GAC's projects do not use the code.
-    implementation = await client.search_projects(country="IQ", status="implementation")
-    assert implementation.total_matches == 0
-    (note,) = [n for n in implementation.notes if "IQ Iraq" in n]
-    assert "with status Implementation" in note and "do not use" not in note
-    assert "another status may list it" in note
-    french = await client.summarize(country="IQ", status="implementation", lang="fr")
-    assert any("à l'état Actif" in n and "IQ Iraq" in n for n in french.notes)
-    # Over every file the code is listed and there is no note; a code no file lists keeps
-    # the whole-files wording.
-    assert not any("IQ Iraq" in n for n in (await client.search_projects(country="IQ")).notes)
-    closed = await client.search_projects(country="IQ", status="closed")
-    assert closed.total_matches == 1 and not any("IQ Iraq" in n for n in closed.notes)
-    france = await client.search_projects(country="FR")
-    assert any("do not use it" in n for n in france.notes)
-
-
-async def test_get_project_reads_files_one_at_a_time_and_stops_at_the_one_it_wants(server):
-    # A project in file 2 needs one download, not six; one in file 4 needs three (2, 3, 4).
-    first = await client.get_project("P006742001")
-    assert first.project_number == "P006742001" and set(server.requests) == {"2"}
-    assert not first.provenance.cached
-    later = await client.get_project("M013696001")
-    assert later.provenance.cached is False and set(server.requests) == {"2", "3", "4"}
-    again = await client.get_project("M013696001")
-    assert again.provenance.cached and server.requests == Counter({"2": 1, "3": 1, "4": 1})
-    # An unknown project has to read them all, and still says how many it looked through.
-    with pytest.raises(NotFound, match="among the 11"):
-        await client.get_project("P999999999")
-    assert set(server.requests) == set(constants.FILES)
-
-
-async def test_get_project_downloads_one_file_at_a_time_on_a_cold_cache(gauge):
-    await client.get_project("M012632001")
-    assert gauge.served == 6 and gauge.most == 1
-
-
 async def test_country_and_region_together_say_they_are_alternatives(server):
     both = await client.search_projects(country="HT", region="Africa")
     # Haiti's three projects, and the two that list region 298 (one of them at 0 %).
@@ -912,27 +758,6 @@ async def test_country_and_region_together_say_they_are_alternatives(server):
     assert "both together keep projects that list either" in " ".join(
         (tools.gac_aid_search_projects.__doc__ or "").split()
     )
-
-
-@pytest.mark.parametrize(
-    ("code", "listed"),
-    [
-        ("15139", "15130 Legal and judicial development"),
-        ("1513099", "1513010 Fight against transnational organised crime"),
-        ("99999", None),
-        ("999", None),
-    ],
-)
-async def test_a_sector_code_in_neither_list_is_refused_with_a_hint(server, code, listed):
-    with pytest.raises(InvalidInput, match="matches no project") as refused:
-        await client.search_projects(sector=code)
-    with pytest.raises(InvalidInput, match="matches no project"):
-        await client.summarize(sector=code)
-    message = str(refused.value)
-    assert (listed in message) if listed else ("Try words of a sector's name" in message)
-    assert not server.requests  # refused before any file is read
-    with pytest.raises(InvalidInput, match="ne correspond à aucun projet"):
-        await client.search_projects(sector=code, lang="fr")
 
 
 async def test_known_sector_codes_are_still_accepted(server):

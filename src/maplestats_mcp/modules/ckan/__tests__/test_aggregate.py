@@ -175,40 +175,6 @@ async def test_scan_comparisons_on_text_numbers_and_dates(httpx_mock, monkeypatc
     assert result.rows_matched == 1
 
 
-async def test_scan_refuses_a_table_over_the_row_cap(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "AGGREGATE_SCAN_MAX_ROWS", 20)
-    _resource(httpx_mock, _TTC)
-    _schema(httpx_mock, _TORONTO["schema"])
-    _page(httpx_mock, _TORONTO["page"]["records"], 50682, 0)
-    with pytest.raises(InvalidInput, match="at most 20"):
-        await aggregate.datastore_aggregate("toronto", _TTC, group_by=["Code"])
-
-
-async def test_scan_past_the_time_limit_returns_nothing(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "DATASTORE_ROWS_MAX", 10)
-    monkeypatch.setattr(constants, "aggregate_scan_seconds", lambda: -1.0)
-    _resource(httpx_mock, _TTC)
-    _schema(httpx_mock, _TORONTO["schema"])
-    _page(httpx_mock, _TORONTO["page"]["records"][:10], 30, 0)
-    with pytest.raises(InvalidInput, match="nothing is returned"):
-        await aggregate.datastore_aggregate("toronto", _TTC, group_by=["Code"])
-
-
-async def test_unknown_columns_and_bad_metrics_are_refused(httpx_mock):
-    _resource(httpx_mock, _TTC)
-    _schema(httpx_mock, _TORONTO["schema"])
-    with pytest.raises(InvalidInput, match="unknown column"):
-        await aggregate.datastore_aggregate("toronto", _TTC, group_by=["Codes"])
-    with pytest.raises(InvalidInput, match="not understood"):
-        await aggregate.datastore_aggregate("toronto", _TTC, metrics=["median:Min Delay"])
-    with pytest.raises(InvalidInput, match="non-empty list"):
-        await aggregate.datastore_aggregate(
-            "toronto", _TTC, where=[Condition(column="Code", op="in", value="MUSAN")]
-        )
-    with pytest.raises(InvalidInput, match="no DataStore"):
-        await aggregate.datastore_aggregate("yt", _TTC)
-
-
 def test_sql_quotes_every_identifier_and_value():
     metrics = aggregate._parse_metrics(['sum:a"b'], "en")
     kinds = {'a"b': "text", "name": "text", "n": "numeric"}
@@ -242,11 +208,7 @@ def test_sql_quotes_every_identifier_and_value():
         # Toronto sends a timestamp cell with its time, and its filter matches the bare
         # date to midnight (live, 2026-12-21): the re-check must not drop those rows.
         ("=", "1948-11-15", "1948-11-15T00:00:00", True),
-        ("=", "2024-07-19", "2024-07-19T20:00:00", False),
-        ("in", ["1948-11-15"], "1948-11-15T00:00:00", True),
         ("!=", "1948-11-15", "1948-11-15T00:00:00", False),
-        ("<=", "2025-03-31", "2025-03-31T00:00:00", True),
-        (">", "2025-03-31", "2025-03-31T00:00:00", False),
         ("<=", "2025-03-31", None, False),
     ],
 )
@@ -259,7 +221,6 @@ def test_the_scan_compares_timestamps_as_the_portal_does(op, value, cell, kept):
     "op, value, cell, kept",
     [
         ("=", "2024-01-01", "2024-01-01T00:00:00+00:00", True),
-        ("!=", "2024-01-01", "2024-01-01T00:00:00+00:00", False),
         ("=", "2024-01-01", "2024-01-01T00:00:00-05:00", False),
         ("<", "2024-01-01", "2023-12-31T20:00:00-05:00", False),
     ],

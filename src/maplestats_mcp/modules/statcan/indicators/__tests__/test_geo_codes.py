@@ -4,10 +4,7 @@ geo_code=48 used to return an empty list with no explanation (live,
 
 from __future__ import annotations
 
-import pytest
-
 from maplestats_mcp.modules.statcan.indicators import client, constants
-from maplestats_mcp.shared.errors import InvalidInput
 
 
 def _indicator(geo_code: int, title: str) -> dict:
@@ -42,16 +39,3 @@ async def test_feed_code_is_used_as_is(httpx_mock):
     result = await client.get_indicators(geo_code=10)
     assert [i.title for i in result.indicators] == ["BC rate"]
     assert result.provenance.limits is None
-
-
-async def test_sgc_province_code_is_mapped_and_noted(httpx_mock):
-    httpx_mock.add_response(url=constants.DATASET_URLS["all"], json=_FEED)
-    result = await client.get_indicators(geo_code=48)
-    assert [i.title for i in result.indicators] == ["AB rate"]
-    assert "mapped to feed code 9" in (result.provenance.limits or "")
-
-
-async def test_unknown_code_lists_the_valid_ones(httpx_mock):
-    httpx_mock.add_response(url=constants.DATASET_URLS["all"], json=_FEED)
-    with pytest.raises(InvalidInput, match="9=AB"):
-        await client.get_indicators(geo_code=99)

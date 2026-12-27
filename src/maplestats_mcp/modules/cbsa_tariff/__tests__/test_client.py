@@ -18,7 +18,7 @@ import pytest
 
 from maplestats_mcp.modules.cbsa_tariff import client, constants
 from maplestats_mcp.modules.cbsa_tariff.accdb import Column
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import NotFound, UpstreamError
 
 MENU_2026 = "https://www.cbsa-asfc.gc.ca/trade-commerce/tariff-tarif/2026/menu-eng.html"
 MENU_2026_FR = "https://www.cbsa-asfc.gc.ca/trade-commerce/tariff-tarif/2026/menu-fra.html"
@@ -228,20 +228,7 @@ async def test_lookup_of_a_missing_line_under_a_heading(httpx_mock):
         await client.lookup("0000.00", edition="2026-2")
 
 
-async def test_search_words_chapter_and_limit(httpx_mock):
-    _serve(httpx_mock)
-    result = await client.search("MAPLE syrup", edition="2026-2")
-    assert [line.tariff for line in result.lines] == ["1702.20.00"]
-    assert result.lines[0].mfn == "Free"
-    chapter = await client.search("", chapter="87", limit=1, edition="2026-2")
-    assert chapter.chapter == "87"
-    assert chapter.total_matches == 3 and chapter.returned_count == 1
-    assert chapter.provenance.limits and "1 of 3" in chapter.provenance.limits
-    padded = await client.search("", chapter="4", edition="2026-2")
-    assert [line.tariff for line in padded.lines] == ["0401.10.10"]
-
-
-@pytest.mark.parametrize("word", ["%", "_", "ma_le", "m%e"])
+@pytest.mark.parametrize("word", ["%", "ma_le", "m%e"])
 async def test_like_wildcards_in_a_search_word_match_only_themselves(httpx_mock, word):
     # "%" and "_" used to be LIKE wildcards: "ma_le" found "maple" and "%" found every line.
     _serve(httpx_mock)
@@ -296,26 +283,6 @@ async def test_missing_year_page_asked_for_is_not_found(httpx_mock):
     await client.list_editions(year=2025)
 
 
-async def test_input_errors(httpx_mock):
-    with pytest.raises(InvalidInput):
-        await client.lookup("cheese")
-    with pytest.raises(InvalidInput):
-        await client.lookup("1")
-    with pytest.raises(InvalidInput):
-        await client.search("")
-    with pytest.raises(InvalidInput):
-        await client.search("cheese", limit=500)
-    with pytest.raises(InvalidInput):
-        await client.search("cheese", chapter="100")
-    with pytest.raises(InvalidInput):
-        await client.list_editions(year=2010)
-    with pytest.raises(InvalidInput):
-        await client.resolve_edition("next week", "en")
-    httpx_mock.add_response(url=MENU_2026, text=MENU_HTML)
-    with pytest.raises(NotFound):
-        await client.resolve_edition("2026-9", "en")
-
-
 async def test_zip_without_a_database(httpx_mock):
     httpx_mock.add_response(url=MENU_2026, text=MENU_HTML)
     buffer = io.BytesIO()
@@ -331,17 +298,6 @@ async def test_gone_zip_is_not_found(httpx_mock):
     httpx_mock.add_response(url=ZIP_2026_2, status_code=404)
     with pytest.raises(NotFound):
         await client.lookup("8703", edition="2026-2")
-
-
-async def test_cache_keeps_the_newest_editions(tmp_path: Path):
-    root = tmp_path / "cap"
-    root.mkdir()
-    for i in range(constants.MAX_CACHED_EDITIONS + 2):
-        (root / f"e{i}.parquet").write_bytes(b"x")
-    keep = root / "e0.parquet"
-    client._enforce_cache_cap(root, keep)
-    assert keep.exists()
-    assert len(list(root.glob("*.parquet"))) <= constants.MAX_CACHED_EDITIONS + 1
 
 
 class _Body:

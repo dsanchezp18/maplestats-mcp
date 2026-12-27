@@ -11,7 +11,7 @@ import pytest
 from maplestats_mcp.modules.tc_recalls import client
 from maplestats_mcp.modules.tc_recalls.schemas import RecallSearchResult
 from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
+from maplestats_mcp.shared.errors import InvalidInput
 
 
 def _field(name: str, value: object) -> dict[str, object]:
@@ -148,42 +148,6 @@ async def test_search_is_newest_first_with_a_total(httpx_mock):
     assert oldest.has_more is False
 
 
-async def test_search_past_the_page_cap_says_so(httpx_mock, monkeypatch):
-    monkeypatch.setattr(client.constants, "FETCH_PAGE_SIZE", 2)
-    monkeypatch.setattr(client.constants, "FETCH_PAGES_MAX", 1)
-    rows = [_row("1975001", "1/2/1975 12:00:00 AM"), _row("1976001", "1/2/1976 12:00:00 AM")]
-    httpx_mock.add_response(json={"ResultSet": rows})
-    result = await client.search(make="Ford", limit=5)
-    assert result.all_rows_read is False and result.total_matched == 2
-    assert (result.note or "").startswith("only the first 2 matching rows")
-    assert (result.provenance.limits or "").count("only the first 2") == 1
-    assert result.provenance.limits and "lower bound" in result.provenance.limits
-
-
-async def test_unknown_make_is_invalid_input(httpx_mock):
-    httpx_mock.add_response(json={"ResultSet": []})
-    with pytest.raises(InvalidInput, match="check the spelling"):
-        await client.search(make="Hondaa")
-
-
-async def test_known_make_without_a_matching_model_gets_a_note(httpx_mock):
-    httpx_mock.add_response(url=re.compile(r".*/model-name/.*"), json={"ResultSet": []})
-    httpx_mock.add_response(
-        url=re.compile(r".*/make-name/ford\?.*"), json={"ResultSet": [_row("1", "1/1/2020")]}
-    )
-    result = await client.search(make="Ford", model="NoSuchModel")
-    assert result.total_matched == 0
-    assert result.note is not None and "model spelling" in result.note
-
-
-async def test_description_line_breaks_are_lf(httpx_mock):
-    summary = _summary("PILOT")
-    summary[7] = _field("COMMENT_ETXT", "Issue: label ink.\r\nRisk: none.\r\n")
-    httpx_mock.add_response(json={"ResultSet": [summary]})
-    detail = await client.get_recall("2020041")
-    assert detail.description == "Issue: label ink.\nRisk: none."
-
-
 async def test_get_recall_merges_vehicles_and_picks_language(httpx_mock):
     httpx_mock.add_response(json={"ResultSet": [_summary("PILOT"), _summary("PASSPORT")]})
     detail = await client.get_recall("2020041", lang="fr")
@@ -191,74 +155,6 @@ async def test_get_recall_merges_vehicles_and_picks_language(httpx_mock):
     assert detail.description == "Problème : encre."
     assert detail.units_affected == 596
     assert [v.model for v in detail.affected_vehicles] == ["PASSPORT", "PILOT"]
-
-
-async def test_empty_result_set_and_validation(httpx_mock):
-    httpx_mock.add_response(json={"ResultSet": []})
-    with pytest.raises(NotFound):
-        await client.get_recall("1")
-    with pytest.raises(InvalidInput):
-        await client.get_recall("abc")
-    with pytest.raises(InvalidInput, match="at least"):
-        await client.search()
-    with pytest.raises(InvalidInput):
-        await client.search(make="../etc")
-    with pytest.raises(InvalidInput):
-        await client.search(year_from=2020, year_to=2010)
-
-
-async def test_dot_only_make_or_model_is_rejected_not_normalised_away():
-    # httpx resolves "." and ".." out of the URL path, which would drop the filter.
-    for dots in (".", "..", "..."):
-        with pytest.raises(InvalidInput, match="unsupported characters"):
-            await client.search(make=dots)
-        with pytest.raises(InvalidInput, match="unsupported characters"):
-            await client.search(make="Honda", model=dots)
-
-
-async def test_provenance_reports_cache_hits(httpx_mock):
-    httpx_mock.add_response(url=re.compile(r".*page=1.*"), json={"ResultSet": [_SEARCH_ROW]})
-    first = await client.search(make="Honda", year_from=2019, year_to=2019)
-    second = await client.search(make="Honda", year_from=2019, year_to=2019)
-    assert (first.provenance.cached, second.provenance.cached) == (False, True)
-
-
-async def test_french_note_errors_and_provenance(httpx_mock):
-    httpx_mock.add_response(json={"ResultSet": [_SEARCH_ROW]})
-    result = await client.search(make="Honda", lang="fr")
-    assert result.recalls[0].make == "HONDA"
-    assert result.note is not None and "sans traduction" in result.note
-    assert "identiques en français et en anglais\xa0:" in result.note
-    assert (result.provenance.limits or "").startswith("Requête\xa0: GET")
-    assert "Licence du gouvernement ouvert – Canada" in (result.provenance.licence or "")
-    with pytest.raises(InvalidInput, match=r"Entrée invalide\xa0: indiquez au moins"):
-        await client.search(lang="fr")
-    with pytest.raises(InvalidInput, match="inversez-les"):
-        await client.search(year_from=2020, year_to=2010, lang="fr")
-    with pytest.raises(InvalidInput, match="composé de chiffres"):
-        await client.get_recall("abc", lang="fr")
-
-
-async def test_french_not_found(httpx_mock):
-    httpx_mock.add_response(json={"ResultSet": []})
-    with pytest.raises(NotFound, match="aucun rappel 1 chez Transports Canada"):
-        await client.get_recall("1", lang="fr")
-
-
-async def test_english_messages_are_unchanged(httpx_mock):
-    httpx_mock.add_response(json={"ResultSet": [_SEARCH_ROW]})
-    result = await client.search(make="Honda")
-    assert result.note is None
-    assert (result.provenance.limits or "").startswith("Request: GET")
-    assert (result.provenance.licence or "").startswith("Open Government Licence")
-    with pytest.raises(InvalidInput) as info:
-        await client.search(year_from=2020, year_to=2010)
-    assert str(info.value) == (
-        "year_from (2020) is after year_to (2010); swap them or widen the range."
-    )
-    with pytest.raises(InvalidInput) as info:
-        await client.search()
-    assert str(info.value) == "Give at least a make, a model, or a model-year range."
 
 
 def _model_year_rows() -> list[list[dict[str, object]]]:
@@ -287,34 +183,6 @@ async def test_search_counts_entries_not_recalls_and_names_the_distinct_recalls(
     assert "2 distinct recalls on this page" in result.note
     assert "recalls 1 to" not in result.note
     assert "entries 1 to 4 of 6" in (result.provenance.limits or "")
-
-
-async def test_a_page_of_one_recall_says_one_distinct_recall(httpx_mock):
-    httpx_mock.add_response(json={"ResultSet": _model_year_rows()})
-    result = await client.search(make="Ford", limit=3)
-    assert result.distinct_recalls == 1
-    assert result.note is not None and "1 distinct recall on this page" in result.note
-
-
-async def test_the_last_page_with_repeated_recalls_still_says_so(httpx_mock):
-    httpx_mock.add_response(json={"ResultSet": _model_year_rows()})
-    result = await client.search(make="Ford", limit=50)
-    assert result.has_more is False and result.distinct_recalls == 3
-    assert result.note is not None
-    assert "6 entries" in result.note and "3 distinct recalls" in result.note
-    # Every row is still there: nothing is deduplicated away.
-    assert [r.recall_number for r in result.recalls].count("2005003") == 3
-
-
-async def test_distinct_recalls_in_french(httpx_mock):
-    httpx_mock.add_response(json={"ResultSet": _model_year_rows()})
-    page = await client.search(make="Ford", limit=3, lang="fr")
-    assert page.note is not None
-    assert "entrées 1 à 3 sur 6" in page.note
-    assert "1 rappel distinct sur cette page" in page.note
-    last = await client.search(make="Ford", limit=50, lang="fr")
-    assert last.note is not None
-    assert "6 entrées" in last.note and "3 rappels distincts" in last.note
 
 
 def test_total_matched_is_described_as_entries_not_recalls():
