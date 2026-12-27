@@ -4,11 +4,11 @@ api.economicdata.alberta.ca holds copies of 77 StatCan tables (ab_economic_list_
 which), including the Labour Force Survey 14-10-0287 and the CPI 18-10-0004. Its rows have
 no vector id and no WDS member ids, only names (GeoName, Sex, Age, Products), so a WDS
 coordinate can be read here only where its member ids are known from a recorded WDS answer
-(tests/maple_test/replay, wds/__tests__/fixtures). DECODERS holds exactly those, and
+(wds/__tests__/fixtures and the maintainer's benchmark records). DECODERS holds exactly those, and
 anything else is left for the caller to ask `ab_economic_get_data` with the column filters
 the hint names.
 
-Checked live 2026-11-17 against recorded WDS histories (tests/maple_test/citation_checks.json):
+Checked live 2026-11-17 against recorded WDS histories:
 UnemploymentRates_14100287 (Canada, both sexes, 15 and over) matched vector 2062815 value for
 value over 400 months, EmploymentRate_14100287 (Quebec, Ontario) matched vectors 2063762 and
 2063951, and CPI_18100004 (Canada, All-items) matched vector 41690973, each from the month

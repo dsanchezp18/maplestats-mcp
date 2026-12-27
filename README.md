@@ -87,7 +87,7 @@ chiffre revient avec sa citation, ses indicateurs de qualité et sa licence.*
   chat apps 32.0% and 36.0%; on its 14 Statistics Canada and Bank of Canada
   questions, MapleStats 100.0% and the web arms 21.4% to 35.7%.
   Twenty-five questions are few, and the maintainer wrote and graded them
-  ([details](https://github.com/dsanchezp18/maplestats-mcp/blob/main/tests/maple_test/README.md)).
+  ([result reports](https://github.com/dsanchezp18/maplestats-mcp/blob/main/tests/maple_test/README.md)).
 
 ## Why MapleStats
 
@@ -501,9 +501,8 @@ dependency lock, inputs and permitted outputs used for its tables and
 figures. [Zenodo's release archival guide](https://help.zenodo.org/docs/github/archive-software/github-upload/)
 describes one way to preserve a GitHub release. Check the deposited files
 and version before citing its DOI; add the real archive identifier and
-release metadata to the citation file when that record exists. For
-benchmark inputs and grading, see the
-[Maple Test instructions](tests/maple_test/README.md).
+release metadata to the citation file when that record exists. The
+[Maple Test reports](tests/maple_test/README.md) give the benchmark results.
 
 ## License
 
