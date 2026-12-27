@@ -4067,7 +4067,213 @@ dl.t-kw code {
   color: var(--ink-2);
 }
 
-/* The Stata page: its command reference, made from the help file. */
+/* The Stata pages: the maplestats command's own small site, laid out as the sites of other
+   Stata packages are: a menu of its own, then plain, compact sections. */
+.st-nav {
+  border-bottom: 1px solid var(--rule);
+  background: var(--ground-2);
+}
+
+.st-nav .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 24px;
+}
+
+.st-nav a {
+  padding: 11px 0 9px;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+
+.st-nav a:first-child {
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.st-nav a:hover {
+  color: var(--accent);
+}
+
+.st-nav a[aria-current] {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+}
+
+.st-nav span {
+  margin-left: auto;
+  font-size: 0.875rem;
+  color: var(--ink-3);
+}
+
+.stata {
+  --measure: 46rem;
+}
+
+.stata .post-shell {
+  padding-top: clamp(28px, 3vw, 44px);
+}
+
+.stata .post-head {
+  gap: 8px;
+  padding-bottom: 20px;
+  margin-bottom: 28px;
+  border-bottom-width: 1px;
+}
+
+.stata .post-head h1 {
+  font-size: clamp(1.9rem, 1.6rem + 1vw, 2.5rem);
+  line-height: 1.1;
+}
+
+.stata .post-dek {
+  font-size: 1.125rem;
+}
+
+.stata .post-body {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.stata .post-sec + .post-sec {
+  margin-top: 40px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.stata .post-sec > h2 {
+  font-size: 1.5rem;
+}
+
+.stata .post-sec > ul {
+  padding-left: 1.2em;
+}
+
+.stata .post-sec > .post-call {
+  margin-block: 1.1em;
+}
+
+.stata .stata-graph {
+  max-width: 40rem;
+}
+
+.stata .post-body .stata-syntax,
+.stata .post-sec > .stata-options {
+  max-width: var(--measure);
+}
+
+/* A command, with its copy button beside it; what Stata answers follows, without a ground. */
+.post-sec > .st-code {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  max-width: var(--measure);
+  border: 1px solid var(--rule);
+  background: var(--ground-2);
+}
+
+.st-code pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 11px 14px;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.st-code code {
+  font-size: inherit;
+}
+
+.st-code .copy {
+  flex: none;
+  min-height: 28px;
+  margin: 6px 6px 6px 0;
+  padding: 4px 9px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.75rem;
+}
+
+.st-code .copy:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.post-sec > .st-out {
+  margin-top: 0;
+  border-top: 0;
+  background: var(--surface);
+}
+
+.st-commands {
+  max-width: var(--measure);
+}
+
+.st-commands table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.st-commands th,
+.st-commands td {
+  padding: 7px 16px 7px 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.st-commands thead th {
+  font-size: 0.875rem;
+  color: var(--ink-3);
+}
+
+.st-commands tbody th {
+  padding-top: 18px;
+}
+
+.st-commands td:first-child {
+  white-space: nowrap;
+}
+
+.st-commands td code {
+  font-size: 0.875rem;
+}
+
+@media (max-width: 640px) {
+  .st-nav span {
+    display: none;
+  }
+
+  .st-commands thead {
+    display: none;
+  }
+
+  .st-commands :is(table, tbody, tr, th, td) {
+    display: block;
+    padding-right: 0;
+  }
+
+  .st-commands td:first-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .st-commands td + td {
+    padding-top: 2px;
+  }
+}
+
+/* The help page, made from the command's help file. */
 .post-body .stata-syntax {
   max-width: none;
   padding: 10px 14px;

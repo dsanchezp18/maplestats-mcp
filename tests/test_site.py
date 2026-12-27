@@ -166,7 +166,7 @@ def test_site_builds(site_build: tuple[Path, dict[str, int]]):
 
 @pytest.mark.parametrize(
     ("path", "help_file"),
-    [("stata.html", "maplestats.sthlp"), ("fr/stata.html", "maplestats_fr.sthlp")],
+    [("stata-help.html", "maplestats.sthlp"), ("fr/stata-help.html", "maplestats_fr.sthlp")],
 )
 def test_the_stata_page_shows_the_commands_own_help(
     built_site: Path, path: str, help_file: str
@@ -179,14 +179,19 @@ def test_the_stata_page_shows_the_commands_own_help(
     names |= set(re.findall(r"\{synopt:\{(?:opt|cmd:?) ?:?([\w()]+)", source))
     assert len(names) > 30
     assert [name for name in names if name not in text] == []
-    assert not re.search(r"\{(cmd|it|opt|p_end|pstd|synopt|help)\b", page)
+    assert not re.search(r"\{(cmd|it|opt|p_end|pstd|synopt|help|stata|phang)\b", page)
+    # The Stata home page's table of commands leaves none out.
+    home = (built_site / path.replace("-help", "")).read_text(encoding="utf-8")
+    subcommands = set(re.findall(r'id="cmd-(\w+)"', page))
+    assert len(subcommands) == 12
+    assert subcommands == set(re.findall(r'stata-help\.html#cmd-(\w+)"', home))
 
 
 def test_the_stata_page_shows_names_that_can_be_typed(built_site: Path) -> None:
     """The colon in {opt freq:uency()} only marks an abbreviation: until 2026-12-25 the
     page showed it, and dropped the [if] [in] of deflate."""
     text = html.unescape(
-        re.sub(r"<[^>]+>", "", (built_site / "stata.html").read_text(encoding="utf-8"))
+        re.sub(r"<[^>]+>", "", (built_site / "stata-help.html").read_text(encoding="utf-8"))
     )
     assert "frequency(name)" in text and "generate(newvarlist)" in text
     assert "maplestats deflate varlist [if] [in]," in text

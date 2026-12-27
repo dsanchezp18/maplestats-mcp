@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="{{lang}}" data-root="{{root}}">
+<head>
+{{> head}}
+<title>{en}maplestats for Stata: examples{fr}maplestats pour Stata : exemples{/} · MapleStats MCP</title>
+<meta name="description" content="{en}Worked examples of the maplestats Stata command: find a series, load it, build a panel, deflate, cite and reproduce.{fr}Exemples de la commande Stata maplestats : trouver une série, la charger, bâtir un panel, déflater, citer et reproduire.{/}">
+</head>
+<body>
+{{> header}}
+<main id="main" class="post stata">
+{{> stata-nav}}
+<div class="wrap post-shell">
+
+<header class="post-head">
+  <h1>{en}Examples{fr}Exemples{/}</h1>
+  <p class="post-dek">{en}Start from the first example and type each command in order. Every option is explained in the <a href="{{root}}stata-help.html">help file</a>.{fr}Commencez par le premier exemple et tapez les commandes dans l'ordre. Chaque option est expliquée dans le <a href="{{root}}stata-help.html">fichier d'aide</a>.{/}</p>
+</header>
+
+<nav class="post-toc" data-toc aria-label="{en}On this page{fr}Sur cette page{/}">
+  <details open>
+    <summary>{en}On this page{fr}Sur cette page{/}</summary>
+    <ol>
+      <li><a href="#start">{en}A first series{fr}Une première série{/}</a></li>
+      <li><a href="#combine">{en}Several series{fr}Plusieurs séries{/}</a></li>
+      <li><a href="#sources">{en}Other sources{fr}Autres sources{/}</a></li>
+      <li><a href="#cite">{en}Cite and reproduce{fr}Citer et reproduire{/}</a></li>
+    </ol>
+  </details>
+</nav>
+
+<article class="post-body">
+
+<section class="post-sec" id="start">
+  <h2>{en}A first series{fr}Une première série{/}</h2>
+  <p>{en}Look for the data in your own words. The answer lists Statistics Canada tables and Bank of Canada series, and each one is a link in the Results window.{fr}Cherchez les données dans vos mots. La réponse énumère des tableaux de Statistique Canada et des séries de la Banque du Canada, et chacun est un lien dans la fenêtre des résultats.{/}</p>
+  <div class="st-code"><button type="button" class="copy" data-copy-target="st-find">{en}Copy{fr}Copier{/}</button><pre><code id="st-find">{en}maplestats find unemployment rate{fr}maplestats find taux de chômage, lang(fr){/}</code></pre></div>
+  <p>{en}Then see what a table is made of. Each dimension is an option, and its members are what you can type in it.{fr}Voyez ensuite de quoi se compose un tableau. Chaque dimension est une option, et ses membres sont ce que vous pouvez y taper.{/}</p>
+  <div class="st-code"><button type="button" class="copy" data-copy-target="st-table">{en}Copy{fr}Copier{/}</button><pre><code id="st-table">{en}maplestats table 14-10-0287{fr}maplestats table 14-10-0287, lang(fr){/}</code></pre></div>
+  <div class="st-code st-out"><pre><code>{en}14-10-0287-01 Labour force characteristics, monthly, seasonally
+adjusted and trend-cycle (1976-01 to 2026-11)
+
+    geography() Geography, 11 members
+        1 Canada
+        2 Newfoundland and Labrador
+        ...
+    labour() Labour force characteristics, 9 members
+        ...
+        7 Unemployment rate
+    data() Data type, 3 members
+        1 Seasonally adjusted
+        3 Trend-cycle
+        2 Unadjusted{fr}14-10-0287-01 Caractéristiques de la population active, données
+mensuelles désaisonnalisées et la tendance-cycle (1976-01 à 2026-11)
+
+    geographie() Géographie, 11 membres
+        1 Canada
+        2 Terre-Neuve-et-Labrador
+        ...
+    caracteristiques() Caractéristiques de la population active, 9 membres
+        ...
+        7 Taux de chômage
+    type() Type de données, 3 membres
+        1 Désaisonnalisées
+        3 Tendance-cycle
+        2 Non désaisonnalisées{/}</code></pre></div>
+  <p>{en}Load the series you want by the names of those members, and draw it.{fr}Chargez les séries voulues par le nom de ces membres, puis tracez-les.{/}</p>
+  <div class="st-code"><button type="button" class="copy" data-copy-target="st-load">{en}Copy{fr}Copier{/}</button><pre><code id="st-load">{en}maplestats table 14-10-0287, geography("Alberta" "Ontario") ///
+    labour(Unemployment rate) data(Seasonally adjusted) from(2015m1) clear
+tsline alberta ontario{fr}maplestats table 14-10-0287, geographie("Québec" "Ontario") ///
+    caract(Taux de chômage) type(Désaisonnalisées) from(2015m1) lang(fr) clear
+tsline quebec ontario{/}</code></pre></div>
+  <figure class="stata-graph post-call">
+    <img src="{{root}}assets/{en}stata-graph.png{fr}stata-graph-fr.png{/}" width="1400" height="933" loading="lazy" alt="{en}Stata line graph of the seasonally adjusted unemployment rate in Alberta and Ontario, monthly from 2015 to November 2026.{fr}Graphique Stata du taux de chômage désaisonnalisé au Québec et en Ontario, par mois, de 2015 à novembre 2026.{/}">
+    <figcaption>{en}Statistics Canada, table 14-10-0287-01, read on December 23, 2026.{fr}Statistique Canada, tableau 14-10-0287-01, consulté le 23 décembre 2026.{/}</figcaption>
+  </figure>
+  <p>{en}The variable <code>date</code> is a monthly Stata date and <code>tsset</code> is already done. A dimension you leave out takes its total, and the command says which member that is.{fr}La variable <code>date</code> est une date mensuelle de Stata, et <code>tsset</code> est déjà fait. Une dimension omise prend son total, et la commande dit de quel membre il s'agit.{/}</p>
+</section>
+
+<section class="post-sec" id="combine">
+  <h2>{en}Several series{fr}Plusieurs séries{/}</h2>
+  <p>{en}<code>merge</code> adds a series to the data in memory by date, in a time series or in a panel. It never adds observations, and it stops if one side counts months and the other quarters.{fr}<code>merge</code> joint une série aux données en mémoire selon la date, dans une série chronologique ou un panel. Elle n'ajoute jamais d'observations et s'arrête si un côté compte des mois et l'autre des trimestres.{/}</p>
+  <div class="st-code"><button type="button" class="copy" data-copy-target="st-merge">{en}Copy{fr}Copier{/}</button><pre><code id="st-merge">maplestats boc usd=FXUSDCAD, from(2015m1) frequency(monthly) merge</code></pre></div>
+  <p>{en}<code>long</code> gives one row per series and period. This loads every province as a panel:{fr}<code>long</code> donne une ligne par série et par période. Ceci charge toutes les provinces en panel :{/}</p>
+  <div class="st-code"><button type="button" class="copy" data-copy-target="st-long">{en}Copy{fr}Copier{/}</button><pre><code id="st-long">{en}maplestats table 14-10-0287, geography(_all) labour(Unemployment rate) ///
+    data(Seasonally adjusted) from(2015m1) long clear{fr}maplestats table 14-10-0287, geographie(_all) caract(Taux de chômage) ///
+    type(Désaisonnalisées) from(2015m1) long lang(fr) clear{/}</code></pre></div>
+  <p>{en}With <code>merge</code>, a second panel is matched by date and by province. <code>names()</code> names its values:{fr}Avec <code>merge</code>, un second panel est joint selon la date et la province. <code>names()</code> nomme ses valeurs :{/}</p>
+  <div class="st-code"><button type="button" class="copy" data-copy-target="st-panel">{en}Copy{fr}Copier{/}</button><pre><code id="st-panel">{en}maplestats table 18-10-0004, geography(_all) products(All-items) ///
+    long names(cpi) merge{fr}maplestats table 18-10-0004, geographie(_all) produits(Ensemble) ///
+    long names(ipc) lang(fr) merge{/}</code></pre></div>
+  <p>{en}<code>deflate</code> puts a variable in constant dollars with the Consumer Price Index, here with each province's own:{fr}<code>deflate</code> met une variable en dollars constants avec l'Indice des prix à la consommation, ici celui de chaque province :{/}</p>
+  <div class="st-code"><button type="button" class="copy" data-copy-target="st-deflate">{en}Copy{fr}Copier{/}</button><pre><code id="st-deflate">{en}maplestats deflate wage, base(2020) by(geography){fr}maplestats deflate salaire, base(2020) by(geographie) lang(fr){/}</code></pre></div>
+  <p>{en}If you already know the codes, <code>vector</code> and <code>boc</code> take them directly, with the name you want for each variable:{fr}Si vous connaissez déjà les codes, <code>vector</code> et <code>boc</code> les acceptent directement, avec le nom voulu pour chaque variable :{/}</p>
+  <div class="st-code"><button type="button" class="copy" data-copy-target="st-vector">{en}Copy{fr}Copier{/}</button><pre><code id="st-vector">{en}maplestats vector unrate=v2062815, from(2020m1) clear{fr}maplestats vector chomage=v2062815, from(2020m1) lang(fr) clear{/}</code></pre></div>
+</section>
+
+<section class="post-sec" id="sources">
+  <h2>{en}Other sources{fr}Autres sources{/}</h2>
+  <p>{en}The same command reads the other sources MapleStats covers, such as CMHC, provincial agencies and city portals. Each is read by a tool with options of its own: search for the tool, see its options, then load its rows. The <a href="{{root}}tools.html">list of tools</a> is also on this site.{fr}La même commande lit les autres sources que couvre MapleStats, comme la SCHL, des organismes provinciaux et des portails municipaux. Un outil lit chacune d'elles, avec ses propres options : cherchez l'outil, voyez ses options, puis chargez ses lignes. La <a href="{{root}}tools.html">liste des outils</a> se trouve aussi sur ce site.{/}</p>
+  <div class="st-code"><button type="button" class="copy" data-copy-target="st-search">{en}Copy{fr}Copier{/}</button><pre><code id="st-search">{en}maplestats search average rent in Calgary
+maplestats describe boc_get_observations
+maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) clear{fr}maplestats search loyer moyen à Calgary, lang(fr)
+maplestats describe boc_get_observations
+maplestats get boc_get_observations, series_names(FXUSDCAD) recent(12) lang(fr) clear{/}</code></pre></div>
+</section>
+
+<section class="post-sec" id="cite">
+  <h2>{en}Cite and reproduce{fr}Citer et reproduire{/}</h2>
+  <p>{en}<code>cite</code> lists the source of everything in memory, including what you merged. <code>cache()</code> keeps the result in a folder, so the do-file runs again without a connection and gives the same numbers. <code>code</code> writes a do-file that goes straight to the publisher, without MapleStats.{fr}<code>cite</code> énumère la source de tout ce qui est en mémoire, y compris ce que vous avez fusionné. <code>cache()</code> garde le résultat dans un dossier : le fichier do s'exécute de nouveau sans connexion et donne les mêmes chiffres. <code>code</code> écrit un fichier do qui s'adresse directement à l'éditeur, sans MapleStats.{/}</p>
+  <div class="st-code"><button type="button" class="copy" data-copy-target="st-cite">{en}Copy{fr}Copier{/}</button><pre><code id="st-cite">maplestats cite, bibtex saving(sources)
+maplestats boc FXUSDCAD, last(250) cache(data) clear
+maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) ///
+    saving(download_boc.do)</code></pre></div>
+</section>
+
+</article>
+</div>
+</main>
+{{> footer}}
+</body>
+</html>
