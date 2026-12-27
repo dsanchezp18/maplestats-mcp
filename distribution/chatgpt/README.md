@@ -13,6 +13,14 @@ run operations the reviewer had not seen. The app now uses its own address,
 `/chatgpt/mcp`, which lists 37 tools under their own names and can run nothing else
 ([`chatgpt.py`](../../src/maplestats_mcp/chatgpt.py)). Changing that list means a new review.
 
+**Full profile (trial).** `https://mcp.maplestats.danielstats.io/chatgpt/full/mcp` lists all
+563 tools under their own names, about 85,000 tokens. `plan_query` says which to call and
+`read_tool_guide` gives one tool's whole description; neither runs anything. It is not
+submitted. OpenAI documents no limit on the number of tools (read 2026-12-26), but a
+[forum post](https://community.openai.com/t/1371022) reports an error for definitions over
+5,000 tokens. To try it: ChatGPT settings, developer mode, add a custom MCP server with that
+address and no authentication, then ask a question that needs a tool the short list lacks.
+
 | File | What it is |
 |---|---|
 | `plugin.json` | Listing (`extensions.com.openai.interface`) and review test cases (`extensions.com.openai.review`). No `version` and an empty `demo_recording_url`: the build fills both. |
