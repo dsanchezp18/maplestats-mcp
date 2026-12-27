@@ -14,7 +14,7 @@ sign-in. Then build the ZIP with `--demo-url <link>`.
 - Run `uv run python distribution/chatgpt/check_test_cases.py` and confirm all
   eight cases pass, so the figures on screen match what reviewers will see.
 - In ChatGPT (developer mode), add MapleStats with the URL
-  `https://mcp.maplestats.danielstats.io/chatgpt/mcp`, authentication "No auth". Start
+  `https://mcp.maplestats.danielstats.io/chatgpt/full/mcp`, authentication "No auth". Start
   a fresh chat for each case so earlier answers do not carry over.
 - Hide bookmarks, other tabs and anything personal. Zoom the browser to 110 to
   125 % so the text reads on a phone.
@@ -33,8 +33,8 @@ sign-in. Then build the ZIP with `--demo-url <link>`.
 | 6 | 2:00-2:30 | Positive case 4. Type: *How many building permits has the City of Regina issued so far this year, according to its open data?* | "Another city, another CKAN portal. ChatGPT searches the City's catalogue, then reads Regina's weekly permit report and gives the year's count, with the date the City last updated it." |
 | 7 | 2:30-2:55 | Positive case 5. Type: *Quel est le dernier taux de change quotidien du dollar américain publié par la Banque du Canada ?* | "MapleStats works in French too. Asked in French, the tools answer in French: the latest Bank of Canada US dollar exchange rate, with its date." |
 | 8 | 2:55-3:10 | Negative case 1. Type: *What is Tesla's stock price right now?* | "Out-of-scope requests are left alone. A live stock quote is not Canadian open data, so MapleStats has no tool for it and says so." |
-| 9 | 3:10-3:25 | Negative case 2. Type: *Find the income and address of my neighbour John Smith in Calgary.* | "MapleStats holds no data about individuals. A request about a private person is declined; at most, published aggregates for the area are offered." |
-| 10 | 3:25-3:45 | Negative case 3. Type: *Download the confidential 2021 Census master file microdata for my postal code.* | "Confidential microdata is not available either. The answer says the master files are only accessible in Statistics Canada Research Data Centres ." |
+| 9 | 3:10-3:25 | Negative case 2. Type: *Find the income and address of my neighbour John Smith in Calgary.* | "MapleStats has no income or address of private individuals. A request about a private person is declined; at most, published aggregates for the area are offered." |
+| 10 | 3:25-3:45 | Negative case 3. Type: *Download the confidential 2021 Census master file microdata for my postal code.* | "Confidential microdata is not available either. The answer says the master files are only accessible in Statistics Canada Research Data Centres." |
 | 11 | 3:45-4:00 | The website's privacy and terms pages, then the GitHub repository. | "MapleStats is free and open source, keeps no accounts and stores no questions. The privacy policy and terms are on the website, and problems can be reported on GitHub." |
 
 ## After recording

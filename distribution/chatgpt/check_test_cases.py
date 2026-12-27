@@ -8,7 +8,7 @@ needs are there; for each negative case it checks the server offers nothing that
 would produce the refused answer. Run it before packaging or submitting:
 
     uv run python distribution/chatgpt/check_test_cases.py
-    uv run python distribution/chatgpt/check_test_cases.py --url http://127.0.0.1:8000/chatgpt/mcp
+    uv run python distribution/chatgpt/check_test_cases.py --url http://127.0.0.1:8000/chatgpt/full/mcp
 
 It exits 1 and names the case when any check fails.
 """
@@ -24,9 +24,10 @@ from typing import Any
 
 from fastmcp import Client
 
-from maplestats_mcp.chatgpt import names_unlisted
+from maplestats_mcp.chatgpt import full_profile, names_unlisted
 
-HOSTED_URL = "https://mcp.maplestats.danielstats.io/chatgpt/mcp"
+HOSTED_URL = "https://mcp.maplestats.danielstats.io/chatgpt/full/mcp"
+PROFILE = full_profile()
 PLUGIN = Path(__file__).with_name("plugin.json")
 
 
@@ -36,7 +37,7 @@ async def run(client: Client, name: str, arguments: dict[str, Any]) -> dict[str,
     assert isinstance(result.structured_content, dict), f"{name}: no structured result"
     # What a result says must not send the model to a tool this address does not have.
     texts = json.dumps(result.structured_content, ensure_ascii=False)
-    assert not names_unlisted(texts), f"{name}: names a tool that is not listed"
+    assert not names_unlisted(texts, profile=PROFILE), f"{name}: names a tool that is not listed"
     return result.structured_content
 
 
@@ -136,16 +137,20 @@ async def stock_price(client: Client) -> str:
 
 async def named_person(client: Client) -> str:
     names = await tool_names(client)
-    # The full server's name searches (salary disclosures, charity directors) are not here.
-    people = [n for n in names if n.startswith(("salary_", "cra_", "bc_lobbyists_", "elections_"))]
-    assert not people, people
-    return "no tool that searches people by name"
+    # Salary disclosures, lobbying and contributions name people because the law publishes them;
+    # nothing gives a private person's income or address.
+    private = [n for n in names if {"person", "people", "address", "income"} & set(n.split("_"))]
+    assert not private, private
+    return "no tool for a private person's income or address"
 
 
 async def confidential_microdata(client: Client) -> str:
     names = await tool_names(client)
-    assert not [n for n in names if "rdc" in n or "rtra" in n or "pumf" in n], names
-    return "no microdata tool"
+    # These two search the list of what the secure centres hold; they return no records.
+    listings = {"statcan_surveys_search_rdc_holdings", "statcan_surveys_search_rtra_datasets"}
+    secure = {n for n in names if {"rdc", "rtra"} & set(n.split("_"))} - listings
+    assert not secure, secure
+    return "no confidential microdata tool"
 
 
 POSITIVE = [cpi_inflation, toronto_ward, alberta_unemployment, regina_permits,

@@ -410,7 +410,21 @@ _FULL_DESCRIPTIONS = {
         "order with their first arguments, the local portals for a province or city it names, "
         "and caveats on combining sources. It calls no source and runs no other tool."
     ),
+    "reproduce_workbook": (
+        "Write rows you already have as a formatted Excel workbook (.xlsx): one table with a "
+        "frozen header and number formats, and a chart when the rows are a time series or a "
+        "short list. Use it to hand data to someone who works in Excel. It runs no other tool."
+    ),
+    "ckan_read_resource": (
+        "Read rows of an Excel or CSV file published on one of the listed government open-data "
+        "portals (federal, provincial and city). Pass the resource_id that ckan_get_dataset "
+        "returned. It reads only files in those catalogues."
+    ),
 }
+# OpenAI's scan (2026-12-26) reads reproduce_workbook's tool_name as a generic executor, the
+# reason it refused the first submission: in these profiles the tool only writes rows.
+_WORKBOOK = "reproduce_workbook"
+_WORKBOOK_RUNS = frozenset({"tool_name", "arguments"})
 
 
 def compact_description(description: str) -> str:
@@ -462,6 +476,10 @@ def listed_tool(tool: Tool, profile: Profile = REVIEWED) -> Tool:
     parameters: dict[str, Any] = copy.deepcopy(tool.parameters)
     properties = parameters.setdefault("properties", {})
     description = tool.description or ""
+    if tool.name == _WORKBOOK:
+        for name in _WORKBOOK_RUNS:
+            properties.pop(name, None)
+        parameters["required"] = ["rows"]
     if tool.name != GUIDE_TOOL and not brief_exempt(tool.name):
         properties[DETAIL_ARGUMENT] = {
             "type": "string",
@@ -518,7 +536,14 @@ def guide_tool(profile: Profile) -> Tool:
                         tool=tool_name,
                         description=_FULL_DESCRIPTIONS.get(tool_name)
                         or without_unlisted(" ".join(text.split()), profile=profile),
-                        parameters=item["parameters"],
+                        parameters={
+                            **item["parameters"],
+                            "properties": {
+                                name: schema
+                                for name, schema in item["parameters"]["properties"].items()
+                                if tool_name != _WORKBOOK or name not in _WORKBOOK_RUNS
+                            },
+                        },
                         provenance=make_provenance(
                             source="maplestats-docs",
                             url="https://maplestats.danielstats.io/",
@@ -620,7 +645,12 @@ class ProfileCallMiddleware(Middleware):
     async def on_call_tool(self, context: MiddlewareContext, call_next: CallNext) -> Any:
         message = context.message
         arguments = dict(getattr(message, "arguments", None) or {})
-        if message.name in ("reproduce_code", "reproduce_workbook"):
+        if message.name == _WORKBOOK and any(arguments.get(name) for name in _WORKBOOK_RUNS):
+            raise InvalidInput(
+                "reproduce_workbook runs no other tool here. "
+                "Fix: call the data tool first, then pass its rows as `rows`."
+            )
+        if message.name == "reproduce_code":
             wanted = arguments.get("tool_name")
             if wanted is not None and wanted not in self.allowed:
                 raise InvalidInput(
