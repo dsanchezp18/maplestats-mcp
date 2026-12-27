@@ -1,7 +1,7 @@
-"""Stata's help file for maplestats as HTML, for the website's Stata page.
+"""Stata's help file for maplestats as HTML, for the website's Stata pages.
 
-The help files (clients/stata/*.sthlp) are written in SMCL, Stata's markup. The page's
-reference is made from them on every build, so the two cannot disagree.
+The help files (clients/stata/*.sthlp) are written in SMCL, Stata's markup. The help
+page is made from them on every build, so the two cannot disagree.
 """
 
 import re
@@ -65,25 +65,44 @@ def inline(text: str) -> str:
 
 
 def sections(lang: str) -> dict[str, str]:
-    """The help's sections by marker (syntax, options, remarks, results), as HTML."""
+    """The help's sections by marker (syntax, options, remarks...) as HTML, and `version`."""
     text = (HELP / FILES[lang]).read_text(encoding="utf-8").replace("{...}\n", "\n")
     parts = re.split(r"^\{marker (\w+)\}\n", text, flags=re.MULTILINE)
     pairs = zip(parts[1::2], parts[2::2], strict=True)
-    return {name: _section(body) for name, body in pairs}
+    version = re.search(r"^\{\* \*! maplestats ([\d.]+)\}", text, re.MULTILINE)
+    assert version, "the help file's first lines name the command's version"
+    return {"version": version[1], **{name: _section(body) for name, body in pairs}}
 
 
 def _section(body: str) -> str:
     body = re.sub(r"^\s*\{title:[^}]*\}\n", "", body).split("\n{title:")[0]
     out: list[str] = []
+    named: set[str] = set()
     for block in re.split(r"\n\s*\n", body):
         block = block.strip()
         if "{synopt:" in block or "{p2col " in block:
             out.append(_table(block))
         elif re.match(r"\{p 8 16 2\}", block):
-            out.append(f'<p class="stata-syntax">{_words(block)}</p>')
+            # The first syntax of each subcommand is what the table of commands links to.
+            command = re.search(r"\{cmd:maplestats (\w+)\}", block)
+            anchor = ""
+            if command and command[1] not in named:
+                named.add(command[1])
+                anchor = f' id="cmd-{command[1]}"'
+            out.append(f'<p class="stata-syntax"{anchor}>{_words(block)}</p>')
+        elif re.search(r"^\{phang\}\{(cmd|stata)\b.*:?\. ", block, re.MULTILINE):
+            out.append(_example(block))
         elif re.match(r"\{(pstd|phang)\}", block):
             out.append(f"<p>{_words(block)}</p>")
     return "\n".join(out)
+
+
+def _example(block: str) -> str:
+    """What an example does, then its commands without Stata's prompt, so they can be pasted."""
+    lead, *lines = re.split(r"^\{phang\}", block, flags=re.MULTILINE)
+    commands = [re.sub(r"</?code>", "", _words(line)).removeprefix(". ") for line in lines]
+    code = "\n".join(commands)
+    return f'<p>{_words(lead)}</p>\n<div class="st-code"><pre><code>{code}</code></pre></div>'
 
 
 def _words(block: str) -> str:

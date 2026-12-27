@@ -2486,8 +2486,16 @@ CASES_DIR = SITE / "_data" / "cases"
 CASE_KEYS = ("pumf", "ircc", "housing", "micro", "cards", "rrsp", "curve", "patents", "boc")
 
 
+# The Stata command's own small site (stata-nav.html): its pages and their menu keys.
+STATA_PAGES = {
+    "stata.html": "home",
+    "stata-examples.html": "examples",
+    "stata-help.html": "help",
+}
+
+
 def stata_sections(lang: Lang) -> dict[str, str]:
-    """The maplestats command's help file as HTML (scripts/stata_help.py, loaded by path)."""
+    """The maplestats command's help file as HTML, and its version (scripts/stata_help.py, loaded by path)."""
     spec = importlib.util.spec_from_file_location(
         "stata_help", Path(__file__).resolve().parent / "stata_help.py"
     )
@@ -8135,7 +8143,11 @@ def _write_site(
                 "cur_cases": ' aria-current="page"' if page.name == "cases.html" else "",
                 "cur_statcan": ' aria-current="page"' if page.name == "statcan.html" else "",
                 "cur_toronto": ' aria-current="page"' if page.name == "toronto.html" else "",
-                "cur_stata": ' aria-current="page"' if page.name == "stata.html" else "",
+                "cur_stata": ' aria-current="page"' if page.name in STATA_PAGES else "",
+                **{
+                    f"cur_stata_{key}": ' aria-current="page"' if page.name == name else ""
+                    for name, key in STATA_PAGES.items()
+                },
                 **{f"stata_{name}": html for name, html in stata_help[lang].items()},
                 "cur_pulse": ' aria-current="page"' if page.name == "pulse.html" else "",
                 "cur_payroll": ' aria-current="page"' if page.name == "payroll.html" else "",
@@ -8313,7 +8325,9 @@ def llms_txt(modules: list[ModuleDoc], counts: dict[str, int]) -> str:
         f"- [Sources]({page_url('sources.html', 'en')}): which agencies and portals cover where",
         f"- [Statistics Canada]({page_url('statcan.html', 'en')}): tables, census and microdata",
         f"- [City of Toronto]({page_url('toronto.html', 'en')}): open.toronto.ca datasets, what their columns mean, and the portal's rules",
-        f"- [Stata]({page_url('stata.html', 'en')}): the maplestats command for Stata 17 or newer, its examples and full reference",
+        f"- [Stata]({page_url('stata.html', 'en')}): the maplestats command for Stata 17 or newer: installation, quick start and commands",
+        f"- [Stata examples]({page_url('stata-examples.html', 'en')}): worked examples of the maplestats command",
+        f"- [Stata help file]({page_url('stata-help.html', 'en')}): the maplestats command's syntax, options and stored results",
         f"- [Pulse]({page_url('pulse.html', 'en')}): a running read on the Canadian economy, for Canada, each province and each territory, every figure fetched through MapleStats",
         f"- [Household inflation]({page_url('inflation.html', 'en')}): estimated inflation for renters and for owners with and without a mortgage beside the official CPI, with a calculator for your own spending",
         f"- [Payroll Explorer]({page_url('payroll.html', 'en')}): British Columbia public service pay since FYE2007, with Alberta's and Ontario's salary disclosure lists, a dashboard drawn from the salary_ tools, without names",
