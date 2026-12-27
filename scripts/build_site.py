@@ -8156,7 +8156,7 @@ def _write_site(
                 if page.name in ("pulse.html", "inflation.html", "payroll.html", "cases.html")
                 else "",
                 "cur_guides": " is-current"
-                if page.name in ("statcan.html", "toronto.html", "stata.html")
+                if page.name in ("statcan.html", "toronto.html")
                 else "",
                 "cur_contributing": (
                     ' aria-current="page"' if page.name == "contributing.html" else ""

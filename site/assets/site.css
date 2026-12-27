@@ -455,10 +455,12 @@ html:not(.js) .nav-group {
   border-color: var(--ink);
 }
 
-/* One row (brand, nav, language, theme, GitHub) needs about 1,250 px of
-   content width in French with a wide fallback font (DejaVu Sans, measured
-   when Source Sans 3 has not loaded), so the theme switch shows only its
-   icon there, and below 1380 px the nav takes a second row of its own.
+/* One row (brand, nav, language, theme, GitHub) fits its content
+   width from 1380 px up in both languages, with the theme switch showing
+   only its icon; below that the nav takes a second row of its own. In
+   French with a wide fallback font (DejaVu Sans, measured when Source Sans 3
+   has not loaded) it needs about 1,320 px, so at 1380 px it runs some 50 px
+   into the page's right margin, still inside the window.
    Same breakpoint in both languages, so switching language does not
    reflow the header. */
 @media (min-width: 1380px) {

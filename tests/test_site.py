@@ -960,18 +960,18 @@ def test_inline_svgs_are_hidden_or_named(built_site: Path):
 
 
 def test_header_groups_apps_and_guides(built_site: Path):
-    """The nav keeps nine entries; Pulse, Payroll Explorer and the guides sit in menus."""
+    """The nav keeps ten entries; Pulse, Payroll Explorer and the guides sit in menus."""
     for page, group in (
         ("pulse.html", "nav-apps"),
         ("payroll.html", "nav-apps"),
         ("inflation.html", "nav-apps"),
         ("statcan.html", "nav-guides"),
-        ("stata.html", "nav-guides"),
+        ("toronto.html", "nav-guides"),
     ):
         for root in (built_site, built_site / "fr"):
             text = (root / page).read_text(encoding="utf-8")
             nav = re.search(r'<nav class="nav".*?</nav>', text, re.DOTALL).group(0)  # type: ignore[union-attr]
-            assert len(re.findall(r"<a |<button ", nav)) == 9, (root, page)
+            assert len(re.findall(r"<a |<button ", nav)) == 10, (root, page)
             current = re.search(rf'class="nav-group is-current"[^>]*aria-controls="{group}"', nav)
             assert current, (root, page)
             panel = re.search(rf'id="{group}".*?</div>', text, re.DOTALL).group(0)  # type: ignore[union-attr]
