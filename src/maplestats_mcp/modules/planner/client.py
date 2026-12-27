@@ -60,22 +60,21 @@ from maplestats_mcp.shared.i18n import normalize_lang
 
 _MAX_TOPICS = 4
 _GUIDANCE = (
+    "Run the steps in order within each topic.",
     (
-        "Run the steps in order within each topic; each result's provenance gives the URL and "
-        "date to cite."
-    ),
-    (
-        "Fetch the figures with these tools and report the reference period they return. Do "
-        "not stop at a table number and answer from a web search or memory: those often hold "
-        "older or revised values. For the latest figure, ask for the latest periods (latest_n, "
-        "recent, last_n_observations), not a date range: your sense of today's date may be out "
-        "of date."
+        "Fetch the figures with these tools and report the reference period they return. A "
+        "table number is not an answer, and a web search or memory often holds older or "
+        "revised values. For the latest figure, ask for the latest periods (latest_n, recent, "
+        "last_n_observations), not a date range: your sense of today's date may be out of date."
     ),
     (
         "Before combining sources, align geography (province, CMA, city), period (calendar vs "
         "fiscal year, month vs quarter) and units, and say where they differ."
     ),
-    ("Cite each figure's source; do not merge numbers from different sources into one series."),
+    (
+        "Cite each figure's source, with the URL and date in its provenance; do not merge "
+        "numbers from different sources into one series."
+    ),
     "If a step finds nothing, use search_tools with its purpose as the query.",
     (
         "check_answer re-reads the StatCan and Bank of Canada figures you will cite, "
@@ -84,7 +83,7 @@ _GUIDANCE = (
     (
         "For a ratio, a ranking of places, compound annual growth or a count of changes "
         "(rate moves) across those series, call calc_ratio, calc_rank, calc_cagr or "
-        "calc_count_changes rather than doing the arithmetic."
+        "calc_count_changes."
     ),
 )
 # A step whose purpose names the place asked about ("Alberta fires...") moves
@@ -199,6 +198,13 @@ def _blank(text: str, phrases: tuple[str, ...]) -> str:
     for phrase in phrases:
         text = _pattern(phrase).sub(" | ", text)
     return text
+
+
+def _for_named_province(topic: Topic, labels: list[str]) -> bool:
+    """Whether every step of the topic serves only some places, the question's among them."""
+    return bool(labels) and all(
+        step.places and _serves(step.places, labels) for step in topic.steps
+    )
 
 
 def _place_score(step: PlanStep, labels: list[str]) -> int:
@@ -460,7 +466,15 @@ def _french(plan_out: QueryPlan) -> QueryPlan:
     # Translate after planning: step order and place scoring read the English
     # purposes, so the plan is the same in both languages, only worded in French.
     def steps(items: list[StepOut]) -> list[StepOut]:
-        return [step.model_copy(update={"purpose": to_french(step.purpose)}) for step in items]
+        return [
+            step.model_copy(
+                update={
+                    "purpose": to_french(step.purpose),
+                    "call": calls.in_french(step.tool, step.call),
+                }
+            )
+            for step in items
+        ]
 
     for topic in plan_out.topics:
         topic.label = to_french(topic.label)
@@ -566,10 +580,6 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
     scored = []
     if out_of_scope is None:
         for topic in TOPICS:
-            # A topic whose every step is a hidden tool (places, under MAPLE_GIS=0) would
-            # match a question and answer with no step.
-            if not any(_available(step) for step in topic.steps):
-                continue
             topic_text = _blank(text, topic.shadows)
             hits = [term.rstrip("*") for term in topic.terms if _matches(term, topic_text)]
             hits += _pattern_hits(topic, topic_text)
@@ -578,7 +588,9 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
             )
             if own_country and foreign not in hits:
                 hits.insert(0, str(foreign))
-            if hits:
+            # A topic left with no step (each serves another province, or is a hidden tool under
+            # MAPLE_GIS=0) would answer the question with nothing and hide the fallback.
+            if hits and _ordered(topic, topic_text, labels):
                 scored.append((len(hits), topic, hits, topic_text))
     if scored:
         # Once a topic matched, a place's side sources the question does not touch (Edmonton
@@ -589,6 +601,9 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
             (uk_question and item[1].key == "united_kingdom")
             or (us_question and item[1].key == "united_states"),
             item[0],
+            # On a tie, a province's own source comes before a federal or national one:
+            # British Columbia's pay list before federal spending.
+            _for_named_province(item[1], labels),
         ),
         reverse=True,
     )

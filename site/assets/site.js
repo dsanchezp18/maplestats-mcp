@@ -29,12 +29,12 @@
   // Cyrillic letters, which no docstring here uses.
   const CASEFOLD = { "ß": "ss", "ς": "σ", "\u0345": "ι" };
 
-  // search.py's STOP_WORDS: French function words, without accents.
+  // search.py's STOP_WORDS: French function words, without accents, and "how many/much".
   const STOP_WORDS = new Set(
     (
       "ainsi au autre autres aux avec avoir ce ces cette ceux chaque chez combien " +
-      "comment dans de des dont du elle elles en entre est et etre ils je la le " +
-      "les leur leurs lors mes mon nos notre nous ou par pas pour pourquoi qu " +
+      "comment dans de des dont du elle elles en entre est et etre how ils je la le " +
+      "les leur leurs lors many mes mon much nos notre nous ou par pas pour pourquoi qu " +
       "quand que quel quelle quelles quels qui quoi sans ses sont sur tous tout " +
       "toute toutes tres un une vers vos votre vous"
     ).split(" "),
@@ -160,7 +160,13 @@
     const places = index.places;
     const [cities, provinces] = placesIn(places, query);
     const words = new Set(tokenize(query));
-    for (const w of query.match(/\b[A-Za-z]{2,3}\b/g) || []) words.add(w.toLowerCase());
+    const typed = new Set(query.match(/\b[A-Za-z]{2,3}\b/g) || []);
+    for (const w of typed) words.add(w.toLowerCase());
+    // "Tell us", "il y a eu": these two name a place only in capitals, unless the whole
+    // query is in lower case (search.py's query_words).
+    if (query !== query.toLowerCase()) {
+      for (const code of ["US", "EU"]) if (!typed.has(code)) words.delete(code.toLowerCase());
+    }
     const national = !provinces.size && places.national.some((w) => words.has(w));
     index.where.forEach((place, i) => {
       if (!place.length) return;

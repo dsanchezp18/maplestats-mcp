@@ -14,6 +14,9 @@ import re
 from maplestats_mcp.modules.planner import topics as _en
 from maplestats_mcp.shared.i18n import french_text
 
+# The calls of a French plan carry lang='fr' (calls.in_french), and these tools then match
+# French titles only: a query='...' written for them must be French, while wds_search_cubes
+# and boc_search_series read both languages.
 FR: dict[str, str] = {
     # US Federal Register, 2026-12-23
     "US measures on trade with Canada": ("Mesures américaines touchant le commerce avec le Canada"),
@@ -36,21 +39,82 @@ FR: dict[str, str] = {
         "prouve quel droit s'applique aujourd'hui."
     ),
     # New sources, 2026-11-29
-    "Research grants and awards": "Subventions et bourses de recherche",
+    "Research grants, and spending on research and development": (
+        "Subventions de recherche, et dépenses de recherche et développement"
+    ),
     # Provincial salary disclosures, 2026-12-11
     "Public-sector salary disclosures": "Divulgation des salaires du secteur public",
-    "BC public servants paid $75,000 or more: count, median and total pay by fiscal year or inferred role": (
-        "fonctionnaires de la C.-B. payés 75 000 $ ou plus : nombre, salaire médian et total "
-        "par exercice ou par catégorie déduite"
+    "people on a province's pay disclosure list: count, median and total pay by year, "
+    "jurisdiction='bc' (British Columbia), 'ab' (Alberta) or 'on' (Ontario's sunshine list)": (
+        "personnes inscrites sur la liste de divulgation des salaires d'une province : nombre, "
+        "salaire médian et total par année, jurisdiction='bc' (Colombie-Britannique), 'ab' "
+        "(Alberta) ou 'on' (Ontario)"
     ),
-    "BC public servants paid $75,000 or more by name, position title or pay": (
-        "fonctionnaires de la C.-B. payés 75 000 $ ou plus par nom, titre de poste ou salaire"
+    "rows of that list by position title, employer or pay (names are left out by default): "
+    "same jurisdiction": (
+        "lignes de cette liste par titre de poste, employeur ou salaire (les noms sont omis par "
+        "défaut) : même jurisdiction"
     ),
-    "The $75,000 listing threshold is nominal and never indexed, so part of the growth in the number listed is pay growth: deflate with CPI (wds_, table 18-10-0005-01) before comparing years. Role categories are inferred by MapleStats from titles.": (
-        "Le seuil de 75 000 $ est en dollars courants et jamais indexé : une partie de la "
-        "hausse du nombre de personnes listées tient à la croissance des salaires. Déflatez "
-        "avec l'IPC (wds_, tableau 18-10-0005-01) avant de comparer les années. Les catégories "
-        "d'emploi sont déduites des titres par MapleStats."
+    "Each list has its own threshold, so do not compare counts between provinces: $75,000 in "
+    "British Columbia and $100,000 in Ontario, both fixed, so part of the growth in the number "
+    "listed is pay growth (deflate with CPI, wds_, table 18-10-0005-01); Alberta's changes by "
+    "year. No other province's list is covered. Role categories are inferred by MapleStats from "
+    "titles.": (
+        "Chaque liste a son propre seuil : ne comparez pas les nombres entre provinces. Il est de "
+        "75 000 $ en Colombie-Britannique et de 100 000 $ en Ontario, sans indexation : une "
+        "partie de la hausse du nombre de personnes listées tient à la croissance des salaires "
+        "(déflatez avec l'IPC, wds_, tableau 18-10-0005-01) ; celui de l'Alberta change chaque "
+        "année. Aucune autre province n'est couverte. Les catégories d'emploi sont déduites des "
+        "titres par MapleStats."
+    ),
+    # Everyday subjects, 2026-12-26
+    "Births, deaths, marriages and divorces": "Naissances, décès, mariages et divorces",
+    "births (17-10-0016) and deaths (17-10-0006) by province and year, fertility rates "
+    "(13-10-0418), leading causes of death (13-10-0394); marriages (39-10-0055) and divorces "
+    "(39-10-0051), both to 2020": (
+        "naissances (17-10-0016) et décès (17-10-0006) par province et par année, taux de "
+        "fécondité (13-10-0418), principales causes de décès (13-10-0394) ; mariages "
+        "(39-10-0055) et divorces (39-10-0051), jusqu'en 2020"
+    ),
+    "Education: enrolment, graduates, tuition and attainment": (
+        "Éducation : effectifs, diplômés, frais de scolarité et niveau de scolarité"
+    ),
+    "postsecondary enrolments (37-10-0018) and graduates (37-10-0020), undergraduate tuition "
+    "fees (37-10-0120), educational attainment at ages 25 to 64 by province (37-10-0130)": (
+        "effectifs postsecondaires (37-10-0018) et diplômés (37-10-0020), frais de scolarité du "
+        "premier cycle (37-10-0120), niveau de scolarité des 25 à 64 ans par province (37-10-0130)"
+    ),
+    "Poverty, low income and food insecurity": (
+        "Pauvreté, faible revenu et insécurité alimentaire"
+    ),
+    "low-income statistics by age and family type (11-10-0135), poverty by demographic group "
+    "(11-10-0093), food insecurity (13-10-0835); none counts food bank visits": (
+        "statistiques du faible revenu selon l'âge et le type de famille (11-10-0135), pauvreté "
+        "par groupe démographique (11-10-0093), insécurité alimentaire (13-10-0835) ; aucun de "
+        "ces tableaux ne compte les visites aux banques alimentaires"
+    ),
+    "Tourism and international visitors": "Tourisme et visiteurs internationaux",
+    "visitors entering Canada by country of residence, monthly (24-10-0050), their trips and "
+    "spending (24-10-0064), tourism GDP (36-10-0234) and jobs (36-10-0232)": (
+        "visiteurs entrant au Canada par pays de résidence, chaque mois (24-10-0050), leurs "
+        "voyages et leurs dépenses (24-10-0064), PIB (36-10-0234) et emplois (36-10-0232) du "
+        "tourisme"
+    ),
+    "vehicles sold or registered: new motor vehicle sales by month (20-10-0085), new "
+    "registrations by quarter, fuel type and place (20-10-0025), all registered vehicles by "
+    "year, 2017 to 2025 (23-10-0308)": (
+        "véhicules vendus ou immatriculés : ventes mensuelles de véhicules automobiles neufs "
+        "(20-10-0085), nouvelles immatriculations par trimestre, type de carburant et lieu "
+        "(20-10-0025), ensemble des véhicules immatriculés par année, de 2017 à 2025 (23-10-0308)"
+    ),
+    "people killed in transport accidents, by year, Canada (13-10-0156, cause of death V01-V99)": (
+        "personnes tuées dans des accidents de transport, par année, Canada (13-10-0156, cause "
+        "de décès V01-V99)"
+    ),
+    "spending on research and development by funder and performer (27-10-0273), and as a share "
+    "of GDP by province (27-10-0359)": (
+        "dépenses de recherche et développement par secteur de financement et d'exécution "
+        "(27-10-0273), et en part du PIB par province (27-10-0359)"
     ),
     # Legal Entity Identifiers, 2026-12-23
     "Parent companies and subsidiaries": "Sociétés mères et filiales",
@@ -171,7 +235,7 @@ FR: dict[str, str] = {
     # Prices
     "Inflation and prices": "Inflation et prix",
     "latest headline CPI and change: query='consumer price index'": (
-        "dernier IPC d'ensemble et sa variation : query='consumer price index'"
+        "dernier IPC d'ensemble et sa variation : query='prix à la consommation'"
     ),
     "CPI table by component or province (e.g. 18-10-0004)": (
         "tableau de l'IPC par composante ou par province (p. ex. 18-10-0004)"
@@ -201,7 +265,8 @@ FR: dict[str, str] = {
     "query='Consumer Price Index Reference Paper' (62-553-X, its quality change "
     "chapter)": (
         "traitement des changements de qualité dans l'IPC, y compris l'ajustement "
-        "hédonique : query='Consumer Price Index Reference Paper' (62-553-X, son "
+        "hédonique : query='Document de référence de l'Indice des prix à la "
+        "consommation canadien' (62-553-X, son "
         "chapitre sur les changements de qualité)"
     ),
     "CPI is not seasonally adjusted unless the series says so; compare year over year.": (
@@ -220,13 +285,13 @@ FR: dict[str, str] = {
     "LFS concepts and definitions (involuntary part-time, discouraged searchers, "
     "class of worker...): query='Guide to the Labour Force Survey' (71-543-G)": (
         "concepts et définitions de l'EPA (temps partiel involontaire, chercheurs "
-        "découragés, catégorie de travailleur...) : query='Guide to the Labour Force "
-        "Survey' (71-543-G; en français, « Guide de l'Enquête sur la population active »)"
+        "découragés, catégorie de travailleur...) : query='Guide de l'Enquête sur la "
+        "population active' (71-543-G)"
     ),
     "latest Labour Force Survey headline: query='unemployment rate' (or "
     "'employment'), geo_code for a province": (
         "derniers résultats principaux de l'Enquête sur la population active : "
-        "query='unemployment rate' (ou 'employment'), geo_code pour une province"
+        "query='taux de chômage' (ou 'emploi'), geo_code pour une province"
     ),
     "LFS tables by province, CMA, industry or age": (
         "tableaux de l'EPA par province, RMR, industrie ou âge"
@@ -267,7 +332,7 @@ FR: dict[str, str] = {
     "query='chartered banks', 'monetary aggregates' or a code (A4_RATES_MONTHLY "
     "lending rates, C1_MONTHLY bank assets, E1_MONTHLY money supply)": (
         "les tableaux des Statistiques bancaires et financières sont des groupes Valet "
-        "nommés par leur code : query='chartered banks', 'monetary aggregates' ou un "
+        "nommés par leur code : query='banques à charte', 'agrégats monétaires' ou un "
         "code (A4_RATES_MONTHLY taux des prêts, C1_MONTHLY actifs des banques, "
         "E1_MONTHLY masse monétaire)"
     ),
@@ -436,7 +501,7 @@ FR: dict[str, str] = {
     ),
     "internal (interprovincial) trade flows: query='internal trade', space='stcshared', "
     "tenant='cith'": (
-        "flux du commerce intérieur (interprovincial) : query='internal trade', "
+        "flux du commerce intérieur (interprovincial) : query='commerce intérieur', "
         "space='stcshared', tenant='cith'"
     ),
     "HS code of the commodity (and cimt_search_partners for a country code)": (
@@ -497,7 +562,7 @@ FR: dict[str, str] = {
         "total médian, 5 revenu après impôt médian)"
     ),
     "find the characteristic code (query='median age', 'household income'...)": (
-        "trouver le code de la caractéristique (query='median age', 'household income'...)"
+        "trouver le code de la caractéristique (query='âge médian', 'revenu total médian'...)"
     ),
     "2021 values (30 to 45 s, then kept): geography_codes of any levels in one call, "
     "and characteristic_codes": (
@@ -952,9 +1017,11 @@ FR: dict[str, str] = {
     "Transport Canada vehicle recalls: make, model, year_from, year_to": (
         "rappels de véhicules de Transports Canada : make, model, year_from, year_to"
     ),
-    "collision and traffic datasets on provincial portals: portal='on', 'bc', 'qc'...": (
+    "collision and traffic datasets on provincial portals: portal='on', 'bc', 'qc'...; all "
+    "provinces, no longer updated: portal='federal', query='National Collision Database'": (
         "jeux de données sur les collisions et la circulation des portails provinciaux : "
-        "portal='on', 'bc', 'qc'..."
+        "portal='on', 'bc', 'qc'... ; toutes les provinces, sans mise à jour : "
+        "portal='federal', query='National Collision Database'"
     ),
     # Crime
     "Crime and public safety": "Criminalité et sécurité publique",
@@ -1095,7 +1162,7 @@ FR: dict[str, str] = {
     "query='gross output approach'": (
         "comment le PIB national par industrie est réparti entre les provinces (méthodes "
         "de la production nette, de la production brute et de certains revenus des "
-        "facteurs) : publication='15-203-X' (PDF), query='gross output approach'"
+        "facteurs) : publication='15-203-X' (PDF), query='production brute'"
     ),
     "the supplementary unemployment rates R1 to R8 are defined in the footnotes of "
     "table 14-10-0077-01 (not in the LFS guide): product_id='14-10-0077-01', "
@@ -2132,17 +2199,13 @@ _SAME_IN_FRENCH = re.compile(r"^[A-Z][A-Za-z.\- ]*(?: \((?:Ontario|Alberta)\))?$
 GUIDANCE_FR = tuple(
     french_text(line)
     for line in (
+        "Exécutez les étapes de chaque sujet dans l'ordre.",
         (
-            "Exécutez les étapes dans l'ordre pour chaque sujet ; la provenance de chaque résultat "
-            "donne l'URL et la date à citer."
-        ),
-        (
-            "Obtenez les chiffres avec ces outils et indiquez la période de référence qu'ils "
-            "renvoient. Ne vous arrêtez pas à un numéro de tableau pour répondre à partir d'une "
-            "recherche Web ou de votre mémoire : on y trouve souvent des valeurs plus anciennes "
-            "ou révisées. Pour le chiffre le plus récent, demandez les dernières périodes "
-            "(latest_n, recent, last_n_observations), pas une plage de dates : votre idée de la "
-            "date du jour peut être dépassée."
+            "Obtenez les chiffres avec ces outils et indiquez leur période de référence. Un "
+            "numéro de tableau n'est pas une réponse, et une recherche Web ou votre mémoire "
+            "donnent souvent des valeurs plus anciennes ou révisées. Pour le chiffre le plus "
+            "récent, demandez les dernières périodes (latest_n, recent, last_n_observations), pas "
+            "une plage de dates : votre date du jour peut être dépassée."
         ),
         (
             "Avant de combiner des sources, harmonisez la géographie (province, RMR, ville), la "
@@ -2150,25 +2213,24 @@ GUIDANCE_FR = tuple(
             "écarts."
         ),
         (
-            "Citez la source de chaque chiffre ; ne fusionnez pas des chiffres de sources différentes "
-            "en une série."
+            "Citez la source de chaque chiffre, avec l'URL et la date de sa provenance ; ne "
+            "fusionnez pas des chiffres de sources différentes en une série."
         ),
-        "Si une étape ne trouve rien, utilisez search_tools avec son objet comme requête.",
+        "Si une étape ne trouve rien, cherchez son objet avec search_tools.",
         (
             "Avant de répondre, appelez check_answer avec la question et les chiffres de "
-            "Statistique Canada et de la Banque du Canada que vous citerez."
+            "Statistique Canada et de la Banque du Canada à citer."
         ),
         (
             "Pour un ratio, un classement de lieux, une croissance annuelle composée ou un "
-            "nombre de variations (décisions de taux) à partir de ces séries, appelez "
-            "calc_ratio, calc_rank, calc_cagr ou calc_count_changes plutôt que de faire le "
-            "calcul vous-même."
+            "nombre de variations de ces séries, appelez calc_ratio, calc_rank, calc_cagr ou "
+            "calc_count_changes."
         ),
     )
 )
 LIMITS_FR = french_text(
-    "carte organisée des sujets et des lieux ; tous les outils n'y figurent pas, utilisez "
-    "search_tools pour tout ce que le plan ne couvre pas"
+    "carte organisée des sujets et des lieux ; tous les outils n'y figurent pas : utilisez "
+    "search_tools pour le reste"
 )
 
 

@@ -51,6 +51,9 @@ SAMPLES = [
     f"École E{ACUTE}cole \N{ANGSTROM SIGN}ngström \N{LATIN CAPITAL LETTER A WITH RING ABOVE}ngström",
     "\N{KELVIN SIGN}elvin Kelvin",
     "taux d'inoccupation des logements locatifs à Montréal",
+    # The stop words, alone and inside other words.
+    "How many nurses, and how much per year? Howe Manyberries",
+    "Combien d'infirmières y a-t-il eu au Québec ? Tell us, US or EU",
     # Ligatures and compatibility forms.
     "œuvres Œuvres æther Æther ﬁnance ﬂow ĳ Ĳ",
     "Ｑｕｅｂｅｃ ① ² ½",
