@@ -2548,6 +2548,7 @@ TOPICS: tuple[Topic, ...] = (
                 ("traffic", "collision", "circulation", "road accident", "accident de la route"),
             ),
         ),
+        shadows=("food truck", "camion de cuisine", "camion-restaurant", "camion de rue"),
     ),
     Topic(
         "crime",

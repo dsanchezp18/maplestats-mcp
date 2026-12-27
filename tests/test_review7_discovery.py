@@ -329,3 +329,10 @@ def test_the_page_and_the_server_share_the_capital_cues():
     codes = re.search(r"for \(const code of \[(.*?)\]\) if \(!typed", js)
     assert codes is not None
     assert set(re.findall(r'"(\w+)"', codes[1])) == set(search._CAPITAL_CUES.values())
+
+
+@pytest.mark.parametrize(
+    "question", ["Food truck licences in Vancouver", "Permis de camion de cuisine à Montréal"]
+)
+def test_a_food_truck_is_not_a_transport_question(question: str) -> None:
+    assert "transport" not in [topic.topic for topic in client.plan(question).topics]
