@@ -14,6 +14,9 @@ import re
 from maplestats_mcp.modules.planner import topics as _en
 from maplestats_mcp.shared.i18n import french_text
 
+# The calls of a French plan carry lang='fr' (calls.in_french), and these tools then match
+# French titles only: a query='...' written for them must be French, while wds_search_cubes
+# and boc_search_series read both languages.
 FR: dict[str, str] = {
     # US Federal Register, 2026-12-23
     "US measures on trade with Canada": ("Mesures américaines touchant le commerce avec le Canada"),
@@ -104,8 +107,7 @@ FR: dict[str, str] = {
         "(20-10-0085), nouvelles immatriculations par trimestre, type de carburant et lieu "
         "(20-10-0025), ensemble des véhicules immatriculés par année, de 2017 à 2025 (23-10-0308)"
     ),
-    "people killed in transport accidents, by year, Canada (13-10-0156, cause of death "
-    "V01-V99)": (
+    "people killed in transport accidents, by year, Canada (13-10-0156, cause of death V01-V99)": (
         "personnes tuées dans des accidents de transport, par année, Canada (13-10-0156, cause "
         "de décès V01-V99)"
     ),
@@ -233,7 +235,7 @@ FR: dict[str, str] = {
     # Prices
     "Inflation and prices": "Inflation et prix",
     "latest headline CPI and change: query='consumer price index'": (
-        "dernier IPC d'ensemble et sa variation : query='consumer price index'"
+        "dernier IPC d'ensemble et sa variation : query='prix à la consommation'"
     ),
     "CPI table by component or province (e.g. 18-10-0004)": (
         "tableau de l'IPC par composante ou par province (p. ex. 18-10-0004)"
@@ -263,7 +265,8 @@ FR: dict[str, str] = {
     "query='Consumer Price Index Reference Paper' (62-553-X, its quality change "
     "chapter)": (
         "traitement des changements de qualité dans l'IPC, y compris l'ajustement "
-        "hédonique : query='Consumer Price Index Reference Paper' (62-553-X, son "
+        "hédonique : query='Document de référence de l'Indice des prix à la "
+        "consommation canadien' (62-553-X, son "
         "chapitre sur les changements de qualité)"
     ),
     "CPI is not seasonally adjusted unless the series says so; compare year over year.": (
@@ -282,13 +285,13 @@ FR: dict[str, str] = {
     "LFS concepts and definitions (involuntary part-time, discouraged searchers, "
     "class of worker...): query='Guide to the Labour Force Survey' (71-543-G)": (
         "concepts et définitions de l'EPA (temps partiel involontaire, chercheurs "
-        "découragés, catégorie de travailleur...) : query='Guide to the Labour Force "
-        "Survey' (71-543-G; en français, « Guide de l'Enquête sur la population active »)"
+        "découragés, catégorie de travailleur...) : query='Guide de l'Enquête sur la "
+        "population active' (71-543-G)"
     ),
     "latest Labour Force Survey headline: query='unemployment rate' (or "
     "'employment'), geo_code for a province": (
         "derniers résultats principaux de l'Enquête sur la population active : "
-        "query='unemployment rate' (ou 'employment'), geo_code pour une province"
+        "query='taux de chômage' (ou 'emploi'), geo_code pour une province"
     ),
     "LFS tables by province, CMA, industry or age": (
         "tableaux de l'EPA par province, RMR, industrie ou âge"
@@ -329,7 +332,7 @@ FR: dict[str, str] = {
     "query='chartered banks', 'monetary aggregates' or a code (A4_RATES_MONTHLY "
     "lending rates, C1_MONTHLY bank assets, E1_MONTHLY money supply)": (
         "les tableaux des Statistiques bancaires et financières sont des groupes Valet "
-        "nommés par leur code : query='chartered banks', 'monetary aggregates' ou un "
+        "nommés par leur code : query='banques à charte', 'agrégats monétaires' ou un "
         "code (A4_RATES_MONTHLY taux des prêts, C1_MONTHLY actifs des banques, "
         "E1_MONTHLY masse monétaire)"
     ),
@@ -498,7 +501,7 @@ FR: dict[str, str] = {
     ),
     "internal (interprovincial) trade flows: query='internal trade', space='stcshared', "
     "tenant='cith'": (
-        "flux du commerce intérieur (interprovincial) : query='internal trade', "
+        "flux du commerce intérieur (interprovincial) : query='commerce intérieur', "
         "space='stcshared', tenant='cith'"
     ),
     "HS code of the commodity (and cimt_search_partners for a country code)": (
@@ -559,7 +562,7 @@ FR: dict[str, str] = {
         "total médian, 5 revenu après impôt médian)"
     ),
     "find the characteristic code (query='median age', 'household income'...)": (
-        "trouver le code de la caractéristique (query='median age', 'household income'...)"
+        "trouver le code de la caractéristique (query='âge médian', 'revenu total médian'...)"
     ),
     "2021 values (30 to 45 s, then kept): geography_codes of any levels in one call, "
     "and characteristic_codes": (
@@ -1159,7 +1162,7 @@ FR: dict[str, str] = {
     "query='gross output approach'": (
         "comment le PIB national par industrie est réparti entre les provinces (méthodes "
         "de la production nette, de la production brute et de certains revenus des "
-        "facteurs) : publication='15-203-X' (PDF), query='gross output approach'"
+        "facteurs) : publication='15-203-X' (PDF), query='production brute'"
     ),
     "the supplementary unemployment rates R1 to R8 are defined in the footnotes of "
     "table 14-10-0077-01 (not in the LFS guide): product_id='14-10-0077-01', "
@@ -2196,17 +2199,13 @@ _SAME_IN_FRENCH = re.compile(r"^[A-Z][A-Za-z.\- ]*(?: \((?:Ontario|Alberta)\))?$
 GUIDANCE_FR = tuple(
     french_text(line)
     for line in (
+        "Exécutez les étapes de chaque sujet dans l'ordre.",
         (
-            "Exécutez les étapes dans l'ordre pour chaque sujet ; la provenance de chaque résultat "
-            "donne l'URL et la date à citer."
-        ),
-        (
-            "Obtenez les chiffres avec ces outils et indiquez la période de référence qu'ils "
-            "renvoient. Ne vous arrêtez pas à un numéro de tableau pour répondre à partir d'une "
-            "recherche Web ou de votre mémoire : on y trouve souvent des valeurs plus anciennes "
-            "ou révisées. Pour le chiffre le plus récent, demandez les dernières périodes "
-            "(latest_n, recent, last_n_observations), pas une plage de dates : votre idée de la "
-            "date du jour peut être dépassée."
+            "Obtenez les chiffres avec ces outils et indiquez leur période de référence. Un "
+            "numéro de tableau n'est pas une réponse, et une recherche Web ou votre mémoire "
+            "donnent souvent des valeurs plus anciennes ou révisées. Pour le chiffre le plus "
+            "récent, demandez les dernières périodes (latest_n, recent, last_n_observations), pas "
+            "une plage de dates : votre date du jour peut être dépassée."
         ),
         (
             "Avant de combiner des sources, harmonisez la géographie (province, RMR, ville), la "
@@ -2214,25 +2213,24 @@ GUIDANCE_FR = tuple(
             "écarts."
         ),
         (
-            "Citez la source de chaque chiffre ; ne fusionnez pas des chiffres de sources différentes "
-            "en une série."
+            "Citez la source de chaque chiffre, avec l'URL et la date de sa provenance ; ne "
+            "fusionnez pas des chiffres de sources différentes en une série."
         ),
-        "Si une étape ne trouve rien, utilisez search_tools avec son objet comme requête.",
+        "Si une étape ne trouve rien, cherchez son objet avec search_tools.",
         (
             "Avant de répondre, appelez check_answer avec la question et les chiffres de "
-            "Statistique Canada et de la Banque du Canada que vous citerez."
+            "Statistique Canada et de la Banque du Canada à citer."
         ),
         (
             "Pour un ratio, un classement de lieux, une croissance annuelle composée ou un "
-            "nombre de variations (décisions de taux) à partir de ces séries, appelez "
-            "calc_ratio, calc_rank, calc_cagr ou calc_count_changes plutôt que de faire le "
-            "calcul vous-même."
+            "nombre de variations de ces séries, appelez calc_ratio, calc_rank, calc_cagr ou "
+            "calc_count_changes."
         ),
     )
 )
 LIMITS_FR = french_text(
-    "carte organisée des sujets et des lieux ; tous les outils n'y figurent pas, utilisez "
-    "search_tools pour tout ce que le plan ne couvre pas"
+    "carte organisée des sujets et des lieux ; tous les outils n'y figurent pas : utilisez "
+    "search_tools pour le reste"
 )
 
 

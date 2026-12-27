@@ -83,6 +83,14 @@ QUERIES = [
     "mises en chantier",
     "superficie brûlée feux de forêt",
     "ronde d'invitations entrée express",
+    "How many nurses are there in Manitoba?",
+    "Average price of a house in Kamloops",
+    # "us" and "eu" are places only in capitals, or in a query all in lower case.
+    "Tell us the population of Moncton",
+    "Combien de mariages y a-t-il eu au Canada ?",
+    "US interest rates",
+    "us interest rates",
+    "EU inflation",
 ]
 
 

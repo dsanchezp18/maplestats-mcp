@@ -60,22 +60,21 @@ from maplestats_mcp.shared.i18n import normalize_lang
 
 _MAX_TOPICS = 4
 _GUIDANCE = (
+    "Run the steps in order within each topic.",
     (
-        "Run the steps in order within each topic; each result's provenance gives the URL and "
-        "date to cite."
-    ),
-    (
-        "Fetch the figures with these tools and report the reference period they return. Do "
-        "not stop at a table number and answer from a web search or memory: those often hold "
-        "older or revised values. For the latest figure, ask for the latest periods (latest_n, "
-        "recent, last_n_observations), not a date range: your sense of today's date may be out "
-        "of date."
+        "Fetch the figures with these tools and report the reference period they return. A "
+        "table number is not an answer, and a web search or memory often holds older or "
+        "revised values. For the latest figure, ask for the latest periods (latest_n, recent, "
+        "last_n_observations), not a date range: your sense of today's date may be out of date."
     ),
     (
         "Before combining sources, align geography (province, CMA, city), period (calendar vs "
         "fiscal year, month vs quarter) and units, and say where they differ."
     ),
-    ("Cite each figure's source; do not merge numbers from different sources into one series."),
+    (
+        "Cite each figure's source, with the URL and date in its provenance; do not merge "
+        "numbers from different sources into one series."
+    ),
     "If a step finds nothing, use search_tools with its purpose as the query.",
     (
         "check_answer re-reads the StatCan and Bank of Canada figures you will cite, "
@@ -84,7 +83,7 @@ _GUIDANCE = (
     (
         "For a ratio, a ranking of places, compound annual growth or a count of changes "
         "(rate moves) across those series, call calc_ratio, calc_rank, calc_cagr or "
-        "calc_count_changes rather than doing the arithmetic."
+        "calc_count_changes."
     ),
 )
 # A step whose purpose names the place asked about ("Alberta fires...") moves
