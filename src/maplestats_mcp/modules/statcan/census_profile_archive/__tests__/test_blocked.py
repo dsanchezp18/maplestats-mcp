@@ -21,16 +21,3 @@ async def test_blocked_note_follows_lang(httpx_mock, cloudflare_challenge):
     assert "vérification de sécurité Cloudflare :" in result.provenance.limits
     english = await client.list_geography_levels(2016)
     assert english.provenance.limits == constants.BLOCKED_NOTE
-
-
-async def test_download_link_has_no_note_when_www12_answers(httpx_mock):
-    httpx_mock.add_response(url=constants.REACHABILITY_URL, text="<html>profile</html>")
-    result = await client.get_download_link(2016, "canada_provinces_territories", "csv")
-    assert result.provenance.limits is None
-
-
-async def test_probe_is_cached_between_calls(httpx_mock, cloudflare_challenge):
-    httpx_mock.add_response(url=constants.REACHABILITY_URL, **cloudflare_challenge)
-    await client.list_geography_levels(2016)
-    await client.get_download_link(2011, "canada_provinces_territories", "csv")
-    assert len(httpx_mock.get_requests()) == 1

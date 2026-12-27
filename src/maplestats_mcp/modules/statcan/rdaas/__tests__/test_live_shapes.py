@@ -8,10 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-
 from maplestats_mcp.modules.statcan.rdaas import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamUnavailable
 
 _BASE = constants.BASE_URL
 _FIXTURES = Path(__file__).parent / "fixtures"
@@ -62,11 +59,6 @@ async def test_indexes_second_page_is_served_from_cache(httpx_mock):
     assert len(second.entries) == 10
 
 
-async def test_index_limit_is_validated():
-    with pytest.raises(InvalidInput):
-        await client.get_classification_indexes("MJRdRiFsfmJAprtT", limit=100000)
-
-
 async def test_categories_are_paged(httpx_mock):
     graph = {
         "@graph": [
@@ -111,28 +103,3 @@ async def test_status_and_audience_filters_reach_the_query_string(httpx_mock):
         json={"results": {"@graph": []}},
     )
     await client.search_classifications("NAICS", audience=["STANDARDS"], status=["RELEASED"])
-
-
-async def test_5xx_is_unavailable_not_raw_httpx(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{_BASE}/classification/MJRdRiFsfmJAprtT?lang=en", status_code=503, is_reusable=True
-    )
-    with pytest.raises(UpstreamUnavailable, match="503"):
-        await client.get_classification("MJRdRiFsfmJAprtT")
-
-
-async def test_invalid_id_and_empty_detail_follow_lang(httpx_mock):
-    with pytest.raises(InvalidInput, match="n'est pas un identifiant"):
-        await client.get_classification("bad id?", lang="fr")
-    with pytest.raises(InvalidInput, match="n'est pas un identifiant"):
-        await client.get_concordance("bad id?", lang="fr")
-    # A 200 whose object has no "@id" is how RDaaS reports an unknown id.
-    httpx_mock.add_response(url=f"{_BASE}/classification/zzzz?lang=fr", json={})
-    with pytest.raises(NotFound, match="Aucune classification trouvée"):
-        await client.get_classification("zzzz", lang="fr")
-
-
-async def test_not_found_message_follows_lang(httpx_mock):
-    httpx_mock.add_response(url=f"{_BASE}/classification/zzzz?lang=fr", status_code=404)
-    with pytest.raises(NotFound, match="Aucune ressource"):
-        await client.get_classification("zzzz", lang="fr")

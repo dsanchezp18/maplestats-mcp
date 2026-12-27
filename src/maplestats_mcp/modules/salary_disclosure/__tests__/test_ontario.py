@@ -21,7 +21,7 @@ from maplestats_mcp.modules.salary_disclosure.tools import (
     salary_search,
     salary_summarize,
 )
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import NotFound, UpstreamError
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FILES = json.loads((FIXTURES / "on_pssdfiles.json").read_text(encoding="utf-8"))
@@ -104,19 +104,6 @@ async def test_search_can_leave_names_out(httpx_mock):
     httpx_mock.add_response(url=SEARCH_URL, json=SEARCH)
     found = await salary_search(jurisdiction="on", include_names=False, fiscal_year=2025)
     assert all(r.name is None for r in found.rows)
-
-
-@pytest.mark.parametrize(
-    ("kwargs", "match"),
-    [
-        ({"sort": "name"}, "cannot sort by name"),
-        ({"inferred_category": "Legal"}, "inferred_category"),
-        ({"offset": 9_990, "limit": 20}, "10,000"),
-    ],
-)
-async def test_searches_the_service_cannot_answer_are_refused(httpx_mock, kwargs, match):
-    with pytest.raises(InvalidInput, match=match):
-        await salary_search(jurisdiction="on", include_names=True, **kwargs)
 
 
 async def test_a_year_without_an_index_is_not_found(httpx_mock):
@@ -229,11 +216,6 @@ async def test_summarize_by_year_and_band_nests_a_histogram(httpx_mock):
     ]
     _, sent = _sent(httpx_mock)[0]
     assert sent["aggs"]["y"]["aggs"]["g"]["histogram"]["interval"] == 100_000
-
-
-async def test_category_groupings_are_refused(httpx_mock):
-    with pytest.raises(InvalidInput, match="inferred_category"):
-        await salary_summarize(jurisdiction="on", group_by="inferred_category")
 
 
 async def test_a_service_error_is_an_upstream_error(httpx_mock):

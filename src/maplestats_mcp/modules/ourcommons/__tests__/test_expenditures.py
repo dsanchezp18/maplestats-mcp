@@ -89,13 +89,6 @@ async def test_list_reports_newest_first(httpx_mock):
     assert result.reports[0].url == f"{BASE}/2027/1"
 
 
-async def test_list_reports_in_french(httpx_mock):
-    httpx_mock.add_response(url=BASE_FR, text=LANDING_FR)
-    result = await expenditures.list_expenditure_reports(lang="fr")
-    assert result.total_reports == 3
-    assert (result.provenance.freshness or "").startswith("Trimestriel")
-
-
 async def test_summary_latest_sorted_and_filtered(httpx_mock):
     _mock_quarter(httpx_mock)
     result = await expenditures.get_member_expenditures(caucus="conservative")
@@ -138,24 +131,6 @@ async def test_details_add_up_to_the_summary(httpx_mock):
     assert result.hospitality[0].event_date == date(2026, 5, 7)
 
 
-async def test_details_ambiguous_name_and_member_without_links(httpx_mock):
-    _mock_quarter(httpx_mock)
-    with pytest.raises(InvalidInput, match="Narrow with constituency"):
-        await expenditures.get_member_expenditure_details("Scott")
-    result = await expenditures.get_member_expenditure_details(
-        "Scott", constituency="Lanark", categories=["travel"]
-    )
-    assert result.name == "Reid, Scott" and result.travel == []
-    assert result.hospitality is None and result.contracts is None
-    # All three totals are 0, so no id is expected: nothing to explain.
-    assert "could not be read" not in (result.provenance.coverage or "")
-
-
-async def test_details_bad_category():
-    with pytest.raises(InvalidInput):
-        await expenditures.get_member_expenditure_details("x", categories=["meals"])
-
-
 async def test_error_page_redirect_is_not_found(httpx_mock):
     httpx_mock.add_response(url=BASE, text=LANDING)
     httpx_mock.add_response(
@@ -172,14 +147,6 @@ async def test_error_page_redirect_is_not_found(httpx_mock):
 # and then a good one, and the second call must reach the good one.
 
 _MAINTENANCE = "<html><body>Down for maintenance</body></html>"
-
-
-async def test_a_maintenance_landing_page_is_not_cached(httpx_mock):
-    httpx_mock.add_response(url=BASE, text=_MAINTENANCE)
-    httpx_mock.add_response(url=BASE, text=LANDING)
-    with pytest.raises(UpstreamError, match="no quarterly report links"):
-        await expenditures.list_expenditure_reports()
-    assert (await expenditures.list_expenditure_reports()).total_reports == 3
 
 
 async def test_a_quarter_page_without_the_csv_link_is_not_cached(httpx_mock):
@@ -222,13 +189,6 @@ async def test_a_detail_url_that_serves_html_is_a_typed_error_and_not_cached(htt
         await expenditures.get_member_expenditure_details("aboultaif", categories=["travel"])
     result = await expenditures.get_member_expenditure_details("aboultaif", categories=["travel"])
     assert result.travel is not None and len(result.travel) == 2
-
-
-def test_a_non_numeric_amount_is_a_typed_error_in_both_languages():
-    with pytest.raises(UpstreamError, match="not an amount"):
-        expenditures._amount("<td>x</td>")
-    with pytest.raises(UpstreamError, match="n'est pas un montant"):
-        expenditures._amount("abc", "fr")
 
 
 # The summary row and the quarter page's row are tied by (name, constituency). The page

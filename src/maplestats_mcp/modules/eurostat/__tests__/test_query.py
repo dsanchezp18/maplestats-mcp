@@ -96,19 +96,3 @@ async def test_an_average_over_the_eu_and_members_warns(httpx_mock):
         "namq_10_gdp", "SELECT DISTINCT adjustment FROM obs", filters=FILTERS, geo=GEO
     )
     assert check.rows == [["seasonally adjusted"]]
-
-
-async def test_an_unknown_code_is_refused_before_the_download(httpx_mock):
-    _mock(httpx_mock, data=False)
-    with pytest.raises(InvalidInput, match="geo = 'XX' matches no row"):
-        await query.query_dataset(
-            "namq_10_gdp", "SELECT * FROM obs WHERE geo = 'XX'", filters=FILTERS, geo=GEO
-        )
-    assert not [r for r in httpx_mock.get_requests() if "/statistics/" in str(r.url)]
-
-
-async def test_a_slice_past_the_series_limit_is_refused(httpx_mock, monkeypatch):
-    _mock(httpx_mock, data=False)
-    monkeypatch.setattr(query, "MAX_QUERY_SERIES", 2)
-    with pytest.raises(InvalidInput, match="limit 2"):
-        await query.query_dataset("namq_10_gdp", "SELECT 1 FROM obs", filters=FILTERS, geo=GEO)

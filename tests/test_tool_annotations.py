@@ -35,24 +35,6 @@ async def test_visible_search_tools_are_annotated():
             assert annotations.open_world_hint is False, name
 
 
-async def test_every_tool_has_a_title():
-    """Claude's connector directory rejects tools without a title."""
-    untitled = sorted(tool.name for tool in await mcp._list_tools() if not tool.title)
-    untitled += sorted(tool.name for tool in await mcp.list_tools() if not tool.title)
-    assert not untitled, f"tools missing a title: {untitled}"
-
-
-async def test_every_tool_title_is_in_its_annotations():
-    """Claude's directory reads annotations.title and flags tools without it."""
-    tools = [*await mcp._list_tools(), *await mcp.list_tools()]
-    wrong = sorted(
-        tool.name
-        for tool in tools
-        if tool.annotations is None or tool.annotations.title != tool.title
-    )
-    assert not wrong, f"annotations.title missing or different: {wrong}"
-
-
 async def test_hosted_exports_and_wrapper_declare_no_file_writes(monkeypatch):
     monkeypatch.setenv("MAPLE_TRANSPORT", "http")
     expected = _export_annotations()

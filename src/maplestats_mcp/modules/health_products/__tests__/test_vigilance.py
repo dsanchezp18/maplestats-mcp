@@ -125,11 +125,6 @@ async def test_an_accented_search_finds_the_capitalised_term(httpx_mock):
     assert result.top_reactions == {"Éruption cutanée": 1, "éruption bulleuse": 1}
 
 
-def test_stop_reason_in_french():
-    assert client._stop_reason_fr("the 25 s time limit") == "limite de temps de 25 s"
-    assert client._stop_reason_fr("the 40 MB read ceiling") == "plafond de lecture de 40 Mo"
-
-
 async def test_missing_reactions_file_is_an_error(httpx_mock):
     _serve(httpx_mock, _extract(members=("drug_products.txt", "reports.txt")))
     with pytest.raises(UpstreamError, match="no reactions.txt"):
@@ -162,13 +157,6 @@ def test_zip_walker_rejects_streamed_members():
     walker = extract.ZipWalker("/r", lambda data: None)
     with pytest.raises(UpstreamError, match="no sizes"):
         walker.feed(header)
-
-
-async def test_search_validates_input():
-    with pytest.raises(InvalidInput):
-        await client.search_reactions("ab")
-    with pytest.raises(InvalidInput):
-        await client.search_reactions("rash", max_scan_mb=500)
 
 
 REPORT = {

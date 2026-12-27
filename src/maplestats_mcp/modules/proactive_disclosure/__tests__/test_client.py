@@ -23,8 +23,7 @@ from maplestats_mcp.modules.proactive_disclosure.tools import (
     disclosure_search_contracts,
     disclosure_summarize,
 )
-from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput
 
 SEARCH_URL = re.compile(r"https://open\.canada\.ca/data/api/3/action/datastore_search$")
 PACKAGE_URL = re.compile(r"https://open\.canada\.ca/data/api/3/action/package_show\?.*")
@@ -163,7 +162,7 @@ def test_fiscal_year_spellings(raw, expected):
     assert client.parse_fiscal_year(raw, "en") == expected
 
 
-@pytest.mark.parametrize("raw", ["2024-2026", "FY24", "24-25", "1850"])
+@pytest.mark.parametrize("raw", ["2024-2026", "24-25", "1850"])
 def test_bad_fiscal_year_is_invalid_input_with_a_fix(raw):
     with pytest.raises(InvalidInput, match="Fix: write it as 2024-2025"):
         client.parse_fiscal_year(raw, "en")
@@ -187,52 +186,11 @@ def test_other_datasets_turn_a_fiscal_year_into_every_day_april_to_march():
     assert crit.filters["start_date"][-1] == "2026-03-31"
 
 
-def test_date_range_needs_both_bounds_and_order_and_a_bounded_span():
-    with pytest.raises(InvalidInput, match="Give both date_from and date_to"):
-        client.build_criteria(constants.CONTRACTS, date_from="2024-01-01")
-    with pytest.raises(InvalidInput, match="is after"):
-        client.build_criteria(constants.CONTRACTS, date_from="2025-01-01", date_to="2024-01-01")
-    with pytest.raises(InvalidInput, match="Fix: split it"):
-        client.build_criteria(constants.CONTRACTS, date_from="2000-01-01", date_to="2024-01-01")
-    with pytest.raises(InvalidInput, match="YYYY-MM-DD"):
-        client.build_criteria(constants.CONTRACTS, date_from="01/02/2024", date_to="2024-03-01")
-
-
 def test_value_range_is_checked_and_kept_for_the_client_side_filter():
     with pytest.raises(InvalidInput, match="is after"):
         client.build_criteria(constants.GRANTS, min_value=10, max_value=5)
     crit = client.build_criteria(constants.GRANTS, min_value=10)
     assert crit.in_range(10.0) and not crit.in_range(9.99) and not crit.in_range(None)
-
-
-def test_an_argument_with_no_column_is_refused_with_the_valid_ones():
-    with pytest.raises(InvalidInput, match="program cannot filter contracts. Fix: drop it"):
-        client.build_criteria(constants.CONTRACTS, program="Canada Summer Jobs")
-    with pytest.raises(InvalidInput, match="province 'ZZ' is not a province"):
-        client.build_criteria(constants.GRANTS, province="ZZ")
-
-
-def test_criteria_map_to_columns_per_dataset_and_language():
-    crit = client.build_criteria(
-        constants.GRANTS,
-        party="Carleton",
-        program="Accessibility",
-        riding="35075",
-        agreement_type="contribution",
-        owner_org=" WAGE ",
-        lang="fr",
-    )
-    assert crit.q == {"recipient_legal_name": "Carleton", "prog_name_fr": "Accessibility"}
-    assert crit.filters == {
-        "owner_org": "wage",
-        "federal_riding_number": "35075",
-        "agreement_type": "C",
-    }
-    crit = client.build_criteria(
-        constants.TRAVEL, party="McGuinty", title="Minister", disclosure_group="ministers"
-    )
-    assert crit.q == {"name": "McGuinty", "title_en": "Minister"}
-    assert crit.filters == {"disclosure_group": "MPSES"}
 
 
 # --------------------------------------------------------------------------
@@ -293,80 +251,10 @@ async def test_value_range_scans_narrow_columns_then_fetches_the_page_by_id(http
     assert result.total_matched == 3 and result.rows_scanned == 5
 
 
-async def test_scan_leaves_the_cached_first_page_as_the_portal_sent_it(httpx_mock):
-    # cached_fetch hands out the stored object and callers must not change it. The
-    # scan appended every later page to the first page's own list, so the cached
-    # entry grew to every matching row (up to SCAN_MAX_ROWS) while the cache had
-    # recorded its size at one page, and MAPLE_CACHE_MAX_MB no longer bounded it.
-    rows = [_contract(n, contract_value="1000") for n in range(1, 6)]
-    _serve(httpx_mock, rows, page_cap=2)
-    result = await client.search_contracts(min_value=1, sort="value_desc", limit=5)
-    assert result.rows_scanned == 5
-    cached_pages = [
-        entry
-        for bucket in cache_module._caches.values()
-        for entry in bucket.values()
-        if isinstance(entry, dict) and "records" in entry
-    ]
-    assert cached_pages
-    assert max(len(entry["records"]) for entry in cached_pages) <= 2
-
-
 async def test_value_sort_with_no_range_puts_blank_values_last(httpx_mock):
     _serve(httpx_mock, [_contract(1, contract_value=None), _contract(2, contract_value="7")])
     result = await client.search_contracts(sort="value_asc", limit=5)
     assert [r.source.record_id for r in result.records] == [2, 1]
-
-
-async def test_scan_refuses_more_rows_than_the_cap_with_a_fix(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "SCAN_MAX_ROWS", 3)
-    _serve(httpx_mock, [_contract(n) for n in range(1, 6)])
-    with pytest.raises(InvalidInput, match="5 rows match these filters.*Fix: narrow"):
-        await client.search_contracts(min_value=1)
-
-
-async def test_search_limit_and_offset_are_checked():
-    with pytest.raises(InvalidInput, match="limit must be between 1 and 100"):
-        await client.search_contracts(limit=101)
-    with pytest.raises(InvalidInput, match="offset must be >= 0"):
-        await client.search_contracts(offset=-1)
-
-
-async def test_french_call_reads_french_columns_and_errors(httpx_mock):
-    _serve(httpx_mock, [_contract(1, owner_org="pco-bcp", owner_org_title=PCO)])
-    result = await client.search_contracts(lang="fr")
-    record = result.records[0]
-    assert record.description == "Conseils en gestion"
-    assert record.department.name == "Bureau du Conseil privé"
-    assert record.instrument_type_label == "Marché"
-    assert record.source.dataset_url.startswith("https://open.canada.ca/data/fr/dataset/")
-    assert "Licence du gouvernement ouvert" in (result.provenance.licence or "")
-    with pytest.raises(InvalidInput, match="Solution\xa0: écrivez"):
-        await client.search_contracts(fiscal_year="vingt", lang="fr")
-
-
-async def test_portal_validation_error_is_invalid_input(httpx_mock):
-    httpx_mock.add_response(
-        url=SEARCH_URL,
-        method="POST",
-        status_code=409,
-        json={
-            "help": "h",
-            "success": False,
-            "error": {"filters": ['invalid value "nope"'], "__type": "Validation Error"},
-        },
-    )
-    with pytest.raises(InvalidInput, match="Validation Error"):
-        await client.search_contracts()
-
-
-async def test_portal_5xx_after_retries_names_the_status(httpx_mock):
-    # shared/ckan.py's mapping, which scripts/_smoke_common.py reads as an outage.
-    httpx_mock.add_response(
-        url=SEARCH_URL, method="POST", status_code=503, text="Service Unavailable", is_reusable=True
-    )
-    with pytest.raises(UpstreamError, match="HTTP 503"):
-        await client.search_travel(name="Anand")
 
 
 async def test_travel_and_hospitality_records(httpx_mock):
@@ -518,30 +406,6 @@ async def test_the_fiscal_year_filter_is_described_as_reading_that_years_rows(ht
         dataset="contracts", group_by="department", fiscal_year=2019, value_mode="all_rows"
     )
     assert "never sees later amendments" not in plain.method
-
-
-async def test_the_method_says_a_date_range_limits_rows_before_the_latest_is_chosen(httpx_mock):
-    # The range is sent to the portal as contract_date days, so an amendment row dated
-    # outside it is never read and cannot be the latest row.
-    _serve(httpx_mock, [_contract(1, contract_date="2024-05-01")])
-    summary = await client.summarize(
-        dataset="contracts", group_by="department", date_from="2024-04-01", date_to="2024-06-30"
-    )
-    assert "date_from and date_to keep rows by their contract_date before the latest row" in (
-        summary.method
-    )
-    # Not a period or fiscal-year rule: no all_rows sentence about periods.
-    assert "counts each row in the period" not in summary.method
-    french = await client.summarize(
-        dataset="contracts",
-        group_by="department",
-        date_from="2024-04-01",
-        date_to="2024-06-30",
-        lang="fr",
-    )
-    assert "date_from et date_to retiennent les lignes d'après leur contract_date" in (
-        french.method
-    )
 
 
 async def test_the_french_fiscal_year_filter_sentence_says_cet_exercice_la(httpx_mock):

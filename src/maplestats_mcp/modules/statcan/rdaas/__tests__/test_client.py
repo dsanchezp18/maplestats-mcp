@@ -241,14 +241,6 @@ async def test_categories_html_200_error_is_french_on_request(httpx_mock):
         await client.get_classification_categories_detailed("MJRdRiFsfmJAprtT", lang="fr")
 
 
-async def test_categories_genuine_empty_json_stays_a_valid_result(httpx_mock):
-    """An empty but well-formed answer ({"@graph": []}) is data, not an outage."""
-    httpx_mock.add_response(json={"@graph": []})
-    result = await client.get_classification_categories_detailed("MJRdRiFsfmJAprtT")
-    assert result.categories == []
-    assert result.total_count == 0
-
-
 async def test_get_classification_exclusions_parses_source_and_target_fields(httpx_mock):
     httpx_mock.add_response(json=_EXCLUSIONS_RESPONSE)
     result = await client.get_classification_exclusions("MJRdRiFsfmJAprtT")
@@ -308,39 +300,6 @@ async def test_get_classification_search_filters_parses_list_shape(httpx_mock):
     assert "RELEASED" in status_filter.values
 
 
-async def test_get_classification_raises_not_found_on_real_404(httpx_mock):
-    """The empty-json-200 case above is one way a "not found" surfaces;
-    a genuine HTTP 404 (confirmed live for an unknown classification id)
-    must also translate to NotFound, not propagate as a raw
-    HTTPStatusError."""
-    httpx_mock.add_response(status_code=404)
-    with pytest.raises(NotFound):
-        await client.get_classification("does-not-exist-xyz")
-
-
-async def test_classification_indexes_send_accept_language(httpx_mock):
-    """Index routes ignore ?lang= and only honour Accept-Language (confirmed live)."""
-    httpx_mock.add_response(json={"@graph": [_INDEX_ENTRY_JSON]})
-    await client.get_classification_indexes("MJRdRiFsfmJAprtT", lang="fr")
-    assert httpx_mock.get_request().headers["Accept-Language"] == "fr"
-
-
-async def test_classification_indexes_page_note_in_french(httpx_mock):
-    httpx_mock.add_response(json={"@graph": [_INDEX_ENTRY_JSON, _INDEX_ENTRY_JSON]})
-    result = await client.get_classification_indexes("MJRdRiFsfmJAprtT", lang="fr", limit=1)
-    assert result.provenance.limits == (
-        "1 des 2 entrées correspondantes renvoyées\N{NO-BREAK SPACE}; utilisez limit/offset "
-        "ou query pour la suite"
-    )
-    assert "Licence ouverte de Statistique Canada" in (result.provenance.licence or "")
-
-
-def test_page_note_english_unchanged():
-    assert client._page_note(1, 2, 0) == (
-        "returned 1 of 2 matching entries; use limit/offset or query for the rest"
-    )
-
-
 # A slice of the live NOC 2016 V1.3 to NOC 2021 V1.0 maps (recorded 2026-12-05): the
 # whole table is about 97,000 characters once shaped, too much to return at once.
 _NOC_MAPS = json.loads(
@@ -375,14 +334,3 @@ async def test_get_concordance_maps_code_prefix_and_text_query(httpx_mock):
         "software engineers" in f"{m.source_descriptor} {m.target_descriptor}".lower()
         for m in text.maps
     )
-
-
-async def test_get_concordance_maps_pages_the_whole_table(httpx_mock):
-    httpx_mock.add_response(json=_NOC_MAPS)
-    page = await client.get_concordance_maps("IydGI6CpZT3Y7GuA", limit=2, offset=1)
-    assert len(page.maps) == 2
-    assert page.total_count == len(_NOC_MAPS["@graph"])
-    assert page.offset == 1
-    assert page.provenance.limits and "returned 2 of" in page.provenance.limits
-    with pytest.raises(InvalidInput):
-        await client.get_concordance_maps("IydGI6CpZT3Y7GuA", limit=0)

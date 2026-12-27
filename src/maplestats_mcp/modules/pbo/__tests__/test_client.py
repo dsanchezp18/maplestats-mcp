@@ -6,12 +6,10 @@ import base64
 import re
 from datetime import date
 
-import pytest
 import yaml
 from bs4 import BeautifulSoup, Tag
 
 from maplestats_mcp.modules.pbo import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 _PBOML = {
     "pboml": {"version": "1.0.0"},
@@ -83,13 +81,6 @@ async def test_publication_tables_and_text(httpx_mock):
     # The chart and the print-only credits are counted, and the limits say so.
     assert result.left_out == {"kvlist": 1, "svg": 1}
     assert (result.provenance.limits or "").startswith("Left out: 1 kvlist, 1 svg slice(s)")
-
-
-async def test_french_labels(httpx_mock):
-    httpx_mock.add_response(url=_url("publications/LEG-2526-012-S"), json=_RECORD)
-    result = await client.get_publication("LEG-2526-012-S", lang="fr")
-    assert result.tables[0].columns == ["Exercice", "Coût total"]
-    assert result.publication.title.startswith("Déduction")
 
 
 def _publication_with(*slices: dict) -> dict:
@@ -248,16 +239,6 @@ async def test_list_and_search(httpx_mock):
     assert found.total_matched == 1 and found.publications[0].id == "LEG-2526-012-S"
 
 
-async def test_errors(httpx_mock):
-    with pytest.raises(InvalidInput):
-        await client.get_publication("../etc")
-    with pytest.raises(InvalidInput):
-        await client.search_publications(types=["XX"])
-    httpx_mock.add_response(url=_url("publications/RP-9999-999-S"), status_code=404)
-    with pytest.raises(NotFound):
-        await client.get_publication("RP-9999-999-S")
-
-
 def _request(number: int, internal: str, **extra):
     record = {
         "id": number,
@@ -380,71 +361,6 @@ async def test_french_department_count_falls_back_to_the_english_acronym(httpx_m
     result = await client.search_information_requests(lang="fr")
     assert [r.department_acronym for r in result.requests] == ["FedDev", "FedDev"]
     assert result.by_department == {"FedDev": 2}
-
-
-async def test_information_request_letters(httpx_mock):
-    _mock_register(httpx_mock)
-    httpx_mock.add_response(
-        url=_url("information-requests/718"),
-        json={
-            "data": {
-                **_REGISTER[3],
-                "contacts": [{"firstname": "not passed on"}],
-                "files": [
-                    {
-                        "document_type": "request_letter",
-                        "mime": "application/pdf",
-                        "urls": {"en": {"public": "https://s3/en"}, "fr": {"public": None}},
-                    },
-                    {
-                        "document_type": "reply_letter",
-                        "mime": "application/pdf",
-                        "bilingual": True,
-                        "urls": {"public": "https://s3/both"},
-                    },
-                ],
-            }
-        },
-    )
-    result = await client.get_information_request("ir0080A", lang="fr")
-    assert result.request.disposition_label == "Aucune communication"
-    assert result.request.disposition_note == "Consult IR0080a for a copy of legal opinion."
-    # The French letter is missing, so the English one stands in.
-    assert [(f.label, f.url) for f in result.files] == [
-        ("Lettre de demande", "https://s3/en"),
-        ("Lettre de réponse", "https://s3/both"),
-    ]
-    assert "contacts" not in result.model_dump()
-
-
-async def test_information_request_errors(httpx_mock):
-    with pytest.raises(InvalidInput):
-        await client.get_information_request("../1")
-    with pytest.raises(InvalidInput):
-        await client.search_information_requests(status="late")
-    with pytest.raises(InvalidInput):
-        await client.search_information_requests(since="March 2024")
-    _mock_register(httpx_mock)
-    with pytest.raises(NotFound):
-        await client.get_information_request("IR9999")
-
-
-async def test_french_errors_and_provenance(httpx_mock):
-    with pytest.raises(InvalidInput, match="^Entrée invalide : pbo : statut inconnu"):
-        await client.search_information_requests(status="late", lang="fr")
-    with pytest.raises(InvalidInput, match="AAAA, AAAA-MM ou AAAA-MM-JJ"):
-        await client.search_information_requests(since="mars 2024", lang="fr")
-    with pytest.raises(InvalidInput, match="since \\(2025\\) est postérieur à until"):
-        await client.search_information_requests(since="2025", until="2024", lang="fr")
-    _mock_register(httpx_mock)
-    result = await client.search_information_requests(lang="fr")
-    assert (result.provenance.coverage or "").endswith("les plus récentes d'abord")
-    assert (result.provenance.freshness or "").startswith("au fil des publications du DPB")
-    assert (result.provenance.licence or "").startswith(
-        "Conditions du directeur parlementaire du budget"
-    )
-    with pytest.raises(NotFound, match="aucune demande d'information IR9999"):
-        await client.get_information_request("IR9999", lang="fr")
 
 
 async def test_units_and_escaped_minus_signs(httpx_mock):

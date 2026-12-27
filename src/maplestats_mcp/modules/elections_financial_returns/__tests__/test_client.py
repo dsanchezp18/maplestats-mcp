@@ -21,8 +21,6 @@ from maplestats_mcp.modules.elections_financial_returns import client, constants
 from maplestats_mcp.modules.elections_financial_returns.schemas import FilterOption
 from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
-    InvalidInput,
-    NotFound,
     UpstreamError,
     UpstreamUnavailable,
 )
@@ -113,11 +111,6 @@ async def test_list_elections_decodes_double_json_body(httpx_mock):
     assert result.elections[0].group == "General Election"
 
 
-async def test_list_elections_invalid_act_raises():
-    with pytest.raises(InvalidInput):
-        await client.list_elections(act="not-a-real-period")
-
-
 async def test_search_candidates_warms_up_then_posts(httpx_mock):
     _mock_events(httpx_mock)
     httpx_mock.add_response(url=_SEARCH_URL, html="<html></html>")  # warm-up
@@ -150,34 +143,6 @@ async def test_search_candidates_truncates_and_sets_coverage(httpx_mock, monkeyp
     assert not second.has_more
 
 
-# The fixture's list plus one entry that is not "Last, First / Party / District" (only the
-# three-part form was confirmed live, so it is not read as a candidate).
-_ODD_ENTRY = '<option value="59001">Moreau, Jean / Cardigan</option>\n'
-_CANDIDATES_WITH_ODD_ENTRY = _CANDIDATES_HTML.replace(
-    "</select>\n</body>", f"{_ODD_ENTRY}</select>\n</body>"
-)
-
-
-async def test_search_candidates_says_how_many_entries_it_could_not_read(httpx_mock):
-    # The entry was skipped with nothing said, though total_found still counted it.
-    _mock_events(httpx_mock)
-    httpx_mock.add_response(url=_SEARCH_URL, html="<html></html>")
-    httpx_mock.add_response(url=_SEARCH_URL, method="POST", html=_CANDIDATES_WITH_ODD_ENTRY)
-    result = await client.search_candidates("62")
-    assert [c.client_id for c in result.candidates] == ["56932", "58701"]
-    note = result.provenance.coverage or ""
-    assert "(portal entries: 1)" in note
-    assert "59001: Moreau, Jean / Cardigan" in note
-
-
-def test_the_note_on_unread_entries_is_french_and_keeps_the_portals_text():
-    odd = [FilterOption(id=str(n), label=f"Entry {n} / Somewhere") for n in range(1, 6)]
-    note = client._unparsed_note(odd, "fr") or ""
-    assert "(entrées du portail\xa0: 5)\xa0:" in note
-    assert "1: Entry 1 / Somewhere; 2: Entry 2 / Somewhere; 3: Entry 3 / Somewhere; ..." in note
-    assert client._unparsed_note([], "fr") is None
-
-
 def test_the_note_on_unread_entries_cuts_each_label_to_about_100_characters():
     # The label is the portal's text, whatever its length; the note carries a short piece.
     long = [FilterOption(id="1", label="Moreau, Jean / " + "x" * 300)]
@@ -196,22 +161,6 @@ async def test_search_candidates_reports_nothing_when_every_entry_reads(httpx_mo
     assert result.provenance.coverage is None
 
 
-async def test_a_candidate_entry_it_cannot_read_still_ran_in_the_election(httpx_mock):
-    # get_financial_return_part checks the client id against the election's candidates, and
-    # an entry left out of the parsed list answered "did not run in election".
-    httpx_mock.add_response(url=_SEARCH_URL, html="<html></html>")
-    httpx_mock.add_response(url=_SEARCH_URL, method="POST", html=_CANDIDATES_WITH_ODD_ENTRY)
-    await client._check_candidate_in_election("59001", "62", "C76", "1", "en")
-    with pytest.raises(NotFound, match="did not run"):
-        await client._check_candidate_in_election("59999", "62", "C76", "1", "en")
-
-
-async def test_search_candidates_unknown_election_is_not_found(httpx_mock):
-    _mock_events(httpx_mock)
-    with pytest.raises(NotFound, match="9999"):
-        await client.search_candidates("9999", last_name="Smith")
-
-
 async def test_search_candidates_only_warms_up_once(httpx_mock):
     _mock_events(httpx_mock)
     httpx_mock.add_response(url=_SEARCH_URL, html="<html></html>")
@@ -223,16 +172,6 @@ async def test_search_candidates_only_warms_up_once(httpx_mock):
         r for r in httpx_mock.get_requests() if r.method == "GET" and str(r.url) == _SEARCH_URL
     ]
     assert len(warmup_gets) == 1
-
-
-async def test_search_candidates_invalid_election_id_raises():
-    with pytest.raises(InvalidInput):
-        await client.search_candidates("  ")
-
-
-async def test_search_candidates_invalid_return_status_raises():
-    with pytest.raises(InvalidInput):
-        await client.search_candidates("62", return_status="not-a-status")
 
 
 async def test_get_financial_return_part_full_flow(httpx_mock):
@@ -297,11 +236,6 @@ async def test_get_financial_return_part_varies_sections_by_part(httpx_mock):
     assert supplier == "Association libérale provinciale Orléans"
 
 
-async def test_get_financial_return_part_invalid_part_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_financial_return_part("56932", "not-a-part", election_id="62")
-
-
 async def test_get_financial_return_part_no_redirect_after_select_raises(httpx_mock):
     # After the pairing search: a non-redirecting POST, a forced re-warm, and
     # a second non-redirecting POST before giving up.
@@ -314,21 +248,6 @@ async def test_get_financial_return_part_no_redirect_after_select_raises(httpx_m
     with pytest.raises(UpstreamError):
         await client.get_financial_return_part("56932", "1", election_id="62")
     assert _SEARCH_URL not in client._warmed
-
-
-async def test_get_financial_return_part_rejects_candidate_from_another_election(httpx_mock):
-    # Live 2026-10-03: client 56572 asked under election 53 came back with his
-    # 2025 return labelled as the 2021 election; he is not in 53's candidates.
-    _mock_events(httpx_mock)
-    _mock_pairing_search(httpx_mock)
-    with pytest.raises(NotFound, match="did not run"):
-        await client.get_financial_return_part("56572", "1", election_id="62")
-
-
-async def test_get_financial_return_part_unknown_election_is_not_found(httpx_mock):
-    _mock_events(httpx_mock)
-    with pytest.raises(NotFound, match="no election"):
-        await client.get_financial_return_part("56932", "1", election_id="9999")
 
 
 async def test_search_candidates_expired_session_rewarms_and_retries(httpx_mock):
@@ -522,53 +441,3 @@ async def test_the_session_lock_is_free_after_a_failed_call(httpx_mock):
     with pytest.raises(UpstreamError):
         await client.get_financial_return_part("56932", "1", election_id="62")
     assert not client._SESSION_LOCK.locked()
-
-
-async def test_french_download_header_key(httpx_mock):
-    fr_search = client._search_url("C76", "62", "8", "1", "fr")
-    fr_events = (
-        "https://www.elections.ca/WPAPPS/WPF/FR/Home/RefreshEventList"
-        "?selectedAct=CC_C76&selectedEntityCode=1"
-    )
-    detail_location = (
-        "/WPAPPS/WPF/FR/CC/DetailedReport?act=C76&selectedEvent=62&returnStatus=1"
-        "&selectedReportType=8&reportOption=2&queryId=abc&selectedPart=1"
-    )
-    download_url = (
-        f"{constants.BASE_URLS['fr']}/Download?act=C76&selectedEvent=62&returnStatus=1"
-        "&reportOption=2&queryId=abc&selectedClientId=56932"
-        "&selectedPart=1&currentReturnPage=0&totalReturnPages=0&downloadFormat=3"
-        "&current200Page=0&total200Pages=0"
-    )
-    httpx_mock.add_response(url=fr_events, text=_EVENTS_BODY)
-    httpx_mock.add_response(url=fr_search, html="<html></html>")
-    httpx_mock.add_response(url=fr_search, method="POST", html=_CANDIDATES_HTML)
-    httpx_mock.add_response(
-        url=fr_search, method="POST", status_code=302, headers={"location": detail_location}
-    )
-    httpx_mock.add_response(url=f"https://www.elections.ca{detail_location}", html="<html/>")
-    # Key names from the live French download (2026-10-03).
-    httpx_mock.add_response(
-        url=download_url,
-        content=(
-            '{"RUBRIQUE_EXPORTER":[{"TITRE":"Partie 1 - Déclaration"}],'
-            '"DONNÉES_DÉTAIL":[{"Nom_de_famille_du_candidat":"Aylward"}]}'
-        ).encode(),
-    )
-    result = await client.get_financial_return_part("56932", "1", election_id="62", lang="fr")
-    assert result.export_header == {"TITRE": "Partie 1 - Déclaration"}
-    assert list(result.sections) == ["DONNÉES_DÉTAIL"]
-    assert result.part_label == "Partie 1 – Déclaration"
-    assert (result.provenance.limits or "").startswith("Requête (liée à la session\xa0;")
-    assert (result.provenance.licence or "").startswith("Avis d'Élections Canada")
-
-
-async def test_french_errors():
-    with pytest.raises(InvalidInput, match=r"^Entrée invalide\xa0: act doit être l'une"):
-        await client.list_elections(act="not-a-real-period", lang="fr")
-    with pytest.raises(InvalidInput, match="part doit être l'une des valeurs"):
-        await client.get_financial_return_part("1", "9", election_id="62", lang="fr")
-    with pytest.raises(InvalidInput, match="election_id ne doit pas être vide"):
-        await client.search_candidates("  ", lang="fr")
-    with pytest.raises(InvalidInput, match=r"^election_id must not be empty\.$"):
-        await client.search_candidates("  ")

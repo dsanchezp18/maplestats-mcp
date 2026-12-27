@@ -11,7 +11,6 @@ import pytest
 
 from maplestats_mcp.modules.ab_wildfire import client
 from maplestats_mcp.modules.ab_wildfire import constants as c
-from maplestats_mcp.shared.errors import InvalidInput
 
 
 def _feature(number: str, government: str, ha: float, start_ms: int, x: float, y: float):
@@ -87,15 +86,6 @@ async def test_active_only_is_empty_off_season(layers):
     result = await client.list_municipal_fires("active")
     assert result.total_matches == 0 and result.total_area_ha == 0
     assert len(layers) == 1  # only the active layer was read
-
-
-async def test_bad_arguments():
-    with pytest.raises(InvalidInput):
-        await client.list_municipal_fires(latitude=53.0)
-    with pytest.raises(InvalidInput):
-        await client.list_municipal_fires(start_date="2026/10/01")
-    with pytest.raises(InvalidInput, match="state doit"):
-        await client.list_municipal_fires("burning", lang="fr")  # type: ignore[arg-type]
 
 
 def test_layers_are_the_prod_services():

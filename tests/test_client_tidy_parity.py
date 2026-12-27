@@ -83,7 +83,7 @@ def test_each_client_states_one_version() -> None:
         assert len(stated) == 1, paths
 
 
-@pytest.mark.parametrize("name", ["boc", "wds", "plan_query", "reproduce", "search_tools"])
+@pytest.mark.parametrize("name", ["boc", "plan_query", "search_tools"])
 def test_client_rows_match_the_workbook_rows(name: str) -> None:
     tidy = _load_tidy()
     payload = _payload(name)

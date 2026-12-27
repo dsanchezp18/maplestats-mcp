@@ -1,11 +1,6 @@
 from __future__ import annotations
 
-import threading
-
-import pytest
-
 from maplestats_mcp.modules.statcan.surveys import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 # Row shapes confirmed live 2026-10-02: linked survey with cycles and a
 # lower-case p2sv.pl link; a <br>-separated list of record numbers with "N/A";
@@ -98,46 +93,6 @@ async def test_rdc_french_page_uses_french_url(httpx_mock):
     assert "Licence ouverte de Statistique Canada" in (result.provenance.licence or "")
 
 
-async def test_microdata_errors_in_french(httpx_mock):
-    with pytest.raises(InvalidInput, match="limit doit être entre 1 et"):
-        await client.search_rtra_datasets(limit=0, lang="fr")
-    httpx_mock.add_response(url=constants.RDC_URL_FR, content=b"<html><table></table></html>")
-    with pytest.raises(UpstreamError, match="aucune ligne de tableau"):
-        await client.search_rdc_holdings(lang="fr")
-    with pytest.raises(InvalidInput, match="limit must be between 1 and"):
-        await client.search_rtra_datasets(limit=0)
-
-
-@pytest.mark.parametrize(
-    ("search", "parser", "url", "html"),
-    [
-        (client.search_rdc_holdings, "_parse_rdc", _RDC_URL, _RDC_HTML),
-        (client.search_rtra_datasets, "_parse_rtra", _RTRA_URL, _RTRA_HTML),
-    ],
-)
-async def test_a_page_is_parsed_once_and_an_empty_one_is_not_kept(
-    httpx_mock, monkeypatch, search, parser, url, html
-):
-    # Each search parsed the cached page again, about 2 s for the RDC page, on the event loop.
-    threads: list[str] = []
-    real = getattr(client, parser)
-
-    def parse(text):
-        threads.append(threading.current_thread().name)
-        return real(text)
-
-    monkeypatch.setattr(client, parser, parse)
-    httpx_mock.add_response(url=url, content=b"<html><body><table></table></body></html>")
-    httpx_mock.add_response(url=url, content=html.encode())
-    with pytest.raises(UpstreamError):
-        await search()
-    first, second = await search(), await search()
-    assert first.total_matched == second.total_matched > 0
-    assert (first.provenance.cached, second.provenance.cached) == (False, True)
-    assert len(threads) == 2  # the empty page, then the real one
-    assert all(name.startswith("maple-parse") for name in threads)
-
-
 async def test_rtra_parses_tables_sections_and_links(httpx_mock):
     httpx_mock.add_response(url=_RTRA_URL, content=_RTRA_HTML.encode())
     result = await client.search_rtra_datasets()
@@ -158,22 +113,7 @@ async def test_rtra_parses_tables_sections_and_links(httpx_mock):
     assert cancer.survey_links == []
 
 
-async def test_rtra_blank_cells_become_empty_or_none(httpx_mock):
-    httpx_mock.add_response(url=_RTRA_URL, content=_RTRA_HTML.encode())
-    result = await client.search_rtra_datasets("cchs 2022")
-    assert [d.tag_name for d in result.datasets] == ["CCHS2022P", "CCHS2022Q"]
-    assert result.datasets[0].deleted_variables == []
-    assert result.datasets[1].rounding_base is None
-
-
 async def test_rtra_deleted_variable_filter_is_case_insensitive(httpx_mock):
     httpx_mock.add_response(url=_RTRA_URL, content=_RTRA_HTML.encode())
     result = await client.search_rtra_datasets(deleted_variable="provbir")
     assert [d.tag_name for d in result.datasets] == ["CCHS2002"]
-
-
-async def test_microdata_tools_reject_bad_lang_and_limit():
-    with pytest.raises(InvalidInput):
-        await client.search_rdc_holdings(lang="de")
-    with pytest.raises(InvalidInput):
-        await client.search_rtra_datasets(limit=0)

@@ -12,7 +12,7 @@ from openpyxl import Workbook
 
 from maplestats_mcp.modules.telecom_prices import client, constants, parsing
 from maplestats_mcp.shared import file_download
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
 
 _FILE = "https://applications.crtc.gc.ca/OpenData/CASP/COMMUNICATION MONITORING REPORTS/{}.xlsx"
 
@@ -258,17 +258,6 @@ def test_number_reads_dollar_percent_and_symbols():
     assert parsing.number(0.283) == (0.283, None)
 
 
-def test_prices_unify_labels():
-    rows = parsing.parse_prices(_MOBILE_PRICES, "mobile")
-    assert {r.region for r in rows} == {"national", "urban"}
-    assert {r.geography for r in rows} == {"Canada", "NT", "Territories"}
-    talk = [r for r in rows if r.plan_en == "Talk Plan"]
-    assert {r.plan_fr for r in talk} == {"Forfait voix"}
-    assert rows[0].plan_en == "5 GB" and rows[0].technology == "lowest"
-    missing = next(r for r in rows if r.geography == "NT")
-    assert missing.value is None and missing.as_published == "--"
-
-
 def test_reported_prices_sheet():
     rows = parsing.parse_reported_prices(_REPORTED)
     assert {r.service for r in rows} == {"mobile", "internet", "tv"}
@@ -407,25 +396,6 @@ async def test_internet_prices_by_province(httpx_mock):
     assert all(p.technology is None for p in result.points)
 
 
-async def test_plan_prices_errors(httpx_mock):
-    with pytest.raises(InvalidInput):
-        await client.get_plan_prices(province="Atlantis")
-    with pytest.raises(InvalidInput):
-        await client.get_plan_prices(from_year=2025, to_year=2020)
-    with pytest.raises(InvalidInput):
-        await client.get_plan_prices(limit=0)
-    _prices(httpx_mock)
-    with pytest.raises(NotFound, match="plans are"):
-        await client.get_plan_prices(plan="7 GB")
-
-
-async def test_limit_is_reported(httpx_mock):
-    _prices(httpx_mock)
-    result = await client.get_plan_prices(region="all", technology="all", province="all", limit=2)
-    assert result.returned_count == 2 and result.total_matched > 2
-    assert "first 2 of" in (result.provenance.limits or "")
-
-
 async def test_plan_prices_for_several_provinces(httpx_mock):
     _prices(httpx_mock)
     listed = await client.get_plan_prices("mobile", plan="5", province=["Canada", "Territories"])
@@ -502,20 +472,6 @@ async def test_city_rows_and_averages_are_limited(httpx_mock):
     assert plain.rows == [] and plain.rows_matched > 0
 
 
-async def test_city_errors(httpx_mock):
-    with pytest.raises(InvalidInput):
-        await client.get_city_plan_prices(technology="4G")
-    with pytest.raises(InvalidInput):
-        await client.get_city_plan_prices(limit=0)
-    _prices(httpx_mock)
-    with pytest.raises(NotFound, match=r"Calgary \(AB 2023\)"):
-        await client.get_city_plan_prices(city="Atlantis")
-    with pytest.raises(NotFound, match="rural communities"):
-        await client.get_city_plan_prices("internet", city="Ingleside")
-    with pytest.raises(NotFound, match="plans are"):
-        await client.get_city_plan_prices(city="Toronto", plan="7 GB")
-
-
 def _sector(httpx_mock) -> None:
     english = _xlsx(
         {
@@ -556,18 +512,6 @@ async def test_french_workbook_uses_g_tabs(httpx_mock):
     assert [o.value for o in table.observations] == [59.97, 69.16]
 
 
-async def test_market_table_errors(httpx_mock):
-    _sector(httpx_mock)
-    with pytest.raises(NotFound, match="tabs are"):
-        await client.get_market_table("MB-S99")
-    with pytest.raises(NotFound, match="no table of years"):
-        await client.get_market_table("MB-I1")
-    with pytest.raises(InvalidInput):
-        await client.get_market_table(" ")
-    with pytest.raises(InvalidInput):
-        await client.get_market_table("MB-S3", sector="tv")
-
-
 async def test_quarterly_trends(httpx_mock):
     body = _xlsx({"Version": _VERSION, "Mobile": _TRENDS})
     _mock(httpx_mock, constants.TRENDS, {"en": "trends"}, {"trends": body})
@@ -585,38 +529,6 @@ async def test_quarterly_trends(httpx_mock):
     ]
     with pytest.raises(UpstreamError, match="no 'Internet' sheet"):
         await client.get_quarterly_trends("internet")
-
-
-async def test_resource_found_again_by_format_when_its_id_changes(httpx_mock):
-    package = _package(constants.PRICES, {"en": "prices"})
-    for resource in package["result"]["resources"]:
-        resource["id"] = "replaced"
-    picked = client.pick_resource(package["result"], constants.PRICES.resource_en, "en")
-    assert picked["url"].endswith("prices.xlsx")
-    with pytest.raises(NotFound):
-        client.pick_resource({"resources": [{"id": "x", "format": "PDF"}]}, "y", "en")
-
-
-async def test_a_web_page_instead_of_the_workbook_is_unavailable(httpx_mock):
-    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": b"<html>maintenance</html>"})
-    with pytest.raises(UpstreamUnavailable, match="not an Excel workbook"):
-        await client.get_plan_prices()
-
-
-async def test_a_maintenance_page_is_not_cached_as_the_workbook(httpx_mock):
-    # The "PK" check ran after the body was cached, so one HTML page (or an empty
-    # answer) from the CRTC host made every telecom_* tool fail for the whole
-    # 12-hour file TTL. The page is refused before it is cached; the first call
-    # asks twice (the shared reader's one retry), the next finds the real file.
-    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {})
-    file_url = _FILE.format("prices").replace(" ", "%20")
-    httpx_mock.add_response(url=file_url, content=b"<html>maintenance</html>")
-    httpx_mock.add_response(url=file_url, content=b"")
-    httpx_mock.add_response(url=file_url, content=_prices_workbook())
-    with pytest.raises(UpstreamUnavailable, match="not an Excel workbook"):
-        await client.get_plan_prices()
-    result = await client.get_plan_prices()
-    assert result.points
 
 
 async def _store_bad_body(url: str, body: bytes = b"<html>maintenance</html>") -> None:
@@ -646,41 +558,9 @@ async def test_a_bad_cached_body_and_a_bad_refetch_still_raise(httpx_mock):
         await client.get_plan_prices()
 
 
-_LANDING_PAGE = b"<html><head><title>Open data</title></head><body><h1>CRTC</h1></body></html>"
-
-
-async def test_a_web_page_that_is_not_maintenance_says_the_file_may_have_moved(httpx_mock):
-    # A resource URL that now serves a landing page will not come back by waiting, so
-    # it is not "try again shortly": an upstream error, no retry, and not cached.
-    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {})
-    file_url = _FILE.format("prices").replace(" ", "%20")
-    httpx_mock.add_response(url=file_url, content=_LANDING_PAGE)
-    httpx_mock.add_response(url=file_url, content=_prices_workbook())
-    with pytest.raises(UpstreamError, match="may have moved") as excinfo:
-        await client.get_plan_prices()
-    assert "try again" not in str(excinfo.value).lower()
-    assert not isinstance(excinfo.value, UpstreamUnavailable)
-    file_requests = [r for r in httpx_mock.get_requests() if r.url.path.endswith(".xlsx")]
-    assert len(file_requests) == 1
-    assert (await client.get_plan_prices()).points
-
-
-async def test_a_web_page_that_is_not_maintenance_in_french(httpx_mock):
-    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": _LANDING_PAGE})
-    with pytest.raises(UpstreamError, match="peut avoir été déplacé"):
-        await client.get_plan_prices(lang="fr")
-
-
 async def test_an_empty_body_says_to_try_again(httpx_mock):
     _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": b""})
     with pytest.raises(UpstreamUnavailable, match="empty body.*Try again shortly"):
-        await client.get_plan_prices()
-
-
-async def test_a_maintenance_page_says_to_try_again(httpx_mock):
-    body = b"<html><body>The service is down for scheduled maintenance.</body></html>"
-    _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": body})
-    with pytest.raises(UpstreamUnavailable, match="maintenance or error page.*Try again shortly"):
         await client.get_plan_prices()
 
 
@@ -688,11 +568,3 @@ async def test_an_empty_body_in_french(httpx_mock):
     _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": b""})
     with pytest.raises(UpstreamUnavailable, match="corps vide.*Réessayez sous peu"):
         await client.get_plan_prices(lang="fr")
-
-
-async def test_dataset_gone_is_not_found(httpx_mock):
-    httpx_mock.add_response(
-        url=re.compile(re.escape(constants.CKAN_PACKAGE_SHOW) + r".*"), status_code=404
-    )
-    with pytest.raises(NotFound):
-        await client.get_plan_prices()

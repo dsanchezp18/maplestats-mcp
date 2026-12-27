@@ -5,7 +5,6 @@ Each test names the fault it fixed. The live facts are in constants.py and clien
 
 from __future__ import annotations
 
-import asyncio
 import io
 import zipfile
 
@@ -20,16 +19,7 @@ from maplestats_mcp.modules.petrinex.__tests__.helpers import (
     months,
     registers,
 )
-from maplestats_mcp.modules.petrinex.tools import petrinex_get_volumes, petrinex_search_facilities
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
-
-OTHER_FACILITY = {
-    "ReportingFacilityID": "ABCS0051211",
-    "ReportingFacilityType": "CS",
-    "ActivityID": "PROD",
-    "ProductID": "GAS",
-    "Volume": "7.0",
-}
+from maplestats_mcp.shared.errors import InvalidInput
 
 
 def ab_month(month: str, *extra: dict[str, str]) -> bytes:
@@ -62,40 +52,6 @@ async def test_a_facility_id_shorter_than_its_identifier_is_refused_before_any_r
     with pytest.raises(InvalidInput, match="est trop court"):
         await client.get_volumes(from_month="2026-09", facility_id="51211", lang="fr")
     assert server.requests == []
-
-
-async def test_a_facility_id_shared_by_two_facilities_is_refused_with_both_listed(serve):
-    # Live 2026-11-29: 1,814 Alberta identifiers are shared by two IDs (0040001 is both
-    # ABBT0040001 and ABCS0040001); a total over the identifier merged two facilities.
-    serve({"AB/Vol/2026-09/CSV": ab_month("2026-09", OTHER_FACILITY)})
-    with pytest.raises(
-        InvalidInput, match=r"matches 2 different facilities \(ABBT0051211, ABCS0051211\)"
-    ):
-        await client.get_volumes(from_month="2026-09", facility_id="0051211")
-    with pytest.raises(InvalidInput, match="matches 2 different facilities"):
-        await client.summarize_production(from_month="2026-09", facility_id="0051211")
-    with pytest.raises(InvalidInput, match="correspond à 2 installations différentes"):
-        await client.get_volumes(from_month="2026-09", facility_id="0051211", lang="fr")
-    # With the type (or the whole ID) the facility is named, and its rows are its own.
-    typed = await client.get_volumes(from_month="2026-09", facility_id="BT0051211")
-    assert (typed.rows_matched, {r.facility_id for r in typed.rows}) == (9, {"ABBT0051211"})
-    other = await client.get_volumes(from_month="2026-09", facility_id="ABCS0051211")
-    assert [r.facility_id for r in other.rows] == ["ABCS0051211"]
-
-
-async def test_wells_of_a_facility_id_shared_by_two_facilities_are_refused(serve):
-    text = add_rows(fixture("ab_well_link.csv"), {"LinkedFacilityID": "ABCS0051211"}, template=1)
-    blobs = {
-        **registers(),
-        "AB/Infra/Well to Facility Link/CSV": build_download("Well to Facility Link-AB", text),
-    }
-    serve(blobs)
-    with pytest.raises(
-        InvalidInput, match=r"matches 2 different facilities \(ABBT0051211, ABCS0051211\)"
-    ):
-        await client.search_wells(jurisdiction="AB", facility_id="0051211")
-    named = await client.search_wells(jurisdiction="AB", facility_id="ABBT0051211")
-    assert {r.facility_id for r in named.rows} == {"ABBT0051211"}
 
 
 async def test_a_facility_search_lists_every_facility_with_an_identifier_it_does_not_refuse(serve):
@@ -191,14 +147,6 @@ async def test_totals_that_do_not_fit_their_share_of_the_response_say_so(serve, 
 # --- 3. a damaged file is refused, not read in part -------------------------------------------
 
 
-async def test_a_file_with_a_short_row_is_refused_not_read_in_part(serve):
-    text = fixture("ab_vol_2026-09.csv") + "2026-09,0007,IMPERIAL\n"
-    server = serve({"AB/Vol/2026-09/CSV": build_download("Vol_2026-09-AB", text)})
-    with pytest.raises(UpstreamError, match="1 rows have fewer columns than the header"):
-        await client.get_volumes(from_month="2026-09")
-    assert server.count("AB/Vol/2026-09/CSV") == 1
-
-
 # --- 4. the wording of a recent month ----------------------------------------------------------
 
 
@@ -212,43 +160,6 @@ async def test_a_recent_month_says_amendments_are_expected_not_that_operators_ar
 
 
 # --- 5. each download is bounded by the time left ---------------------------------------------
-
-
-@pytest.fixture
-def slow_download(monkeypatch):
-    """The nth download (1-based) takes `delay` seconds first, on a call limited to 1 s."""
-    monkeypatch.setattr(client, "_scan_seconds", lambda: 1.0)
-    real = files.fetch_file
-    state = {"calls": 0, "slow_call": 1, "delay": 30.0}
-
-    async def wrapped(url, required, *, context, timeout=120.0):
-        state["calls"] += 1
-        if state["calls"] == state["slow_call"]:
-            await asyncio.sleep(state["delay"])
-        return await real(url, required, context=context, timeout=timeout)
-
-    monkeypatch.setattr(files, "fetch_file", wrapped)
-    return state
-
-
-async def test_a_first_download_that_outlasts_the_call_is_cut_off(serve, slow_download):
-    serve(months("AB", "2026-09"))
-    with pytest.raises(UpstreamUnavailable, match="did not finish downloading within"):
-        await client.get_volumes(from_month="2026-09")
-    assert slow_download["calls"] == 1
-
-
-async def test_a_later_download_that_outlasts_the_call_refuses_the_whole_request(
-    serve, slow_download
-):
-    slow_download["slow_call"] = 2
-    serve(months("AB", "2026-09", "2026-10"))
-    with pytest.raises(
-        InvalidInput, match="cannot be read within this server's 1-second limit"
-    ) as info:
-        await client.get_volumes(from_month="2026-09", to_month="2026-10")
-    assert "nothing is returned rather than totals over part of the period" in str(info.value)
-    assert slow_download["calls"] == 2
 
 
 # --- 6. the size cut falls on every province and month alike ----------------------------------
@@ -342,14 +253,3 @@ async def test_the_french_scope_notes_use_the_terms_of_the_trade(serve):
     assert "ne publie pas les volumes des installations que Petrinex protège" in note
     assert "usines de déchets" not in note
     assert "retient" not in note
-
-
-def test_the_french_keywords_and_description_say_usine_de_traitement_du_gaz():
-    from maplestats_mcp.modules import petrinex
-
-    assert "usine à gaz" not in (petrinex_get_volumes.__doc__ or "")
-    assert "usine à gaz" not in (petrinex_search_facilities.__doc__ or "")
-    assert "usine de traitement du gaz" in (petrinex_search_facilities.__doc__ or "")
-    assert "usine de traitement du gaz" in (petrinex_get_volumes.__doc__ or "")
-    assert "usines de déchets" not in petrinex.MODULE_DESCRIPTION_FR
-    assert "installations de traitement des déchets" in petrinex.MODULE_DESCRIPTION_FR

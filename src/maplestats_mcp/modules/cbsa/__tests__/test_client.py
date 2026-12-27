@@ -6,8 +6,8 @@ from datetime import timedelta
 
 import pytest
 
-from maplestats_mcp.modules.cbsa import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.modules.cbsa import client
+from maplestats_mcp.shared.errors import UpstreamError
 
 # The real files: ";; " separators, a trailing ";; " on every line, a BOM, CRLF-free.
 _EN = (
@@ -23,16 +23,6 @@ _EN = (
     "North Portal;; North Portal, SK/Portal, ND;; 2026-10-03 11:15 CST;; No Delay;; --;; "
     "No Delay;; --;; \n"
     "\n"
-).encode()
-
-_FR = (
-    "﻿Bureau de l'ASFC;; Emplacement;; Mis à jour;; Débit / Expéditions commerciales - "
-    "Vers le Canada;; Débit / Expéditions commerciales - Vers les États-Unis;; Débit / "
-    "Voyageurs - Vers le Canada;; Débit / Voyageurs - Vers les États-Unis;;\n"
-    "Pont Peace;; Fort Erie, ON/Buffalo, NY;; 2026-10-03 13:20 HAE;; Aucun délai;; --;; "
-    "26 minutes;; --;; \n"
-    "Pont des Mille-Îles;; Lansdowne, ON/Alexandria Bay, NY;; 2026-10-03 13:15 HAE;; "
-    "Ne s'applique pas;; --;; Aucun délai;; --;; \n"
 ).encode()
 
 
@@ -87,41 +77,3 @@ def test_parse_file_fields():
     assert crossings[3].updated_at.utcoffset() == timedelta(hours=-6)
     with pytest.raises(UpstreamError):
         client.parse_file("<html>moved</html>")
-
-
-async def test_filters_and_longest(httpx_mock):
-    httpx_mock.add_response(url=constants.CSV_URL["en"], content=_EN)
-    everything = await client.border_wait_times()
-    assert everything.total_crossings == 4
-    assert everything.longest_travellers_wait == "Peace Bridge"
-    ontario = await client.border_wait_times(province="Ontario", direction="canada_bound")
-    assert [c.office for c in ontario.crossings] == ["Peace Bridge", "Ambassador Bridge"]
-    assert ontario.crossings[0].travellers_us_bound is None
-    windsor = await client.border_wait_times(crossing="windsor")
-    assert windsor.returned_count == 1
-    assert windsor.crossings[0].commercial_canada_bound is not None
-    assert windsor.crossings[0].commercial_canada_bound.status == "closed"
-    assert "000fe5aa" in windsor.historical_data
-    with pytest.raises(InvalidInput):
-        await client.border_wait_times(province="Atlantis")
-
-
-async def test_french_file(httpx_mock):
-    httpx_mock.add_response(url=constants.CSV_URL["fr"], content=_FR)
-    result = await client.border_wait_times(crossing="mille iles", lang="fr")
-    crossing = result.crossings[0]
-    assert crossing.office == "Pont des Mille-Îles"
-    assert crossing.commercial_canada_bound is not None
-    assert crossing.commercial_canada_bound.status == "not_applicable"
-    assert result.longest_travellers_wait is None
-    assert result.historical_data.startswith("Historique :")
-    assert (result.provenance.coverage or "").startswith("une trentaine de postes")
-    assert "Agence des services frontaliers du Canada" in (result.provenance.licence or "")
-    assert "« location »" in (result.provenance.limits or "").replace(" ", " ")
-
-
-async def test_french_errors():
-    with pytest.raises(InvalidInput, match="province inconnue"):
-        await client.border_wait_times(province="Atlantis", lang="fr")
-    with pytest.raises(InvalidInput, match="^Entrée invalide : cbsa : direction"):
-        await client.border_wait_times(direction="sideways", lang="fr")

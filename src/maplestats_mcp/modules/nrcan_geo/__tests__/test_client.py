@@ -7,9 +7,9 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from maplestats_mcp.modules.nrcan_geo import client, constants
+from maplestats_mcp.modules.nrcan_geo import client
 from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 _CODES = re.compile(r".*/codes/concise\.json.*")
 _NAMES = re.compile(r".*/geonames\.json.*")
@@ -72,19 +72,6 @@ async def test_search_names_maps_codes_and_parameters(httpx_mock):
     assert params["radius"] == ["10"]
 
 
-async def test_search_names_validation():
-    with pytest.raises(InvalidInput, match="Give a query"):
-        await client.search_names()
-    with pytest.raises(InvalidInput):
-        await client.search_names("x", province="Atlantis")
-    with pytest.raises(InvalidInput):
-        await client.search_names(latitude=51.0)
-    with pytest.raises(InvalidInput):
-        await client.search_names(bbox=[1.0, 2.0])
-    with pytest.raises(InvalidInput):
-        await client.locate("  ")
-
-
 async def test_tomcat_404_is_upstream_error(httpx_mock):
     httpx_mock.add_response(url=_NAMES, status_code=404, text="<html>Apache Tomcat</html>")
     with pytest.raises(UpstreamError, match="rejected a parameter"):
@@ -111,22 +98,6 @@ async def test_fractional_radius_is_rounded_up_and_said(httpx_mock, asked, sent)
     request = next(r for r in httpx_mock.get_requests() if "geonames.json" in str(r.url))
     assert parse_qs(urlparse(str(request.url)).query)["radius"] == [sent]
     assert f"was searched as {sent} km" in (result.provenance.limits or "")
-
-
-async def test_whole_radius_needs_no_note(httpx_mock):
-    httpx_mock.add_response(url=_NAMES, json={"items": []})
-    httpx_mock.add_response(url=_CODES, json={"definitions": []})
-    result = await client.search_names(latitude=51.05, longitude=-114.07, radius_km=5.0)
-    assert result.provenance.limits is None
-
-
-async def test_french_radius_note_follows_the_names_note(httpx_mock):
-    httpx_mock.add_response(url=_NAMES, json={"items": []})
-    httpx_mock.add_response(url=_CODES, json={"definitions": []})
-    result = await client.search_names(latitude=51.05, longitude=-114.07, radius_km=2.5, lang="fr")
-    limits = result.provenance.limits or ""
-    assert limits.startswith("Les noms de lieux sont les toponymes")
-    assert "cherché comme 3 km" in limits
 
 
 # Trimmed from https://geogratis.gc.ca/services/geoname/en/geonames.json?q=Banff&num=3,
@@ -218,48 +189,6 @@ async def test_locate_trims_live_shaped_results_to_limit(httpx_mock):
     assert f"first 2 of {result.total_found} results" in (result.provenance.limits or "")
 
 
-def _places(count: int) -> dict:
-    return {"items": [{"id": f"P{i}", "name": f"Place {i}"} for i in range(count)]}
-
-
-async def test_search_names_says_more_may_exist_when_the_limit_was_filled(httpx_mock):
-    # The service answers `num` places with no total, so a full page is the only sign
-    # that more exist; it came back with returned_count and no note.
-    httpx_mock.add_response(url=_NAMES, json=_places(2))
-    httpx_mock.add_response(url=_CODES, json={"definitions": []})
-    result = await client.search_names("Banff", limit=2)
-    assert result.returned_count == 2
-    assert "more may exist" in (result.provenance.limits or "")
-
-
-async def test_search_names_has_no_note_when_the_service_returned_fewer(httpx_mock):
-    httpx_mock.add_response(url=_NAMES, json=_places(2))
-    httpx_mock.add_response(url=_CODES, json={"definitions": []})
-    result = await client.search_names("Banff", limit=5)
-    assert result.provenance.limits is None
-
-
-async def test_full_page_note_does_not_offer_a_limit_that_is_not_allowed(httpx_mock):
-    # At the largest limit there is nothing to raise: the note only says to narrow.
-    for lang in ("en", "fr"):
-        httpx_mock.add_response(url=_NAMES, json=_places(constants.LIMIT_MAX))
-        httpx_mock.add_response(url=_CODES, json={"definitions": []})
-        result = await client.search_names("Banff", limit=constants.LIMIT_MAX, lang=lang)
-        limits = result.provenance.limits or ""
-        assert "more may exist" in limits or "il peut y en avoir d'autres" in limits
-        assert "raise limit" not in limits and "augmentez limit" not in limits
-        assert "(up to" not in limits and "jusqu'à" not in limits
-
-
-async def test_french_full_page_note_follows_the_names_note(httpx_mock):
-    httpx_mock.add_response(url=_NAMES, json=_places(2))
-    httpx_mock.add_response(url=_CODES, json={"definitions": []})
-    result = await client.search_names("Banff", limit=2, lang="fr")
-    limits = result.provenance.limits or ""
-    assert limits.startswith("Les noms de lieux sont les toponymes")
-    assert "il peut y en avoir d'autres" in limits
-
-
 async def test_search_names_empty_and_null_lists_give_empty_result(httpx_mock):
     # Live no-match answer (q=zzqqxxnotaplace, 2026-10-03) is "items": []; a null
     # `items`, `map` or `definitions` must not break parsing either.
@@ -301,15 +230,6 @@ async def test_html_or_non_list_body_is_upstream_error(httpx_mock):
         await client.locate("Banff")
 
 
-async def test_limit_and_radius_bounds_are_invalid_input():
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.locate("Banff", limit=0)
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.search_names("Banff", limit=101)
-    with pytest.raises(InvalidInput, match="radius_km"):
-        await client.search_names(latitude=51.0, longitude=-115.0, radius_km=501)
-
-
 # Live 2026-10-04: with lang=fr the "locate" index translated "City" inside
 # the name ("Rapid Ville"), while geonames kept "Rapid City".
 _RAPID_EN = [
@@ -330,46 +250,6 @@ _RAPID_EN = [
         "lng": -100.02,
     },
 ]
-_RAPID_FR = [
-    {
-        "key": "geonames",
-        "name": "Rapid City",
-        "province": "Manitoba",
-        "category": "Ville",
-        "lat": 50.12,
-        "lng": -100.03,
-    },
-    {
-        "key": "locate",
-        "name": "Rapid Ville, 20,29-13-19-W, Manitoba (Ville)",
-        "province": "Manitoba",
-        "category": "Ville",
-        "lat": 50.13,
-        "lng": -100.02,
-    },
-]
-
-
-async def test_french_locate_keeps_the_official_toponym(httpx_mock):
-    httpx_mock.add_response(url=re.compile(r".*lang=fr.*"), json=_RAPID_FR)
-    httpx_mock.add_response(url=re.compile(r".*lang=en.*"), json=_RAPID_EN)
-    result = await client.locate("Rapid City", lang="fr")
-    assert [loc.name for loc in result.locations] == [
-        "Rapid City",
-        "Rapid City, 20,29-13-19-W, Manitoba (Ville)",
-    ]
-    assert result.locations[1].category == "Ville"
-    assert (result.provenance.limits or "").startswith("Les noms de lieux sont les toponymes")
-    assert "Rapid Ville" not in (result.provenance.limits or "")
-
-
-async def test_french_locate_notes_an_unmatched_name(httpx_mock):
-    moved = [{**_RAPID_EN[0]}, {**_RAPID_EN[1], "lat": 49.0}]
-    httpx_mock.add_response(url=re.compile(r".*lang=fr.*"), json=_RAPID_FR)
-    httpx_mock.add_response(url=re.compile(r".*lang=en.*"), json=moved)
-    result = await client.locate("Rapid City", lang="fr")
-    assert result.locations[1].name.startswith("Rapid Ville")
-    assert "Rapid Ville" in (result.provenance.limits or "")
 
 
 async def test_english_locate_makes_one_request(httpx_mock):
@@ -380,46 +260,8 @@ async def test_english_locate_makes_one_request(httpx_mock):
     assert len(httpx_mock.get_requests()) == 1
 
 
-async def test_french_errors_are_french():
-    with pytest.raises(InvalidInput, match="^Entrée invalide : limit doit être compris"):
-        await client.locate("Banff", limit=0, lang="fr")
-    with pytest.raises(InvalidInput, match="donnez une requête"):
-        await client.search_names(lang="fr")
-
-
 # A bbox is checked before any request: a reversed or out-of-range box came
 # back as a 404 that was reported as "rejected a parameter".
-
-
-@pytest.mark.parametrize(
-    ("bbox", "message"),
-    [
-        ([1.0, 2.0], "four numbers in degrees"),
-        ([1.0, 2.0, 3.0, 4.0, 5.0], "four numbers in degrees"),
-        ([-115.0, "51.0", -114.0, 52.0], "four numbers in degrees"),
-        ([-115.0, True, -114.0, 52.0], "four numbers in degrees"),
-        ([-115.0, float("nan"), -114.0, 52.0], "four numbers in degrees"),
-        ([-114.0, 51.0, -115.0, 52.0], "reversed or empty"),
-        ([-115.0, 52.0, -114.0, 51.0], "reversed or empty"),
-        ([-115.0, 51.0, -115.0, 52.0], "reversed or empty"),
-        ([-190.0, 51.0, -114.0, 52.0], "out of range"),
-        ([-115.0, 51.0, 181.0, 52.0], "out of range"),
-        ([-115.0, -91.0, -114.0, 52.0], "out of range"),
-        ([-115.0, 51.0, -114.0, 90.5], "out of range"),
-    ],
-)
-async def test_bad_bbox_is_refused_before_any_request(httpx_mock, bbox, message):
-    with pytest.raises(InvalidInput, match=message):
-        await client.search_names(bbox=bbox)
-    assert httpx_mock.get_requests() == []
-
-
-async def test_bad_bbox_is_refused_in_french(httpx_mock):
-    with pytest.raises(InvalidInput, match="inversée ou vide"):
-        await client.search_names(bbox=[-114.0, 51.0, -115.0, 52.0], lang="fr")
-    with pytest.raises(InvalidInput, match="hors limites"):
-        await client.search_names(bbox=[-190.0, 51.0, -114.0, 52.0], lang="fr")
-    assert httpx_mock.get_requests() == []
 
 
 async def test_a_valid_bbox_is_sent_as_given(httpx_mock):

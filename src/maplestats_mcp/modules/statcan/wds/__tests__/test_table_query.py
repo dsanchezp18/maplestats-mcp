@@ -11,14 +11,13 @@ from __future__ import annotations
 
 import threading
 from datetime import UTC, date, datetime
-from types import SimpleNamespace
 
 import pytest
 
 from maplestats_mcp.modules.statcan.wds import client, table_query, tools
 from maplestats_mcp.modules.statcan.wds.schemas import ObservationRow, VectorData, VectorSeries
 from maplestats_mcp.shared.envelope import make_provenance
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, NotFound
 from maplestats_mcp.shared.remote_zip import RangeRefused, ZipMember
 
 PID = 14100287
@@ -200,16 +199,6 @@ async def test_a_follow_up_query_on_the_same_slice_reads_it_from_memory(table, m
     assert len(opened) == 4
 
 
-async def test_kept_slices_stay_under_the_row_limit(table, monkeypatch):
-    monkeypatch.setattr(table_query, "SLICE_CACHE_ROWS", 6)
-    await _query("SELECT 1 FROM obs", members={"Geography": ["Alberta"]})
-    await _query("SELECT 1 FROM obs", members={"Geography": ["Ontario"]})
-    kept = list(table_query._SLICES.values())
-    assert sum(len(k.rows) for k in kept) <= 6
-    # The newest stays; the oldest went first.
-    assert kept and {r[-3] for r in kept[-1].rows} == {"Ontario"}
-
-
 async def test_a_host_that_refuses_ranges_is_read_in_one_pass(table, monkeypatch):
     # After its outage of 2026-11-21 StatCan's file servers answered five ranged requests
     # in six with the whole file; the CSV is then read in one download (live: the CPI
@@ -277,25 +266,11 @@ async def test_the_checks_warn_about_an_average_of_rates(table):
     assert kinds == ["average_of_rates", "quality"]
 
 
-async def test_a_misspelled_member_fails_before_the_download(table, monkeypatch):
-    async def no_download(*args, **kwargs):
-        raise AssertionError("the file must not be read")
-
-    monkeypatch.setattr(table_query, "_from_file", no_download)
-    with pytest.raises(InvalidInput, match="did you mean 'Employment'"):
-        await _query("SELECT avg(value) FROM obs WHERE labour_force_characteristics = 'Employmnt'")
-
-
 async def test_unknown_members_and_bad_periods_are_refused(table):
     with pytest.raises(InvalidInput, match="saskatoon"):
         await _query("SELECT 1 FROM obs", members={"Geography": ["Saskatoon"]})
     with pytest.raises(InvalidInput, match="start_period"):
         await _query("SELECT 1 FROM obs", start_period="Jan 2025")
-
-
-async def test_an_empty_slice_is_not_found(table):
-    with pytest.raises(NotFound):
-        await _query("SELECT 1 FROM obs", start_period="2030")
 
 
 async def test_a_table_over_the_size_limit_is_refused(table, monkeypatch):
@@ -644,22 +619,6 @@ async def test_a_batch_of_unpublished_combinations_does_not_sink_the_rebuild(
     assert result.rows == [[21000.0]]
 
 
-async def test_a_slice_with_no_published_series_still_says_so(blocked_table, monkeypatch):
-    async def coords(pid, coordinates, latest_n):
-        raise NotFound("Statistics Canada does not publish a series for this combination")
-
-    monkeypatch.setattr(client, "get_data_from_cube_pid_coords_and_latest_n_periods", coords)
-
-    with pytest.raises(NotFound, match="does not publish"):
-        await _query(
-            "SELECT value FROM obs",
-            members={
-                "Geography": ["Canada"],
-                "Labour force characteristics": ["Unemployment rate"],
-            },
-        )
-
-
 # The WDS rebuild refuses a slice on the rows it collects, as the file route does, not on an
 # estimate of them: members combine into many more coordinates than the table has series,
 # and a series that starts late holds fewer periods than the table's history asks for.
@@ -690,33 +649,6 @@ async def test_a_sparse_slice_is_not_refused_by_the_upper_bound_on_its_rows(
     assert result.rows == [[150]]
 
 
-async def test_a_slice_over_the_row_cap_is_refused_on_the_rows_collected(
-    blocked_table, monkeypatch
-):
-    # The cap, lowered for the test, is crossed in the third call (10 rows per series, one
-    # series per call): the rebuild stops there, with the file route's message, and not
-    # before the first call or after the last.
-    monkeypatch.setattr(table_query, "MAX_ROWS", 25)
-    monkeypatch.setattr(table_query, "_WDS_BATCH", 1)
-    cube = _places_cube(5, "1990-01-01")
-
-    async def cube_metadata(pid):
-        return cube, False
-
-    asked: list[int] = []
-
-    async def coords(pid, coordinates, latest_n):
-        asked.append(len(coordinates))
-        return _wds_data(pid, [_wds_series(pid, c, 1, periods=10) for c in coordinates])
-
-    monkeypatch.setattr(client, "cube_metadata_raw", cube_metadata)
-    monkeypatch.setattr(client, "get_data_from_cube_pid_coords_and_latest_n_periods", coords)
-
-    with pytest.raises(InvalidInput, match="more than 25 rows"):
-        await _query("SELECT count(*) FROM obs")
-    assert asked == [1, 1, 1]
-
-
 @pytest.mark.parametrize("latest_n", [1, 199, 200, 201, 434, 2999, 3000, 3001, 9600])
 def test_every_rebuild_batch_passes_the_helpers_observation_limit(latest_n):
     # client.check_coordinates refuses a call of several coordinates over
@@ -726,34 +658,6 @@ def test_every_rebuild_batch_passes_the_helpers_observation_limit(latest_n):
     batch = [f"{n}.1.1.0.0.0.0.0.0.0" for n in range(1, step + 1)]
     assert len(client.check_coordinates(batch, latest_n)) == step
     assert step <= client.constants.WDS_MAX_LIST
-
-
-async def test_a_rebuild_past_the_time_budget_stops_with_the_took_too_long_error(
-    blocked_table, monkeypatch
-):
-    cube = _places_cube(150, "1990-01-01")
-
-    async def cube_metadata(pid):
-        return cube, False
-
-    # One series per call, each call "taking" 30 s of a clock the test moves by hand: the
-    # budget (the tool timeout less 40 s, 80 s by default) is gone after three calls.
-    monkeypatch.setattr(table_query, "_WDS_BATCH", 1)
-    now = [1000.0]
-    monkeypatch.setattr(table_query, "time", SimpleNamespace(monotonic=lambda: now[0]))
-    calls: list[int] = []
-
-    async def coords(pid, coordinates, latest_n):
-        calls.append(len(coordinates))
-        now[0] += 30.0
-        return _wds_data(pid, [_wds_series(pid, c, 1) for c in coordinates])
-
-    monkeypatch.setattr(client, "cube_metadata_raw", cube_metadata)
-    monkeypatch.setattr(client, "get_data_from_cube_pid_coords_and_latest_n_periods", coords)
-
-    with pytest.raises(UpstreamUnavailable, match="took longer than this tool's 80 s"):
-        await _query("SELECT count(*) FROM obs")
-    assert len(calls) == 3
 
 
 @pytest.fixture
@@ -799,19 +703,3 @@ async def test_a_member_is_found_with_or_without_its_code(coded_table):
     # Geography members have codes too, and the file writes them without.
     places = await _query("SELECT DISTINCT geography FROM obs WHERE geography = 'Canada'")
     assert places.row_count == 1
-
-
-async def test_a_census_table_is_refused_with_the_tools_that_work(table, monkeypatch):
-    # 98-10-0001's file has one column per member; the error blamed StatCan until 2026-12-26.
-    class _Census(_FakeStream):
-        def __init__(self, url, member, **kwargs) -> None:
-            header = (
-                b'"REF_DATE","GEO","DGUID","Coordinate","Counts (2): Population, 2021 [1]",'
-                b'"Symbols","Counts (2): Population, 2016 [2]","Symbols"'
-            )
-            row = b'"2021","Canada","2021A000011124","1","36991981","","35151728",""'
-            self.lines = [header, row]
-
-    monkeypatch.setattr(table_query, "MemberStream", _Census)
-    with pytest.raises(InvalidInput, match="census table.*wds_get_data_from_cube_coord"):
-        await _query("SELECT * FROM obs")

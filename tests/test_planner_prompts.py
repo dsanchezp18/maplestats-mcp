@@ -64,16 +64,6 @@ def test_prompt_names_only_real_tools(name, lang):
     assert mentioned <= tools | {"build_sdmx_or_key"}, sorted(mentioned - tools)
 
 
-@pytest.mark.parametrize("name", PROMPTS)
-def test_prompt_follows_lang_and_asks_for_provenance_and_caveats(name):
-    english, french = _render(name, "en"), _render(name, "fr")
-    assert english != french
-    for text in (english, french):
-        assert "provenance.caveats" in text
-        assert "provenance.source" in text and "provenance.licence" in text
-    assert "Enfin, pour chaque chiffre" in french and "Finally" not in french
-
-
 def test_tool_check_catches_a_missing_tool():
     assert "wds_get_everything" not in _tools()
     assert _CALL.findall("call wds_get_everything(product_id=1)") == ["wds_get_everything"]

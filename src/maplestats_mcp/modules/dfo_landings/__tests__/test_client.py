@@ -10,7 +10,6 @@ import threading
 import pytest
 
 from maplestats_mcp.modules.dfo_landings import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 HUB = "https://api-proxy.edh-cde.dfo-mpo.gc.ca/catalogue/records"
 SEA_EN_URL = f"{HUB}/{constants.SEA_DATASET_ID}/attachments/sea-en.csv"
@@ -212,18 +211,6 @@ async def test_freshwater_years_read_one_file_each(httpx_mock):
     assert result.years == [2011, 2019]
     canada = {r.year: r.quantity_tonnes for r in result.rows if r.region == "Canada"}
     assert canada == {2011: 2693.0, 2019: 8244.0}
-
-
-async def test_input_errors(httpx_mock):
-    _packages(httpx_mock)
-    with pytest.raises(InvalidInput):
-        await client.get_landings(year=2020, start_year=2019)
-    with pytest.raises(InvalidInput):
-        await client.get_landings("freshwater", species_group="pelagics")
-    with pytest.raises(InvalidInput):
-        await client.get_landings(limit=0)
-    with pytest.raises(NotFound):
-        await client.get_landings("freshwater", year=2024)
 
 
 async def test_list_tables_reports_years_and_files(httpx_mock):

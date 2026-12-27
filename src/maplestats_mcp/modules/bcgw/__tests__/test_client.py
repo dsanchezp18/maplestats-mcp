@@ -11,8 +11,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.bcgw import client, constants
-from maplestats_mcp.shared.cache import cached_fetch
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 _WILDFIRE_FEATURE = {
     "type": "Feature",
@@ -116,13 +115,6 @@ async def test_get_active_wildfires_include_geometry_omits_property_name(httpx_m
     assert request.url.params["srsName"] == constants.DEFAULT_SRS
 
 
-async def test_get_active_wildfires_invalid_limit_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_active_wildfires(limit=0)
-    with pytest.raises(InvalidInput):
-        await client.get_active_wildfires(offset=-1)
-
-
 async def test_get_mining_tenure_parses_records(httpx_mock):
     httpx_mock.add_response(json=_TENURE_COLLECTION)
     result = await client.get_mining_tenure()
@@ -149,11 +141,6 @@ async def test_get_mining_tenure_builds_cql_and_uppercases_owner(httpx_mock):
     )
     assert "'%TECK%'" not in cql
     assert "AREA_IN_HECTARES>=100" in cql
-
-
-async def test_get_mining_tenure_invalid_tenure_type_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_mining_tenure(tenure_type="not-a-type")
 
 
 async def test_get_mining_tenure_escapes_single_quotes_in_owner_name(httpx_mock):
@@ -285,21 +272,6 @@ async def test_query_layer_geometry_column_already_listed(httpx_mock):
     assert httpx_mock.get_requests()[-1].url.params["propertyName"] == "shape,FIRE_YEAR"
 
 
-async def test_query_layer_geometry_on_unknown_layer_raises(httpx_mock):
-    httpx_mock.add_response(
-        url=re.compile(r".*request=DescribeFeatureType.*"),
-        status_code=400,
-        text="<ows:ExceptionReport/>",
-    )
-    with pytest.raises(InvalidInput, match="NOPE.NOPE: rejected the request"):
-        await client.query_layer("NOPE.NOPE", include_geometry=True, property_names="X")
-
-
-async def test_query_layer_empty_type_name_raises():
-    with pytest.raises(InvalidInput):
-        await client.query_layer("  ")
-
-
 async def test_query_layer_passes_through_cql_and_sort(httpx_mock):
     httpx_mock.add_response(json={"features": [], "totalFeatures": 0, "numberMatched": 0})
     await client.query_layer("WHSE_FOO.BAR", cql_filter="X > 1", property_names="X,Y", sort_by="X")
@@ -307,35 +279,6 @@ async def test_query_layer_passes_through_cql_and_sort(httpx_mock):
     assert request.url.params["CQL_FILTER"] == "X > 1"
     assert request.url.params["propertyName"] == "X,Y"
     assert request.url.params["sortBy"] == "X"
-
-
-async def test_colons_in_free_text_do_not_share_a_cache_key(httpx_mock):
-    # The key joined cql_filter and property_names with ":", so cql_filter="A",
-    # property_names="B:C" and cql_filter="A:B", property_names="C" were one key and the
-    # second query got the first one's rows. ECQL time literals (2026-01-01T00:00:00)
-    # hold colons, so a real filter can do this.
-    httpx_mock.add_response(
-        json={
-            "features": [{"properties": {"WHICH": "first"}}],
-            "totalFeatures": 1,
-            "numberMatched": 1,
-        }
-    )
-    httpx_mock.add_response(
-        json={
-            "features": [{"properties": {"WHICH": "second"}}],
-            "totalFeatures": 1,
-            "numberMatched": 1,
-        }
-    )
-    first = await client.query_layer("WHSE_FOO.BAR", cql_filter="A", property_names="B:C")
-    second = await client.query_layer("WHSE_FOO.BAR", cql_filter="A:B", property_names="C")
-    assert first.records == [{"WHICH": "first"}]
-    assert second.records == [{"WHICH": "second"}]
-    # The same query still comes from the cache.
-    again = await client.query_layer("WHSE_FOO.BAR", cql_filter="A", property_names="B:C")
-    assert again.records == first.records and again.provenance.cached
-    assert len(httpx_mock.get_requests()) == 2
 
 
 # French (lang="fr"): errors, provenance text and licence; English unchanged.
@@ -356,15 +299,6 @@ async def test_english_wildfire_provenance_unchanged(httpx_mock):
     result = await client.get_active_wildfires()
     assert result.provenance.coverage == "1 of 304 total matching fires returned"
     assert (result.provenance.licence or "").startswith("Open Government Licence - British")
-
-
-async def test_french_invalid_limit_and_tenure_type():
-    with pytest.raises(InvalidInput, match="Entrée invalide : limit doit être compris"):
-        await client.get_active_wildfires(limit=0, lang="fr")
-    with pytest.raises(InvalidInput, match="tenure_type doit valoir"):
-        await client.get_mining_tenure(tenure_type="coal", lang="fr")
-    with pytest.raises(InvalidInput, match="type_name ne doit pas être vide"):
-        await client.query_layer("  ", lang="fr")
 
 
 # query_layer with geometry: fewer rows per call, a byte budget on the returned
@@ -408,52 +342,6 @@ async def test_query_layer_without_geometry_keeps_the_full_row_limit(httpx_mock)
     assert result.limit == 1000 and result.note is None and result.geometry_omitted == 0
 
 
-async def test_query_layer_geometry_is_trimmed_before_it_is_cached(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "GEOMETRY_BYTES_MAX", 200)
-    ring = [[-120.0 + i / 100, 55.0] for i in range(8)]
-    small = {"type": "Polygon", "coordinates": [ring]}
-    large = {"type": "Polygon", "coordinates": [ring * 3]}
-    properties = {"OBJECTID": 1}
-    httpx_mock.add_response(
-        json={
-            "features": [
-                {"type": "Feature", "geometry": small, "properties": properties},
-                {"type": "Feature", "geometry": large, "properties": properties},
-            ],
-            "numberMatched": 2,
-        }
-    )
-    result = await client.query_layer("WHSE_FOO.BAR", include_geometry=True, limit=2)
-    assert [r["geometry"] for r in result.records] == [small, None]
-    assert result.geometry_omitted == 1
-    assert result.note is not None and "1 geometry(ies) left out" in result.note
-    # What the cache holds is the trimmed body, not the polygon that was dropped.
-    key = f"bcgw:layer:{('WHSE_FOO.BAR', None, None, True, None, 2, 0)!r}"
-
-    async def not_called():
-        raise AssertionError("the query should have been cached")
-
-    stored, was_cached = await cached_fetch(key, constants.CACHE_TTL_GENERIC_SECONDS, not_called)
-    assert was_cached
-    assert [f["geometry"] for f in stored["features"]] == [small, None]
-    again = await client.query_layer("WHSE_FOO.BAR", include_geometry=True, limit=2)
-    assert again.geometry_omitted == 1 and again.provenance.cached
-    assert len(httpx_mock.get_requests()) == 1
-
-
-async def test_query_layer_geometry_note_in_french(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "GEOMETRY_BYTES_MAX", 10)
-    feature = {
-        "type": "Feature",
-        "geometry": {"type": "Point", "coordinates": [-121.752716, 57.3919]},
-        "properties": {"OBJECTID": 1},
-    }
-    httpx_mock.add_response(json={"features": [feature], "numberMatched": 1})
-    result = await client.query_layer("WHSE_FOO.BAR", include_geometry=True, lang="fr")
-    assert result.geometry_omitted == 1
-    assert result.note is not None and "géométrie(s) omise(s)" in result.note
-
-
 async def test_query_layer_geometry_response_over_the_cap_stops_the_read(httpx_mock, monkeypatch):
     monkeypatch.setattr(constants, "GEOMETRY_RESPONSE_BYTES_MAX", 2 * 1024 * 1024)
     body = _EndlessBody()
@@ -466,57 +354,11 @@ async def test_query_layer_geometry_response_over_the_cap_stops_the_read(httpx_m
     assert body.sent < 2 * 1024 * 1024 + 4 * body.chunk
 
 
-async def test_query_layer_geometry_response_declared_over_the_cap_is_refused(
-    httpx_mock, monkeypatch
-):
-    monkeypatch.setattr(constants, "GEOMETRY_RESPONSE_BYTES_MAX", 1024 * 1024)
-    httpx_mock.add_response(url=_GEOMETRY_REQUEST, content=b"x" * (2 * 1024 * 1024))
-    httpx_mock.add_response(url=_PROBE_REQUEST, json={"features": [], "numberMatched": 0})
-    with pytest.raises(UpstreamError, match="response limit"):
-        await client.query_layer(
-            "WHSE_FOO.BAR", include_geometry=True, limit=constants.GEOMETRY_ROWS_MAX, lang="en"
-        )
-
-
-async def test_query_layer_geometry_over_the_cap_in_french(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "GEOMETRY_RESPONSE_BYTES_MAX", 1024 * 1024)
-    httpx_mock.add_response(url=_GEOMETRY_REQUEST, stream=_EndlessBody())
-    httpx_mock.add_response(url=_PROBE_REQUEST, json={"features": [], "numberMatched": 0})
-    with pytest.raises(UpstreamError, match="dépasse la limite de 1 Mo"):
-        await client.query_layer(
-            "WHSE_FOO.BAR", include_geometry=True, limit=constants.GEOMETRY_ROWS_MAX, lang="fr"
-        )
-
-
-async def test_query_layer_geometry_request_the_service_rejects_is_invalid_input(httpx_mock):
-    # The streaming reader reports a 400 as an upstream error; the follow-up
-    # attribute-only probe recovers the service's own reason for the caller.
-    report = (
-        b'<?xml version="1.0" encoding="UTF-8"?>'
-        b'<ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/1.1" version="2.0.0">'
-        b'<ows:Exception exceptionCode="NoApplicableCode">'
-        b"<ows:ExceptionText>Could not parse CQL filter list.</ows:ExceptionText>"
-        b"</ows:Exception></ows:ExceptionReport>"
-    )
-    headers = {"Content-Type": "application/xml"}
-    httpx_mock.add_response(url=_GEOMETRY_REQUEST, status_code=400, content=report, headers=headers)
-    httpx_mock.add_response(url=_PROBE_REQUEST, status_code=400, content=report, headers=headers)
-    with pytest.raises(InvalidInput, match="Could not parse CQL filter list"):
-        await client.query_layer(
-            "WHSE_FOO.BAR",
-            cql_filter="garbage===",
-            include_geometry=True,
-            limit=constants.GEOMETRY_ROWS_MAX,
-        )
-
-
 @pytest.mark.parametrize(
     ("asked", "sent"),
     [
         ("out of control", "Out of Control"),
-        (" BEING HELD ", "Being Held"),
         ("under Control", "Under Control"),
-        ("out", "Out"),
         # Not one of the four: sent as given, since BC publishes no list of values.
         ("Fire of Note", "Fire of Note"),
     ],

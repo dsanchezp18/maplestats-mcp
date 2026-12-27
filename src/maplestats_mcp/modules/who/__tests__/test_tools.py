@@ -10,14 +10,12 @@ from __future__ import annotations
 
 import inspect
 import re
-import typing
 
 import pytest
-from pydantic import BaseModel
 
 from maplestats_mcp.modules.who import tools
 from maplestats_mcp.modules.who.__tests__.fake_gho import FakeGho
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
+from maplestats_mcp.shared.errors import InvalidInput
 
 TOOLS = {
     "who_search_indicators": tools.who_search_indicators,
@@ -50,14 +48,6 @@ def _terms(doc: str, label: str, stop: str) -> list[str]:
 
 
 @pytest.mark.parametrize("name", TOOLS)
-def test_docstrings_have_use_for_and_at_least_eight_keywords_in_each_language(name):
-    doc = _doc(name)
-    assert "Use for:" in doc
-    assert len(_terms(doc, "Keywords:", r"(?=Mots-clés)")) >= 8
-    assert len(_terms(doc, r"Mots-clés\s*:", r"\Z")) >= 8
-
-
-@pytest.mark.parametrize("name", TOOLS)
 def test_a_foreign_source_says_canada_at_most_twice_and_never_names_an_agency(name):
     doc = _doc(name)
     assert len(_CANADA.findall(doc)) <= 2, _CANADA.findall(doc)
@@ -85,16 +75,6 @@ def test_the_tools_point_to_canadian_tools_by_prefix(name):
     assert "phac_infobase_" in doc and "wds_" in doc
 
 
-@pytest.mark.parametrize("name", TOOLS)
-def test_every_tool_takes_lang_and_returns_a_typed_model(name):
-    function = TOOLS[name]
-    parameters = inspect.signature(function).parameters
-    assert "lang" in parameters and parameters["lang"].default == "en"
-    returned = typing.get_type_hints(function)["return"]
-    assert issubclass(returned, BaseModel)
-    assert "provenance" in returned.model_fields
-
-
 def test_the_module_descriptions_state_the_terms_in_both_languages():
     from maplestats_mcp.modules import who
 
@@ -103,18 +83,6 @@ def test_the_module_descriptions_state_the_terms_in_both_languages():
     assert "fins de santé publique" in who.MODULE_DESCRIPTION_FR
     assert "provenance.licence" in who.MODULE_DESCRIPTION_FR
     assert who.MODULE_NAME == "who"
-
-
-async def test_lang_reaches_the_client_for_errors_and_provenance(fake):
-    with pytest.raises(NotFound, match="^Aucune correspondance"):
-        await tools.who_get_indicator("NOT_AN_INDICATOR", lang="fr")
-    with pytest.raises(NotFound, match="^'NOT_AN_INDICATOR' is not a WHO"):
-        await tools.who_get_indicator("NOT_AN_INDICATOR")
-    found = await tools.who_search_indicators("life expectancy", lang="fr")
-    assert found.provenance.lang == "fr"
-    english = await tools.who_search_indicators("life expectancy")
-    assert english.provenance.lang == "en"
-    assert english.provenance.licence != found.provenance.licence
 
 
 def test_the_projection_and_order_arguments_are_on_the_tools():

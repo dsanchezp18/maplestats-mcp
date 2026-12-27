@@ -124,18 +124,7 @@ def test_r_each_item_reader_merges_parent_fields():
     ("name", "is_code"),
     [
         ("coordinate", True),
-        ("vector_id", True),
-        ("vectorid", True),
-        ("product_id", True),
-        ("dguid", True),
-        ("geo_dguid", True),
         ("postal_code", True),
-        ("fsa", True),
-        ("naics_2017_code", True),
-        ("noc_2021", True),
-        ("value", False),
-        ("scalar_factor_code", False),
-        ("scalar_id", False),
         ("ref_date", False),
     ],
 )
@@ -369,23 +358,12 @@ async def test_french_notes_and_errors(offline):
             "disease."
         ),
         (
-            "The tool returned 3 detections (3 herds) from 1 disease page(s); the scripts parse the "
-            "same pages as the tool does (herd counts such as 'Elk (3 herds)', day and month read "
-            "with the row's year, provinces named in the location, BSE's age) and repeat its "
-            "filters, order."
-        ),
-        (
             "The tool matched 5 premises and returned 3; the scripts parse the "
             "investigations-and-orders table as the tool does (hidden padding digits, quarantine "
             "and released markers, premises type, WOAH class, control zone and order) and repeat "
             "its filters, newest-first order, counts by province and limit of 3, and read the "
             "status-by-province table."
         ),
-        (
-            "The tool returned 1 of 1 matching rows (2 in the file); the scripts repeat its "
-            "filters, province match, date bounds, ordering and limit, so they keep the same rows."
-        ),
-        "Files listed (0): none.",
         (
             "`data` holds the patent; `parties` its owners, inventors, applicants and agents; "
             "`classes` its IPC classes."

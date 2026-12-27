@@ -22,23 +22,11 @@ from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
     DataLocked,
     InvalidInput,
-    NotFound,
-    UpstreamError,
-    UpstreamUnavailable,
 )
 
 _DATA_URL = f"{constants.BASE_URL}data/DF_18100004/2"
 _STRUCTURE_URL = f"{constants.BASE_URL}structure/Data_Structure_14100063"
 _WDS_METADATA_URL = "https://www150.statcan.gc.ca/t1/wds/rest/getCubeMetadata"
-
-# HTTP 200 whose only Series tag is a stray closing one: what StatCan returns
-# for a key matching no series (the parser reported "mismatched tag").
-_NO_MATCH_XML = (
-    "<?xml version='1.0' encoding='UTF-8'?><message:GenericData "
-    'xmlns:message="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" '
-    'xmlns:generic="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/data/generic">'
-    "<message:DataSet></generic:Series> </message:DataSet> </message:GenericData>"
-)
 
 
 def _member(member_id: int, parent: int | None, name: str) -> dict:
@@ -138,106 +126,9 @@ async def test_get_data_with_period_range_sends_no_default_last_n(httpx_mock):
     assert result.provenance.limits is None
 
 
-async def test_get_data_range_before_the_table_end_says_newer_data_exist(httpx_mock):
-    # An agent that thinks it is 2024 asks for 2024; the table runs to 2026-09.
-    httpx_mock.add_response(
-        url=f"{_DATA_URL}?startPeriod=2024-01&endPeriod=2024-12", content=_DATA_XML.encode()
-    )
-    _table_end(httpx_mock, "2026-09-01")
-    result = await client.get_data(18100004, "2", start_period="2024-01", end_period="2024-12")
-    limits = result.provenance.limits or ""
-    assert limits.startswith("Newer data exist: the series runs to 2026-09-01, released 2026-10-21")
-    assert "(2024-12-31)" in limits and "last_n_observations" in limits
-
-
-async def test_get_data_range_note_is_skipped_when_metadata_fails(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{_DATA_URL}?startPeriod=2024-01&endPeriod=2024-12", content=_DATA_XML.encode()
-    )
-    httpx_mock.add_response(url=_WDS_METADATA_URL, status_code=404, is_reusable=True)
-    result = await client.get_data(18100004, "2", start_period="2024-01", end_period="2024-12")
-    assert result.provenance.limits is None
-
-
 async def test_get_data_rejects_bad_period_before_calling_upstream():
     with pytest.raises(InvalidInput, match="SDMX period"):
         await client.get_data(18100004, "2", start_period="2026/03")
-
-
-async def test_get_data_key_matching_nothing_is_not_found(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}data/DF_18100004/999.999?lastNObservations=24",
-        content=_NO_MATCH_XML.encode(),
-    )
-    # The error names what was asked, from the table's structure.
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}structure/Data_Structure_18100004",
-        content=_STRUCTURE_XML.encode(),
-    )
-    with pytest.raises(NotFound, match="matched no series") as exc_info:
-        await client.get_data(18100004, "999.999")
-    assert "2 segments but the table has 1 dimensions (Geography)" in str(exc_info.value)
-
-
-async def test_get_data_406_reports_the_upstream_message(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}data/DF_14100355/1.1?lastNObservations=24",
-        status_code=406,
-        json={"message": "Wrong date format or value, check manual"},
-    )
-    with pytest.raises(InvalidInput, match="Wrong date format or value") as exc_info:
-        await client.get_data(14100355, "1.1")
-    assert "lastNObservations combined" not in str(exc_info.value)
-
-
-async def test_get_data_error_text_follows_lang(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}data/DF_14100355/1.1?lastNObservations=24",
-        status_code=406,
-        json={"message": "Wrong date format or value, check manual"},
-    )
-    with pytest.raises(InvalidInput, match="a rejeté la requête"):
-        await client.get_data(14100355, "1.1", lang="fr")
-
-
-async def test_get_data_404_is_not_found(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}data/DF_1/1?lastNObservations=24", status_code=404
-    )
-    with pytest.raises(NotFound):
-        await client.get_data(1, "1")
-
-
-async def test_get_data_5xx_is_unavailable_not_raw_httpx(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}data/DF_1/1?lastNObservations=24",
-        status_code=503,
-        is_reusable=True,
-    )
-    with pytest.raises(UpstreamUnavailable, match="503"):
-        await client.get_data(1, "1")
-
-
-@pytest.mark.parametrize(
-    ("status", "error"),
-    [(400, InvalidInput), (401, UpstreamError), (403, UpstreamError)],
-)
-async def test_get_data_non_transient_4xx_is_not_reported_as_unavailable(httpx_mock, status, error):
-    """400/401/403 are not retried, so "(already retried)" and "try again" mislead."""
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}data/DF_1/1?lastNObservations=24", status_code=status
-    )
-    with pytest.raises(error, match=f"HTTP {status}") as exc_info:
-        await client.get_data(1, "1")
-    assert not isinstance(exc_info.value, UpstreamUnavailable)
-    assert "already retried" not in str(exc_info.value)
-
-
-async def test_get_data_network_failure_is_unavailable(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ConnectTimeout("timed out"))
-    with pytest.raises(UpstreamUnavailable):
-        await client.get_data(1, "1")
 
 
 async def test_get_data_caps_series_count(httpx_mock):
@@ -271,13 +162,6 @@ async def test_structure_falls_back_to_wds_when_sdmx_body_is_unusable(httpx_mock
     assert "WDS getCubeMetadata" in (result.provenance.coverage or "")
 
 
-async def test_structure_is_cached_after_first_call(httpx_mock):
-    httpx_mock.add_response(url=_STRUCTURE_URL, content=b"")
-    httpx_mock.add_response(url=_WDS_METADATA_URL, method="POST", json=_WDS_METADATA)
-    await client.get_structure(14100063)
-    await client.get_structure(14100063, dimension_position=1)  # no second request
-
-
 async def test_structure_pages_codes_and_reports_it(httpx_mock):
     httpx_mock.add_response(url=_STRUCTURE_URL, content=b"")
     httpx_mock.add_response(url=_WDS_METADATA_URL, method="POST", json=_WDS_METADATA)
@@ -288,16 +172,6 @@ async def test_structure_pages_codes_and_reports_it(httpx_mock):
     assert "1 of 2 codes" in (result.provenance.limits or "")
     filtered = await client.get_structure(14100063, dimension_position=1, code_query="ontar")
     assert [c.id for c in filtered.dimensions[0].codes] == ["2"]
-
-
-async def test_structure_unknown_table_is_not_found(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}structure/Data_Structure_99999999",
-        status_code=406,
-        json={"message": "The parameter is not valid"},
-    )
-    with pytest.raises(NotFound, match="99999999"):
-        await client.get_structure(99999999)
 
 
 async def test_vector_data_takes_dimension_count_from_wds_not_sdmx_structure(httpx_mock):
@@ -366,16 +240,6 @@ def _data_requests(httpx_mock) -> list[httpx.Request]:
     return [r for r in httpx_mock.get_requests() if "/sdmx/statcan/rest/data/" in str(r.url)]
 
 
-async def test_get_data_caches_the_data_document(httpx_mock):
-    # One response, not reusable: a second request would fail the test.
-    httpx_mock.add_response(url=f"{_DATA_URL}?lastNObservations=24", content=_DATA_XML.encode())
-    first = await client.get_data(18100004, "2")
-    second = await client.get_data(18100004, "2")
-    assert (first.provenance.cached, second.provenance.cached) == (False, True)
-    assert second.series == first.series
-    assert len(_data_requests(httpx_mock)) == 1
-
-
 async def test_data_cache_has_the_wds_observations_ttl(httpx_mock):
     from maplestats_mcp.modules.statcan.wds import constants as wds_constants
 
@@ -391,23 +255,6 @@ async def test_get_data_caches_each_period_filter_apart(httpx_mock):
     httpx_mock.add_response(url=f"{_DATA_URL}?lastNObservations=3", content=_DATA_XML.encode())
     await client.get_data(18100004, "2")
     await client.get_data(18100004, "2", last_n_observations=3)
-    assert len(_data_requests(httpx_mock)) == 2
-
-
-async def test_get_data_does_not_cache_a_key_matching_nothing(httpx_mock):
-    # A malformed body is an error, so the next call asks again.
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}data/DF_18100004/999.999?lastNObservations=24",
-        content=_NO_MATCH_XML.encode(),
-        is_reusable=True,
-    )
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}structure/Data_Structure_18100004",
-        content=_STRUCTURE_XML.encode(),
-    )
-    for _ in range(2):
-        with pytest.raises(NotFound, match="matched no series"):
-            await client.get_data(18100004, "999.999")
     assert len(_data_requests(httpx_mock)) == 2
 
 

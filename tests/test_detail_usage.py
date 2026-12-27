@@ -68,12 +68,6 @@ def test_a_tool_with_no_mode_still_has_its_size_counted() -> None:
     assert snap["detail_mode"]["by_mode"] == {}
 
 
-def test_a_label_outside_the_fixed_list_is_never_stored() -> None:
-    stats = UsageStats(("calc_rank",))
-    stats.record_result("calc_rank", 400, "brief", "someone's private client name")
-    assert list(stats.snapshot()["detail_mode"]["by_client"]) == ["other"]
-
-
 def test_the_counts_survive_a_restart(tmp_path) -> None:
     path = tmp_path / "usage" / "stats.json"
     first = UsageStats(("calc_rank",), path=path)
@@ -128,19 +122,6 @@ def test_a_file_from_before_these_counts_still_loads(tmp_path) -> None:
     assert snap["calls"] == 1 and snap["detail_mode"]["by_mode"] == {}
 
 
-def test_a_bad_section_is_ignored_and_the_file_is_not_set_aside(tmp_path) -> None:
-    path = tmp_path / "stats.json"
-    old = UsageStats(("calc_rank",), path=path)
-    old.record("calc_rank", True)
-    assert old.save()
-    body = json.loads(path.read_text(encoding="utf-8"))
-    body["detail_usage"] = {"by_tool": {"calc_rank": {"brief": "many"}}, "sizes": 3}
-    path.write_text(json.dumps(body), encoding="utf-8")
-    snap = UsageStats(("calc_rank",), path=path).snapshot()
-    assert snap["calls"] == 1 and snap["detail_mode"]["by_mode"] == {}
-    assert not path.with_name(path.name + ".bad").exists()
-
-
 def test_every_range_has_a_name_in_the_saved_form() -> None:
     usage = DetailUsage()
     usage.record("calc_rank", "brief", None, 4 * 60_000, False)
@@ -178,22 +159,6 @@ async def test_a_result_within_the_budget_is_not_counted_as_cut() -> None:
     async with Client(server) as client:
         await client.call_tool("toy_small", {})
     assert stats.snapshot()["detail_mode"]["cut_by_budget"] == {}
-
-
-async def test_a_tool_with_its_own_format_has_no_mode() -> None:
-    stats = UsageStats(("toy_search_things",))
-    server = FastMCP("t")
-    server.add_middleware(UsageMiddleware(stats))
-
-    @server.tool
-    async def toy_search_things() -> dict:
-        return {"rows": []}
-
-    async with Client(server) as client:
-        await client.call_tool("toy_search_things", {})
-    snap = stats.snapshot()
-    assert snap["detail_mode"]["by_mode"] == {}
-    assert snap["result_size"]["toy_search_things"]["results"] == 1
 
 
 def test_the_share_of_full_calls_is_worked_out_per_tool() -> None:

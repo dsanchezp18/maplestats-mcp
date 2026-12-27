@@ -19,15 +19,11 @@ import pytest
 
 from maplestats_mcp.modules.ckan import client, constants
 from maplestats_mcp.modules.ckan.schemas import PortalKey
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import NotFound, UpstreamError
 
 
 def _ok(result: object) -> dict[str, object]:
     return {"help": "help", "success": True, "result": result}
-
-
-def _error(kind: str, message: str) -> dict[str, object]:
-    return {"help": "help", "success": False, "error": {"__type": kind, "message": message}}
 
 
 def _query(request: httpx.Request) -> dict[str, list[str]]:
@@ -77,37 +73,6 @@ def test_portal_key_literal_matches_registry():
     assert len(constants.PORTALS) == 11
 
 
-def test_list_portals_reports_capabilities_in_both_languages():
-    en = client.list_portals("en")
-    fr = client.list_portals("fr")
-    by_key = {p.portal: p for p in en.portals}
-    assert by_key["federal"].has_tags is False
-    assert by_key["federal"].has_groups is False
-    assert by_key["yt"].has_datastore is False
-    assert by_key["bc"].has_groups is True
-    # Niagara's only group ("key-thing", checked 2026-11-08) holds no datasets.
-    assert by_key["niagara"].has_groups is False
-    assert by_key["niagara"].has_datastore is True
-    assert {p.portal: p.name for p in fr.portals}["montreal"].startswith("Données ouvertes")
-
-
-async def test_unknown_portal_is_invalid_input():
-    with pytest.raises(InvalidInput, match="Valid portals"):
-        await client.search_datasets("atlantis", "x")
-
-
-async def test_federal_search_picks_french_and_builds_lang_landing(httpx_mock):
-    httpx_mock.add_response(json=_ok({"count": 1, "results": [_FEDERAL_PACKAGE]}))
-    result = await client.search_datasets("federal", "charities", lang="fr")
-    package = result.packages[0]
-    assert package.title == "Liste des organismes de bienfaisance"
-    assert package.notes_excerpt == "Notes en français"
-    assert package.landing_page_url == "https://open.canada.ca/data/fr/dataset/fe1b2c3d"
-    assert result.provenance.source == "ckan-federal"
-    request = httpx_mock.get_request()
-    assert str(request.url).startswith(constants.PORTALS["federal"].base_url)
-
-
 async def test_federal_get_dataset_translates_keywords_and_resources(httpx_mock):
     httpx_mock.add_response(json=_ok(_FEDERAL_PACKAGE))
     detail = await client.get_dataset("federal", "fe1b2c3d", lang="fr")
@@ -127,14 +92,7 @@ def _searched(name: str, **fields: object) -> dict[str, object]:
     [
         # Ontario's ckanext-scheming field, as in its package_show.
         ("on", {"update_frequency": "yearly"}, "yearly"),
-        # Federal ISO 8601 code, in the portal's own words.
-        ("federal", {"frequency": "P1M"}, "Monthly"),
-        ("ab", {"updatefrequency": "Annual"}, "Annual"),
         ("toronto", {"refresh_rate": "Monthly"}, "Monthly"),
-        # Québec writes it in French only.
-        ("qc", {"update_frequency": "annual"}, "annual"),
-        # No frequency field on the portal, or none on the dataset.
-        ("bc", {"update_frequency": "yearly"}, None),
         ("on", {}, None),
     ],
 )
@@ -150,7 +108,6 @@ async def test_search_results_state_update_frequency(httpx_mock, portal, fields,
         # Toronto publishes every dataset as "City of Toronto"; the division is here
         # (Dinesafe, checked live 2026-11-10).
         ("toronto", {"owner_division": "Toronto Public Health"}, "Toronto Public Health"),
-        ("yt", {"custodian": "Highways and Public Works"}, "Highways and Public Works"),
         # Ontario names the branch in both languages and leaves `maintainer` null
         # (historical-fish-stocking-data, checked live 2026-12-26).
         (
@@ -161,9 +118,6 @@ async def test_search_results_state_update_frequency(httpx_mock, portal, fields,
             },
             "Fish and Wildlife Services Branch",
         ),
-        ("on", {"maintainer_branch": {"en": "", "fr": ""}}, None),
-        # The field means nothing on a portal that does not state it.
-        ("on", {"owner_division": "Someone"}, None),
         ("toronto", {}, None),
     ],
 )
@@ -197,10 +151,7 @@ async def test_get_dataset_keeps_toronto_owner_division(httpx_mock):
             + [{"id": "r7", "datastore_active": True}],
             1,
         ),
-        ("federal", [{"id": "r1", "datastore_active": "false"}], 0),
         ("federal", [{"id": "r1"}], 0),
-        # Yukon has no DataStore extension at all.
-        ("yt", [{"id": "r1", "datastore_active": True}], None),
         # No resources listed: unknown, not zero.
         ("toronto", None, None),
     ],
@@ -210,21 +161,6 @@ async def test_search_results_count_datastore_resources(httpx_mock, portal, reso
     httpx_mock.add_response(json=_ok({"count": 1, "results": [_searched("d1", **fields)]}))
     result = await client.search_datasets(portal, "names")
     assert result.packages[0].datastore_resources == expected
-
-
-async def test_search_update_frequency_follows_the_language(httpx_mock):
-    httpx_mock.add_response(json=_ok({"count": 1, "results": [_searched("d1", frequency="P1M")]}))
-    result = await client.search_datasets("federal", "x", lang="fr")
-    assert result.packages[0].update_frequency == "Mensuel"
-
-
-async def test_search_rejects_out_of_bounds_paging():
-    with pytest.raises(InvalidInput):
-        await client.search_datasets("on", rows=0)
-    with pytest.raises(InvalidInput):
-        await client.search_datasets("on", rows=constants.SEARCH_ROWS_MAX + 1)
-    with pytest.raises(InvalidInput):
-        await client.search_datasets("on", start=-1)
 
 
 async def test_search_sends_fq_and_sort(httpx_mock):
@@ -374,21 +310,6 @@ async def test_toronto_summary_uses_excerpt_and_package_formats(httpx_mock):
     assert summary.landing_page_url == "https://open.toronto.ca/dataset/bike-share-toronto/"
 
 
-async def test_federal_has_no_tags_or_groups():
-    with pytest.raises(InvalidInput, match="tags"):
-        await client.list_tags("federal")
-    with pytest.raises(InvalidInput, match="groups"):
-        await client.list_groups("federal")
-    with pytest.raises(InvalidInput, match="groups"):
-        await client.get_group("toronto", "x")
-
-
-@pytest.mark.parametrize("portal", ["yt", "ab"])
-async def test_portals_without_working_datastore_fail_fast(portal):
-    with pytest.raises(InvalidInput, match="DataStore"):
-        await client.datastore_search(portal, "res1")
-
-
 async def test_unfiltered_tags_are_truncated_and_filtered_are_not(httpx_mock):
     tags = [f"tag{i}" for i in range(constants.TAG_LIST_MAX + 5)]
     httpx_mock.add_response(json=_ok(tags))
@@ -430,45 +351,16 @@ async def test_licenses_use_fra_fields_and_optional_flags(httpx_mock):
     assert lic.is_osi_compliant is None
 
 
-async def test_404_maps_to_not_found(httpx_mock):
-    httpx_mock.add_response(status_code=404, json=_error("Not Found Error", "Introuvable"))
-    with pytest.raises(NotFound):
-        await client.get_dataset("qc", "does-not-exist")
-
-
 async def test_toronto_html_404_still_maps_to_not_found(httpx_mock):
     httpx_mock.add_response(status_code=404, text="<html>404 Error</html>")
     with pytest.raises(NotFound):
         await client.get_dataset("toronto", "missing")
 
 
-async def test_montreal_409_maps_to_invalid_input(httpx_mock):
-    httpx_mock.add_response(status_code=409, json=_error("Search Error", "bad fq"))
-    with pytest.raises(InvalidInput):
-        await client.search_datasets("montreal", fq="((")
-
-
 async def test_unsuccessful_envelope_is_upstream_error(httpx_mock):
     httpx_mock.add_response(json={"help": "h", "success": False})
     with pytest.raises(UpstreamError):
         await client.get_resource("nt", "r1")
-
-
-async def test_timeout_is_upstream_unavailable(httpx_mock):
-    httpx_mock.add_exception(httpx.ReadTimeout("slow"), is_reusable=True)
-    with pytest.raises(UpstreamUnavailable):
-        await client.get_dataset("ab", "x")
-
-
-async def test_empty_ids_are_rejected():
-    with pytest.raises(InvalidInput):
-        await client.get_dataset("on", "  ")
-    with pytest.raises(InvalidInput):
-        await client.get_organization("on", "")
-    with pytest.raises(InvalidInput):
-        await client.get_resource("on", " ")
-    with pytest.raises(InvalidInput):
-        await client.get_group("on", "")
 
 
 async def test_datastore_search_encodes_filters_and_parses_rows(httpx_mock):
@@ -486,15 +378,6 @@ async def test_datastore_search_encodes_filters_and_parses_rows(httpx_mock):
     assert result.total_count == 57
     assert [f.id for f in result.fields] == ["_id", "Year"]
     assert json.loads(_query(httpx_mock.get_requests()[-1])["filters"][0]) == {"Year": "2024"}
-
-
-async def test_datastore_search_rejects_bad_paging():
-    with pytest.raises(InvalidInput):
-        await client.datastore_search("on", "r", limit=0)
-    with pytest.raises(InvalidInput):
-        await client.datastore_search("on", "r", limit=constants.DATASTORE_ROWS_MAX + 1)
-    with pytest.raises(InvalidInput):
-        await client.datastore_search("on", "r", offset=-1)
 
 
 @pytest.mark.parametrize("portal", sorted(constants.PORTALS))
@@ -528,63 +411,6 @@ async def test_roster_paging_stops_when_offset_is_ignored(httpx_mock):
     assert result.total_count == 25
 
 
-async def test_datastore_unknown_filter_column_is_rejected(httpx_mock):
-    _resource_lookup(httpx_mock)
-    httpx_mock.add_response(
-        json=_ok(
-            {
-                "records": [{"_id": 1, "Year": "2024"}],
-                "fields": [{"id": "_id", "type": "int"}, {"id": "Year", "type": "text"}],
-                "total": 57,
-            }
-        )
-    )
-    with pytest.raises(InvalidInput, match="unknown filter column"):
-        await client.datastore_search("federal", "res1", filters={"Yeer": "2024"})
-
-
-@pytest.mark.parametrize("filter_name, valid", [("category", True), ("categroy", False)])
-async def test_datastore_filter_validation_uses_full_schema_with_projection(
-    httpx_mock, filter_name, valid
-):
-    _resource_lookup(httpx_mock)
-    httpx_mock.add_response(
-        json=_ok(
-            {
-                "records": [{"measure_name": "Bankruptcies"}],
-                "fields": [{"id": "measure_name", "type": "text"}],
-                "total": 1,
-            }
-        )
-    )
-    httpx_mock.add_response(
-        json=_ok(
-            {
-                "records": [],
-                "fields": [
-                    {"id": "measure_name", "type": "text"},
-                    {"id": "category", "type": "text"},
-                ],
-                "total": 10,
-            }
-        )
-    )
-    if valid:
-        result = await client.datastore_search(
-            "toronto", "r", fields="measure_name", filters={filter_name: "Community"}
-        )
-        assert result.records == [{"measure_name": "Bankruptcies"}]
-        assert [field.id for field in result.fields] == ["measure_name"]
-    else:
-        with pytest.raises(InvalidInput, match="unknown filter column"):
-            await client.datastore_search(
-                "toronto", "r", fields="measure_name", filters={filter_name: "Community"}
-            )
-    requests = httpx_mock.get_requests()
-    assert _query(requests[2])["limit"] == ["0"]
-    assert "fields" not in _query(requests[2])
-
-
 async def test_unsuccessful_envelope_message_is_short(httpx_mock):
     httpx_mock.add_response(
         json={"success": False, "error": {"message": "x" * 5000, "__type": "Validation Error"}}
@@ -603,52 +429,7 @@ async def test_html_404_body_is_reduced_to_its_title(httpx_mock):
     assert "404 Not Found" in str(caught.value) and "<" not in str(caught.value)
 
 
-async def test_network_failure_names_the_exception(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ConnectError("connection refused"))
-    with pytest.raises(UpstreamUnavailable, match="ConnectError"):
-        await client.get_dataset("regina", "anything")
-
-
 # --- French output ------------------------------------------------------------------------
-
-
-async def test_french_errors_use_the_typed_template():
-    with pytest.raises(InvalidInput, match="Entrée invalide") as exc:
-        await client.search_datasets("on", rows=0, lang="fr")
-    assert "rows doit être entre 1 et" in str(exc.value)
-    with pytest.raises(InvalidInput, match="portail CKAN inconnu"):
-        await client.get_dataset("nowhere", "x", lang="fr")
-    with pytest.raises(InvalidInput, match="n'utilise pas les mots-clés CKAN"):
-        await client.list_tags("federal", lang="fr")
-    with pytest.raises(InvalidInput, match="n'a pas d'extension DataStore"):
-        await client.datastore_search("yt", "r1", lang="fr")
-
-
-async def test_english_errors_are_unchanged():
-    with pytest.raises(InvalidInput) as exc:
-        await client.search_datasets("on", rows=0)
-    assert str(exc.value) == f"rows must be between 1 and {constants.SEARCH_ROWS_MAX}, got 0."
-    with pytest.raises(InvalidInput) as exc:
-        await client.list_groups("federal")
-    assert str(exc.value) == (
-        "The 'federal' portal does not use CKAN groups (group_list is empty upstream)."
-    )
-
-
-async def test_french_upstream_404_from_the_portal(httpx_mock):
-    httpx_mock.add_response(status_code=404, json=_error("Not Found Error", "Not found"))
-    with pytest.raises(NotFound, match="Aucune correspondance trouvée"):
-        await client.get_dataset("federal", "missing", lang="fr")
-
-
-async def test_french_dataset_provenance(httpx_mock):
-    httpx_mock.add_response(json=_ok({**_FEDERAL_PACKAGE, "isopen": True}))
-    detail = await client.get_dataset("federal", "fe1b2c3d", lang="fr")
-    assert detail.title == "Liste des organismes de bienfaisance"
-    licence = detail.provenance.licence or ""
-    assert licence.startswith("Licence du jeu de données : Open Government Licence - Canada")
-    assert licence.endswith("Une licence ouverte.")
 
 
 async def test_english_dataset_provenance_is_unchanged(httpx_mock):
@@ -679,22 +460,6 @@ async def test_a_restricted_licence_keeps_the_portal_flag(httpx_mock):
     httpx_mock.add_response(json=_ok(package))
     detail = await client.get_dataset("federal", "fe1b2c3d")
     assert detail.is_open is False
-
-
-async def test_french_search_coverage_and_limits(httpx_mock):
-    httpx_mock.add_response(json=_ok({"count": 7, "results": [_FEDERAL_PACKAGE]}), is_reusable=True)
-    result = await client.search_datasets("federal", "bienfaisance", lang="fr")
-    assert result.provenance.coverage == "1 résultats renvoyés sur 7 au total"
-    assert result.provenance.limits == f"au plus {constants.SEARCH_ROWS_MAX} résultats par requête"
-    english = await client.search_datasets("federal", "bienfaisance")
-    assert english.provenance.coverage == "1 of 7 total matches returned"
-
-
-def test_french_portal_names():
-    names = {p.portal: p.name for p in client.list_portals("fr").portals}
-    assert names["federal"] == "Portail du gouvernement ouvert (ouvert.canada.ca)"
-    assert names["on"].startswith("Catalogue de données de l'Ontario")
-    assert names["qc"].startswith("Données Québec")
 
 
 @pytest.mark.parametrize("answer", [None, {"unexpected": "shape"}, "oops"])

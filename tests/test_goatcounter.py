@@ -64,14 +64,6 @@ async def test_a_failed_batch_is_dropped_not_retried() -> None:
     assert await forwarder.flush() == 0 and len(seen) == 1
 
 
-def test_the_queue_is_capped(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(goatcounter, "MAX_QUEUED", 3)
-    forwarder = GoatCounterForwarder("https://example.goatcounter.com", "tok", "azure")
-    for _ in range(5):
-        forwarder.add("wds_search_cubes", True)
-    assert len(forwarder.queue) == 3 and forwarder.dropped == 2
-
-
 def test_off_without_url_and_token() -> None:
     forwarder = GoatCounterForwarder(None, "tok", "azure")
     forwarder.add("wds_search_cubes", True)

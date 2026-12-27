@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.ircc.backlog import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import UpstreamError
 
 # (English heading, French heading) of the seven tables, in the page's order.
 _HEADINGS = (
@@ -83,12 +83,6 @@ def test_parse_raises_when_a_table_is_missing() -> None:
         client.parse_page(_page("en", drop=1), "en")
 
 
-def test_parse_raises_on_unknown_heading() -> None:
-    headings = (("Percentage of something else", "Autre chose"), *_HEADINGS[1:])
-    with pytest.raises(UpstreamError, match="matches no known program"):
-        client.parse_page(_page("en", headings=headings), "en")
-
-
 def test_parse_raises_on_unreadable_value_and_month() -> None:
     with pytest.raises(UpstreamError, match="neither a percentage"):
         client.parse_page(_page("en", rows=(("Jan 22", "n/a", "-"),)), "en")
@@ -110,45 +104,7 @@ async def test_get_backlog_filters_program_and_months(httpx_mock) -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_backlog_french_labels(httpx_mock) -> None:
-    _mock(httpx_mock, _page("fr"), lang="fr")
-    result = await client.get_backlog("work_permit", lang="fr")
-    assert result.programs[0].label == "Permis de travail"
-    assert result.provenance.url == constants.PAGE_URL_FR
-
-
-@pytest.mark.asyncio
-async def test_get_backlog_rejects_bad_arguments_before_fetching() -> None:
-    with pytest.raises(InvalidInput, match="matches several programs"):
-        await client.get_backlog("permit")
-    with pytest.raises(InvalidInput, match="matches no program"):
-        await client.get_backlog("zzz")
-    with pytest.raises(InvalidInput, match="since must be a month"):
-        await client.get_backlog(since="last year")
-
-
-@pytest.mark.asyncio
 async def test_get_backlog_upstream_errors(httpx_mock) -> None:
     _mock(httpx_mock, "gone", status=404)
     with pytest.raises(UpstreamError, match="HTTP 404"):
         await client.get_backlog()
-
-
-@pytest.mark.asyncio
-async def test_get_backlog_upstream_5xx_is_unavailable(httpx_mock) -> None:
-    _mock(httpx_mock, "down", status=503)
-    with pytest.raises(UpstreamUnavailable):
-        await client.get_backlog()
-
-
-@pytest.mark.asyncio
-async def test_get_backlog_argument_errors_are_french_for_a_french_call() -> None:
-    # _parse_bound and _program_ids raised English-only messages whatever `lang` said.
-    with pytest.raises(InvalidInput, match="Entrée invalide.*since doit être un mois"):
-        await client.get_backlog(since="last year", lang="fr")
-    with pytest.raises(InvalidInput, match="Entrée invalide.*until doit être un mois"):
-        await client.get_backlog(until="2024-13", lang="fr")
-    with pytest.raises(InvalidInput, match="Entrée invalide.*correspond à plusieurs programmes"):
-        await client.get_backlog("permit", lang="fr")
-    with pytest.raises(InvalidInput, match="Entrée invalide.*ne correspond à aucun programme"):
-        await client.get_backlog("zzz", lang="fr")

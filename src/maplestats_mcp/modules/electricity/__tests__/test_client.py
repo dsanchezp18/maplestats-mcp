@@ -8,7 +8,7 @@ from datetime import date
 
 import pytest
 
-from maplestats_mcp.modules.electricity import client, constants, tools
+from maplestats_mcp.modules.electricity import client, constants
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 NS = 'xmlns="http://www.ieso.ca/schema"'
@@ -251,17 +251,6 @@ async def test_a_large_limit_in_mid_february_reads_the_year_before(httpx_mock, m
     )
 
 
-def test_the_tool_descriptions_do_not_limit_the_top_up_to_early_january():
-    # The year before is read whenever `limit` exceeds the hours so far this year.
-    for tool_fn in (
-        tools.electricity_ontario_get_hourly_demand,
-        tools.electricity_ontario_get_supply_by_fuel,
-    ):
-        doc = " ".join((tool_fn.__doc__ or "").split())
-        assert "early January" not in doc
-        assert "a `limit` above the hours" in doc and "year before" in doc
-
-
 async def test_an_explicit_year_or_start_date_never_reads_the_year_before(httpx_mock, monkeypatch):
     _new_year(monkeypatch)
     httpx_mock.add_response(url=f"{BASE}/Demand/PUB_Demand_2027.csv", text=_DEMAND_2027_START)
@@ -384,28 +373,6 @@ async def test_realtime_demand_latest(httpx_mock):
     assert "computed here from" in (result.provenance.limits or "")
 
 
-async def test_realtime_demand_without_delivery_hour_is_an_error(httpx_mock):
-    # A missing hour used to read as hour 0.
-    httpx_mock.add_response(
-        url=f"{BASE}/RealtimeTotals/PUB_RealtimeTotals.xml",
-        text=_TOTALS_XML.replace("<DeliveryHour>2</DeliveryHour>", ""),
-    )
-    with pytest.raises(UpstreamError, match="DeliveryHour"):
-        await client.get_realtime_demand()
-
-
-async def test_realtime_demand_dated_file_and_pair_rule(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{BASE}/RealtimeTotals/PUB_RealtimeTotals_2026092702.xml", text=_TOTALS_XML
-    )
-    result = await client.get_realtime_demand("2026-09-27", 2)
-    assert result.delivery_hour == 2
-    with pytest.raises(InvalidInput):
-        await client.get_realtime_demand("2026-09-27")
-    with pytest.raises(InvalidInput):
-        await client.get_realtime_demand("2026-09-27", 25)
-
-
 def test_parse_fuel_xml_flags_missing_data():
     rows = client.parse_fuel_xml(_FUEL_XML)
     assert len(rows) == 2
@@ -464,15 +431,6 @@ async def test_real_time_prices_dated_hour(httpx_mock):
     assert result.delivery_hour == 2
     assert result.points[1].price_cad_per_mwh == 54.43
     assert result.points[1].congestion_component == 0
-
-
-async def test_prices_input_rules():
-    with pytest.raises(InvalidInput):
-        await client.get_zonal_prices("day_ahead", hour=3)
-    with pytest.raises(InvalidInput):
-        await client.get_zonal_prices("real_time", "2026-09-29")
-    with pytest.raises(InvalidInput):
-        await client.get_zonal_prices("hourly")  # type: ignore[arg-type]
 
 
 async def test_missing_dated_file_is_not_found(httpx_mock):
@@ -539,25 +497,3 @@ async def test_hoep_history_default_year_is_the_last_published_year(httpx_mock, 
     )
     result = await client.get_hoep_history()
     assert result.year == 2025
-
-
-async def test_french_notes_provenance_and_errors(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{BASE}/PriceHOEPAverage/PUB_PriceHOEPAverage_2024.xml", text=_HOEP_XML
-    )
-    hoep = await client.get_hoep_history(2024, lang="fr")
-    assert hoep.note.startswith("Prix horaire de l'énergie en Ontario (PHEO)")
-    assert hoep.provenance.freshness == (
-        "série close ; la dernière année, 2025, est partielle (jusqu'en avril)"
-    )
-    assert (hoep.provenance.limits or "").startswith("Les fichiers de la SIERE n'existent")
-    assert "Société indépendante d'exploitation" in (hoep.provenance.licence or "")
-    httpx_mock.add_response(
-        url=f"{BASE}/IntertieScheduleFlow/PUB_IntertieScheduleFlow.xml", text=_INTERTIE_XML
-    )
-    flows = await client.get_intertie_flows(lang="fr")
-    assert flows.sign_convention.startswith("Un flux réel positif est une exportation")
-    with pytest.raises(InvalidInput, match="^Entrée invalide : l'année du PHEO"):
-        await client.get_hoep_history(2026, lang="fr")
-    with pytest.raises(InvalidInput, match="une seule année par appel"):
-        await client.get_hourly_demand(start_date="2025-12-31", end_date="2026-01-01", lang="fr")

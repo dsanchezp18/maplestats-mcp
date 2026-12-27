@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.elections_results import candidates
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _HEADER = (
     "id\tparliament\tyear\ttype_elxn\telected\tcandidate_name\tedate\tincumbent\tgender"
@@ -131,18 +131,6 @@ async def test_first_election_and_blank_fields(dataset):
     assert result.candidates[0].incumbent is None and result.candidates[0].gender is None
 
 
-async def test_province_codes_and_french_names(dataset):
-    # "AB" is a substring of "Labrador": it must mean Alberta, not Newfoundland.
-    assert (
-        await candidates.get_candidates(province="AB", election_type="all")
-    ).total_candidates == 0
-    nl = await candidates.get_candidates(province="nl", year=2000)
-    assert nl.candidates and {c.province for c in nl.candidates} == {"Newfoundland and Labrador"}
-    for given in ("NS", "12", "Nouvelle-Écosse"):
-        result = await candidates.get_candidates(election=1, province=given)
-        assert result.candidates[0].riding == "HALIFAX", given
-
-
 async def test_by_elections_are_separate_and_accent_insensitive(dataset):
     general = await candidates.get_candidates(year=2002)
     assert general.total_candidates == 0
@@ -163,27 +151,6 @@ async def test_year_that_contradicts_the_election_is_invalid(dataset):
     assert by.total_candidates == 1
     with pytest.raises(InvalidInput, match="2002"):
         await candidates.get_candidates(election=37, year=2000, election_type="by-election")
-
-
-async def test_french_messages_and_provenance(dataset):
-    result = await candidates.get_candidates(election=37, lang="fr")
-    assert result.candidates[0].candidate_name == "DAY, Judy"
-    assert result.licence == "CC0 1.0 (dévouement au domaine public)"
-    assert "en anglais seulement" in (result.provenance.limits or "")
-    assert (result.provenance.coverage or "").startswith("Compilé par l'auteur")
-    with pytest.raises(InvalidInput, match="a eu lieu en 2000, pas en 1997"):
-        await candidates.get_candidates(election=37, year=1997, lang="fr")
-    with pytest.raises(InvalidInput, match="offset doit être 0 ou plus"):
-        await candidates.get_candidates(offset=-1, lang="fr")
-
-
-async def test_validation_errors():
-    with pytest.raises(InvalidInput):
-        await candidates.get_candidates(election=0)
-    with pytest.raises(InvalidInput):
-        await candidates.get_candidates(limit=0)
-    with pytest.raises(InvalidInput):
-        await candidates.get_candidates(offset=-1)
 
 
 async def test_unexpected_layout_is_an_upstream_error(httpx_mock):
@@ -226,23 +193,3 @@ async def test_redirect_to_an_unlisted_host_is_refused(httpx_mock):
     with pytest.raises(UpstreamError, match="evil.s3.amazonaws.com"):
         await candidates.get_candidates()
     assert [r.url.host for r in httpx_mock.get_requests()] == ["dataverse.harvard.edu"]
-
-
-@pytest.mark.parametrize(
-    "answer",
-    [
-        {"status_code": 403},
-        {"status_code": 301, "headers": {"location": candidates.STATUS_URL}},
-    ],
-)
-async def test_a_dataverse_outage_is_reported_as_one(httpx_mock, answer):
-    """Both answers were seen while the whole site was down (live 2026-12-23)."""
-    httpx_mock.add_response(url=candidates.DATASET_FILE_URL, **answer)
-    with pytest.raises(UpstreamUnavailable, match="Harvard Dataverse"):
-        await candidates.get_candidates(election=30)
-
-
-async def test_an_unknown_riding_names_the_closest(dataset):
-    miss = await candidates.get_candidates(year=2000, riding="St. Johns West")
-    assert miss.total_candidates == 0
-    assert "ST. JOHN'S WEST" in (miss.provenance.limits or "")

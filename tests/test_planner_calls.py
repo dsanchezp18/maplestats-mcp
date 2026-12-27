@@ -81,20 +81,6 @@ def test_a_recipe_hole_is_quoted_only_for_a_text_slot():
                 assert "string" in json.dumps(schemas[tool]["properties"][name]), (tool, name)
 
 
-def test_the_generic_call_names_the_required_arguments_and_their_types():
-    line = calls.call_for(PlanStep("wds_get_bulk_vector_data_by_range", "x"))
-    assert line == (
-        '{"vector_ids":[<int>],"start_release_datetime":"<str>","end_release_datetime":"<str>"}'
-    )
-    # A short enum is listed in the hint.
-    short = calls.call_for(PlanStep("ckan_get_organization_or_group", "x"))
-    assert short is not None and '"kind":"<organization|group>"' in short
-    # A tool with no required argument is called with none.
-    assert calls.call_for(PlanStep("crea_get_hpi_links", "x")) == "{}"
-    # A tool the catalogue does not list has no call.
-    assert calls.call_for(PlanStep("no_such_tool", "x")) is None
-
-
 def test_a_search_tool_gets_its_query_even_where_it_is_optional():
     line = calls.call_for(PlanStep("rdaas_search_classifications", "x"))
     assert line is not None and '"query"' in line
@@ -118,17 +104,6 @@ def test_every_step_the_planner_can_name_has_a_short_call_that_fits_its_tool():
         # The CMHC data recipe carries the four rent values, so it is the one long line.
         if step.tool != "cmhc_get_table_data":
             assert len(line) <= calls.MAX_CALL_CHARS, (step.tool, line)
-
-
-def test_every_step_of_a_plan_carries_its_call_in_both_languages():
-    for lang in ("en", "fr"):
-        plan = client.plan("rent in Edmonton and building permits in Calgary", lang)
-        assert all(s.call for s in _steps(plan))
-    english = client.plan("rent in Montreal").topics[0].steps[0]
-    french = client.plan("loyers à Montréal", "fr").topics[0].steps[0]
-    assert french.purpose != english.purpose
-    # The same call, asked in French.
-    assert french.call == calls.in_french(french.tool, english.call) != english.call
 
 
 def test_a_plan_off_the_catalogue_has_no_call(monkeypatch):
@@ -237,12 +212,3 @@ def test_the_series_as_of_tables_in_the_plan_and_the_description_are_the_ones_it
     tools = {t["name"]: t for m in (read_catalogue() or {}).values() for t in m["tools"]}
     text = tools["wds_get_series_as_of"]["description"]
     assert served <= set(re.findall(r"\d\d-10-\d{4}", text))
-
-
-def test_a_vintage_question_plan_names_the_series_as_of_step_in_french_too():
-    for lang in ("en", "fr"):
-        plan = client.plan("revision history of GDP, first release versus revised", lang)
-        topic = next(t for t in plan.topics if t.topic == "statcan_updates")
-        step = next(s for s in topic.steps if s.tool == "wds_get_series_as_of")
-        assert "36-10-0434" in step.purpose
-        assert step.call is not None and '"as_of"' in step.call

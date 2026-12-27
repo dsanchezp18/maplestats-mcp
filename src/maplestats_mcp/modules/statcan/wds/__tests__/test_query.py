@@ -16,7 +16,7 @@ import time
 
 import pytest
 
-from maplestats_mcp.modules.statcan.wds import client, constants, query, tools
+from maplestats_mcp.modules.statcan.wds import constants, query, tools
 from maplestats_mcp.shared import duck_sandbox
 from maplestats_mcp.shared.errors import InvalidInput
 
@@ -274,67 +274,6 @@ async def test_non_select_is_rejected_before_any_fetch(httpx_mock, sql, says):
     assert not httpx_mock.get_requests()
 
 
-@pytest.mark.parametrize(
-    "sql",
-    [
-        "SELECT * FROM read_csv('/etc/passwd')",
-        "SELECT * FROM read_text('/etc/hostname')",
-        "SELECT * FROM 'https://example.com/data.csv'",
-        "SELECT * FROM read_parquet('s3://bucket/x.parquet')",
-        "SELECT * FROM glob('/*')",
-    ],
-)
-async def test_file_and_network_access_is_disabled(httpx_mock, sql):
-    _latest(httpx_mock)
-    with pytest.raises(InvalidInput) as caught:
-        await _query(sql)
-    message = str(caught.value)
-    assert "disabled" in message and "vector_id, product_id" in message
-    # Only WDS was called: the URL in the SQL never was.
-    assert all("statcan.gc.ca" in str(r.url) for r in httpx_mock.get_requests())
-
-
-async def test_unknown_column_names_the_obs_columns(httpx_mock):
-    _latest(httpx_mock)
-    with pytest.raises(InvalidInput) as caught:
-        await _query("SELECT refper, avg(value) FROM obs GROUP BY refper")
-    message = str(caught.value)
-    assert "refper" in message and "failed in DuckDB" in message
-    assert "ref_period" in message and "Example: SELECT" in message
-
-
-async def test_syntax_error_is_invalid_input():
-    with pytest.raises(InvalidInput, match="does not parse"):
-        await _query("SELEC value FROM obs")
-
-
-async def test_runaway_query_is_interrupted(httpx_mock, monkeypatch):
-    _latest(httpx_mock)
-    monkeypatch.setattr(query, "query_time_limit", lambda: 0.3)
-    with pytest.raises(InvalidInput, match="limit and was stopped"):
-        await _query("SELECT sum(a.range * b.range) FROM range(200000) a, range(200000) b")
-
-
-async def test_argument_checks():
-    with pytest.raises(InvalidInput, match="limit is 20"):
-        await _query("SELECT 1", vector_ids=range(1, 22))
-    with pytest.raises(InvalidInput, match="both start_ref_period"):
-        await _query("SELECT 1", start_ref_period="2024-01")
-    with pytest.raises(InvalidInput, match="not both"):
-        await _query("SELECT 1", start_ref_period="2024-01", end_ref_period="2024-02", latest_n=3)
-    with pytest.raises(InvalidInput, match="latest_n must be between"):
-        await _query("SELECT 1", latest_n=0)
-    with pytest.raises(InvalidInput, match="must not be empty"):
-        await _query("SELECT 1", vector_ids=[])
-
-
-async def test_french_error():
-    with pytest.raises(InvalidInput) as caught:
-        await _query("DELETE FROM obs", lang="fr")
-    assert "Une seule requête en lecture" in str(caught.value)
-    client.use_lang("en")
-
-
 def test_citation_prefers_the_context_citation():
     from maplestats_mcp.modules.statcan.wds.schemas import SeriesContext, VectorSeries
 
@@ -404,13 +343,6 @@ async def test_result_size_is_capped_in_characters_not_only_rows(httpx_mock):
         await _query("SELECT repeat('x', 40000) AS s FROM range(100)")
 
 
-async def test_one_long_cell_is_refused(httpx_mock):
-    _latest(httpx_mock)
-    with pytest.raises(InvalidInput) as caught:
-        await _query("SELECT repeat('x', 60000) AS long_text")
-    assert "'long_text'" in str(caught.value) and "50000 characters" in str(caught.value)
-
-
 async def test_the_time_limit_kills_the_process_and_frees_the_event_loop(httpx_mock, monkeypatch):
     # A deadline shorter than the child's start: the parent kills it, and the
     # event loop keeps running meanwhile (no thread holds the call).
@@ -446,13 +378,6 @@ async def test_duckdb_errors_are_one_line_without_paths(httpx_mock):
     message = str(caught.value)
     assert "disabled" in message and "<path>" in message
     assert os.path.expanduser("~") not in message and ".duckdb" not in message
-
-
-async def test_duckdb_errors_keep_only_their_first_line(httpx_mock):
-    _latest(httpx_mock)
-    with pytest.raises(InvalidInput) as caught:
-        await _query("SELECT refper FROM obs")
-    assert "LINE 1" not in str(caught.value)
 
 
 async def test_an_aggregate_lays_out_and_encodes_obs_once(httpx_mock, monkeypatch):

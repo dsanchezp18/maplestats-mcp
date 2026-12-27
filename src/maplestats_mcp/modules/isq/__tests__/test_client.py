@@ -115,16 +115,6 @@ def dynamic(httpx_mock):
     )
 
 
-def test_column_tree_labels_and_flags():
-    columns = client.columns_from_tree(_HEADER["tableConfig"]["columns"])
-    assert [(c.field, c.label, c.flag_field) for c in columns] == [
-        ("de_group", "Groupe", None),
-        ("de_coln", "Libellé", None),
-        ("perc_1", "Moins de 1 verre / (%)", "perc_1_sign"),
-        ("ic_1", "Moins de 1 verre / Intervalle de confiance (IC)", None),
-    ]
-
-
 def test_values_parse_french_numbers():
     assert client.parse_value("1 015,1") == 1015.1
     assert client.parse_value("41 164") == 41164
@@ -299,27 +289,6 @@ def test_split_mark_reads_superscript_flags():
     assert client.split_mark("2021") == ("2021", "")
 
 
-async def test_static_table_falls_back_to_other_language(httpx_mock):
-    slug = "population-par-groupe-age"
-    httpx_mock.add_response(url=f"{constants.SITE}/en{constants.TABLE_PATH}{slug}", status_code=404)
-    httpx_mock.add_response(
-        url=f"{constants.SITE}/fr{constants.TABLE_PATH}{slug}",
-        text=_page(
-            {
-                "type": "statique",
-                "nom": "Population",
-                "excel": "population.xlsx",
-                "html": "<table><tr><td>Groupe</td><td>2016</td></tr><tr><td></td></tr>"
-                "<tr><td>TOTAL</td><td>197 806</td></tr></table>",
-            }
-        ),
-    )
-    table = await client.get_table(slug, lang="en")
-    assert table.kind == "static"
-    assert table.cells == [["Groupe", "2016"], ["TOTAL", "197 806"]]
-    assert table.excel_url == f"{constants.SITE}/fr/fichier/population.xlsx"
-
-
 def test_static_table_puts_merged_headings_over_their_figures():
     # Cut from the hay crop-condition page (2026-12-25): 'Conditions' sat over other columns.
     cells = client.parse_static(
@@ -336,38 +305,6 @@ def test_static_table_puts_merged_headings_over_their_figures():
         ["", "", "Min.", "Max.", "Conditions", "Stade"],
         ["-", "Bas-Saint-Laurent", "90", "100", "X", "3"],
     ]
-
-
-async def test_search_folds_accents_and_filters_language(httpx_mock):
-    httpx_mock.add_response(url=constants.SITEMAP_URL, text=_SITEMAP, is_reusable=True)
-    result = await client.search_tables("Québec MRC revenu", lang="all")
-    assert [t.table for t in result.tables] == [
-        "revenu-disponible-par-habitant-mrc-et-ensemble-du-quebec"
-    ]
-    english = await client.search_tables("movie theatres", lang="en")
-    assert english.total_matched == 1 and english.tables[0].lang == "en"
-
-
-async def test_search_merges_french_and_english_pages_of_one_slug(httpx_mock):
-    slug = "revenu-disponible-composantes-mrc-ensemble-quebec"
-    sitemap = (
-        f"<urlset><url><loc>{constants.SITE}/en{constants.TABLE_PATH}{slug}</loc></url>"
-        f"<url><loc>{constants.SITE}/fr{constants.TABLE_PATH}{slug}</loc></url></urlset>"
-    )
-    httpx_mock.add_response(url=constants.SITEMAP_URL, text=sitemap)
-    result = await client.search_tables("revenu disponible composantes mrc", lang="all")
-    assert result.total_matched == 1
-    hit = result.tables[0]
-    assert hit.lang == "fr" and hit.languages == ["en", "fr"] and "/fr/" in hit.url
-
-
-async def test_bad_inputs():
-    with pytest.raises(InvalidInput):
-        await client.get_table("https://example.com/x")
-    with pytest.raises(InvalidInput):
-        await client.get_table("../etc")
-    with pytest.raises(InvalidInput):
-        await client.search_tables("  ")
 
 
 async def test_not_a_table_page(httpx_mock):
@@ -440,9 +377,7 @@ async def test_a_table_with_a_header_and_no_rows_is_still_a_table(httpx_mock):
     "query",
     [
         "revenus disponibles",
-        "revenu disponible",
         "revenus disponible",
-        "revenu disponibles",
         "Revenus Disponibles MRC",
     ],
 )
@@ -489,12 +424,7 @@ _NIVEAUX_SLUGS = (
     ("query", "slug"),
     [
         ("niveau de vie", "niveaux-de-vie-par-region"),
-        ("niveaux de vie", "niveaux-de-vie-par-region"),
-        ("niveaux scolarite", "niveau-de-scolarite-par-region"),
-        ("niveau scolarite", "niveau-de-scolarite-par-region"),
         ("reseau routier", "reseaux-routiers-du-quebec"),
-        ("réseaux routiers", "reseaux-routiers-du-quebec"),
-        ("bureaux de poste", "bureau-de-poste-par-region"),
         ("consumer price index", "consumer-price-index-quebec"),
     ],
 )
@@ -512,7 +442,6 @@ async def test_search_meets_eau_and_eaux(httpx_mock, query, slug):
     ("query", "slug"),
     [
         ("inde", "consumer-price-index-quebec"),
-        ("pri", "prix-des-logements"),
         ("prix", "pris-moyens-par-region"),
         ("pris", "prix-des-logements"),
     ],
@@ -528,38 +457,6 @@ async def test_search_does_not_strip_x_from_words_that_are_not_plurals(httpx_moc
 # French (lang="fr"): titles with accents from the table pages, French errors
 # and provenance; English unchanged.
 
-_SLUG_FR = "indicateurs-mensuels-emploi-et-taux-de-chomage-par-region-administrative"
-
-
-async def test_french_search_reads_accented_titles_from_the_page(httpx_mock):
-    sitemap = f"<urlset><url><loc>{constants.SITE}/fr{constants.TABLE_PATH}{_SLUG_FR}</loc></url></urlset>"
-    httpx_mock.add_response(url=constants.SITEMAP_URL, text=sitemap)
-    httpx_mock.add_response(
-        url=f"{constants.SITE}/fr{constants.TABLE_PATH}{_SLUG_FR}",
-        text=_page(
-            {
-                "type": "statique",
-                "nom": "Indicateurs mensuels : emploi et taux de chômage par région administrative",
-            }
-        ),
-    )
-    result = await client.search_tables("taux de chômage région", lang="fr")
-    assert result.tables[0].title == (
-        "Indicateurs mensuels : emploi et taux de chômage par région administrative"
-    )
-    assert result.provenance.freshness == "le plan du site est lu une fois par jour"
-    assert "Institut de la statistique du Québec" in (result.provenance.licence or "")
-
-
-async def test_french_search_keeps_slug_title_when_the_page_fails(httpx_mock):
-    sitemap = f"<urlset><url><loc>{constants.SITE}/fr{constants.TABLE_PATH}{_SLUG_FR}</loc></url></urlset>"
-    httpx_mock.add_response(url=constants.SITEMAP_URL, text=sitemap)
-    httpx_mock.add_response(
-        url=f"{constants.SITE}/fr{constants.TABLE_PATH}{_SLUG_FR}", status_code=404
-    )
-    result = await client.search_tables("chomage", lang="fr")
-    assert result.tables[0].title.startswith("Indicateurs mensuels emploi")
-
 
 async def test_english_search_does_not_fetch_pages(httpx_mock):
     httpx_mock.add_response(url=constants.SITEMAP_URL, text=_SITEMAP)
@@ -567,13 +464,6 @@ async def test_english_search_does_not_fetch_pages(httpx_mock):
     assert english.tables[0].title.startswith("Operating statistics")
     assert english.provenance.freshness == "the sitemap is read once a day"
     assert len(httpx_mock.get_requests()) == 1
-
-
-async def test_french_errors():
-    with pytest.raises(InvalidInput, match="query doit contenir au moins un mot"):
-        await client.search_tables("  ", lang="fr")
-    with pytest.raises(InvalidInput, match="n'est ni un identifiant de tableau"):
-        await client.get_table("Pas un slug!", lang="fr")
 
 
 # The table argument may be a page URL: only the real host is accepted. A

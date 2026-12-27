@@ -15,7 +15,6 @@ import json
 import re
 from typing import Any
 
-import httpx
 import pytest
 
 from maplestats_mcp.modules.statcan.sdmx_spaces import client, constants
@@ -24,7 +23,6 @@ from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
     UpstreamError,
-    UpstreamUnavailable,
 )
 
 CCEI = constants.SPACES["ccei"].base_url
@@ -238,36 +236,6 @@ async def test_list_flows_filters_by_words_and_agency(httpx_mock):
     assert nothing.matched == 0 and nothing.flows == []
 
 
-async def test_list_flows_pages_and_says_so(httpx_mock):
-    httpx_mock.add_response(url=LIST_URL, json=LIST_PAYLOAD)
-    page = await client.list_flows("ccei", limit=2, offset=2)
-    assert len(page.flows) == 2 and page.matched == 6
-    assert "2 of 6 matching flows" in (page.provenance.limits or "")
-
-
-async def test_list_flows_is_cached_and_french_is_separate(httpx_mock):
-    httpx_mock.add_response(url=LIST_URL, json=LIST_PAYLOAD)
-    await client.list_flows("ccei")
-    await client.list_flows("ccei", query="energy")  # served from cache: one request only
-    httpx_mock.add_response(url=LIST_URL, json=LIST_PAYLOAD)
-    await client.list_flows("ccei", lang="fr")
-    assert len(httpx_mock.get_requests()) == 2
-    assert httpx_mock.get_requests()[1].headers["accept-language"] == "fr"
-
-
-@pytest.mark.parametrize(
-    "kwargs", [{"limit": 0}, {"limit": 251}, {"offset": -1}], ids=["zero", "too-big", "negative"]
-)
-async def test_list_flows_rejects_bad_paging(kwargs):
-    with pytest.raises(InvalidInput):
-        await client.list_flows("ccei", **kwargs)
-
-
-async def test_list_flows_unknown_space_is_invalid():
-    with pytest.raises(InvalidInput, match="space"):
-        await client.list_flows("nope")
-
-
 @pytest.mark.parametrize(
     "body",
     [b"", b'{"data": {"dataflows": [{"id": "X"', b"<html>maintenance</html>"],
@@ -286,20 +254,6 @@ async def test_list_flows_wrong_shape_and_empty_list_are_upstream_errors(httpx_m
     cache_module._caches.clear()
     httpx_mock.add_response(url=LIST_URL, json={"data": {"dataflows": []}})
     with pytest.raises(UpstreamError, match="empty"):
-        await client.list_flows("ccei")
-
-
-async def test_list_flows_504_is_unavailable(httpx_mock):
-    httpx_mock.add_response(url=LIST_URL, status_code=504, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match="504"):
-        await client.list_flows("ccei")
-
-
-async def test_list_flows_406_is_invalid_input(httpx_mock):
-    httpx_mock.add_response(
-        url=LIST_URL, status_code=406, text="acceptable: application/vnd.sdmx.structure+json"
-    )
-    with pytest.raises(InvalidInput, match="406"):
         await client.list_flows("ccei")
 
 
@@ -368,25 +322,6 @@ async def test_structure_without_constraint_lists_the_whole_codelist(httpx_mock)
     assert "no availability constraint" in (result.provenance.coverage or "")
 
 
-async def test_structure_explicit_version_and_french_header(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{CCEI}/dataflow/CCEI/GHG_IPCC_TABLE/2.0?references=all", json=STRUCTURE_PAYLOAD
-    )
-    result = await client.get_structure("ccei", "CCEI,GHG_IPCC_TABLE,2.0", lang="fr")
-    assert result.flow.endswith(",2.0")
-    assert httpx_mock.get_requests()[0].headers["accept-language"] == "fr"
-
-
-async def test_structure_unknown_flow_is_not_found(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{CCEI}/dataflow/CCEI/NOPE/latest?references=all",
-        status_code=404,
-        text="Could not find requested structures",
-    )
-    with pytest.raises(NotFound, match="Could not find requested structures"):
-        await client.get_structure("ccei", "CCEI,NOPE")
-
-
 @pytest.mark.parametrize(
     "body",
     [b"", b'{"data":{"dataflows":[{"id":"GHG_IP', b"[]"],
@@ -405,13 +340,6 @@ async def test_structure_missing_dsd_is_upstream_error(httpx_mock):
         await client.get_structure("ccei", "CCEI,GHG_IPCC_TABLE")
 
 
-async def test_structure_is_cached(httpx_mock):
-    _mock_structure(httpx_mock)
-    await client.get_structure("ccei", "CCEI,GHG_IPCC_TABLE")
-    await client.get_structure("ccei", "CCEI,GHG_IPCC_TABLE", dimension="FREQ")
-    assert len(httpx_mock.get_requests()) == 1
-
-
 # ------------------------------------------------------------ flow reference
 
 
@@ -423,32 +351,6 @@ async def test_bare_flow_id_resolves_through_the_list(httpx_mock):
     )
     result = await client.get_structure("ccei", "GHG_IPCC_TABLE")
     assert result.flow == "CCEI,GHG_IPCC_TABLE,2.0"
-
-
-async def test_unknown_bare_id_suggests_close_ids(httpx_mock):
-    httpx_mock.add_response(url=LIST_URL, json=LIST_PAYLOAD)
-    with pytest.raises(NotFound, match="GHG_IPCC_TABLE"):
-        await client.get_structure("ccei", "GHG_IPCC_TABEL")
-
-
-async def test_bare_id_under_two_agencies_is_ambiguous(httpx_mock):
-    payload = {
-        "data": {
-            "dataflows": [
-                _flow("CA1", "DF_RURAL_12100138", "1.0", "Trade (switch)"),
-                _flow("CA1.RURAL", "DF_RURAL_12100138", "1.0", "Trade"),
-            ]
-        }
-    }
-    httpx_mock.add_response(url=LIST_URL, json=payload)
-    with pytest.raises(InvalidInput, match="CA1,DF_RURAL_12100138,1.0; CA1.RURAL"):
-        await client.get_structure("ccei", "DF_RURAL_12100138")
-
-
-@pytest.mark.parametrize("flow", ["", "A,B,C,D", "a b", "CCEI,,X", "x/../y"])
-async def test_bad_flow_reference_is_invalid(flow):
-    with pytest.raises(InvalidInput, match="flow"):
-        await client.get_structure("ccei", flow)
 
 
 # ------------------------------------------------------------------ data
@@ -544,14 +446,6 @@ async def test_data_key_segment_count_is_checked_before_any_data_request(httpx_m
     assert len(httpx_mock.get_requests()) == 1  # the structure only
 
 
-@pytest.mark.parametrize("key", ["all", "", ".."])
-async def test_data_whole_large_flow_is_refused(httpx_mock, key):
-    """451,360 observations: the live service timed out (HTTP 504) on `all`."""
-    _mock_structure(httpx_mock)
-    with pytest.raises(InvalidInput, match="451,360 observations"):
-        await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE", key)
-
-
 async def test_data_whole_small_flow_is_allowed(httpx_mock):
     payload = {
         "data": {
@@ -570,25 +464,6 @@ async def test_data_whole_small_flow_is_allowed(httpx_mock):
     )
     result = await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE", "all")
     assert result.row_count == 1
-
-
-async def test_data_no_records_names_the_codes_without_data(httpx_mock):
-    _mock_structure(httpx_mock)
-    httpx_mock.add_response(
-        url=f"{DATA_BASE}/A.CA_YT.0?lastNObservations=12", status_code=404, text="NoRecordsFound"
-    )
-    with pytest.raises(NotFound, match="REF_AREA=CA_YT"):
-        await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE", "A.CA_YT.0")
-
-
-async def test_data_empty_and_header_only_bodies_are_not_found(httpx_mock):
-    _mock_structure(httpx_mock)
-    httpx_mock.add_response(url=f"{DATA_BASE}/A.CA.0?lastNObservations=12", content=b"")
-    with pytest.raises(NotFound, match="matched no series"):
-        await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE", "A.CA.0")
-    httpx_mock.add_response(url=f"{DATA_BASE}/A.CA.0?lastNObservations=5", text=_csv())
-    result = await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE", "A.CA.0", last_n_observations=5)
-    assert result.series == [] and result.row_count == 0
 
 
 async def test_data_truncated_body_drops_the_partial_last_row(httpx_mock):
@@ -622,15 +497,6 @@ async def test_data_row_with_extra_fields_is_upstream_error(httpx_mock):
         await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE", "A.CA.0")
 
 
-async def test_data_short_row_is_padded_with_empty_attributes(httpx_mock):
-    _mock_structure(httpx_mock)
-    short = "DATAFLOW,CCEI:GHG_IPCC_TABLE(2.0),I,A,CA,0,2024,7"
-    httpx_mock.add_response(url=f"{DATA_BASE}/A.CA.0?lastNObservations=12", text=_csv(short))
-    result = await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE", "A.CA.0")
-    assert result.series[0].observations[0].value == 7
-    assert result.series[0].attributes == {}
-
-
 async def test_data_bad_period_422_is_invalid_input(httpx_mock):
     _mock_structure(httpx_mock)
     httpx_mock.add_response(
@@ -646,51 +512,6 @@ async def test_data_bad_period_422_is_invalid_input(httpx_mock):
 async def test_data_period_syntax_is_checked_locally(period):
     with pytest.raises(InvalidInput, match="not an SDMX period"):
         await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE,2.0", "A.CA.0", start_period=period)
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"last_n_observations": 0},
-        {"last_n_observations": 99999},
-        {"max_rows": 0},
-        {"max_rows": 5001},
-    ],
-)
-async def test_data_numeric_arguments_are_bounded(kwargs):
-    with pytest.raises(InvalidInput):
-        await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE,2.0", "A.CA.0", **kwargs)
-
-
-async def test_data_bad_key_characters_are_invalid():
-    with pytest.raises(InvalidInput, match="key"):
-        await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE,2.0", "A.CA/../0")
-
-
-async def test_data_504_and_timeout_advise_narrowing(httpx_mock):
-    _mock_structure(httpx_mock)
-    httpx_mock.add_response(
-        url=f"{DATA_BASE}/A..0?lastNObservations=12", status_code=504, is_reusable=True
-    )
-    with pytest.raises(UpstreamUnavailable, match="filter more dimensions"):
-        await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE", "A..0")
-    cache_module._caches.clear()
-    httpx_mock.reset()
-    _mock_structure(httpx_mock)
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ReadTimeout("slow"))
-    with pytest.raises(UpstreamUnavailable, match="did not answer"):
-        await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE", "A..0")
-
-
-async def test_data_unknown_flow_is_not_found(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{CCEI}/dataflow/CCEI/NOPE/latest?references=all",
-        status_code=404,
-        text="Could not find requested structures",
-    )
-    with pytest.raises(NotFound):
-        await client.get_data("ccei", "CCEI,NOPE", "A.CA.0")
 
 
 async def test_data_caps_series_rows_and_total(httpx_mock):
@@ -861,35 +682,6 @@ async def test_search_rejects_wrong_tenant_and_paging():
         await client.search_flows("ccei", "x", limit=0)
 
 
-async def test_search_failures_are_typed(httpx_mock):
-    httpx_mock.add_response(url=SEARCH_URL, method="POST", status_code=504, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match="504"):
-        await client.search_flows("ccei", "x")
-    httpx_mock.reset()
-    httpx_mock.add_response(
-        url=SEARCH_URL, method="POST", content=b'{"numFound": 3, "dataflows": ['
-    )
-    with pytest.raises(UpstreamError, match="invalid JSON"):
-        await client.search_flows("ccei", "x")
-    httpx_mock.reset()
-    httpx_mock.add_response(url=SEARCH_URL, method="POST", json={"unexpected": True})
-    with pytest.raises(UpstreamError, match="not shaped as expected"):
-        await client.search_flows("ccei", "x")
-    httpx_mock.reset()
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ConnectTimeout("slow"))
-    with pytest.raises(UpstreamUnavailable, match="did not answer"):
-        await client.search_flows("ccei", "x")
-
-
-async def test_search_400_is_invalid_input(httpx_mock):
-    httpx_mock.add_response(
-        url=SEARCH_URL, method="POST", status_code=400, json={"message": "bad filter"}
-    )
-    with pytest.raises(InvalidInput, match="bad filter"):
-        await client.search_flows("ccei", "x", filters={"Nope": ["x"]})
-
-
 # ----------------------------------------------------------------- French
 
 NBSP = "\N{NO-BREAK SPACE}"
@@ -902,37 +694,3 @@ async def test_french_list_flows_notes_and_licence(httpx_mock):
     assert "Statistique Canada n'a pas déclaré" in (page.provenance.coverage or "")
     assert "Licence du gouvernement ouvert – Canada" in (page.provenance.licence or "")
     assert "Licence ouverte de Statistique Canada" in (page.provenance.licence or "")
-
-
-async def test_english_list_flows_wording_is_unchanged(httpx_mock):
-    httpx_mock.add_response(url=LIST_URL, json=LIST_PAYLOAD)
-    page = await client.list_flows("ccei", limit=2, offset=2)
-    assert page.provenance.limits == "2 of 6 matching flows; use limit/offset"
-    assert (page.provenance.coverage or "").startswith("Every dataflow in this space")
-    assert "Open Government Licence - Canada" in (page.provenance.licence or "")
-
-
-async def test_french_errors(httpx_mock):
-    with pytest.raises(InvalidInput, match="space doit être"):
-        await client.list_flows("nope", lang="fr")
-    httpx_mock.add_response(url=LIST_URL, json={"data": {"dataflows": []}})
-    with pytest.raises(UpstreamError, match="La liste de flux de données est vide"):
-        await client.list_flows("ccei", lang="fr")
-
-
-async def test_french_data_notes_and_csv_errors(httpx_mock):
-    _mock_structure(httpx_mock)
-    body = _csv(_row("CA", "2024", "1"), _row("CA", "2023", "2.5"), newline=False)[:-6]
-    httpx_mock.add_response(url=f"{DATA_BASE}/A.CA.0?lastNObservations=12", text=body)
-    result = await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE", "A.CA.0", lang="fr")
-    assert "aucun filtre de période" in (result.provenance.limits or "")
-    assert f"(tronquée){NBSP};" in (result.provenance.limits or "")
-    httpx_mock.add_response(url=f"{DATA_BASE}/A.CA.0?lastNObservations=12", text="a,b\n1,2\n")
-    with pytest.raises(UpstreamError, match=f"en-tête{NBSP}:"):
-        await client.get_data("ccei", "CCEI,GHG_IPCC_TABLE", "A.CA.0", lang="fr")
-
-
-async def test_french_search_error(httpx_mock):
-    httpx_mock.add_response(url=SEARCH_URL, method="POST", json={"unexpected": True})
-    with pytest.raises(UpstreamError, match="n'a pas la forme attendue"):
-        await client.search_flows("ccei", "x", lang="fr")

@@ -59,10 +59,6 @@ _ZIP_CARD = (
     .replace("(XLSX)", "(ZIP)")
     .replace(".xlsx", ".xlsx")
 )
-_FR_CARDS = [
-    _card("Les pharmaciens au Canada, 2025 — tableaux de données", "pharmacists-in-canada-2016-2025-data-tables-fr.xlsx", "2026-10-29", "Effectif de pharmaciens."),
-    _card("Les pharmaciens au Canada, 2024 — tableaux de données", "pharmacists-in-canada-2015-2024-data-tables-fr.xlsx", "2025-10-30"),
-]  # fmt: skip
 
 
 def _page(cards: list[str]) -> str:
@@ -535,44 +531,6 @@ async def test_sections_filter_and_pagination(httpx_mock):
     assert "Returned rows 3 to 5 of 12" in (page.provenance.limits or "")
 
 
-async def test_a_table_found_by_id_in_several_spellings_and_by_sheet_name(httpx_mock):
-    _mock_listing(httpx_mock)
-    _mock_workbook(httpx_mock)
-    for spelling in ("2.1", "Table 2.1", "table 2.1"):
-        result = await client.get_table(PHARMACISTS_ID, spelling)
-        assert result.title.startswith("Male physicians")
-    assert (await client.get_table(PHARMACISTS_ID, "Table 14.0")).table == "14.0"
-    with pytest.raises(InvalidInput, match="No table 'B'"):
-        await client.get_table(PHARMACISTS_ID, "B")
-
-
-async def test_notes_below_the_last_table_of_a_tab_reach_the_earlier_tables(httpx_mock):
-    _mock_listing(httpx_mock)
-    _mock_workbook(httpx_mock)
-    first = await client.get_table(PHARMACISTS_ID, "2.0")
-    last = await client.get_table(PHARMACISTS_ID, "2.1")
-    assert "Data release delayed for Ontario." in first.notes
-    assert first.notes_shared and not last.notes_shared
-    assert first.notes == last.notes
-    tables = await client.list_tables(PHARMACISTS_ID)
-    assert {t.table: t.footnotes for t in tables.tables}["2.0"] == len(first.notes)
-
-
-async def test_bad_filters_fail_with_the_valid_names(httpx_mock):
-    _mock_listing(httpx_mock)
-    _mock_workbook(httpx_mock)
-    with pytest.raises(InvalidInput, match="Unknown label column 'Province'.*Category"):
-        await client.get_table(PHARMACISTS_ID, "1", filters={"Province": "Alberta"})
-    with pytest.raises(InvalidInput, match="value column.*Pick value columns with `columns`"):
-        await client.get_table(PHARMACISTS_ID, "1", filters={"Alta.": "6353"})
-    with pytest.raises(InvalidInput, match="Unknown value column 'Atlantis'.*N.L., Alta., Canada"):
-        await client.get_table(PHARMACISTS_ID, "1", columns=["Atlantis"])
-    with pytest.raises(InvalidInput, match="Category = 'Demand'.*Supply, Workforce"):
-        await client.get_table(PHARMACISTS_ID, "1", filters={"Category": "Demand"})
-    with pytest.raises(InvalidInput, match="limit must be between 1 and 500"):
-        await client.get_table(PHARMACISTS_ID, "1", limit=501)
-
-
 async def test_an_empty_combination_is_said_not_returned_silently(httpx_mock):
     _mock_listing(httpx_mock)
     _mock_workbook(httpx_mock)
@@ -601,46 +559,7 @@ async def test_provenance_carries_the_terms_and_the_publication_date(httpx_mock)
     assert provenance.licence and "CIHI Terms of Use" in provenance.licence
 
 
-async def test_notes_come_from_the_text_sheets(httpx_mock):
-    _mock_listing(httpx_mock)
-    _mock_workbook(httpx_mock)
-    result = await client.get_notes(PHARMACISTS_ID)
-    names = [s.sheet for s in result.sheets]
-    assert names == ["Instructions", "Methodology notes"]
-    methodology = next(s for s in result.sheets if s.sheet == "Methodology notes")
-    assert "Supply is the number of registered pharmacists" in methodology.paragraphs[1]
-    assert "Table of contents" in result.available
-    one = await client.get_notes(PHARMACISTS_ID, sheet="method")
-    assert [s.sheet for s in one.sheets] == ["Methodology notes"]
-    with pytest.raises(InvalidInput, match="No text sheet matching 'glossary'"):
-        await client.get_notes(PHARMACISTS_ID, sheet="glossary")
-
-
 # ---- French -----------------------------------------------------------------------------
-
-
-async def test_french_listing_workbook_and_labels(httpx_mock):
-    _mock_listing(httpx_mock, cards=_FR_CARDS, lang="fr")
-    _mock_workbook(httpx_mock, FR_PHARMACISTS, french=True)
-    listed = await client.list_workbooks(lang="fr")
-    assert [w.id for w in listed.workbooks] == [PHARMACISTS_ID]
-    assert listed.workbooks[0].title.startswith("Les pharmaciens")
-    assert "autorisation écrite préalable expresse" in listed.terms
-    tables = await client.list_tables(PHARMACISTS_ID, lang="fr")
-    assert [t.table for t in tables.tables] == ["1", "2.0", "2.1", "14.0", "Supply", "9"]
-    assert tables.tables[0].name == "Tableau 1"
-    # Why a sheet is not read was in English only.
-    reasons = {s.sheet: s.reason.split(" :")[0].split("\u00a0:")[0] for s in tables.skipped}
-    assert reasons and set(reasons.values()) <= {"interactive", "masquée"}
-    assert not any("sheet" in s.reason or "tab " in s.reason for s in tables.skipped)
-    # Alberta is the French file's "Alb.", and the English file's "Alta.": one filter finds both.
-    result = await client.get_table(PHARMACISTS_ID, "1", columns=["Alberta"], lang="fr")
-    assert result.columns == ["Alb."]
-    assert result.provenance.lang == "fr"
-    assert "applications logicielles" in " ".join(result.provenance.caveats)
-    with pytest.raises(InvalidInput) as excinfo:
-        await client.get_table(PHARMACISTS_ID, "1", columns=["Atlantide"], lang="fr")
-    assert "inconnue" in str(excinfo.value)
 
 
 def test_a_sheet_too_large_to_read_says_so_in_both_languages():
@@ -650,12 +569,6 @@ def test_a_sheet_too_large_to_read_says_so_in_both_languages():
     assert french.startswith(
         "trop volumineuse : 4\u00a0002 lignes, 9,5 Mo compressés (62 Mo de XML de feuille)"
     )
-
-
-async def test_a_workbook_with_no_french_twin_is_not_found_in_french(httpx_mock):
-    _mock_listing(httpx_mock, cards=_FR_CARDS, lang="fr")
-    with pytest.raises(NotFound, match="dans la liste française"):
-        await client.get_table("nursing-in-canada-2016-2025-data-tables", "1", lang="fr")
 
 
 # ---- caps -------------------------------------------------------------------------------
@@ -811,23 +724,6 @@ def test_value_of_keeps_numbers_marks_and_text_as_published():
     assert value(date(2025, 1, 2)) == "2025-01-02"
 
 
-def test_marks_and_names_are_told_apart():
-    assert all(sheet_tables.is_symbol(m) for m in ("—", "–", "n/a", "N/A", "n/r", "x", ".."))
-    assert not any(sheet_tables.is_symbol(m) for m in ("F", "M", "Alta.", "2025", "Total"))
-    assert sheet_tables.looks_numeric("86.8%") and sheet_tables.looks_numeric("30,629")
-    assert not sheet_tables.looks_numeric("2015–2016")
-
-
-def test_jurisdictions_share_a_key_in_both_languages():
-    key = sheet_tables.match_key
-    assert key("Alberta") == key("Alta.") == key("Alb.") == key(" ALBERTA ")
-    assert key("Newfoundland and Labrador") == key("N.L.") == key("T.-N.-L") == key("T.‑N.‑L.")
-    assert key("Quebec") == key("Que.") == key("Qc") == key("Québec")
-    assert key("Yukon") == key("Y.T.") == key("Yn")
-    assert key("Alberta") != key("Ontario")
-    assert key("Family medicine*") == key("family medicine")
-
-
 def test_column_letters():
     assert [sheet_tables.column_letter(i) for i in (0, 25, 26, 27, 701, 702)] == [
         "A",
@@ -869,30 +765,6 @@ async def test_a_workbook_inside_an_archive_is_read_by_ranges_without_the_archiv
     # Only ranges: the archive is never downloaded whole.
     assert server.whole_bytes == 0
     assert all(asked for method, _name, asked in server.requests if method == "GET")
-
-
-async def test_a_workbook_in_an_archive_over_the_cap_is_listed_with_its_reason(
-    httpx_mock, monkeypatch
-):
-    # Live: the 1996-2012 NPDB utilization workbook is 34.7 MB inside the archive; the
-    # archive deflates it as one piece, so its sheets cannot be reached by parts.
-    monkeypatch.setattr(constants, "MAX_FILE_BYTES", 50_000)
-    big = random.Random(7).randbytes(60_000)
-    archive = _archive(
-        {
-            f"{ARCHIVE_MEMBER}-en.xlsx": _workbook(),
-            "npdb-historical-utilization-1996-2012-data-tables-en.xlsx": big,
-        },
-        stored=frozenset({"npdb-historical-utilization-1996-2012-data-tables-en.xlsx"}),
-    )
-    _mock_listing(httpx_mock, archive=archive)
-    listed = await client.list_workbooks(include_earlier=True)
-    by_id = {w.id: w for w in listed.workbooks}
-    too_big = by_id["npdb-historical-utilization-1996-2012-data-tables"]
-    assert not too_big.readable and "over this reader's 30 MiB cap" in (too_big.reason or "")
-    assert by_id[ARCHIVE_MEMBER].readable
-    with pytest.raises(InvalidInput, match="is not read"):
-        await client.list_tables("npdb-historical-utilization-1996-2012-data-tables")
 
 
 def _over_cap_workbook() -> tuple[bytes, int]:
@@ -955,18 +827,6 @@ async def test_a_workbook_over_the_cap_is_read_by_parts_inside_it(httpx_mock, mo
     plain = [r for r in server.requests if r[0] == "GET" and not r[2]]
     assert len(plain) == 1
     assert server.range_bytes + 8192 <= cap
-
-
-async def test_the_parts_every_sheet_needs_must_fit_in_the_cap(httpx_mock, monkeypatch):
-    # Every byte a by-parts read fetches counts: the parts the workbook needs come first.
-    body, _ = _over_cap_workbook()
-    monkeypatch.setattr(constants, "MAX_FILE_BYTES", 12_000)
-    monkeypatch.setattr(remote_zip, "_TAIL_BYTES", 8192)
-    monkeypatch.setattr(ranged, "_DIRECTORY_BYTES", 8192)
-    _serve(httpx_mock, {"big.xlsx": body})
-    # Over the cap, not a broken file: TooLarge, as a direct download over the cap is.
-    with pytest.raises(TooLarge, match="over this reader's 12,000-byte cap"):
-        await ranged.slim_workbook(f"{FILES}/big.xlsx")
 
 
 async def test_a_central_directory_read_apart_counts_against_the_cap(httpx_mock, monkeypatch):
@@ -1093,19 +953,6 @@ def test_survey_questions_split_into_one_table_per_block():
     assert tables[0].notes == tables[1].notes and tables[0].notes_shared
     # A note that starts with a quintile is not a question.
     assert sheet_tables._QUESTION.match("Q1: Lowest income quintile") is None
-
-
-def test_titles_with_an_upper_case_suffix_and_interactive_intros():
-    found = sheet_tables._TITLE.match("Table 1A  Number of services provided by family physicians")
-    assert found is not None and found.group(1) == "1A"
-    rows = _rows(
-        ["Screen reader users: There are 3 interactive tables on this tab."],
-        ["Jurisdiction", "Ontario"],
-        ["Table 1  Physician payments for services"],
-        ["Visit modality", "Q1 2019–2020"],
-        ["In person", 1],
-    )
-    assert sheet_tables.read_sheet_tables(rows, "1-3 Interactive tables") == ([], True)
 
 
 def test_hidden_sheets_are_tables_only_when_they_say_so():

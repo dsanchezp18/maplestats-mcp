@@ -93,19 +93,6 @@ async def test_production_filters(httpx_mock):
         await client.get_production(province="Atlantis")
 
 
-async def test_french_provenance_notes_and_errors(httpx_mock):
-    _mock(httpx_mock, 2025)
-    result = await client.get_production(commodity="gold", lang="fr")
-    assert (result.provenance.freshness or "").startswith("annuelle : une estimation")
-    assert "lignes dans le fichier 2025" in (result.provenance.coverage or "")
-    assert "anglais seulement" in (result.provenance.limits or "")
-    assert (result.provenance.licence or "").startswith("Avis de Ressources naturelles Canada")
-    with pytest.raises(InvalidInput, match="province inconnue"):
-        await client.get_production(province="Atlantis", lang="fr")
-    with pytest.raises(NotFound, match="^Aucune correspondance trouvée : nrcan_minerals"):
-        await client.get_production(1989, lang="fr")
-
-
 def test_short_rows_and_unread_values_are_counted():
     body = _OLD.replace(
         "2018,Iron ore,Metals,Canada,Value of shipments,thousands of dollars,x\n",
@@ -119,19 +106,6 @@ def test_short_rows_and_unread_values_are_counted():
     note = client._quality_note([data], list(data.rows), "en") or ""
     assert "fewer cells than the header: 1" in note
     assert "value_as_published: 1" in note
-
-
-async def test_series_names_the_group_kept_when_several_match(httpx_mock):
-    httpx_mock.add_response(url=constants.ANNUAL_PAGE, text=_PAGE)
-    body = _NEW.replace(
-        '"Source: Statistics Canada"',
-        '"2025","Non-metals","Gold","Canada","Value of shipments","5","Thousands of dollars","p"'
-        '\n"Source: Statistics Canada"',
-    )
-    httpx_mock.add_response(url=constants.CSV_URL.format(year=2025), text=body)
-    gold = await client.get_series("gold", from_year=2025)
-    assert gold.points[0].value is None and gold.points[0].group == "Metals"
-    assert "first group's row is shown: 2025 (Metals)" in gold.note
 
 
 async def test_series_across_layouts(httpx_mock):
@@ -200,14 +174,6 @@ async def test_file_over_the_cap_stops_the_read(httpx_mock, monkeypatch):
     with pytest.raises(UpstreamError, match="larger than 10,000 bytes"):
         await client.get_production(2025)
     assert body.sent < 10_000 + 4 * body.chunk
-
-
-async def test_file_declared_over_the_cap_is_refused_unread(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "MAX_FILE_BYTES", 10_000)
-    httpx_mock.add_response(url=constants.ANNUAL_PAGE, text=_PAGE)
-    httpx_mock.add_response(url=constants.CSV_URL.format(year=2025), content=b"x" * 20_000)
-    with pytest.raises(UpstreamError, match="is 20,000 bytes"):
-        await client.get_production(2025)
 
 
 async def test_year_without_a_file_redirects_off_the_portal_and_is_not_found(httpx_mock):

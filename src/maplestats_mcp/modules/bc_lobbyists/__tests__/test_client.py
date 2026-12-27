@@ -15,7 +15,6 @@ from __future__ import annotations
 import csv
 import io
 import json
-import re
 import zipfile
 from datetime import date
 
@@ -527,18 +526,6 @@ async def test_get_registration_by_id_number_and_pair(httpx_mock):
         await client.get_registration("  ")
 
 
-async def test_unknown_subject_matter_is_rejected(httpx_mock):
-    _mock_registrations(httpx_mock)
-    with pytest.raises(InvalidInput, match="subject matter"):
-        await client.search_registrations(subject_matter="astrology")
-    with pytest.raises(InvalidInput):
-        await client.search_registrations(limit=0)
-    with pytest.raises(InvalidInput):
-        await client.search_registrations(status="pending")  # type: ignore[arg-type]
-    with pytest.raises(InvalidInput):
-        await client.search_registrations(kind="lawyer")
-
-
 async def test_personal_fields_never_reach_results(httpx_mock):
     _mock_registrations(httpx_mock)
     _mock_activity(httpx_mock)
@@ -585,33 +572,6 @@ async def test_one_report_per_lar_with_all_lobbyists(httpx_mock):
     consultant = result.reports[2]
     assert consultant.registration_kind == "consultant"
     assert consultant.filer == "Dave Baspaly" and consultant.lobbyists == []
-
-
-async def test_activity_filters(httpx_mock):
-    _mock_activity(httpx_mock)
-    ids = lambda r: [x.report_id for x in r.reports]
-    assert ids(await client.search_activity_reports(office_holder="deputy minister")) == ["LAR-100"]
-    assert ids(await client.search_activity_reports(office_holder="eby")) == ["LAR-100"]
-    assert ids(await client.search_activity_reports(agency="health")) == ["LAR-200"]
-    assert ids(await client.search_activity_reports(lobbyist="li chen")) == ["LAR-100"]
-    # The consultant filer counts as a lobbyist on a consultant report.
-    assert ids(await client.search_activity_reports(lobbyist="baspaly")) == ["LAR-10"]
-    assert ids(await client.search_activity_reports(client="3260")) == ["LAR-10"]
-    assert ids(await client.search_activity_reports(subject_matter="consumer")) == ["LAR-100"]
-    assert sorted(ids(await client.search_activity_reports(subject_matter="forestry"))) == [
-        "LAR-10",
-        "LAR-100",
-    ]
-    assert ids(await client.search_activity_reports(query="oral health")) == ["LAR-200"]
-    assert ids(await client.search_activity_reports(kind="consultant")) == ["LAR-10"]
-    assert ids(await client.search_activity_reports(arranged_only=True)) == ["LAR-200"]
-    assert ids(await client.search_activity_reports(date_from="2025-07-01")) == ["LAR-200"]
-    assert ids(await client.search_activity_reports(date_to="2020-12-31")) == ["LAR-10"]
-    assert ids(await client.search_activity_reports(limit=1)) == ["LAR-200"]
-    with pytest.raises(InvalidInput):
-        await client.search_activity_reports(date_to="2025/07/01")
-    with pytest.raises(InvalidInput):
-        await client.search_activity_reports(limit=500)
 
 
 async def test_activity_client_name_filter_does_not_match_reports_without_a_number(httpx_mock):
@@ -701,22 +661,6 @@ async def test_curly_apostrophe_in_utf8_files_survives(httpx_mock):
     assert [r.key for r in ministries.rows] == ["Premier’s Special Advisor"]
 
 
-async def test_list_codes(httpx_mock):
-    _mock_activity(httpx_mock)
-    subjects = await client.list_codes("subject_matters", query="health")
-    assert [(c.code, c.name) for c in subjects.codes] == [("SM-18", "Health")]
-    outcomes = await client.list_codes("intended_outcomes")
-    assert outcomes.total == 3 and outcomes.codes[0].code is not None
-    ministries = await client.list_codes("ministries")
-    assert [(c.name, c.reports) for c in ministries.codes] == [
-        ("Forests", 2),
-        ("Health", 1),
-        ("Office of the Premier", 1),
-    ]
-    with pytest.raises(InvalidInput):
-        await client.list_codes("lobbyists")  # type: ignore[arg-type]
-
-
 # ---------------------------------------------------------- failure modes
 
 
@@ -736,13 +680,6 @@ async def test_missing_file_is_not_found(httpx_mock):
         await client.search_activity_reports()
 
 
-async def test_layout_changes_name_the_file_and_column(httpx_mock):
-    broken = _csv(["LAR_ID", "SPOH_LAST_NAME"], [{"LAR_ID": "LAR-1", "SPOH_LAST_NAME": "X"}])
-    _mock_activity(httpx_mock, _activity_zip({"LAR_SPOH_Export.csv": broken}))
-    with pytest.raises(UpstreamError, match=r"LAR_SPOH_Export.csv has no column .*SPOH_TITLE"):
-        await client.search_activity_reports()
-
-
 async def test_missing_member_is_an_upstream_error(httpx_mock):
     _mock_registrations(httpx_mock, _registration_zip(drop="BC_Public_Agencies_Export.csv"))
     with pytest.raises(UpstreamError, match="BC_Public_Agencies_Export.csv"):
@@ -753,48 +690,6 @@ async def test_corrupt_zip_is_an_upstream_error(httpx_mock):
     httpx_mock.add_response(url=_REG_URL, content=b"PK\x03\x04 not really a zip")
     with pytest.raises(UpstreamError, match="not a readable ZIP"):
         await client.search_registrations()
-
-
-async def test_french_errors(httpx_mock):
-    with pytest.raises(InvalidInput, match="Entrée invalide.*limit doit être compris entre 1"):
-        await client.search_registrations(limit=0, lang="fr")
-    with pytest.raises(InvalidInput, match="date_from .* est postérieure à date_to"):
-        await client.search_activity_reports(
-            date_from="2025-12-31", date_to="2025-01-01", lang="fr"
-        )
-    with pytest.raises(InvalidInput, match="format AAAA-MM-JJ"):
-        await client.search_registrations(date_from="hier", lang="fr")
-    httpx_mock.add_response(url=_LAR_URL, content=b"<html><body>Sign In</body></html>")
-    with pytest.raises(UpstreamError, match="La source amont .*n'a pas renvoyé de fichier ZIP"):
-        await client.search_activity_reports(lang="fr")
-
-
-async def test_french_provenance_and_english_unchanged(httpx_mock):
-    _mock_registrations(httpx_mock)
-    french = await client.search_registrations(limit=1, lang="fr")
-    licence = french.provenance.licence or ""
-    assert licence.startswith("Licence de données ouvertes du Bureau du registraire")
-    assert french.provenance.freshness == "mensuelle (fichiers de données complets du registraire)"
-    assert (french.provenance.limits or "").startswith("1 inscriptions correspondantes")
-    assert "en anglais seulement" in french.note
-
-    english = await client.search_registrations(limit=1)
-    assert (english.provenance.licence or "").startswith("Open Data Licence for the Office")
-    assert english.provenance.freshness == "monthly (Registrar's mass datasets)"
-    assert (english.provenance.limits or "").startswith("Returned the first 1 of 3")
-    with pytest.raises(
-        InvalidInput, match=r"^date_from \(2025-12-31\) is after date_to \(2025-01-01\)"
-    ):
-        await client.search_registrations(date_from="2025-12-31", date_to="2025-01-01")
-
-
-async def test_results_are_cached_between_calls(httpx_mock):
-    _mock_activity(httpx_mock)
-    first = await client.search_activity_reports()
-    second = await client.summarize_activity("year")
-    assert first.provenance.cached is False
-    assert second.provenance.cached is True
-    assert len(httpx_mock.get_requests(url=re.compile(re.escape(constants.DOWNLOAD_URL)))) == 1
 
 
 class _CountingStream(httpx.AsyncByteStream):

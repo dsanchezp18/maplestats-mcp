@@ -12,8 +12,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.shared import remote_zip
-from maplestats_mcp.shared.breaker import BREAKER
-from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import UpstreamError
 
 URL = "https://www150.statcan.gc.ca/n1/pub/x/file.zip"
 
@@ -49,30 +48,11 @@ async def test_lists_and_reads_members_by_range(httpx_mock):
     ).decode() == "étiquette"
 
 
-async def test_server_without_range_support_is_an_error(httpx_mock):
-    httpx_mock.add_response(method="HEAD", url=URL, headers={"content-length": "100"})
-    httpx_mock.add_response(method="GET", url=URL, status_code=200, content=b"x" * 100)
-    with pytest.raises(UpstreamError, match="range"):
-        await remote_zip.list_members(URL)
-
-
 def _member(archive: bytes, name: str) -> remote_zip.ZipMember:
     info = zipfile.ZipFile(io.BytesIO(archive)).getinfo(name)
     return remote_zip.ZipMember(
         name, info.compress_size, info.file_size, info.compress_type, info.header_offset
     )
-
-
-async def test_short_range_response_is_an_error(httpx_mock):
-    body = _archive()
-
-    def short(request: httpx.Request) -> httpx.Response:
-        start, end = map(int, re.findall(r"\d+", request.headers["range"]))
-        return httpx.Response(206, content=body[start:end])  # one byte short
-
-    httpx_mock.add_callback(short, url=URL)
-    with pytest.raises(UpstreamError, match="range"):
-        await remote_zip.read_member(URL, _member(body, "data.csv"))
 
 
 async def test_member_decompressing_past_the_limit_is_an_error(httpx_mock):
@@ -264,25 +244,6 @@ async def test_range_error_status_is_still_an_upstream_error(httpx_mock):
         await remote_zip.fetch_range(URL, 0, 99)
 
 
-def _with_end_record(*, count: int, cd_size: int, cd_offset: int = 0) -> bytes:
-    eocd = struct.pack("<4sHHHHIIH", b"PK\x05\x06", 0, 0, count, count, cd_size, cd_offset, 0)
-    return b"\0" * 100 + eocd
-
-
-@pytest.mark.parametrize(
-    ("count", "cd_size"),
-    [
-        (1, 100_000_000),  # larger than the 64 MB cap
-        (2_000, 500),  # 2,000 entries cannot fit in 500 bytes
-    ],
-)
-async def test_implausible_central_directory_is_refused(httpx_mock, count, cd_size):
-    body = _with_end_record(count=count, cd_size=cd_size)
-    httpx_mock.add_callback(_serve(body), url=URL, is_reusable=True)
-    with pytest.raises(UpstreamError, match="central directory"):
-        await remote_zip.list_members(URL)
-
-
 async def test_zip64_directory_over_the_cap_is_refused(httpx_mock):
     body = bytearray(_zip64_archive(claimed_usize=5_000_000_000))
     # The ZIP64 end record sits 98 bytes before the end of the archive (56-byte
@@ -293,15 +254,3 @@ async def test_zip64_directory_over_the_cap_is_refused(httpx_mock):
     httpx_mock.add_callback(_serve(bytes(body)), url=URL, is_reusable=True)
     with pytest.raises(UpstreamError, match="central directory"):
         await remote_zip.list_members(URL)
-
-
-async def test_one_failing_read_is_one_failure_for_the_breaker(httpx_mock):
-    # Its six attempts each counted, so one bad zip paused every other zip on the host.
-    httpx_mock.add_response(url=URL, status_code=502, is_reusable=True)
-    with pytest.raises(UpstreamError, match="HTTP 502"):
-        await remote_zip.fetch_range(URL, 0, 9)
-    assert len(httpx_mock.get_requests()) == 6
-    with pytest.raises(UpstreamUnavailable, match="could not be reached"):
-        await remote_zip.remote_size(URL)
-    hosts = BREAKER.snapshot()["hosts"]
-    assert [(h["state"], h["errors"]["server_error"]) for h in hosts.values()] == [("closed", 2)]

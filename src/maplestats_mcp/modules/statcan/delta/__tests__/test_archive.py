@@ -18,7 +18,7 @@ import httpx
 import pytest
 
 from maplestats_mcp import config
-from maplestats_mcp.modules.statcan.delta import archive, client, realtime, scan_index
+from maplestats_mcp.modules.statcan.delta import archive, realtime, scan_index
 from maplestats_mcp.shared import cache
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 from maplestats_mcp.shared.remote_zip import ZipMember
@@ -223,21 +223,6 @@ async def test_list_tables_reads_the_metadata_only(httpx_mock):
     assert csv_start is not None
 
 
-async def test_list_tables_detail_for_one_table_and_french(httpx_mock):
-    _mock_day(httpx_mock)
-    result = await archive.list_tables(DAY, product_id=10100001, include_members=True, lang="fr")
-    table = result.tables[0]
-    assert result.table_count == 4
-    assert result.returned == 1
-    assert table.frequency == "Mensuelle"
-    assert table.archive_status == "ACTIF"
-    assert [m.name_en for m in table.dimensions[0].members or []] == ["Canada", "Alberta"]
-    assert (table.dimensions[0].members or [])[1].terminated is True
-    assert table.corrections is not None
-    assert table.corrections[0].note == "Données de 2016 révisées."
-    assert table.corrections[0].date == "2018-10-02"
-
-
 async def test_list_tables_filters_and_caps(httpx_mock):
     _mock_day(httpx_mock)
     by_title = await archive.list_tables(DAY, query="exchange")
@@ -318,31 +303,6 @@ async def test_read_table_in_metadata_without_rows(httpx_mock, small_chunks):
     assert result.row_count == 0
     assert result.csv_rows_found is False
     assert any("metadata-only" in note for note in result.notes)
-
-
-async def test_read_table_not_in_the_release_does_not_touch_the_csv(httpx_mock):
-    requests: list[tuple[str, str]] = []
-    _mock_day(httpx_mock, requests=requests)
-    with pytest.raises(NotFound, match="wds_get_full_table_download"):
-        await archive.read_table(DAY, 99999999)
-    csv_reads = [r for r in requests if r[0] == "GET"]
-    # Directory tail, local headers and the two small XML members only.
-    assert len(csv_reads) <= 6
-
-
-async def test_read_table_past_the_scan_ceiling_points_to_wds(
-    httpx_mock, small_chunks, monkeypatch
-):
-    _mock_day(httpx_mock)
-    monkeypatch.setattr(config, "get_delta_max_scan_bytes", lambda: 3000)
-    with pytest.raises(UpstreamError) as caught:
-        await archive.read_table(DAY, 40000001)
-    message = str(caught.value)
-    assert "wds_get_changed_series_data" in message
-    assert "wds_get_full_table_download" in message
-    assert "was not reached" in message
-    assert "up to productId 20000001" in message
-    assert "No resume point" in message
 
 
 # Large enough for several deflate blocks (about 600 KB compressed).
@@ -489,35 +449,9 @@ async def test_every_delta_request_opens_a_fresh_connection(httpx_mock, small_ch
     assert all("range" in r.headers for r in sent if r.method == "GET")
 
 
-async def test_unsorted_csv_is_an_error(httpx_mock, small_chunks):
-    rows = _csv({20000001: 3, 10100001: 3})
-    _mock_day(httpx_mock, csv=rows)
-    with pytest.raises(UpstreamError, match="sorted"):
-        await archive.read_table(DAY, 20000001)
-
-
 async def test_missing_csv_column_is_an_error(httpx_mock):
     _mock_day(httpx_mock, csv=_csv(BLOCKS).replace("vectorId", "vector"))
     with pytest.raises(UpstreamError, match="vectorId"):
-        await archive.read_table(DAY, 10100001)
-
-
-@pytest.mark.parametrize(
-    ("original", "damaged", "column"),
-    [
-        ("101000010,", "10x00010,", "vectorId"),
-        (",0.25,2026-10-02T08:30,", ",n/a,2026-10-02T08:30,", "value"),
-        (",2026-10-02T08:30,0,2,6", ",2026-10-02T08:30,0,two,6", "decimals"),
-    ],
-)
-async def test_a_non_numeric_csv_field_names_its_column(
-    httpx_mock, small_chunks, original, damaged, column
-):
-    """A bad cell used to surface as `invalid literal for int()` with no column."""
-    csv = _csv(BLOCKS)
-    assert original in csv
-    _mock_day(httpx_mock, csv=csv.replace(original, damaged, 1))
-    with pytest.raises(UpstreamError, match=f"column {column}"):
         await archive.read_table(DAY, 10100001)
 
 
@@ -527,15 +461,6 @@ async def test_a_short_csv_row_names_the_missing_column(httpx_mock, small_chunks
     _mock_day(httpx_mock, csv=csv.replace(first_row, ",".join(first_row.split(",")[:6]), 1))
     with pytest.raises(UpstreamError, match="no .* column"):
         await archive.read_table(DAY, 10100001)
-
-
-async def test_archive_without_the_three_members_is_an_error(httpx_mock):
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w") as bundle:
-        bundle.writestr("other.txt", "x")
-    httpx_mock.add_callback(_serve(buffer.getvalue()), url=URL, is_reusable=True)
-    with pytest.raises(UpstreamError, match="codeSet.xml"):
-        await archive.list_tables(DAY)
 
 
 def _page(stamps: list[str]) -> str:
@@ -588,20 +513,6 @@ async def test_list_files_reports_status_and_sizes(httpx_mock):
         "past retention (the oldest file kept is 2026-09-24; about 47 business days are available)"
     )
     assert any("5 releases" in note for note in result.notes)
-
-
-async def test_list_files_in_french(httpx_mock):
-    httpx_mock.add_response(url=PAGE, text=_page(LISTED), is_reusable=True)
-    result = await archive.list_files(date="2026-09-30", lang="fr")
-    assert result.files[0].weekday == "vendredi"
-    assert (
-        result.requested_status == "aucune diffusion ce jour-là (jour férié ou jour sans diffusion)"
-    )
-    assert any(
-        "«\N{NO-BREAK SPACE}5 diffusions\N{NO-BREAK SPACE}»" in note for note in result.notes
-    )
-    assert result.provenance.freshness == "Mis à jour chaque jour ouvrable vers 8 h 30, HE."
-    assert "Licence ouverte de Statistique Canada" in (result.provenance.licence or "")
 
 
 async def test_missing_date_and_bad_arguments_in_french(httpx_mock):
@@ -663,30 +574,6 @@ async def test_list_files_with_sizes_caps_heads_in_flight(httpx_mock, monkeypatc
     result = await archive.list_files(include_sizes=True)
     assert len(result.files) == len(LISTED)
     assert peak == 2
-
-
-async def test_list_files_page_without_links_is_an_error(httpx_mock):
-    httpx_mock.add_response(url=PAGE, text="<html>nothing</html>")
-    with pytest.raises(UpstreamError, match="no Delta File links"):
-        await archive.list_files()
-
-
-async def test_get_file_link_carries_headers_and_notes(httpx_mock):
-    httpx_mock.add_response(
-        method="HEAD",
-        url="https://www150.statcan.gc.ca/delta/20261002.zip",
-        headers={
-            "content-length": "90986",
-            "last-modified": "Fri, 02 Oct 2026 12:30:27 GMT",
-            "etag": '"1636a-65cdab285a80b"',
-        },
-    )
-    link = await client.get_file_link(DAY)
-    assert link.exists is True
-    assert link.last_modified == "Fri, 02 Oct 2026 12:30:27 GMT"
-    assert link.etag == '"1636a-65cdab285a80b"'
-    assert any("8:30 ET" in note for note in link.notes)
-    assert any("cubemetadata.zip" in note for note in link.notes)
 
 
 def test_real_time_list_is_complete_and_consistent():

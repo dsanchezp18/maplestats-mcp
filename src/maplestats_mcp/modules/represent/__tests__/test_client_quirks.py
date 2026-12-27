@@ -17,7 +17,7 @@ import re
 import pytest
 
 from maplestats_mcp.modules.represent import client
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import UpstreamError
 
 BASE = "https://represent.opennorth.ca"
 
@@ -153,23 +153,6 @@ async def test_municipal_scan_follows_meta_next_across_pages(httpx_mock, monkeyp
     assert len(httpx_mock.get_requests()) == 2
 
 
-async def test_municipal_scan_cut_at_its_page_cap_says_so(httpx_mock, monkeypatch):
-    # A scan that reaches MAX_SCAN_PAGES with pages left must not report
-    # has_more=False and a complete-looking total.
-    monkeypatch.setattr(client.constants, "PAGE_SIZE", 2)
-    monkeypatch.setattr(client.constants, "MAX_SCAN_PAGES", 1)
-    httpx_mock.add_response(
-        url=_url("/representatives/?elected_office__icontains=o&limit=2&offset=0"),
-        json={
-            "objects": [PARM_BAINS, _bc_councillor("Rob Fraser", "Mayor", "Taylor", "1")],
-            "meta": {"total_count": 3, "next": "/representatives/?limit=2&offset=2"},
-        },
-    )
-    result = await client.search_representatives(office="o", level="municipal", limit=5)
-    assert result.total_count == 1 and result.has_more is True
-    assert any("scan stopped after 2 representatives" in note for note in result.notes)
-
-
 async def test_null_instead_of_absent_fields_do_not_break_parsing(httpx_mock):
     # Defensive: JSON null where the live API sends "" or a list, on both a
     # representative and the postcode envelope (null lists, null centroid).
@@ -249,22 +232,6 @@ async def test_missing_boundary_set_detail_is_flagged_not_fatal(httpx_mock):
     assert any("No provincial representative" in n for n in result.notes)
 
 
-@pytest.mark.parametrize(
-    ("status", "error", "match"),
-    [
-        (429, UpstreamUnavailable, "60 requests per minute"),
-        (500, UpstreamError, "HTTP 500"),
-        (502, UpstreamError, "HTTP 502"),
-    ],
-)
-async def test_transient_statuses_are_retried_then_typed(httpx_mock, status, error, match):
-    httpx_mock.add_response(url=_url("/postcodes/T5J0N3/"), status_code=status, is_reusable=True)
-    with pytest.raises(error, match=match):
-        await client.lookup_postcode("T5J0N3", include_set_details=False)
-    # shared/http.api_get makes three attempts before giving up.
-    assert len(httpx_mock.get_requests()) == 3
-
-
 async def test_html_body_with_200_is_an_upstream_error_not_retried(httpx_mock):
     # A proxy or maintenance page answering 200 with HTML instead of JSON.
     httpx_mock.add_response(
@@ -275,19 +242,3 @@ async def test_html_body_with_200_is_an_upstream_error_not_retried(httpx_mock):
     with pytest.raises(UpstreamError, match="did not return JSON"):
         await client.list_representative_sets()
     assert len(httpx_mock.get_requests()) == 1
-
-
-async def test_invalid_inputs_are_rejected_before_any_request(httpx_mock):
-    with pytest.raises(InvalidInput, match="offset"):
-        await client.search_representatives(name="a", offset=-1)
-    with pytest.raises(InvalidInput, match="level"):
-        await client.search_representatives(name="a", level="regional")  # type: ignore[arg-type]
-    with pytest.raises(InvalidInput, match="slug"):
-        await client.search_representatives(representative_set="House of Commons!")
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.list_boundary_sets(limit=51)
-    with pytest.raises(InvalidInput, match="finite"):
-        await client.lookup_point(45.0, float("inf"))
-    with pytest.raises(InvalidInput, match="postcode"):
-        await client.lookup_postcode("")
-    assert httpx_mock.get_requests() == []

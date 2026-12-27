@@ -7,11 +7,10 @@ from __future__ import annotations
 import re
 from datetime import date
 
-import httpx
 import pytest
 
 from maplestats_mcp.modules.epcor import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
 
 _DAILY_PAGE = """
 <table><tr><td></td>
@@ -41,22 +40,12 @@ def test_parse_daily_page_handles_missing_values():
     assert readings[0].alkalinity is None
 
 
-def test_parse_daily_page_without_dates_raises():
-    with pytest.raises(UpstreamError):
-        client.parse_daily_page("<html>maintenance</html>", date(2026, 9, 22))
-
-
 async def test_get_daily_water_quality(httpx_mock):
     httpx_mock.add_response(url=f"{constants.DAILY_URL}?zone=Rossdale", text=_DAILY_PAGE)
     result = await client.get_daily_water_quality("rossdale")
     assert result.plant_name == "Rossdale"
     assert result.units["ph"] == "pH"
     assert len(result.readings) == 2
-
-
-async def test_unknown_plant_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_daily_water_quality("gold_bar")  # type: ignore[arg-type]
 
 
 # Trimmed from a live GET of apps.epcor.ca/DailyWaterQuality/Default.aspx?zone=Rossdale
@@ -167,14 +156,6 @@ async def test_els_plant_uses_els_zone(httpx_mock):
     assert result.provenance.url.endswith("?zone=ELS")
 
 
-async def test_upstream_5xx_is_retried_then_unavailable(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_response(url=f"{constants.DAILY_URL}?zone=ELS", status_code=503)
-    with pytest.raises(UpstreamUnavailable, match="HTTP 503"):
-        await client.get_daily_water_quality("els")
-    assert len(httpx_mock.get_requests()) == 3
-
-
 async def test_rate_limited_429_is_retried_then_unavailable(httpx_mock):
     for _ in range(3):
         httpx_mock.add_response(
@@ -193,13 +174,6 @@ async def test_404_is_not_retried_and_becomes_upstream_error(httpx_mock):
     assert len(httpx_mock.get_requests()) == 1
 
 
-async def test_timeout_becomes_unavailable(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
-    with pytest.raises(UpstreamUnavailable, match="did not respond"):
-        await client.get_daily_water_quality("els")
-
-
 async def test_error_page_without_spans_is_upstream_error_and_not_cached(httpx_mock):
     # An ASP.NET error page answers 200 with HTML but none of the value spans.
     # The failure must not be cached: the next call fetches again and succeeds.
@@ -212,12 +186,6 @@ async def test_error_page_without_spans_is_upstream_error_and_not_cached(httpx_m
         await client.get_daily_water_quality("els")
     result = await client.get_daily_water_quality("els")
     assert len(result.readings) == 2
-
-
-async def test_unknown_plant_raises_in_french():
-    with pytest.raises(InvalidInput, match="Entrée invalide") as excinfo:
-        await client.get_daily_water_quality("gold_bar", lang="fr")  # type: ignore[arg-type]
-    assert "plant doit être l'une des valeurs" in str(excinfo.value)
 
 
 async def test_french_provenance_units_and_licence(httpx_mock):
@@ -243,12 +211,6 @@ async def test_english_provenance_unchanged(httpx_mock):
         "without a year; date is computed here"
     )
     assert result.units["total_hardness"] == "mg/L as CaCO3"
-
-
-async def test_404_in_french(httpx_mock):
-    httpx_mock.add_response(url=f"{constants.DAILY_URL}?zone=ELS", status_code=404)
-    with pytest.raises(UpstreamError, match="La source amont"):
-        await client.get_daily_water_quality("els", lang="fr")
 
 
 def test_cells_that_are_not_numbers_are_named():

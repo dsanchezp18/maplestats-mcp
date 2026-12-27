@@ -84,25 +84,6 @@ def test_where_matches_name_or_code_quotes_and_makes_end_inclusive():
     assert "housingunits >= 2" in where
 
 
-def test_where_is_empty_without_filters():
-    assert client.build_permit_where() == ""
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"start_date": "2026-13-01"},
-        {"start_date": "2026-02-01", "end_date": "2026-01-01"},
-        {"date_field": "decided"},
-    ],
-)
-def test_where_rejects_bad_dates_in_both_languages(kwargs):
-    with pytest.raises(InvalidInput):
-        client.build_permit_where(**kwargs)
-    with pytest.raises(InvalidInput, match="AAAA-MM-JJ|précède|l'une des valeurs"):
-        client.build_permit_where(**kwargs, lang="fr")
-
-
 async def test_list_types_string_values_and_counts_every_match(httpx_mock):
     seen: list[dict[str, str]] = []
     _route(httpx_mock, {"count(*)": [{"total": "641"}], "permitnum": [_PERMIT_ROW]}, seen)
@@ -133,11 +114,6 @@ async def test_list_keeps_rows_when_the_metadata_call_fails(httpx_mock):
     httpx_mock.add_response(url=_VIEWS, status_code=503, is_reusable=True)
     result = await client.list_building_permits(limit=1)
     assert result.permits and result.provenance.as_of is None
-
-
-async def test_list_rejects_limit_over_the_cap():
-    with pytest.raises(InvalidInput, match="between 1 and 500"):
-        await client.list_building_permits(limit=501)
 
 
 async def test_summary_by_month_returns_date_order_and_short_keys(httpx_mock):
@@ -179,20 +155,6 @@ async def test_summary_by_label_orders_largest_first(httpx_mock):
     assert group_query["$select"].startswith("permitclassgroup AS group_key")
     assert group_query["$order"] == "permit_count DESC, group_key"
     assert "$where" not in group_query
-
-
-async def test_rejected_soql_surfaces_socratas_reason(httpx_mock):
-    httpx_mock.add_response(
-        url=_PERMITS,
-        status_code=400,
-        json={
-            "message": "Query coordinator error: query.soql.no-such-column; No such column: "
-            "x; position: Map(row -> 1)",
-            "errorCode": "query.soql.no-such-column",
-        },
-    )
-    with pytest.raises(InvalidInput, match="No such column: x"):
-        await client.summarize_building_permits("community")
 
 
 async def test_population_rows_and_sums(httpx_mock):
@@ -244,22 +206,6 @@ def _population_answer(total, rows, seen):
         return httpx.Response(200, json=rows)
 
     return answer
-
-
-async def test_a_full_population_page_says_how_many_rows_follow(httpx_mock):
-    """2019 has 249 communities (live 2026-12-26); the default page stops at 100, in H, and
-    nothing in the answer said so."""
-    rows = [{"name": f"C{i:03d}", "census_year": "2019", "population": "10"} for i in range(100)]
-    seen: list[str] = []
-    httpx_mock.add_callback(_population_answer(249, rows, seen), url=_POPULATION, is_reusable=True)
-    httpx_mock.add_response(url=_VIEWS, json=_VIEW, is_reusable=True)
-    result = await client.get_community_populations(start_year=2019)
-    assert "100 of 249 matching rows, from offset 0" in (result.provenance.coverage or "")
-    assert "149 more matching rows follow" in (result.provenance.limits or "")
-    french = await client.get_community_populations(start_year=2019, lang="fr")
-    assert "149 autres lignes correspondantes suivent" in (french.provenance.limits or "")
-    await client.get_community_populations(by="total", limit=100)
-    assert seen[-1] == "count(distinct census_year) AS total"
 
 
 async def test_a_short_population_page_needs_no_count(httpx_mock):

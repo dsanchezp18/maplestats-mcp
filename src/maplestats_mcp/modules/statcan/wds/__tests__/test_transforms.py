@@ -120,35 +120,6 @@ def _mock_wds(httpx_mock, data):
     )
 
 
-async def test_codes_are_decoded_in_the_call_language(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}getDataFromCubePidCoordAndLatestNPeriods",
-        json=[
-            {
-                "status": "SUCCESS",
-                "object": {
-                    "productId": 14100325,
-                    "coordinate": "15.1.0.0.0.0.0.0.0.0",
-                    "vectorId": 104272660,
-                    "vectorDataPoint": [
-                        _point("2023-07-01", 3910.0, status=7, symbol=1),
-                        _point("2023-10-01", None, status=8, security=1),
-                    ],
-                },
-            }
-        ],
-        is_reusable=True,
-    )
-    result = await _fn(tools.wds_get_data_from_cube_coord)(14100325, "15.1", latest_n=2)
-    first, second = result.observations
-    assert (first.status_code, first.status, first.symbol) == (7, "use with caution", "preliminary")
-    assert second.value is None
-    assert second.status == "too unreliable to be published"
-    assert second.security_level.startswith("suppressed")
-    french = await _fn(tools.wds_get_data_from_cube_coord)(14100325, "15.1", 2, lang="fr")
-    assert french.observations[0].status == "à utiliser avec prudence"
-
-
 async def test_undecoded_codes_are_said_not_hidden(httpx_mock, monkeypatch):
     async def down():
         raise client.UpstreamUnavailable("getCodeSets down")

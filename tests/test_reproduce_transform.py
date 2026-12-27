@@ -111,7 +111,7 @@ async def test_reference_range_and_sdmx_requests_start_earlier():
     assert "FREQUENCY_MONTHS = 12" in spec.prepare["python"].body
 
 
-@pytest.mark.parametrize("end", ["2024", "2024-03", "2024-Q2", "2024-03-15"])
+@pytest.mark.parametrize("end", ["2024", "2024-Q2", "2024-03-15"])
 async def test_sdmx_script_window_end_matches_the_tools_window(end):
     from maplestats_mcp.modules.statcan.sdmx.client import _end
 
@@ -303,9 +303,7 @@ async def test_smoothed_change_script_fetches_lag_and_window_in_every_language()
     ("transform", "frequency", "window", "rate"),
     [
         ("yoy_pct_change", "annual", 3, False),
-        ("yoy_pct_change", None, 6, False),
         ("diff", None, 2, False),
-        ("pct_change", "quarterly", 2, True),
         ("annualized_pct_change", None, 3, False),
     ],
 )

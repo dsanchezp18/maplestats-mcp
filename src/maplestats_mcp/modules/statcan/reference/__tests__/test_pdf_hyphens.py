@@ -23,10 +23,7 @@ def _paragraph(lines: list[str], *other_pages: list[str]) -> str:
     ("lines", "word"),
     [
         (["La sous-", "cription au programme est ouverte."], "souscription"),
-        (["Le sous-", "trait du total est publié."], "soustrait"),
         (["Les chiffres sont quasi-", "ment identiques à ceux de l'an dernier."], "quasiment"),
-        (["It would be non-", "sense that people answered."], "nonsense"),
-        (["The semi-", "nar was held in Ottawa."], "seminar"),
         (["A self-", "ish answer was given."], "selfish"),
     ],
 )
@@ -71,25 +68,6 @@ def test_the_second_part_must_be_a_word_of_four_letters_or_more() -> None:
     assert "selfish" in _paragraph(lines, ["An ish is a made-up word."])
 
 
-def test_the_documents_own_spelling_decides_before_the_prefix_does() -> None:
-    lines = ["Payrolls outside agriculture, the non-", "farm sector, are published monthly."]
-    whole = ["The nonfarm sector is large.", "A farm is a unit of land."]
-    hyphenated = ["The non-farm sector is large."]
-    # "nonfarm" is written whole, so it is joined though "farm" is a word of the document.
-    assert "nonfarm sector" in _paragraph(lines, whole)
-    # "non-farm" is written with its hyphen elsewhere: kept, with or without "farm" alone.
-    assert "non-farm sector" in _paragraph(lines, hyphenated)
-    assert "non-farm sector" in _paragraph(lines, whole, hyphenated)
-
-
-def test_french_compounds_follow_the_document() -> None:
-    lines = ["Une sous-", "estimation du total a été corrigée dans la série."]
-    assert "sousestimation" in _paragraph(lines)
-    assert "sous-estimation" in _paragraph(lines, ["Cette sous-estimation est connue."])
-    quasi = ["Les chiffres sont quasi-", "ment identiques à ceux de l'an dernier."]
-    assert "quasiment identiques" in _paragraph(quasi, ["Ils sont quasiment égaux."])
-
-
 def test_a_prefix_that_splits_ordinary_words_needs_the_document_to_hyphenate_it() -> None:
     # "high-" / "est" is the typesetter's split of "highest", so it joins. "well-" /
     # "known" is a compound only because the document writes "well-known" elsewhere.
@@ -97,18 +75,6 @@ def test_a_prefix_that_splits_ordinary_words_needs_the_document_to_hyphenate_it(
     assert pdf._paragraphs(lines) == ["The highest rate is a wellknown figure."]
     elsewhere = pdf._spellings([["It is a well-known figure"]])
     assert pdf._paragraphs(lines, elsewhere) == ["The highest rate is a well-known figure."]
-
-
-def test_the_spellings_a_document_shows() -> None:
-    pages = [
-        ["the Year-over-year change", "a part-time job", "The sous-", "cription au programme"],
-        ["x-"],
-    ]
-    spellings = pdf._spellings(pages)
-    assert spellings.pairs == {"year-over", "over-year", "part-time"}
-    assert {"the", "change", "a", "job", "au", "programme"} <= spellings.words
-    # The parts of a compound and the two halves of a split word are not words of their own.
-    assert not {"year", "over", "part", "time", "sous", "cription"} & spellings.words
 
 
 def test_extract_keeps_compounds_so_a_search_for_them_finds_the_page() -> None:

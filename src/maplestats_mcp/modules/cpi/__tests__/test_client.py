@@ -12,7 +12,7 @@ from maplestats_mcp.modules.cpi import client, compute, constants
 from maplestats_mcp.modules.cpi.schemas import SpendingItem
 from maplestats_mcp.modules.statcan.wds.schemas import ObservationRow, VectorData, VectorSeries
 from maplestats_mcp.shared.envelope import make_provenance
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 CASES = json.loads((Path(__file__).parents[5] / "tests" / "cpi_personal_cases.json").read_text())
 MONTHS = [f"{y}-{m:02d}" for y in range(2022, 2026) for m in range(1, 13)]
@@ -144,30 +144,6 @@ async def test_a_late_category_moves_the_month_back(tables):
     assert (await _run(household="renter")).period == "2025-11"
 
 
-@pytest.mark.parametrize(
-    ("given", "message"),
-    [
-        ({"household": "renter", "spending": [("rent", 1)]}, "not both"),
-        ({"spending": [("rent", -1)]}, "zero or more"),
-        ({"spending": [("rent", float("nan"))]}, "zero or more"),
-        ({"spending": [("rent", 1), ("rent", 2)]}, "given twice"),
-        ({"spending": [("rent", 0)]}, "at least one amount"),
-        ({"trend_months": 61}, "1 to 60"),
-    ],
-)
-async def test_refusals(tables, given, message):
-    if "spending" in given:
-        items = [SpendingItem.model_construct(category=c, amount=a) for c, a in given["spending"]]
-        given = given | {"spending": items}
-    with pytest.raises(InvalidInput, match=message):
-        await _run(**given)
-
-
-async def test_an_empty_spending_list_is_refused(tables):
-    with pytest.raises(InvalidInput, match="at least one amount"):
-        await _run(spending=[])
-
-
 async def test_a_survey_figure_that_was_not_read_is_an_error(tables):
     # Without the check, owners' mortgage counted as zero and the rate looked plausible.
     del tables[constants.SPENDING_TABLE, "1.1.3.57"]
@@ -195,14 +171,3 @@ async def test_typed_spending_waits_only_for_its_own_categories(tables):
     result = await _run(spending=[SpendingItem(category="rent", amount=5)])
     assert result.period == "2025-11"
     assert any("2025-12" in n and "2025-11" in n for n in result.notes)
-
-
-async def test_every_result_says_how_far_it_can_be_off(tables):
-    for given in ({"household": "renter"}, {"spending": [SpendingItem(category="rent", amount=5)]}):
-        notes = " ".join((await _run(**given)).notes)
-        assert "cannot be checked" in notes and "does not constitute an endorsement" in notes
-
-
-def test_a_misspelled_field_is_refused():
-    with pytest.raises(ValueError, match="frequency"):
-        SpendingItem.model_validate({"category": "rent", "amount": 5, "frequency": "weekly"})

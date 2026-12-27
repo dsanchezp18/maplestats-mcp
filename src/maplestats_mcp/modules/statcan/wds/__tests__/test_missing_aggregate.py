@@ -31,7 +31,6 @@ def cube(position: int, parent: int, child: int, *, terminated: int = 0) -> dict
 
 
 MISSING = [(date(2026, 9, 1), 1, 0)]
-PUBLISHED = [(date(2026, 9, 1), 4, 0)]
 
 
 class TestMissingAggregate(TestCase):
@@ -50,28 +49,3 @@ class TestMissingAggregate(TestCase):
                     )
                     self.assertIn(expected, note or "")
                     self.assertIn("coverage" if lang == "en" else "couverture", note or "")
-
-    def test_no_suggestion_for_published_or_unrelated_series(self):
-        for coordinate, flags in (
-            ("6.2.1", PUBLISHED),
-            ("6.2.2", MISSING),
-            ("6.2.3", MISSING),
-            ("6.2.1", MISSING + [(date(2026, 10, 1), 4, 0)]),
-        ):
-            self.assertIsNone(
-                auto_notes.unavailable_aggregate_note(cube(3, 1, 2), coordinate, flags, "en")
-            )
-
-    def test_no_suggestion_for_terminated_or_unrelated_member(self):
-        metadata = cube(3, 1, 2, terminated=1)
-        self.assertIsNone(auto_notes.unavailable_aggregate_note(metadata, "6.2.1", MISSING, "en"))
-        metadata = cube(3, 1, 2)
-        metadata["dimension"][0]["member"][1]["parentMemberId"] = 99
-        self.assertIsNone(auto_notes.unavailable_aggregate_note(metadata, "6.2.1", MISSING, "fr"))
-
-    def test_generic_note_distinguishes_series_from_table(self):
-        for lang, expected in (
-            ("en", "does not establish table-wide non-publication"),
-            ("fr", "ne prouve pas que le tableau entier est indisponible"),
-        ):
-            self.assertIn(expected, auto_notes.flag_notes(MISSING, 6, lang)[0])

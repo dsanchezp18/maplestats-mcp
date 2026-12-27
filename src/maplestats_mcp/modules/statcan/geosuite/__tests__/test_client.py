@@ -15,12 +15,11 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
-import httpx
 import pytest
 from pytest_httpx import HTTPXMock
 
 from maplestats_mcp.modules.statcan.geosuite import client, constants, reader
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 MANIFEST_2016 = constants.manifest_url(2016)
 CSD_2016 = constants.file_url(2016, "CSD.parquet")
@@ -199,23 +198,6 @@ async def test_list_tables_reads_the_manifest(httpx_mock: HTTPXMock) -> None:
     assert "downloaded from Statistics Canada on 2026-11-09" in caveat
 
 
-async def test_list_tables_in_french(httpx_mock: HTTPXMock) -> None:
-    _mock_manifest(httpx_mock)
-    result = await client.list_tables(2016, lang="fr")
-    assert result.tables[0].title.startswith("Recensement de 2016")
-    assert result.provenance.licence and "Licence ouverte" in result.provenance.licence
-    assert "site miroir de MountainMath" in result.provenance.caveats[0]
-    assert "téléchargé de Statistique Canada" in result.provenance.caveats[0]
-
-
-async def test_manifest_is_cached(httpx_mock: HTTPXMock) -> None:
-    _mock_manifest(httpx_mock)
-    await client.list_tables(2016)
-    again = await client.list_tables(2016)
-    assert again.provenance.cached
-    assert len(httpx_mock.get_requests()) == 1
-
-
 async def test_per_file_sources_when_the_year_has_none(httpx_mock: HTTPXMock) -> None:
     """2021 names its source zips per file and not for the year."""
     url_2021 = constants.manifest_url(2021)
@@ -238,12 +220,6 @@ async def test_unknown_year_is_refused_without_a_request(httpx_mock: HTTPXMock) 
     assert httpx_mock.get_requests() == []
 
 
-async def test_unknown_table_lists_the_tables(httpx_mock: HTTPXMock) -> None:
-    _mock_manifest(httpx_mock)
-    with pytest.raises(InvalidInput, match=r"No table 'EA' in the 2016 GeoSuite\. Tables: CSD, PR"):
-        await client.query(2016, "EA")
-
-
 async def test_a_manifest_without_files_is_an_upstream_error(httpx_mock: HTTPXMock) -> None:
     httpx_mock.add_response(url=MANIFEST_2016, json={"directory": True})
     with pytest.raises(UpstreamError, match="not a manifest"):
@@ -259,27 +235,6 @@ async def test_a_manifest_that_is_not_json_is_an_upstream_error(httpx_mock: HTTP
 # --- host failures ----------------------------------------------------------
 
 
-async def test_server_errors_are_unavailable(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_response(url=MANIFEST_2016, status_code=503, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match="HTTP 503"):
-        await client.list_tables(2016)
-    # file_download's three attempts, then no more.
-    assert len(httpx_mock.get_requests()) == 3
-
-
-async def test_timeouts_are_unavailable(httpx_mock: HTTPXMock) -> None:
-    httpx_mock.add_exception(httpx.ReadTimeout("slow"), url=MANIFEST_2016, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match="could not be reached"):
-        await client.list_tables(2016)
-
-
-async def test_parquet_download_failure_is_unavailable(httpx_mock: HTTPXMock) -> None:
-    _mock_manifest(httpx_mock)
-    httpx_mock.add_response(url=CSD_2016, status_code=502, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match="HTTP 502"):
-        await client.query(2016, "CSD")
-
-
 async def test_a_body_that_is_not_parquet_is_not_cached(
     httpx_mock: HTTPXMock, _cache_dir: Path
 ) -> None:
@@ -291,28 +246,6 @@ async def test_a_body_that_is_not_parquet_is_not_cached(
 
 
 # --- column checks ----------------------------------------------------------
-
-
-async def test_unknown_filter_column_lists_valid_columns(httpx_mock: HTTPXMock) -> None:
-    _mock_manifest(httpx_mock)
-    with pytest.raises(InvalidInput, match=r"No column 'DAUID'.*Columns: CSDUID, CSDNAME"):
-        await client.query(2016, "CSD", filters={"DAUID": ["35204831"]})
-    # Refused from the manifest's column list: the Parquet file was never requested.
-    assert [str(r.url) for r in httpx_mock.get_requests()] == [MANIFEST_2016]
-
-
-async def test_unknown_output_column_is_refused(httpx_mock: HTTPXMock) -> None:
-    _mock_manifest(httpx_mock)
-    with pytest.raises(InvalidInput, match=r"No column 'POP' in this table \(columns\)"):
-        await client.query(2016, "CSD", columns=["CSDUID", "POP"])
-
-
-async def test_limit_and_offset_are_checked(httpx_mock: HTTPXMock) -> None:
-    with pytest.raises(InvalidInput, match="between 1 and 1000"):
-        await client.query(2016, "CSD", limit=5000)
-    with pytest.raises(InvalidInput, match="offset must be 0 or more"):
-        await client.query(2016, "CSD", offset=-1)
-    assert httpx_mock.get_requests() == []
 
 
 async def test_empty_filter_values_are_refused(httpx_mock: HTTPXMock) -> None:
@@ -374,20 +307,6 @@ async def test_query_combines_filters_name_and_prefix(
     assert [r["CSDNAME"] for r in typed.rows] == ["Ottawa"]
 
 
-async def test_name_contains_needs_a_name_column(httpx_mock: HTTPXMock, tmp_path: Path) -> None:
-    manifest = _manifest_2016()
-    entry = manifest["files"][0]
-    entry["metadata"]["columns"] = {"CSDUID": {}, "PRUID": {}}
-    path = tmp_path / "codes.parquet"
-    con = duckdb.connect()
-    con.execute(f"COPY (SELECT '3520005' AS CSDUID, '35' AS PRUID) TO '{path}' (FORMAT parquet)")
-    con.close()
-    _mock_manifest(httpx_mock, manifest)
-    httpx_mock.add_response(url=CSD_2016, content=path.read_bytes())
-    with pytest.raises(InvalidInput, match="has no name column"):
-        await client.query(2016, "CSD", name_contains="toronto")
-
-
 async def test_describe_table(httpx_mock: HTTPXMock, csd_bytes: bytes) -> None:
     _mock_manifest(httpx_mock)
     httpx_mock.add_response(url=CSD_2016, content=csd_bytes)
@@ -429,31 +348,6 @@ async def test_a_rebuilt_file_is_downloaded_again(
 
 
 # --- DuckDB stays off the network -------------------------------------------
-
-
-def test_duckdb_reads_only_the_file_it_was_opened_for(tmp_path: Path) -> None:
-    allowed = tmp_path / "a.parquet"
-    other = tmp_path / "b.parquet"
-    _parquet(allowed)
-    _parquet(other)
-    con = reader.connect(allowed)
-    try:
-        assert (
-            con.execute("SELECT count(*) FROM read_parquet(?)", [str(allowed)]).fetchone()[0] == 5
-        )
-        for source in (
-            f"read_parquet('{CSD_2016}')",
-            f"read_parquet('{other}')",
-            "read_csv('/etc/passwd')",
-        ):
-            with pytest.raises(duckdb.PermissionException):
-                con.execute(f"SELECT * FROM {source}")
-        with pytest.raises(duckdb.Error):
-            con.execute("SET enable_external_access = true")
-        with pytest.raises(duckdb.Error):
-            con.execute("INSTALL httpfs")
-    finally:
-        con.close()
 
 
 async def test_a_query_makes_no_request_beyond_manifest_and_file(

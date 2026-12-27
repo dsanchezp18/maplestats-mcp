@@ -9,7 +9,7 @@ import pytest
 from maplestats_mcp.modules.statcan.cimt import client, constants
 from maplestats_mcp.modules.statcan.cimt.country_names import COUNTRY_NAMES
 from maplestats_mcp.modules.statcan.lang import use_lang
-from maplestats_mcp.shared.errors import CloudflareChallenge, InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import CloudflareChallenge, InvalidInput, UpstreamError
 
 _REST = constants.BASE_URL
 _CODES = constants.CODES_BASE_URL
@@ -216,13 +216,6 @@ async def test_french_periods_provenance_and_errors(httpx_mock):
 # --- searching code lists ----------------------------------------------------
 
 
-async def test_search_commodities_by_words_matches_either_language(httpx_mock):
-    _mock_codes(httpx_mock)
-    result = await client.search_commodities("pétrole brut", level="hs6")
-    assert result.commodities[0].code == "270900"
-    assert result.commodities[0].unit == "Volume in cubic metres"
-
-
 async def test_search_commodities_orders_current_codes_before_retired(httpx_mock):
     _mock_codes(httpx_mock)
     result = await client.search_commodities("petroleum", level="hs6")
@@ -237,18 +230,6 @@ async def test_search_commodities_by_code_prefix_and_blank_unit(httpx_mock):
     assert result.commodities[0].code == "990400"
     assert result.commodities[0].unit_code is None
     assert result.commodities[0].unit is None
-
-
-async def test_search_commodities_french_text_and_national_level(httpx_mock):
-    _mock_codes(httpx_mock)
-    result = await client.search_commodities("2709", level="national", lang="fr")
-    assert [m.description for m in result.commodities] == ["Brut, lourd", "Condensat"]
-    assert result.commodities[0].unit == "Volume en mètres cubes"
-
-
-async def test_search_commodities_rejects_bad_level():
-    with pytest.raises(InvalidInput):
-        await client.search_commodities("x", level="hs12")
 
 
 async def test_search_partners_countries_dedupe_and_include_world(httpx_mock):
@@ -433,24 +414,6 @@ async def test_get_trade_future_month_is_rejected_before_any_report_call(httpx_m
     assert not [r for r in httpx_mock.get_requests() if "/getReport/" in str(r.url)]
 
 
-@pytest.mark.parametrize(
-    ("kwargs", "message"),
-    [
-        ({"hs_code": "270900100"}, "digits"),
-        ({"hs_code": "2"}, "digits"),
-        ({"hs_code": "27x0"}, "digits only"),
-        ({"hs_code": "27090010"}, "hs_level"),
-        ({"hs_code": "2709001000", "hs_level": "national"}, "does not match"),
-        ({"hs_level": "hs4"}, "hs_level"),
-        ({"limit": 0}, "limit"),
-        ({"limit": 5001}, "limit"),
-    ],
-)
-async def test_get_trade_rejects_bad_arguments(kwargs, message):
-    with pytest.raises(InvalidInput, match=message):
-        await client.get_trade("exports", "2026-06", "2026-07", **kwargs)
-
-
 async def test_get_trade_rejects_bad_period_order_and_format():
     with pytest.raises(InvalidInput, match="after"):
         await client.get_trade("exports", "2026-07", "2026-06")
@@ -460,52 +423,12 @@ async def test_get_trade_rejects_bad_period_order_and_format():
         await client.get_trade("trade", "2026-06", "2026-07")
 
 
-async def test_partner_resolution_errors(httpx_mock):
-    _mock_codes(httpx_mock)
-    _mock_periods(httpx_mock)
-    with pytest.raises(NotFound):
-        await client.get_trade("exports", "2026-06", "2026-07", partner="Atlantis")
-    with pytest.raises(InvalidInput, match="ambiguous"):
-        await client.get_trade("exports", "2026-06", "2026-07", partner="united st")
-    with pytest.raises(InvalidInput, match="United States as partner"):
-        await client.get_trade("exports", "2026-06", "2026-07", partner="China", us_state="Texas")
-
-
 async def test_province_abbreviation_missing_from_cimts_list_is_an_upstream_error(httpx_mock):
     """The fixture list has no id 59: "BC" used to escape as KeyError: 59."""
     _mock_codes(httpx_mock)
     _mock_periods(httpx_mock)
     with pytest.raises(UpstreamError, match="province code list changed"):
         await client.get_trade("exports", "2026-07", "2026-07", hs_code="87", provinces=["BC"])
-
-
-async def test_province_abbreviation_error_follows_lang(httpx_mock):
-    _mock_codes(httpx_mock)
-    _mock_periods(httpx_mock)
-    with pytest.raises(UpstreamError, match="liste des codes de province a changé"):
-        await client.get_top_commodities("exports", province="BC", lang="fr")
-
-
-async def test_upstream_406_becomes_invalid_input(httpx_mock):
-    _mock_codes(httpx_mock)
-    _mock_periods(httpx_mock)
-    httpx_mock.add_response(
-        url=f"{_REST}/getReport/(1)/1000/100/27/1/500/0/0/2026-07-01/2026-07-01", status_code=406
-    )
-    with pytest.raises(InvalidInput, match="406"):
-        await client.get_trade("exports", "2026-07", "2026-07", hs_code="27")
-
-
-async def test_upstream_500_is_retried_then_raised(httpx_mock):
-    _mock_codes(httpx_mock)
-    _mock_periods(httpx_mock)
-    httpx_mock.add_response(
-        url=f"{_REST}/getReport/(1)/1000/100/27/1/500/0/0/2026-07-01/2026-07-01",
-        status_code=500,
-        is_reusable=True,
-    )
-    with pytest.raises(UpstreamError, match="500"):
-        await client.get_trade("exports", "2026-07", "2026-07", hs_code="27")
 
 
 # --- rankings, breakdown and series -----------------------------------------
@@ -539,13 +462,6 @@ async def test_get_top_partners_us_state_view_uses_state_mode(httpx_mock):
     assert result.partners[0].name == "Texas"
     assert result.province == "Ontario"
     assert result.hs_chapter == "27"
-
-
-async def test_get_top_partners_rejects_bad_chapter_and_view():
-    with pytest.raises(InvalidInput, match="chapter"):
-        await client.get_top_partners("exports", hs_chapter="2709")
-    with pytest.raises(InvalidInput, match="view"):
-        await client.get_top_partners("exports", view="province")
 
 
 async def test_get_top_commodities_names_from_the_hs6_list(httpx_mock):
@@ -642,21 +558,6 @@ async def test_get_series_imports_flags_are_value_then_quantity(httpx_mock):
     )
     result = await client.get_series("imports", "270900")
     assert {p.measure for p in result.points} == {"value", "quantity"}
-
-
-async def test_get_series_rejects_four_digit_code():
-    with pytest.raises(InvalidInput, match="4-digit"):
-        await client.get_series("exports", "2709")
-
-
-async def test_lists_are_fetched_once_and_cached(httpx_mock):
-    _mock_codes(httpx_mock)
-    await client.search_partners("china")
-    await client.search_partners("china")
-    countries_requests = [
-        r for r in httpx_mock.get_requests() if r.url.path.endswith("countriesF.js")
-    ]
-    assert len(countries_requests) == 1
 
 
 async def test_empty_code_list_is_an_upstream_error(httpx_mock):
@@ -877,13 +778,6 @@ async def test_a_two_letter_code_is_its_own_country_when_the_list_is_blocked(
     # "Tanzania" and "AE" inside "Israel".
     _block_codes(httpx_mock)
     assert (await client._resolve_country(asked, "en"))[0] == code
-
-
-@pytest.mark.parametrize("asked", ["YU", "KRA", "XK"])
-async def test_an_unknown_short_code_is_refused_not_guessed(httpx_mock, asked):
-    _block_codes(httpx_mock)
-    with pytest.raises(CloudflareChallenge, match="numeric CIMT country code"):
-        await client._resolve_country(asked, "en")
 
 
 async def test_part_of_a_name_still_finds_the_country(httpx_mock):

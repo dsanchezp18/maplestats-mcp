@@ -54,11 +54,6 @@ async def test_search_reranks_the_headline_first(httpx_mock):
     assert "Open Government Licence" in (result.provenance.licence or "")
 
 
-async def test_search_needs_words():
-    with pytest.raises(InvalidInput, match="English words"):
-        await client.search_series("the uk")
-
-
 async def test_get_series_parses_months_and_release(httpx_mock):
     _search(httpx_mock, "d7g7", "search_d7g7.json")
     httpx_mock.add_response(url=D7G7, json=_json("d7g7_mm23.json"))
@@ -112,16 +107,6 @@ async def test_month_end_bound_keeps_the_quarter_it_falls_in(httpx_mock):
     assert "2026-Q2" not in [o.period for o in result.observations]
 
 
-async def test_series_in_several_datasets_says_so(httpx_mock):
-    _search(httpx_mock, "ihyq", "search_ihyq.json")
-    httpx_mock.add_response(url=IHYQ, json=_json("ihyq_qna.json"))
-    result = await client.get_series("IHYQ", dataset="qna", start_period="2026-Q1")
-    assert result.dataset == "QNA" and result.frequency == "quarterly"
-    assert result.observations[0].period == "2026-Q1"
-    assert set(result.other_datasets) >= {"PN2", "UKEA"}
-    assert any("also published in" in n for n in result.notes)
-
-
 async def test_default_dataset_is_the_latest_released(httpx_mock):
     # Since 2026-11-09 ONS search ranks PGDP (last released 2018) first for IHYQ.
     search = _json("search_ihyq.json")
@@ -143,26 +128,6 @@ async def test_wrong_dataset_and_frequency(httpx_mock):
     httpx_mock.add_response(url=IHYQ, json=_json("ihyq_qna.json"))
     with pytest.raises(InvalidInput, match="published quarterly"):
         await client.get_series("IHYQ", dataset="QNA", frequency="monthly")
-
-
-async def test_unknown_series_is_not_found(httpx_mock):
-    httpx_mock.add_response(
-        url=SEARCH, json={"count": 0, "took": 1, "distinct_items_count": 0, "items": []}
-    )
-    with pytest.raises(NotFound, match="ons_search_series"):
-        await client.get_series("ZZZ9")
-
-
-async def test_bad_inputs_are_invalid():
-    with pytest.raises(InvalidInput, match="four letters or digits"):
-        await client.get_series("CPI annual")
-    with pytest.raises(InvalidInput, match="not a period"):
-        await client.get_series("D7G7", start_period="Sept 2026")
-    # Matches the pattern but is not a month.
-    with pytest.raises(InvalidInput, match="not a period"):
-        await client.get_series("D7G7", end_period="2026-13")
-    with pytest.raises(InvalidInput, match="Unknown indicator"):
-        await client.get_indicator("gdp")
 
 
 async def test_rate_limit_blocks_later_requests(httpx_mock):

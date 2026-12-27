@@ -269,19 +269,6 @@ def test_a_challenged_cimt_path_marks_its_steps_and_lists_the_working_route_firs
     assert not any(s["tool"].startswith("cimt_") for s in steps if not s.get("blocked"))
 
 
-def test_the_french_plan_is_in_french():
-    _challenge(CIMT_PATH)
-    plan = _json(_plan("Exportations canadiennes par marchandise du SH et par partenaire", "fr"))
-    steps = [s for t in plan["topics"] for s in t["steps"]]
-    stuck = [s for s in steps if s.get("blocked")]
-    route = next(s for s in steps if s["purpose"].startswith("WDS, l'API CICM de StatCan"))
-    assert route["tool"] == "wds_get_cube_metadata" and "12-10-0011-01" in route["purpose"]
-    assert stuck and all(
-        s["purpose"] == "bloqué (l'API CICM de StatCan) : ne pas appeler" for s in stuck
-    )
-    assert "blocked" not in route["purpose"] and "do not call" not in json.dumps(plan)
-
-
 def test_a_challenged_catalogue_path_marks_the_reference_steps():
     healthy = _json(_plan(REFERENCE))
     reference = [

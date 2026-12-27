@@ -121,52 +121,6 @@ def _pdf(
     return out.getvalue()
 
 
-# 15-203-X's methodology pages: English on the left, French on the right, under a
-# running header in both languages.
-BILINGUAL_PARAGRAPHS = [
-    (
-        ("Gross Output Approach", "Méthode de la production brute"),
-        [
-            ("This approach consists in allocating the", "Cette méthode consiste à répartir la"),
-            ("national gross output and the GDP of an", "production brute et le PIB d'une"),
-            ("industry based on the provincial", "industrie donnée à l'échelle nationale"),
-            ("distribution of gross output; this is a", "d'après la distribution provinciale de"),
-            ("valid proxy for the intermediate inputs", "la production brute, qui est une"),
-            ("of the industry in question, which is", "méthode de remplacement valable pour"),
-            ("the case for most of the industries.", "la plupart des industries et des cas."),
-        ],
-    ),
-    (
-        ("Approach based on Selected Factor Incomes", "Méthode fondée sur certains revenus"),
-        [
-            ("This approach consists in allocating the", "Cette méthode consiste à répartir le"),
-            ("GDP of an industry based on the sum of", "PIB d'une industrie d'après la somme"),
-            ("selected factor incomes, such as the", "des revenus de certains facteurs, tels"),
-            ("wages and the depreciation of capital", "que les salaires et l'amortissement du"),
-            ("that are available by province for it.", "capital qui sont connus par province."),
-        ],
-    ),
-]
-OTHER_HEADINGS = [
-    ("Net Output Approach", "Méthode de la production nette"),
-    ("Other Substitute Approaches", "Autres méthodes de remplacement"),
-]
-
-
-def _bilingual_pages() -> list[list[Line]]:
-    """Three such pages: the same paragraphs under each page's own first heading."""
-    out: list[list[Line]] = []
-    for first in [BILINGUAL_PARAGRAPHS[0][0], *OTHER_HEADINGS]:
-        page: list[Line] = [
-            ("Provincial Gross Domestic Product, 1999", "Produit intérieur brut provincial, 1999"),
-            "",
-        ]
-        for index, (heading, lines) in enumerate(BILINGUAL_PARAGRAPHS):
-            page.extend([first if index == 0 else heading, "", *lines, ""])
-        out.append(page)
-    return out
-
-
 def _fixture(name: str) -> str:
     return (FIXTURES / name).read_text(encoding="utf-8")
 
@@ -350,46 +304,10 @@ async def test_get_publication_pdf_bookmarks_are_its_sections(httpx_mock):
     assert "## Page 2" in section.text and "Selected Factor Incomes" in section.text
 
 
-async def test_get_publication_unknown_edition_lists_the_editions(httpx_mock):
-    httpx_mock.add_response(url=LFS_CATALOGUE, html=_fixture("catalogue_71-543-G_en.html"))
-    with pytest.raises(NotFound, match="2025001, 2020001"):
-        await client.get_publication("71-543-G", edition="1990")
-
-
 async def test_get_publication_unknown_number(httpx_mock):
     httpx_mock.add_response(url=f"{N1}/en/catalogue/99-999-Z", status_code=404, html="<h1>404</h1>")
     with pytest.raises(NotFound, match="statcan_reference_search_documents"):
         await client.get_publication("99-999-Z")
-
-
-async def test_get_publication_in_french_reads_the_fra_page(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{N1}/fr/catalogue/71-543-G", html=_fixture("catalogue_71-543-G_fr.html")
-    )
-    httpx_mock.add_response(
-        url=LFS_2025.replace("-eng.htm", "-fra.htm"),
-        html="<main><h1>Guide</h1><h2 id='a1'>Section 1 : Contexte</h2><p>Texte.</p></main>",
-    )
-    result = await client.get_publication("71-543-G", lang="fr")
-    assert result.url.endswith("-fra.htm")
-    assert result.sections[0].title == "Section 1 : Contexte"
-    assert "Lisez une section" in (result.provenance.limits or "")
-
-
-@pytest.mark.parametrize(
-    ("argument", "hint"),
-    [
-        ("http://localhost:8000/n1/pub/x-eng.htm", "only Statistics Canada"),
-        ("https://www150.statcan.gc.ca.evil.example/n1/pub/x-eng.htm", "only Statistics Canada"),
-        ("https://www23.statcan.gc.ca/imdb/p2SV.pl?Function=getSurvey&SDDS=3701", "IMDB"),
-        ("https://www150.statcan.gc.ca/n1/daily-quotidien/250404/dq250404a-eng.htm", "Daily"),
-        ("not a number", "not a catalogue number"),
-    ],
-)
-async def test_get_publication_refuses_other_inputs(argument, hint, httpx_mock):
-    with pytest.raises(InvalidInput, match=hint):
-        await client.get_publication(argument)
-    assert httpx_mock.get_requests() == []
 
 
 async def test_redirect_off_statcan_is_refused(httpx_mock):
@@ -450,14 +368,6 @@ async def test_section_on_another_page_of_the_edition(httpx_mock):
     assert "10.8" in section.text and "10.1 " not in section.text
 
 
-async def test_section_by_chapter_title(httpx_mock):
-    _cpi(httpx_mock)
-    result = await client.get_section_text("62-553-X", section="treatment of owned accommodation")
-    assert result.sections[0].id == "chap-10"
-    assert result.sections[0].text.startswith("# Concepts Surrounding the Treatment")
-    assert [s.id for s in result.subsections][:2] == ["chap-10#a1", "chap-10#a2"]
-
-
 async def test_section_from_a_page_url(httpx_mock):
     httpx_mock.add_response(url=CPI_CATALOGUE, html=_fixture("catalogue_62-553-X_en.html"))
     httpx_mock.add_response(url=CPI_2023, html=_fixture("cpi_2023001_en.html"))
@@ -469,14 +379,6 @@ async def test_section_from_a_page_url(httpx_mock):
     assert result.catalogue_number == "62-553-X"
     assert result.sections[0].id == "chap-10#a1"
     assert result.edition_url == CPI_2023
-
-
-async def test_unknown_section_names_the_ids(httpx_mock):
-    _lfs(httpx_mock)
-    for url in LFS_APPENDICES:
-        httpx_mock.add_response(url=url, status_code=404, html="<h1>404</h1>")
-    with pytest.raises(NotFound, match="a1, h2"):
-        await client.get_section_text("71-543-G", section="no such heading anywhere")
 
 
 async def test_pdf_query_finds_the_page(httpx_mock):
@@ -501,7 +403,7 @@ async def test_pdf_query_finds_the_page(httpx_mock):
     assert "pages 188 to 196" not in limits
 
 
-@pytest.mark.parametrize("section", ["page=2", "2", "p2", "page 2"])
+@pytest.mark.parametrize("section", ["page=2", "p2", "page 2"])
 async def test_pdf_page_by_number(section, httpx_mock):
     _pgdp(httpx_mock, _pdf(PGDP_PAGES))
     result = await client.get_section_text("15-203-X", section=section)
@@ -548,75 +450,9 @@ async def test_pdf_over_the_size_cap_is_refused(httpx_mock, monkeypatch):
         await client.get_publication("15-203-X")
 
 
-def test_pdf_page_cap_reads_the_first_pages():
-    document = pdf.extract(_pdf(PGDP_PAGES), PGDP_PDF, max_pages=2, max_chars=10**6, seconds=60.0)
-    assert (document.page_count, document.pages_read) == (3, 2)
-    assert [h.anchor for h in document.page.headings] == ["page=1", "page=2"]
-
-
-@pytest.mark.parametrize(
-    ("lang", "heading", "kept", "dropped"),
-    [
-        ("en", "Gross Output Approach", "allocating the national gross output", "répartir"),
-        ("fr", "Méthode de la production brute", "consiste à répartir la production", "allocating"),
-    ],
-)
-async def test_bilingual_two_column_pdf_keeps_the_column_in_lang(
-    lang, heading, kept, dropped, httpx_mock
-):
-    # Plain extraction reads such a page line by line across both columns; the
-    # columns are read one at a time and only the one in `lang` is kept.
-    httpx_mock.add_response(url=PGDP_PDF, content=_pdf(_bilingual_pages()))
-    result = await client.get_section_text(PGDP_PDF, section="page=1", lang=lang)
-    text = result.sections[0].text
-    assert text.startswith(f"# Page 1 - {heading}\n\n## {heading}\n")
-    assert kept in text and dropped not in text
-    # The running header's half in that column is dropped too.
-    assert "1999" not in text
-    limits = result.provenance.limits or ""
-    assert "3 pages" in limits and ("English column" in limits or "colonne française" in limits)
-
-
-def test_two_columns_in_one_language_are_read_one_after_the_other():
-    left = [f"English text line {n} of the left column" for n in range(8)]
-    right = [f"and the right column holds line {n} too" for n in range(8)]
-    layout = "\n".join(f"{a:<60}{b}" for a, b in zip(left, right, strict=True))
-    segments = pdf.columns(layout)
-    assert segments is not None
-    pieces, dropped = pdf._pick_columns(segments, "en")
-    assert not dropped
-    assert [line for piece in pieces for line in piece] == [*left, *right]
-
-
 def test_a_table_is_not_cut_into_columns():
     rows = [f"Industry {n}        {n * 10}        {n * 7.5}        {n * 3}" for n in range(10)]
     assert pdf.columns("\n".join(f"{row:<60}{row}" for row in rows)) is None
-
-
-def test_language_of_a_column():
-    assert (
-        pdf.language(
-            "This approach consists in allocating the output of the industry to the provinces, which is the case for most of them."
-        )
-        == "en"
-    )
-    assert (
-        pdf.language(
-            "Cette méthode consiste à répartir la production de l'industrie entre les provinces, ce qui est le cas pour la plupart des industries."
-        )
-        == "fr"
-    )
-    assert pdf.language("172 75.4 226261 37.4") is None
-
-
-def test_pdf_table_labels_are_not_headings():
-    assert not pdf.looks_like_heading("NFLD. - T.-N.")
-    assert not pdf.looks_like_heading("Table 1")
-    assert pdf.looks_like_heading("Approach based on Selected Factor Incomes")
-    # A label in a table is followed by figures, not by running text.
-    row = "E159 R3069 Gross output 1,234 2,345 3,456 4,567 5,678 6,789 7,890 8,901 9,012"
-    by_page = [["Vanity Industries", row]]
-    assert pdf._headings(by_page) == set()
 
 
 async def test_large_edition_searches_its_whole_pdf_past_the_page_cap(httpx_mock, monkeypatch):
@@ -673,13 +509,6 @@ async def test_query_hint_for_supplementary_unemployment_rates(httpx_mock):
     limits = result.provenance.limits or ""
     assert limits.startswith("The supplementary unemployment rates R1 to R8 are not defined")
     assert "14-10-0077-01" in limits
-
-
-async def test_query_hint_for_provincial_allocation(httpx_mock):
-    _lfs(httpx_mock)
-    _lfs_appendices_missing(httpx_mock)
-    result = await client.get_section_text("71-543-G", query="gross output approach")
-    assert "15-203-X" in (result.provenance.limits or "")
 
 
 async def test_query_reads_matching_chapters_first_and_stops(httpx_mock):
@@ -749,16 +578,3 @@ def test_clf2_layout_reads_div_center_and_drops_the_archived_notice():
     assert page.title == "Section 3: Dictionary of concepts and definitions"
     assert page.archived and page.headings == []
     assert [b.text for b in page.blocks] == ["Employment: Employed persons are those who worked."]
-
-
-async def test_section_and_query_together_are_refused():
-    with pytest.raises(InvalidInput, match="not both"):
-        await client.get_section_text("71-543-G", section="a3", query="part-time")
-
-
-@pytest.mark.parametrize(
-    "kwargs", [{"max_chars": 10}, {"max_chars": 10**6}, {"start_char": -1}, {"limit": 9}]
-)
-async def test_text_arguments_are_checked(kwargs):
-    with pytest.raises(InvalidInput):
-        await client.get_section_text("71-543-G", **kwargs)

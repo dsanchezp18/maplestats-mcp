@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from tests.test_site import ALLOWED_NAMES, ENGLISH_MARKERS, _FrenchText, site
+from tests.test_site import site
 
 NBSP, NNBSP = " ", " "
 ENGLISH_MONTHS = re.compile(
@@ -50,17 +50,6 @@ def test_the_french_demo_spaces_its_punctuation_and_its_units():
     assert re.search(rf"\d{NNBSP}%", cards["html"])
     assert re.search(rf"\d{NNBSP}%", cards["code"])
     assert f"{NBSP}:" in cards["html"]
-
-
-def test_the_french_demo_marks_the_english_draw_name_and_quotes_it_in_french():
-    draw = {e["tool"]: e for e in _demo("fr")}["ircc_get_latest_express_entry_round"]
-    recorded = {c["name"]: c["response"] for c in site.load_case("prompts")["calls"]}
-    name = recorded["ircc_get_latest_express_entry_round"]["round"]["draw_name"]
-    quoted = "«" + NBSP + '<span lang="en">' + name + "</span>" + NBSP + "»"
-    assert quoted in draw["html"]
-    # The English page has no markup around it.
-    english = {e["tool"]: e for e in _demo("en")}["ircc_get_latest_express_entry_round"]
-    assert 'lang="en"' not in english["html"]
 
 
 def test_the_french_demo_names_the_outlook_month_in_french():
@@ -143,15 +132,6 @@ def test_the_demo_year_is_the_fiscal_year_that_holds_the_capture_date(monkeypatc
     assert "for 2026-2027." in {e["tool"]: e for e in _demo("en")}["pbo_get_publication"]["html"]
 
 
-def test_the_french_demo_has_no_unmarked_english():
-    for example in _demo("fr"):
-        parser = _FrenchText()
-        parser.feed(f'<html lang="fr">{example["html"]}</html>')
-        chunks = [*parser.chunks, example["user"], example["cite"]]
-        for chunk in chunks:
-            assert not ENGLISH_MARKERS.search(ALLOWED_NAMES.sub("", chunk)), chunk
-
-
 # --------------------------------------------------------------------------
 # The places inscribed in the square.
 # --------------------------------------------------------------------------
@@ -161,14 +141,7 @@ def test_the_french_demo_has_no_unmarked_english():
     ("portal", "city"),
     [
         ("Open Data Kingston", "Kingston"),
-        ("Open Kelowna", "Kelowna"),
-        ("City of Nanaimo GIS Open Data Portal", "Nanaimo"),
-        ("City of Calgary: building permits and community populations", "Calgary"),
         ("City of Toronto open data", "Toronto"),
-        ("Halifax Regional Municipality (HRM) Open Data", "Halifax"),
-        ("Sturgeon County Atlas", "Sturgeon"),
-        ("City of Niagara Falls Open Data", "Niagara Falls"),
-        ("Niagara Region Open Data", "Niagara"),
         ("City of Red Deer ArcGIS Hub", "Red Deer"),
     ],
 )
@@ -206,11 +179,6 @@ def test_the_square_lists_each_province_then_its_cities_in_a_fixed_order(lang: s
             block.append(name)
 
 
-def test_french_names_of_montreal_and_quebec_stay_french():
-    names = site.square_places("fr")
-    assert "Montréal" in names and "Montreal" not in names
-
-
 # --------------------------------------------------------------------------
 # French month abbreviations.
 # --------------------------------------------------------------------------
@@ -231,15 +199,6 @@ def test_month_abbreviations():
 # --------------------------------------------------------------------------
 # The Toronto page's "+N autres" comments.
 # --------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("count", "english", "french"),
-    [(1, "1 more", "1 autre"), (2, "2 more", "2 autres"), (7, "7 more", "7 autres")],
-)
-def test_a_trimmed_list_says_how_many_more_in_each_language(count: int, english: str, french: str):
-    assert site._more_items(count, "en") == site._MORE + english
-    assert site._more_items(count, "fr") == site._MORE + french
 
 
 def test_the_toronto_page_pluralises_its_other_items(monkeypatch):

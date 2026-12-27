@@ -12,7 +12,6 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.statcan.sdmx import client, constants
-from maplestats_mcp.modules.statcan.sdmx.schemas import SdmxCode, SdmxDimension
 from maplestats_mcp.modules.statcan.wds import client as wds_client
 from maplestats_mcp.modules.statcan.wds.schemas import (
     ObservationRow,
@@ -166,58 +165,12 @@ async def test_a_period_range_reads_the_vectors_by_reference_period(
     assert [o.period for o in data.series[0].observations] == ["2026-01", "2026-02"]
 
 
-async def test_a_key_too_wide_for_wds_names_the_dimension_to_narrow(
-    httpx_mock, cloudflare_challenge, wds, monkeypatch
-):
-    many = {
-        **_METADATA,
-        "dimension": [
-            {
-                **_METADATA["dimension"][0],
-                "member": [{"memberId": i} for i in range(1, 400)],
-            },
-            _METADATA["dimension"][1],
-        ],
-    }
-
-    async def metadata_raw(pid):
-        return many, True
-
-    monkeypatch.setattr(wds_client, "cube_metadata_raw", metadata_raw)
-    httpx_mock.add_response(url=f"{_DATA_URL}.2?lastNObservations=1", **cloudflare_challenge)
-    with pytest.raises(InvalidInput, match=r"dimension 1 \(Geography, 399 members\)"):
-        await client.get_data(18100004, ".2", last_n_observations=1)
-
-
 async def test_a_key_with_the_wrong_number_of_segments_is_refused(
     httpx_mock, cloudflare_challenge, wds
 ):
     httpx_mock.add_response(url=f"{_DATA_URL}2?lastNObservations=1", **cloudflare_challenge)
     with pytest.raises(InvalidInput, match="needs 2 dot-separated segments"):
         await client.get_data(18100004, "2", last_n_observations=1)
-
-
-async def test_the_structure_comes_from_wds_and_says_why(
-    httpx_mock, cloudflare_challenge, monkeypatch
-):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}structure/Data_Structure_18100004", **cloudflare_challenge
-    )
-
-    async def from_wds(product_id, lang):
-        return [
-            SdmxDimension(
-                position=1,
-                dimension_id="Geography",
-                codelist_id="CL_Geography",
-                codes=[SdmxCode(id="2", name_en="Canada", name_fr="Canada")],
-            )
-        ]
-
-    monkeypatch.setattr(client, "_structure_from_wds", from_wds)
-    structure = await client.get_structure(18100004)
-    assert [d.dimension_id for d in structure.dimensions] == ["Geography"]
-    assert "Web Data Service (WDS)" in (structure.provenance.coverage or "")
 
 
 async def test_a_july_to_june_year_says_what_it_covers(

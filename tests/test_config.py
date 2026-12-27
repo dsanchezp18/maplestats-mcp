@@ -299,7 +299,7 @@ def test_a_strict_switch_reads_the_documented_spellings(
 
 
 @pytest.mark.parametrize(("name", "getter", "default"), _STRICT_SWITCHES)
-@pytest.mark.parametrize("raw", ["required", "disabled", "enabled", "2", "y", "none"])
+@pytest.mark.parametrize("raw", ["required", "disabled", "enabled", "y", "none"])
 def test_a_strict_switch_raises_for_an_unrecognized_value(
     monkeypatch, local_process, name, getter, default, raw
 ):

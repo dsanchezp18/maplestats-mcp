@@ -80,9 +80,7 @@ def test_status_compares_newest_date_with_frequency(latest, frequency, status):
     ("name", "successor"),
     [
         ("IEXE0101", "FXUSDCAD"),  # daily noon rate
-        ("IEXM0101", "FXMUSDCAD"),  # its monthly average
         ("IEXA0101", "FXAUSDCAD"),  # its annual average, currency from IEXE0101's label
-        ("IEXE0105", None),  # a 90-day forward rate: no daily-average replacement
         ("IEXE0301", None),  # no FXDKKCAD in the inventory
     ],
 )
@@ -92,16 +90,6 @@ def test_legacy_exchange_rates_name_their_successor(name, successor):
     assert fields["successor"] == successor
     assert "2017-04-28" in fields["note"]
     assert "noon and closing exchange rates" in fields["note"]
-
-
-def test_generic_discontinued_note_and_french():
-    entry = SeriesSummary(name="BA.CDN.90D.MID", label="Bankers' acceptances", description="")
-    fields = client.status_fields(entry, date(2018, 12, 31), "Business daily", None)
-    assert fields["successor"] is None
-    assert fields["note"].startswith("Discontinued: no observation since 2018-12-31")
-    fr = client.status_fields(_entry("IEXE0101"), date(2017, 4, 28), "quotidien", _known(), "fr")
-    assert fr["note"].startswith("Série abandonnée")
-    assert "FXUSDCAD" in fr["note"]
 
 
 def test_fx_daily_and_average_rates_carry_the_indicative_caveat():

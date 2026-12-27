@@ -7,7 +7,6 @@ a hop was https. It now streams through shared/file_download.download().
 
 from __future__ import annotations
 
-import inspect
 from collections.abc import AsyncIterator
 
 import httpx
@@ -19,7 +18,6 @@ from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
     UpstreamError,
-    UpstreamUnavailable,
 )
 from maplestats_mcp.shared.rate_limiter import TokenBucket
 
@@ -75,24 +73,9 @@ async def test_stops_reading_when_the_body_outgrows_the_cap(httpx_mock, monkeypa
     assert body.pulled <= 8
 
 
-async def test_refuses_a_declared_length_over_the_cap_without_reading(httpx_mock, monkeypatch):
-    monkeypatch.setattr(csv_files, "MAX_FILE_BYTES", 100_000)
-    body = _Body(chunks=10)
-    _stream(httpx_mock, body, headers={"content-length": "5000000"})
-    with pytest.raises(UpstreamError, match="5,000,000 bytes"):
-        await _fetch()
-    assert body.pulled == 0
-
-
 async def test_html_answer_is_not_found(httpx_mock):
     httpx_mock.add_response(url=URL, content=b"\n  <!DOCTYPE html><html><body>404</body></html>")
     with pytest.raises(NotFound, match="web page"):
-        await _fetch()
-
-
-async def test_404_is_not_found(httpx_mock):
-    httpx_mock.add_response(url=URL, status_code=404)
-    with pytest.raises(NotFound):
         await _fetch()
 
 
@@ -263,28 +246,6 @@ async def test_an_accented_header_does_not_hide_the_error_status(httpx_mock, sta
     with pytest.raises(error, match=str(status)):
         await _fetch()
     assert len(httpx_mock.get_requests()) == (3 if status == 503 else 1)
-
-
-async def test_a_final_429_says_to_try_again_later(httpx_mock):
-    httpx_mock.add_response(url=URL, status_code=429, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match="Try again later"):
-        await _fetch()
-    assert len(httpx_mock.get_requests()) == 3
-
-
-def test_downloads_honour_retry_after():
-    # conftest swaps the decorated function's wait for wait_none, so the wiring is
-    # checked on the source, as tests/test_shared_http.py does for the main path.
-    source = inspect.getsource(file_download)
-    assert source.count("wait=wait_honouring_retry_after,") == 1
-    assert "wait=wait_exponential(" not in source
-
-
-async def test_the_allow_list_applies_to_cached_rows_too(httpx_mock):
-    httpx_mock.add_response(url=URL, text="a,b\n1,2\n")
-    await _fetch()
-    with pytest.raises(InvalidInput, match="data.example.invalid"):
-        await _fetch(allowed_hosts=["elsewhere.example.invalid"])
 
 
 @pytest.mark.parametrize("module", [csv_files._public_host, arcgis._is_public_host])

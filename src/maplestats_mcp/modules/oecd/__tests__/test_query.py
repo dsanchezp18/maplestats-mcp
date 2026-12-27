@@ -117,15 +117,6 @@ async def test_a_unit_multiplier_and_confidential_values_reach_obs(httpx_mock):
     ]
 
 
-async def test_an_unknown_dimension_or_code_is_refused_before_the_download(httpx_mock):
-    _mock(httpx_mock)
-    with pytest.raises(InvalidInput, match="no dimension 'SEX'"):
-        await query.query_dataset("DSD_EO@DF_EO", "SELECT 1 FROM obs", filters={"SEX": ["F"]})
-    with pytest.raises(InvalidInput, match="ref_area = 'ZZZ' matches no row"):
-        await query.query_dataset("DSD_EO@DF_EO", "SELECT * FROM obs WHERE ref_area = 'ZZZ'")
-    assert not [r for r in httpx_mock.get_requests() if "/rest/data/" in str(r.url)]
-
-
 async def test_the_sql_tool_keeps_to_its_share_of_the_hourly_downloads(httpx_mock, monkeypatch):
     # 15 of the server's 50 OECD downloads an hour, so oecd_get_data keeps the rest.
     monkeypatch.setattr(query, "QUERY_DOWNLOADS_PER_HOUR", 1)

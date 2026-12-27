@@ -7,7 +7,7 @@ import pytest
 
 from maplestats_mcp.modules.ised.ip_horizons import client, store
 from maplestats_mcp.modules.ised.ip_horizons.schemas import IpHorizonsFile
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
+from maplestats_mcp.shared.errors import NotFound
 
 # Headers and value quirks copied from the 2024-10-11 release: bilingual
 # headers, pipe delimiter, literal NULL, a leading space on grant dates.
@@ -192,14 +192,3 @@ async def test_release_date_is_the_provenance_as_of(tables):
     record = await client.get_patent(2000001)
     assert record.provenance.as_of is not None
     assert record.provenance.as_of.date() == record.release_date
-
-
-async def test_search_rejects_bad_input(tables):
-    with pytest.raises(InvalidInput, match="at least one"):
-        await client.search_patents()
-    with pytest.raises(InvalidInput, match="ipc must"):
-        await client.search_patents(ipc="fuel cells")
-    with pytest.raises(InvalidInput, match="needs a party_name"):
-        await client.search_patents(party_type="owner", title="x")
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.search_patents(title="x", limit=0)

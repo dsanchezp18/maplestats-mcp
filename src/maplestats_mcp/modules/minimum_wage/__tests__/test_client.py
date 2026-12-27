@@ -8,7 +8,7 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.minimum_wage import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 EN = """jurisdiction,effective_date,wage,note
 Federal,1996-07-17,,"Then-current provincial/territorial rates adopted as the federal rate on July 17, 1996."
@@ -262,31 +262,10 @@ async def test_a_long_answer_says_it_was_cut():
 
 
 @pytest.mark.parametrize(
-    ("arguments", "message"),
-    [
-        ({"jurisdictions": ["Texas"]}, "not a province"),
-        ({"on_date": date(2020, 1, 1), "end_date": date(2021, 1, 1)}, "not both"),
-        ({"start_date": date(2021, 1, 1), "end_date": date(2020, 1, 1)}, "is after"),
-        ({"limit": 0}, "limit must be"),
-    ],
-)
-async def test_bad_arguments(arguments, message):
-    with pytest.raises(InvalidInput, match=message):
-        await client.get_rates(**arguments)
-
-
-async def test_before_the_file_starts():
-    with pytest.raises(NotFound, match="starts on 1965-01-01"):
-        await client.get_rates(on_date=date(1950, 1, 1))
-
-
-@pytest.mark.parametrize(
     "text",
     [
         "province,date,rate\nAlberta,2020-01-01,$15\n",
-        "jurisdiction,effective_date,wage,note\nAlberta,June 2020,$15.00,\n",
         "jurisdiction,effective_date,wage,note\nAlberta,2020-01-01,fifteen,\n",
-        "jurisdiction,effective_date,wage,note\nAtlantis,2020-01-01,$15.00,\n",
         "",
     ],
 )

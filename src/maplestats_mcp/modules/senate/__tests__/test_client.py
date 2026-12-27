@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-import pytest
-
 from maplestats_mcp.modules.senate import client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _LIST = """
 <a href="/en/in-the-chamber/votes/44-1">44-1</a>
@@ -68,15 +65,6 @@ _LIST_FR = """
 </tbody></table>
 """
 
-# An early session's page (41-2, confirmed live 2026-10-03): HTTP 200 with the
-# session links and no votes table.
-_LIST_NO_TABLE = """
-<a href="/en/in-the-chamber/votes/41-2">41-2</a>
-<a href="/en/in-the-chamber/votes/42-1">42-1</a>
-<a href="/en/in-the-chamber/votes/45-1">45-1</a>
-<p>No votes</p>
-"""
-
 
 async def test_list_votes_parses_totals_bill_and_current_session(httpx_mock):
     httpx_mock.add_response(url="https://sencanada.ca/en/in-the-chamber/votes/", text=_LIST)
@@ -110,20 +98,6 @@ async def test_keyword_ignores_accents(httpx_mock):
     assert [v.vote_id for v in result.votes] == [702799]
 
 
-async def test_session_without_votes_list_is_invalid_input(httpx_mock):
-    httpx_mock.add_response(
-        url="https://sencanada.ca/en/in-the-chamber/votes/41-2", text=_LIST_NO_TABLE
-    )
-    with pytest.raises(InvalidInput, match="42-1"):
-        await client.list_votes(session="41-2")
-
-
-async def test_get_vote_rejects_a_vote_from_another_session(httpx_mock):
-    httpx_mock.add_response(url="https://sencanada.ca/en/in-the-chamber/votes/45-1", text=_LIST)
-    with pytest.raises(NotFound, match="not in session 45-1"):
-        await client.get_vote(702799, "45-1")
-
-
 async def test_get_vote_reads_marked_column(httpx_mock):
     _list = _LIST.replace("665744", "674459")
     httpx_mock.add_response(url="https://sencanada.ca/en/in-the-chamber/votes/45-1", text=_list)
@@ -134,36 +108,3 @@ async def test_get_vote_reads_marked_column(httpx_mock):
     assert [b.vote for b in vote.ballots] == ["Yea", "Nay", None]
     assert (vote.yeas, vote.nays, vote.abstentions, vote.bill) == (1, 1, 0, "S-205")
     assert vote.date_text == "Tuesday, October 21, 2025 - 45th Parliament"
-
-
-async def test_layout_change_and_bad_input(httpx_mock):
-    httpx_mock.add_response(text="<html>maintenance</html>")
-    with pytest.raises(UpstreamError):
-        await client.list_votes()
-    httpx_mock.add_response(
-        url="https://sencanada.ca/en/in-the-chamber/votes/45-1",
-        text=_LIST.replace("665744", "1"),
-    )
-    httpx_mock.add_response(text="<html>no table</html>")
-    with pytest.raises(NotFound):
-        await client.get_vote(1, "45-1")
-    with pytest.raises(InvalidInput):
-        await client.get_vote(1, "45")
-
-
-async def test_french_provenance_and_errors(httpx_mock):
-    httpx_mock.add_response(url="https://sencanada.ca/fr/dans-la-chambre/votes/", text=_LIST_FR)
-    result = await client.list_votes(lang="fr")
-    assert result.provenance.freshness == (
-        "sencanada.ca, mis à jour après chaque séance\xa0; mis en cache 1 heure"
-    )
-    assert (result.provenance.licence or "").startswith("Propriété intellectuelle du Sénat")
-    with pytest.raises(InvalidInput, match=r"^Entrée invalide\xa0: session doit avoir la forme"):
-        await client.get_vote(1, "45", lang="fr")
-    with pytest.raises(InvalidInput, match="limit doit être compris entre 1 et 500"):
-        await client.list_votes(limit=0, lang="fr")
-
-
-async def test_english_messages_are_unchanged():
-    with pytest.raises(InvalidInput, match=r"^session must look like '45-1', got '45'\.$"):
-        await client.get_vote(1, "45")

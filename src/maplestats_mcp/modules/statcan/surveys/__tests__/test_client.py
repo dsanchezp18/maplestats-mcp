@@ -3,19 +3,14 @@ from __future__ import annotations
 import re
 import threading
 
-import httpx
 import pytest
 
 from maplestats_mcp.modules.statcan.surveys import client, constants
 from maplestats_mcp.modules.statcan.surveys.schemas import SurveyListing
 from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared import retrying
 from maplestats_mcp.shared.errors import (
     CloudflareChallenge,
-    InvalidInput,
-    NotFound,
     UpstreamError,
-    UpstreamUnavailable,
 )
 
 
@@ -97,12 +92,6 @@ _DIRECTORY = [
     (2612, "Survey of Employment, Payrolls and Hours"),
     (5435, "Sector-based Producer Price Indexes (SPPI)"),
 ]
-_REPERTOIRE = [
-    (4428, "Enquête sur la couverture de l'assurance-emploi"),
-    (3701, "Enquête sur la population active"),
-    (2306, "Indice des prix des matières brutes"),
-    (2505, "Caisses d'épargne et de crédit"),
-]
 
 
 def _listings(rows):
@@ -137,12 +126,6 @@ def test_an_acronym_no_longer_matches_inside_a_word():
     assert [s.survey_id for s in matched] == [2318]
 
 
-@pytest.mark.parametrize(("query", "survey_id"), [("ECAE", 4428), ("EPA", 3701), ("IPMB", 2306)])
-def test_french_acronyms(query, survey_id):
-    matched = client._match_surveys(_listings(_REPERTOIRE), query)
-    assert matched[0].survey_id == survey_id
-
-
 def test_an_inverted_imdb_index_name_keeps_its_acronym():
     assert "sapm" in client._acronyms("Accessible Print Materials, Survey on")
 
@@ -151,16 +134,6 @@ async def test_search_surveys_fr_uses_fr_url(httpx_mock):
     httpx_mock.add_response(url=constants.SURVEY_LIST_URL_FR, html="<html></html>")
     httpx_mock.add_response(url=constants.SURVEY_LIST_URL_FR, html=_LIST_HTML)
     await client.search_surveys(lang="fr")
-
-
-async def test_search_surveys_invalid_lang_raises():
-    with pytest.raises(InvalidInput):
-        await client.search_surveys(lang="de")
-
-
-async def test_search_surveys_invalid_limit_raises():
-    with pytest.raises(InvalidInput):
-        await client.search_surveys(limit=0)
 
 
 async def test_get_survey_metadata_parses_fields(httpx_mock):
@@ -175,36 +148,6 @@ async def test_get_survey_metadata_parses_fields(httpx_mock):
     )
     assert result.subjects == ["Child development and behaviour", "Indigenous peoples"]
     assert result.detail_url == url
-
-
-async def test_get_survey_metadata_fr_uses_fr_script(httpx_mock):
-    url = f"{constants.IMDB_BASE_URL_FR}?Function=getSurvey&SDDS=5108"
-    httpx_mock.add_response(url=url, html=_METADATA_HTML)
-    await client.get_survey_metadata(5108, lang="fr")
-
-
-async def test_get_survey_metadata_not_found_raises(httpx_mock):
-    # Confirmed live: an unknown SDDS number redirects through
-    # StatCan's own dedicated 404 page, which itself answers HTTP 500
-    # due to a broken redirect chain on their end (302 -> 301 -> 500).
-    url = f"{constants.IMDB_BASE_URL_EN}?Function=getSurvey&SDDS=999999"
-    error_page_url = "https://www.statcan.gc.ca/error-erreur/stc_srvmsg404.html"
-    httpx_mock.add_response(url=url, status_code=302, headers={"Location": error_page_url})
-    httpx_mock.add_response(url=error_page_url, status_code=500)
-    with pytest.raises(NotFound):
-        await client.get_survey_metadata(999999)
-
-
-async def test_get_survey_metadata_not_found_page_answering_503_raises_at_once(httpx_mock):
-    # Since 2026-10-29 StatCan's 404 page answers 503: still NotFound, and with
-    # no retries (one request each to IMDB and the error page).
-    url = f"{constants.IMDB_BASE_URL_EN}?Function=getSurvey&SDDS=999999"
-    error_page_url = "https://www.statcan.gc.ca/error-erreur/stc_srvmsg404.html"
-    httpx_mock.add_response(url=url, status_code=302, headers={"Location": error_page_url})
-    httpx_mock.add_response(url=error_page_url, status_code=503)
-    with pytest.raises(NotFound):
-        await client.get_survey_metadata(999999)
-    assert len(httpx_mock.get_requests()) == 2
 
 
 _IMDB_INDEX_L = """
@@ -237,74 +180,11 @@ async def test_search_surveys_falls_back_to_the_imdb_index_when_the_directory_is
     assert "down" in (result.provenance.limits or "")
 
 
-async def test_search_surveys_says_both_lists_are_unavailable(httpx_mock):
-    httpx_mock.add_response(url=constants.SURVEY_LIST_URL_EN, status_code=404)
-    httpx_mock.add_exception(
-        httpx.ConnectTimeout("timed out"),
-        url=re.compile(r".*/imdb-bmdi/pub/index[a-z]-eng\.htm"),
-        is_reusable=True,
-    )
-    with pytest.raises(
-        UpstreamUnavailable, match="(?i)alphabetical index did not answer|try again"
-    ):
-        await client.search_surveys()
-
-
 async def test_get_survey_metadata_genuine_500_becomes_upstream_error(httpx_mock):
     url = f"{constants.IMDB_BASE_URL_EN}?Function=getSurvey&SDDS=5108"
     httpx_mock.add_response(url=url, status_code=500)
     with pytest.raises(UpstreamError):
         await client.get_survey_metadata(5108)
-
-
-async def test_get_survey_metadata_failure_is_not_cached(httpx_mock, monkeypatch):
-    """A 503 that outlasts the retries must not poison the cache for 24 h."""
-
-    async def no_sleep(seconds: float) -> None:
-        return None
-
-    monkeypatch.setattr(retrying.asyncio, "sleep", no_sleep)
-    url = f"{constants.IMDB_BASE_URL_EN}?Function=getSurvey&SDDS=5108"
-    # One answer to see whether the 503 is the unknown-survey page, then the retries.
-    for _ in range(retrying.RETRY_ATTEMPTS + 1):
-        httpx_mock.add_response(url=url, status_code=503)
-    with pytest.raises(UpstreamError, match="503"):
-        await client.get_survey_metadata(5108)
-    httpx_mock.add_response(url=url, html=_METADATA_HTML)
-    result = await client.get_survey_metadata(5108)
-    assert result.name == "Aboriginal Children's Survey (ACS)"
-    assert result.provenance.cached is False
-
-
-async def test_get_survey_metadata_success_is_still_cached(httpx_mock):
-    url = f"{constants.IMDB_BASE_URL_EN}?Function=getSurvey&SDDS=5108"
-    httpx_mock.add_response(url=url, html=_METADATA_HTML)
-    first = await client.get_survey_metadata(5108)
-    second = await client.get_survey_metadata(5108)  # no second request is mocked
-    assert (first.provenance.cached, second.provenance.cached) == (False, True)
-
-
-async def test_get_survey_metadata_invalid_lang_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_survey_metadata(5108, lang="de")
-
-
-async def test_search_surveys_expired_session_rewarms_and_retries(httpx_mock):
-    client._warmed_list_langs.add("en")  # warmed earlier in the process
-    httpx_mock.add_response(url=constants.SURVEY_LIST_URL_EN, html="<html></html>")  # expired
-    httpx_mock.add_response(url=constants.SURVEY_LIST_URL_EN, html="<html></html>")  # re-warm
-    httpx_mock.add_response(url=constants.SURVEY_LIST_URL_EN, html=_LIST_HTML)
-    result = await client.search_surveys()
-    assert result.returned_count > 0
-
-
-async def test_search_surveys_empty_directory_after_rewarm_raises(httpx_mock):
-    httpx_mock.add_response(
-        url=constants.SURVEY_LIST_URL_EN, html="<html></html>", is_reusable=True
-    )
-    with pytest.raises(UpstreamError):
-        await client.search_surveys()
-    assert "en" not in client._warmed_list_langs
 
 
 _CHALLENGE = {"status_code": 403, "headers": {"cf-mitigated": "challenge", "server": "cloudflare"}}

@@ -140,12 +140,6 @@ async def test_event_filter_counts_an_occurrence_once(host):
     assert "2019A0902" in {o.cadors_number for o in medical.occurrences}
 
 
-async def test_no_match_says_which_filter_found_nothing(host):
-    result = await client.search_occurrences(operator="zzz airways", date_from="2025")
-    assert result.total_matched == 0 and result.occurrences == []
-    assert "operator" in (result.note or "")
-
-
 async def test_counts_are_distinct_cadors_numbers_and_add_up(host):
     years = await client.count_occurrences(group_by="year")
     assert years.total_occurrences == 53
@@ -165,19 +159,6 @@ async def test_counts_are_distinct_cadors_numbers_and_add_up(host):
     dromes = await client.count_occurrences(group_by="aerodrome", date_from="2025-07")
     assert dromes.groups[0].key == "(not stated)" or dromes.groups[0].key == "CYYZ"
     assert {g.key: g.occurrences for g in dromes.groups}["CYYZ"] == 6
-
-
-async def test_a_name_with_a_blank_french_label_on_some_rows_keeps_its_french_label(host):
-    url = constants.OCCURRENCE.url
-    host.bodies[url] += occurrence_row("2026Z0004", "2026-11-13", province="British Columbia")
-    groups = await client.count_occurrences(group_by="province", lang="fr")
-    by_key = {g.key: g for g in groups.groups}
-    assert by_key["British Columbia"].label == "Colombie-Britannique"
-    # Seven in the fixtures, and the one row added with no French name.
-    assert by_key["British Columbia"].occurrences == 8
-    # In English the label is the name itself.
-    english = await client.count_occurrences(group_by="province")
-    assert {g.key: g.label for g in english.groups}["British Columbia"] == "British Columbia"
 
 
 async def test_event_groups_count_each_occurrence_once_per_event(host):

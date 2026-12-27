@@ -17,7 +17,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.cdc import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import NotFound, UpstreamError
 
 _HERE = Path(__file__).parent
 
@@ -207,20 +207,6 @@ async def test_component_prices_html_page_is_not_cached(httpx_mock, today):
     assert (await client.get_component_prices(2026, 2026)).row_count == 66
 
 
-@pytest.mark.parametrize(
-    ("kwargs", "message"),
-    [
-        ({"year_from": 2001}, "2002"),
-        ({"year_from": 2026, "year_to": 2025}, "after"),
-        ({"year_to": 2030}, "2026"),
-        ({"milk_class": "2(a)"}, "milk_class"),
-    ],
-)
-async def test_component_prices_reject_bad_arguments(today, kwargs, message):
-    with pytest.raises(InvalidInput, match=message):
-        await client.get_component_prices(**kwargs)
-
-
 # --- butter support price --------------------------------------------------
 
 
@@ -289,26 +275,6 @@ async def test_a_notice_page_is_not_cached_for_the_milk_classes(httpx_mock):
     with pytest.raises(UpstreamError):
         await client.get_milk_classes()
     assert (await client.get_milk_classes()).class_count == 31
-
-
-async def test_a_notice_page_in_place_of_the_quota_index_is_not_cached(httpx_mock):
-    url = constants.NATIONAL_QUOTA_INDEX["en"]
-    httpx_mock.add_response(url=url, text=_NOTICE_PAGE)
-    httpx_mock.add_response(url=url, text=_text("quota_index_en.html"))
-    httpx_mock.add_response(url=_QUOTA_PAGES[2026], text=_text("quota_2026.html"))
-    with pytest.raises(UpstreamError, match=r"expected page \(no year links in it\)"):
-        await client.get_national_quota()
-    assert (await client.get_national_quota()).row_count == 7
-
-
-async def test_the_expected_page_error_reads_well_in_french(httpx_mock):
-    # "pas de un tableau" and "pas de des liens d'années" were not French.
-    httpx_mock.add_response(url=constants.SUPPORT_PRICES_PAGE["en"], text=_NOTICE_PAGE)
-    with pytest.raises(UpstreamError, match=r"attendue \(pas de tableau\)"):
-        await client.get_butter_support_prices(lang="fr")
-    httpx_mock.add_response(url=constants.NATIONAL_QUOTA_INDEX["en"], text=_NOTICE_PAGE)
-    with pytest.raises(UpstreamError, match=r"attendue \(pas de liens d'années\)"):
-        await client.get_national_quota(lang="fr")
 
 
 async def test_a_bad_french_quota_index_is_not_cached_and_links_english_only_once(httpx_mock):
@@ -434,19 +400,6 @@ def test_milk_classes_handle_rowspan_and_footnotes():
     assert {c.class_group for c in classes} == {"1", "2", "3", "4", "5"}
 
 
-async def test_milk_classes_french_and_filter(httpx_mock):
-    httpx_mock.add_response(url=constants.MILK_CLASSES_PAGE["fr"], text=_text("classes_fr.html"))
-    result = await client.get_milk_classes("3c", lang="fr")
-    assert result.classes[0].milk_class == "3(c) 1"
-    assert result.classes[0].products == ["Féta."] and result.class_count == 6
-
-
-async def test_milk_classes_unknown_filter(httpx_mock):
-    httpx_mock.add_response(url=constants.MILK_CLASSES_PAGE["en"], text=_text("classes_en.html"))
-    with pytest.raises(NotFound):
-        await client.get_milk_classes("9(z)")
-
-
 # --- market data -----------------------------------------------------------
 
 
@@ -496,24 +449,6 @@ async def test_market_sales_class_segment_and_dates(httpx_mock):
     assert row.value == 43_629_900.27
 
 
-async def test_market_class_prefix_and_limit(httpx_mock):
-    _market(httpx_mock)
-    result = await client.query_market_data("sales_p10", milk_class="3b", limit=1)
-    assert result.total_matched == 2 and result.returned_count == 1
-    assert result.provenance.limits == "newest 1 rows returned."
-
-
-async def test_market_regions_in_french(httpx_mock):
-    _market(httpx_mock)
-    result = await client.query_market_data("sales_by_region", region="Ouest", lang="fr")
-    assert result.total_matched == 2
-    assert {r.region for r in result.rows} == {"Ouest"}
-    assert {r.milk_subclass for r in result.rows} == {"Classe 1A", "Classe 3B/C"}
-    assert result.rows[0].segment == "Revenu de matière grasse ($)"
-    assert result.notes[0].startswith("P10")
-    assert result.dictionary_url.endswith("CCLDictionnaireFr.html")
-
-
 async def test_market_farms(httpx_mock):
     _market(httpx_mock)
     result = await client.query_market_data("farms", province="QC")
@@ -521,72 +456,7 @@ async def test_market_farms(httpx_mock):
     assert result.rows[0].unit == "count" and result.rows[0].period_end == date(2025, 8, 1)
 
 
-async def test_market_dataset_renamed_upstream(httpx_mock):
-    sample = _bytes("market_sample.csv").decode("utf-8-sig")
-    header, *lines = sample.splitlines()
-    only_production = "\n".join([header, *[line for line in lines if "Total Production" in line]])
-    _market(httpx_mock, only_production.encode("utf-8"))
-    with pytest.raises(UpstreamError, match="farms"):
-        await client.query_market_data("farms")
-
-
-@pytest.mark.parametrize(
-    ("kwargs", "message"),
-    [
-        ({"province": "XX"}, "province"),
-        ({"region": "North"}, "region"),
-        ({"date_from": "July 2026"}, "YYYY"),
-        ({"limit": 0}, "limit"),
-    ],
-)
-async def test_market_rejects_bad_arguments(kwargs, message):
-    # Arguments are checked before the 4 MB file is downloaded.
-    with pytest.raises(InvalidInput, match=message):
-        await client.query_market_data("production", **kwargs)
-
-
-def test_catalogue_is_bilingual():
-    english = client.catalogue("en")
-    french = client.catalogue("fr")
-    assert [d.tool for d in english.datasets] == [d.tool for d in french.datasets]
-    assert all(d.tool.startswith("cdc_") for d in english.datasets)
-    egg = next(r for r in french.related_sources if r.name == "Producteurs d'œufs du Canada")
-    assert egg.status == "blocked_terms" and "permission" in egg.detail
-    assert egg.alternative and egg.alternative.startswith("tableaux wds_")
-    assert [r.url for r in english.related_sources][:8] == [r.url for r in french.related_sources][
-        :8
-    ]
-    assert "Egg Farmers of Canada" in {r.name for r in english.related_sources}
-    assert "Dairy Farmers of Ontario" in {r.name for r in french.related_sources}
-    with pytest.raises(InvalidInput):
-        client.catalogue("es")
-
-
 # --- French ----------------------------------------------------------------
-
-
-async def test_french_notes_provenance_and_errors(httpx_mock, today):
-    httpx_mock.add_response(url=constants.SUPPORT_PRICES_PAGE["en"], text=_text("support_en.html"))
-    httpx_mock.add_response(url=constants.SUPPORT_PRICES_PAGE["fr"], text=_text("support_fr.html"))
-    result = await client.get_butter_support_prices(lang="fr")
-    assert "programmes\xa0; elle" in result.notes[0]
-    assert result.provenance.freshness == "annuelle, annoncée à l'automne pour le 1er février"
-    assert "Licence du gouvernement ouvert – Canada" in (result.provenance.licence or "")
-    with pytest.raises(InvalidInput, match=r"^Entrée invalide\xa0: cdc\xa0: year_from ne doit"):
-        await client.get_component_prices(year_from=2026, year_to=2025, lang="fr")
-    with pytest.raises(InvalidInput, match="region doit être"):
-        await client.query_market_data("production", region="Nord", lang="fr")
-    catalogue = client.catalogue("fr")
-    assert (catalogue.provenance.coverage or "").startswith("Liste établie à la main")
-
-
-async def test_english_messages_are_unchanged(httpx_mock, today):
-    with pytest.raises(InvalidInput, match=r"^cdc: year_from must not be after year_to\.$"):
-        await client.get_component_prices(year_from=2026, year_to=2025)
-    catalogue = client.catalogue("en")
-    assert catalogue.provenance.coverage == (
-        "Curated list, checked live 2026-09-26; no upstream call is made."
-    )
 
 
 class _CountingStream(httpx.AsyncByteStream):

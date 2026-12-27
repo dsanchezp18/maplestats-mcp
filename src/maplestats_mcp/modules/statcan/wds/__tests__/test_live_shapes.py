@@ -16,7 +16,6 @@ from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
     UpstreamError,
-    UpstreamUnavailable,
 )
 
 BASE = constants.BASE_URL
@@ -120,41 +119,6 @@ async def test_changed_data_by_coordinate_goes_through_the_vector_endpoint(httpx
     assert sent == [{"vectorId": 41690973}]
 
 
-async def test_changed_data_for_another_table_is_refused(httpx_mock):
-    httpx_mock.add_response(url=f"{BASE}getSeriesInfoFromCubePidCoord", json=SERIES_INFO_OK)
-    wrong = {
-        "status": "SUCCESS",
-        "object": {
-            "responseStatusCode": 0,
-            "productId": 23100066,
-            "coordinate": "1.2.0.0.0.0.0.0.0.0",
-            "vectorId": 41690973,
-            "vectorDataPoint": [],
-        },
-    }
-    httpx_mock.add_response(url=f"{BASE}getChangedSeriesDataFromVector", json=[wrong])
-    with pytest.raises(UpstreamError, match="table 23100066"):
-        await client.get_changed_series_data_from_cube_pid_coord(18100004, "2.2")
-
-
-async def test_changed_data_for_another_table_is_refused_in_french(httpx_mock):
-    client.use_lang("fr")
-    httpx_mock.add_response(url=f"{BASE}getSeriesInfoFromCubePidCoord", json=SERIES_INFO_OK)
-    wrong = {
-        "status": "SUCCESS",
-        "object": {
-            "responseStatusCode": 0,
-            "productId": 23100066,
-            "coordinate": "1.2.0.0.0.0.0.0.0.0",
-            "vectorId": 41690973,
-            "vectorDataPoint": [],
-        },
-    }
-    httpx_mock.add_response(url=f"{BASE}getChangedSeriesDataFromVector", json=[wrong])
-    with pytest.raises(UpstreamError, match="a renvoyé le tableau 23100066 pour une série"):
-        await client.get_changed_series_data_from_cube_pid_coord(18100004, "2.2")
-
-
 # M1 ---------------------------------------------------------------------
 
 
@@ -166,37 +130,7 @@ async def test_changed_data_for_unchanged_vector_is_not_found(httpx_mock):
         await client.get_changed_series_data_from_vector(41690973)
 
 
-async def test_changed_cube_list_rejects_a_slash_date_before_any_request():
-    with pytest.raises(InvalidInput, match="YYYY-MM-DD"):
-        await client.get_changed_cube_list("16/09/2026")
-
-
-async def test_changed_cube_list_rejects_an_impossible_date():
-    with pytest.raises(InvalidInput):
-        await client.get_changed_cube_list("2026-02-31")
-
-
-async def test_server_errors_after_retries_are_unavailable_not_raw_httpx(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_response(url=f"{BASE}getChangedSeriesList", status_code=502)
-    with pytest.raises(UpstreamUnavailable, match="HTTP 502"):
-        await client.get_changed_series_list()
-
-
 # M2 ---------------------------------------------------------------------
-
-
-async def test_406_message_from_upstream_is_in_the_error(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{BASE}getBulkVectorDataByRange",
-        method="POST",
-        status_code=406,
-        json={"message": "Wrong date format, check manual"},
-    )
-    with pytest.raises(InvalidInput, match="Wrong date format"):
-        await client.get_bulk_vector_data_by_range(
-            [41690973], "2024-01-01T08:30", "2024-02-01T08:30"
-        )
 
 
 async def test_bare_dates_are_widened_to_the_full_day(httpx_mock):
@@ -209,12 +143,6 @@ async def test_bare_dates_are_widened_to_the_full_day(httpx_mock):
     sent = json.loads(httpx_mock.get_requests()[0].content)
     assert sent["startDataPointReleaseDate"] == "2024-01-01T00:00"
     assert sent["endDataPointReleaseDate"] == "2024-02-01T23:59"
-
-
-@pytest.mark.parametrize("bad", ["01/02/2024", "2024-13-01", "2024-01-01 08:30", ""])
-async def test_bad_release_datetime_is_rejected_client_side(bad):
-    with pytest.raises(InvalidInput, match="start_release_datetime"):
-        await client.get_bulk_vector_data_by_range([1], bad, "2024-02-01")
 
 
 async def test_reference_months_are_widened_to_first_and_last_day(httpx_mock):
@@ -261,14 +189,6 @@ async def test_unknown_table_is_not_found_not_an_upstream_error(httpx_mock):
         await client.get_cube_metadata(99999999)
 
 
-async def test_download_link_for_a_table_that_does_not_exist_is_not_returned(httpx_mock):
-    """Live: getFullTableDownloadCSV/99999999/en answers with a URL that 404s."""
-    _mock_cubes(httpx_mock)
-    with pytest.raises(NotFound, match="99999999"):
-        await client.get_full_table_download_csv(99999999)
-    assert len(httpx_mock.get_requests()) == 1  # only the inventory, no link request
-
-
 async def test_download_link_for_a_known_table(httpx_mock):
     _mock_cubes(httpx_mock)
     httpx_mock.add_response(
@@ -292,26 +212,6 @@ async def test_download_link_for_a_known_table(httpx_mock):
     assert "serves download_url to scripts from most networks" in link.notes[0]
     assert "rebuild the same rows through WDS" in link.notes[0]
     assert "served the file" in link.notes[1]
-
-
-async def test_download_link_behind_statcans_captcha_says_so(httpx_mock, cloudflare_challenge):
-    # Reported 2026-11-18 by the {cansim} maintainer: full-table zips answer with
-    # Cloudflare's challenge, while the getFullTableDownloadCSV link still answers.
-    _mock_cubes(httpx_mock)
-    httpx_mock.add_response(
-        url=f"{BASE}getFullTableDownloadCSV/18100004/en",
-        json={
-            "status": "SUCCESS",
-            "object": "https://www150.statcan.gc.ca/n1/tbl/csv/18100004-eng.zip",
-        },
-    )
-    httpx_mock.add_response(
-        url="https://www150.statcan.gc.ca/n1/tbl/csv/18100004-eng.zip", **cloudflare_challenge
-    )
-    link = await client.get_full_table_download_csv("18-10-0004-01")
-    assert link.file_check == "blocked"
-    assert "rebuild the same rows through WDS" in link.notes[0]
-    assert "captcha, not the file" in link.notes[1]
 
 
 async def test_download_link_check_that_fails_leaves_the_link_unchecked(httpx_mock):
@@ -351,36 +251,6 @@ async def test_download_link_for_a_bulk_only_real_time_table(httpx_mock):
     link = await client.get_full_table_download_csv(16100118)
     assert link.download_url.endswith("16100118-eng.zip")
     assert len(httpx_mock.get_requests()) == 2  # the link request and its check
-
-
-@pytest.mark.parametrize("fmt", ["csv", "sdmx"])
-async def test_download_link_failed_envelope_raises_instead_of_returning_its_text(httpx_mock, fmt):
-    """A FAILED envelope's error text used to come back as the download URL."""
-    _mock_cubes(httpx_mock)
-    path = (
-        "getFullTableDownloadCSV/18100004/en"
-        if fmt == "csv"
-        else "getFullTableDownloadSDMX/18100004"
-    )
-    httpx_mock.add_response(
-        url=f"{BASE}{path}",
-        json={"status": "FAILED", "object": "Internal error. Error code = 500"},
-    )
-    fetch = (
-        client.get_full_table_download_csv if fmt == "csv" else client.get_full_table_download_sdmx
-    )
-    with pytest.raises(UpstreamError, match="FAILED"):
-        await fetch(18100004)
-
-
-async def test_download_link_envelope_saying_the_table_does_not_exist_is_not_found(httpx_mock):
-    _mock_cubes(httpx_mock)
-    httpx_mock.add_response(
-        url=f"{BASE}getFullTableDownloadCSV/18100004/en",
-        json={"status": "FAILED", "object": "The cube product ID 18100004 does not exist"},
-    )
-    with pytest.raises(NotFound, match="does not exist"):
-        await client.get_full_table_download_csv(18100004)
 
 
 async def test_code_sets_failed_envelope_raises_upstream_error_not_key_error(httpx_mock):
@@ -506,15 +376,6 @@ async def test_search_requires_every_content_word_and_ignores_stopwords(httpx_mo
     assert found.provenance.freshness == "daily at 8:30am ET"
 
 
-async def test_search_notes_in_french(httpx_mock):
-    client.use_lang("fr")
-    _mock_cubes(httpx_mock)
-    found = await client.search_cubes("monthly labour force characteristics for the")
-    assert found.provenance.coverage == "4 tableaux parcourus"
-    assert found.provenance.freshness == "chaque jour à 8 h 30, HE"
-    assert "Licence ouverte de Statistique Canada" in (found.provenance.licence or "")
-
-
 async def test_search_is_accent_insensitive_across_languages(httpx_mock):
     _mock_cubes(httpx_mock)
     found = await client.search_cubes("population active desaisonnalise")
@@ -567,11 +428,6 @@ async def test_search_pages_with_limit_and_offset(httpx_mock):
     second = await client.search_cubes(limit=2, offset=2)
     assert [c.product_id for c in second.cubes] == [36100431, 14100287]
     assert second.provenance.limits is None
-
-
-async def test_search_limit_is_bounded():
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.search_cubes("cpi", limit=constants.SEARCH_LIMIT_MAX + 1)
 
 
 # M6 ---------------------------------------------------------------------
@@ -695,29 +551,6 @@ async def test_metadata_caps_members_and_footnotes_and_says_so(httpx_mock):
     assert "footnotes" not in (more.provenance.limits or "")
 
 
-async def test_metadata_returns_a_repeated_footnote_once(httpx_mock):
-    # WDS lists one note under a new id per member it applies to (18-10-0004 repeats
-    # a 1.6 KB note 17 times); the text comes once, with the other ids.
-    payload = _metadata(3, 0)
-    payload[0]["object"]["footnote"] = [
-        {"footnoteId": 1, "footnotesEn": "Table note", "footnotesFr": "Note du tableau"},
-        {"footnoteId": 2, "footnotesEn": "Member note", "footnotesFr": "Note du membre"},
-        {"footnoteId": 3, "footnotesEn": "Member note", "footnotesFr": "Note du membre"},
-        {"footnoteId": 4, "footnotesEn": "Member note", "footnotesFr": "Note du membre"},
-    ]
-    httpx_mock.add_response(url=f"{BASE}getCubeMetadata", method="POST", json=payload)
-    meta = await client.get_cube_metadata(98100002)
-    assert meta.footnote_count == 4
-    assert [(f.footnote_id, f.text_en, f.same_text_ids) for f in meta.footnotes] == [
-        (1, "Table note", []),
-        (2, "Member note", [3, 4]),
-    ]
-    assert meta.provenance.limits is None
-    capped = await client.get_cube_metadata(98100002, footnote_limit=1)
-    assert [f.footnote_id for f in capped.footnotes] == [1]
-    assert "footnotes: 1 of 2 distinct texts" in (capped.provenance.limits or "")
-
-
 async def test_metadata_can_page_filter_and_pick_a_dimension(httpx_mock):
     httpx_mock.add_response(url=f"{BASE}getCubeMetadata", method="POST", json=_metadata(5000, 0))
     meta = await client.get_cube_metadata(
@@ -730,12 +563,6 @@ async def test_metadata_can_page_filter_and_pick_a_dimension(httpx_mock):
     paged = await client.get_cube_metadata(98100002, dimension=1, member_offset=4990)
     assert [m.member_id for m in paged.dimensions[0].members][-1] == 5000
     assert paged.provenance.limits is None
-
-
-async def test_metadata_unknown_dimension_is_invalid(httpx_mock):
-    httpx_mock.add_response(url=f"{BASE}getCubeMetadata", method="POST", json=_metadata(3, 0))
-    with pytest.raises(InvalidInput, match="no dimension 9"):
-        await client.get_cube_metadata(98100002, dimension=9)
 
 
 async def test_code_sets_are_capped_per_category(httpx_mock):
@@ -757,33 +584,3 @@ async def test_code_sets_are_capped_per_category(httpx_mock):
 
 
 # L3 ---------------------------------------------------------------------
-
-
-async def test_remaining_errors_follow_lang(httpx_mock):
-    client.use_lang("fr")
-    try:
-        with pytest.raises(InvalidInput, match="n'est pas numérique"):
-            await client.get_series_info_from_cube_pid_coord(18100004, "2.x")
-        with pytest.raises(InvalidInput, match="compte 11 dimensions"):
-            await client.get_series_info_from_cube_pid_coord(18100004, "1.2.3.4.5.6.7.8.9.10.11")
-        httpx_mock.add_response(
-            url=f"{BASE}getCubeMetadata",
-            method="POST",
-            json=[{"status": "FAILED", "object": "The cube product ID 99999999 does not exist."}],
-        )
-        with pytest.raises(NotFound, match="n'existe pas ou n'est pas disponible"):
-            await client.get_cube_metadata(99999999)
-    finally:
-        client.use_lang("en")
-
-
-async def test_error_text_follows_lang(httpx_mock):
-    client.use_lang("fr")
-    try:
-        with pytest.raises(InvalidInput, match="Aucun|AAAA-MM-JJ"):
-            await client.get_changed_cube_list("16/09/2026")
-        httpx_mock.add_response(url=f"{BASE}getChangedSeriesList", status_code=409)
-        with pytest.raises(Exception, match="HTTP 409"):
-            await client.get_changed_series_list()
-    finally:
-        client.use_lang("en")

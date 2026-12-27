@@ -58,25 +58,6 @@ async def test_filters(pages):
     assert "Ongoing" not in closed.outcome_counts
 
 
-async def test_french_labels(pages):
-    result = await client.search_mergers(outcome="NAL", lang="fr")
-    assert result.reviews[0].outcome_label == "Lettre de non-intervention"
-    assert result.outcome_legend["ARC"].startswith("Certificat")
-    assert (result.provenance.freshness or "").startswith("rapport hebdomadaire")
-    assert "mai à octobre 2023" in (result.provenance.limits or "")
-    assert (result.provenance.licence or "").startswith("Avis du site Web du gouvernement")
-
-
-async def test_french_errors(httpx_mock):
-    with pytest.raises(InvalidInput, match="^Entrée invalide : competition_bureau : "):
-        await client.search_mergers(outcome="merged", lang="fr")
-    with pytest.raises(InvalidInput, match="date réelle AAAA-MM"):
-        await client.search_mergers(concluded_from="2024-13", lang="fr")
-    with pytest.raises(InvalidInput, match="est postérieur à concluded_to"):
-        await client.search_mergers(concluded_from="2025-01", concluded_to="2024-01", lang="fr")
-    assert httpx_mock.get_requests() == []
-
-
 async def test_bad_input_and_missing_table(httpx_mock):
     with pytest.raises(InvalidInput):
         await client.search_mergers(outcome="merged")
@@ -93,7 +74,6 @@ async def test_bad_input_and_missing_table(httpx_mock):
     [
         # "2024-13" passed the YYYY-MM shape and returned 409 reviews live.
         ("concluded_from", "2024-13"),
-        ("concluded_to", "2024-00"),
         ("concluded_from", "2024-02-30"),
         ("concluded_to", "2023-04-31"),
     ],
@@ -149,11 +129,6 @@ async def test_search_reports_the_rows_it_left_out(httpx_mock):
     assert "1 ligne(s) du rapport hebdomadaire" in (french.provenance.limits or "")
 
 
-async def test_search_without_short_rows_has_no_such_note(pages):
-    result = await client.search_mergers("tamarack")
-    assert "left out" not in (result.provenance.limits or "")
-
-
 # The party filter compared each word as a substring, so "TD" matched every review
 # with a "Ltd." company (most rows of both reports) and inflated total_matched and
 # outcome_counts. Words are now whole words, with accents and case folded.
@@ -194,11 +169,3 @@ async def test_party_words_fold_accents_and_case(httpx_mock):
         assert (await client.search_mergers(query)).total_matched == 1, query
     # The accent is folded on the query side too.
     assert (await client.search_mergers("Générale")).total_matched == 1
-
-
-async def test_party_of_punctuation_only_is_refused_before_fetching(httpx_mock):
-    with pytest.raises(InvalidInput, match="no letters or digits"):
-        await client.search_mergers("& .")
-    with pytest.raises(InvalidInput, match="ne contient ni lettre ni chiffre"):
-        await client.search_mergers("&", lang="fr")
-    assert httpx_mock.get_requests() == []

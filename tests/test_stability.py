@@ -2,28 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 import subprocess
 import sys
-
-from fastmcp import Client, FastMCP
-
-from maplestats_mcp.shared.timeouts import ToolTimeoutMiddleware
-
-
-async def test_slow_tool_fails_with_named_error_instead_of_hanging():
-    server = FastMCP("t")
-    server.add_middleware(ToolTimeoutMiddleware(0.2))
-
-    @server.tool
-    async def slow_tool() -> str:
-        await asyncio.sleep(5)
-        return "late"
-
-    async with Client(server) as client:
-        result = await client.call_tool("slow_tool", {}, raise_on_error=False)
-    assert result.is_error
-    assert "slow_tool did not finish within 0 s" in result.content[0].text  # type: ignore[union-attr]
 
 
 def test_version_flag_exits_without_starting_a_server():

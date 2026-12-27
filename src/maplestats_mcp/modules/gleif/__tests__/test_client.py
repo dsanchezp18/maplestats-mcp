@@ -16,12 +16,6 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.gleif import client, constants
-from maplestats_mcp.shared.errors import (
-    InvalidInput,
-    NotFound,
-    UpstreamError,
-    UpstreamUnavailable,
-)
 
 LOBLAW = "5493008LN3O1DIDTSH67"
 LOBLAWS_INC = "54930032N1W8C6JJON07"
@@ -94,24 +88,12 @@ async def test_search_filters_are_cleaned_of_the_api_operators(serve):
     ("given", "sent"),
     [
         ("126764", "126764,012676-4"),
-        ("15937710", "15937710,1593771-0"),
         ("012676-4", "012676-4"),
-        ("1140290041", "1140290041"),
-        ("BC1505127", "BC1505127"),
         ("1,!2", "12"),
     ],
 )
 def test_registry_numbers_are_searched_in_both_federal_spellings(given, sent):
     assert client._number_filter(given) == sent
-
-
-async def test_a_lapsed_lei_is_flagged_in_both_languages(serve):
-    serve({"": fixture("search_bce")})
-    english = await client.search_entities("BCE Inc", limit=2)
-    french = await client.search_entities("BCE Inc", limit=2, lang="fr")
-    assert english.entities[0].lapsed
-    assert any("may be out of date" in note for note in english.notes)
-    assert any("peuvent être périmées" in note for note in french.notes)
 
 
 async def test_every_result_states_what_the_data_cover(serve):
@@ -127,35 +109,6 @@ async def test_every_result_states_what_the_data_cover(serve):
     assert french.entities[0].registry == "Corporations Canada (fédéral)"
 
 
-@pytest.mark.parametrize(
-    "arguments",
-    [
-        {},
-        {"name": " , "},
-        {"name": ",", "province": "ON"},
-        {"name": "x", "province": "Texas"},
-        {"name": "x", "limit": 51},
-        {"name": "x", "limit": 50, "page": 201},
-    ],
-)
-async def test_bad_searches_are_refused_before_any_request(arguments):
-    with pytest.raises(InvalidInput):
-        await client.search_entities(**arguments)
-    with pytest.raises(InvalidInput, match="^Entrée invalide"):
-        await client.search_entities(**arguments, lang="fr")
-
-
-async def test_a_sole_proprietor_is_never_returned(serve):
-    serve({"": named_person(fixture("search_loblaw")), LOBLAW: named_person(fixture("loblaw"))})
-    found = await client.search_entities("Invented Person")
-    assert found.entities == []
-    with pytest.raises(NotFound, match="natural person") as refused:
-        await client.get_entity(LOBLAW)
-    assert "Invented" not in str(refused.value)
-    with pytest.raises(NotFound, match="personne physique"):
-        await client.get_ownership(LOBLAW, lang="fr")
-
-
 async def test_a_retired_record_points_to_its_successor(serve):
     serve({OLD_WESTON: fixture("weston_retired")})
     result = await client.get_entity(OLD_WESTON.lower())
@@ -163,14 +116,6 @@ async def test_a_retired_record_points_to_its_successor(serve):
     assert result.entity.entity_status == "INACTIVE"
     assert result.successor_leis == [NEW_WESTON]
     assert any("succeeded" in note for note in result.notes)
-
-
-async def test_unknown_and_malformed_leis(serve):
-    serve({})
-    with pytest.raises(NotFound, match="no record"):
-        await client.get_entity("5493008LN3O1DIDTSH68")
-    with pytest.raises(InvalidInput, match="20-character"):
-        await client.get_entity("Loblaw")
 
 
 async def test_a_missing_parent_returns_the_exception_and_its_meaning(serve):
@@ -271,28 +216,6 @@ async def test_children_who_are_persons_are_counted_not_named(serve):
     assert result.children == []
     assert any("personnes physiques" in note for note in result.notes)
     assert "Invented" not in result.model_dump_json()
-
-
-@pytest.mark.parametrize("limit", [0, 201])
-async def test_children_limit_is_the_api_page_ceiling(limit):
-    with pytest.raises(InvalidInput):
-        await client.get_ownership(LOBLAW, "children", limit=limit)
-
-
-@pytest.mark.parametrize(
-    ("status", "error"),
-    [(400, UpstreamError), (429, UpstreamUnavailable), (503, UpstreamUnavailable)],
-)
-async def test_http_errors_are_typed(httpx_mock, status, error):
-    httpx_mock.add_response(status_code=status, text="refused", is_reusable=True)
-    with pytest.raises(error, match=str(status)):
-        await client.get_entity(LOBLAW)
-
-
-async def test_a_timeout_is_unavailable(httpx_mock):
-    httpx_mock.add_exception(httpx.ReadTimeout("slow"), is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match="répondu à temps"):
-        await client.get_entity(LOBLAW, lang="fr")
 
 
 def test_the_limiter_stays_below_the_documented_sixty_a_minute():

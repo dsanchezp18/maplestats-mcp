@@ -1525,9 +1525,7 @@ async def test_missing_field_in_the_response_is_an_upstream_error(monkeypatch):
     ("code", "expected"),
     [
         ("upstream_unavailable", "UpstreamUnavailable"),
-        ("upstream_error", "UpstreamError"),
         ("not_found", "NotFound"),
-        ("data_locked", "DataLocked"),
         ("invalid_input", "InvalidInput"),
     ],
 )
@@ -1646,7 +1644,7 @@ async def test_a_name_that_only_starts_like_a_statcan_tool_gets_no_script():
         await client.reproduce("statcan_pumf_not_a_tool", {"url": PUMF_URL}, "python")
 
 
-@pytest.mark.parametrize("name", [HOSTILE_TOOL, 'wds_"', "wds_x ", "wds-x", "WDS_x", "1wds", ""])
+@pytest.mark.parametrize("name", [HOSTILE_TOOL, "wds-x", ""])
 def test_builders_refuse_a_name_no_tool_can_have(name):
     from maplestats_mcp.modules.reproduce import builders
 

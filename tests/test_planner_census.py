@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from maplestats_mcp.modules.planner import client, topics, topics_fr
+from maplestats_mcp.modules.planner import client, topics
 
 PROFILE = "statcan_census_profile_get_data"
 WDS = "wds_get_data_from_cube_coord"
@@ -54,7 +54,6 @@ def test_the_shared_step_is_listed_once_across_topics():
     ("question", "table"),
     [
         ("Population and dwellings in Kelowna in the 2021 census", "98-10-0005"),
-        ("Median age in Saskatoon from the census", "98-10-0020"),
         ("Average household income in Calgary", "98-10-0061"),
         ("Median monthly shelter cost for renters in Halifax", "98-10-0253"),
     ],
@@ -112,26 +111,3 @@ def test_the_geography_ids_are_the_fourteen_rows_in_table_order():
     assert numbers[0] == 1 and numbers == sorted(set(numbers))
     # Read with WDS getCubeMetadata on 2026-11-17: Kelowna (CMA) is 151 in 98-10-0061.
     assert dict(ids)["BC"] == 141 and dict(ids)["AB"] == 121
-
-
-def test_the_french_plan_has_the_same_steps_and_french_text():
-    english = _steps(KELOWNA)
-    french = _steps(KELOWNA, "fr")
-    assert [s.tool for s in french] == [s.tool for s in english]
-    income = french[_index(french, WDS, "product_id=98-10-0061")]
-    purpose = income.purpose.replace(" ", " ")  # the plan spaces French punctuation
-    assert purpose.startswith("Recensement de 2021 : revenu des ménages")
-    assert "coordinate=<id de la géographie>.1.1.<id de la statistique>" in purpose
-    for text in (
-        topics.CENSUS_COUNTS_STEP,
-        topics.CENSUS_AGE_STEP,
-        topics.CENSUS_INCOME_STEP,
-        topics.CENSUS_SHELTER_STEP,
-    ):
-        assert topics_fr.fr(text) is not None
-        assert topics_fr.fr(text) != text
-
-
-def test_a_census_question_in_french_reaches_the_same_table():
-    steps = _steps("Quel est l'âge médian à Saskatoon selon le recensement ?", "fr")
-    assert steps[0].tool == WDS and "product_id=98-10-0020" in steps[0].purpose

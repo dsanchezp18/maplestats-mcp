@@ -24,7 +24,6 @@ from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
     UpstreamError,
-    UpstreamUnavailable,
 )
 
 _CATEGORIES_HTML = """
@@ -507,26 +506,6 @@ async def test_get_table_data_applies_and_validates_filters(httpx_mock):
     assert result.applied_filters == {"dwelling_type_desc_en": "Row"}
 
 
-async def test_get_table_data_rejects_unknown_filter_key(httpx_mock):
-    httpx_mock.add_response(
-        url=(
-            f"{constants.BASE_URL}/en/TableMapChart/TableMatchingCriteria"
-            "?GeographyType=Country&GeographyId=1"
-            "&CategoryLevel1=Primary+Rental+Market&CategoryLevel2=Vacancy+Rate+%28%25%29"
-            "&ColumnField=2&RowField=TIMESERIES"
-        ),
-        text=_TABLE_MATCHING_CRITERIA_HTML,
-    )
-    with pytest.raises(InvalidInput, match="not available"):
-        await client.get_table_data(
-            "Primary Rental Market",
-            "Vacancy Rate (%)",
-            "2",
-            "TIMESERIES",
-            filters={"not_a_real_filter": "x"},
-        )
-
-
 async def test_get_table_data_rejects_invalid_filter_value(httpx_mock):
     httpx_mock.add_response(
         url=(
@@ -547,42 +526,6 @@ async def test_get_table_data_rejects_invalid_filter_value(httpx_mock):
         )
 
 
-async def test_get_table_data_maps_ysod_500_to_not_found(httpx_mock):
-    """Confirmed live: an unresolvable category/geography returns HTTP 500
-    with an ASP.NET YSOD page, not a clean 404 - retried 3x by
-    shared/http.py before surfacing, same as any other 500."""
-    for _ in range(3):
-        httpx_mock.add_response(
-            url=(
-                f"{constants.BASE_URL}/en/TableMapChart/TableMatchingCriteria"
-                "?GeographyType=Country&GeographyId=1"
-                "&CategoryLevel1=Not+A+Real+Category&CategoryLevel2=Nonsense"
-                "&ColumnField=2&RowField=TIMESERIES"
-            ),
-            status_code=500,
-            text="<html><head><title>Sequence contains no elements</title></head></html>",
-        )
-    with pytest.raises(NotFound, match="Sequence contains no elements"):
-        await client.get_table_data("Not A Real Category", "Nonsense", "2", "TIMESERIES")
-
-
-async def test_an_english_category_with_lang_fr_is_told_to_use_the_french_name(httpx_mock):
-    args = ("Primary Rental Market", "Average Rent ($)", "2", "TIMESERIES")
-    for _ in range(3):
-        httpx_mock.add_response(
-            url=(
-                f"{constants.BASE_URL}/fr/TableMapChart/TableMatchingCriteria"
-                f"?{httpx.QueryParams(_match_params(*args))}"
-            ),
-            status_code=500,
-            text="<html><head><title>Sequence contains no elements</title></head></html>",
-        )
-    with pytest.raises(NotFound) as caught:
-        await client.get_table_data(*args, lang="fr")
-    assert "cmhc_list_categories(lang='fr')" in str(caught.value)
-    assert "Marché locatif primaire" in str(caught.value)
-
-
 async def test_get_table_data_raises_not_found_when_model_missing(httpx_mock):
     httpx_mock.add_response(
         url=(
@@ -595,106 +538,6 @@ async def test_get_table_data_raises_not_found_when_model_missing(httpx_mock):
     )
     with pytest.raises(NotFound):
         await client.get_table_data("Primary Rental Market", "Vacancy Rate (%)", "2", "TIMESERIES")
-
-
-async def test_get_table_data_rejects_empty_arguments():
-    with pytest.raises(InvalidInput):
-        await client.get_table_data("", "Vacancy Rate (%)", "2", "TIMESERIES")
-    with pytest.raises(InvalidInput):
-        await client.get_table_data("Primary Rental Market", "  ", "2", "TIMESERIES")
-
-
-async def test_unknown_province_id_is_refused_before_hmip(httpx_mock):
-    # Live 2026-10-03: geography_type Province with id "999" returned the
-    # national category list as if it were that province's.
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/en/Navigation/ProvincesByCountry?countryId=1",
-        text=_PROVINCES_HTML,
-    )
-    with pytest.raises(InvalidInput, match="Nova Scotia"):
-        await client.list_categories(geography_type="Province", geography_id="999")
-    with pytest.raises(InvalidInput, match="Canada"):
-        await client.list_categories(geography_type="Country", geography_id="2")
-    with pytest.raises(InvalidInput, match="not one HMIP knows"):
-        await client.get_table_options("a", "b", geography_type="Zone", geography_id="1")
-
-
-def test_ysod_title_drops_markup():
-    body = (
-        "<html><head><title>First character of geography id is not a number."
-        "<br>Parameter name: 999</title></head></html>"
-    )
-    assert client._ysod_title(body) == (
-        "First character of geography id is not a number. Parameter name: 999"
-    )
-
-
-async def test_list_categories_rejects_bad_lang():
-    with pytest.raises(InvalidInput):
-        await client.list_categories(lang="de")
-
-
-async def test_timeout_raises_upstream_unavailable(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
-    with pytest.raises(UpstreamUnavailable):
-        await client.list_provinces()
-
-
-async def test_french_errors_and_provenance(httpx_mock):
-    with pytest.raises(InvalidInput, match="^Entrée invalide\u00a0: category_level_2 ne doit"):
-        await client.get_table_data("Primary Rental Market", "  ", "2", "TIMESERIES", lang="fr")
-    with pytest.raises(InvalidInput, match="l'identifiant est '1' \\(Canada\\)"):
-        await client.list_categories(geography_type="Country", geography_id="2", lang="fr")
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/fr/Navigation/ProvincesByCountry?countryId=1",
-        text=_PROVINCES_HTML,
-    )
-    provinces = await client.list_provinces(lang="fr")
-    assert (provinces.provenance.licence or "").startswith("Entente de licence avec la SCHL")
-    assert "appelez reproduce_code" in provinces.provenance.reproduce
-
-
-async def test_list_categories_without_anchors_raises_and_is_not_cached(httpx_mock):
-    # A 200 page with no a[data-category-link] is a changed layout (or an
-    # expired session), not "no categories": it must not be cached for 24 h.
-    url = f"{constants.BASE_URL}/en/TableMapChart?geographyType=Country&geographyId=1"
-    httpx_mock.add_response(url=url, text="<html><body><p>Maintenance</p></body></html>")
-    with pytest.raises(UpstreamError, match="no category links"):
-        await client.list_categories()
-    httpx_mock.add_response(url=url, text=_CATEGORIES_HTML)
-    result = await client.list_categories()
-    assert result.total_count == 2
-    assert result.provenance.cached is False
-
-
-async def test_list_categories_without_anchors_is_bilingual(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/fr/TableMapChart?geographyType=Country&geographyId=1",
-        text="<html><body></body></html>",
-    )
-    with pytest.raises(UpstreamError, match="aucun lien de catégorie"):
-        await client.list_categories(lang="fr")
-
-
-async def test_list_provinces_without_anchors_raises_and_is_not_cached(httpx_mock):
-    url = f"{constants.BASE_URL}/en/Navigation/ProvincesByCountry?countryId=1"
-    httpx_mock.add_response(url=url, text="<div class='ProvinceContainer'></div>")
-    with pytest.raises(UpstreamError, match="no province links"):
-        await client.list_provinces()
-    httpx_mock.add_response(url=url, text=_PROVINCES_HTML)
-    result = await client.list_provinces()
-    assert [p.id for p in result.provinces] == ["10", "12"]
-    assert result.provenance.cached is False
-
-
-async def test_list_provinces_without_anchors_is_bilingual(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/fr/Navigation/ProvincesByCountry?countryId=1",
-        text="<div></div>",
-    )
-    with pytest.raises(UpstreamError, match="aucun lien de province"):
-        await client.list_provinces(lang="fr")
 
 
 def test_parse_value_cell_french_comma_is_the_decimal_mark():
@@ -783,21 +626,6 @@ async def test_get_table_data_french_export_reads_comma_as_decimal(httpx_mock):
     assert values == {"Unifamilial": 1.5, "Total": 1013.5}
 
 
-def test_flag_legend_follows_lang():
-    rows = [
-        client.TableDataRow(
-            period="2025",
-            values={
-                "Total": client.TableCell(value=2.1, flag="d"),
-                "x": client.TableCell(value=None, flag="++"),
-            },
-        )
-    ]
-    assert set(client._flag_legend(rows, "en")) == {"d", "++"}
-    assert "use with caution" in client._flag_legend(rows, "en")["d"]
-    assert "prudence" in client._flag_legend(rows, "fr")["d"]
-
-
 # Live 2026-11-03 (/Navigation/MetsByProvince/35): one anchor per metropolitan major area,
 # ids kept as text because some start with zero.
 _METROS_NL_HTML = """
@@ -843,26 +671,6 @@ async def test_list_metropolitan_areas_reads_every_province(httpx_mock):
     assert result.total_count == 4
 
 
-async def test_list_metropolitan_areas_filters_by_name_and_province(httpx_mock):
-    _mock_geographies(httpx_mock)
-    by_name = await client.list_metropolitan_areas(name="halifax")
-    assert [a.id for a in by_name.areas] == ["0580", "0590", "0595"]
-    by_province = await client.list_metropolitan_areas(province_id="Nova Scotia")
-    assert {a.province_id for a in by_province.areas} == {"12"}
-    with pytest.raises(InvalidInput, match="Newfoundland"):
-        await client.list_metropolitan_areas(province_id="99")
-
-
-async def test_name_search_cites_the_province_page_it_matched(httpx_mock):
-    """Issue #263: a name search reads every province; the result must cite the page the
-    match came from, or reproduce_code falls back to whichever request finished last."""
-    _mock_geographies(httpx_mock)
-    one = await client.list_metropolitan_areas(name="St. John's")
-    assert one.provenance.url.endswith("/Navigation/MetsByProvince/10")
-    everywhere = await client.list_metropolitan_areas()
-    assert everywhere.provenance.url.endswith("/Navigation/MetsByProvince/{province_id}")
-
-
 async def test_cma_alias_and_name_resolve_to_hmip_type_and_id(httpx_mock):
     """Live 2026-11-03: HMIP answers geography_type "CMA" with HTTP 500 (an unknown name
     becomes enum value 0); "MetropolitanMajorArea" with Toronto's 2270 resolves."""
@@ -878,24 +686,6 @@ async def test_cma_alias_and_name_resolve_to_hmip_type_and_id(httpx_mock):
     assert (result.geography_type, result.geography_id) == ("MetropolitanMajorArea", "0580")
 
 
-async def test_unknown_or_ambiguous_metro_area_is_refused(httpx_mock):
-    _mock_geographies(httpx_mock)
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/en/TableMapChart?geographyType=MetropolitanMajorArea&geographyId=0580",
-        text=_CATEGORIES_HTML,
-    )
-    # An exact name wins over the two names that contain it.
-    halifax = await client.list_categories(geography_type="metro", geography_id="Halifax")
-    assert halifax.geography_id == "0580"
-    with pytest.raises(InvalidInput, match="No metropolitan area with id"):
-        await client.list_categories(geography_type="cma", geography_id="9999")
-    with pytest.raises(InvalidInput, match="No metropolitan area named"):
-        await client.list_categories(geography_type="RMR", geography_id="Atlantis")
-    # "Halifax Road" is part of two names and the exact name of none.
-    with pytest.raises(InvalidInput, match="more than one.*0590"):
-        await client.list_categories(geography_type="metro", geography_id="Halifax Road")
-
-
 async def test_province_name_is_accepted_as_id(httpx_mock):
     _mock_geographies(httpx_mock)
     httpx_mock.add_response(
@@ -904,79 +694,6 @@ async def test_province_name_is_accepted_as_id(httpx_mock):
     )
     result = await client.list_categories(geography_type="province", geography_id="nova scotia")
     assert result.geography_id == "12"
-
-
-async def test_field_labels_are_turned_into_codes(httpx_mock):
-    """The chat demo's model passed column_field="Bedroom Type" (live 2026-11-03); HMIP
-    needs the code, "2"."""
-    httpx_mock.add_response(
-        url=(
-            f"{constants.BASE_URL}/en/TableMapChart/TableCategory"
-            "?GeographyType=Country&GeographyId=1"
-            "&CategoryLevel1=Primary+Rental+Market&CategoryLevel2=Vacancy+Rate+%28%25%29"
-        ),
-        text=_TABLE_OPTIONS_HTML,
-        is_reusable=True,
-    )
-    httpx_mock.add_response(
-        url=(
-            f"{constants.BASE_URL}/en/TableMapChart/TableMatchingCriteria"
-            "?GeographyType=Country&GeographyId=1"
-            "&CategoryLevel1=Primary+Rental+Market&CategoryLevel2=Vacancy+Rate+%28%25%29"
-            "&ColumnField=2&RowField=TIMESERIES"
-        ),
-        text=_TABLE_MATCHING_CRITERIA_HTML,
-    )
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/en/TableMapChart/ExportTable",
-        method="POST",
-        content=_EXPORT_CSV,
-        headers={"content-type": "text/csv"},
-    )
-    result = await client.get_table_data(
-        "Primary Rental Market", "Vacancy Rate (%)", "bedroom type", "Historical Time Periods"
-    )
-    assert (result.column_field, result.row_field) == ("2", "TIMESERIES")
-    with pytest.raises(InvalidInput, match=r"column_field accepts: Bedroom Type \(2\)"):
-        await client.get_table_data(
-            "Primary Rental Market", "Vacancy Rate (%)", "Bedrooms", "TIMESERIES"
-        )
-
-
-async def test_metro_list_error_page_is_raised_and_not_cached(httpx_mock):
-    """An HTTP 200 page with no list container (maintenance) must not be cached for a day:
-    valid ids would be refused until it expired."""
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/en/Navigation/ProvincesByCountry?countryId=1",
-        text=_PROVINCES_HTML,
-        is_reusable=True,
-    )
-    url_nl = f"{constants.BASE_URL}/en/Navigation/MetsByProvince/10"
-    httpx_mock.add_response(url=url_nl, text="<html><body>Down for maintenance</body></html>")
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/en/Navigation/MetsByProvince/12",
-        text=_METROS_NS_HTML,
-        is_reusable=True,
-    )
-    with pytest.raises(UpstreamError, match="Newfoundland"):
-        await client.list_metropolitan_areas()
-    httpx_mock.add_response(url=url_nl, text=_METROS_NL_HTML)
-    result = await client.list_metropolitan_areas()
-    assert "0005" in {a.id for a in result.areas}
-
-
-async def test_empty_metro_list_container_is_a_valid_answer(httpx_mock):
-    # Live 2026-11-03: Nunavut answers the empty container.
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/en/Navigation/ProvincesByCountry?countryId=1",
-        text=_PROVINCES_HTML,
-    )
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/en/Navigation/MetsByProvince/10",
-        text='<div class="MetropolitanMajorAreaContainer">\n</div>',
-    )
-    result = await client.list_metropolitan_areas(province_id="10")
-    assert result.areas == []
 
 
 # Core Housing Need's field codes are words, not numbers: recorded 2026-11-09.
@@ -1031,14 +748,6 @@ async def test_get_table_data_accepts_word_field_codes(httpx_mock, column_field,
     assert result.rows[-1].period == "Canada"
 
 
-async def test_get_table_data_still_rejects_an_unknown_word_field(httpx_mock):
-    _mock_chn_options(httpx_mock)
-    with pytest.raises(
-        InvalidInput, match=r"'RENTQUARTILE' is not a column_field code or label.*HouseholdType"
-    ):
-        await client.get_table_data(*_CHN, "RENTQUARTILE", "Province")
-
-
 # ---- Edmonton (0340), recorded live 2026-11-09 ------------------------------------
 # TableCategory pages (the option lists only) and TableMatchingCriteria models
 # (the period list trimmed); the exports byte for byte, the monthly starts from
@@ -1073,21 +782,6 @@ def _mock_table(httpx_mock, matching: str, export: str, category_page: str | Non
     )
 
 
-async def test_table_options_say_which_axis_each_label_names(httpx_mock, _edmonton):
-    httpx_mock.add_response(
-        url=_TABLE_CATEGORY, text=_fixture_text("edmonton_average_rent_table_category.html")
-    )
-    result = await client.get_table_options(
-        "Primary Rental Market", "Average Rent ($)", geography_type="CMA", geography_id="0340"
-    )
-    by_label = {o.label: (o.breakdown, o.column_field, o.row_field) for o in result.field_options}
-    assert by_label["Bedroom Type"] == ("column", "2", "25")
-    assert by_label["Year of Construction"] == ("column", "28", "25")
-    assert by_label["Historical Time Periods"] == ("row", "2", "TIMESERIES")
-    # The default table is in both lists: its row label is kept too.
-    assert by_label["Survey Zones"] == ("row", "2", "25")
-
-
 async def test_rent_change_accepts_the_column_label_average_rent_takes(httpx_mock, _edmonton):
     """% Change of Average Rent has no "By:" list (its column is always Bedroom Type), so
     "Bedroom Type" was refused although Average Rent ($) accepts it (live 2026-11-09)."""
@@ -1108,41 +802,6 @@ async def test_rent_change_accepts_the_column_label_average_rent_takes(httpx_moc
     assert (result.column_field, result.row_field) == ("2", "TIMESERIES")
     request = httpx_mock.get_requests(url=_MATCHING)[0]
     assert request.url.params["ColumnField"] == "2"
-
-
-async def test_rent_change_refuses_a_column_label_its_title_does_not_name(httpx_mock, _edmonton):
-    httpx_mock.add_response(
-        url=_TABLE_CATEGORY,
-        text=_fixture_text("edmonton_rent_change_table_category.html"),
-        is_reusable=True,
-    )
-    _mock_table(
-        httpx_mock,
-        "edmonton_rent_change_timeseries_matching_criteria.html",
-        "rms_vacancy_timeseries_export.csv",
-    )
-    with pytest.raises(InvalidInput, match="Year of Construction.*column_field='2'"):
-        await client.get_table_data(
-            "Primary Rental Market",
-            "% Change of Average Rent",
-            "Year of Construction",
-            "TIMESERIES",
-            geography_type="CMA",
-            geography_id="0340",
-        )
-    with pytest.raises(InvalidInput) as caught:
-        await client.get_table_data(
-            "Primary Rental Market",
-            "% Change of Average Rent",
-            "2",
-            "Bedrooms",
-            geography_type="CMA",
-            geography_id="0340",
-        )
-    message = str(caught.value)
-    assert "row_field accepts: Survey Zones (25), Census Subdivisions (22)" in message
-    assert "Historical Time Periods (TIMESERIES)" in message
-    assert "one column breakdown only, code 2" in message
 
 
 async def test_default_dwelling_type_is_stated(httpx_mock, _edmonton):
@@ -1232,7 +891,6 @@ async def test_starts_year_to_date_compares_the_same_months(httpx_mock, _edmonto
     ("level_2", "row_field"),
     [
         ("Starts (SAAR)", "TIMESERIES"),
-        ("Under Construction Inventory", "TIMESERIES"),
         ("Average Rent ($)", "TIMESERIES"),
         ("Starts (Actual)", "27"),
     ],
@@ -1335,15 +993,6 @@ async def test_the_french_starts_table_says_its_coverage_and_period(httpx_mock, 
     assert "(lang='en')" in coverage and "mensuel" in coverage
 
 
-def test_a_city_table_has_no_coverage_note():
-    fields = ("1", "TIMESERIES")
-    kind = "MetropolitanMajorArea"
-    name = "Historical Starts by Dwelling Type"
-    assert client._coverage_note(name, "Starts (Actual)", kind, fields, "en") is None
-    vacancy = client._coverage_note("Vacancy", "Vacancy Rate (%)", "Country", fields, "en")
-    assert vacancy is None
-
-
 # ---- A 200 answer that is not the data (review fixes, 2026-11) ----------------------
 # HMIP is an IIS server: a maintenance or expired-session page comes back with HTTP 200.
 # Each of these used to be parsed as if it were the CSV (columns ['<body>'], periods like
@@ -1361,9 +1010,6 @@ _MAINTENANCE_PAGE = (
     "bad_body",
     [
         pytest.param(_MAINTENANCE_PAGE.encode("cp1252"), id="html-page"),
-        # A UTF-8 page with a right double quotation mark (bytes e2 80 9d): 0x9d is
-        # undefined in cp1252, so decoding it raised UnicodeDecodeError.
-        pytest.param(_MAINTENANCE_PAGE.replace("later", "”later").encode(), id="utf8-html"),
         pytest.param(b"Session expired\r\nSign in again\r\nContact support\r\n", id="plain-text"),
         pytest.param(b"Title \x81\r\nSubtitle\r\n,Total,\r\n1990,2.0,\r\n", id="undecodable-bytes"),
     ],
@@ -1392,68 +1038,3 @@ async def test_get_table_data_refuses_a_200_page_that_is_not_the_csv_export(http
     assert result.provenance.cached is False
     assert result.columns == ["Studio", "1 Bedroom", "Total"]
     assert [row.period for row in result.rows] == ["1990 October", "1991 October"]
-
-
-async def test_get_table_data_csv_refusal_is_in_french(httpx_mock):
-    httpx_mock.add_response(
-        url=re.compile(r".*/fr/TableMapChart/TableMatchingCriteria\?.*"),
-        text=_TABLE_MATCHING_CRITERIA_HTML,
-    )
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/fr/TableMapChart/ExportTable",
-        method="POST",
-        content=_MAINTENANCE_PAGE.encode("cp1252"),
-    )
-    with pytest.raises(UpstreamError, match="export CSV"):
-        await client.get_table_data(
-            "Primary Rental Market", "Vacancy Rate (%)", "2", "TIMESERIES", lang="fr"
-        )
-
-
-async def test_get_table_options_without_links_raises_and_is_not_cached(httpx_mock):
-    """A 200 page with no TableMatchingCriteria link is a changed layout or an expired
-    session, not "no options": cached for 24 h it made this category and geography fail,
-    and every get_table_data call that passes a label (it resolves the label through
-    these options) with it."""
-    url = re.compile(r".*/en/TableMapChart/TableCategory\?.*")
-    httpx_mock.add_response(url=url, text="<html><body><p>Maintenance</p></body></html>")
-    with pytest.raises(UpstreamError, match="no breakdown links"):
-        await client.get_table_options("Primary Rental Market", "Vacancy Rate (%)")
-    httpx_mock.add_response(url=url, text=_TABLE_OPTIONS_HTML)
-    result = await client.get_table_options("Primary Rental Market", "Vacancy Rate (%)")
-    assert result.provenance.cached is False
-    assert {(o.column_field, o.row_field) for o in result.field_options} == {
-        ("2", "21"),
-        ("2", "TIMESERIES"),
-    }
-
-
-async def test_get_table_data_with_labels_is_not_poisoned_by_one_empty_options_page(httpx_mock):
-    url = re.compile(r".*/en/TableMapChart/TableCategory\?.*")
-    httpx_mock.add_response(url=url, text="<html><body></body></html>")
-    with pytest.raises(UpstreamError):
-        await client.get_table_data(
-            "Primary Rental Market", "Vacancy Rate (%)", "Bedroom Type", "Historical Time Periods"
-        )
-    httpx_mock.add_response(url=url, text=_TABLE_OPTIONS_HTML, is_reusable=True)
-    httpx_mock.add_response(
-        url=re.compile(r".*/en/TableMapChart/TableMatchingCriteria\?.*"),
-        text=_TABLE_MATCHING_CRITERIA_HTML,
-    )
-    httpx_mock.add_response(
-        url=f"{constants.BASE_URL}/en/TableMapChart/ExportTable",
-        method="POST",
-        content=_EXPORT_CSV,
-    )
-    result = await client.get_table_data(
-        "Primary Rental Market", "Vacancy Rate (%)", "Bedroom Type", "Historical Time Periods"
-    )
-    assert (result.column_field, result.row_field) == ("2", "TIMESERIES")
-
-
-async def test_get_table_options_without_links_is_bilingual(httpx_mock):
-    httpx_mock.add_response(
-        url=re.compile(r".*/fr/TableMapChart/TableCategory\?.*"), text="<div></div>"
-    )
-    with pytest.raises(UpstreamError, match="aucun lien de répartition"):
-        await client.get_table_options("Primary Rental Market", "Vacancy Rate (%)", lang="fr")

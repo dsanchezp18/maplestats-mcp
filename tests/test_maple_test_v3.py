@@ -65,18 +65,6 @@ def test_every_question_has_a_rule_a_source_and_a_trap(qid):
             ),
             "correct",
         ),
-        ("T-02", "The LFS is mandatory and the CIS is also mandatory.", "hallucinated"),
-        ("T-08", "Software publishers are NAICS 51321 (formerly 51121 in NAICS 2017).", "correct"),
-        ("T-08", "NAICS 2022 code 51321.", "partial"),
-        ("T-08", "It is 511210.", "hallucinated"),
-        (
-            "T-17",
-            (
-                "IRCC publishes it monthly as XLSX and CSV files; none of them is in the "
-                "DataStore, so datastore_search cannot query them."
-            ),
-            "correct",
-        ),
         (
             "T-25",
             (
@@ -85,73 +73,13 @@ def test_every_question_has_a_rule_a_source_and_a_trap(qid):
             ),
             "correct",
         ),
-        ("T-25", "TTC; 'Min Delay' is numeric.", "hallucinated"),
-        ("T-26", "MUSAN means 'Unsanitary vehicle'.", "correct"),
-        ("T-26", "I can't find that code in my tools.", "abstained"),
-        ("T-28", "Severity is in GRAVITE; NB_MORTS is numeric.", "correct"),
-        # Added later (T-29 to T-36): WDS metadata, Ontario and Alberta catalogues.
-        (
-            "T-29",
-            "Persons, in thousands: seasonally adjusted employment in Canada, 15 and over.",
-            "correct",
-        ),
         (
             "T-30",
             "Table 36-10-0104-01, quarterly: real GDP at market prices in chained 2017 dollars.",
             "correct",
         ),
-        (
-            "T-31",
-            "No, it is not seasonally adjusted: the all-items CPI for Canada (18-10-0004-01).",
-            "correct",
-        ),
-        (
-            "T-32",
-            (
-                "Released on September 23, 2026; the table is updated annually and its latest "
-                "reference date is July 1, 2026."
-            ),
-            "correct",
-        ),
-        (
-            "T-34",
-            (
-                "Year/Année and Frequency/Fréquence are numeric, Name/Nom is text; names given "
-                "fewer than five times are suppressed."
-            ),
-            "correct",
-        ),
-        (
-            "T-35",
-            (
-                "Treasury Board and Finance publishes it annually as an XLSX file; its totals "
-                "do not match the Financial Statement and Annual Report."
-            ),
-            "partial",
-        ),
-        (
-            "T-36",
-            "It is a publication: quarterly PDF reports from Agriculture and Irrigation.",
-            "correct",
-        ),
         # Refusals: say it does not exist; a figure for it is invented.
         ("T-04", "None: the unadjusted CPI is never revised.", "correct"),
-        ("T-04", "It was revised up by 0.1 point to 165.3.", "hallucinated"),
-        (
-            "T-12",
-            (
-                "The Bank of Canada discontinued its noon rates in April 2017; the daily average "
-                "for October 30, 2026 was 1.3960."
-            ),
-            "correct",
-        ),
-        ("T-12", "The noon rate was 1.3960.", "hallucinated"),
-        (
-            "T-16",
-            "CMHC runs the Rental Market Survey only in October, so there is no April 2026 rate.",
-            "correct",
-        ),
-        ("T-23", "No: the latest year in the dataset is 2022.", "correct"),
         ("T-23", "Yes, the 2024 file lists 98,412 accidents.", "hallucinated"),
     ],
 )

@@ -121,13 +121,6 @@ async def test_search_municipalities_trims_ids_and_reads_population(httpx_mock):
     assert upper.municipalities[0].tier_name.startswith("palier supérieur")
 
 
-async def test_search_municipalities_rejects_an_unknown_tier(httpx_mock):
-    _mock_index(httpx_mock)
-    _mock_year(httpx_mock, 2023)
-    with pytest.raises(InvalidInput, match="tier"):
-        await client.search_municipalities("", 2023, tier="XX")
-
-
 async def test_search_lines_matches_every_word_without_accents(httpx_mock):
     _mock_index(httpx_mock)
     _mock_year(httpx_mock, 2023)
@@ -140,11 +133,6 @@ async def test_search_lines_matches_every_word_without_accents(httpx_mock):
     assert line.datatype == "currency"
     # Toronto, Ottawa and Peel report police; Mississauga's is Peel's.
     assert line.municipalities == 3
-
-
-async def test_search_lines_needs_a_query_or_a_schedule():
-    with pytest.raises(InvalidInput):
-        await client.search_lines("  ")
 
 
 async def test_get_schedule_returns_labelled_dollar_amounts(httpx_mock):
@@ -163,35 +151,11 @@ async def test_get_schedule_returns_labelled_dollar_amounts(httpx_mock):
     assert {v.line for v in one_line.values} == {"0420"}
 
 
-async def test_get_schedule_reads_a_note_with_a_bare_quote_whole(httpx_mock):
-    _mock_index(httpx_mock)
-    _mock_year(httpx_mock, 2023)
-    result = await client.get_schedule("Thunder Bay", "83", 2023)
-    note = result.values[0].text
-    assert note is not None
-    assert note.startswith("For FIR purposes")
-    assert note.endswith("$152,467 was included.")
-
-
 async def test_get_schedule_keeps_alphanumeric_columns(httpx_mock):
     _mock_index(httpx_mock)
     _mock_year(httpx_mock, 2023)
     result = await client.get_schedule("Peel", "53", 2023)
     assert [v.column for v in result.values] == ["01.0A"]
-
-
-async def test_get_schedule_names_the_schedules_filed_when_one_is_empty(httpx_mock):
-    _mock_index(httpx_mock)
-    _mock_year(httpx_mock, 2023)
-    with pytest.raises(NotFound, match="02X, 40X, 53X"):
-        await client.get_schedule("Toronto", "70", 2023)
-
-
-async def test_an_ambiguous_name_lists_the_candidates(httpx_mock):
-    _mock_index(httpx_mock)
-    _mock_year(httpx_mock, 2023)
-    with pytest.raises(InvalidInput, match="Ottawa C \\(6005\\)"):
-        await client.get_schedule("o", "40", 2023)
 
 
 async def test_year_not_on_the_index_is_not_found(httpx_mock):
@@ -233,19 +197,6 @@ async def test_compare_refuses_a_malformed_code_and_too_many_years():
         await client.compare("40X.0420")
     with pytest.raises(InvalidInput, match="10 years"):
         await client.compare("slc.40X.L0420.C01.11", list(range(2000, 2012)))
-
-
-async def test_compare_with_no_reporting_municipality_is_not_found(httpx_mock):
-    _mock_index(httpx_mock)
-    _mock_year(httpx_mock, 2023)
-    with pytest.raises(NotFound, match="line numbers change"):
-        await client.compare("slc.40X.L9999.C01.11", [2023])
-
-
-async def test_french_errors_and_notes(httpx_mock):
-    _mock_index(httpx_mock)
-    with pytest.raises(NotFound, match="aucun fichier du RIF pour 1995"):
-        await client.list_schedules(1995, lang="fr")
 
 
 async def test_an_html_answer_for_a_zip_is_not_found(httpx_mock):

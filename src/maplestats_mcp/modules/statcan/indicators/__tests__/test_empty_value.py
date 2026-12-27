@@ -116,17 +116,6 @@ async def test_a_provincial_cpi_does_not_get_the_canada_vector(httpx_mock):
     assert "v41690973" not in (result.provenance.limits or "")
 
 
-async def test_a_title_repeated_for_several_places_is_named_once(httpx_mock):
-    housing = [
-        _indicator(3605, 1, "New Housing Price Index", geo_code=code, source="18100205")
-        for code in (0, 9)
-    ]
-    httpx_mock.add_response(url=constants.DATASET_URLS["all"], json=_feed(*housing))
-    result = await client.get_indicators()
-    assert result.returned_count == 2
-    assert (result.provenance.limits or "").count("New Housing Price Index") == 1
-
-
 async def test_many_titles_are_capped_and_the_rest_counted(httpx_mock):
     many = constants.EMPTY_VALUE_TITLES_MAX + 3
     rows = [_indicator(100 + n, 1, f"Index number {n}") for n in range(many)]
@@ -136,22 +125,3 @@ async def test_many_titles_are_capped_and_the_rest_counted(httpx_mock):
     assert "Index number 0" in limits
     assert f"Index number {constants.EMPTY_VALUE_TITLES_MAX}" not in limits
     assert "and 3 more" in limits
-
-
-async def test_the_note_joins_the_other_notes_of_the_call(httpx_mock):
-    httpx_mock.add_response(url=constants.DATASET_URLS["all"], json=_feed(_CPI))
-    result = await client.get_indicators(limit=constants.SEARCH_LIMIT_MAX + 1)
-    limits = result.provenance.limits or ""
-    assert "lowered to the maximum" in limits
-    assert "Consumer Price Index" in limits
-
-
-async def test_the_note_is_in_french_for_a_french_call(httpx_mock):
-    httpx_mock.add_response(url=constants.DATASET_URLS["all"], json=_feed(_CPI))
-    result = await client.get_indicators(lang="fr")
-    assert result.indicators[0].value == ""
-    limits = result.provenance.limits or ""
-    assert "Indice des prix à la consommation" in limits
-    assert "le fil ne donne pas de niveau" in limits
-    assert "v41690973 est l'IPC d'ensemble du Canada" in limits
-    assert "In this result" not in limits

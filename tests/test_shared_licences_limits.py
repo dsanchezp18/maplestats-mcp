@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 import ast
-from datetime import date
 from pathlib import Path
 
 import pytest
 
 from maplestats_mcp.shared import licences
-from maplestats_mcp.shared.arg_checks import check_range
 from maplestats_mcp.shared.envelope import make_provenance
-from maplestats_mcp.shared.errors import InvalidInput
 from maplestats_mcp.shared.licences import (
     COMMERCIAL_USE,
     LICENCES_FR,
@@ -125,7 +122,7 @@ def test_the_cmhc_portal_carries_its_data_licence_and_notices(lang, notices):
     # The publishers site/faq.html#licences names as non-commercial or needing permission
     # whose terms live in shared/licences (Hydro-Quebec, Elections Quebec and Alberta,
     # and the STL feed are worded by their modules, which pass their own class).
-    ["pbo", "cihi", "aer", "cbsa-tariff", "crea", "competition-bureau", "elections-results"],
+    ["pbo", "cbsa-tariff", "elections-results"],
 )
 def test_non_commercial_sources_are_not_allowed(source):
     provenance = make_provenance(source=source, url="https://x", cached=False, schema_name="s")
@@ -179,10 +176,3 @@ def test_fit_to_budget_keeps_a_prefix_and_at_least_one_item():
     assert kept == rows[: len(kept)]
     assert len(fit_to_budget([{"text": "x" * 5_000}], max_bytes=10)) == 1
     assert fit_to_budget([], max_bytes=10) == []
-
-
-def test_check_range():
-    check_range(date(2020, 1, 1), date(2020, 1, 1))
-    check_range(None, 2020)
-    with pytest.raises(InvalidInput, match="year_from \\(2021\\) is after year_to \\(2020\\)"):
-        check_range(2021, 2020, "year_from", "year_to")

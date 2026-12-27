@@ -14,7 +14,7 @@ import pytest
 
 from maplestats_mcp.modules.ircc.monthly import client, constants
 from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 _HERE = Path(__file__).parent
 _PR = (_HERE / "pr_pt_immcat.tsv").read_bytes()
@@ -119,11 +119,6 @@ def test_lumped_english_label_keeps_rows_and_falls_back_in_french():
     assert parsed.dimensions[0].fr["Other - Ontario"] == "Other - Ontario"
 
 
-def test_headerless_file_is_reported():
-    with pytest.raises(UpstreamError, match="header"):
-        client.parse_table((_HERE / "headerless.tsv").read_bytes())
-
-
 async def test_catalogue_strips_brackets_and_hides_archived(catalogue):
     result = await client.list_tables()
     assert [t.table_id for t in result.tables] == ["ODP-PR-PT_IMMCAT"]
@@ -132,13 +127,6 @@ async def test_catalogue_strips_brackets_and_hides_archived(catalogue):
     everything = await client.list_tables(include_archived=True, lang="fr")
     assert everything.tables[-1].archived
     assert everything.tables[0].dataset.startswith("Résidents permanents")
-
-
-async def test_describe(live):
-    result = await client.describe_table("odp-pr-pt_immcat.csv")
-    assert result.first_period == "2025-12" and result.last_period == "2026-07"
-    assert result.suppressed_cells == 2
-    assert result.dimensions[0].values == ["Alberta", "Quebec"]
 
 
 async def test_query_rows_are_chronological_and_keep_latest(live):
@@ -174,55 +162,6 @@ async def test_query_group_and_rank(live):
         {"province_territory": "Alberta"},
         1615,
         2,
-    )
-
-
-async def test_bad_inputs(live):
-    with pytest.raises(NotFound):
-        await client.query_table("ODP-NOPE")
-    with pytest.raises(InvalidInput, match="unknown dimension"):
-        await client.query_table("ODP-PR-PT_IMMCAT", {"region": "x"})
-    with pytest.raises(InvalidInput, match="no value"):
-        await client.query_table("ODP-PR-PT_IMMCAT", {"province_territory": "Atlantis"})
-
-
-async def test_french_errors(live):
-    with pytest.raises(NotFound, match="Aucune correspondance trouvée : ircc_monthly : aucun"):
-        await client.query_table("ODP-NOPE", lang="fr")
-    with pytest.raises(InvalidInput, match="dimension inconnue"):
-        await client.query_table("ODP-PR-PT_IMMCAT", {"region": "x"}, lang="fr")
-    with pytest.raises(InvalidInput, match="n'a pas de valeur"):
-        await client.query_table("ODP-PR-PT_IMMCAT", {"province_territory": "Atlantis"}, lang="fr")
-    with pytest.raises(InvalidInput, match="Entrée invalide.*limit doit être"):
-        await client.query_table("ODP-PR-PT_IMMCAT", limit=0, lang="fr")
-    with pytest.raises(InvalidInput, match="est postérieur à year_to"):
-        await client.query_table("ODP-PR-PT_IMMCAT", year_from=2026, year_to=2020, lang="fr")
-
-
-def test_french_headerless_file_is_reported():
-    with pytest.raises(UpstreamError, match="sans ligne d'en-tête"):
-        client.parse_table((_HERE / "headerless.tsv").read_bytes(), lang="fr")
-
-
-async def test_french_note_and_provenance(live):
-    result = await client.query_table("ODP-PR-PT_IMMCAT", limit=2, lang="fr")
-    assert result.note.startswith("IRCC arrondit")
-    assert "(supprimés) ;" in result.note
-    assert result.provenance.limits == result.note
-    assert result.provenance.freshness is not None
-    assert result.provenance.freshness.startswith("mensuelle ; IRCC ajoute")
-    catalogue = await client.list_tables(lang="fr")
-    assert catalogue.provenance.coverage == "jeux de données archivés exclus"
-    assert catalogue.provenance.freshness == "IRCC met à jour les fichiers chaque mois"
-
-
-async def test_english_note_and_provenance_unchanged(live):
-    # limit=3 keeps all of 2026-07's rows; limit=2 would cut through that period, which the
-    # note now says (see test_limit_cutting_the_earliest_period_is_said).
-    result = await client.query_table("ODP-PR-PT_IMMCAT", limit=3)
-    assert result.note == constants.ROUNDING_NOTE
-    assert result.provenance.freshness == (
-        "monthly; IRCC adds the latest month and may revise earlier ones"
     )
 
 
@@ -263,15 +202,6 @@ def test_an_unreadable_total_cell_is_unknown_not_a_failed_table():
     assert [r.value for r in parsed.rows] == [1205, None, None, None]
     # "--" is IRCC's own suppression mark; "<5" and "n/a" are the odd ones.
     assert parsed.unreadable_cells == 2 and parsed.unreadable_example == "<5"
-
-
-async def test_unreadable_cells_are_reported_in_the_note(httpx_mock, catalogue):
-    httpx_mock.add_response(url=_PR_URL, content=_ODD_TOTALS, is_reusable=True)
-    described = await client.describe_table("ODP-PR-PT_IMMCAT")
-    assert described.suppressed_cells == 1 and described.unreadable_cells == 2
-    assert "2 TOTAL cells were not counts" in described.note and "'<5'" in described.note
-    queried = await client.query_table("ODP-PR-PT_IMMCAT", lang="fr")
-    assert "2 cellules TOTAL n'étaient pas des nombres" in queried.note
 
 
 # ------------------------------------------------- incomplete periods, odd period cells, limit

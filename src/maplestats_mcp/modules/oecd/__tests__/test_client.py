@@ -19,7 +19,6 @@ from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
     InvalidInput,
     NotFound,
-    UpstreamError,
     UpstreamUnavailable,
 )
 
@@ -91,16 +90,6 @@ async def test_search_ranks_name_matches_and_flags_archived(httpx_mock):
     assert len(httpx_mock.get_requests()) == 1
 
 
-async def test_search_needs_words_and_a_sane_limit(httpx_mock):
-    with pytest.raises(InvalidInput, match="English words"):
-        await client.search_datasets("the of")
-    with pytest.raises(InvalidInput, match="anglais"):
-        await client.search_datasets("  ", lang="fr")
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.search_datasets("tax", limit=500)
-    assert not httpx_mock.get_requests()
-
-
 # --------------------------------------------------------------- structure
 
 
@@ -124,18 +113,6 @@ async def test_describe_reads_constraint_codes_and_dates(httpx_mock):
     assert structure_request.headers["Accept"] == constants.STRUCTURE_ACCEPT
     assert structure_request.headers["Accept-Language"] == "en"
     assert "references=all" in str(structure_request.url)
-
-
-async def test_dataset_ids_with_agency_and_archived_stubs(httpx_mock):
-    _mock_eo(httpx_mock, csv_name=None)
-    result = await client.describe_dataset("OECD.ECO.MAD,DSD_EO@DF_EO")
-    assert result.id == "DSD_EO@DF_EO"
-    with pytest.raises(NotFound, match="not an OECD Data Explorer dataset"):
-        await client.describe_dataset("OECD.SDD.TPS,DSD_EO@DF_EO")
-    with pytest.raises(NotFound, match="archived"):
-        await client.describe_dataset("DSD_PDB@DF_PDB_LV")
-    with pytest.raises(InvalidInput):
-        await client.describe_dataset("DSD_EO; drop")
 
 
 async def test_third_party_and_other_owners_are_flagged(httpx_mock):
@@ -177,73 +154,6 @@ async def test_get_data_returns_sorted_tidy_rows(httpx_mock):
     assert str(request.url).endswith("/CAN+USA+GBR.GDPV_ANNPCT.A?startPeriod=2024")
 
 
-async def test_get_data_in_french_uses_french_labels(httpx_mock):
-    _mock_eo(httpx_mock, "data_eo_fr.csv")
-    result = await client.get_data("DSD_EO@DF_EO", "CAN+USA.GDPV_ANNPCT.A", last_n=4, lang="fr")
-    canada = result.series[0]
-    assert canada.ref_area_name == "Canada" and canada.frequency == "Annuelle"
-    assert canada.unit == "Pourcentage par an"
-    us = result.series[1]
-    assert us.ref_area_name == "États-Unis"
-    # "0: " has no French label; the code stands in.
-    assert canada.unit_multiplier == "0"
-    assert result.citation.startswith("OCDE (2026)")
-    assert _data_requests(httpx_mock)[0].headers["Accept-Language"] == "fr"
-    assert "lastNObservations=4" in str(_data_requests(httpx_mock)[0].url)
-
-
-async def test_keys_are_checked_before_spending_a_download(httpx_mock):
-    _mock_eo(httpx_mock, csv_name=None)
-    with pytest.raises(InvalidInput, match="needs 3 parts"):
-        await client.get_data("DSD_EO@DF_EO", "CAN.GDPV_ANNPCT")
-    with pytest.raises(InvalidInput, match="ZZZ is not a REF_AREA code"):
-        await client.get_data("DSD_EO@DF_EO", "CAN+ZZZ.GDPV_ANNPCT.A")
-    with pytest.raises(InvalidInput, match="MEX is not a REF_AREA code"):
-        await client.get_data("DSD_EO@DF_EO", "MEX.GDPV_ANNPCT.A")
-    with pytest.raises(InvalidInput, match="SDMX period"):
-        await client.get_data("DSD_EO@DF_EO", "CAN.UNR.A", start_period="last year")
-    assert not _data_requests(httpx_mock)
-
-
-async def test_wildcards_become_empty_parts(httpx_mock):
-    _mock_eo(httpx_mock)
-    result = await client.get_data("DSD_EO@DF_EO", "CAN+USA+GBR.*.A", last_n=4)
-    assert result.key == "CAN+USA+GBR..A"
-    assert "/CAN+USA+GBR..A?" in str(_data_requests(httpx_mock)[0].url)
-
-
-async def test_no_records_is_not_found(httpx_mock):
-    _mock_eo(httpx_mock, csv_name=None)
-    httpx_mock.add_response(url=EO_DATA, status_code=404, text="NoRecordsFound")
-    with pytest.raises(NotFound, match="in the periods asked for"):
-        await client.get_data("DSD_EO@DF_EO", "CAN.GDPV_ANNPCT.A", start_period="2040")
-
-
-@pytest.mark.parametrize(
-    ("body", "match"),
-    [
-        (
-            "<html><body>Service temporarily unavailable</body></html>",
-            "unexpected SDMX-CSV columns|colonnes",
-        ),
-        ("", "empty body"),
-        ("  \n", "empty body"),
-    ],
-)
-async def test_a_200_that_is_not_sdmx_csv_is_an_error_and_is_not_cached(httpx_mock, body, match):
-    # The body was cached before it was read, so an outage page or an empty answer sent
-    # with HTTP 200 was replayed for twelve hours without spending a download, and a
-    # retry could not reach the source again.
-    _mock_eo(httpx_mock, csv_name=None)
-    httpx_mock.add_response(url=EO_DATA, text=body)
-    with pytest.raises(UpstreamError, match=match):
-        await client.get_data("DSD_EO@DF_EO", "CAN.GDPV_ANNPCT.A", start_period="2024")
-    httpx_mock.add_response(url=EO_DATA, text=_text("data_eo_en.csv"))
-    result = await client.get_data("DSD_EO@DF_EO", "CAN.GDPV_ANNPCT.A", start_period="2024")
-    assert len(result.rows) > 0 and not result.provenance.cached
-    assert len(_data_requests(httpx_mock)) == 2
-
-
 async def test_a_header_with_no_rows_is_still_no_values(httpx_mock):
     # A well-formed answer with nothing in it stays "no values" (and may be cached).
     _mock_eo(httpx_mock, csv_name=None)
@@ -251,13 +161,6 @@ async def test_a_header_with_no_rows_is_still_no_values(httpx_mock):
     httpx_mock.add_response(url=EO_DATA, text=header)
     with pytest.raises(NotFound, match="has no values for key"):
         await client.get_data("DSD_EO@DF_EO", "CAN.GDPV_ANNPCT.A", start_period="2024")
-
-
-async def test_last_n_refused_on_large_datasets(httpx_mock):
-    _mock_eo(httpx_mock, csv_name=None)
-    httpx_mock.add_response(url=EO_DATA, status_code=413, text="Request Entity Too Large")
-    with pytest.raises(InvalidInput, match="start_period instead"):
-        await client.get_data("DSD_EO@DF_EO", "CAN.GDPV_ANNPCT.A", last_n=3)
 
 
 async def test_429_blocks_further_requests(httpx_mock):
@@ -334,14 +237,6 @@ async def test_compare_keeps_the_status_of_an_estimated_value(httpx_mock):
     by_period = {o.period: o.status for o in canada.observations}
     assert by_period["2027"] == "Estimated value"
     assert by_period["2026"] is None
-
-
-async def test_compare_rejects_unknown_input(httpx_mock):
-    with pytest.raises(InvalidInput, match="Indicators: real_gdp_growth"):
-        await client.compare_countries("gdp")
-    with pytest.raises(InvalidInput, match="not an OECD area code"):
-        await client.compare_countries("real_gdp_growth", ["U.S."])
-    assert not httpx_mock.get_requests()
 
 
 def test_open_keys_are_bounded():

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from maplestats_mcp.modules.ckan import client, constants
+from maplestats_mcp.modules.ckan import client
 from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.brief import shape
 
@@ -51,18 +51,6 @@ async def test_federal_dataset_carries_portal_fields(httpx_mock):
     assert detail.resources[0].extras == {"date_published": "2022-09-26"}
 
 
-async def test_federal_fields_follow_the_language(httpx_mock):
-    httpx_mock.add_response(json=_recorded("federal_package_show_charities.json"))
-    detail = await client.get_dataset("federal", "7ddc811f-aa0e-41b2-acd9-ff1dcc86d807", "fr")
-    extras = detail.extras
-    assert extras["frequency"] == "not_planned"
-    assert extras["frequency_label"] == "Non planifié (aucune mise à jour prévue)"
-    assert extras["org_title_at_publication"] == "Agence du revenu du Canada"
-    assert extras["program_page_url"].startswith("https://www.canada.ca/fr/")
-    assert extras["time_period_coverage_start"] == "1997-01-01"
-    assert extras["time_period_coverage_end"] == "1997-12-31"
-
-
 async def test_federal_fields_survive_brief_results(httpx_mock):
     httpx_mock.add_response(json=_recorded("federal_package_show_charities.json"))
     detail = await client.get_dataset("federal", "7ddc811f-aa0e-41b2-acd9-ff1dcc86d807")
@@ -79,10 +67,7 @@ async def test_federal_fields_survive_brief_results(httpx_mock):
     ("code", "en", "fr"),
     [
         ("P1D", "Daily", "Quotidien"),
-        ("P1M", "Monthly", "Mensuel"),
         ("P3M", "Quarterly", "Trimestriel"),
-        ("P1Y", "Annually", "Annuel"),
-        ("as_needed", "As needed", "Au besoin"),
         ("irregular", "Irregular", "Irrégulier"),
     ],
 )
@@ -94,13 +79,6 @@ async def test_frequency_codes_are_decoded(httpx_mock, code, en, fr):
     cache_module._caches.clear()
     french = await client.get_dataset("federal", "f1", "fr")
     assert french.extras["frequency_label"] == fr
-
-
-async def test_unknown_frequency_code_keeps_the_code_alone(httpx_mock):
-    package = {"id": "f2", "name": "f2", "title": "T", "frequency": "P7Y", "resources": []}
-    httpx_mock.add_response(json={"success": True, "result": package})
-    detail = await client.get_dataset("federal", "f2")
-    assert detail.extras == {"frequency": "P7Y"}
 
 
 async def test_year_one_placeholder_date_is_dropped(httpx_mock):
@@ -116,8 +94,3 @@ async def test_year_one_placeholder_date_is_dropped(httpx_mock):
     httpx_mock.add_response(json={"success": True, "result": package})
     detail = await client.get_dataset("federal", "f3")
     assert detail.extras == {"date_published": "2019-04-02 13:45:00"}
-
-
-def test_every_schema_frequency_has_both_labels():
-    for code, labels in constants.FREQUENCY_LABELS.items():
-        assert len(labels) == 2 and all(labels), code

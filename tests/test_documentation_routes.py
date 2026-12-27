@@ -70,33 +70,6 @@ async def test_a_toronto_tool_is_sent_to_the_city_record_and_statcan_definitions
     assert any("provenance.licence" in line for line in data["in_every_result"])
 
 
-async def test_a_module_or_a_prefix_resolves_and_docs_pages_follow_the_language():
-    async with Client(mcp) as client:
-        by_tool = await _find(client, "wds_get_data_from_vectors")
-        by_prefix = await _find(client, "boc_")
-        by_module = await _find(client, "cmhc", lang="fr")
-    assert by_tool["module"] == "statcan"
-    assert "docs://statcan/gotchas" in by_tool["docs_pages"]
-    assert not any("/fr/" in uri for uri in by_tool["docs_pages"])
-    assert by_prefix["module"] == "boc"
-    assert [r["tool"] for r in by_module["routes"]] == ["cmhc_get_methodology"]
-    assert "docs://cmhc/fr/methodologie-ell" in by_module["docs_pages"]
-    assert by_module["in_every_result"][0].startswith("provenance.source et")
-
-
-async def test_a_source_without_routes_says_so_and_an_unknown_name_is_an_error():
-    async with Client(mcp) as client:
-        none = await _find(client, "pbo")
-        assert none["routes"] == [] and "No documentation tool" in none["note"]
-        missing = await client.call_tool(
-            "call_tool",
-            {"name": "docs_find_data_documentation", "arguments": {"tool": "nope"}},
-            raise_on_error=False,
-        )
-    assert missing.is_error
-    assert "search_tools" in _text(missing.content)
-
-
 async def test_search_tools_finds_the_definition_and_documentation_tools():
     async with Client(mcp) as client:
         for query, expected in (

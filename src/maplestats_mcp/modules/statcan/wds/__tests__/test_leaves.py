@@ -13,8 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from maplestats_mcp.modules.statcan.wds import client, constants, leaves, tools
-from maplestats_mcp.shared.errors import InvalidInput
+from maplestats_mcp.modules.statcan.wds import client, constants, leaves
 
 METADATA_URL = f"{constants.BASE_URL}getCubeMetadata"
 FIXTURE = json.loads(
@@ -111,12 +110,6 @@ async def test_dimension_by_name_matches_the_position(httpx_mock, name):
     assert result.member_ids == [15, 16, 27, 29]
 
 
-async def test_unknown_dimension_name_lists_the_names(httpx_mock):
-    _mock(httpx_mock, 18100004)
-    with pytest.raises(InvalidInput, match="1 Geography"):
-        await leaves.get_leaf_members(18100004, "Region")
-
-
 async def test_lfs_provinces_are_leaves_and_rates_are_set_aside(httpx_mock):
     _mock(httpx_mock, 14100287)
     geo = await leaves.get_leaf_members("14-10-0287", 1)
@@ -132,14 +125,6 @@ async def test_lfs_provinces_are_leaves_and_rates_are_set_aside(httpx_mock):
         "Unemployment",
     ]
     assert [x.member_id for x in chars.flagged_leaves] == [7, 8, 9]
-
-
-async def test_flat_dimension_says_overlaps_are_invisible(httpx_mock):
-    _mock(httpx_mock, 14100287)
-    ages = await leaves.get_leaf_members(14100287, 4)
-    assert ages.member_ids == [1, 2, 3, 4]
-    assert ages.parent_count == 0 and ages.flagged_leaves == []
-    assert any("No member of this dimension has a parent" in n for n in ages.notes)
 
 
 async def test_gender_total_is_a_parent_not_a_leaf(httpx_mock):
@@ -230,44 +215,10 @@ async def test_paging_is_stated(httpx_mock):
 
 
 @pytest.mark.parametrize(
-    "kwargs",
-    [{"dimension": 9}, {"dimension": 2, "under_member_id": 999}, {"dimension": 2, "limit": 0}],
-)
-async def test_bad_arguments_raise(httpx_mock, kwargs):
-    httpx_mock.add_response(
-        url=METADATA_URL,
-        method="POST",
-        json=[{"status": "SUCCESS", "object": FIXTURE["18100004"]}],
-        is_optional=True,
-    )
-    with pytest.raises(InvalidInput):
-        await leaves.get_leaf_members(18100004, **kwargs)
-
-
-async def test_tool_answers_in_french(httpx_mock):
-    _mock(httpx_mock, 36100434)
-    fn = getattr(tools.wds_get_leaf_members, "fn", tools.wds_get_leaf_members)
-    result = await fn("36-10-0434", 4, under_member_id=27, lang="fr")
-    assert result.dimension_name.startswith("Système de classification")
-    assert result.leaves[0].member_name == (
-        "Extraction de pétrole et de gaz (à l'exception des sables bitumineux)"
-    )
-    assert result.leaves[0].unit == "Dollars"
-    assert result.notes[-1].startswith("Utilisation")
-    with pytest.raises(InvalidInput, match="n'a pas de dimension"):
-        await fn(36100434, 7, lang="fr")
-
-
-@pytest.mark.parametrize(
     ("name", "is_total"),
     [
         ("Total, all industries", True),
-        ("All-items", True),
-        ("All industries", True),
-        ("Ensemble des industries", True),
         ("All other miscellaneous food preparations", False),
-        ("Toutes autres préparations alimentaires", False),
-        ("Women's footwear (excluding athletic)", False),
         ("Butter", False),
     ],
 )

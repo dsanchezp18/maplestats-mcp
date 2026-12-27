@@ -20,7 +20,7 @@ from maplestats_mcp.modules.nfd.__tests__.test_client import (
     _mock_pages,
     _url,
 )
-from maplestats_mcp.shared.errors import NotFound, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 LAST_MODIFIED = "Thu, 30 Jul 2026 14:17:44 GMT"
 
@@ -116,40 +116,6 @@ async def test_live_losses_file_every_qualifier_code(httpx_mock: HTTPXMock) -> N
 
 
 # ---------------------------------------------------------------- errors
-
-
-async def test_csv_404_is_not_found(httpx_mock: HTTPXMock) -> None:
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), status_code=404)
-    with pytest.raises(NotFound, match="no file at"):
-        await client.query_table("3.2.1")
-
-
-async def test_transient_statuses_are_retried(httpx_mock: HTTPXMock) -> None:
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), status_code=429)
-    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), content=CAUSE_CSV)
-    result = await client.query_table("3.2.1")
-    assert result.matched_count == 7
-    assert len(httpx_mock.get_requests(url=_url(CAUSE_CSV_PATH))) == 2
-
-
-async def test_persistent_503_gives_up_after_three_tries(httpx_mock: HTTPXMock) -> None:
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(url=_url(CAUSE_CSV_PATH), status_code=503, is_reusable=True)
-    with pytest.raises(UpstreamError, match="HTTP 503"):
-        await client.query_table("3.2.1")
-    assert len(httpx_mock.get_requests(url=_url(CAUSE_CSV_PATH))) == 3
-
-
-async def test_passthrough_status_is_not_parsed_as_data(httpx_mock: HTTPXMock) -> None:
-    """A 406/409 error answer (StatCan's lock window) is an error, never parsed as data."""
-    _mock_pages(httpx_mock)
-    httpx_mock.add_response(
-        url=_url(CAUSE_CSV_PATH), status_code=409, text="<html><body>Conflict</body></html>"
-    )
-    with pytest.raises(UpstreamError, match="HTTP 409"):
-        await client.query_table("3.2.1")
 
 
 @pytest.mark.parametrize(

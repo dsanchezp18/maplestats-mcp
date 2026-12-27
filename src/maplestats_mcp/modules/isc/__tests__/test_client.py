@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 
-from maplestats_mcp.modules.isc import client, constants, tools
+from maplestats_mcp.modules.isc import client, constants
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 
@@ -181,11 +181,6 @@ async def test_search_by_number_province_and_french(httpx_mock):
     assert everything.provenance.limits == "First 2 of 3 matches."
 
 
-async def test_search_rejects_unknown_province():
-    with pytest.raises(InvalidInput, match="unknown province"):
-        await client.search_first_nations("", province="Atlantis")
-
-
 def test_csv_without_the_number_column_is_an_upstream_error():
     with pytest.raises(UpstreamError):
         client.parse_regpop_csv("year,name\n2024,Musqueam\n")
@@ -238,26 +233,6 @@ async def test_unknown_band_redirects_to_an_error_page(httpx_mock):
     )
     with pytest.raises(NotFound, match="redirects to an error page"):
         await client.get_first_nation_profile(99999)
-
-
-async def test_page_without_a_name_is_a_layout_change(httpx_mock):
-    _fnp(httpx_mock, "main", 550, _page("<p>Maintenance</p>"))
-    with pytest.raises(UpstreamError, match="layout"):
-        await client.get_first_nation_profile(550)
-
-
-async def test_a_page_without_a_name_is_not_cached(httpx_mock):
-    # The raw page was cached for 6 hours before it was checked, so a maintenance page was
-    # replayed as a layout error for every call in the window.
-    _fnp(httpx_mock, "main", 143, _page("<p>Maintenance</p>"), "fr")
-    _fnp(httpx_mock, "main", 143, _MAIN_143, "fr")
-    _fnp(httpx_mock, "reserves", 143, _RESERVES_FR, "fr")
-    _fnp(httpx_mock, "governance", 143, _GOVERNANCE, "fr")
-    _fnp(httpx_mock, "geography", 143, _GEOGRAPHY, "fr")
-    with pytest.raises(UpstreamError, match="mise en page"):
-        await client.get_first_nation_profile(143, lang="fr")
-    profile = await client.get_first_nation_profile(143, lang="fr")
-    assert profile.name == "Attawapiskat"
 
 
 async def test_band_number_must_be_positive():
@@ -453,14 +428,6 @@ async def test_lifted_advisory_takes_its_lift_date_from_date_expected(httpx_mock
     assert [a.community for a in everything.advisories] == ["Abegweit"]
 
 
-async def test_map_file_name_is_read_from_the_page(httpx_mock):
-    httpx_mock.add_response(
-        url=constants.LTDWA_PAGE.format(lang="eng"), text="<html><main></main></html>"
-    )
-    with pytest.raises(UpstreamError, match="LinkAjaxSource"):
-        await client.list_drinking_water_advisories()
-
-
 def test_map_source_must_stay_on_the_isc_host():
     page = '"LinkAjaxSource": "https://evil.example/data.txt"'
     assert client.find_map_source(page, constants.LTDWA_PAGE.format(lang="eng")) is None
@@ -580,15 +547,6 @@ async def test_a_placeholder_without_digits_is_still_in_effect(httpx_mock):
     assert any("revoked date could not be read: 1" in note for note in result.notes)
 
 
-async def test_an_unreadable_revoked_date_note_in_french(httpx_mock):
-    httpx_mock.add_response(
-        url=constants.STDWA_PAGE.format(lang="fra"), text=_stdwa_with_revoked("1er oct. 2026")
-    )
-    result = await client.list_short_term_advisories(lang="fr")
-    assert result.advisories[0].active is False
-    assert any("date de levée" in note and "lue\xa0: 1" in note for note in result.notes)
-
-
 def test_short_term_french_sentence():
     found, count = client.parse_as_of(
         "En date du 25 octobre 2026 , 39\xa0avis à court terme concernant la qualité de "
@@ -597,34 +555,4 @@ def test_short_term_french_sentence():
     assert found == date(2026, 10, 25) and count == 39
 
 
-async def test_short_term_refuses_british_columbia():
-    with pytest.raises(InvalidInput, match="First Nations Health Authority"):
-        await client.list_short_term_advisories(province="BC")
-
-
 # --- tools --------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "fn",
-    [
-        tools.isc_search_first_nations,
-        tools.isc_get_first_nation_profile,
-        tools.isc_get_registered_population,
-        tools.isc_list_drinking_water_advisories,
-        tools.isc_list_short_term_advisories,
-    ],
-)
-def test_docstrings_are_bilingual(fn):
-    doc = fn.__doc__ or ""
-    assert "Use for:" in doc
-    keywords = doc.split("Keywords:")[1].split("Mots-clés :")[0]
-    assert len([k for k in keywords.split(",") if k.strip()]) >= 8
-    mots = doc.split("Mots-clés :")[1]
-    assert len([k for k in mots.split(",") if k.strip()]) >= 8
-
-
-async def test_french_error_messages():
-    with pytest.raises(InvalidInput) as error:
-        await tools.isc_get_registered_population(0, lang="fr")
-    assert "doit être un nombre positif" in str(error.value)

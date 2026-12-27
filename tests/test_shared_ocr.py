@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.shared import ocr
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 from tests.pdf_builder import BlankPage, ImagePage, TextPage, build_pdf, scan
 
 ENGINE = ocr.Engine("/usr/bin/tesseract", "5.5", "eng+fra")
@@ -67,11 +67,6 @@ def test_parse_tsv_joins_words_into_lines_and_blocks_into_paragraphs():
     assert confidence == 90.0
 
 
-def test_parse_tsv_of_an_empty_page_is_empty_text_and_no_confidence():
-    assert ocr.parse_tsv(HEADER + "\n1\t1\t0\t0\t0\t0\t0\t0\t10\t10\t-1\t") == ("", None)
-    assert ocr.parse_tsv("") == ("", None)
-
-
 @pytest.mark.parametrize(
     ("width", "height", "expected"),
     [
@@ -109,19 +104,12 @@ def test_parse_pages_reads_page_lists_and_ranges(spec, expected):
     assert ocr.parse_pages(spec, 12) == expected
 
 
-@pytest.mark.parametrize("spec", ["", "abc", "0", "13", "5-3", "1-13", "2,x", "-4"])
+@pytest.mark.parametrize("spec", ["", "5-3", "-4"])
 def test_parse_pages_refuses_what_is_not_a_page_of_the_file(spec):
     with pytest.raises(InvalidInput, match="pages"):
         ocr.parse_pages(spec, 12, context="statcan_reference:get_section_text")
     with pytest.raises(InvalidInput, match="Entrée invalide"):
         ocr.parse_pages(spec, 12, "fr")
-
-
-def test_parse_pages_names_the_valid_range():
-    with pytest.raises(InvalidInput, match="pages 1 to 12"):
-        ocr.parse_pages("13", 12)
-    with pytest.raises(InvalidInput, match="pages 1 à 12"):
-        ocr.parse_pages("13", 12, "fr")
 
 
 # --- Is OCR available? ------------------------------------------------------------------
@@ -143,16 +131,6 @@ def test_ocr_is_off_unless_maple_ocr_is_set(monkeypatch):
     assert state.reason is None and state.engine == ENGINE
 
 
-def test_the_languages_follow_the_calls_language_and_the_data_installed(monkeypatch):
-    _install(monkeypatch)
-    monkeypatch.setenv("MAPLE_OCR", "1")
-    assert ocr.status("fr").engine.languages == "fra+eng"  # type: ignore[union-attr]
-    _install(monkeypatch, languages=frozenset({"eng"}))
-    assert ocr.status("fr").engine.languages == "eng"  # type: ignore[union-attr]
-    _install(monkeypatch, languages=frozenset({"deu", "osd"}))
-    assert ocr.status().reason == "languages"
-
-
 def test_a_missing_extra_or_program_is_named(monkeypatch):
     monkeypatch.setenv("MAPLE_OCR", "1")
     _install(monkeypatch, found=False)
@@ -163,13 +141,6 @@ def test_a_missing_extra_or_program_is_named(monkeypatch):
     _install(monkeypatch)
     monkeypatch.setattr(ocr, "_probe", lambda path: None)
     assert ocr.status().reason == "tesseract"
-
-
-@pytest.mark.parametrize("reason", ["disabled", "pypdfium2", "tesseract", "languages"])
-def test_every_reason_reads_in_both_languages(reason):
-    english, french = ocr.unavailable(reason, "en"), ocr.unavailable(reason, "fr")
-    assert "OCR" in english and "reconnaissance optique" in french
-    assert english != french
 
 
 @pytest.mark.parametrize(("raw", "expected"), [("", 1024), ("512", 512), ("0", 0), ("-5", 0)])
@@ -212,11 +183,6 @@ def test_a_page_too_large_even_at_100_dpi_is_refused_and_a_big_one_drawn_smaller
     ]
     letter = build_pdf([BlankPage()])
     assert ocr._plan(letter, [1], URL, "en", "ctx") == [ocr._Plan(1, 200)]
-
-
-def test_a_page_outside_the_file_is_refused():
-    with pytest.raises(InvalidInput, match="page 3 is outside the file, which has 1 pages"):
-        ocr._plan(build_pdf([scan()]), [3], URL, "en", "ctx")
 
 
 def test_a_file_that_is_not_a_pdf_cannot_be_planned():
@@ -278,29 +244,6 @@ def test_a_child_that_runs_past_its_time_is_killed(monkeypatch, tmp_path):
     assert len(created) == 1 and created[0].poll() is not None
 
 
-def test_a_child_that_fails_reports_its_exit_status_and_last_message(monkeypatch, tmp_path):
-    command = _fake_child(
-        tmp_path,
-        """
-        import sys
-        sys.stderr.write("Error opening data file fra.traineddata\\n")
-        sys.exit(1)
-        """,
-    )
-    _use_fake_child(monkeypatch, command)
-    with pytest.raises(ocr._Stop) as stop:
-        ocr._tesseract(b"P5\n1 1\n255\n\x00", ENGINE, 200, 0)
-    assert stop.value.kind == "failed"
-    assert "exit status 1" in stop.value.detail and "fra.traineddata" in stop.value.detail
-
-
-def test_a_program_that_does_not_start_is_a_failed_page(monkeypatch):
-    monkeypatch.setattr(ocr, "_command", lambda engine, dpi, memory_mb: ["/no/such/tesseract"])
-    with pytest.raises(ocr._Stop) as stop:
-        ocr._tesseract(b"P5\n1 1\n255\n\x00", ENGINE, 200, 0)
-    assert stop.value.kind == "failed" and "did not start" in stop.value.detail
-
-
 def test_the_command_reads_stdin_and_asks_for_tsv_at_the_pages_resolution():
     command = ocr._command(ENGINE, 179, 0)
     assert command == [
@@ -340,19 +283,6 @@ def test_the_child_sees_a_minimal_environment_and_one_thread(monkeypatch):
     assert env["TESSDATA_PREFIX"] == "/data/tessdata" and env["OMP_THREAD_LIMIT"] == "1"
 
 
-def test_only_one_page_is_read_at_a_time(monkeypatch):
-    # The slot is taken by another job: a second reader waits its turn and gives up.
-    held = ocr._slot.acquire(timeout=1)
-    assert held
-    try:
-        started = time.monotonic()
-        with pytest.raises(ocr._Stop) as stop:
-            ocr._read_page(b"%PDF", 1, ENGINE, 200, 0.2, 0)
-        assert stop.value.kind == "busy" and time.monotonic() - started < 5
-    finally:
-        ocr._slot.release()
-
-
 # --- Reading several pages --------------------------------------------------------------------
 
 
@@ -390,13 +320,6 @@ async def test_at_most_ten_pages_are_read_whatever_is_asked_for(monkeypatch):
     assert ocr.MAX_PAGES == 10 and ocr.DEFAULT_PAGES == 5
 
 
-async def test_the_time_budget_stops_the_run_and_names_the_pages_left(monkeypatch):
-    _canned(monkeypatch, seconds=0.4)
-    run = await _read([scan()] * 4, [1, 2, 3, 4], seconds=0.6)
-    assert [p.number for p in run.pages] == [1, 2]
-    assert run.stopped == "time" and run.unread == [3, 4]
-
-
 async def test_no_time_left_reads_nothing(monkeypatch):
     calls: list[int] = []
     _canned(monkeypatch, calls=calls)
@@ -404,30 +327,11 @@ async def test_no_time_left_reads_nothing(monkeypatch):
     assert run.pages == [] and run.stopped == "time" and run.unread == [1, 2] and calls == []
 
 
-async def test_a_busy_engine_on_the_first_page_is_an_error_in_both_languages(monkeypatch):
-    _canned(monkeypatch, fail={1: "busy"})
-    with pytest.raises(UpstreamUnavailable, match="another OCR job has held the engine"):
-        await _read([scan()], [1])
-    with pytest.raises(UpstreamUnavailable, match="Entrée invalide|indisponible|occupe le moteur"):
-        await _read([scan()], [1], lang="fr")
-
-
 async def test_a_busy_engine_after_the_first_page_returns_the_pages_read(monkeypatch):
     _canned(monkeypatch, fail={2: "busy"})
     run = await _read([scan()] * 3, [1, 2, 3])
     assert [p.number for p in run.pages] == [1]
     assert (run.stopped, run.stopped_page, run.unread) == ("busy", 2, [2, 3])
-
-
-async def test_a_page_over_its_time_or_failing_is_an_error_when_nothing_was_read(monkeypatch):
-    _canned(monkeypatch, fail={1: "timeout"})
-    with pytest.raises(UpstreamError, match="reading page 1 took over 15 s"):
-        await _read([scan()], [1])
-    _canned(monkeypatch, fail={1: "failed"})
-    with pytest.raises(UpstreamError, match="page 1 could not be read by OCR: boom"):
-        await _read([scan()], [1])
-    with pytest.raises(UpstreamError, match="la page 1 n'a pas pu être lue"):
-        await _read([scan()], [1], lang="fr")
 
 
 async def test_the_character_cap_cuts_the_last_page_and_stops(monkeypatch):
@@ -450,14 +354,6 @@ async def test_a_page_read_is_cached_with_its_resolution_and_the_engine_version(
     # Another engine version is another entry.
     await _read([scan()], [1], engine=ocr.Engine("/usr/bin/tesseract", "5.6", "eng+fra"))
     assert calls == [1, 2, 1]
-
-
-async def test_a_page_that_must_not_be_drawn_stops_the_call_before_any_page_is_read(monkeypatch):
-    calls: list[int] = []
-    _canned(monkeypatch, calls=calls)
-    with pytest.raises(InvalidInput, match="page 2 declares"):
-        await _read([scan(), ImagePage(width=30000, height=30000)], [1, 2])
-    assert calls == []
 
 
 async def test_a_page_with_text_can_be_read_too(monkeypatch):

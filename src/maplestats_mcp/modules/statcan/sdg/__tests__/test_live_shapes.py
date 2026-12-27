@@ -7,7 +7,6 @@ from __future__ import annotations
 import pytest
 
 from maplestats_mcp.modules.statcan.sdg import client, constants
-from maplestats_mcp.shared.errors import InvalidInput
 
 _CANADA_BASE = constants.FRAMEWORK_BASE_URLS["canada"]
 _GLOBAL_BASE = constants.FRAMEWORK_BASE_URLS["global"]
@@ -62,12 +61,6 @@ async def test_year_and_dimension_filters_apply_before_the_cap(httpx_mock):
     assert result.total_matched == 30
     assert {o.disaggregations["Geography"] for o in result.observations} == {"Alberta"}
     assert min(o.year for o in result.observations) >= 2020
-
-
-async def test_unknown_filter_column_is_invalid_input(httpx_mock):
-    httpx_mock.add_response(url=f"{_CANADA_BASE}/en/data/1-1-1.json", json=_wide_body(5))
-    with pytest.raises(InvalidInput, match="Province"):
-        await client.get_indicator_data("canada", "1-1-1", filters={"Province": "Alberta"})
 
 
 async def test_ragged_columns_do_not_crash(httpx_mock):

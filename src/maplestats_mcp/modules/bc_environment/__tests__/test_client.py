@@ -8,7 +8,6 @@ empty cells, and archives sorted for range reads.
 
 from __future__ import annotations
 
-import re
 import threading
 
 import pytest
@@ -28,7 +27,7 @@ from maplestats_mcp.modules.bc_environment.tools import (
     bc_env_list_streamflow_gauges,
     bc_env_list_wells,
 )
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 
 def crlf(text: str) -> bytes:
@@ -94,12 +93,6 @@ async def test_station_file_is_reshaped_with_utc_and_units(httpx_mock):
     assert missing[0].value is None
 
 
-async def test_ambiguous_air_station_is_refused(httpx_mock):
-    httpx_mock.add_response(url=constants.AIR_STATIONS_URL, content=STATIONS_CSV)
-    with pytest.raises(NotFound):
-        await bc_env_get_air_station_data("Nowhere")
-
-
 async def test_parameter_file_latest_only_skips_missing_hours_and_codes(httpx_mock):
     httpx_mock.add_response(url=f"{AIR}/Air_Quality/PM25.csv", content=PM25_FILE)
     result = await bc_env_get_air_parameter_data("pm2.5", latest_only=True)
@@ -113,11 +106,6 @@ async def test_parameter_file_reports_missing_code(httpx_mock):
     httpx_mock.add_response(url=f"{AIR}/Air_Quality/PM25.csv", content=PM25_FILE)
     result = await bc_env_get_air_parameter_data("PM25", station="E238212", end="2026-10-03 07:00")
     assert result.readings[0].value is None and result.readings[0].missing_code == "-6999"
-
-
-async def test_unknown_parameter_is_invalid():
-    with pytest.raises(InvalidInput):
-        await bc_env_get_air_parameter_data("PM3")
 
 
 async def test_aqhi_current_and_history(httpx_mock):
@@ -181,11 +169,6 @@ async def test_snow_station_file_is_tidy_with_grades(httpx_mock):
         ("2026-10-01 17:15:00", "SD", -1.0, "Undefined"),
         ("2026-10-01 17:15:00", "SW", 2.0, "Undefined"),
     ]
-
-
-async def test_snow_station_id_is_checked():
-    with pytest.raises(InvalidInput):
-        await bc_env_get_snow_station_data("../x")
 
 
 SW_WIDE = crlf(
@@ -386,13 +369,6 @@ async def test_snow_start_with_an_empty_current_file_reads_the_archive(httpx_moc
     assert any("no rows yet" in note for note in result.notes)
 
 
-async def test_snow_without_start_on_an_empty_current_file_says_so(httpx_mock):
-    httpx_mock.add_response(url=f"{constants.SNOW_BASE}/SW.csv", content=crlf(SNOW_HEADER))
-    result = await bc_env_get_snow_readings("SW")
-    assert result.readings == []
-    assert any("no rows yet" in note for note in result.notes)
-
-
 async def test_hydrometric_end_before_the_water_year_without_start_asks_for_start(monkeypatch):
     monkeypatch.setattr(client, "water_year_start", lambda: "2026-10-01 00:00:00")
     # No request is mocked: the check runs before any file is read, so the answer
@@ -520,11 +496,6 @@ async def test_oversized_current_file_reads_one_station_by_range(monkeypatch):
     ]
 
 
-async def test_hydrometric_station_id_is_checked():
-    with pytest.raises(InvalidInput):
-        await bc_env_get_streamflow("Koksilah")
-
-
 WELL_RECENT = crlf(
     '''"Time","Value","Approval","myLocation"
 "2025-10-04 00:00",14.2172856240791,"Approved","OW002"
@@ -588,34 +559,6 @@ async def test_wells_join_wfs_listing_and_regions(httpx_mock):
     assert result.wells[0].data_updated == "2026-10-03 09:30"
 
 
-async def test_wells_without_regions_say_so_and_refuse_a_region_filter(httpx_mock):
-    wfs = {"features": [{"properties": {"OBSERVATION_WELL_NUMBER": "002"}, "geometry": None}]}
-    listing = (
-        b'<tr><td><a href="OW002-data.csv">OW002-data.csv</a>     </td>'
-        b'<td align="right">2026-10-03 09:30  </td><td align="right">9.7M</td></tr>'
-    )
-    httpx_mock.add_response(url=constants.WELL_REGIONS_URL, status_code=404, is_reusable=True)
-    httpx_mock.add_response(url=f"{constants.WELL_BASE}/", content=listing, is_reusable=True)
-    httpx_mock.add_response(
-        url=re.compile(re.escape(constants.WFS_URL)), json=wfs, is_reusable=True
-    )
-    result = await bc_env_list_wells()
-    assert [(w.well_id, w.region) for w in result.wells] == [("OW002", None)]
-    assert "Region is missing for every well" in (result.provenance.limits or "")
-    # Not cached: a region filter fetches again, and refuses rather than return 0 wells.
-    with pytest.raises(UpstreamUnavailable, match="region filter"):
-        await bc_env_list_wells(region="South Coast")
-
-
-async def test_wfs_layer_past_one_page_is_an_error(httpx_mock):
-    # The wells layer refuses startIndex without sortBy (live 2026-10-27), so a
-    # layer that outgrows the page is an error rather than a list cut short.
-    feature = {"properties": {"SNOW_STATION_LOCATION_ID": "x"}}
-    httpx_mock.add_response(json={"features": [feature, feature], "numberMatched": 3})
-    with pytest.raises(UpstreamError, match="holds 3 features"):
-        await client._wfs("layer")
-
-
 SURVEYS = crlf(
     """Snow Course Name, Number, Elev. metres, Date of Survey, Snow Depth cm, Water Equiv. mm,  Survey Code, Snow Line Elev. m, Density %, Survey Period
 HANSARD,1A06A,608,2026/02/27,42,130,,,31,01-Mar
@@ -666,43 +609,10 @@ def test_period_bounds_reject_impossible_dates_and_never_overflow():
 # French (lang="fr"): provenance text, licence, notes and errors; English unchanged.
 
 
-async def test_french_air_stations_provenance(httpx_mock):
-    httpx_mock.add_response(url=constants.AIR_STATIONS_URL, content=STATIONS_CSV)
-    result = await bc_env_list_air_stations(parameter="O3", lang="fr")
-    assert "Licence du gouvernement ouvert – Colombie-Britannique" in (
-        result.provenance.licence or ""
-    )
-    assert result.provenance.freshness == "Réécrit toutes les heures (valeurs de l'heure courante)."
-    assert " ; les unités" in (result.provenance.coverage or "")
-
-
 async def test_english_air_stations_provenance_unchanged(httpx_mock):
     httpx_mock.add_response(url=constants.AIR_STATIONS_URL, content=STATIONS_CSV)
     result = await bc_env_list_air_stations(parameter="O3")
     assert result.provenance.freshness == "Rewritten every hour (current-hour values)."
-
-
-async def test_french_station_notes_and_errors(httpx_mock):
-    httpx_mock.add_response(url=constants.AIR_STATIONS_URL, content=STATIONS_CSV)
-    httpx_mock.add_response(url=f"{AIR}/Station/E238212.csv", content=STATION_FILE)
-    result = await bc_env_get_air_station_data("abbotsford central", ["PM25"], lang="fr")
-    assert result.notes[0].startswith("Données brutes non vérifiées")
-    with pytest.raises(InvalidInput, match="Entrée invalide : limit doit être compris"):
-        await bc_env_list_air_stations(limit=0, lang="fr")
-
-
-async def test_snow_variables_that_are_not_in_the_file_are_named(httpx_mock):
-    """variables=["SWE"] matched no column and came back as 0 readings: no snow this season."""
-    httpx_mock.add_response(url=f"{constants.SNOW_BASE}/SnowAll/1A12P.csv", content=SNOWALL)
-    with pytest.raises(NotFound, match=r"none of \['SWE'\].*SW \(Snow water equivalent\)"):
-        await bc_env_get_snow_station_data("1A12P", variables=["SWE"])
-    with pytest.raises(NotFound, match="ne mesure aucun de"):
-        await bc_env_get_snow_station_data("1A12P", variables=["SWE"], lang="fr")
-    some = await bc_env_get_snow_station_data("1A12P", variables=["sw", "snow depth"])
-    assert {r.variable for r in some.readings} == {"SW"}
-    assert any("left out: snow depth" in n for n in some.notes)
-    alone = await bc_env_get_snow_station_data("1A12P", variables=["sw"])
-    assert not any("left out" in n for n in alone.notes)
 
 
 async def test_air_parameters_that_are_not_in_the_file_are_named(httpx_mock):

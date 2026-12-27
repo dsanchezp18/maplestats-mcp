@@ -56,16 +56,6 @@ def _station(climate_id: str, has_normals: str, first: str) -> dict[str, object]
     }
 
 
-async def test_station_without_normals_says_none_are_published(httpx_mock):
-    _empty_normals(httpx_mock, "CLIMATE_IDENTIFIER=6158359")
-    _stations(httpx_mock, "CLIMATE_IDENTIFIER=6158359", [_station("6158359", "N", "2009-12-10")])
-    result = await client.query_items("climate-normals", filters={"CLIMATE_IDENTIFIER": "6158359"})
-    assert result.items == []
-    assert result.note is not None
-    assert "this station has no climate normals (HAS_NORMALS_DATA = N)" in result.note
-    assert "2009-12-10" in result.note
-
-
 async def test_station_name_shared_by_two_stations_names_both(httpx_mock):
     _empty_normals(httpx_mock, "STATION_NAME=TORONTO+CITY+CENTRE")
     _stations(
@@ -90,35 +80,12 @@ async def test_station_with_normals_points_to_the_other_filters(httpx_mock):
     assert "No row of climate-normals matched" in result.note
 
 
-async def test_unknown_station_id_says_so(httpx_mock):
-    _empty_normals(httpx_mock, "CLIMATE_IDENTIFIER=0000000")
-    _stations(httpx_mock, "CLIMATE_IDENTIFIER=0000000", [])
-    result = await client.query_items("climate-normals", filters={"CLIMATE_IDENTIFIER": "0000000"})
-    assert result.note is not None
-    assert result.note.startswith("No climate station has CLIMATE_IDENTIFIER = 0000000")
-
-
 async def test_station_lookup_failure_leaves_the_result_alone(httpx_mock):
     _empty_normals(httpx_mock, "CLIMATE_IDENTIFIER=6158359")
     for _ in range(3):
         httpx_mock.add_exception(httpx.ReadTimeout("timed out"))
     result = await client.query_items("climate-normals", filters={"CLIMATE_IDENTIFIER": "6158359"})
     assert result.items == [] and result.note is None
-
-
-async def test_station_note_in_french(httpx_mock):
-    _empty_normals(httpx_mock, "CLIMATE_IDENTIFIER=6158359", lang="fr")
-    _stations(
-        httpx_mock,
-        "CLIMATE_IDENTIFIER=6158359",
-        [_station("6158359", "N", "2009-12-10")],
-        lang="fr",
-    )
-    result = await client.query_items(
-        "climate-normals", filters={"CLIMATE_IDENTIFIER": "6158359"}, lang="fr"
-    )
-    assert result.note is not None
-    assert "cette station n'a pas de normales climatiques" in result.note
 
 
 async def test_no_station_lookup_for_other_collections(httpx_mock):

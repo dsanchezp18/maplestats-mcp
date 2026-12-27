@@ -273,24 +273,6 @@ def test_ticks_are_round_and_enclose_the_data() -> None:
         assert len(steps) == 1
 
 
-def test_empty_input_raises() -> None:
-    with pytest.raises(ValueError):
-        charts.ci_chart([], label="x", value_format=pct)
-    with pytest.raises(ValueError):
-        charts.grouped_bars([], [("a", [])], label="x", value_format=pct)
-    with pytest.raises(ValueError):
-        charts.line_chart([], label="x", value_format=pct, x_tick_format=january)
-
-
-def test_band_is_drawn_behind_the_line_with_its_label() -> None:
-    root = _parse(_all_charts()["band"])
-    order = [_classes(el) for el in root.iter()]
-    band = next(i for i, c in enumerate(order) if "c-band" in c)
-    line = next(i for i, c in enumerate(order) if "c-line" in c)
-    assert band < line
-    assert any(el.text == "Target range" for el in root.iter(f"{NS}text"))
-
-
 def test_scatter_dot_area_grows_with_count_and_big_dots_go_first() -> None:
     root = _parse(_all_charts()["scatter"])
     dots = [el for el in root.iter(f"{NS}circle") if "--i" in (el.get("style") or "")]
@@ -300,18 +282,6 @@ def test_scatter_dot_area_grows_with_count_and_big_dots_go_first() -> None:
     assert radii[0] == 16.0  # 4.5 * sqrt(16) = 18, capped at 16
     series_two = [el for el in dots if "c-pt-2" in _classes(el)]
     assert len(series_two) == 1
-
-
-def test_hbar_log_grid_is_powers_of_ten_and_bars_are_ordered() -> None:
-    root = _parse(_all_charts()["hbar"])
-    axis = [el.text for el in root.iter(f"{NS}text") if "c-axis" in _classes(el)]
-    assert axis == ["1", "10", "100", "1000", "10000", "100000", "1e+06", "1e+07"]
-    widths = [
-        float(el.get("width") or 0) for el in root.iter(f"{NS}rect") if "c-hbar" in _classes(el)
-    ]
-    assert widths == sorted(widths, reverse=True)
-    with pytest.raises(ValueError):
-        charts.hbar_chart([("zero", 0.0)], label="x", value_format=str)
 
 
 def test_square_inscriptions_close_and_segments_share_the_track() -> None:
@@ -401,25 +371,6 @@ def test_track_points_walk_the_square_clockwise() -> None:
     assert charts._straight_runs(half, 50, 150) == [(50, 100.0, 0), (100.0, 150, 1)]
 
 
-def test_tooltips_take_the_page_language() -> None:
-    """A French page words its intervals and dates in French."""
-    ci = _parse(charts.ci_chart(CI_ROWS, label="x", value_format=pct, range_word="à"))
-    tips = [el.text for el in ci.iter(f"{NS}title")]
-    assert "Quebec: 10.3% (9.5% à 11.2%)" in tips
-    default = _parse(charts.ci_chart(CI_ROWS, label="x", value_format=pct))
-    assert "Quebec: 10.3% (9.5% to 11.2%)" in [el.text for el in default.iter(f"{NS}title")]
-    line = _parse(
-        charts.line_chart(
-            _monthly(24),
-            label="x",
-            value_format=pct,
-            x_tick_format=january,
-            date_format=lambda d: f"mois {d[:7]}",
-        )
-    )
-    assert "mois 2015-01: 2.0%" in [el.text for el in line.iter(f"{NS}title")]
-
-
 def test_responsive_adds_a_narrow_drawing_for_phones() -> None:
     """responsive() returns the chart at WIDTH and again at NARROW, each marked
     for charts.css to show one, and leaves the module's WIDTH as it was."""
@@ -435,31 +386,6 @@ def test_responsive_adds_a_narrow_drawing_for_phones() -> None:
     # Crowded tick labels are thinned in the narrow drawing, never overlapped.
     xs = sorted(float(t.get("x") or 0) for t in narrow.iter(f"{NS}text") if "c-axis" in _classes(t))
     assert all(b - a >= 40 for a, b in pairwise(xs))
-
-
-def test_data_table_follows_and_is_linked_from_its_chart() -> None:
-    svg = charts.ci_chart(CI_ROWS, label="x", value_format=pct)
-    out = charts.with_table(
-        svg,
-        ident="data-ci",
-        summary="Show the data",
-        caption="Shares <by> province",
-        head=("Province", "Estimate", "Low", "High"),
-        rows=charts.ci_rows(CI_ROWS, pct),
-    )
-    chart, table = out.split("</svg>", 1)
-    assert chart.startswith('<svg aria-details="data-ci" class="chart"')
-    # Well-formed, with a caption, a header row and one row per chart row.
-    root = ET.fromstring(table)
-    assert root.tag == "details" and root.get("id") == "data-ci"
-    assert root.findtext("summary") == "Show the data"
-    tbl = root.find("div/table")
-    assert tbl is not None and tbl.findtext("caption") == "Shares <by> province"
-    rows = tbl.findall("tbody/tr")
-    assert [r.findtext("th") for r in rows] == [name for name, *_ in CI_ROWS]
-    assert [td.text for td in rows[0].findall("td")] == ["10.3%", "9.5%", "11.2%"]
-    with pytest.raises(ValueError):
-        charts.with_table(svg, ident="x", summary="s", caption="c", head=("a",), rows=[["a", "b"]])
 
 
 def test_table_rows_come_from_the_chart_series() -> None:

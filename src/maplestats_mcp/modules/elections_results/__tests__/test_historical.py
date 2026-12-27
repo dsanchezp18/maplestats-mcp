@@ -14,7 +14,7 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.elections_results import historical
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 _HEADER = (
     ["parliament_number", "election_date", "election_year", "parliament_duration", "sitting_days"]
@@ -126,13 +126,6 @@ async def test_riding_rows_carry_votes_names_and_leading_party(workbook):
     assert "CC0" in result.licence and "10.5683/SP2/1N4Y1G" in result.citation
 
 
-async def test_first_election_and_unknown_party_names(workbook):
-    result = await historical.get_historical(election=1, province="ontario")
-    riding = result.ridings[0]
-    assert riding.results[0].party == "Cons"
-    assert riding.results[2].party_name is None
-
-
 async def test_province_codes_do_not_match_inside_other_names(workbook):
     # "ab" is inside "Labrador"; as a code it means Alberta, absent from the fixture.
     assert (await historical.get_historical(province="AB")).total_ridings == 0
@@ -156,21 +149,6 @@ async def test_paging(workbook):
     first = await historical.get_historical(limit=1)
     assert first.total_ridings == 3 and first.truncated
     assert first.provenance.limits
-
-
-async def test_french_paging_note_and_provenance(workbook):
-    first = await historical.get_historical(limit=1, lang="fr")
-    assert (first.provenance.limits or "").startswith("Lignes 1 à 1 sur 3.")
-    assert "en anglais seulement" in (first.provenance.limits or "")
-    assert (first.provenance.licence or "").startswith("Conditions du jeu de données Borealis")
-    with pytest.raises(InvalidInput, match="pour les résultats historiques"):
-        await historical.get_historical(election=45, lang="fr")
-
-
-async def test_out_of_range_election_is_invalid_input():
-    for bad in (0, 43, 45):
-        with pytest.raises(InvalidInput):
-            await historical.get_historical(election=bad)
 
 
 class _CountingStream(httpx.AsyncByteStream):

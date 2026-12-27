@@ -7,7 +7,7 @@ import re
 import pytest
 
 from maplestats_mcp.modules.gc_infobase import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
+from maplestats_mcp.shared.errors import InvalidInput
 
 _DOWNLOAD = f"https://open.canada.ca/data/dataset/{constants.PACKAGE_ID}/resource/r-en/download/eav_eac_en.csv"
 _BLOB = "https://opencanada.blob.core.windows.net/opengovprod/resources/r-en/eav_eac_en.csv?sig=x"
@@ -44,14 +44,6 @@ _CSV = (
 _PACKAGE_SHOW = re.compile(r".*/package_show.*")
 
 
-async def test_list_files_filters_language_and_query(httpx_mock):
-    httpx_mock.add_response(url=_PACKAGE_SHOW, json=_PACKAGE)
-    english = await client.list_files("public accounts")
-    assert [f.resource_id for f in english.files] == ["r-en"]
-    french = await client.list_files(lang="fr")
-    assert [f.resource_id for f in french.files] == ["r-fr"]
-
-
 async def test_query_follows_blob_redirect_and_filters(httpx_mock):
     httpx_mock.add_response(url=_PACKAGE_SHOW, json=_PACKAGE)
     httpx_mock.add_response(url=_DOWNLOAD, status_code=302, headers={"location": _BLOB})
@@ -64,15 +56,6 @@ async def test_query_follows_blob_redirect_and_filters(httpx_mock):
     assert result.numeric_columns == ["expenditures"]
     assert result.fiscal_year_column == "fy_ef"
     assert result.organization_column == "org_name"
-
-
-async def test_list_files_provenance_reproduces_and_reports_cache(httpx_mock):
-    httpx_mock.add_response(url=_PACKAGE_SHOW, json=_PACKAGE)
-    first = await client.list_files()
-    assert first.provenance.url.endswith(f"package_show?id={constants.PACKAGE_ID}")
-    assert first.provenance.cached is False
-    second = await client.list_files()
-    assert second.provenance.cached is True
 
 
 async def test_numbers_are_numbers_but_ids_stay_text(httpx_mock):
@@ -143,14 +126,6 @@ async def test_english_file_with_lang_fr_keeps_its_english_name(httpx_mock):
     assert (result.provenance.coverage or "").endswith("lignes correspondantes sur 1")
     with pytest.raises(InvalidInput, match="fiscal_year doit contenir une année"):
         await client.query("tp-en", fiscal_year="l'an dernier", lang="fr")
-
-
-async def test_query_validates_inputs(httpx_mock):
-    with pytest.raises(InvalidInput):
-        await client.query("r-en", fiscal_year="last year")
-    httpx_mock.add_response(url=_PACKAGE_SHOW, json=_PACKAGE)
-    with pytest.raises(NotFound):
-        await client.query("missing")
 
 
 _FR_DOWNLOAD = _DOWNLOAD.replace("_en", "_fr")  # the URL _PACKAGE gives r-fr

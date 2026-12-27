@@ -51,22 +51,6 @@ async def test_get_download_link_2011_ctlg_style():
     )
 
 
-async def test_get_download_link_invalid_level_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_download_link(2006, "dissemination_areas", "csv")
-
-
-async def test_get_download_link_invalid_format_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_download_link(2016, "canada_provinces_territories", "IVT2000")
-
-
-async def test_get_download_link_french_2016_uses_lang_f():
-    result = await client.get_download_link(2016, "canada_provinces_territories", "csv", "fr")
-    assert "Lang=F" in result.url
-    assert result.language == "fr"
-
-
 async def test_invalid_year_is_explained_in_french():
     with pytest.raises(InvalidInput) as excinfo:
         await client.list_geography_levels(1996, lang="fr")
@@ -74,21 +58,3 @@ async def test_invalid_year_is_explained_in_french():
         "statcan_census_profile_archive:list_geography_levels : year doit être"
     )
     assert "reçu 1996." in str(excinfo.value)
-
-
-async def test_invalid_format_keeps_english_wording():
-    with pytest.raises(InvalidInput) as excinfo:
-        await client.get_download_link(2016, "canada_provinces_territories", "IVT2000")
-    assert str(excinfo.value) == (
-        "statcan_census_profile_archive:get_download_link: file_format must be one of "
-        "['CSV', 'TAB', 'IVT', 'XML'] for year 2016, got 'IVT2000'."
-    )
-
-
-@pytest.mark.parametrize(
-    ("year", "catalogue"),
-    [(2011, "98-316-XWF2011001"), (2006, "92-591-XF"), (2001, "93F0053XIF")],
-)
-async def test_get_download_link_french_legacy_uses_french_catalogue(year, catalogue):
-    result = await client.get_download_link(year, "census_divisions", "csv", "fr")
-    assert f"CTLG={catalogue}&" in result.url

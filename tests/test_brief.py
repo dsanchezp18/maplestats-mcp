@@ -152,27 +152,6 @@ def test_short_lists_stay_json_and_missing_values_stay_null():
     assert observations[1] == {"ref_period": "2026-02-01", "value": None}
 
 
-def test_full_is_unchanged_except_repeated_notes():
-    plain = _payload()
-    for series in plain["series"]:
-        series["context"]["notes"] = series["context"]["notes"][1:]
-    assert shape(plain, "full") is None
-    repeated = _payload()
-    full = shape(repeated, "full")
-    assert full is not None
-    assert full["shared_notes"] == [repeated["series"][0]["context"]["notes"][0]]
-    for series in full["series"]:
-        assert series["context"]["notes"][0] == "shared_notes[0]"
-        assert series["context"]["notes"][1].startswith("Only ")
-    # Everything but the notes is as the tool returned it.
-    full.pop("shared_notes")
-    for series in full["series"]:
-        series["context"]["notes"] = series["context"]["notes"][1:]
-    for series in repeated["series"]:
-        series["context"]["notes"] = series["context"]["notes"][1:]
-    assert full == repeated
-
-
 def test_repeated_licences_in_items_are_shared():
     payload = {"datasets": [{"id": i, "licence": LICENCE} for i in range(3)], "provenance": {}}
     assert share_repeated_notes(payload)
@@ -352,14 +331,6 @@ def test_metadata_brief_keeps_one_language_and_caps_long_dimensions():
     assert "first 10" in brief["detail"] and "first sentence" in brief["detail"]
 
 
-def test_metadata_brief_in_french_keeps_the_french_twin():
-    brief = shape(_cube_metadata(), "brief", "fr", tool="wds_get_cube_metadata")
-    assert brief is not None
-    assert "cube_title_en" not in brief
-    assert brief["cube_title_fr"].startswith("Indice des prix")
-    assert "premiers" in brief["detail"]
-
-
 def test_metadata_brief_keeps_members_the_call_asked_for():
     # A call naming a dimension or searching members gets them all, as today.
     # So does a call paging through them, whose page provenance.limits already counts.
@@ -377,21 +348,6 @@ def test_metadata_brief_keeps_members_the_call_asked_for():
     # A short dimension keeps its members without asking.
     short = shape(_cube_metadata(members=30), "brief", tool="wds_get_cube_metadata")
     assert short is not None and len(csv_rows(short["dimensions"][0]["members"])) == 30
-
-
-def test_a_member_lookup_leaves_out_the_footnotes_and_says_so():
-    def brief(**arguments: Any) -> dict[str, Any]:
-        out = shape(_cube_metadata(), "brief", tool="wds_get_cube_metadata", arguments=arguments)
-        assert out is not None
-        return out
-
-    for arguments in ({"dimension": 2}, {"member_query": "Product"}, {"member_offset": 100}):
-        found = brief(**arguments)
-        assert "footnotes" not in found and "footnote_limit=10" in found["detail"]
-    # The table's own description, and a call that asks for footnotes, keep them.
-    for arguments in ({}, {"member_limit": 60}, {"dimension": 2, "footnote_limit": 10}):
-        found = brief(**arguments)
-        assert found["footnotes"] and "footnote_limit=10" not in found["detail"]
 
 
 def test_metadata_full_is_unchanged():
@@ -569,43 +525,6 @@ def test_csv_states_constant_columns_and_label_maps_once():
     assert [r["geo_label"] for r in back] == [r["geo_label"] for r in rows]
 
 
-def test_a_label_that_does_not_follow_its_code_stays_a_column():
-    rows = [{"geo": "DE", "geo_label": f"Germany {i}", "value": i} for i in range(7)]
-    block = shape({"rows": rows}, "brief")["rows"]  # type: ignore[index]
-    assert "labels" not in block
-    assert csv_rows(block)[3]["geo_label"] == "Germany 3"
-
-
-def test_fitness_notes_come_in_their_short_form_and_full_keeps_them_whole():
-    from maplestats_mcp.shared.fitness_rules import BRIEF_NOTES, RULES
-
-    rule = RULES[0]
-    payload = {"value": 1, "provenance": {"source": "x", "caveats": [rule.note_en, "Other."]}}
-    brief = shape(payload, "brief")
-    assert brief is not None
-    assert brief["provenance"]["caveats"] == [BRIEF_NOTES[rule.key][0], "Other."]
-    assert "whole caveats" in brief["detail"]
-    full = shape(payload, "full")
-    assert full is None  # nothing to change: the full note stays as it was
-
-
-def test_one_language_of_a_bilingual_pair_and_dates_without_midnight():
-    payload = {
-        "series_title_en": "Canada;All-items",
-        "series_title_fr": "Canada;Ensemble",
-        "cube_start_date": "1995-01-01T05:00:00Z",
-        "release_time": "2026-11-16T13:30:00Z",
-        "provenance": {"source": "x"},
-    }
-    english = shape(payload, "brief", lang="en")
-    french = shape(payload, "brief", lang="fr")
-    assert english is not None and french is not None
-    assert "series_title_fr" not in english and english["series_title_en"] == "Canada;All-items"
-    assert "series_title_en" not in french
-    assert english["cube_start_date"] == "1995-01-01"
-    assert english["release_time"] == "2026-11-16T13:30:00Z"  # a time of day stays
-
-
 def test_chat_demo_reads_brief_results_like_the_server():
     """chat/results.py keeps its own copy of the reader: both must expand the same way."""
     import importlib.util
@@ -695,12 +614,7 @@ def test_a_whole_licence_text_is_still_bounded():
     ("freshness", "kept"),
     [
         ("daily averages, last 7 days; unvalidated monitoring data", True),
-        ("moyennes des 7 derniers jours ; données de surveillance non validées", True),
-        ("About ten days of flows. Raw data, not quality-checked by Hydro-Quebec.", True),
-        ("closed series; the final year, 2025, is partial (to April)", True),
         ("série close ; la dernière année, 2025, est partielle (jusqu'en avril)", True),
-        ("yearly; December 31 counts, preliminary and subject to revision", True),
-        ("Monthly, on the first Friday at 8:30 a.m. ET.", False),
         ("Computed from the district rows; by-elections are not included.", False),
     ],
 )

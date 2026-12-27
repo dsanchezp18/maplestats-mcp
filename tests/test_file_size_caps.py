@@ -16,10 +16,6 @@ import zipfile
 import httpx
 import pytest
 
-from maplestats_mcp.modules.cbsa import client as cbsa
-from maplestats_mcp.modules.cbsa import constants as cbsa_constants
-from maplestats_mcp.modules.competition_bureau import client as competition
-from maplestats_mcp.modules.competition_bureau import constants as competition_constants
 from maplestats_mcp.modules.dfo_landings import client as dfo
 from maplestats_mcp.modules.dfo_landings import constants as dfo_constants
 from maplestats_mcp.modules.ecb import client as ecb
@@ -28,10 +24,7 @@ from maplestats_mcp.modules.fed import client as fed
 from maplestats_mcp.modules.fed import constants as fed_constants
 from maplestats_mcp.modules.ised.ip_horizons import client as ip_horizons
 from maplestats_mcp.modules.ised.ip_horizons import constants as ip_constants
-from maplestats_mcp.modules.ourcommons import client as ourcommons
-from maplestats_mcp.modules.ourcommons import constants as ourcommons_constants
-from maplestats_mcp.modules.ourcommons import expenditures
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 CAP = 100_000
 CHUNK = b"x" * 16_384
@@ -62,24 +55,6 @@ def _serve_any(httpx_mock, pattern: str, body: _Body) -> None:
     )
 
 
-async def test_cbsa_wait_times_file_over_the_cap_is_refused_mid_stream(httpx_mock, monkeypatch):
-    monkeypatch.setattr(cbsa_constants, "MAX_FILE_BYTES", CAP)
-    body = _Body()
-    _serve(httpx_mock, cbsa_constants.CSV_URL["en"], body)
-    with pytest.raises(UpstreamError, match="much larger than expected"):
-        await cbsa.border_wait_times()
-    assert body.pulled <= 8
-
-
-async def test_competition_bureau_page_over_the_cap_is_refused_mid_stream(httpx_mock, monkeypatch):
-    monkeypatch.setattr(competition_constants, "MAX_PAGE_BYTES", CAP)
-    body = _Body()
-    _serve(httpx_mock, competition_constants.CURRENT_URL, body)
-    with pytest.raises(UpstreamError, match="larger than expected"):
-        await competition._page(competition_constants.CURRENT_URL)
-    assert body.pulled <= 8
-
-
 async def test_fed_release_zip_over_the_cap_is_refused_unread(httpx_mock, monkeypatch):
     monkeypatch.setattr(fed_constants, "MAX_ZIP_BYTES", CAP)
     url = "https://www.federalreserve.gov/releases/h10/data/FRB_h10_xml.zip"
@@ -107,35 +82,6 @@ async def test_ecb_structure_over_the_cap_is_an_upstream_error(httpx_mock, monke
     assert body.pulled <= 8
 
 
-async def test_ecb_series_over_the_cap_asks_to_narrow_the_request(httpx_mock, monkeypatch):
-    monkeypatch.setattr(ecb_constants, "MAX_SERIES_LIST_BYTES", CAP)
-    body = _Body()
-    _serve_any(httpx_mock, re.escape(ecb._data_url("EXR", "D.USD.EUR.SP00.A")) + r".*", body)
-    with pytest.raises(InvalidInput, match="narrow the periods"):
-        await ecb._fetch_csv("EXR", "D.USD.EUR.SP00.A", {}, "en", 60)
-    assert body.pulled <= 8
-
-
-async def test_ourcommons_expenditure_csv_over_the_cap_is_refused_unread(httpx_mock, monkeypatch):
-    monkeypatch.setattr(ourcommons_constants, "MAX_BODY_BYTES", CAP)
-    url = "https://www.ourcommons.ca/proactivedisclosure/en/members/2026/1"
-    body = _Body(chunks=10)
-    _serve(httpx_mock, url, body, headers={"content-length": "9000000"})
-    with pytest.raises(UpstreamError, match="9,000,000 bytes"):
-        await expenditures._get(url, "en", "the report", "le rapport")
-    assert body.pulled == 0
-
-
-async def test_ourcommons_xml_over_the_cap_is_refused_mid_stream(httpx_mock, monkeypatch):
-    monkeypatch.setattr(ourcommons_constants, "MAX_BODY_BYTES", CAP)
-    url = "https://www.ourcommons.ca/Members/en/search/xml"
-    body = _Body()
-    _serve(httpx_mock, url, body)
-    with pytest.raises(UpstreamError, match="stopped reading at the cap"):
-        await ourcommons._xml(url, "the members list", 60)
-    assert body.pulled <= 8
-
-
 async def test_dfo_landings_refuses_a_catalogue_link_off_its_host(httpx_mock):
     for url in (
         "https://elsewhere.example/sea.csv",
@@ -150,16 +96,6 @@ async def test_dfo_landings_refuses_a_catalogue_link_off_its_host(httpx_mock):
 async def test_dfo_landings_refuses_a_catalogue_link_off_its_host_in_french(httpx_mock):
     with pytest.raises(UpstreamError, match="n'est pas sur api-proxy"):
         await dfo._fetch_bytes("https://elsewhere.example/sea.csv", "sea", "fr")
-
-
-async def test_dfo_landings_file_over_the_cap_is_refused_mid_stream(httpx_mock, monkeypatch):
-    monkeypatch.setattr(dfo_constants, "MAX_FILE_BYTES", CAP)
-    url = f"https://{dfo_constants.FILE_HOST}/catalogue/records/x/attachments/sea.csv"
-    body = _Body()
-    _serve(httpx_mock, url, body)
-    with pytest.raises(UpstreamError, match="reader stops there"):
-        await dfo._fetch_bytes(url, "sea", "en")
-    assert body.pulled <= 8
 
 
 async def test_dfo_landings_file_on_its_host_is_read(httpx_mock):

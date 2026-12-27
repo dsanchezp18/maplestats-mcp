@@ -28,16 +28,6 @@ def test_folds_ligatures():
     assert tokenize("oeufs") == ["oeuf"]
 
 
-def test_drops_french_stop_words():
-    assert tokenize("Taux de chômage par province") == ["taux", "chomage", "province"]
-    assert tokenize("Quel est le PIB des provinces, à l'été ou à Noël?") == [
-        "pib",
-        "province",
-        "ete",
-        "noel",
-    ]
-
-
 def test_site_js_keeps_the_same_stop_words():
     import pathlib
     import re
@@ -86,36 +76,6 @@ async def test_search_results_carry_what_a_call_needs():
     schema = live["wds_get_full_table_download"].output_schema
     assert schema is not None
     assert "schema_name" in schema["$defs"]["Provenance"]["properties"]
-
-
-@pytest.mark.parametrize(
-    ("description", "expected"),
-    [
-        ("Get X.\n\nUse for: y.\nKeywords: a, b.\nMots-clés : c, d.", "Get X.\n\nUse for: y."),
-        # A label that runs on from the last sentence, as a few docstrings have it.
-        ("Get X.\n\nUse for: y. Keywords: a, b.\nMots-clés : c.", "Get X.\n\nUse for: y."),
-        ("Get X.\n\nUse for: y.\nMots-clés : c.", "Get X.\n\nUse for: y."),
-        ("Get X.", "Get X."),
-        ("", ""),
-        (None, None),
-    ],
-)
-def test_caller_description_drops_the_ranking_lines(description, expected):
-    from maplestats_mcp.shared.search import caller_description
-
-    assert caller_description(description) == expected
-
-
-async def test_search_ranks_on_the_keywords_it_no_longer_returns():
-    # "loyers" (rents) is only in Mots-clés lines; the ranking still reads them.
-    from fastmcp import Client
-
-    async with Client(server.mcp) as client:
-        result = await client.call_tool("search_tools", {"query": "loyers"})
-    assert result.structured_content is not None
-    found = result.structured_content["result"]
-    assert found
-    assert all("Mots-clés" not in (tool.get("description") or "") for tool in found)
 
 
 @pytest.mark.parametrize(
@@ -231,21 +191,6 @@ def test_signature_cuts_a_long_enum_to_a_count():
     assert len(text) < 120
     # A short one stays whole.
     assert schema_type({"enum": ["a", "b"]}) == '"a"|"b"'
-
-
-@pytest.mark.parametrize(
-    ("description", "expected"),
-    [
-        ("Get X for Y.\n\nUse for: z.\nKeywords: a.", "Get X for Y."),
-        ("Get X\nfor Y.\n\nUse for: z.", "Get X for Y."),
-        ("Get A. " + "Then b " * 50 + "\n\nUse for: z.", "Get A."),
-        (None, ""),
-    ],
-)
-def test_brief_description_is_the_first_paragraph(description, expected):
-    from maplestats_mcp.shared.search import brief_description
-
-    assert brief_description(description) == expected
 
 
 def test_brief_search_results_keep_annotations_of_a_tool_that_writes():

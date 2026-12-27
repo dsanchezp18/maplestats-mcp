@@ -374,28 +374,10 @@ def test_long_code_makes_whole_column_text():
     [
         ("Open Government Licence - Canada 2.0 (https://open.canada.ca/)", "en", "Canada"),
         (
-            "Open Government Licence - British Columbia 2.0 (https://www2.gov.bc.ca/)",
-            "fr",
-            "Colombie-Britannique",
-        ),
-        ("Open Government Licence - Yukon (https://open.yukon.ca/)", "en", "Yukon"),
-        (
-            "Open Government Licence - Newfoundland and Labrador 1.0 (https://www.gov.nl.ca/)",
-            "en",
-            "Newfoundland and Labrador",
-        ),
-        (
             "Licence du gouvernement ouvert – Terre-Neuve-et-Labrador 1.0",
             "en",
             "Newfoundland and Labrador",
         ),
-        (
-            "Open Government Licence - Northwest Territories, as the territory's open data",
-            "fr",
-            "Territoires du Nord-Ouest",
-        ),
-        ("Open Government Licence - Ontario as the terms of the portal", "en", "Ontario"),
-        ("Open Government Licence - City of Calgary", "en", None),
         ("Statistics Canada Open Licence", "en", None),
     ],
 )

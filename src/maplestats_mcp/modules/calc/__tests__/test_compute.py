@@ -198,13 +198,6 @@ def test_ratio_refuses_mixed_frequencies_unless_named():
     assert "average" in formula
 
 
-def test_ratio_refuses_a_frequency_finer_than_a_series():
-    annual = _series("v2", [(date(2024, 1, 1), 24.0)], ppy=1)
-    monthly = _series("v1", _monthly(2024, [1.0] * 12))
-    with pytest.raises(InvalidInput, match="cannot be converted"):
-        compute.check_frequencies([monthly, annual], "monthly", "en")
-
-
 @pytest.mark.parametrize(
     ("a", "b", "match"),
     [
@@ -228,23 +221,6 @@ def test_ratio_unit_of_different_units_and_french_refusal():
     index = _series("v3", _monthly(2024, [1.0]), unit="2002=100")
     with pytest.raises(InvalidInput, match="indice"):
         compute.unit_clash(index, dollars, "fr")
-
-
-def test_ratio_with_nothing_in_common_is_not_found():
-    a = _series("v1", _monthly(2023, [1.0]))
-    b = _series("v2", _monthly(2024, [1.0]))
-    with pytest.raises(NotFound):
-        compute.ratio(
-            a,
-            b,
-            multiplier=1,
-            frequency=None,
-            aggregation="average",
-            first=None,
-            last=None,
-            latest_n=1,
-            lang="en",
-        )
 
 
 # Ranking ------------------------------------------------------------------------------

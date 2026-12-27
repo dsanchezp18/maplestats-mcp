@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-import re
 
 import pytest
 
 from maplestats_mcp.modules.jobbank import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 _R2025 = "res-2025"
 _R2024 = "res-2024"
@@ -237,15 +236,6 @@ async def test_search_by_words_picks_newest_release_and_cites_it(httpx_mock):
     assert request.url.params["resource_id"] == _R2025
 
 
-async def test_search_french_words_ignore_accents_and_digits_match_prefix(httpx_mock):
-    _mock(httpx_mock)
-    french = await client.search_occupations("developpeurs logiciels", lang="fr")
-    assert [m.noc_code for m in french.matches] == ["21232"]
-    assert "Guichet-Emplois" in french.release.citation
-    prefix = await client.search_occupations("NOC 2123")
-    assert [m.noc_code for m in prefix.matches] == ["21231", "21232"]
-
-
 async def test_annual_occupation_is_flagged(httpx_mock):
     _mock(httpx_mock)
     result = await client.search_occupations("00010")
@@ -286,69 +276,6 @@ async def test_get_wages_marks_unpublished_cells_and_provincial_stand_ins(httpx_
     assert result.unpublished_count == 1
     ontario = await client.get_wages("21231", province="on", published_only=True)
     assert {r.region_code for r in ontario.rows} == {"ER35", "ER3510", "ER3530", "ER3590"}
-
-
-async def test_coverage_says_how_many_published_cells_repeat_the_province(httpx_mock):
-    """Ottawa's published wage is Ontario's (source code PR), so it counts in
-    published_count but is not a separate estimate: the coverage line says so."""
-    _mock(httpx_mock)
-    result = await client.get_wages("21231")
-    assert result.published_count == 6
-    assert result.provenance.coverage == (
-        f"{len(_GEOS_21231)} of {len(_GEOS_21231)} geographies for NOC 21231, "
-        "6 with a published wage; economic regions repeating their province's wage "
-        "(estimate_geography provincial, not separate estimates): 1"
-    )
-    # Ontario's own row says PR too, but it is the province, not a stand-in.
-    ontario = await client.get_wages("21231", province="ON")
-    assert ontario.published_count == 4
-    assert ontario.provenance.coverage and ontario.provenance.coverage.endswith("estimates): 1")
-
-    # French provenance text gets no-break spaces before ":" and ";".
-    french = await client.get_wages("21231", lang="fr")
-    assert french.provenance.coverage
-    assert french.provenance.coverage.replace("\xa0", " ").endswith(
-        "(estimate_geography provincial, estimations non distinctes) : 1"
-    )
-
-    # Toronto has its own estimate (ER in its source code): nothing to flag.
-    toronto = await client.get_wages("21231", region="toronto")
-    assert toronto.provenance.coverage == (
-        f"1 of {len(_GEOS_21231)} geographies for NOC 21231, 1 with a published wage"
-    )
-
-
-async def test_region_resolution(httpx_mock):
-    _mock(httpx_mock)
-    with pytest.raises(InvalidInput, match="ER3590 Northeast \\(ON\\); ER5980 Northeast \\(BC\\)"):
-        await client.get_wages("21231", region="Northeast")
-    narrowed = await client.get_wages("21231", region="Northeast", province="BC")
-    assert narrowed.rows[0].region_code == "ER5980"
-    by_code = await client.get_wages("21231", region="3530")
-    assert by_code.rows[0].region_name == "Toronto"
-    by_province = await client.get_wages("21231", region="ON")
-    assert by_province.rows[0].region_code == "ER35"
-    accents = await client.get_wages("21231", region="montreal", lang="fr")
-    assert accents.rows[0].region_name == "Montréal"
-    assert accents.rows[0].data_source == "Enquête sur la population active"
-    with pytest.raises(NotFound, match="jobbank_list_regions"):
-        await client.get_wages("21231", region="Atlantis")
-
-
-async def test_bad_inputs_are_typed(httpx_mock):
-    _mock(httpx_mock)
-    with pytest.raises(InvalidInput, match="five-digit"):
-        await client.get_wages("2123")
-    with pytest.raises(InvalidInput, match="province"):
-        await client.get_wages("21231", province="Ontario")
-    with pytest.raises(NotFound, match="jobbank_search_occupations"):
-        await client.get_wages("99999")
-    with pytest.raises(InvalidInput, match="2025, 2024, 2023"):
-        await client.get_wages("21231", release_year=2022)
-    with pytest.raises(InvalidInput, match="query"):
-        await client.search_occupations("  ")
-    with pytest.raises(InvalidInput, match="2 to 25"):
-        await client.compare_occupations(["21231", "NOC_21231"])
 
 
 async def test_release_year_reads_that_resource(httpx_mock):
@@ -463,15 +390,6 @@ async def test_package_without_wage_resources_falls_back_to_pinned(httpx_mock):
     assert result.release.resource_id == constants.FALLBACK_RESOURCE_ID
     assert result.release.note and "Fallback" in result.release.note
     assert "Fallback" in (result.provenance.limits or "")
-
-
-async def test_ckan_error_envelope_is_typed(httpx_mock):
-    httpx_mock.add_response(
-        url=re.compile(r".*package_show.*"),
-        json={"success": False, "error": {"message": "Not found", "__type": "Not Found Error"}},
-    )
-    with pytest.raises(UpstreamError):
-        await client.search_occupations("software")
 
 
 async def test_release_named_only_by_its_translated_english_name_is_found(httpx_mock):

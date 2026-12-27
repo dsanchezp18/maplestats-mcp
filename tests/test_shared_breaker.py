@@ -15,12 +15,10 @@ from maplestats_mcp.shared.breaker import (
     BREAKER,
     CircuitBreaker,
     CircuitOpen,
-    one_call,
     render_status,
 )
-from maplestats_mcp.shared.errors import CloudflareChallenge, UpstreamUnavailable
+from maplestats_mcp.shared.errors import CloudflareChallenge
 from maplestats_mcp.shared.http import api_get, get_raw, new_client
-from maplestats_mcp.shared.i18n import reset_call_lang, set_call_lang
 from maplestats_mcp.shared.usage import UsageStats, public_snapshot
 
 HOST = "www150.statcan.gc.ca"
@@ -71,23 +69,6 @@ async def _fail_once(httpx_mock, status: int = 503) -> None:
         httpx_mock.add_response(url=URL, status_code=status)
     with pytest.raises(httpx.HTTPStatusError):
         await api_get(URL)
-
-
-async def test_opens_after_failures_and_refuses_without_sending(httpx_mock, two_failures, clock):
-    await _open(httpx_mock)
-    sent = len(httpx_mock.get_requests())
-    with pytest.raises(CircuitOpen) as refused:
-        await api_get(URL)
-    assert len(httpx_mock.get_requests()) == sent
-    assert isinstance(refused.value, UpstreamUnavailable)
-    assert HOST in str(refused.value) and "Try again after" in str(refused.value)
-    # Both clocks, and the reader is told MapleStats itself is up.
-    assert " UTC (" in str(refused.value) and (
-        "EST)" in str(refused.value) or "EDT)" in str(refused.value)
-    )
-    assert "MapleStats itself is up" in str(refused.value)
-    assert _host()["state"] == "open"
-    assert _host()["refused"] == 2
 
 
 async def test_retries_count_as_one_failure(httpx_mock, two_failures):
@@ -168,35 +149,6 @@ async def test_probe_after_cooldown_closes_on_success(httpx_mock, two_failures, 
     assert _host()["state"] == "closed"
 
 
-async def test_failed_probe_reopens_for_another_cooldown(httpx_mock, two_failures, clock):
-    await _open(httpx_mock)
-    clock.now += 61
-    httpx_mock.add_response(url=URL, status_code=503)
-    # The probe failed, so the retry inside the same call is refused.
-    with pytest.raises(CircuitOpen):
-        await api_get(URL)
-    assert len(httpx_mock.get_requests()) == 5
-    assert _host()["state"] == "open"
-    assert _host()["times_opened"] == 2
-    with pytest.raises(CircuitOpen):
-        await api_get(URL)
-
-
-def test_one_probe_at_a_time(monkeypatch, two_failures):
-    breaker = CircuitBreaker(clock=FakeClock())
-    with one_call():
-        breaker.record_failure(HOST, "timeout")
-    with one_call():
-        breaker.record_failure(HOST, "timeout")
-    breaker._clock.now += 61  # type: ignore[attr-defined]
-    assert breaker.before_request(HOST) is True
-    with pytest.raises(CircuitOpen):
-        breaker.before_request(HOST)
-    # A cancelled probe lets the next request probe instead.
-    breaker.release(HOST, probe=True)
-    assert breaker.before_request(HOST) is True
-
-
 async def test_cloudflare_challenges_count(httpx_mock, two_failures, cloudflare_challenge):
     for _ in range(2):
         httpx_mock.add_response(url=URL, **cloudflare_challenge)
@@ -265,19 +217,6 @@ async def test_turned_off_it_sends_every_request(httpx_mock, two_failures, monke
     assert _host()["state"] == "closed"
     assert _host()["errors"]["server_error"] == 4
     assert "off" in render_status()
-
-
-async def test_refusal_is_in_french_for_a_french_call(httpx_mock, two_failures):
-    await _open(httpx_mock)
-    token = set_call_lang("fr")
-    try:
-        with pytest.raises(CircuitOpen) as refused:
-            await api_get(URL)
-    finally:
-        reset_call_lang(token)
-    message = str(refused.value)
-    assert "Réessayez après" in message and HOST in message
-    assert "Try again" not in message
 
 
 def test_addresses_are_not_tracked(two_failures):

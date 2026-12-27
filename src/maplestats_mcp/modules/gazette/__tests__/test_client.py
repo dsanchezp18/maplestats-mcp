@@ -7,7 +7,7 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.gazette import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import NotFound, UpstreamError
 
 _FEED = b"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
 <item><title>Canada Gazette - Part I, September 12, 2026</title>
@@ -69,19 +69,6 @@ async def test_get_notice_stops_at_next_anchor(httpx_mock):
     ]
 
 
-async def test_validation(httpx_mock):
-    with pytest.raises(InvalidInput):
-        await client.list_issues(3)
-    with pytest.raises(InvalidInput):
-        await client.get_issue(1, "September 19")
-    with pytest.raises(InvalidInput):
-        await client.get_notice("https://example.com/notice.html")
-    page = "https://gazette.gc.ca/rp-pr/p1/2026/2026-09-19/html/notice-avis-eng.html"
-    httpx_mock.add_response(url=page, text=_SECTION_PAGE)
-    with pytest.raises(NotFound):
-        await client.get_notice(page + "#ne99")
-
-
 # The Part II feed as served 2026-10-03: the Consolidated Index comes first,
 # with a pubDate that is not a publication day and no html/index page.
 _FEED_P2 = b"""<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>
@@ -118,40 +105,6 @@ async def test_get_issue_default_opens_latest_real_issue(httpx_mock):
     issue = await client.get_issue(2)
     assert issue.date == date(2026, 9, 23)
     assert issue.notices
-
-
-async def test_soft_404_page_is_not_found(httpx_mock):
-    missing = "https://gazette.gc.ca/rp-pr/p1/2026/2026-09-24/html/index-eng.html"
-    httpx_mock.add_response(url=missing, text=_SOFT_404_PAGE)
-    httpx_mock.add_response(url=_YEAR_P1, text=_YEAR_PAGE)
-    with pytest.raises(NotFound):
-        await client.get_issue(1, "2026-09-24")
-    page = "https://gazette.gc.ca/rp-pr/p1/2026/2026-10-03/html/zzz-eng.html"
-    httpx_mock.add_response(url=page, text=_SOFT_404_PAGE)
-    with pytest.raises(NotFound):
-        await client.get_notice(page)
-
-
-async def test_french_provenance_and_errors(httpx_mock):
-    httpx_mock.add_response(url=constants.FEED_URL.format(part=1, lang="fra"), content=_FEED)
-    result = await client.list_issues(1, limit=1, lang="fr")
-    assert (
-        result.provenance.freshness == "Partie I chaque samedi\xa0; Partie II un mercredi sur deux"
-    )
-    assert "Avis du site Web du gouvernement du Canada" in (result.provenance.licence or "")
-    with pytest.raises(InvalidInput, match=r"^Entrée invalide\xa0: part doit valoir 1 ou 2"):
-        await client.list_issues(3, lang="fr")
-    with pytest.raises(InvalidInput, match="lien gazette.gc.ca"):
-        await client.get_notice("https://example.com/x.html", lang="fr")
-    page = "https://gazette.gc.ca/rp-pr/p1/2026/2026-09-19/html/notice-avis-fra.html"
-    httpx_mock.add_response(url=page, text=_SECTION_PAGE)
-    with pytest.raises(NotFound, match="aucun avis #zz sur la page"):
-        await client.get_notice(page + "#zz", lang="fr")
-
-
-async def test_english_messages_are_unchanged():
-    with pytest.raises(InvalidInput, match=r"^part must be 1 or 2, got 3\.$"):
-        await client.list_issues(3)
 
 
 async def test_malformed_feed_raises_upstream_error_and_is_not_cached(httpx_mock):

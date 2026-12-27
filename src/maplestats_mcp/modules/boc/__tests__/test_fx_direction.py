@@ -59,15 +59,6 @@ def test_series_that_are_not_rates_against_cad_get_nothing():
     assert client.fx_direction("V39079", []) is None
 
 
-def test_french():
-    rows = _rows("FXJPYCAD", ("2026-10-01", 0.00902), ("2026-10-30", 0.00887))
-    note = client.fx_direction("FXJPYCAD", rows, "fr") or ""
-    assert "en dollars canadiens par JPY" in note
-    assert "Du 2026-10-01 (0,00902) au 2026-10-30 (0,00887), elle a baissé" in note
-    assert "le dollar canadien s'est raffermi face à JPY" in note
-    assert " :" in note  # French punctuation spacing
-
-
 def test_many_exchange_rates_get_one_general_reading():
     codes = ["FXUSDCAD", "FXEURCAD", "FXJPYCAD", "FXGBPCAD"]
     notes = client._fx_direction_notes(codes, [], "en")

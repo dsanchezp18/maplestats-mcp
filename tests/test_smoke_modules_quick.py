@@ -39,26 +39,6 @@ def test_every_module_and_answering_tool_is_called_once_with_fixed_arguments():
     assert not any(callable(step.args) for step in quick)
 
 
-def test_each_tool_keeps_its_first_answer_and_skips_refusals_and_chained_steps():
-    steps = [
-        Step("a", "a_one", {"x": 1}, expect_error="bad"),
-        Step("a", "a_one", lambda ctx: ctx["a_two"]),
-        Step("a", "a_one", {"x": 2}),
-        Step("a", "a_one", {"x": 3}),
-        Step("a", "a_two", {"x": 4}),
-    ]
-    quick = smoke.quick_steps(steps)
-    assert [(step.tool, step.args) for step in quick] == [("a_one", {"x": 2}), ("a_two", {"x": 4})]
-
-
-def test_a_module_with_only_refusals_keeps_its_first_refusal():
-    steps = [
-        Step("b", "b_refuse", {"x": 1}, expect_error="bad"),
-        Step("b", "b_refuse_again", {"x": 2}, expect_error="worse"),
-    ]
-    assert [step.tool for step in smoke.quick_steps(steps)] == ["b_refuse"]
-
-
 async def test_an_unreachable_ourcommons_skips_only_its_own_steps(monkeypatch, capsys):
     """A connection error in the probe ended the run before any module was checked."""
 

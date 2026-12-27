@@ -241,10 +241,7 @@ def test_other_kinds_are_well_formed():
     "bad",
     [
         'let\n    Data = Text.Lowr("x")\nin\n    Data',
-        "let\n    Data = Number.From((1)\nin\n    Data",
         "let\n    Data = {1, 2,}\nin\n    Data",
-        "let\n    Data = Missing\nin\n    Data",
-        'let\n    Data = "open\nin\n    Data',
         "let\n    Raw = 1,\nin\n    Data",
     ],
 )

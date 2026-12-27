@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from maplestats_mcp.modules.statcan.daily import client, constants
-from maplestats_mcp.shared.errors import CloudflareChallenge, InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 _ATOM_BODY = b"""<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -60,36 +60,11 @@ async def test_get_releases_second_entry_is_a_product_announcement(httpx_mock):
     assert "cat_num=11-621-M" in second.url
 
 
-async def test_get_releases_respects_limit(httpx_mock):
-    url = f"{constants.BASE_URL}/46-eng.atom"
-    httpx_mock.add_response(url=url, content=_ATOM_BODY)
-    result = await client.get_releases("housing", limit=1)
-    assert result.returned_count == 1
-    assert result.total_in_feed == 2 and result.truncated
-    assert (result.provenance.limits or "").startswith("Returned the first 1 of 2 releases")
-
-
 async def test_get_releases_default_subject_is_all(httpx_mock):
     url = f"{constants.BASE_URL}/0-eng.atom"
     httpx_mock.add_response(url=url, content=_ATOM_BODY)
     result = await client.get_releases()
     assert result.subject == "all"
-
-
-async def test_get_releases_fr_uses_fra_suffix(httpx_mock):
-    url = f"{constants.BASE_URL}/46-fra.atom"
-    httpx_mock.add_response(url=url, content=_ATOM_BODY)
-    await client.get_releases("housing", lang="fr")
-
-
-async def test_get_releases_invalid_subject_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_releases("not_a_real_subject")
-
-
-async def test_get_releases_invalid_limit_raises():
-    with pytest.raises(InvalidInput):
-        await client.get_releases("housing", limit=0)
 
 
 async def test_get_releases_upstream_5xx_becomes_upstream_error(httpx_mock):
@@ -194,16 +169,6 @@ async def test_search_archive_marks_upcoming_entries_scheduled_without_url(httpx
     assert all(not entry.scheduled and entry.url for entry in published)
 
 
-async def test_search_archive_invalid_date_raises():
-    with pytest.raises(InvalidInput):
-        await client.search_archive("", start_date="not-a-date")
-
-
-async def test_search_archive_invalid_limit_raises():
-    with pytest.raises(InvalidInput):
-        await client.search_archive("", limit=0)
-
-
 async def test_search_archive_fr_uses_fra_url(httpx_mock):
     url = constants.FULL_ARCHIVE_URL.format(suffix="fra")
     httpx_mock.add_response(url=url, json=_ARCHIVE_BODY)
@@ -237,14 +202,6 @@ async def test_get_releases_behind_the_captcha_reads_the_release_archive(
     assert "Future release" not in [r.title for r in result.releases]
     assert result.truncated and result.total_in_feed == 3
     assert "RSS feeds" in (result.provenance.limits or "")
-
-
-async def test_get_releases_for_one_subject_behind_the_captcha_says_what_still_works(
-    httpx_mock, cloudflare_challenge
-):
-    httpx_mock.add_response(url=f"{constants.BASE_URL}/46-eng.atom", **cloudflare_challenge)
-    with pytest.raises(CloudflareChallenge, match="subject='all'"):
-        await client.get_releases("housing")
 
 
 async def test_todays_release_is_out_once_it_has_an_article(httpx_mock):

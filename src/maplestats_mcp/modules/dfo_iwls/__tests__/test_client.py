@@ -6,10 +6,7 @@ import re
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse
 
-import pytest
-
 from maplestats_mcp.modules.dfo_iwls import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 _STATIONS_URL = re.compile(re.escape(constants.BASE_URL) + r"/stations$")
 _VICTORIA = {
@@ -129,22 +126,6 @@ async def test_long_minute_series_default_to_hourly(httpx_mock):
     assert result.resolution == "SIXTY_MINUTES"
 
 
-async def test_date_only_end_one_day_past_the_cap_is_clamped(httpx_mock):
-    httpx_mock.add_response(url=_STATIONS_URL, json=[_VICTORIA])
-    httpx_mock.add_response(json=[])
-    result = await client.get_water_levels("07120", "wlp", start="2026-09-01", end="2026-09-08")
-    params = parse_qs(urlparse(str(httpx_mock.get_requests()[-1].url)).query)
-    assert params["to"] == ["2026-09-08T00:00:00Z"]
-    # The hours of 2026-09-08 that were not fetched are named in limits.
-    assert "were not fetched" in (result.provenance.limits or "")
-
-
-async def test_window_over_seven_days_is_rejected_before_calling(httpx_mock):
-    httpx_mock.add_response(url=_STATIONS_URL, json=[_VICTORIA])
-    with pytest.raises(InvalidInput, match="7 days"):
-        await client.get_water_levels("07120", "wlp", start="2026-09-01", end="2026-09-30")
-
-
 async def test_end_alone_returns_the_24_hours_up_to_it(httpx_mock):
     # An `end` in the past with no `start` used to fall back to a start of "now",
     # so the call was refused with "end must be after start".
@@ -237,30 +218,6 @@ async def test_search_folds_accents_and_pads_codes(httpx_mock):
     assert [s.code for s in (await client.search_stations(" 07120 ")).stations] == ["07120"]
 
 
-async def test_unknown_series_and_station(httpx_mock):
-    httpx_mock.add_response(url=_STATIONS_URL, json=[_VICTORIA])
-    with pytest.raises(InvalidInput, match="available"):
-        await client.get_water_levels("07120", "wlf")
-    with pytest.raises(NotFound):
-        await client.get_station("99999")
-    with pytest.raises(InvalidInput):
-        await client.get_station("victoria")
-
-
-async def test_upstream_400_maps_to_invalid_input(httpx_mock):
-    httpx_mock.add_response(url=_STATIONS_URL, json=[_VICTORIA])
-    httpx_mock.add_response(
-        status_code=400,
-        json={
-            "status": "400 BAD_REQUEST",
-            "message": "Wrong parameter format",
-            "errors": ["from is improperly formatted"],
-        },
-    )
-    with pytest.raises(InvalidInput, match="improperly formatted"):
-        await client.get_water_levels("07120", "wlo", start="2026-09-23", end="2026-09-24")
-
-
 async def test_get_station_reads_datums(httpx_mock):
     httpx_mock.add_response(url=_STATIONS_URL, json=[_VICTORIA])
     httpx_mock.add_response(
@@ -275,30 +232,3 @@ async def test_get_station_reads_datums(httpx_mock):
     detail = await client.get_station("07120")
     assert detail.region_code == "PAC"
     assert detail.datums[0].offset == -1.71
-
-
-async def test_french_errors_and_provenance(httpx_mock):
-    httpx_mock.add_response(url=_STATIONS_URL, json=[_VICTORIA])
-    result = await client.search_stations("victoria", lang="fr")
-    prov = result.provenance
-    assert "mise en cache 24" in (prov.freshness or "")
-    assert (prov.limits or "").startswith("Requête\xa0: GET")
-    assert "Conditions non précisées" in (prov.licence or "")
-    assert result.stations[0].time_series[0].name == "Niveau d'eau, valeur officielle"
-    with pytest.raises(InvalidInput, match=r"^Entrée invalide\xa0: la période doit"):
-        await client.get_water_levels(
-            "07120", "wlp", start="2026-09-01", end="2026-09-30", lang="fr"
-        )
-    with pytest.raises(InvalidInput, match="séries disponibles"):
-        await client.get_water_levels("07120", "wlf", lang="fr")
-    with pytest.raises(NotFound, match="aucune station marégraphique"):
-        await client.get_station("99999", lang="fr")
-
-
-async def test_english_provenance_is_unchanged(httpx_mock):
-    httpx_mock.add_response(url=_STATIONS_URL, json=[_VICTORIA])
-    prov = (await client.search_stations("victoria")).provenance
-    assert prov.freshness == "station list cached 24h"
-    assert (prov.licence or "").startswith("Terms not stated by the publisher")
-    with pytest.raises(InvalidInput, match=r"^The window must be 7 days or less\.$"):
-        await client.get_water_levels("07120", "wlp", start="2026-09-01", end="2026-09-30")

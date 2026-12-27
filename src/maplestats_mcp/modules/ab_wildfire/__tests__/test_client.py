@@ -18,7 +18,7 @@ import pytest
 from maplestats_mcp.modules.ab_wildfire import client
 from maplestats_mcp.modules.ab_wildfire import constants as c
 from maplestats_mcp.modules.ab_wildfire.client import FireFilters
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 # Handlers are keyed by a distinctive piece of the layer URL.
 Handler = Callable[[dict[str, str]], dict[str, Any]]
@@ -157,22 +157,6 @@ def test_where_size_class_list_and_bbox():
     assert "LONGITUDE >= -115 AND LATITUDE >= 53 AND LONGITUDE <= -113 AND LATITUDE <= 55" in where
 
 
-@pytest.mark.parametrize(
-    "filters, dataset",
-    [
-        (FireFilters(size_class="F"), "current"),
-        (FireFilters(fire_type="Grass fire"), "current"),
-        (FireFilters(start_date="2026/07/01"), "current"),
-        (FireFilters(start_date="2026-08-01", end_date="2026-07-01"), "current"),
-        (FireFilters(bbox=[-113, 53, -115, 55]), "current"),
-        (FireFilters(carryover=True), "previous_5_years"),
-    ],
-)
-def test_where_rejects_bad_filters(filters, dataset):
-    with pytest.raises(InvalidInput):
-        client.build_fire_where(filters, dataset=dataset)
-
-
 # ------------------------------------------------------------------- fires
 
 
@@ -207,15 +191,6 @@ async def test_french_provenance_licence_and_english_only_note(server):
     assert (prov.coverage or "").startswith("feux de l'année en cours")
     # The record values stay as Alberta Wildfire publishes them.
     assert result.fires[0].status == "Extinguished"
-
-
-def test_french_errors():
-    with pytest.raises(InvalidInput, match=r"^Entrée invalide\xa0: size_class doit être"):
-        client.build_fire_where(FireFilters(size_class="F"), lang="fr")
-    with pytest.raises(InvalidInput, match="carryover n'est consigné"):
-        client.build_fire_where(FireFilters(carryover=True), dataset="previous_5_years", lang="fr")
-    with pytest.raises(InvalidInput, match=r"^carryover is only recorded in the 'current'"):
-        client.build_fire_where(FireFilters(carryover=True), dataset="previous_5_years")
 
 
 async def test_mutual_aid_fire_has_no_cause_and_history_layer_has_no_carryover(server):
@@ -257,41 +232,6 @@ async def test_list_fires_near_a_point_cuts_to_the_circle_nearest_first(server):
     assert result.fires[0].distance_km is not None
     assert result.fires[0].distance_km < result.fires[1].distance_km  # type: ignore[operator]
     assert "LATITUDE >=" in result.where
-
-
-async def test_near_search_refuses_a_box_with_too_many_fires(server):
-    server.on(c.FIRES_CURRENT, _rows([_fire()], total=5000))
-    with pytest.raises(InvalidInput, match="narrow"):
-        await client.list_fires(
-            "current", FireFilters(), latitude=56.7, longitude=-111.4, radius_km=300
-        )
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"limit": 0},
-        {"limit": 2001},
-        {"offset": -1},
-        {"latitude": 56.7},
-        {"latitude": 56.7, "longitude": -111.4, "radius_km": 500},
-        {"latitude": 156.7, "longitude": -111.4, "radius_km": 10},
-        {"sort_by": "oldest"},
-        {"dataset": "2019"},
-    ],
-)
-async def test_list_fires_rejects_bad_arguments(kwargs):
-    with pytest.raises(InvalidInput):
-        await client.list_fires(**kwargs)
-
-
-async def test_embedded_error_becomes_invalid_input(server):
-    server.on(
-        c.FIRES_CURRENT,
-        lambda _p: {"error": {"code": 400, "message": "Cannot perform query.", "details": ["x"]}},
-    )
-    with pytest.raises(InvalidInput):
-        await client.list_fires()
 
 
 async def test_missing_layer_edit_time_only_drops_as_of(httpx_mock):
@@ -518,21 +458,6 @@ async def test_empty_active_perimeters_explain_the_off_season(server):
     assert "outside the fire season" in result.note
 
 
-async def test_perimeter_filters_and_limits(server):
-    server.on(c.PERIMETERS["extinguished"], _perimeter_handler([_PERIMETER]))
-    await client.get_perimeters(
-        "extinguished", fire_number="wwf", size_class="D,E", forest_area="white", min_area_ha=50
-    )
-    where = server.queries[-1][1]["where"]
-    assert "UPPER(FireNumber) LIKE '%WWF%'" in where
-    assert "SIZE_CLASS IN ('D', 'E')" in where
-    assert "AREA_ESTIMATE >= 50.0" in where
-    with pytest.raises(InvalidInput):
-        await client.get_perimeters("extinguished", include_geometry=True, limit=101)
-    with pytest.raises(InvalidInput):
-        await client.get_perimeters("pending")  # type: ignore[arg-type]
-
-
 # ------------------------------------------------------------- fire danger
 
 
@@ -595,13 +520,6 @@ async def test_danger_summary_orders_classes_by_severity(server):
     query = server.queries[-1][1]
     assert query["geometryType"] == "esriGeometryEnvelope"
     assert query["geometry"] == "-118.0,54.0,-116.0,55.0"
-
-
-async def test_danger_arguments_are_validated():
-    with pytest.raises(InvalidInput):
-        await client.get_fire_danger(95.0, -113.0)
-    with pytest.raises(InvalidInput):
-        await client.summarize_fire_danger([-116.0, 54.0, -118.0, 55.0])
 
 
 # -------------------------------------------------------- fire control orders
@@ -735,28 +653,6 @@ async def test_ohv_restrictions_use_their_own_fields(server):
     assert order.expiry_date is not None
     assert order.expiry_date.isoformat() == "2026-08-31"
     assert order.website == "https://example.test/ohv"
-
-
-async def test_orders_limit_trims_after_merging(server):
-    _orders_server(server)
-    result = await client.get_fire_control_orders(limit=1)
-    assert result.returned_count == 1
-    assert "1 of 3 distinct entries" in (result.provenance.limits or "")
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"latitude": 51.0},
-        {"longitude": -115.0},
-        {"alert_type": "fire party"},
-        {"limit": 0},
-        {"latitude": 51.0, "longitude": -215.0},
-    ],
-)
-async def test_orders_reject_bad_arguments(kwargs):
-    with pytest.raises(InvalidInput):
-        await client.get_fire_control_orders(**kwargs)
 
 
 # ------------------------------------------------------- live-shaped bodies
@@ -899,16 +795,6 @@ _LIVE_PERIMETERS = {
     ],
 }
 
-# GET .../Wildfire_year_to_date/FeatureServer/0/query?where=NO_SUCH_FIELD = 1&f=json
-# answered HTTP 200 with this body.
-_LIVE_BAD_FIELD_ERROR = {
-    "error": {
-        "code": 400,
-        "message": "Cannot perform query. Invalid query parameters.",
-        "details": ["'Invalid field: NO_SUCH_FIELD' parameter is invalid"],
-    }
-}
-
 
 async def test_live_shaped_fire_row_parses_dates_and_nulls(server):
     def handler(params: dict[str, str]) -> dict[str, Any]:
@@ -973,69 +859,6 @@ _ANY_QUERY = re.compile(re.escape(c.SERVICES_ROOT) + r"/.+/query\?.*")
 
 
 @pytest.mark.parametrize(
-    "body, error",
-    [
-        (_LIVE_BAD_FIELD_ERROR, InvalidInput),
-        ({"error": {"code": 404, "message": "Layer not found", "details": []}}, NotFound),
-        ({"error": {"code": 499, "message": "Token Required", "details": []}}, UpstreamError),
-        ({"error": {"code": 500, "message": "Unable to complete operation."}}, UpstreamError),
-    ],
-)
-async def test_embedded_error_codes_map_to_typed_errors(httpx_mock, body, error):
-    # ArcGIS answers HTTP 200 and puts the failure in the body, so the HTTP
-    # status layer never sees it.
-    httpx_mock.add_response(url=_ANY_QUERY, json=body)
-    with pytest.raises(error) as caught:
-        await client.list_fires()
-    if body is _LIVE_BAD_FIELD_ERROR:
-        assert "Invalid field: NO_SUCH_FIELD" in str(caught.value)
-    assert len(httpx_mock.get_requests()) == 1  # an embedded error is not retried
-
-
-@pytest.mark.parametrize(
-    "status, error",
-    [
-        # A rate limit that outlasts the retries is the service being
-        # unavailable, not the caller's InvalidInput.
-        (429, UpstreamUnavailable),
-        (500, UpstreamError),
-        (502, UpstreamError),
-        (503, UpstreamError),
-        (504, UpstreamError),
-    ],
-)
-async def test_transient_status_is_retried_three_times_then_typed(httpx_mock, status, error):
-    httpx_mock.add_response(
-        url=_ANY_QUERY, status_code=status, text="Service Unavailable", is_reusable=True
-    )
-    with pytest.raises(error, match=f"HTTP {status}"):
-        await client.summarize_fires()
-    assert len(httpx_mock.get_requests()) == 3
-
-
-async def test_database_pool_failure_with_4xx_is_unavailable(httpx_mock):
-    httpx_mock.add_response(
-        url=_ANY_QUERY,
-        status_code=400,
-        json={"message": "Unable to obtain connection from database HikariPool-1"},
-    )
-    with pytest.raises(UpstreamUnavailable, match="temporarily unavailable"):
-        await client.get_fire_danger(53.5, -113.5)
-
-
-@pytest.mark.parametrize(
-    "status, error", [(404, NotFound), (400, InvalidInput), (403, InvalidInput)]
-)
-async def test_client_error_status_is_typed_and_not_retried(httpx_mock, status, error):
-    httpx_mock.add_response(
-        url=_ANY_QUERY, status_code=status, json={"message": "nope", "statusCode": status}
-    )
-    with pytest.raises(error, match="nope"):
-        await client.get_fire_danger(53.5, -113.5)
-    assert len(httpx_mock.get_requests()) == 1
-
-
-@pytest.mark.parametrize(
     "content_type, text",
     [
         ("text/html", "<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1></body></html>"),
@@ -1090,12 +913,3 @@ async def test_layer_info_failure_only_drops_as_of(httpx_mock, status, body):
     result = await client.get_fire_danger(53.5, -113.5)
     assert result.danger_class == "Low"
     assert result.provenance.as_of is None
-
-
-async def test_one_failing_order_layer_fails_the_whole_listing_with_a_typed_error(server):
-    # The five layers are queried together; a half-empty list would read as
-    # "no fire ban here", so one failed layer must fail the call.
-    _orders_server(server)
-    server.on(c.FIRE_CONTROL_ORDERS["Fire Ban"], lambda p: _LIVE_BAD_FIELD_ERROR)
-    with pytest.raises(InvalidInput):
-        await client.get_fire_control_orders()

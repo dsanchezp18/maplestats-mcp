@@ -16,7 +16,6 @@ def _fn(t):
     "kwargs",
     [
         {},
-        {"vector_id": 1, "product_id": 2, "coordinate": "1.1"},
         {"product_id": 2},
         {"coordinate": "1"},
     ],
@@ -58,8 +57,3 @@ async def test_full_table_download_routes(monkeypatch):
     await _fn(tools.wds_get_full_table_download)(product_id=1, lang="fr")
     await _fn(tools.wds_get_full_table_download)(product_id=2, format="sdmx")
     assert calls == [("csv", 1, "fr"), ("sdmx", 2)]
-
-
-async def test_search_cubes_rejects_lite_false_with_query():
-    with pytest.raises(InvalidInput):
-        await _fn(tools.wds_search_cubes)(query="cpi", lite=False)

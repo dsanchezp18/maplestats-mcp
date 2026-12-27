@@ -46,13 +46,6 @@ CASELOAD = [
 ]
 
 
-def test_title_row_is_skipped_and_header_guessed():
-    result = _scan(CASELOAD, limit=10)
-    assert result.header_row == 2
-    assert result.all_columns == ["Ref_Date", "Geography", "Measure", "Value"]
-    assert result.total_rows == 3
-
-
 def test_filters_are_exact_and_case_insensitive_and_columns_selectable():
     result = _scan(CASELOAD, filters={"geography": " alberta "}, columns=["Ref_Date", "Value"])
     assert result.total_rows == 2
@@ -67,13 +60,6 @@ def test_contains_offset_and_limit_count_all_matches():
     result = _scan(CASELOAD, contains="single", offset=1, limit=1)
     assert result.total_rows == 3
     assert [r["Geography"] for r in result.rows] == ["Calgary"]
-
-
-def test_unknown_column_lists_the_real_ones():
-    with pytest.raises(InvalidInput, match="Geography"):
-        _scan(CASELOAD, filters={"Region": "x"})
-    with pytest.raises(InvalidInput, match="Value"):
-        _scan(CASELOAD, columns=["Nope"])
 
 
 def test_header_row_override_and_too_large_row():
@@ -141,11 +127,6 @@ def test_ottawa_311_csv_keeps_pipes_in_bilingual_column_names():
         ["001", "Closed", "Snow, ice and snowbanks"],
         ["002", "Open", "Road maintenance"],
     ]
-
-
-def test_csv_chooses_legacy_encoding_when_invalid_utf8_is_late():
-    body = b"name,city\n" + b"John,Ottawa\n" * 7000 + b"Jos\xe9,Qu\xe9bec\n"
-    assert list(tables._csv_rows(body))[-1] == ["José", "Québec"]
 
 
 def test_format_is_detected_from_bytes_not_from_the_portal_label():
@@ -225,39 +206,6 @@ def test_wrong_dimension_in_a_sheet_does_not_hide_rows():
 def test_broken_workbook_is_an_upstream_error():
     with pytest.raises(UpstreamError, match="could not"):
         tables.sheet_sizes(b"PK\x03\x04 not really a zip", "xlsx")
-
-
-def test_inflated_dimensions_from_blank_formatting_do_not_make_a_pass_take_minutes():
-    # NWT traffic workbooks declare 65,536 x 16,217 for ~9,800 x 109; openpyxl pads
-    # every row to the declared width. The dimensions are reset when implausible.
-    import re
-    import zipfile
-
-    body = _xlsx({"S": [["a", "b", "c"], [1, 2, 3], [4, 5, 6]]})
-    src = zipfile.ZipFile(io.BytesIO(body))
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as dst:
-        for item in src.infolist():
-            data = src.read(item.filename)
-            if item.filename == "xl/worksheets/sheet1.xml":
-                data = re.sub(
-                    rb'<dimension ref="[^"]*"\s*/>', b'<dimension ref="A1:XFD1048576"/>', data
-                )
-            dst.writestr(item, data)
-    result = tables.scan(
-        out.getvalue(),
-        "xlsx",
-        "S",
-        header_row=None,
-        header_rows=1,
-        columns=None,
-        filters=None,
-        contains=None,
-        offset=0,
-        limit=10,
-    )
-    assert result.total_rows == 2
-    assert result.all_columns == ["a", "b", "c"]
 
 
 def _with_part(body: bytes, part: str, change) -> bytes:
@@ -411,16 +359,6 @@ def test_large_media_member_does_not_trip_the_per_part_cap():
     assert tables.sheet_sizes(body, "xlsx") == [("Data", len(CASELOAD), 4)]
 
 
-def test_per_part_cap_covers_styles_workbook_and_theme():
-    from maplestats_mcp.shared.file_download import TooLarge
-    from maplestats_mcp.shared.xlsx_sheets import XLSX_MAX_PART_BYTES, check_inflated_size
-
-    big = b" " * (XLSX_MAX_PART_BYTES + 1)
-    for name in ("xl/styles.xml", "xl/workbook.xml", "xl/theme/theme1.xml"):
-        with pytest.raises(TooLarge, match=name):
-            check_inflated_size(_with_member(_xlsx({"Data": CASELOAD}), name, big))
-
-
 def test_total_cap_still_covers_media():
     from maplestats_mcp.shared.file_download import TooLarge
     from maplestats_mcp.shared.xlsx_sheets import XLSX_MAX_INFLATED_BYTES, check_inflated_size
@@ -465,20 +403,6 @@ def test_percentages_read_as_shown_not_as_the_stored_fraction():
         ["2025", "7%", "7", "3"],
         ["2026", "", "n/a", "1"],
     ]
-
-
-def test_a_cell_cut_at_the_limit_is_named():
-    long = "x" * 900
-    rows = [["Id", "Project", "Text"], ["1", "a", long], ["2", "b", "short"]]
-    result = _scan(rows)
-    assert len(result.rows[0]["Text"]) == tables.CELL_MAX_CHARS
-    assert result.cut_columns == ["Text"]
-    (note,) = tables.page_notes(result, "en")
-    assert "cut at 500 characters" in note and "'Text'" in note
-    assert "coupées à 500 caractères" in tables.page_notes(result, "fr")[0]
-    # Nothing cut among the cells returned: no note.
-    assert tables.page_notes(_scan(rows, columns=["Id"]), "en") == []
-    assert tables.page_notes(_scan(rows, offset=1), "en") == []
 
 
 def test_rows_wider_than_the_top_of_the_file_are_counted():

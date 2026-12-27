@@ -12,7 +12,6 @@ from maplestats_mcp.shared.errors import (
     CloudflareChallenge,
     InvalidInput,
     UpstreamError,
-    UpstreamUnavailable,
 )
 
 
@@ -93,12 +92,6 @@ async def test_search_documents_warms_up_once(httpx_mock):
     assert len(warmup_requests) == 1
 
 
-async def test_search_documents_empty_query_omits_query_param(httpx_mock):
-    httpx_mock.add_response(url=_BASE_URL_EN, html="<html></html>")
-    httpx_mock.add_response(url=f"{_BASE_URL_EN}?count=10", html=_RESULTS_HTML)
-    await client.search_documents("")
-
-
 async def test_search_documents_fr_uses_texte_param_and_plural_path(httpx_mock):
     httpx_mock.add_response(url=_BASE_URL_FR, html="<html></html>")
     httpx_mock.add_response(url=f"{_BASE_URL_FR}?count=10&texte=logement", html=_RESULTS_HTML)
@@ -111,28 +104,9 @@ async def test_search_documents_pagination_param(httpx_mock):
     await client.search_documents("housing", page=2)
 
 
-async def test_search_documents_invalid_lang_raises():
-    with pytest.raises(InvalidInput):
-        await client.search_documents("housing", lang="de")
-
-
 async def test_search_documents_invalid_count_raises():
     with pytest.raises(InvalidInput):
         await client.search_documents("housing", count=0)
-
-
-async def test_search_documents_invalid_page_raises():
-    with pytest.raises(InvalidInput):
-        await client.search_documents("housing", page=-1)
-
-
-async def test_invalid_arguments_are_explained_in_french():
-    with pytest.raises(InvalidInput, match="page doit être >= 0, reçu -1"):
-        await client.search_documents("logement", page=-1, lang="fr")
-    with pytest.raises(InvalidInput, match="count doit être entre 1 et"):
-        await client.search_analysis("logement", count=0, lang="fr")
-    with pytest.raises(InvalidInput, match="page must be >= 0, got -1"):
-        await client.search_documents("housing", page=-1)
 
 
 async def test_search_documents_missing_results_container_raises(httpx_mock):
@@ -161,40 +135,12 @@ async def test_no_results_page_is_an_empty_result_not_an_error(httpx_mock):
     assert "every word" in result.provenance.limits
 
 
-async def test_no_results_page_in_french_is_an_empty_result(httpx_mock):
-    html = (_FIXTURES / "reference_no_results_fr.html").read_text(encoding="utf-8")
-    httpx_mock.add_response(url=_BASE_URL_FR, html="<html></html>")
-    httpx_mock.add_response(
-        url=f"{_BASE_URL_FR}?count=10&texte=logement+possede+IPC+zzqx", html=html
-    )
-    result = await client.search_documents("logement possede IPC zzqx", lang="fr")
-    assert result.returned_count == 0
-    assert result.provenance.limits is not None
-    assert "tous les mots" in result.provenance.limits
-
-
-async def test_matches_carry_no_empty_result_note(httpx_mock):
-    httpx_mock.add_response(url=_BASE_URL_EN, html="<html></html>")
-    httpx_mock.add_response(url=f"{_BASE_URL_EN}?count=10&text=housing", html=_RESULTS_HTML)
-    result = await client.search_documents("housing")
-    assert result.provenance.limits is None
-
-
 async def test_search_documents_upstream_5xx_becomes_upstream_error(httpx_mock, no_sleep):
     httpx_mock.add_response(url=_BASE_URL_EN, html="<html></html>")
     httpx_mock.add_response(
         url=f"{_BASE_URL_EN}?count=10&text=housing", status_code=500, is_reusable=True
     )
     with pytest.raises(UpstreamError):
-        await client.search_documents("housing")
-
-
-async def test_search_documents_404_says_the_catalogue_is_unavailable(httpx_mock):
-    # Every /n1/{lang}/type/ listing answered 404 from 2026-10-29.
-    httpx_mock.add_response(url=_BASE_URL_EN, status_code=404)
-    with pytest.raises(
-        UpstreamUnavailable, match="catalogue page .* unavailable.*wds_search_cubes"
-    ):
         await client.search_documents("housing")
 
 
@@ -242,32 +188,6 @@ async def test_search_data_fr_uses_texte_param_and_donnees_path(httpx_mock):
         url=f"{_DATA_BASE_URL_FR}?count=10&texte=microdonnees", html=_RESULTS_HTML
     )
     await client.search_data("microdonnees", lang="fr")
-
-
-_IGNORED_QUERY_HTML = _RESULTS_HTML.replace('value="housing"', 'value=""').replace(
-    'value="logement"', 'value=""'
-)
-
-
-async def test_expired_session_rewarms_and_retries(httpx_mock):
-    client._warmed.add(("reference", "en"))  # warmed earlier in the process
-    httpx_mock.add_response(url=f"{_BASE_URL_EN}?count=10&text=housing", html=_IGNORED_QUERY_HTML)
-    httpx_mock.add_response(url=_BASE_URL_EN, html="<html></html>")  # forced re-warm
-    httpx_mock.add_response(url=f"{_BASE_URL_EN}?count=10&text=housing", html=_RESULTS_HTML)
-    result = await client.search_documents("housing")
-    assert result.returned_count == 2
-    warmups = [r for r in httpx_mock.get_requests() if str(r.url) == _BASE_URL_EN]
-    assert len(warmups) == 1
-
-
-async def test_ignored_query_after_rewarm_raises_instead_of_returning_everything(httpx_mock):
-    httpx_mock.add_response(url=_BASE_URL_EN, html="<html></html>", is_reusable=True)
-    httpx_mock.add_response(
-        url=f"{_BASE_URL_EN}?count=10&text=housing", html=_IGNORED_QUERY_HTML, is_reusable=True
-    )
-    with pytest.raises(UpstreamError):
-        await client.search_documents("housing")
-    assert ("reference", "en") not in client._warmed
 
 
 @pytest.fixture

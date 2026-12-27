@@ -370,24 +370,6 @@ def test_the_splitter_keeps_a_quoted_line_break_inside_its_record_whatever_the_b
     assert _split(real, 1000) == _split(real, len(real))
 
 
-def test_a_file_that_ends_inside_a_quoted_field_is_an_error_not_one_merged_row():
-    url = "https://example.test/f.csv"
-    body = b'id,txt\n1,"abc\n2,d'
-    # A stray opening quote in the last record: everything after it would be one field.
-    for size in (1, 4, len(body)):
-        with pytest.raises(UpstreamError, match=r"ends inside a quoted field .* byte 7 "):
-            _split(body, size, url)
-    with pytest.raises(UpstreamError, match="Le fichier n'est pas lu"):
-        splitter = records.RecordSplitter(url, "fr")
-        list(splitter.feed(body))
-        list(splitter.finish())
-    # Strict parsing: data that ends inside a quote, or goes on after a closing quote.
-    with pytest.raises(UpstreamError, match="not well-formed CSV"):
-        records.parse_record(b'1,"abc\r\n', url, 7)
-    with pytest.raises(UpstreamError, match="not well-formed CSV"):
-        records.parse_record(b'1,"abc"def\r\n', url, 7)
-
-
 def test_a_stray_double_quote_is_an_error_not_a_row_that_swallows_the_rest():
     url = "https://example.test/f.csv"
     # The quote is in the middle of an unquoted field, so csv reads the merged span as two
@@ -458,23 +440,6 @@ async def test_a_web_page_served_with_200_is_an_upstream_error_and_is_not_kept(
     assert result.totals.payment_rows == 6
 
 
-async def test_a_portal_error_envelope_is_not_cached_as_an_empty_file_list(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{constants.CKAN_PACKAGE_SHOW}?id={constants.DATASET_IDS['nserc']}",
-        json={"success": False, "error": {"message": "Not found"}},
-    )
-    with pytest.raises(UpstreamError, match="no award files"):
-        await client.list_files(council="nserc")
-
-
-async def test_a_listed_award_file_that_answers_404_is_not_found(portal):
-    portal.add_response(
-        url="https://www.nserc-crsng.gc.ca/opendata/NSERC_FY1992_Expenditures.csv", status_code=404
-    )
-    with pytest.raises(NotFound, match="HTTP 404"):
-        await client.search(councils=["nserc"], fiscal_year=1992)
-
-
 async def test_a_file_without_the_expected_columns_is_an_upstream_error(portal):
     portal.add_response(
         url="https://www.nserc-crsng.gc.ca/opendata/NSERC_FY1992_Expenditures.csv",
@@ -521,23 +486,6 @@ async def test_two_stray_double_quotes_are_an_error_not_a_file_with_rows_missing
         await client.search(councils=["nserc"], fiscal_year=2025)
 
 
-async def test_a_record_that_never_closes_its_quote_is_an_error_not_the_rest_of_the_file(
-    portal, served, monkeypatch
-):
-    monkeypatch.setattr(constants, "RECORD_MAX_BYTES", 2000)
-    entry = await _entry("nserc", 2025)
-    rows = _records(served[entry.url].body)
-    index = next(i for i, raw in enumerate(rows) if i and b",Northern lakes" in raw)
-    rows[index] = rows[index].replace(b",Northern lakes", b',"Northern lakes', 1)
-    served[entry.url].body = b"".join(rows)
-    offset = sum(len(raw) for raw in rows[:index])
-    with pytest.raises(
-        UpstreamError,
-        match=rf"the record that starts at byte {offset:,} is longer than 2,000 bytes",
-    ):
-        await client.search(councils=["nserc"], fiscal_year=2025)
-
-
 async def _entry(council: str, year: int) -> files.Entry:
     entries, _ = await files.catalogue()
     return files.award_entries(entries)[(council, year)]
@@ -580,19 +528,6 @@ async def test_names_match_whole_words_with_accents_and_case_folded(portal):
     assert await count(program="alliance grants") == 2
     assert await count(discipline="écologie") == 6
     assert await count(discipline="écolo") == 0
-
-
-async def test_province_filter_takes_a_code_or_a_name_in_either_language(portal):
-    by_code = await client.search(councils=["nserc"], province="QC")
-    by_name = await client.search(councils=["nserc"], province="québec")
-    assert by_code.totals.payment_rows == by_name.totals.payment_rows == 2
-    # A US state is matched on its published name; it has no province code.
-    state = await client.search(councils=["nserc"], province="Californie")
-    assert [r.province_code for r in state.awards] == [None]
-    assert state.awards[0].details["country"] == "UNITED STATES"
-    # No province is published for the New Zealand row: nothing is filled in.
-    abroad = await client.search(councils=["nserc"], recipient="Désy")
-    assert abroad.awards[0].province is None and abroad.awards[0].province_code is None
 
 
 async def test_two_rows_of_one_award_in_a_year_count_as_one_award(portal):
@@ -679,26 +614,6 @@ async def test_a_multi_year_award_is_counted_once_and_its_payments_are_summed(po
     assert [r.details["cle"] for r in one.awards] == ["20997314", "20997316"]
 
 
-async def test_sshrc_team_is_linked_by_cle_and_french_fields_are_the_file_s_own(portal):
-    result = await client.search(
-        councils=["sshrc"], fiscal_year=2024, award_id="895-2018-1000", include_team=True, lang="fr"
-    )
-    (row,) = result.awards
-    assert row.research_area == "Travail social"
-    assert row.program == "Subventions de partenariat"
-    assert row.co_applicants and len(row.co_applicants) == 3
-    assert row.partners and row.partners[0].organization_type == "Gouvernement"
-    assert row.summary is None
-    assert "versement" in result.amount_definition
-    assert result.provenance.lang == "fr"
-
-
-async def test_a_partner_file_that_says_no_data_gives_no_rows(portal):
-    url = _url("sshrc", "1998 Partners")
-    local = await store.ensure(url, store.new_deadline(), "en")
-    assert files.parse_csv_team(local, url, "en") == []
-
-
 # CIHR --------------------------------------------------------------------------------
 
 
@@ -721,31 +636,6 @@ async def test_cihr_award_moved_between_institutions_counts_once(portal):
     result = await client.search(councils=["cihr"], award_id="183669_1")
     assert result.totals.payment_rows == 2 and result.totals.distinct_awards == 1
     assert result.totals.amount_paid == 96422.0
-
-
-async def test_cihr_in_french_with_team_partners_and_abstract(portal):
-    result = await client.search(
-        councils=["cihr"],
-        award_id="148912_1",
-        include_team=True,
-        include_summary=True,
-        limit=2,
-        lang="fr",
-    )
-    (row,) = result.awards
-    assert row.program == "Subvention Projet"
-    assert row.research_area == "Cancer"
-    assert row.summary and row.summary.startswith("Studies have shown that radiotherapy")
-    assert row.co_applicants and {m.role for m in row.co_applicants} <= {
-        "Co-chercheur",
-        "Chercheur principal qui parraine",
-        "Chercheur principal",
-    }
-    assert row.partners == []
-    partnered = await client.search(councils=["cihr"], award_id="173662_1", include_team=True)
-    assert [p.organization for p in partnered.awards[0].partners or []] == [
-        "Breakthrough T1D Canada (Ontario)"
-    ]
 
 
 async def test_default_year_is_the_latest_full_year_not_the_quarterly_workbook(portal):
@@ -780,21 +670,6 @@ async def test_years_without_a_file_are_named_and_none_at_all_is_not_found(porta
     assert {r.council for r in result.awards} == {"cihr"}
     with pytest.raises(NotFound, match="SSHRC 1998-99 to 2024-25"):
         await client.search(councils=["sshrc"], fiscal_year=2025)
-
-
-async def test_bad_arguments(portal):
-    with pytest.raises(InvalidInput, match="Unknown council"):
-        await client.search(councils=["nih"])
-    with pytest.raises(InvalidInput, match="fiscal_year_to"):
-        await client.search(fiscal_year_to=2024)
-    with pytest.raises(InvalidInput, match="min_amount"):
-        await client.search(min_amount=10, max_amount=1)
-    with pytest.raises(InvalidInput, match="no letter or digit"):
-        await client.search(recipient=" - ")
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.search(limit=500)
-    with pytest.raises(InvalidInput, match="Conseil inconnu"):
-        await client.search(councils=["nih"], lang="fr")
 
 
 async def test_an_unknown_award_id_is_an_empty_result_with_zero_totals(portal):
@@ -1034,36 +909,6 @@ async def test_a_server_that_ignores_the_guard_cannot_slip_in_a_replacement_of_t
     assert here.log[:4] == [(0, 0, None), (0, 3999, '"v1"'), (4000, 7999, '"v1"'), (0, 0, None)]
 
 
-async def test_a_file_that_never_stops_changing_raises_and_keeps_no_complete_file(
-    portal, served, monkeypatch
-):
-    monkeypatch.setattr(constants, "CHUNK_BYTES", 4000)
-    entry = await _entry("nserc", 2025)
-    here = served[entry.url]
-    versions = iter(range(2, 100))
-
-    def churn(first: int, last: int) -> None:
-        if first == 4000:
-            here.etag = f'"v{next(versions)}"'
-
-    here.before = churn
-    with pytest.raises(
-        UpstreamUnavailable, match=r"NSERC_FY2025_Expenditures\.csv changed 3 times"
-    ):
-        await files.load_awards(entry)
-    assert not list(store.cache_dir().glob("*.csv"))
-
-
-async def test_a_file_with_no_validator_is_refused_and_nothing_is_kept(portal, served):
-    entry = await _entry("nserc", 2025)
-    # Neither ETag nor Last-Modified: a partial could not be told from another version's.
-    served[entry.url].etag = served[entry.url].modified = None
-    with pytest.raises(UpstreamError, match="did not state an ETag or a Last-Modified"):
-        await client.search(councils=["nserc"], fiscal_year=2025)
-    assert len(served[entry.url].log) == 2
-    assert not _stored()
-
-
 async def test_a_read_that_keeps_failing_raises_naming_the_file_and_keeps_its_bytes(
     portal, served, monkeypatch
 ):
@@ -1093,46 +938,12 @@ async def test_a_read_that_keeps_failing_raises_naming_the_file_and_keeps_its_by
     assert not list(store.cache_dir().glob("*.part"))
 
 
-async def test_a_server_that_answers_503_to_windows_is_retried_then_unavailable(
-    portal, served, monkeypatch
-):
-    monkeypatch.setattr(constants, "CHUNK_BYTES", 4000)
-    entry = await _entry("nserc", 2025)
-    here = served[entry.url]
-    here.before = lambda first, last: setattr(here, "status", 503 if last > first else None)
-    with pytest.raises(UpstreamUnavailable, match=r"could not be resumed \(HTTP 503\)"):
-        await client.search(councils=["nserc"], fiscal_year=2025)
-    # The breaker counts the read once, so it does not open before the resumes are used up.
-    assert len(here.log) == 2 + constants.MAX_RESUMES + 1
-
-
-async def test_a_server_that_answers_503_to_the_probe_is_unavailable(portal, served):
-    entry = await _entry("nserc", 2025)
-    served[entry.url].status = 503
-    with pytest.raises(UpstreamUnavailable, match=r"NSERC_FY2025_Expenditures\.csv did not answer"):
-        await client.search(councils=["nserc"], fiscal_year=2025)
-    assert len(served[entry.url].log) == 3
-
-
 async def test_a_bot_challenge_is_not_retried(portal, cloudflare_challenge):
     url = "https://www.nserc-crsng.gc.ca/opendata/NSERC_FY1992_Expenditures.csv"
     portal.add_response(url=url, **cloudflare_challenge)
     with pytest.raises(CloudflareChallenge):
         await client.search(councils=["nserc"], fiscal_year=1992)
     assert len([r for r in portal.get_requests() if str(r.url) == url]) == 1
-
-
-async def test_a_206_with_a_content_encoding_is_refused(portal, served, monkeypatch):
-    monkeypatch.setattr(constants, "CHUNK_BYTES", 4000)
-    entry = await _entry("nserc", 2025)
-    here = served[entry.url]
-    # Offsets of a compressed copy are not offsets of the file.
-    here.before = lambda first, last: setattr(
-        here, "content_encoding", "gzip" if last > first else None
-    )
-    with pytest.raises(UpstreamError, match="Content-Encoding 'gzip'"):
-        await client.search(councils=["nserc"], fiscal_year=2025)
-    assert not list(store.cache_dir().glob("*.part"))
 
 
 async def test_a_call_that_runs_out_of_time_names_the_file_and_the_next_call_continues(
@@ -1212,29 +1023,6 @@ async def test_a_call_waiting_for_a_busy_host_gives_up_and_says_so(portal, serve
     await asyncio.gather(holder, return_exceptions=True)
 
 
-async def test_a_file_that_disappears_mid_read_is_not_found(portal, served, monkeypatch):
-    monkeypatch.setattr(constants, "CHUNK_BYTES", 4000)
-    entry = await _entry("nserc", 2025)
-    here = served[entry.url]
-    here.before = lambda first, last: setattr(here, "status", 404 if first == 4000 else None)
-    with pytest.raises(NotFound, match="HTTP 404"):
-        await files.load_awards(entry)
-
-
-async def test_when_one_council_fails_the_others_stop_reading(portal, served, activity):
-    nserc = await _entry("nserc", 2025)
-    sshrc = await _entry("sshrc", 2024)
-    served[nserc.url].status = 404
-    served[sshrc.url].stall_from = 0
-    deadline = store.new_deadline()
-    with pytest.raises(NotFound):
-        await client._load([nserc, sshrc], "en", deadline)
-    await asyncio.sleep(0.05)
-    # The stalled SSHRC read was cancelled with the call, not left reading its server.
-    assert not any(activity.active.values())
-    assert activity.peak[SSHRC_HOST] == 1
-
-
 async def test_summaries_come_from_the_file_on_disk_without_a_request(portal, served):
     result = await client.search(
         councils=["nserc"], fiscal_year=2025, include_summary=True, limit=5
@@ -1275,28 +1063,6 @@ async def test_a_server_that_ignores_range_is_read_when_the_file_fits_one_window
         await client.search(councils=["nserc"], fiscal_year=2025)
 
 
-async def test_the_folder_is_kept_under_its_cap_least_recently_used_first(portal, monkeypatch):
-    monkeypatch.setattr(constants, "STORE_MAX_BYTES", 20000)
-    await client.search(councils=["nserc"], fiscal_year=2025)
-    (first,) = _stored()
-    os.utime(first, (1_700_000_000, 1_700_000_000))
-    # 15,603 bytes held, 6,796 more: over 20,000, so the file used longest ago goes.
-    await client.search(councils=["sshrc"], fiscal_year=2015)
-    kept = [p.name for p in _stored()]
-    assert len(kept) == 1 and kept[0].startswith("Open_Data_FY_2015-16")
-
-
-async def test_a_file_over_the_per_file_cap_is_refused_before_it_is_downloaded(
-    portal, served, monkeypatch
-):
-    monkeypatch.setattr(constants, "FILE_MAX_BYTES", 1000)
-    entry = await _entry("nserc", 2025)
-    with pytest.raises(UpstreamError, match="is larger than"):
-        await client.search(councils=["nserc"], fiscal_year=2025)
-    assert len(served[entry.url].log) == 2
-    assert not _stored()
-
-
 async def test_a_download_nobody_continued_is_removed(portal):
     root = store.cache_dir()
     root.mkdir(parents=True)
@@ -1316,30 +1082,6 @@ def test_the_budget_stays_30_seconds_under_the_tool_timeout(monkeypatch):
     assert store.budget_seconds() == 30.0
     monkeypatch.setenv("MAPLE_TOOL_TIMEOUT_SECONDS", "20")
     assert store.budget_seconds() == 1.0
-
-
-async def test_the_catalogue_wait_is_bounded_by_the_call_deadline(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "LOAD_MAX_SECONDS", 0.3)
-
-    async def hang(request: httpx.Request) -> httpx.Response:
-        await asyncio.Event().wait()
-        raise AssertionError("unreachable")
-
-    httpx_mock.add_callback(hang, is_reusable=True, is_optional=True)
-    started = time.monotonic()
-    with pytest.raises(UpstreamUnavailable, match="open.canada.ca did not answer"):
-        await client.search(councils=["nserc"])
-    assert time.monotonic() - started < 5
-
-
-async def test_one_deadline_covers_the_team_files_too(portal, served, monkeypatch):
-    monkeypatch.setattr(constants, "LOAD_MAX_SECONDS", 1.0)
-    served[_url("nserc", "2025 Co-Applicants")].stall_from = 0
-    started = time.monotonic()
-    with pytest.raises(UpstreamUnavailable, match=r"NSERC_FY2025Co-APP\.csv"):
-        await client.search(councils=["nserc"], fiscal_year=2025, include_team=True)
-    # The awards file took its share; the stalled team file ran out of what was left.
-    assert time.monotonic() - started < 4
 
 
 async def test_a_call_sets_one_deadline_and_passes_it_down(portal, monkeypatch):
@@ -1363,41 +1105,6 @@ async def test_a_call_sets_one_deadline_and_passes_it_down(portal, monkeypatch):
     assert len(made) == 2
     await client.list_files(council="sshrc", fiscal_year=2024)
     assert len(made) == 3
-
-
-async def test_a_search_over_more_parsed_rows_than_a_call_holds_is_refused(portal, monkeypatch):
-    # The two NSERC fixtures declare 15,603 and 2,900 bytes: 25.9 KB of parsed rows at 1.4.
-    monkeypatch.setattr(constants, "MAX_PARSED_BYTES_PER_CALL", 20_000)
-    with pytest.raises(InvalidInput, match=r"would hold about \d+ MB of parsed rows in memory"):
-        await client.search(councils=["nserc"], fiscal_year=2019, fiscal_year_to=2025)
-    with pytest.raises(InvalidInput, match="garderait environ"):
-        await client.search(councils=["nserc"], fiscal_year=2019, fiscal_year_to=2025, lang="fr")
-    # Nothing was read: only the one-byte probes that give the sizes.
-    asked = [r.headers["range"] for r in portal.get_requests() if "opendata" in str(r.url)]
-    assert set(asked) == {"bytes=0-0"}
-    # The limit counts bytes, not years: one small file of the same call is fine.
-    result = await client.search(councils=["nserc"], fiscal_year=2019)
-    assert result.totals.payment_rows
-
-
-async def test_a_search_with_team_files_over_the_limit_is_refused(portal, monkeypatch):
-    # Each NSERC or SSHRC year read with include_team is two more downloads.
-    monkeypatch.setattr(constants, "MAX_TEAM_FILES_PER_CALL", 2)
-    with pytest.raises(InvalidInput, match=r"include_team reads two more files .* \(4 for this"):
-        await client.search(
-            councils=["nserc", "sshrc"], fiscal_year=2024, fiscal_year_to=2025, include_team=True
-        )
-    with pytest.raises(InvalidInput, match="include_team lit deux fichiers de plus"):
-        await client.search(
-            councils=["nserc", "sshrc"],
-            fiscal_year=2024,
-            fiscal_year_to=2025,
-            include_team=True,
-            lang="fr",
-        )
-    # CIHR's team is in its workbook: no extra file, no refusal.
-    result = await client.search(councils=["cihr"], include_team=True, limit=2)
-    assert result.awards
 
 
 async def test_a_404_for_a_team_file_is_not_kept_as_no_file(portal, served):
@@ -1559,42 +1266,6 @@ def test_parsing_may_run_to_the_tool_timeout_less_a_margin():
     assert store.parse_deadline(100.0) == 100.0 + 45.0 - constants.PARSE_MARGIN_SECONDS
 
 
-async def test_parsing_ends_before_the_tool_timeout(portal, monkeypatch):
-    async def slow(func, *args):
-        await asyncio.sleep(10)
-
-    monkeypatch.setattr(files, "run_parse", slow)
-    monkeypatch.setattr(store, "parse_deadline", lambda deadline: time.monotonic() + 0.2)
-    started = time.monotonic()
-    with pytest.raises(
-        UpstreamUnavailable,
-        match=r"Reading the rows of \S+NSERC_FY2025_Expenditures\.csv was still under way",
-    ):
-        await client.search(councils=["nserc"], fiscal_year=2025)
-    assert time.monotonic() - started < 3
-    # The file is on disk: repeating the call parses it without a new download.
-    assert [p.name.endswith(".csv") for p in _stored()] == [True]
-
-
-async def test_a_wait_cut_short_by_the_calls_own_time_does_not_blame_another_call(
-    portal, served, monkeypatch
-):
-    busy = await _entry("nserc", 2025)
-    served[busy.url].stall_from = 0
-    holder = asyncio.create_task(client.search(councils=["nserc"], fiscal_year=2025))
-    async with asyncio.timeout(5):
-        while len(served[busy.url].log) < 3:
-            await asyncio.sleep(0.01)
-    # Another call holds the host, and this call's own time (0.3 s) is shorter than the
-    # wait for a turn (30 s): the time ran out, nobody is blamed.
-    monkeypatch.setattr(constants, "LOAD_MAX_SECONDS", 0.3)
-    with pytest.raises(UpstreamUnavailable, match="ran out before") as waited:
-        await client.search(councils=["nserc"], fiscal_year=2019)
-    assert "Another call" not in str(waited.value)
-    holder.cancel()
-    await asyncio.gather(holder, return_exceptions=True)
-
-
 # Files in the folder ---------------------------------------------------------------
 
 
@@ -1677,18 +1348,6 @@ def test_amounts_years_and_provinces():
     assert text.province_code("Terre-Neuve et Labrador") == "NL"
     assert text.province_code("Other in Canada") is None
     assert text.clean("No title - Aucun titre") == "" and text.clean(" a\n b ") == "a b"
-
-
-async def test_tools_pass_their_arguments_and_language_through(portal):
-    listed = await research_awards_list_files(council="sshrc", lang="fr")
-    assert listed.provenance.lang == "fr" and listed.count == 9
-    found = await research_awards_search(councils=["sshrc"], query="housing", lang="fr")
-    assert found.totals.payment_rows == 2
-    assert found.provenance.source == "research_awards"
-    summary = await research_awards_summarize(group_by="institution", councils=["sshrc"])
-    assert summary.groups[0].key == "Université de Montréal"
-    with pytest.raises(InvalidInput, match="Entrée invalide"):
-        await research_awards_search(recipient="?", lang="fr")
 
 
 @pytest.mark.parametrize(

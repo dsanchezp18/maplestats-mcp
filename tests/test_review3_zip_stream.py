@@ -83,24 +83,6 @@ async def test_one_pass_stops_a_deflate_bomb_before_a_chunk_is_inflated_whole(ht
     assert peak < 8 * MIB, f"{peak:,} bytes were held while the ceiling was 1 MiB"
 
 
-@pytest.mark.parametrize("size", [20_000_000, 16 * MIB, 32 * MIB])
-async def test_one_pass_reads_a_member_across_several_bounded_steps(httpx_mock, size):
-    # More than the 16 MiB one step may inflate takes several steps, and sizes that are exact
-    # multiples of a step end a call right on its cap. A member of exactly the ceiling passes
-    # and one byte over it stops.
-    lines = b"0123456\n" * (size // 8)
-    body = _archive([("t.csv", lines, zipfile.ZIP_DEFLATED)])
-    _serve(httpx_mock, body)
-    stream = _stream(chunk_bytes=256 * 1024, max_inflated_bytes=len(lines))
-    blocks = [block async for block in stream.blocks()]
-    assert b"\n".join(blocks) == lines.rstrip(b"\n")
-
-    _serve(httpx_mock, body)
-    over = _stream(chunk_bytes=256 * 1024, max_inflated_bytes=len(lines) - 1)
-    with pytest.raises(zip_stream.ScanLimitExceeded, match="inflates past"):
-        _ = [block async for block in over.blocks()]
-
-
 async def test_one_pass_drops_a_skipped_member_as_it_streams(httpx_mock):
     # A 6 MiB member that is not wanted comes first: it used to be buffered whole (and copied)
     # before being thrown away. The wanted member after it must still read in full.

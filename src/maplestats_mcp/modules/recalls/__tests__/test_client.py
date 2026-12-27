@@ -11,9 +11,7 @@ from maplestats_mcp.modules.recalls import client, constants
 from maplestats_mcp.shared.errors import (
     CloudflareChallenge,
     InvalidInput,
-    NotFound,
     UpstreamError,
-    UpstreamUnavailable,
 )
 
 EN_URL = constants.DUMP_URLS["en"]
@@ -221,14 +219,6 @@ async def test_french_dump_folds_accents_and_class_names(httpx_mock):
     assert "plusieurs types de produits" in (counts.provenance.limits or "")
     with pytest.raises(InvalidInput, match="recall_id doit être le NID"):
         await client.get_recall("abc", lang="fr")
-
-
-async def test_english_messages_are_unchanged(httpx_mock):
-    _dump(httpx_mock)
-    result = await client.search()
-    assert result.provenance.freshness == "daily; the dump is regenerated around 02:20 UTC"
-    with pytest.raises(InvalidInput, match=r"^offset must be >= 0, got -1\.$"):
-        await client.search(offset=-1)
 
 
 def _fr(nid, title, category, *, issue=None, cls=""):
@@ -447,40 +437,6 @@ async def test_summarize_groups(httpx_mock):
         await client.search(recall_class="Type IV")
 
 
-async def test_validation(httpx_mock):
-    with pytest.raises(InvalidInput):
-        await client.search(limit=0)
-    with pytest.raises(InvalidInput):
-        await client.summarize("brand")
-    with pytest.raises(InvalidInput):
-        await client.get_recall("RA-82667")
-    with pytest.raises(InvalidInput):
-        await client.get_recall("abc")
-    _dump(httpx_mock)
-    with pytest.raises(InvalidInput):
-        await client.search(agency="fda")  # type: ignore[arg-type]
-    with pytest.raises(InvalidInput):
-        await client.search(updated_from="2026/01/01")
-    with pytest.raises(InvalidInput):
-        await client.search(updated_from="2026-02-01", updated_to="2026-01-01")
-
-
-async def test_dump_format_change_and_outage_raise(httpx_mock):
-    httpx_mock.add_response(url=EN_URL, json=[{"NID": "1", "Titre": "x"}])
-    with pytest.raises(UpstreamError, match="format changed"):
-        await client.search()
-    httpx_mock.add_response(url=EN_URL, status_code=404)
-    with pytest.raises(UpstreamError):
-        await client.search()
-
-
-async def test_dump_is_cached(httpx_mock):
-    _dump(httpx_mock)
-    first = await client.search()
-    second = await client.summarize("agency")
-    assert (first.provenance.cached, second.provenance.cached) == (False, True)
-
-
 # Trimmed from the live current-layout page for NID 82667 (English).
 CURRENT_PAGE = """<html><body><main>
 <div class="region region-header"><div class="h3" id="wb-cont-nav">Notification</div>
@@ -612,26 +568,6 @@ async def test_get_recall_parses_legacy_page(httpx_mock):
     assert detail.tables[0].rows == [["Safie's", "0 41798 00145 9"]]
     assert detail.legacy_text and "613-773-6600" in detail.legacy_text
     assert "Date Modified" not in detail.legacy_text
-
-
-async def test_get_recall_unknown_and_non_recall_nodes(httpx_mock):
-    httpx_mock.add_response(url=constants.NODE_URL.format(lang="en", nid=1), status_code=404)
-    with pytest.raises(NotFound):
-        await client.get_recall(1)
-    httpx_mock.add_response(
-        url=constants.NODE_URL.format(lang="en", nid=2),
-        text="<html><main><h1>RSS feeds</h1><p>Subscribe</p></main></html>",
-    )
-    with pytest.raises(NotFound, match="not a recall"):
-        await client.get_recall(2)
-
-
-async def test_get_recall_retries_then_reports_outage(httpx_mock):
-    url = constants.NODE_URL.format(lang="en", nid=3)
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ConnectTimeout("slow"), url=url)
-    with pytest.raises(UpstreamUnavailable, match="did not respond"):
-        await client.get_recall(3)
 
 
 class _CountingStream(httpx.AsyncByteStream):

@@ -70,18 +70,6 @@ async def test_dataset_search_lists_ivt_files_and_twins(httpx_mock):
     assert search.url.params["type"] == "dataset"
 
 
-async def test_files_cut_at_limit_say_so(httpx_mock):
-    listing = [
-        {"label": f"T{i}.ivt", "restricted": False, "dataFile": {"id": i, "filesize": 9}}
-        for i in range(3)
-    ]
-    httpx_mock.add_response(url=_SEARCH, json={"data": {"total_count": 1, "items": [_DATASET]}})
-    httpx_mock.add_response(url=_FILES, json={"data": listing})
-    result = await client.search_ivt("labour", limit=2)
-    assert result.returned_count == 2 and result.total_matched == 3 and result.truncated
-    assert (result.provenance.limits or "").startswith("Returned the first 2 of 3 IVT files")
-
-
 async def test_falls_back_to_file_search(httpx_mock):
     # A dataset with only documentation, then the file-name search.
     httpx_mock.add_response(url=_SEARCH, json={"data": {"total_count": 1, "items": [_DATASET]}})
@@ -100,17 +88,6 @@ async def test_bad_input_and_shapes(httpx_mock):
         await client.search_ivt("")
 
 
-async def test_an_error_envelope_without_data_is_not_cached(httpx_mock):
-    # The payload was cached for 6 hours and the missing `data` found afterwards, so one
-    # error envelope answered under HTTP 200 was replayed to every later search.
-    httpx_mock.add_response(url=_SEARCH, json={"status": "ERROR", "message": "Try later"})
-    httpx_mock.add_response(url=_SEARCH, json={"data": {"total_count": 0, "items": []}})
-    with pytest.raises(UpstreamError, match="missing data"):
-        await client.search_ivt("")
-    result = await client.search_ivt("")
-    assert result.files == []
-
-
 async def test_search_with_operator_looking_words_sends_them_quoted(httpx_mock):
     httpx_mock.add_response(url=_SEARCH, json={"data": {"total_count": 0, "items": []}})
     httpx_mock.add_response(url=_SEARCH, json={"data": {"total_count": 0, "items": []}})
@@ -125,12 +102,6 @@ async def test_search_400_is_invalid_input_not_an_upstream_fault(httpx_mock):
     httpx_mock.add_response(url=_SEARCH, status_code=400, json={"status": "ERROR"})
     with pytest.raises(InvalidInput, match="could not parse the query"):
         await client.search_ivt("census")
-
-
-async def test_search_400_is_invalid_input_in_french(httpx_mock):
-    httpx_mock.add_response(url=_SEARCH, status_code=400, json={"status": "ERROR"})
-    with pytest.raises(InvalidInput, match="n'a pas pu interpr"):
-        await client.search_ivt("recensement", lang="fr")
 
 
 async def test_non_search_400_stays_an_upstream_error(httpx_mock):

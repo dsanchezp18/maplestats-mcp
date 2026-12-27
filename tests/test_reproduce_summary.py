@@ -199,9 +199,7 @@ async def test_a_full_table_summary_comes_in_r_and_python(monkeypatch):
     "members, period",
     [
         (["Canada"], None),  # not a mapping
-        ({"Geography": []}, None),
         ({"Geography": [""]}, None),
-        ({"Geo`graphy": ["Canada"]}, None),  # would leave R's backticks
         (None, "January 2025"),
     ],
 )

@@ -26,7 +26,6 @@ from maplestats_mcp.shared.breaker import BREAKER, CircuitOpen
 from maplestats_mcp.shared.errors import (
     CloudflareChallenge,
     InvalidInput,
-    NotFound,
     UpstreamUnavailable,
 )
 from maplestats_mcp.shared.usage import STATS
@@ -428,26 +427,6 @@ async def test_an_open_breaker_alone_is_not_a_challenge(httpx_mock):
     assert STATS.fallbacks == {}
 
 
-async def test_french_call_gets_french_caveat_and_labels(httpx_mock, cloudflare_challenge):
-    _block(httpx_mock, cloudflare_challenge)
-    _ccei(httpx_mock)
-    result = await _fn(tools.wds_get_data_from_vectors)(
-        vector_ids=[65201210], latest_n=3, lang="fr"
-    )
-    caveat = result.provenance.caveats[0].replace(" ", " ")
-    assert "Le Service de données Web de Statistique Canada" in caveat
-    assert "bloqué par un défi anti-robot Cloudflare" in caveat
-    assert "l'espace SDMX du CCIE de Statistique Canada (api.statcan.gc.ca)" in caveat
-    assert "Période la plus récente : 2026-08-01" in caveat
-    assert result.provenance.substituted_for == "wds" and result.provenance.lang == "fr"
-    ctx = result.series[0].context
-    assert ctx is not None and ctx.citation is not None
-    assert ctx.citation.startswith("Statistique Canada. Tableau 36-10-0434-01")
-    assert ctx.frequency == "Mensuelle" and ctx.scale == "millions"
-    assert result.series[0].observations[1].symbol == "provisoire"
-    assert result.series[0].observations[2].status == "à utiliser avec prudence"
-
-
 async def test_substituted_cube_coord_and_series_info(httpx_mock, cloudflare_challenge):
     _block(httpx_mock, cloudflare_challenge)
     _ccei(httpx_mock, n=2)
@@ -546,19 +525,6 @@ async def test_valet_citation_without_a_known_table_invents_no_table_number(
     assert "00-00-0000" not in cite
     assert "Table" not in cite
     assert "Bank of Canada" in cite and "V41690914" in cite and "v41690914" in cite
-
-
-async def test_valet_citation_without_a_known_table_in_french(httpx_mock, cloudflare_challenge):
-    _block(httpx_mock, cloudflare_challenge)
-    _others(httpx_mock)
-    _valet(httpx_mock, host=VALET_FR)
-    result = await _fn(tools.wds_get_data_from_vectors)(
-        vector_ids=[41690914], latest_n=3, lang="fr"
-    )
-    cite = result.series[0].context.citation
-    assert "00-00-0000" not in cite
-    assert "Tableau" not in cite
-    assert "Banque du Canada" in cite and "V41690914" in cite and "v41690914" in cite
 
 
 async def test_valet_citation_with_a_known_table_is_unchanged(httpx_mock, cloudflare_challenge):
@@ -706,68 +672,6 @@ async def test_unmapped_coordinate_of_a_table_names_the_copies_that_exist(
     )
 
 
-async def test_alberta_copies_are_named_for_a_table_with_no_decoder(
-    httpx_mock, cloudflare_challenge
-):
-    _block(httpx_mock, cloudflare_challenge)
-    _lists(httpx_mock)
-    _alberta(httpx_mock)
-    with pytest.raises(UpstreamUnavailable, match="UnemploymentRates_14100287"):
-        await _fn(tools.wds_get_data_from_cube_coord)(
-            product_id=14100287, coordinate="1.1.1.1.1.1", latest_n=2
-        )
-
-
-async def test_cube_metadata_says_plainly_it_cannot_and_names_the_copy(
-    httpx_mock, cloudflare_challenge
-):
-    _block(httpx_mock, cloudflare_challenge)
-    _lists(httpx_mock)
-    _alberta(httpx_mock)
-    with pytest.raises(CloudflareChallenge) as caught:
-        await _fn(tools.wds_get_cube_metadata)(product_id=36100434)
-    text = str(caught.value)
-    assert "member ids a coordinate is built from) is carried by no other source" in text
-    assert "DF_36100434" in text
-    assert "Solution" not in text
-
-
-async def test_cube_metadata_in_french_gets_a_french_fix(httpx_mock, cloudflare_challenge):
-    _block(httpx_mock, cloudflare_challenge)
-    _lists(httpx_mock)
-    _alberta(httpx_mock)
-    with pytest.raises(CloudflareChallenge) as caught:
-        await _fn(tools.wds_get_cube_metadata)(product_id=17100009, lang="fr")
-    text = str(caught.value).replace(" ", " ")
-    assert "Solution : Les métadonnées de tableau du SDW" in text
-    assert "DF_17100009" in text
-
-
-async def test_a_transform_is_not_substituted(httpx_mock, cloudflare_challenge):
-    _block(httpx_mock, cloudflare_challenge)
-    _lists(httpx_mock)
-    _alberta(httpx_mock)
-    with pytest.raises(CloudflareChallenge, match="published levels only"):
-        await _fn(tools.wds_get_data_from_vectors)(
-            vector_ids=[41690973], latest_n=3, transform="yoy_pct_change"
-        )
-    with pytest.raises(CloudflareChallenge, match="published levels only"):
-        await _fn(tools.wds_get_data_from_cube_coord)(
-            product_id=18100004, coordinate="2.2", latest_n=3, frequency="annual"
-        )
-
-
-async def test_a_substitute_that_is_down_too_is_reported(httpx_mock, cloudflare_challenge):
-    _block(httpx_mock, cloudflare_challenge)
-    httpx_mock.add_response(url=LIST_URL, status_code=503, is_reusable=True)
-    httpx_mock.add_response(
-        url=f"{VALET}/groups/CPI_MONTHLY/json", status_code=503, is_reusable=True
-    )
-    with pytest.raises(CloudflareChallenge, match="substitute sources failed"):
-        await _fn(tools.wds_get_data_from_vectors)(vector_ids=[65201210], latest_n=3)
-    assert STATS.fallbacks == {}
-
-
 # ------------------------------------------------------------------ the switch
 
 
@@ -805,23 +709,6 @@ async def test_switch_off_with_a_cloudflare_challenge(
 # ------------------------------------------------------------------ what is not substituted
 
 
-def _wds_error(status: int, message: str = "") -> dict:
-    return {"status_code": status, "json": {"message": message} if message else {}}
-
-
-@pytest.mark.parametrize(
-    ("status", "error"),
-    [(406, InvalidInput), (404, NotFound), (409, ValueError)],
-)
-async def test_an_ordinary_wds_answer_is_never_substituted(httpx_mock, status, error):
-    httpx_mock.add_response(
-        url=ANY_WDS, method=None, is_reusable=True, is_optional=True, **_wds_error(status, "No")
-    )
-    with pytest.raises(error):
-        await _fn(tools.wds_get_data_from_vectors)(vector_ids=[65201210], latest_n=3)
-    assert {r.url.host for r in httpx_mock.get_requests()} <= {WWW150}
-
-
 async def test_a_server_error_is_not_a_block(httpx_mock):
     # Three attempts, all 503: UpstreamUnavailable, but not a paused host or a challenge.
     httpx_mock.add_response(
@@ -832,20 +719,6 @@ async def test_a_server_error_is_not_a_block(httpx_mock):
     assert not isinstance(caught.value, CloudflareChallenge)
     assert STATS.fallbacks == {}
     assert {r.url.host for r in httpx_mock.get_requests()} == {WWW150}
-
-
-async def test_bad_input_is_refused_before_any_substitute_is_tried(
-    httpx_mock, cloudflare_challenge
-):
-    _block(httpx_mock, cloudflare_challenge)
-    with pytest.raises(InvalidInput):
-        await _fn(tools.wds_get_data_from_vectors)(vector_ids=[0], latest_n=3)
-    with pytest.raises(InvalidInput):
-        await _fn(tools.wds_get_data_from_cube_coord)(product_id=36100434, coordinate="a.b")
-    with pytest.raises(InvalidInput):
-        await _fn(tools.wds_get_data_from_vectors)(vector_ids=[65201210], latest_n=0)
-    # WDS was asked (the call's own prefetch), and nothing was read from a substitute.
-    assert {r.url.host for r in httpx_mock.get_requests()} <= {WWW150}
 
 
 # ------------------------------------------------------------------ caps

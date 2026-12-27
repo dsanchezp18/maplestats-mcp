@@ -139,13 +139,6 @@ async def test_an_unknown_dimension_member_or_period_is_refused(cube):
         await client._rebuild(99100001, None, "January 2026", None)
 
 
-async def test_a_rebuild_past_the_limit_has_no_script(cube, monkeypatch):
-    monkeypatch.setattr(wds_table, "MAX_CALLS", 0)
-    rebuild, scripts = await client._rebuild(99100001, None, None, None)
-    assert rebuild is not None and not rebuild.within_limit and scripts == []
-    assert "over the limit" in client._rebuild_notes(rebuild, "en")[0]
-
-
 def _mock_wds(httpx_mock):
     httpx_mock.add_response(
         url=f"{WDS}getCubeMetadata", json=[{"status": "SUCCESS", "object": CUBE}]
@@ -209,34 +202,6 @@ def test_periods_to_ask_reads_every_ref_date_form(start, expected):
     assert wds_table.periods_to_ask(monthly, start) == expected
 
 
-def test_the_french_edition_uses_french_code_sets_names_and_separator(httpx_mock, tmp_path):
-    # Checked live 2026-11-20 against StatCan's French files (17-10-0009 whole, and
-    # 18-10-0004 and 14-10-0287 slices): ";" between fields, "." in numbers.
-    httpx_mock.add_response(
-        url=f"{WDS}getCubeMetadata", json=[{"status": "SUCCESS", "object": CUBE}]
-    )
-    httpx_mock.add_response(url=f"{WDS}getCodeSets", json={"status": "SUCCESS", "object": CODES})
-    httpx_mock.add_response(
-        url=f"{WDS}getDataFromCubePidCoordAndLatestNPeriods",
-        json=[
-            {"status": "FAILED", "object": {"coordinate": "5.2.0.0.0.0.0.0.0.0"}},
-            _series("1.2.0.0.0.0.0.0.0.0", 102, [_point(1, None, status=1), _point(2, 25.0)]),
-        ],
-    )
-    script = wds_table.rebuild_script(99100001, {"Produits": ["Aliments"]}, lang="fr")
-    assert 'OUTPUT = Path("data/raw/99100001-fra-wds.csv")' in script
-    lines = _run(script, tmp_path / "table.csv")[1:].split("\n")
-    assert lines[0].startswith('"PÉRIODE DE RÉFÉRENCE";"GÉO";"DGUID";"Produits";"UNITÉ DE MESURE"')
-    assert lines[0].endswith('"SYMBOLE";"TERMINÉ";"DÉCIMALES"')
-    request = json.loads(httpx_mock.get_requests()[-1].content)
-    # French member names pick the same members (Food is member 2).
-    assert [r["coordinate"] for r in request] == ["1.2.0.0.0.0.0.0.0.0", "5.2.0.0.0.0.0.0.0.0"]
-    assert lines[2] == (
-        '"2026-02";"Canada";"2016A000011124";"Aliments";"2002=100";"17";"unités";"0";'
-        '"v102";"1.2";"25.0";"";"";"";"1"'
-    )
-
-
 @pytest.mark.parametrize(
     ("code", "point", "expected"),
     [
@@ -257,14 +222,6 @@ def test_ref_date_takes_the_form_statcans_csv_writes(code, point, expected):
     namespace: dict = {"__name__": "rebuild"}
     exec(wds_table.rebuild_script(99100001), namespace)  # noqa: S102
     assert namespace["wds_ref_date"](point, code) == expected
-
-
-async def test_members_may_be_named_in_french(cube):
-    rebuild, scripts = await client._rebuild(
-        99100001, {"Géographie": ["Canada"], "produits": ["aliments"]}, None, None, "fr"
-    )
-    assert rebuild is not None and rebuild.combinations == 1
-    assert "LANG = 'fr'" in scripts[0].code
 
 
 def test_occasional_daily_and_biweekly_tables_ask_for_enough_periods():

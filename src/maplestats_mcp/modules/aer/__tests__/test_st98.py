@@ -4,7 +4,6 @@ workbooks and the ST98 page as read live on 2026-11-07 (see st98.py)."""
 from __future__ import annotations
 
 import io
-import re
 from datetime import datetime
 
 import httpx
@@ -13,7 +12,7 @@ from openpyxl import Workbook
 
 from maplestats_mcp.modules.aer import client, constants, st98
 from maplestats_mcp.shared import cache as cache_module
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _STATIC_2026 = (
     "https://static.aer.ca/prd/documents/sts/ST98/2026/st98-2026-executive-summary-data.xlsx"
@@ -156,13 +155,6 @@ def test_merged_unit_spans_its_group_and_footnote_letters_are_trimmed():
     assert block.estimated_years() == {2025}
 
 
-def test_label_column_group_header_applies_through_its_merge():
-    block = _block(st98.parse_workbook(_workbook()), "figure_10")
-    assert block.series[0].label == (
-        "Percentage of total bitumen production - In situ bitumen upgraded"
-    )
-
-
 def test_items_values_with_footnote_letters():
     block = _block(st98.parse_workbook(_workbook()), "table_1")
     assert block.series[2].label == "Crude oil (million m3)"
@@ -280,32 +272,9 @@ async def test_get_table_items_have_a_category_and_no_forecast(httpx_mock):
     assert result.provenance.limits and "anglais" in result.provenance.limits
 
 
-async def test_get_table_unknown_table_lists_the_ids(httpx_mock):
-    _mock_page_and_workbook(httpx_mock)
-    with pytest.raises(NotFound, match="figure_1, figure_8"):
-        await client.get_st98_table("figure_99")
-
-
-async def test_get_table_unknown_series_lists_the_series(httpx_mock):
-    _mock_page_and_workbook(httpx_mock)
-    with pytest.raises(NotFound, match=re.escape("Coal (petajoules)")):
-        await client.get_st98_table("figure_8", series="uranium")
-
-
-async def test_get_table_rejects_a_malformed_id():
-    with pytest.raises(InvalidInput):
-        await client.get_st98_table("chart 3")
-
-
 async def test_get_table_rejects_reversed_years():
     with pytest.raises(InvalidInput):
         await client.get_st98_table("figure_8", start_year=2030, end_year=2020)
-
-
-async def test_unknown_edition_is_not_found(httpx_mock):
-    httpx_mock.add_response(url=constants.ST98_PAGE_URL, text=_PAGE)
-    with pytest.raises(NotFound, match="2019"):
-        await client.list_st98_tables(2019)
 
 
 async def test_page_down_falls_back_to_recorded_editions(httpx_mock):

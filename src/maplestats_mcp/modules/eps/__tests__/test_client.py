@@ -71,13 +71,6 @@ def test_build_where_defaults_to_all_rows():
     assert client.build_where() == "1=1"
 
 
-def test_build_where_rejects_bad_dates():
-    with pytest.raises(InvalidInput):
-        client.build_where(start_date="2026/09/01")
-    with pytest.raises(InvalidInput):
-        client.build_where(start_date="2026-09-02", end_date="2026-09-01")
-
-
 async def test_list_occurrences_parses_rows(httpx_mock):
     httpx_mock.add_response(url=_CURRENT_QUERY, json={"count": 17})
     httpx_mock.add_response(
@@ -104,15 +97,6 @@ async def test_list_occurrences_parses_rows(httpx_mock):
     assert occurrence.reported_date.isoformat() == "2026-01-25"
     assert occurrence.intersection == "82 ST/123 AV"
     assert occurrence.latitude == 53.57
-
-
-async def test_embedded_error_becomes_invalid_input(httpx_mock):
-    httpx_mock.add_response(
-        url=_CURRENT_QUERY,
-        json={"error": {"code": 400, "message": "Invalid query", "details": ["bad where"]}},
-    )
-    with pytest.raises(InvalidInput):
-        await client.list_occurrences(category="Violent")
 
 
 async def test_summarize_occurrences_by_month(httpx_mock):
@@ -142,15 +126,6 @@ async def test_summarize_occurrences_by_month(httpx_mock):
     assert result.total_matches == 3
     assert [group.count for group in result.groups] == [2, 1]
     assert result.groups[0].keys == {"Reported_Year": "2026", "Reported_Month": 8}
-
-
-async def test_invalid_arguments_raise():
-    with pytest.raises(InvalidInput):
-        await client.list_occurrences(limit=0)
-    with pytest.raises(InvalidInput):
-        await client.summarize_occurrences(group_by="neighbourhood")  # type: ignore[arg-type]
-    with pytest.raises(InvalidInput):
-        await client.list_occurrences("2024")  # type: ignore[arg-type]
 
 
 async def test_get_last_load_date_parses_day_first(httpx_mock):
@@ -286,16 +261,6 @@ async def test_embedded_invalid_field_error_live_shape(httpx_mock):
     )
     with pytest.raises(InvalidInput, match="Invalid field: Bogus_Field"):
         await client.summarize_occurrences(group_by="type")
-
-
-async def test_upstream_5xx_is_retried_then_raises_typed_error(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_response(url=_CURRENT_QUERY, status_code=503)
-    # shared/arcgis.py maps a 5xx left after retries to UpstreamError today; either
-    # typed error is acceptable here, a raw httpx.HTTPStatusError is not.
-    with pytest.raises((UpstreamError, UpstreamUnavailable), match="503"):
-        await client.list_occurrences()
-    assert len(httpx_mock.get_requests()) == 3
 
 
 async def test_html_body_is_a_typed_error(httpx_mock):
@@ -517,29 +482,6 @@ async def test_list_as_of_survives_an_empty_load_date_table(httpx_mock, side_que
     assert result.provenance.as_of and result.provenance.as_of.date() == date(2026, 9, 28)
     load = await client.get_last_load_date()
     assert load.provenance.as_of == result.provenance.as_of
-
-
-async def test_out_of_range_paging_is_rejected_before_any_request():
-    # No httpx_mock responses are registered: any request would fail the test.
-    with pytest.raises(InvalidInput, match="offset"):
-        await client.list_occurrences(offset=-1)
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.list_occurrences(limit=constants.LIMIT_MAX + 1)
-    with pytest.raises(InvalidInput, match="top"):
-        await client.summarize_occurrences(top=0)
-    with pytest.raises(InvalidInput, match="end_date"):
-        await client.summarize_occurrences(end_date="28/09/2026")
-
-
-def test_build_where_bad_date_in_french():
-    with pytest.raises(InvalidInput, match="Entrée invalide") as excinfo:
-        client.build_where(start_date="2026/09/01", lang="fr")
-    assert "date ISO (AAAA-MM-JJ)" in str(excinfo.value)
-
-
-async def test_invalid_limit_in_french():
-    with pytest.raises(InvalidInput, match="limit doit être compris entre 1 et 500"):
-        await client.list_occurrences(limit=0, lang="fr")
 
 
 async def test_summary_provenance_in_french(httpx_mock):

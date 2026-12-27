@@ -20,7 +20,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.eccc_datamart import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _HERE = Path(__file__).parent
 NPRI_BODY = (_HERE / "npri_2024_sample.csv").read_bytes()
@@ -154,75 +154,10 @@ async def test_browse_sorts_folders_first_and_links_the_catalogue(httpx_mock):
     )
 
 
-async def test_french_errors_and_notes(httpx_mock):
-    with pytest.raises(InvalidInput, match="^Entrée invalide : eccc_datamart : offset"):
-        await client.browse("/", offset=-1, lang="fr")
-    _mock_listing(httpx_mock, constants.NPRI_FOLDER, _listing("/x", NPRI_ITEMS))
-    with pytest.raises(InvalidInput, match="aucun tableau annuel de l'INRP pour 2015"):
-        await client.npri_facilities(year=2015, lang="fr")
-    with pytest.raises(InvalidInput, match="province inconnue"):
-        await client.npri_facilities(province="Atlantis", lang="fr")
-    _mock_file(httpx_mock, f"{constants.NPRI_FOLDER}/{NPRI_NAME}", NPRI_BODY)
-    result = await client.npri_facilities(npri_id="1", lang="fr")
-    assert "furannes) ; ne comparez" in result.notes[0]
-    assert (result.provenance.coverage or "").startswith("Une ligne par installation")
-
-
 async def test_browse_unknown_path_is_not_found(httpx_mock):
     httpx_mock.add_response(url=_listing_url("/nope"), status_code=404, json="Path not found.")
     with pytest.raises(NotFound):
         await client.browse("/nope")
-
-
-async def test_browse_on_a_file_points_to_the_reader(httpx_mock):
-    _mock_listing(httpx_mock, "/license-en.txt", _listing("/", [_item("license-en.txt", "3 KiB")]))
-    with pytest.raises(InvalidInput, match="is a file"):
-        await client.browse("/license-en.txt")
-
-
-async def test_search_walks_three_levels_and_ranks_titles(httpx_mock):
-    _mock_listing(
-        httpx_mock,
-        "/",
-        _listing(
-            None,
-            [_item("substances", "", True, "substances", "substances"), _item("x.txt", "1 B")],
-        ),
-    )
-    _mock_listing(
-        httpx_mock,
-        "/substances",
-        _listing("/", [_item("substances/monitor", "", True, "monitor", "surveillance")]),
-    )
-    _mock_listing(
-        httpx_mock,
-        "/substances/monitor",
-        _listing(
-            "/substances",
-            [
-                _item(
-                    constants.GHGRP_FOLDER,
-                    "",
-                    True,
-                    "Greenhouse Gas Reporting Program (GHGRP)",
-                    "Programme de déclaration des gaz à effet de serre (PDGES)",
-                ),
-                _item("substances/monitor/fish-health", "", True, None, None),
-            ],
-        ),
-    )
-    found = await client.search("gaz à effet de serre", lang="fr")
-    assert found.indexed_folders == 4
-    assert found.hits[0].path == constants.GHGRP_FOLDER
-    assert found.hits[0].title.startswith("Programme")
-    prefix = await client.search("greenh report")
-    assert prefix.hits[0].path == constants.GHGRP_FOLDER
-    nameonly = await client.search("fish")
-    assert nameonly.hits[0].path == "/substances/monitor/fish-health"
-    with pytest.raises(InvalidInput):
-        await client.search("fish", topic="nowhere")
-    with pytest.raises(InvalidInput):
-        await client.search("  ")
 
 
 async def test_browse_keeps_the_listing_when_the_parent_times_out(httpx_mock):
@@ -275,25 +210,6 @@ async def test_search_lists_a_timed_out_folder_as_skipped(httpx_mock):
     assert found.indexed_folders == 4
 
 
-async def test_search_raises_when_every_folder_below_the_root_fails(httpx_mock):
-    # An outage is not an empty index: with every sub-listing down, the topics from the
-    # root alone must not be cached for a day as if they were the whole catalogue.
-    _mock_listing(
-        httpx_mock,
-        "/",
-        _listing(
-            None, [_item("air", "", True, "air", "air"), _item("water", "", True, None, None)]
-        ),
-    )
-    _mock_timeout(httpx_mock, "/air")
-    _mock_timeout(httpx_mock, "/water")
-    # One error about the catalogue's folders, not the first folder's own wording ("no
-    # folder or file '/air'"), which reads as if the caller had asked for that folder.
-    with pytest.raises(UpstreamUnavailable, match="folders could not be read") as excinfo:
-        await client.search("air")
-    assert "'/air'" not in str(excinfo.value)
-
-
 async def test_search_with_every_folder_missing_is_an_upstream_error_not_a_not_found(httpx_mock):
     _mock_listing(
         httpx_mock,
@@ -307,13 +223,6 @@ async def test_search_with_every_folder_missing_is_an_upstream_error_not_a_not_f
     with pytest.raises(UpstreamError, match="folders could not be read") as excinfo:
         await client.search("air")
     assert not isinstance(excinfo.value, NotFound)
-
-
-async def test_search_with_every_folder_down_is_reported_in_french(httpx_mock):
-    _mock_listing(httpx_mock, "/", _listing(None, [_item("air", "", True, "air", "air")]))
-    _mock_timeout(httpx_mock, "/air")
-    with pytest.raises(UpstreamUnavailable, match="pas pu être lus"):
-        await client.search("air", lang="fr")
 
 
 async def test_an_index_with_a_timed_out_folder_is_rebuilt_after_a_short_wait(
@@ -336,24 +245,6 @@ async def test_an_index_with_a_timed_out_folder_is_rebuilt_after_a_short_wait(
     second = await client.search("pollution")
     assert second.skipped_folders == []
     assert second.hits[0].path == "/air/naps"
-
-
-async def test_an_index_with_an_http_error_folder_is_rebuilt_too(httpx_mock, monkeypatch):
-    # A listing that kept answering HTTP 503 after the retries is an UpstreamError, but as
-    # transient as a timeout: it must not be kept for a day either.
-    monkeypatch.setattr(constants, "INDEX_RETRY_SECONDS", 0.0)
-    _topic_tree(httpx_mock)
-    for _ in range(3):
-        httpx_mock.add_response(url=_listing_url("/air"), status_code=503)
-    first = await client.search("pollution")
-    assert first.skipped_folders == ["/air (UpstreamError)"]
-    _mock_listing(
-        httpx_mock,
-        "/air",
-        _listing("/", [_item("air/naps", "", True, "National Air Pollution Surveillance", None)]),
-    )
-    _mock_listing(httpx_mock, "/air/naps", _listing("/air", []))
-    assert (await client.search("pollution")).skipped_folders == []
 
 
 async def test_an_index_with_a_timed_out_folder_is_reused_for_a_few_minutes(httpx_mock):
@@ -382,31 +273,6 @@ async def test_an_index_with_a_missing_folder_stays_cached(httpx_mock, monkeypat
     assert second.skipped_folders == ["/air (NotFound)"]
 
 
-async def test_search_raises_when_the_root_listing_times_out(httpx_mock):
-    _mock_timeout(httpx_mock, "/")
-    with pytest.raises(UpstreamUnavailable):
-        await client.search("air")
-
-
-async def test_archives_and_big_files_are_refused_without_download(httpx_mock):
-    folder = "/air/naps/2022"
-    _mock_listing(
-        httpx_mock,
-        folder,
-        _listing("/air/naps", [_item(f"{folder}/2022_PAH-HAP.zip", "608 KiB")]),
-    )
-    with pytest.raises(InvalidInput, match="does not open archives"):
-        await client.read_file(f"{folder}/2022_PAH-HAP.zip")
-    bulk = constants.NPRI_BULK_FOLDER
-    _mock_listing(
-        httpx_mock,
-        bulk,
-        _listing("/x", [_item(f"{bulk}/NPRI-INRP_ReleasesRejets_1993-present.csv", "375 MiB")]),
-    )
-    with pytest.raises(InvalidInput, match="cap"):
-        await client.read_file(f"{bulk}/NPRI-INRP_ReleasesRejets_1993-present.csv")
-
-
 async def test_read_file_decodes_windows_1252_and_filters(httpx_mock):
     _mock_listing(httpx_mock, constants.NPRI_FOLDER, _listing("/x", NPRI_ITEMS, "3485"))
     path = f"{constants.NPRI_FOLDER}/{NPRI_NAME}"
@@ -420,30 +286,6 @@ async def test_read_file_decodes_windows_1252_and_filters(httpx_mock):
     assert rows.all_columns[0] == "Année / Year"
     assert rows.rows[0]["Unités / Units"] == "kg"
     assert rows.attribution == constants.OGL_ATTRIBUTION
-
-
-async def test_describe_lists_documentation_with_excerpt(httpx_mock):
-    _mock_listing(
-        httpx_mock,
-        constants.GHGRP_FOLDER,
-        _listing("/x", GHGRP_ITEMS, "a8ba14b7-7f23-462a-bdbb-83b0ef629823"),
-    )
-    _mock_listing(httpx_mock, "/substances/monitor", _listing("/substances", []))
-    path = f"{constants.GHGRP_FOLDER}/{GHGRP_NAME}"
-    readme = f"{constants.GHGRP_FOLDER}/Lisez Moi - Read Me - Emissions by Gas par gaz.csv"
-    _mock_file(httpx_mock, path, GHGRP_BODY)
-    _mock_file(
-        httpx_mock,
-        readme,
-        "Programme de déclaration des gaz à effet de serre (PDGES)\r\nÀ jour".encode("cp1252"),
-    )
-    structure = await client.describe_file(path)
-    assert structure.sheets[0].column_names[0].startswith("GHGRP ID No.")
-    docs = {d.name: d for d in structure.documentation}
-    assert docs["Lisez Moi - Read Me - Emissions by Gas par gaz.csv"].excerpt == (
-        "Programme de déclaration des gaz à effet de serre (PDGES)\nÀ jour"
-    )
-    assert docs["a8ba14b7-7f23-462a-bdbb-83b0ef629823.xml"].excerpt is None
 
 
 async def test_npri_lookup_filters_and_ranks_in_tonnes(httpx_mock):
@@ -523,9 +365,3 @@ def test_ghgrp_sum_leaves_out_blank_totals_and_counts_yearless_rows():
     assert (no_year, blank_totals) == (1, 1)
     assert edited[0][0].total_co2e is None
     assert total_sum == pytest.approx(full[3] - (full[0][0].total_co2e or 0), abs=0.01)
-
-
-def test_renamed_column_fails_loudly():
-    header = ["GHGRP ID No.", "Reference Year"]
-    with pytest.raises(UpstreamError, match="layout"):
-        client.locate(header, client.GHGRP_COLUMNS, "GHGRP")

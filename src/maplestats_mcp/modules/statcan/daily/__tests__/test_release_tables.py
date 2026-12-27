@@ -14,7 +14,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from maplestats_mcp.modules.statcan.daily import client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
+from maplestats_mcp.shared.errors import NotFound
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 _DAY = "https://www150.statcan.gc.ca/n1/daily-quotidien/180209"
@@ -46,55 +46,10 @@ def _text(html: str) -> str:
                 "(+49,000)."
             ),
         ),
-        (
-            (
-                'fewer people working part time (<span class="nowrap">-1</span>25,000&#160;or '
-                '<span class="nowrap">-3</span>.5%)'
-            ),
-            "fewer people working part time (-125,000 or -3.5%)",
-        ),
-        # dq180209a-fra: spaces for thousands, decimal comma, space before %.
-        (
-            (
-                'Le travail &#224; temps partiel a connu un recul (<span class="nowrap">-1</span>'
-                "37&#160;000), le taux de ch&#244;mage a augment&#233; de&#160;0,1&#160;point "
-                "pour s'&#233;tablir &#224;&#160;5,9&#160;%."
-            ),
-            (
-                "Le travail à temps partiel a connu un recul (-137 000), le taux de chômage a "
-                "augmenté de 0,1 point pour s'établir à 5,9 %."
-            ),
-        ),
-        # dq261106a-fra, October 2026 LFS.
-        (
-            (
-                'l\'&#206;le-du-Prince-&#201;douard (<span class="nowrap">-1</span>&#160;300; '
-                '<span class="nowrap">-1</span>,3&#160;%)'
-            ),
-            "l'Île-du-Prince-Édouard (-1 300; -1,3 %)",
-        ),
         # dq261019a-eng (CPI, September 2026) and dq121130a-eng (GDP, 2012).
         (
             'fresh vegetables (<span class="nowrap">-2</span>.9%) and sugar',
             "fresh vegetables (-2.9%) and sugar",
-        ),
-        (
-            'Mining and oil and gas extraction (<span class="nowrap">-2</span>.0%) and',
-            "Mining and oil and gas extraction (-2.0%) and",
-        ),
-        # A Unicode minus reads as an ASCII one.
-        ("prices fell &#8722;2.3% and 1&#8722;2 points", "prices fell -2.3% and 1-2 points"),
-        # Typographic superscripts stay attached; screen-reader text is its own phrase.
-        (
-            "le&#160;1<sup>er</sup>&#160;mars, vol.&#160;94, n<sup>o</sup>&#160;11",
-            "le 1er mars, vol. 94, no 11",
-        ),
-        (
-            (
-                'dashboard (<a href="x"><span class="navaid">Catalogue number</span>71-607-X</a>) '
-                'and (<a><span class="wb-inv">Catalogue number</span>71-001-X</a>)'
-            ),
-            "dashboard (Catalogue number 71-607-X) and (Catalogue number 71-001-X)",
         ),
         # Block elements still separate words, with or without whitespace around them.
         ("<div><p>One</p>two<ul><li>a</li><li>b</li></ul></div>", "One two a b"),
@@ -119,15 +74,6 @@ async def test_article_text_and_release_tables(httpx_mock):
         ("Table 3", "Labour force characteristics by province – Seasonally adjusted"),
     ]
     assert article.release_tables[2].url == f"{_DAY}/t003a-eng.htm"
-
-
-async def test_french_article_text(httpx_mock):
-    httpx_mock.add_response(url=_ARTICLE_FR, text=_fixture("dq180209a_fra.htm"))
-    article = await client.get_article("dq180209a", lang="fr")
-    assert "(-137 000)" in article.sections[0].text
-    assert "5,9 %" in article.sections[0].text
-    assert article.release_tables[0].number == "Tableau 1"
-    assert article.release_tables[2].url == f"{_DAY}/t003a-fra.htm"
 
 
 async def test_alberta_january_2018_as_first_published(httpx_mock):
@@ -205,20 +151,6 @@ async def test_unknown_table_number_lists_the_tables(httpx_mock):
     httpx_mock.add_response(url=_ARTICLE_EN, text=_fixture("dq180209a_eng.htm"))
     with pytest.raises(NotFound, match="Table 1, Table 2, Table 3"):
         await client.get_release_tables("dq180209a", tables=[9])
-
-
-async def test_limit_out_of_range_is_invalid():
-    with pytest.raises(InvalidInput):
-        await client.get_release_tables("dq180209a", limit=0)
-
-
-async def test_release_without_tables_says_so(httpx_mock):
-    page = _fixture("dq180209a_eng.htm")
-    page = page[: page.index('<div class="tablebtn')] + "</section></main></body></html>"
-    httpx_mock.add_response(url=_ARTICLE_EN, text=page)
-    result = await client.get_release_tables("dq180209a")
-    assert result.tables == [] and result.available_tables == []
-    assert result.note is not None and "no tables" in result.note
 
 
 def test_pre_2014_links_and_2012_table_layout():

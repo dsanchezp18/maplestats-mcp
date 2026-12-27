@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.ilo import client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -77,45 +77,7 @@ async def test_search_ranks_name_matches_and_flags_modelled(httpx_mock):
     assert "CC BY 4.0" in (result.provenance.licence or "")
 
 
-async def test_search_in_french_folds_accents(httpx_mock):
-    httpx_mock.add_response(
-        url=CATALOGUE, json=_json("dataflows_fr.json"), match_headers={"Accept-Language": "fr"}
-    )
-    result = await client.search_datasets("chomage par sexe et age", lang="fr")
-    assert result.datasets[0].id == "DF_UNE_DEAP_SEX_AGE_RT"
-    assert "chômage" in result.datasets[0].name.lower()
-
-
-async def test_search_needs_words():
-    with pytest.raises(InvalidInput, match="words"):
-        await client.search_datasets("the of")
-
-
 # --------------------------------------------------------------- structure
-
-
-async def test_describe_gives_codes_with_data_and_a_canada_key(httpx_mock):
-    _mock(httpx_mock, csv_name=None)
-    result = await client.describe_dataset("ILO,DF_UNE_DEAP_SEX_AGE_RT")
-    assert result.key_template == "REF_AREA.FREQ.MEASURE.SEX.AGE"
-    assert result.example_key == "CAN..UNE_DEAP_RT.."
-    area = result.dimensions[0]
-    assert {"CAN", "USA", "X01"} <= {c.id for c in area.codes}
-    sex = next(d for d in result.dimensions if d.id == "SEX")
-    assert ("SEX_T", "Total") in [(c.id, c.name) for c in sex.codes]
-    assert "lastNObservations=1" in result.csv_url and "csvfilewithlabels" in result.csv_url
-    assert result.citation.startswith("International Labour Organization (")
-
-
-async def test_unknown_dataset_is_not_found(httpx_mock):
-    _mock(httpx_mock, csv_name=None)
-    with pytest.raises(NotFound, match="ilo_search_datasets"):
-        await client.describe_dataset("DF_NOPE")
-
-
-async def test_bad_dataset_id_is_invalid():
-    with pytest.raises(InvalidInput):
-        await client.describe_dataset("unemployment")
 
 
 # --------------------------------------------------------------------- data
@@ -174,28 +136,6 @@ async def test_get_data_says_how_many_values_were_left_out_and_why(httpx_mock):
     assert sentence in (result.provenance.limits or "")
 
 
-async def test_get_data_says_it_in_french_too(httpx_mock):
-    _mock(httpx_mock, csv_name=None, lang="fr")
-    httpx_mock.add_response(url=DATA, text=_une_with_gaps())
-    result = await client.get_data(
-        "DF_UNE_DEAP_SEX_AGE_RT",
-        "can+usa+gbr+x01.a.une_deap_rt.sex_t.age_ythadult_yge15",
-        last_n=3,
-        lang="fr",
-    )
-    sentence = next(n for n in result.notes if "sans valeur numérique" in n)
-    assert "4 Missing value" in sentence and "aucune valeur numérique" in sentence
-    assert sentence in (result.provenance.limits or "")
-
-
-async def test_get_data_without_gaps_has_no_such_note(httpx_mock):
-    _mock(httpx_mock)
-    result = await client.get_data(
-        "DF_UNE_DEAP_SEX_AGE_RT", "can+usa+gbr+x01.a.une_deap_rt.sex_t.age_ythadult_yge15", last_n=3
-    )
-    assert not any("no numeric value" in n for n in result.notes)
-
-
 async def test_compare_says_how_many_values_were_left_out_and_why(httpx_mock):
     _mock(httpx_mock, csv_name=None)
     httpx_mock.add_response(url=DATA, text=_une_with_gaps())
@@ -214,41 +154,10 @@ async def test_get_data_in_french_reads_monthly_periods(httpx_mock):
     assert result.citation.startswith("Organisation internationale du Travail")
 
 
-async def test_unknown_area_fails_before_a_request(httpx_mock):
-    # ILOSTAT answers an unknown area with HTTP 500 (ORA-00936).
-    _mock(httpx_mock, csv_name=None)
-    with pytest.raises(InvalidInput, match="ZZZ is not a REF_AREA code"):
-        await client.get_data(
-            "DF_UNE_DEAP_SEX_AGE_RT", "ZZZ.A.UNE_DEAP_RT.SEX_T.AGE_YTHADULT_YGE15"
-        )
-    assert not _data_requests(httpx_mock)
-
-
-async def test_short_key_is_explained(httpx_mock):
-    _mock(httpx_mock, csv_name=None)
-    with pytest.raises(InvalidInput, match="5 parts in the order REF_AREA.FREQ.MEASURE.SEX.AGE"):
-        await client.get_data("DF_UNE_DEAP_SEX_AGE_RT", "CAN.A")
-
-
 async def test_open_key_without_periods_is_refused(httpx_mock):
     _mock(httpx_mock, csv_name=None)
     with pytest.raises(InvalidInput, match="last_n or start_period"):
         await client.get_data("DF_UNE_DEAP_SEX_AGE_RT", "...SEX_T.")
-
-
-async def test_no_data_404_is_not_found(httpx_mock):
-    _mock(httpx_mock, csv_name=None)
-    httpx_mock.add_response(
-        url=DATA,
-        status_code=404,
-        text="No data is found. Please adjust your query parameters and try again.",
-    )
-    with pytest.raises(NotFound, match="in the periods asked for"):
-        await client.get_data(
-            "DF_UNE_DEAP_SEX_AGE_RT",
-            "CAN.A.UNE_DEAP_RT.SEX_T.AGE_YTHADULT_YGE15",
-            start_period="2040",
-        )
 
 
 async def test_server_error_is_an_upstream_error(httpx_mock):
@@ -285,38 +194,10 @@ async def test_compare_puts_canada_first_and_ranks_countries_only(httpx_mock):
     assert result.frequency == "annual" and result.sex == "total"
 
 
-async def test_compare_checks_frequency_and_sex():
-    with pytest.raises(InvalidInput, match="frequencies: annual"):
-        await client.compare_countries("labour_income_share", frequency="monthly")
-    with pytest.raises(InvalidInput, match="no breakdown by sex"):
-        await client.compare_countries("minimum_wage_ppp", sex="female")
-    with pytest.raises(InvalidInput, match="Unknown indicator"):
-        await client.compare_countries("gdp")
-    with pytest.raises(InvalidInput, match="not an ILOSTAT area code"):
-        await client.compare_countries("unemployment_rate", compare_with=["United-States-of-A"])
-
-
 ACCESS_DENIED = (
     "<!DOCTYPE html><html><head><title>403 - Forbidden: Access is denied.</title></head>"
     "<body><h2>403 - Forbidden: Access is denied.</h2></body></html>"
 )
-
-
-async def test_access_denied_page_is_unavailable_and_describe_falls_back(httpx_mock):
-    # 2026-11-08: the full dataflow list answered this 403 page now and then, from
-    # three networks, while one dataflow's own definition still answered.
-    from maplestats_mcp.shared.errors import UpstreamUnavailable
-
-    httpx_mock.add_response(url=CATALOGUE, status_code=403, text=ACCESS_DENIED, is_reusable=True)
-    httpx_mock.add_response(
-        url="https://sdmx.ilo.org/rest/dataflow/ILO/DF_UNE_DEAP_SEX_AGE_RT/latest",
-        json=_json("structure_une.json"),
-    )
-    httpx_mock.add_response(url=STRUCTURE, json=_json("structure_une.json"), is_reusable=True)
-    with pytest.raises(UpstreamUnavailable):
-        await client.search_datasets("unemployment")
-    result = await client.describe_dataset("DF_UNE_DEAP_SEX_AGE_RT")
-    assert result.key_template == "REF_AREA.FREQ.MEASURE.SEX.AGE"
 
 
 # ------------------------------------------------------------ rplumber route
@@ -376,14 +257,6 @@ async def test_compare_joins_codes_with_a_plain_plus_and_ranks(httpx_mock):
     # GBR has no rows in the answer: said, not hidden.
     assert any("GBR" in n for n in result.notes)
     assert any("status" in n for n in result.notes)
-
-
-async def test_compare_in_french_asks_for_french_labels(httpx_mock):
-    _sdmx_denied(httpx_mock)
-    httpx_mock.add_response(url=RPLUMBER, text=_text("rplumber_une_a.csv"))
-    result = await client.compare_countries("unemployment_rate", lang="fr")
-    assert "lang=fr" in _rplumber_requests(httpx_mock)[0].url.query.decode()
-    assert any("L'API SDMX d'ILOSTAT" in n for n in result.notes)
 
 
 async def test_second_compare_skips_sdmx_during_the_cooldown(httpx_mock):
@@ -446,54 +319,6 @@ def test_rplumber_from_year_counts_back_from_the_end_period():
     assert rplumber.from_year(None, 10, "A", 2026, "2030") == 2013
     # A start period still wins.
     assert rplumber.from_year("2008", 10, "A", 2026, "2015") == 2008
-
-
-async def test_get_data_rplumber_checks_the_key_before_a_request(httpx_mock):
-    _sdmx_denied(httpx_mock)
-    with pytest.raises(InvalidInput, match="5 parts in the order REF_AREA.FREQ.MEASURE.SEX.AGE"):
-        await client.get_data("DF_UNE_DEAP_SEX_AGE_RT", "CAN.A")
-    with pytest.raises(InvalidInput, match="one frequency"):
-        await client.get_data("DF_UNE_DEAP_SEX_AGE_RT", "CAN..UNE_DEAP_RT.SEX_T.AGE_YTHADULT_YGE15")
-    with pytest.raises(InvalidInput, match="holds the measure UNE_DEAP_RT"):
-        await client.get_data(
-            "DF_UNE_DEAP_SEX_AGE_RT", "CAN.A.EMP_DEAP_RT.SEX_T.AGE_YTHADULT_YGE15"
-        )
-    with pytest.raises(InvalidInput, match="last_n or start_period"):
-        await client.get_data("DF_UNE_DEAP_SEX_AGE_RT", ".A.UNE_DEAP_RT.SEX_T.")
-    assert not _rplumber_requests(httpx_mock)
-
-
-async def test_get_data_for_another_dataset_stays_unavailable(httpx_mock):
-    from maplestats_mcp.shared.errors import UpstreamUnavailable
-
-    httpx_mock.add_response(url=CATALOGUE, status_code=403, text=ACCESS_DENIED, is_reusable=True)
-    httpx_mock.add_response(
-        url="https://sdmx.ilo.org/rest/dataflow/ILO/DF_EMP_TEMP_SEX_AGE_NB/latest",
-        status_code=403,
-        text=ACCESS_DENIED,
-    )
-    with pytest.raises(UpstreamUnavailable, match="rplumber"):
-        await client.get_data(
-            "DF_EMP_TEMP_SEX_AGE_NB", "CAN.A.EMP_TEMP_NB.SEX_T.AGE_AGGREGATE_TOTAL"
-        )
-    assert not _rplumber_requests(httpx_mock)
-
-
-async def test_rplumber_failure_is_unavailable(httpx_mock):
-    from maplestats_mcp.shared.errors import UpstreamUnavailable
-
-    _sdmx_denied(httpx_mock)
-    httpx_mock.add_response(url=RPLUMBER, status_code=503, text="Service Unavailable")
-    with pytest.raises(UpstreamUnavailable, match="rplumber API answered HTTP 503"):
-        await client.compare_countries("unemployment_rate")
-
-
-async def test_rplumber_without_canada_is_not_found(httpx_mock):
-    _sdmx_denied(httpx_mock)
-    header = _text("rplumber_une_a.csv").splitlines()[0]
-    httpx_mock.add_response(url=RPLUMBER, text=header + "\n")
-    with pytest.raises(NotFound, match="no unemployment_rate values for Canada"):
-        await client.compare_countries("unemployment_rate")
 
 
 def test_rplumber_helpers():

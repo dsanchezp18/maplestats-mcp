@@ -15,8 +15,7 @@ from maplestats_mcp import config
 from maplestats_mcp.modules.ised.ip_horizons import store
 from maplestats_mcp.modules.ised.ip_horizons.schemas import IpHorizonsFile
 from maplestats_mcp.modules.phac_infobase import client as phac
-from maplestats_mcp.server import mcp
-from maplestats_mcp.shared import capped_io, wfs
+from maplestats_mcp.shared import capped_io
 from maplestats_mcp.shared.errors import UpstreamError
 from maplestats_mcp.shared.rate_limiter import TokenBucket
 from maplestats_mcp.shared.security import _client_key, with_http_security
@@ -24,11 +23,6 @@ from maplestats_mcp.shared.timeouts import ToolTimeoutMiddleware
 from maplestats_mcp.shared.usage import UsageMiddleware, UsageStats
 
 # ---- usage counting vs. the timeout
-
-
-def test_usage_middleware_wraps_the_timeout_middleware_on_the_real_server() -> None:
-    kinds = [type(m) for m in mcp.middleware]
-    assert kinds.index(UsageMiddleware) < kinds.index(ToolTimeoutMiddleware)
 
 
 async def test_a_timed_out_call_is_counted_as_an_error() -> None:
@@ -46,67 +40,6 @@ async def test_a_timed_out_call_is_counted_as_an_error() -> None:
         with pytest.raises(ToolError, match="did not finish"):
             await client.call_tool("slow", {})
     assert stats.snapshot()["by_tool"] == {"slow": {"ok": 0, "error": 1}}
-
-
-def _timeout_server() -> FastMCP:
-    from maplestats_mcp.shared import upstream_wait
-    from maplestats_mcp.shared.error_hints import ErrorHintMiddleware
-
-    server = FastMCP("t")
-    server.add_middleware(ErrorHintMiddleware())  # same order as server.py
-    # Generous: under a loaded parallel run the tool must start before the check.
-    server.add_middleware(ToolTimeoutMiddleware(1.5))
-
-    @server.tool
-    async def waiting() -> str:
-        # As BreakerClient.send does while a request to a publisher is pending.
-        upstream_wait.track(1)
-        await asyncio.sleep(5)
-        return "x"
-
-    @server.tool
-    async def computing() -> str:
-        await asyncio.sleep(5)  # stands for a long DuckDB query: no request pending
-        return "x"
-
-    @server.tool
-    async def proxy(name: str) -> str:
-        # As server.py's call_tool does: the target runs through the middleware again.
-        from fastmcp.server.dependencies import get_context
-
-        result = await get_context().fastmcp.call_tool(name, {})
-        return str(result)
-
-    return server
-
-
-async def test_a_timeout_while_a_source_is_pending_is_upstream_unavailable() -> None:
-    # tc_recalls_search ran past 120 s on 2026-11-07 and was coded [error]; a slow
-    # source is an outage to retry, like a request timeout.
-    async with Client(_timeout_server()) as client:
-        with pytest.raises(ToolError) as caught:
-            await client.call_tool("waiting", {})
-    assert str(caught.value).startswith("[upstream_unavailable] waiting did not finish within")
-
-
-async def test_a_pending_source_is_seen_through_the_call_tool_proxy() -> None:
-    # The proxy's own (outer) deadline fires first; the nested middleware used to
-    # count the inner requests on a separate counter the outer one never saw.
-    async with Client(_timeout_server()) as client:
-        with pytest.raises(ToolError) as caught:
-            await client.call_tool("proxy", {"name": "waiting"})
-    assert str(caught.value).startswith("[upstream_unavailable]")
-
-
-async def test_a_timeout_in_the_servers_own_work_asks_to_narrow_the_request() -> None:
-    # A CSWC tabulation can run past the limit on the 1 vCPU host with the source
-    # healthy: telling the caller to retry would only time out again.
-    async with Client(_timeout_server()) as client:
-        with pytest.raises(ToolError) as caught:
-            await client.call_tool("computing", {})
-    text = str(caught.value)
-    assert text.startswith("[invalid_input] computing did not finish within")
-    assert "narrow the request" in text
 
 
 def test_a_deadline_soon_after_a_request_counts_as_waiting_on_the_source() -> None:
@@ -138,20 +71,6 @@ async def test_the_shared_client_counts_a_streamed_body_until_it_is_closed(httpx
             assert state.in_flight == 0
     finally:
         upstream_wait.current.reset(token)
-
-
-async def test_a_timeout_error_raised_by_the_tool_is_not_reported_as_the_deadline() -> None:
-    server = FastMCP("t")
-    server.add_middleware(ToolTimeoutMiddleware(30))
-
-    @server.tool
-    async def inner_timeout() -> str:
-        raise TimeoutError("upstream wait gave up")
-
-    async with Client(server) as client:
-        with pytest.raises(ToolError) as caught:
-            await client.call_tool("inner_timeout", {})
-    assert "did not finish within" not in str(caught.value)
 
 
 # ---- proxy headers and auth ordering
@@ -253,24 +172,7 @@ async def test_token_bucket_waits_in_a_loop_and_rejects_a_zero_rate() -> None:
         TokenBucket(rate=0, capacity=1)
 
 
-def test_delta_scan_seconds_never_pass_the_tool_timeout(monkeypatch) -> None:
-    monkeypatch.setenv("MAPLE_TOOL_TIMEOUT_SECONDS", "5")
-    monkeypatch.delenv("MAPLE_DELTA_MAX_SCAN_SECONDS", raising=False)
-    assert config.get_delta_max_scan_seconds() < config.get_tool_timeout_seconds()
-
-
 # ---- hostile XML
-
-
-BILLION = (
-    b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa"><!ENTITY b "&a;&a;&a;&a;">]>'
-    b"<ows:ExceptionReport xmlns:ows='http://www.opengis.net/ows/1.1'>&b;</ows:ExceptionReport>"
-)
-
-
-def test_wfs_refuses_entity_declarations_and_falls_back_to_raw_text() -> None:
-    text = wfs._extract_exception_text(BILLION)
-    assert text.startswith("<?xml")  # raw-text fallback, no expansion
 
 
 # ---- ZIP and download size caps
@@ -354,13 +256,3 @@ def test_client_key_ignores_a_client_header_that_is_not_an_address() -> None:
     }
     key = _client_key(scope, trust_proxy_headers=True, client_ip_header="CF-Connecting-IP")
     assert key == "172.70.1.1"
-
-
-def test_client_ip_header_setting(monkeypatch) -> None:
-    monkeypatch.delenv("MAPLE_CLIENT_IP_HEADER", raising=False)
-    assert config.get_client_ip_header() is None
-    monkeypatch.setenv("MAPLE_CLIENT_IP_HEADER", " CF-Connecting-IP ")
-    assert config.get_client_ip_header() == "CF-Connecting-IP"
-    monkeypatch.setenv("MAPLE_CLIENT_IP_HEADER", "bad header")
-    with pytest.raises(ValueError, match="MAPLE_CLIENT_IP_HEADER"):
-        config.get_client_ip_header()

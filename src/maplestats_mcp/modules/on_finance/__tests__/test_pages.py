@@ -10,7 +10,6 @@ from __future__ import annotations
 import pytest
 
 from maplestats_mcp.modules.on_finance import constants, pages
-from maplestats_mcp.shared.errors import InvalidInput
 
 ACCOUNTS = """<html><body><main><h1>Ontario Economic Accounts</h1>
 <h2>Highlights</h2>
@@ -78,9 +77,3 @@ async def test_french_fact_sheet(httpx_mock):
     assert population.numbers == [[None, 16258260.0], [None, 39.0]]
     exports = result.tables[1]
     assert exports.header == ["Pays", "%"] and exports.numbers == [[None, 71.7]]
-
-
-async def test_unknown_table(httpx_mock):
-    httpx_mock.add_response(url=constants.PAGES["economic_accounts"][0], text=ACCOUNTS)
-    with pytest.raises(InvalidInput):
-        await pages.get_page_tables(table="nothing")

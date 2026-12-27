@@ -18,7 +18,6 @@ import pytest
 from openpyxl import Workbook
 
 from maplestats_mcp.modules.ab_opendata import budget_sheets, client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 CURRENT_ID = "8055ff9a-6109-45ac-b4dc-b90084c0d28d"
 HISTORY_ID = "d0b5f7a3-4b4a-4c2d-9c11-0a8b6f7f3e21"
@@ -411,34 +410,11 @@ async def test_a_part_lists_its_tables_and_a_table_is_read(budget):
     assert "Open Government Licence" in (result.provenance.licence or "")
 
 
-async def test_exact_title_wins_over_a_longer_one(budget):
-    result = await client.get_budget_table(part="other", table="Statement of Operations")
-    assert result.table == "Sch 3 St of Ops"
-    filtered = await client.get_budget_table(part="other", table="Sch 3", contains="expense")
-    assert [r.label for r in filtered.rows] == ["Operating expense"]
-    assert filtered.total_rows == 1
-
-
 async def test_an_older_budget_comes_from_the_history_dataset(budget):
     result = await client.get_budget_table(edition=2024, part="other", table="Historical")
     assert result.edition == 2024 and result.fiscal_plan == "2024-27"
     assert result.dataset == constants.BUDGET_DATASET_HISTORY
     assert result.rows[0].label == "Personal income tax"
-
-
-@pytest.mark.parametrize(
-    ("kwargs", "error"),
-    [
-        ({"part": "nothing"}, InvalidInput),
-        ({"table": "KeyAssumptions"}, InvalidInput),
-        ({"part": "other", "table": "zzz"}, InvalidInput),
-        ({"edition": 2010}, InvalidInput),
-        ({"edition": 2019}, NotFound),
-    ],
-)
-async def test_bad_arguments_are_refused(budget, kwargs, error):
-    with pytest.raises(error):
-        await client.get_budget_table(**kwargs)
 
 
 def test_a_line_item_with_a_header_word_and_year_sized_figures_is_data():

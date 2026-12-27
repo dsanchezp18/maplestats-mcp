@@ -12,7 +12,7 @@ import pytest
 
 from maplestats_mcp.modules.statcan.daily import client
 from maplestats_mcp.modules.statcan.wds import constants as wds_constants
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 _UPCOMING_URL = "https://www150.statcan.gc.ca/n1/dai-quo/cal2-eng.htm"
 _MAJOR_URL = "https://www150.statcan.gc.ca/n1/dai-quo/cal1-eng.htm"
@@ -256,10 +256,3 @@ async def test_release_files_old_layout_maps_cansim_numbers(httpx_mock):
     (survey,) = release.surveys
     assert survey.sdds == 1301 and survey.name is None
     assert [(p.catalogue_number, p.title) for p in release.products] == [("13-010-X", None)]
-
-
-async def test_release_files_rejects_bad_previous():
-    with pytest.raises(InvalidInput):
-        await client.get_release_files("dq261030a", previous=13)
-    with pytest.raises(InvalidInput):
-        await client.get_release_files("not an article")

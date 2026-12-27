@@ -8,7 +8,6 @@ import pytest
 
 from maplestats_mcp.modules.calc import compute
 from maplestats_mcp.modules.calc.schemas import InputSeries
-from maplestats_mcp.modules.statcan.pumf import tabulate
 from maplestats_mcp.modules.statcan.wds import transforms
 from maplestats_mcp.shared.errors import InvalidInput
 from maplestats_mcp.shared.transform import TransformRequest, aggregate, transform_series
@@ -107,18 +106,3 @@ async def test_a_rate_is_known_by_its_code_when_the_units_cannot_be_read(monkeyp
             lang="en",
         )
         assert result.points[-1].value == pytest.approx(value)
-
-
-@pytest.mark.parametrize(
-    ("label", "reserve"),
-    [
-        ("Not available", True),
-        ("Non disponible", True),
-        ("Unknown", True),
-        ("Not stated", True),
-        ("Available for work", False),
-        ("Total income", False),
-    ],
-)
-def test_reserve_code_labels(label, reserve):
-    assert bool(tabulate._RESERVE_LABEL.search(label)) is reserve

@@ -254,45 +254,6 @@ async def test_ratio_latest_reads_extra_periods(fake_sources):
     assert result.points[0].period == "2025-09"
 
 
-async def test_ratio_refuses_bad_arguments(fake_sources):
-    with pytest.raises(InvalidInput, match="exactly one"):
-        await client.ratio(
-            SeriesRef(vector_id=1, boc_series="V39079"),
-            SeriesRef(vector_id=2062811),
-            start=None,
-            end=None,
-            latest_n=1,
-            frequency=None,
-            aggregation="average",
-            multiplier=1,
-            lang="en",
-        )
-    with pytest.raises(InvalidInput, match="latest_n"):
-        await client.ratio(
-            SeriesRef(vector_id=2064512),
-            SeriesRef(vector_id=2062811),
-            start=None,
-            end=None,
-            latest_n=0,
-            frequency=None,
-            aggregation="average",
-            multiplier=1,
-            lang="en",
-        )
-    with pytest.raises(NotFound, match="v999"):
-        await client.ratio(
-            SeriesRef(vector_id=999),
-            SeriesRef(vector_id=2062811),
-            start="2025-09",
-            end="2025-09",
-            latest_n=1,
-            frequency=None,
-            aggregation="average",
-            multiplier=1,
-            lang="en",
-        )
-
-
 async def test_rank_expands_a_starred_coordinate(fake_sources):
     result = await client.rank(
         None,
@@ -342,48 +303,6 @@ async def test_rank_gives_the_total_apart(fake_sources, monkeypatch):
         assert any(note in n for n in result.notes)
 
 
-async def test_rank_says_when_a_listed_series_is_canada(fake_sources):
-    result = await client.rank(
-        [SeriesRef(vector_id=2064512), SeriesRef(vector_id=2062811)],
-        product_id=None,
-        coordinate=None,
-        exclude_member_ids=None,
-        period="2025-09",
-        order="descending",
-        frequency=None,
-        aggregation="average",
-        lang="en",
-    )
-    assert result.total is None and len(result.entries) == 2
-    assert any("takes a rank" in n for n in result.notes)
-
-
-async def test_rank_says_when_it_mixes_a_province_and_its_city(fake_sources, monkeypatch):
-    members = [
-        {"memberId": 1, "memberNameEn": "Canada", "parentMemberId": None},
-        {"memberId": 6, "memberNameEn": "Quebec", "parentMemberId": 1},
-        {"memberId": 10, "memberNameEn": "Montreal", "parentMemberId": 6},
-    ]
-
-    async def cube(pid):
-        return {"dimension": [{"dimensionPositionId": 1, "member": members}]}, False
-
-    monkeypatch.setattr(wds, "cube_metadata_raw", cube)
-    result = await client.rank(
-        None,
-        product_id="14-10-0287",
-        coordinate="*.7.1.1.1.1",
-        exclude_member_ids=None,
-        period="2025-09",
-        order="descending",
-        frequency=None,
-        aggregation="average",
-        lang="en",
-    )
-    assert [e.label for e in result.entries] == ["Montreal", "Quebec"]
-    assert any("mixes levels: Quebec contain" in n for n in result.notes)
-
-
 def test_the_total_of_a_dimension():
     def member(i: int, name: str, parent: int | None = None) -> dict[str, Any]:
         return {"memberId": i, "memberNameEn": name, "parentMemberId": parent}
@@ -401,22 +320,6 @@ def test_the_total_of_a_dimension():
     assert total(study, [member(1, "Canada"), *provinces]) is None
     # Two members leave nothing to rank without the total.
     assert total(geography, [member(1, "Canada"), member(2, "Ontario", 1)]) is None
-
-
-async def test_ratio_side_aggregations_need_a_frequency(fake_sources):
-    with pytest.raises(InvalidInput, match="need frequency"):
-        await client.ratio(
-            SeriesRef(vector_id=2064512),
-            SeriesRef(vector_id=2062811),
-            start=None,
-            end=None,
-            latest_n=1,
-            frequency=None,
-            aggregation="average",
-            multiplier=1,
-            lang="en",
-            numerator_aggregation="sum",
-        )
 
 
 async def test_rank_names_the_members_that_are_not_a_series_of_the_table(fake_sources):
@@ -572,45 +475,6 @@ async def test_ratio_growth_and_count_changes_carry_statcan_quality_flags(
     assert [e.status for e in changes.events] == ["use with caution"]
     assert [v.status for v in changes.series.values_used] == ["use with caution"]
     assert any("2025-09" in n and "use with caution" in n for n in changes.notes)
-
-
-async def test_rank_needs_a_star_and_one_input_form(fake_sources):
-    with pytest.raises(InvalidInput, match="exactly one '\\*'"):
-        await client.rank(
-            None,
-            product_id="14100287",
-            coordinate="1.7.1.1.1.1",
-            exclude_member_ids=None,
-            period=None,
-            order="descending",
-            frequency=None,
-            aggregation="average",
-            lang="en",
-        )
-    with pytest.raises(InvalidInput, match="not both"):
-        await client.rank(
-            [SeriesRef(vector_id=2063004)],
-            product_id="14100287",
-            coordinate="*.7",
-            exclude_member_ids=None,
-            period=None,
-            order="descending",
-            frequency=None,
-            aggregation="average",
-            lang="en",
-        )
-    with pytest.raises(InvalidInput, match="2 to"):
-        await client.rank(
-            [SeriesRef(vector_id=2063004)],
-            product_id=None,
-            coordinate=None,
-            exclude_member_ids=None,
-            period=None,
-            order="descending",
-            frequency=None,
-            aggregation="average",
-            lang="en",
-        )
 
 
 async def test_cagr_end_to_end(fake_sources):

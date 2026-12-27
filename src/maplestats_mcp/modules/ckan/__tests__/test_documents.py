@@ -6,10 +6,8 @@ from __future__ import annotations
 from urllib.parse import parse_qs, urlparse
 
 import httpx
-import pytest
 
 from maplestats_mcp.modules.ckan import documents
-from maplestats_mcp.shared.errors import InvalidInput
 
 BASE = "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/"
 
@@ -118,26 +116,3 @@ async def test_resources_sharing_a_field_list_are_read_once(httpx_mock):
     (dictionary,) = docs.data_dictionary
     assert dictionary.resource_names == ["profiles-2011", "profiles-2016"]
     assert any("left the field notes empty" in n for n in docs.notes)
-
-
-async def test_a_dataset_without_datastore_says_so(httpx_mock):
-    package = {**DASHBOARD, "resources": [{"id": "r9", "name": "data.zip", "format": "ZIP"}]}
-    _mock(httpx_mock, package)
-    docs = await documents.get_dataset_documents("toronto", "toronto-s-dashboard-key-indicators")
-    assert docs.data_dictionary == []
-    assert any("No DataStore resource" in n for n in docs.notes)
-
-
-async def test_french_notes(httpx_mock):
-    package = {**DASHBOARD, "resources": []}
-    _mock(httpx_mock, package)
-    docs = await documents.get_dataset_documents(
-        "toronto", "toronto-s-dashboard-key-indicators", lang="fr"
-    )
-    assert any("Aucune ressource DataStore" in n for n in docs.notes)
-    assert docs.documents[0].title == "Page d'information"
-
-
-async def test_an_empty_dataset_id_is_refused():
-    with pytest.raises(InvalidInput):
-        await documents.get_dataset_documents("toronto", "  ")

@@ -40,19 +40,6 @@ CCHS_FMT_DO = 'label define GEOGPRV_FMT 10 "NL" 35 "Ontario"\n'
 CCHS_VALE_DO = "label values GEOGPRV GEOGPRV_FMT\n"
 CCHS_LBE_DO = 'label variable GEOGPRV   "Province of residence"\n'
 
-EICS_VARE = """VARIABLE LABELS
-    GENDER         "Gender of respondent"
-    WTPM           "Weight"
-."""
-
-EICS_VALE = """VALUE LABELS
-              /GENDER
-                  "1"   "Men+"
-                  "2"   "Women+"
-              /AF_05
-                    1   "You"
-."""
-
 
 def test_lfs_csv_in_both_languages():
     english = codebooks.parse_codebook_csv(LFS_CSV, "en")
@@ -105,23 +92,6 @@ def test_label_sets_attached_from_another_do_file():
     assert (found["GEOGPRV"].position, found["GEOGPRV"].width) == (31, 2)
     assert [v.label for v in found["GEOGPRV"].values] == ["NL", "Ontario"]
     assert "GEOGPRV_FMT" not in found
-
-
-def test_one_label_set_labels_every_variable_it_is_attached_to():
-    found = codebooks.parse_stata_do(
-        'label define yn 1 "Yes" 2 "No"\nlabel values q1 yn\nlabel values q2 yn\n'
-    )
-    for name in ("Q1", "Q2"):
-        assert [(v.code, v.label) for v in found[name].values] == [("1", "Yes"), ("2", "No")]
-    assert "YN" not in found
-
-
-def test_spss_labels():
-    found = codebooks.parse_spss(EICS_VARE)
-    codebooks.merge(found, codebooks.parse_spss(EICS_VALE))
-    assert found["GENDER"].label == "Gender of respondent"
-    assert [(v.code, v.label) for v in found["GENDER"].values] == [("1", "Men+"), ("2", "Women+")]
-    assert found["AF_05"].values[0].label == "You"
 
 
 SAS = {

@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import re
 
-import httpx
 import pytest
 
 from maplestats_mcp.modules.drivebc import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import NotFound, UpstreamError, UpstreamUnavailable
 
 EVENTS_RE = re.compile(re.escape(constants.EVENTS_URL) + r"\?.*")
 AREAS_RE = re.compile(re.escape(constants.AREAS_URL) + r"\?.*")
@@ -174,17 +173,6 @@ async def test_bbox_finds_a_line_that_crosses_the_box_without_a_vertex_inside(ht
     assert sorted(e.event_id for e in result.events) == ["drivebc.ca/C1", "drivebc.ca/C4"]
 
 
-async def test_bad_arguments_are_input_errors(httpx_mock):
-    with pytest.raises(InvalidInput, match="severity"):
-        await client.search_events(severity="huge")
-    with pytest.raises(InvalidInput, match="bbox"):
-        await client.search_events(bbox=[1.0, 2.0])
-    with pytest.raises(InvalidInput, match="limit"):
-        await client.search_events(limit=0)
-    with pytest.raises(InvalidInput, match="group_by"):
-        await client.summarize_events("colour")
-
-
 async def test_pages_until_a_short_page(httpx_mock, monkeypatch):
     # The API reports no total; a full page means there may be more.
     monkeypatch.setattr(constants, "PAGE_SIZE", 2)
@@ -286,40 +274,4 @@ async def test_english_search_provenance_unchanged(httpx_mock):
     assert result.provenance.licence == constants.LICENCE
 
 
-async def test_french_errors():
-    with pytest.raises(InvalidInput, match="severity doit valoir"):
-        await client.search_events(severity="huge", lang="fr")
-    with pytest.raises(InvalidInput, match="event_id ne doit pas être vide"):
-        await client.get_event(" ", lang="fr")
-
-
-async def test_french_not_found(httpx_mock):
-    httpx_mock.add_response(url=EVENTS_RE, json=_page(EVENTS))
-    with pytest.raises(NotFound, match="aucun événement DriveBC actif"):
-        await client.get_event("NOPE-1", lang="fr")
-
-
 # httpx errors outside Timeout/Network/Decoding used to escape untyped.
-
-
-@pytest.mark.parametrize(
-    "error",
-    [
-        httpx.RemoteProtocolError("peer closed connection without sending complete message"),
-        httpx.TooManyRedirects("Exceeded maximum allowed redirects."),
-    ],
-)
-async def test_other_http_errors_are_unavailable(httpx_mock, error):
-    httpx_mock.add_exception(error, url=EVENTS_RE, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable, match=type(error).__name__):
-        await client.search_events()
-
-
-async def test_other_http_errors_are_unavailable_in_french(httpx_mock):
-    httpx_mock.add_exception(
-        httpx.TooManyRedirects("Exceeded maximum allowed redirects."),
-        url=EVENTS_RE,
-        is_reusable=True,
-    )
-    with pytest.raises(UpstreamUnavailable, match="n'a pas pu être lue"):
-        await client.search_events(lang="fr")

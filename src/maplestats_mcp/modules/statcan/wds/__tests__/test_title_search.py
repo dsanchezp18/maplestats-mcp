@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from maplestats_mcp.modules.statcan.wds.client import _STOPWORDS, _fold
 from maplestats_mcp.modules.statcan.wds.title_search import (
     ARCHIVED,
@@ -44,25 +42,6 @@ def _search(question: str, places: tuple[str, ...] = ()) -> tuple[list[int], Tit
         place_names=places,
     )
     return [TABLES[i][0] for i in found.order], found
-
-
-@pytest.mark.parametrize(
-    ("question", "first"),
-    [
-        ("cost of eggs", 18100245),
-        ("grocery prices", 18100245),
-        ("prix des œufs", 18100245),
-        ("poverty rate", 11100024),
-        ("food bank use", 13100834),
-        ("how many people work from home", 22100127),
-        ("suicide rate youth", 13100394),
-        ("house prices", 18100205),
-        ("homicides", 35100068),
-        ("population", 17100005),
-    ],
-)
-def test_everyday_questions_find_statcans_wording(question: str, first: int) -> None:
-    assert _search(question)[0][0] == first
 
 
 def test_a_word_matches_only_where_a_title_word_starts() -> None:

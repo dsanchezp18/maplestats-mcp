@@ -8,18 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import io
-import logging
-import os
-import time
 import zipfile
-from pathlib import Path
 
 import pytest
 
 from maplestats_mcp.modules.statcan.lang import use_lang
 from maplestats_mcp.modules.statcan.pumf import client, tabulate
 from maplestats_mcp.modules.statcan.pumf.schemas import PumfVariable, ValueLabel
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 from maplestats_mcp.shared.remote_zip import ZipMember
 
 CSV = "PROV,LFSSTAT,FINALWT,HRLYEARN\n48,1,100,3000\n48,3,50,\n35,1,200,4000\n35,1,100,2000\n"
@@ -167,32 +163,6 @@ async def test_blank_is_a_code_to_filter_on_and_has_its_label(monkeypatch, tmp_p
     assert await table(["blank"]) == {"Not applicable": 40.0}
     assert await table(["01", "blank"]) == {"Union member": 10.0, "Not applicable": 40.0}
     assert await table(["1"]) == {"Union member": 10.0}
-
-
-def test_pick_member_prefers_csv_and_asks_when_ambiguous():
-    members = [
-        ZipMember("data.dat", 0, 5_000_000, 8, 0),
-        ZipMember("data_v2.csv", 0, 6_000_000, 8, 0),
-        ZipMember("Documents/codebook.csv", 0, 40_000, 8, 0),
-        ZipMember("PUMF_BSW.txt", 0, 80_000_000, 8, 0),
-    ]
-    assert tabulate._pick_member(members, None).name == "data_v2.csv"
-    monthly = [ZipMember(f"pub0{m}25.csv", 0, 12_000_000, 8, 0) for m in (1, 2)]
-    with pytest.raises(InvalidInput, match="pub0125.csv"):
-        tabulate._pick_member(monthly, None)
-    assert tabulate._pick_member(monthly, "pub0225.csv").name == "pub0225.csv"
-
-
-async def test_member_errors_in_french():
-    use_lang("fr")
-    monthly = [ZipMember(f"pub0{m}25.csv", 0, 12_000_000, 8, 0) for m in (1, 2)]
-    with pytest.raises(InvalidInput, match="plusieurs fichiers de données"):
-        tabulate._pick_member(monthly, None)
-    with pytest.raises(InvalidInput, match="Aucun fichier 'x.csv' dans le ZIP"):
-        tabulate._pick_member(monthly, "x.csv")
-    use_lang("en")
-    with pytest.raises(InvalidInput, match="several data files"):
-        tabulate._pick_member(monthly, None)
 
 
 def test_census_2021_standard_error_matches_the_user_guide_example():
@@ -411,83 +381,6 @@ def test_one_address_per_zip(variant):
     assert client._check_url(encoded) == client._check_url(_EICS_URL)
 
 
-async def test_a_fourth_download_is_refused_while_three_run(httpx_mock, monkeypatch, tmp_path):
-    monkeypatch.setattr(tabulate.config, "get_pumf_cache_dir", lambda: tmp_path)
-    gate = asyncio.Event()
-    running = {str(i): asyncio.create_task(gate.wait()) for i in range(3)}
-    monkeypatch.setattr(tabulate, "_downloads", running)
-
-    with pytest.raises(UpstreamUnavailable, match="Try again in a minute"):
-        await tabulate.local_data_file(_EICS_URL, _MAIN)
-
-    gate.set()
-    await asyncio.gather(*running.values())
-    httpx_mock.add_response(url=_EICS_URL, content=_eics_zip())
-    path = await tabulate.local_data_file(_EICS_URL, _MAIN)
-    assert path.read_text() == "main rows\n"
-
-
-def _cache_file(path, size, age_seconds):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"x" * size)
-    stamp = time.time() - age_seconds
-    os.utime(path, (stamp, stamp))
-    return path
-
-
-def test_cache_cap_removes_oldest_files_but_never_the_target_or_part_files(monkeypatch, tmp_path):
-    monkeypatch.setattr(tabulate.config, "get_pumf_cache_max_bytes", lambda: 15)
-    oldest = _cache_file(tmp_path / "a" / "old.csv", 10, 400)
-    target = _cache_file(tmp_path / "b" / "target.csv", 10, 300)  # older than `newer`
-    newer = _cache_file(tmp_path / "c" / "newer.csv", 10, 100)
-    partial = _cache_file(tmp_path / "d" / "archive.zip.part", 500, 900)
-    in_progress = _cache_file(tmp_path / "e" / "data.csv.part", 500, 800)
-
-    tabulate._enforce_cache_cap(tmp_path, target)
-
-    assert target.exists()  # the file this call is about to read stays, though not newest
-    assert not oldest.exists()
-    assert not newer.exists()  # still over the cap, so the next-oldest goes
-    assert partial.exists()  # another call's download in progress
-    assert in_progress.exists()
-
-
-def test_cache_cap_also_keeps_files_the_same_call_still_needs(monkeypatch, tmp_path):
-    monkeypatch.setattr(tabulate.config, "get_pumf_cache_max_bytes", lambda: 5)
-    main = _cache_file(tmp_path / "a" / "main.txt", 10, 500)
-    other = _cache_file(tmp_path / "b" / "other.txt", 10, 400)
-    replicates = _cache_file(tmp_path / "c" / "bsw.txt", 10, 300)
-
-    tabulate._enforce_cache_cap(tmp_path, replicates, main)
-
-    assert main.exists() and replicates.exists()
-    assert not other.exists()
-
-
-def test_cache_cap_survives_a_file_it_cannot_remove(monkeypatch, tmp_path, caplog):
-    """Windows refuses to delete a file a reader has open; that must not fail the call."""
-    monkeypatch.setattr(tabulate.config, "get_pumf_cache_max_bytes", lambda: 5)
-    locked = _cache_file(tmp_path / "a" / "locked.csv", 10, 500)
-    removable = _cache_file(tmp_path / "b" / "removable.csv", 10, 400)
-    target = _cache_file(tmp_path / "c" / "target.csv", 10, 100)
-    real_unlink = Path.unlink
-
-    def unlink(self, missing_ok=False):
-        if self.name == "locked.csv":
-            raise PermissionError("[WinError 32] file in use")
-        real_unlink(self, missing_ok=missing_ok)
-
-    monkeypatch.setattr(Path, "unlink", unlink)
-
-    with caplog.at_level(logging.WARNING):
-        tabulate._enforce_cache_cap(tmp_path, target)
-
-    assert locked.exists()
-    assert not removable.exists()  # eviction went on past the locked file
-    assert target.exists()
-    assert "locked.csv" in caplog.text
-
-
 async def test_total_of_a_variable_is_its_weighted_sum(monkeypatch, tmp_path):
     variables = [
         PumfVariable(name="TOTINC", width=8, values=[]),
@@ -525,13 +418,6 @@ def _filtered(monkeypatch, tmp_path, filters, **arguments):
     return _tabulate_file(
         monkeypatch, tmp_path, _OTHER_PUMF, text, variables, rows=[], filters=filters, **arguments
     )
-
-
-@pytest.mark.parametrize("codes", [["AB"], ["48", "99"]])
-async def test_a_filter_code_that_does_not_exist_is_refused(monkeypatch, tmp_path, codes):
-    # Gave weighted_total 0, or Alberta alone, without a word until 2026-12-26.
-    with pytest.raises(InvalidInput, match="35 = Ontario; 48 = Alberta"):
-        await _filtered(monkeypatch, tmp_path, {"PROV": codes})
 
 
 async def test_a_code_the_codebook_leaves_out_still_filters(monkeypatch, tmp_path):

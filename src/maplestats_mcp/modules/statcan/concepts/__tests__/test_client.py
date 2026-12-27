@@ -16,8 +16,6 @@ from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared.errors import (
     CloudflareChallenge,
     InvalidInput,
-    NotFound,
-    UpstreamError,
 )
 
 IMDB = constants.IMDB_BASE
@@ -98,23 +96,6 @@ _CATEGORY_DEFINITIONS_HTML = """
 </main></body></html>
 """
 
-_MULTI_LEVEL_HTML = f"""
-<html><body><main role="main">
-<h1 id="wb-cont">Classification of Instructional Programs (CIP) Canada 2021 Version 1.0</h1>
-<div class="panel-body">
-<p class="status"><strong>Status: </strong>This standard was approved on December 14th, 2021.</p>
-<p>It is used to classify instructional programs according to field of study.</p>
-<h2 class="mrgn-tp-0">Classification structure</h2>
-<a class="btn btn-info btn-sm" href="{IMDB}/p3VD.pl?Function=getVD&amp;TVD=1420413&amp;CVD=1420414&amp;CLV=0&amp;MLV=3&amp;D=1">Display definitions</a>
-<table><thead><tr><th>Code</th><th>Series</th></tr></thead><tbody>
-<tr><th><a href="{IMDB}/p3VD.pl?Function=getVD&amp;TVD=1420413&amp;CPV=01.">01.<span class="wb-inv">Agricultural sciences</span></a></th><td>Agricultural sciences</td></tr>
-</tbody></table>
-</div>
-</main></body></html>
-"""
-
-_NOT_FOUND = "https://www.statcan.gc.ca/error-erreur/stc_srvmsg404.html"
-
 
 async def test_search_reads_kinds_and_subjects_from_the_list(httpx_mock):
     httpx_mock.add_response(url=constants.LIST_URL_EN, html=_LIST_HTML)
@@ -132,20 +113,6 @@ async def test_search_reads_kinds_and_subjects_from_the_list(httpx_mock):
     assert "5 standard variables" in (result.provenance.coverage or "")
 
 
-async def test_search_ranks_titles_before_subjects_and_filters(httpx_mock):
-    httpx_mock.add_response(url=constants.LIST_URL_EN, html=_LIST_HTML)
-    result = await client.search("tenure")
-    assert [c.concept_id for c in result.concepts] == ["variable-80680", "classification-299389"]
-    # "housing" is in one title and in other rows' subjects only: the title comes first.
-    housing = await client.search("housing")
-    assert housing.concepts[0].concept_id == "classification-1323783"
-    assert housing.total_matched == 4
-    units = await client.search(kind="statistical_unit")
-    assert [c.concept_id for c in units.concepts] == ["statistical_unit-78253"]
-    by_subject = await client.search(subject="immigration")
-    assert [c.concept_id for c in by_subject.concepts] == ["variable-85205"]
-
-
 async def test_search_pages_and_lists_subjects_when_nothing_matches(httpx_mock):
     httpx_mock.add_response(url=constants.LIST_URL_EN, html=_LIST_HTML)
     page = await client.search(limit=2, offset=2)
@@ -154,18 +121,6 @@ async def test_search_pages_and_lists_subjects_when_nothing_matches(httpx_mock):
     nothing = await client.search("zzzz")
     assert nothing.total_matched == 0
     assert "Housing" in nothing.subjects
-
-
-async def test_search_refuses_bad_arguments_and_an_empty_list(httpx_mock):
-    with pytest.raises(InvalidInput):
-        await client.search(kind="survey")
-    with pytest.raises(InvalidInput):
-        await client.search(limit=0)
-    httpx_mock.add_response(
-        url=constants.LIST_URL_EN, html="<html><body><p>Sorry</p></body></html>"
-    )
-    with pytest.raises(UpstreamError):
-        await client.search()
 
 
 async def test_variable_definition_sections_classifications_and_versions(httpx_mock):
@@ -207,53 +162,6 @@ async def test_one_level_classification_gets_category_definitions(httpx_mock):
         "This category includes private households that are not in core housing need."
     )
     assert result.provenance.limits is None
-
-
-async def test_multi_level_classification_gives_the_top_level_and_says_so(httpx_mock):
-    httpx_mock.add_response(
-        url=f"{IMDB}/p3VD.pl?Function=getVD&TVD=1420413", html=_MULTI_LEVEL_HTML
-    )
-    result = await client.get_definition("classification-1420413")
-    # The name repeated in the code cell's screen-reader span is not part of the code.
-    assert [(c.code, c.name) for c in result.categories] == [("01.", "Agricultural sciences")]
-    assert result.categories[0].definition is None
-    assert result.description == (
-        "It is used to classify instructional programs according to field of study."
-    )
-    assert "3 levels" in (result.provenance.limits or "")
-    assert "rdaas_" in (result.provenance.limits or "")
-
-
-async def test_french_page_in_windows_1252_keeps_its_accents(httpx_mock):
-    page = (
-        '<html><body><main><h1 id="wb-cont">Logement privé</h1>'
-        '<p class="status"><strong>Statut : </strong>Cette norme a été approuvée.</p>'
-        '<h2 class="bg-lgt-h2">Définition</h2><p>Désigne un ensemble de pièces.</p>'
-        "</main></body></html>"
-    )
-    httpx_mock.add_response(
-        url=f"{IMDB}/p3Var_f.pl?Function=Unit&Id=78252",
-        content=page.encode("cp1252"),
-        headers={"content-type": "text/html"},
-    )
-    result = await client.get_definition("unit-78252", lang="fr")
-    assert result.concept_id == "statistical_unit-78252"
-    assert result.title == "Logement privé"
-    assert result.status == "Cette norme a été approuvée."
-    assert result.sections[0].heading == "Définition"
-    # say() spaces French punctuation with no-break spaces, so match the words only.
-    assert result.citation.startswith("Statistique Canada, «")
-    assert "Logement privé" in result.citation and "(unité statistique)" in result.citation
-
-
-async def test_unknown_id_is_not_found_and_is_not_cached(httpx_mock):
-    url = f"{IMDB}/p3Var.pl?Function=DEC&Id=999999999"
-    for _ in range(2):
-        httpx_mock.add_response(url=url, status_code=302, headers={"location": _NOT_FOUND})
-        httpx_mock.add_response(url=_NOT_FOUND, status_code=503, html="<html></html>")
-    for _ in range(2):
-        with pytest.raises(NotFound, match="no variable with id 999999999"):
-            await client.get_definition("variable-999999999")
 
 
 async def test_a_title_is_not_a_concept_id():

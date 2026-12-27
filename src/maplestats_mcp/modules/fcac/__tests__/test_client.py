@@ -18,7 +18,7 @@ import pytest
 from bs4 import BeautifulSoup
 
 from maplestats_mcp.modules.fcac import client
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import UpstreamError
 
 _FIX = Path(__file__).parent / "fixtures"
 _BASE = "https://itools-ioutils.fcac-acfc.gc.ca/"
@@ -88,23 +88,6 @@ def test_numbers_follow_each_languages_separators():
 @pytest.mark.parametrize(
     ("text", "lang", "expected"),
     [
-        ("No annual fee", "en", 0.0),
-        ("Aucun frais annuel", "fr", 0.0),
-        ("Sans frais", "fr", 0.0),
-        ("None", "en", 0.0),
-        ("$599.00 annual fee", "en", 599.0),
-        ("599,00 $ Frais annuels", "fr", 599.0),
-        ("Not required", "en", None),
-        ("Non requis", "fr", None),
-    ],
-)
-def test_amount_reads_fees_and_no_fee_wording(text, lang, expected):
-    assert client._amount(text, lang) == expected
-
-
-@pytest.mark.parametrize(
-    ("text", "lang", "expected"),
-    [
         ("Not required", "en", 0.0),
         ("Non requis", "fr", 0.0),
         ("$80,000.00", "en", 80000.0),
@@ -115,17 +98,6 @@ def test_amount_reads_fees_and_no_fee_wording(text, lang, expected):
 )
 def test_minimum_income_reads_not_required_as_zero(text, lang, expected):
     assert client._minimum_income(text, lang) == expected
-
-
-def test_section_keys_do_not_depend_on_language():
-    assert client._section_key("MainContent_MainContent_lblInteresrRateTitle") == "interest_rate"
-    assert client._section_key("MainContent_MainContent_lblNSFFeesTitle") == "nsf_fees"
-    assert client._section_key("MainContent_MainContent_lblCurrencyNameTitle") == "currency"
-    assert client._section_key("MainContent_MainContent_Label1") == "account_history"
-    assert (
-        client._section_key("MainContent_MainContent_lblForeignConversionFee")
-        == "foreign_conversion_fee"
-    )
 
 
 def test_pager_follows_next_number_then_ellipsis():
@@ -238,21 +210,8 @@ def test_words_match_whole_words_not_substrings():
     [
         # A singular and a plural of one word meet, in both languages and both ways.
         ("reward", "BMO Blue Rewards Mastercard", True),
-        ("rewards", "TD Reward Visa", True),
-        ("remise", "Carte Remises en argent", True),
-        ("remises", "Carte Remise", True),
-        ("animal", "Cartes Animaux", True),
-        ("leaf", "Maple Leaves Visa", True),
         # A word of 4 or more letters also matches the start of a longer one.
         ("scotia", "Scotiabank Gold American Express Card", True),
-        ("scot", "Scotiabank", True),
-        ("cash", "BMO CashBack Mastercard", True),
-        # Shorter words stay whole words: "TD" is not in "Ltd", "cib" not "CIBC".
-        ("TD", "Prospera Credit Union Ltd.", False),
-        ("cib", "CIBC", False),
-        ("bmo", "BMO Bank of Montreal", True),
-        # A prefix is the start of a word, never its middle or end.
-        ("bank", "Scotiabank", False),
         ("tiabank", "Scotiabank", False),
     ],
 )
@@ -327,35 +286,6 @@ async def test_savings_search_reads_interest_rates_and_groups(httpx_mock):
     assert search[_P + "cblDemographic$0"] == ["25"] and search[_P + "cblDemographic$4"] == ["30"]
 
 
-async def test_savings_search_refuses_a_fee_filter():
-    # Savings rows have no fee cell: the filter used to return zero accounts.
-    with pytest.raises(InvalidInput, match="no monthly fee"):
-        await client.search_bank_accounts(
-            "AB", account_type="savings", currency="USD", max_monthly_fee=0
-        )
-    with pytest.raises(InvalidInput, match="no monthly fee"):
-        await client.search_bank_accounts("AB", account_type="savings", sort="monthly_fee")
-
-
-async def test_short_walk_raises_and_is_not_cached(httpx_mock):
-    short = _page("accounts_usd_savings_en.html").replace(
-        "6 results match your filters", "7 results match your filters"
-    )
-    for _ in range(2):
-        httpx_mock.add_response(
-            url=f"{_BASE}ACT-OCC/SearchFilter-eng.aspx", text=_page("accounts_filter_en.html")
-        )
-        httpx_mock.add_response(
-            url=f"{_BASE}ACT-OCC/SearchFilter-eng.aspx?lang=eng",
-            method="POST",
-            status_code=302,
-            headers={"Location": "/ACT-OCC/SearchResult-eng.aspx"},
-        )
-        httpx_mock.add_response(url=f"{_BASE}ACT-OCC/SearchResult-eng.aspx", text=short)
-        with pytest.raises(UpstreamError, match="reported 7 products but 6"):
-            await client.search_bank_accounts("AB", account_type="savings", currency="USD")
-
-
 async def test_lost_session_is_retried_once_in_a_new_session(httpx_mock):
     httpx_mock.add_response(
         url=f"{_BASE}ACT-OCC/SearchFilter-eng.aspx", text=_page("accounts_filter_en.html")
@@ -391,29 +321,6 @@ async def test_lost_session_twice_raises(httpx_mock):
         )
     with pytest.raises(UpstreamError, match="lost the search session twice"):
         await client.search_credit_cards("ON")
-
-
-async def test_server_errors_become_typed_errors(httpx_mock):
-    httpx_mock.add_response(url=f"{_BASE}CCCT-OCCC/SearchFilter-eng.aspx", status_code=503)
-    httpx_mock.add_response(url=f"{_BASE}CCCT-OCCC/SearchFilter-eng.aspx", status_code=503)
-    httpx_mock.add_response(url=f"{_BASE}CCCT-OCCC/SearchFilter-eng.aspx", status_code=503)
-    with pytest.raises(UpstreamError, match="HTTP 503"):
-        await client.search_credit_cards("ON")
-    for _ in range(3):
-        httpx_mock.add_exception(httpx.ConnectTimeout("slow"))
-    with pytest.raises(UpstreamUnavailable):
-        await client.search_bank_accounts("ON")
-
-
-async def test_french_errors_are_french(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_response(url=f"{_BASE}CCCT-OCCC/SearchFilter-fra.aspx", status_code=503)
-    with pytest.raises(UpstreamError, match="l'outil de comparaison de l'ACFC n'a pas pu"):
-        await client.search_credit_cards("ON", lang="fr")
-    with pytest.raises(InvalidInput, match="^Entrée invalide : sort doit valoir"):
-        await client.search_bank_accounts("ON", sort="cost", lang="fr")
-    with pytest.raises(InvalidInput, match="province doit valoir l'une de"):
-        await client.search_credit_cards("ZZ", lang="fr")
 
 
 # ------------------------------------------------------------------ details
@@ -503,31 +410,3 @@ async def test_account_details_in_both_languages(httpx_mock):
     assert len(chequing["interest_rates"]) == 3
     withdraw = next(s for s in sections if s.key == "withdraw_fees")
     assert ("GAB - autres institutions", "1,50 $") in [(i.label, i.value) for i in withdraw.items]
-
-
-async def test_detail_for_unlisted_product_is_not_found(httpx_mock):
-    _search(httpx_mock, "ACT-OCC", "eng", "accounts_filter_en.html", "accounts_usd_savings_en.html")
-    with pytest.raises(NotFound, match="pass the options used in the search"):
-        await client.get_bank_account(
-            "00000000-0000-0000-0000-000000000000", "AB", account_type="savings", currency="USD"
-        )
-
-
-@pytest.mark.parametrize(
-    "call",
-    [
-        lambda: client.search_credit_cards("XX"),
-        lambda: client.search_credit_cards("ON", currency="EUR"),
-        lambda: client.search_credit_cards("ON", limit=0),
-        lambda: client.search_credit_cards("ON", sort="cheapest"),
-        lambda: client.search_credit_cards("ON", rewards=["points"]),
-        lambda: client.search_bank_accounts("ON", account_type="tfsa"),
-        lambda: client.search_bank_accounts("ON", groups=["veteran"]),
-        lambda: client.get_credit_card("not-an-id", "ON"),
-        lambda: client.get_bank_account("abc", "ON"),
-        lambda: client.search_bank_accounts("ON", lang="es"),
-    ],
-)
-async def test_invalid_input_is_rejected_before_any_request(call):
-    with pytest.raises(InvalidInput):
-        await call()

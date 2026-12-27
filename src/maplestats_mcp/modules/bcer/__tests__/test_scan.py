@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from maplestats_mcp.modules.bcer.scan import RowScanner, decode_block, normalize_name
+from maplestats_mcp.modules.bcer.scan import RowScanner, decode_block
 from maplestats_mcp.shared.errors import UpstreamError
 
 
@@ -13,21 +13,6 @@ def _rows(was: list[str]) -> bytes:
     lines = ['"PROD FILE"', '"Wa_num","Prod_period","Gas"']
     lines += [f'"{wa}","20250{i % 9 + 1}","{i}.5"' for i, wa in enumerate(was)]
     return "\n".join(lines).encode()
-
-
-def test_normalize_name_makes_bcer_spellings_alike():
-    assert {normalize_name(n) for n in ("Wa Num", "Wa_num", "WA NUM", " wa num ", "Wa num")} == {
-        "wa_num"
-    }
-
-
-def test_reads_title_header_and_matching_rows():
-    scanner = RowScanner(title_rows=1, key_name="wa_num", wanted=frozenset({"00002"}))
-    scanner.feed(_rows(["00001", "00002", "00002", "00003"]))
-    assert scanner.title == ['"PROD FILE"']
-    assert scanner.header == ["Wa_num", "Prod_period", "Gas"]
-    assert [row[0] for row in scanner.rows] == ["00002", "00002"]
-    assert (scanner.matched, scanner.seen, scanner.malformed) == (2, 4, 0)
 
 
 def test_row_limit_keeps_the_first_rows_but_counts_every_match():

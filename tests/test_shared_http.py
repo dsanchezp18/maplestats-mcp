@@ -83,9 +83,7 @@ async def test_get_raw_still_raises_on_404(httpx_mock):
     "exc",
     [
         httpx.ReadError("reset"),
-        httpx.RemoteProtocolError("server disconnected"),
         httpx.PoolTimeout("pool exhausted"),
-        httpx.WriteTimeout("slow write"),
         httpx.ConnectError("refused"),
     ],
 )
@@ -136,10 +134,7 @@ async def test_cloudflare_challenge_is_unavailable_not_a_403(httpx_mock, cloudfl
     ("url", "route"),
     [
         ("https://www150.statcan.gc.ca/t1/wds/sdmx/statcan/rest/data/DF_1/1", "switch to WDS"),
-        ("https://www150.statcan.gc.ca/t1/cimt/rest/getReport/x", "12-10-0011-01"),
         ("https://www150.statcan.gc.ca/n1/tbl/csv/18100004-eng.zip", "open the link in a web"),
-        ("https://www150.statcan.gc.ca/n1/rss/dai-quo/0-eng.atom", "subject='all'"),
-        ("https://www150.statcan.gc.ca/n1/en/type/data?text=x", "wds_search_cubes"),
         ("https://www12.statcan.gc.ca/census-recensement/x", "statcan_census_profile_"),
     ],
 )

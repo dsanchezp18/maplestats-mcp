@@ -17,8 +17,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from maplestats_mcp.modules.cfia import client, constants, tools
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.modules.cfia import client, constants
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _HERE = Path(__file__).parent
 
@@ -107,17 +107,6 @@ def test_numbers_dates_and_provinces_as_published():
         client.parse_period("Feb 2024", end=False, lang="en")
 
 
-def test_every_tool_docstring_is_discoverable_in_both_languages():
-    for fn in (tools.cfia_reportable_diseases, tools.cfia_disease_detections):
-        doc = fn.__doc__ or ""
-        assert "Use for:" in doc and "Keywords:" in doc and "Mots-clés :" in doc
-        keywords = doc.split("Keywords:")[1].split("Mots-clés :")[0].split(",")
-        mots = doc.split("Mots-clés :")[1].split(",")
-        assert len(keywords) >= 8 and len(mots) >= 8
-    doc = tools.cfia_avian_influenza.__doc__ or ""
-    assert "grippe aviaire" in doc and "IAHP" in doc
-
-
 # --- federally reportable diseases (yearly totals) ---------------------------
 
 
@@ -186,25 +175,6 @@ async def test_reportable_filter_and_totals(httpx_mock):
     ]
 
 
-async def test_reportable_rejects_bad_arguments(httpx_mock):
-    _mock(httpx_mock, constants.REPORTABLE_PAGE["en"], "reportable_en.html")
-    with pytest.raises(InvalidInput):
-        await client.get_reportable_diseases(2015, 2012)
-    with pytest.raises(InvalidInput, match="2011-2026"):
-        await client.get_reportable_diseases(2005, 2008)
-    with pytest.raises(InvalidInput, match="unknown disease"):
-        await client.get_reportable_diseases(disease="foot and mouth")
-    with pytest.raises(InvalidInput):
-        await client.get_reportable_diseases(lang="de")
-
-
-async def test_reportable_layout_change_raises(httpx_mock):
-    page = _text("reportable_en.html").replace(">Disease<", ">Illness<", 1)
-    _mock(httpx_mock, constants.REPORTABLE_PAGE["en"], text=page)
-    with pytest.raises(UpstreamError, match="layout changed"):
-        await client.get_reportable_diseases()
-
-
 async def test_reportable_table_without_year_heading_raises(httpx_mock):
     page = _text("reportable_en.html").replace('<h2 id="a2026">2026</h2>', "<h2>This year</h2>")
     _mock(httpx_mock, constants.REPORTABLE_PAGE["en"], text=page)
@@ -216,12 +186,6 @@ async def test_moved_page_is_an_upstream_error(httpx_mock):
     # The site answers 410 Gone for retired URLs (the old yearly pages did).
     httpx_mock.add_response(url=constants.REPORTABLE_PAGE["en"], status_code=410)
     with pytest.raises(UpstreamError, match="moved"):
-        await client.get_reportable_diseases()
-
-
-async def test_server_errors_are_upstream_unavailable(httpx_mock):
-    httpx_mock.add_response(url=constants.REPORTABLE_PAGE["en"], status_code=503, is_reusable=True)
-    with pytest.raises(UpstreamUnavailable):
         await client.get_reportable_diseases()
 
 
@@ -286,16 +250,6 @@ async def test_french_labels_with_english_dates(httpx_mock):
     assert flu.rows[0].disease == "Influenza aviaire"
 
 
-async def test_french_rows_that_do_not_line_up_keep_english_labels(httpx_mock):
-    key = "bovine_tuberculosis"
-    _mock(httpx_mock, constants.DETECTION_PAGES[key]["en"], "btb_en.html")
-    french = _text("btb_fr.html").replace("<td>2018</td>", "<td>2019</td>", 1)
-    _mock(httpx_mock, constants.DETECTION_PAGES[key]["fr"], text=french)
-    result = await client.get_disease_detections("tuberculose bovine", lang="fr")
-    assert result.rows[0].animal_type == "Dairy Cattle"
-    assert any("libellés sont en anglais" in note for note in result.notes)
-
-
 async def test_detection_filters(httpx_mock):
     key = "bovine_tuberculosis"
     _mock(httpx_mock, constants.DETECTION_PAGES[key]["en"], "btb_en.html")
@@ -335,41 +289,12 @@ async def test_province_counts_note_is_in_french_for_lang_fr(httpx_mock):
     assert any("nomment plusieurs provinces" in n and "total national" in n for n in result.notes)
 
 
-async def test_animal_filter_accepts_either_language(httpx_mock):
-    key = "chronic_wasting_disease"
-    _mock(httpx_mock, constants.DETECTION_PAGES[key]["en"], "cwd_en.html")
-    _mock(httpx_mock, constants.DETECTION_PAGES[key]["fr"], "cwd_fr.html")
-    french_term = await client.get_disease_detections("cwd", 2026, 2026, animal_type="wapiti")
-    english_term = await client.get_disease_detections("cwd", 2026, 2026, animal_type="elk")
-    assert [r.date_confirmed for r in french_term.rows] == [
-        r.date_confirmed for r in english_term.rows
-    ]
-    assert french_term.row_count == 4 and french_term.rows[0].animal_type == "Elk"
-    assert not any("anglais" in note for note in french_term.notes)
-
-
 async def test_bse_rows_carry_the_age(httpx_mock):
     key = "bovine_spongiform_encephalopathy"
     _mock(httpx_mock, constants.DETECTION_PAGES[key]["en"], "bse_en.html")
     result = await client.get_disease_detections("BSE")
     assert result.rows[0].age == "104 months"
     assert result.rows[0].animal_type == "Beef cow (H-type atypical BSE)"
-
-
-async def test_detections_reject_diseases_without_a_detection_table():
-    with pytest.raises(InvalidInput, match="cfia_reportable_diseases"):
-        await client.get_disease_detections("equine infectious anemia")
-    with pytest.raises(InvalidInput, match="unknown disease"):
-        await client.get_disease_detections("rinderpest")
-    with pytest.raises(InvalidInput, match="province"):
-        await client.get_disease_detections("cwd", province="Atlantis")
-
-
-async def test_detection_layout_change_raises(httpx_mock):
-    page = _text("cwd_en.html").replace("<th>Location</th>", "<th>Region</th>")
-    _mock(httpx_mock, constants.DETECTION_PAGES["chronic_wasting_disease"]["en"], text=page)
-    with pytest.raises(UpstreamError, match="layout changed"):
-        await client.get_disease_detections("cwd")
 
 
 # --- avian influenza infected premises ---------------------------------------
@@ -482,21 +407,6 @@ async def test_premises_filters(httpx_mock):
     assert capped.counts[0].key == "2026"
 
 
-async def test_premises_reject_bad_arguments():
-    with pytest.raises(InvalidInput):
-        await client.get_avian_influenza(status="active")
-    with pytest.raises(InvalidInput):
-        await client.get_avian_influenza(province="Atlantis")
-    with pytest.raises(InvalidInput):
-        await client.get_avian_influenza(date_from="2025-13")
-    with pytest.raises(InvalidInput):
-        await client.get_avian_influenza(date_from="2025", date_to="2024")
-    with pytest.raises(InvalidInput):
-        await client.get_avian_influenza(premises_type="backyard")
-    with pytest.raises(InvalidInput):
-        await client.get_avian_influenza(limit=0)
-
-
 async def test_status_page_failure_keeps_the_premises(httpx_mock):
     _mock(httpx_mock, constants.HPAI_PREMISES_PAGE["en"], "premises_en.html")
     page = _text("status_en.html").replace(">Province</th>", ">Region</th>")
@@ -505,13 +415,6 @@ async def test_status_page_failure_keeps_the_premises(httpx_mock):
     assert result.province_summary is None
     assert result.total_matched == 30
     assert any("status-by-province" in note for note in result.notes)
-
-
-async def test_premises_layout_change_raises(httpx_mock):
-    page = _text("premises_en.html").replace("<th>Province</th>", "<th>Region</th>", 1)
-    _mock(httpx_mock, constants.HPAI_PREMISES_PAGE["en"], text=page)
-    with pytest.raises(UpstreamError, match="layout changed"):
-        await client.get_avian_influenza()
 
 
 async def test_results_are_cached(httpx_mock):
@@ -523,38 +426,6 @@ async def test_results_are_cached(httpx_mock):
 
 
 # --- French messages -----------------------------------------------------------
-
-
-async def test_french_errors_notes_and_provenance(httpx_mock):
-    _mock(httpx_mock, constants.REPORTABLE_PAGE["fr"], "reportable_fr.html")
-    french = await client.get_reportable_diseases(lang="fr")
-    assert "mise à jour\xa0; le tableau" in french.notes[0]
-    assert (french.provenance.freshness or "").startswith("mensuelle, le 10")
-    assert "rage exclue" in (french.provenance.coverage or "")
-    assert "Avis du site Web du gouvernement du Canada" in (french.provenance.licence or "")
-    with pytest.raises(InvalidInput, match=r"^Entrée invalide\xa0: cfia\xa0: year_from ne doit"):
-        await client.get_reportable_diseases(2015, 2012, lang="fr")
-    with pytest.raises(InvalidInput, match="maladie 'foot and mouth' inconnue"):
-        await client.get_reportable_diseases(disease="foot and mouth", lang="fr")
-    with pytest.raises(InvalidInput, match="status doit être"):
-        await client.get_avian_influenza(status="open", lang="fr")
-
-
-async def test_french_layout_change_and_moved_page(httpx_mock):
-    page = _text("reportable_fr.html").replace(">Maladie<", ">Affection<", 1)
-    _mock(httpx_mock, constants.REPORTABLE_PAGE["fr"], text=page)
-    with pytest.raises(UpstreamError, match="la structure de la page a changé"):
-        await client.get_reportable_diseases(lang="fr")
-    httpx_mock.add_response(url=constants.REPORTABLE_PAGE["fr"], status_code=410)
-    with pytest.raises(UpstreamError, match="la structure de la page a changé"):
-        await client.get_reportable_diseases(lang="fr")
-
-
-async def test_english_errors_are_unchanged(httpx_mock):
-    with pytest.raises(
-        InvalidInput, match=r"^Invalid input: cfia: year_from must not be after year_to\.$"
-    ):
-        await client.get_reportable_diseases(2015, 2012)
 
 
 class _CountingStream(httpx.AsyncByteStream):

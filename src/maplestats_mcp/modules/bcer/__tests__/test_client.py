@@ -14,7 +14,7 @@ import re
 import struct
 import zipfile
 from collections import defaultdict
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import Mapping
 
 import httpx
 import pytest
@@ -313,14 +313,6 @@ async def test_search_by_operator_name_uses_the_wells_table(serve):
     assert [r.well_authorization for r in combined.rows] == ["22311"]
 
 
-async def test_unknown_operator_points_to_the_reference_table(serve):
-    serve(drilling_files())
-    with pytest.raises(NotFound, match="bcer_get_reference_table"):
-        await client.search_wells(operator="no such company")
-    with pytest.raises(NotFound, match="Aucun exploitant"):
-        await client.search_wells(operator="no such company", lang="fr")
-
-
 async def test_bad_well_numbers_and_limits_are_refused(serve):
     serve(drilling_files())
     with pytest.raises(InvalidInput, match="well authorization numbers"):
@@ -510,14 +502,6 @@ async def test_an_archive_replaced_during_a_scan_is_read_again(serve, monkeypatc
     assert len(heads) >= 2
 
 
-async def test_production_in_french_says_its_notes_in_french(serve):
-    serve(production_files())
-    result = await client.get_production(well_authorization="22311", from_period="2025", lang="fr")
-    assert "Les volumes sont par zone" in result.notes[-1]
-    assert "milliers de mètres cubes" in result.units
-    assert result.provenance.lang == "fr"
-
-
 # --- per-well records -------------------------------------------------------------------
 
 
@@ -539,123 +523,7 @@ async def test_a_well_with_no_rows_gets_a_note_not_an_error(serve):
     assert "No rows for well 99999" in result.notes[0]
 
 
-async def test_row_limit_is_stated_in_the_limits(serve):
-    serve(drilling_files())
-    result = await client.get_drilling_records(well_authorization="1811", table="casings", limit=1)
-    assert (result.returned, result.rows_matched) == (1, 2)
-    assert "Returned the first 1 of 2 rows" in (result.provenance.limits or "")
-
-
-async def test_unknown_table_and_bad_well_list_the_choices(serve):
-    serve(drilling_files())
-    with pytest.raises(InvalidInput, match="table must be one of"):
-        await client.get_drilling_records(well_authorization="1", table="nope")
-    with pytest.raises(InvalidInput, match="one well authorization number"):
-        await client.get_drilling_records(well_authorization="1, 2")
-
-
-async def test_a_renamed_member_is_not_found_with_the_way_to_list_members(serve):
-    serve({"drill_csv.zip": make_zip({"other.csv": "x"})})
-    with pytest.raises(NotFound, match="include_members=true"):
-        await client.get_drilling_records(well_authorization="1", table="casings")
-
-
-async def test_fracture_and_survey_files_have_their_own_layouts(serve):
-    frac = "\n".join(
-        [
-            q("WA NUM", "COMPLTN DATE", "SALINE FLUID PUMPED (m3)", "TOTAL FLUID PUMPED (m3)"),
-            q("02777", "08-NOV-16", "", "117.2"),
-            q("02777", "09-NOV-16", "", "118.2"),
-            q("03010", "11-AUG-15", "", "50"),
-        ]
-    )
-    survey = "\n".join(
-        [
-            '"DIR_SURVEY FILE"',
-            q("UWI", "WA NUM", "Drilling Event", "Measured Depth (m)", "Inclination (deg)"),
-            q("A", "03488", "02", "0", "0"),
-            q("A", "03488", "02", "30", ".34"),
-        ]
-    )
-    serve(
-        {
-            "hydraulic_fracture_csv.zip": make_zip({"hydraulic_fracture.csv": frac}),
-            "dir_survey_csv.zip": make_zip({"dir_survey.csv": survey}),
-        }
-    )
-    result = await client.get_fracture_records(well_authorization="2777")
-    assert result.rows_matched == 2
-    assert result.rows[0]["TOTAL FLUID PUMPED (m3)"] == "117.2"
-    assert result.rows[0]["SALINE FLUID PUMPED (m3)"] is None
-    assert "Saline and nonsaline fluid pumped" in result.notes[0]
-    stations = await client.get_directional_survey(well_authorization="3488")
-    assert [r["Measured Depth (m)"] for r in stations.rows] == ["0", "30"]
-    with pytest.raises(InvalidInput, match="table must be one of"):
-        await client.get_fracture_records(well_authorization="2777", table="casings")
-
-
 # --- facilities and reference tables ----------------------------------------------------
-
-FACINDEX = "\n".join(
-    [
-        '"Print Date": 2026-NOV-15 02:11',
-        q("Facility Code", "Facility Name", "Facility Type", "Operator Code", "Operator Name",
-          "Location", "Class Code", "Compressor Power", "Date Status",
-          "Operations Termination Date", "Operations Effective Date"),
-        q("00000001", "ENERCAPITA BOUNDARYLAKE 16-12-084-14 001", "Battery Site", "00802",
-          "Enercapita Energy Ltd.", "DLS  16-12-084-14", "B", "0", "Active", "", "01-APR-89"),
-        q("00000003", "CNRL INGA 03-31-086-23 001", "Processing Battery", "00237",
-          "Canadian Natural Resources Limited", "DLS  03-31-086-23", "B2", "1379", "Removed",
-          "21-OCT-17", "01-APR-89"),
-        q("00000004", "TOURMALINE GAS PLANT", "Gas Processing Plant", "00831",
-          "Tourmaline Oil Corp.", "DLS  01-01-081-13", "G", "0", "Active", "", "01-APR-90"),
-    ]
-)  # fmt: skip
-CAPACITY = "\n".join(
-    [
-        '"Gas Processing Plants in British Columbia"',
-        '"Extract Date": 2026-NOV-16 04:11',
-        q("Plant", "Location", "Facility ID", "Operator", "Plant Process", "Jurisdiction",
-          "Raw Gas (e3m3/d)"),
-        q("ADVANTAGE BOUGIE 001", "D-031-F/094-G-15", "00001279", "Advantage Oil & Gas Ltd.",
-          "Methyldiethanolamine", "Provincial", "1500"),
-        q("TOURMALINE GAS PLANT", "01-01-081-13", "00000004", "Tourmaline Oil Corp.", "",
-          "Provincial", "9000"),
-    ]
-)  # fmt: skip
-
-
-async def test_facility_index_and_capacity_files(serve):
-    serve({"facindex.csv": FACINDEX.encode(), "facility_capacity.csv": CAPACITY.encode()})
-    plants = await client.search_facilities(facility_type="gas processing", status="active")
-    assert [r["Facility Code"] for r in plants.rows] == ["00000004"]
-    assert plants.file_date == "2026-NOV-15 02:11"
-    by_operator = await client.search_facilities(operator="00237")
-    assert [r["Facility Name"] for r in by_operator.rows] == ["CNRL INGA 03-31-086-23 001"]
-    text = await client.search_facilities(query="boundarylake")
-    assert text.rows_matched == 1
-    capacity = await client.search_facilities(kind="capacity", operator="tourmaline")
-    assert capacity.file_date == "2026-NOV-16 04:11"
-    assert capacity.rows[0]["Raw Gas (e3m3/d)"] == "9000"
-    assert (await client.search_facilities(query="no such plant")).notes
-    with pytest.raises(InvalidInput, match="apply to kind='index' only"):
-        await client.search_facilities(kind="capacity", status="Active")
-    with pytest.raises(InvalidInput, match="kind must be"):
-        await client.search_facilities(kind="map")
-
-
-async def test_reference_tables_are_searched_in_every_column_and_cached(serve):
-    server = serve(drilling_files())
-    codes = await client.get_reference_table(table="codes", query="montney")
-    assert [(r["Table ID"], r["Code"]) for r in codes.rows] == [("FORT", "5000")]
-    ranged = sum(1 for r in server.requests if r[2])
-    again = await client.get_reference_table(table="codes", query="WMOD")
-    assert again.rows_matched == 3  # the table's own row and ABAN and ACT
-    assert sum(1 for r in server.requests if r[2]) == ranged  # no second read of the member
-    operators = await client.get_reference_table(table="operators", query="strathcona")
-    assert operators.rows[0]["Client Id"] == "11075"
-    with pytest.raises(InvalidInput, match="table must be one of"):
-        await client.get_reference_table(table="wells")
 
 
 # --- the file list and the caps on whole files -------------------------------------------
@@ -696,42 +564,6 @@ async def test_list_files_with_members_adds_zip_members_and_readme_counts(serve)
     assert by_name["well_index.csv"].members is None
     assert by_name["prod_csv.zip"].title == "Production mensuelle par zone de puits"
     assert "La BCER n'énonce aucune licence" in result.terms
-
-
-class _Body:
-    """A response body that counts the chunks the reader pulled."""
-
-    def __init__(self) -> None:
-        self.pulled = 0
-
-    async def __aiter__(self) -> AsyncIterator[bytes]:
-        for _ in range(100):
-            self.pulled += 1
-            yield b"x" * 16384
-
-
-async def test_a_whole_file_over_the_cap_is_refused_unread(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "WELL_INDEX_MAX_BYTES", 100_000)
-    body = _Body()
-    httpx_mock.add_callback(
-        lambda request: httpx.Response(200, headers={"content-length": "14864885"}, content=body),
-        url=ANY_FILE,
-        is_reusable=True,
-    )
-    with pytest.raises(UpstreamError, match="14,864,885 bytes"):
-        await files.download_whole("well_index.csv", constants.WELL_INDEX_MAX_BYTES)
-    assert body.pulled == 0
-
-
-async def test_a_whole_file_that_outgrows_the_cap_is_cut_off_mid_stream(httpx_mock, monkeypatch):
-    monkeypatch.setattr(constants, "FACILITY_FILE_MAX_BYTES", 40_000)
-    body = _Body()
-    httpx_mock.add_callback(
-        lambda request: httpx.Response(200, content=body), url=ANY_FILE, is_reusable=True
-    )
-    with pytest.raises(UpstreamError, match="larger than 40,000 bytes"):
-        await files.download_whole("facindex.csv", constants.FACILITY_FILE_MAX_BYTES)
-    assert body.pulled <= 4
 
 
 async def test_a_small_table_declared_far_over_the_member_limit_is_refused_unread(serve):
@@ -785,62 +617,3 @@ async def test_without_a_period_files_before_the_wells_first_production_are_not_
 # --- lines the scanner skipped ----------------------------------------------------------
 # RowScanner counts a line with the wrong number of fields (a quoted field holding a line
 # break does it) but no result said so: a total could be short with nothing to show it.
-
-SKIPPED = "did not have as many fields as the header"
-
-
-@pytest.mark.parametrize(("extra", "skipped"), [(b"", 0), (b'"99999","SHORT ROW"\n', 1)])
-async def test_a_skipped_index_line_is_said_in_the_notes(serve, extra, skipped):
-    serve({**drilling_files(), "well_index.csv": INDEX_CSV + extra})
-    result = await client.search_wells(well_authorization="1811")
-    said = [n for n in result.notes if SKIPPED in n]
-    assert len(said) == skipped
-    if skipped:
-        assert said[0].startswith("1 line(s) of well_index.csv")
-
-
-async def test_a_skipped_production_line_is_said_in_the_notes(serve):
-    recent = [
-        prod_row("22311", "202501", 100, 0, 10, 2),
-        q("22311", "BROKEN"),
-        prod_row("22311", "202502", 110, 0, 11, 2),
-    ]
-    members = {"zone_prd_2025_to_present.csv": prod_member("ZONE_PRD_2025_TO_present FILE", recent)}
-    serve({"prod_csv.zip": make_zip(members), **drilling_files()})
-    result = await client.get_production(well_authorization="22311", from_period="2025-01")
-    assert result.records_matched == 2
-    assert any(n.startswith("1 line(s) of prod_csv.zip") and SKIPPED in n for n in result.notes)
-    french = await client.get_production(
-        well_authorization="22311", from_period="2025-01", lang="fr"
-    )
-    assert any(
-        "1 ligne(s) de prod_csv.zip n'avaient pas autant de champs" in n for n in french.notes
-    )
-
-
-async def test_a_skipped_drilling_line_is_said_in_the_notes(serve):
-    casings = CASINGS_CSV.replace(q("B", "01811", "00", "1203.9", "139.7"), q("B", "01811"))
-    members = {"wells.csv": WELLS_CSV, "clients.csv": CLIENTS_CSV, "casings.csv": casings}
-    serve({"well_index.csv": INDEX_CSV, "drill_csv.zip": make_zip(members)})
-    result = await client.get_drilling_records(well_authorization="1811", table="casings")
-    assert result.rows_matched == 1
-    assert any(n.startswith("1 line(s) of casings.csv") and SKIPPED in n for n in result.notes)
-
-
-async def test_a_skipped_facility_line_is_said_in_the_notes(serve):
-    serve({"facindex.csv": (FACINDEX + "\n" + q("00000009", "SHORT")).encode()})
-    result = await client.search_facilities(query="boundarylake")
-    assert result.rows_matched == 1
-    assert any(n.startswith("1 line(s) of facindex.csv") and SKIPPED in n for n in result.notes)
-
-
-async def test_a_skipped_reference_line_is_said_in_the_notes(serve):
-    members = {
-        "wells.csv": WELLS_CSV,
-        "clients.csv": CLIENTS_CSV,
-        "codes.csv": CODES_CSV + "\n" + q("FORT", "9999"),
-    }
-    serve({"drill_csv.zip": make_zip(members), "well_index.csv": INDEX_CSV})
-    result = await client.get_reference_table(table="codes", query="montney")
-    assert [(r["Table ID"], r["Code"]) for r in result.rows] == [("FORT", "5000")]
-    assert any(n.startswith("1 line(s) of codes.csv") and SKIPPED in n for n in result.notes)

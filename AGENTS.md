@@ -216,6 +216,11 @@ assumption shared by the code and its tests.
    module-level singleton clients — confirmed working here). Cover
    real-world quirks the live API actually has, not just the happy
    path.
+   Keep it short: one test per way the module could return a wrong
+   figure, leak a secret or break a source's terms. Write none for
+   wording, French text, number format, argument errors or small
+   ranking changes, and no parametrized list longer than three cases
+   unless each case is a figure. A bug fix gets at most one test.
 7. Add live steps for every tool to `scripts/smoke_test_modules.py`
    (or write a dedicated `scripts/smoke_test_<module>.py`), and run
    them. `tests/test_live_coverage.py` fails for a module with

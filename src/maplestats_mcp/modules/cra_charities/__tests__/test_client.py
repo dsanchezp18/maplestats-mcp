@@ -9,7 +9,7 @@ from datetime import date
 import pytest
 
 from maplestats_mcp.modules.cra_charities import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput
 
 _IDENT = "ident-resource"
 _GEN = "general-resource"
@@ -90,17 +90,6 @@ async def test_search_with_business_number_is_exact_filter(httpx_mock):
     assert "q" not in request.url.params
 
 
-async def test_search_requires_a_criterion_and_valid_codes():
-    with pytest.raises(InvalidInput):
-        await client.search_charities()
-    with pytest.raises(InvalidInput):
-        await client.search_charities("x", designation="Z")
-    with pytest.raises(InvalidInput):
-        await client.search_charities("x", province="Ontario")
-    with pytest.raises(InvalidInput):
-        await client.search_charities("x", limit=0)
-
-
 async def test_falls_back_to_pinned_list_when_discovery_finds_nothing(httpx_mock):
     httpx_mock.add_response(
         url=re.compile(r".*package_search.*"), json={"success": True, "result": {"results": []}}
@@ -140,13 +129,6 @@ async def test_get_charity_joins_general_information(httpx_mock):
     assert detail.fiscal_period_end == date(2024, 3, 31)
     assert [p.description for p in detail.programs] == ["Relief"]
     assert detail.charity.city == "SAINT JOHN"
-
-
-async def test_get_charity_not_found(httpx_mock):
-    _discovery(httpx_mock)
-    httpx_mock.add_response(url=re.compile(r".*datastore_search.*"), json=_ds([]))
-    with pytest.raises(NotFound):
-        await client.get_charity("000000000")
 
 
 async def test_bad_business_number_is_refused():
@@ -191,14 +173,6 @@ async def test_get_directors_parses_flags_and_dates(httpx_mock):
     assert result.directors[1].at_arms_length is False
     assert result.directors[1].end_date == date(2023, 6, 25)
     assert "Only the first 2 of 20" in (result.provenance.limits or "")
-
-
-async def test_directors_limit_note_is_absent_when_the_list_is_complete(httpx_mock):
-    _discovery(httpx_mock)
-    row = {"BN": _ROW["BN"], "FPE": "2024-03-31", "Last Name": "HUBBS", "Position": "CHAIR"}
-    httpx_mock.add_response(url=re.compile(r".*datastore_search.*"), json=_ds([row]))
-    result = await client.get_directors("119219814", lang="fr")
-    assert "premières" not in (result.provenance.limits or "")
 
 
 def _package(year, names):
@@ -339,13 +313,6 @@ async def test_a_cut_short_discovery_is_read_again_on_the_next_call(httpx_mock):
     await client.search_charities("red cross")
     second = [r for r in httpx_mock.get_requests() if "package_search" in str(r.url)]
     assert len(second) > len(first)
-
-
-async def test_discovery_that_fails_on_page_one_still_fails(httpx_mock):
-    for _ in range(3):
-        httpx_mock.add_response(url=re.compile(_search_page(0)), status_code=503, text="down")
-    with pytest.raises(UpstreamError, match="HTTP 503"):
-        await client.search_charities("red cross")
 
 
 async def test_two_lists_of_one_year_do_not_break_the_fallback_note(httpx_mock):

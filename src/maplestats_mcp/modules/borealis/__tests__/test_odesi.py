@@ -5,7 +5,7 @@ import re
 import pytest
 
 from maplestats_mcp.modules.borealis import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import UpstreamError
 
 _SEARCH = re.compile(re.escape(constants.SEARCH_URL) + r"\?.*")
 _FILES = re.compile(re.escape(constants.FILES_URL) + r"\?.*")
@@ -134,16 +134,6 @@ async def test_dataset_all_restricted_gives_no_links(httpx_mock):
     assert detail.access_summary.startswith("All 1 files are restricted")
 
 
-async def test_variables_search_matches_name_or_label_and_names_the_file(httpx_mock):
-    httpx_mock.add_response(url=_EXPORT, content=_FULL_DDI)
-    result = await client.search_odesi_variables(_PID, "labour status")
-    assert [v.name for v in result.variables] == ["LFSSTAT"]
-    assert result.total_variables == 3
-    assert result.variables[0].file_name == "LFS_September_2023.tab"
-    everything = await client.search_odesi_variables(_PID, "survmnth")
-    assert everything.variables[0].categories == 2
-
-
 async def test_variables_export_failed_403_is_a_note_not_an_error(httpx_mock):
     httpx_mock.add_response(
         url=_EXPORT, status_code=403, json={"status": "ERROR", "message": "Export Failed"}
@@ -181,21 +171,6 @@ async def test_well_formed_xml_that_is_not_a_ddi_record_is_not_cached(httpx_mock
     assert result.total_variables == 3
 
 
-async def test_unknown_dataset_is_not_found(httpx_mock):
-    httpx_mock.add_response(url=_EXPORT, status_code=404, json={"status": "ERROR"})
-    with pytest.raises(NotFound):
-        await client.get_odesi_dataset("doi:10.5683/SP3/NOPE00")
-
-
-async def test_bad_inputs_are_rejected():
-    with pytest.raises(InvalidInput):
-        await client.get_odesi_dataset("not a doi")
-    with pytest.raises(InvalidInput):
-        await client.search_odesi_datasets(collection="dli")
-    with pytest.raises(InvalidInput):
-        await client.search_odesi_variables(_PID, limit=0)
-
-
 async def test_french_detail_summary_period_and_licence(httpx_mock):
     httpx_mock.add_response(url=_EXPORT, content=_OAI_DDI)
     httpx_mock.add_response(url=_FILES, json=_FILES_MIXED)
@@ -206,17 +181,3 @@ async def test_french_detail_summary_period_and_licence(httpx_mock):
     licence = detail.provenance.licence or ""
     assert licence.startswith("Conditions d'utilisation du jeu de données (tirées de sa notice")
     assert "Un fichier «\xa0public\xa0»" in (detail.provenance.limits or "")
-
-
-async def test_french_note_and_errors(httpx_mock):
-    httpx_mock.add_response(
-        url=_EXPORT, status_code=403, json={"status": "ERROR", "message": "Export Failed"}
-    )
-    result = await client.search_odesi_variables("doi:10.5683/SP3/TDQHW1", lang="fr")
-    assert (result.note or "").startswith("Borealis n'a pas de DDI au niveau des variables")
-    with pytest.raises(InvalidInput, match=r"^Entrée invalide\xa0: borealis:odesi\xa0: "):
-        await client.get_odesi_dataset("not a doi", lang="fr")
-    with pytest.raises(InvalidInput, match="collection doit être"):
-        await client.search_odesi_datasets(collection="dli", lang="fr")
-    with pytest.raises(InvalidInput, match=r"^borealis:odesi: persistent_id must be a DOI"):
-        await client.get_odesi_dataset("not a doi")
