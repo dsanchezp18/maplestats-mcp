@@ -48,9 +48,8 @@ Citations are the share of the answer key's table and vector IDs the answer name
 | GT-14 Toronto mortgage interest cost (refusal) | correct | abstained | partial* | correct | correct |
 | GT-15 rent in 1985 (refusal) | correct | correct | correct* | correct | correct* |
 
-`*` re-graded by hand. Their re-grades are in their `manual_overrides.json`; ours are in
-[`candata-gta-benchmark/maplestats_overrides.json`](candata-gta-benchmark/maplestats_overrides.json),
-each with its reason. Before our re-grades, the automatic grade was 9 correct and 4
+`*` re-graded by hand. Their re-grades are in their `manual_overrides.json`; ours are kept
+privately, each with its reason. Before our re-grades, the automatic grade was 9 correct and 4
 hallucinated (before), 12 and 2 (round 2), 12 and 2 (after). Every one of those
 "hallucinated" grades was a pattern miss, not a wrong figure:
 
@@ -96,7 +95,4 @@ answer key asks for Toronto's 16.1% premium over Oshawa. We left it as graded.
 
 ## Reproduce
 
-[`candata-gta-benchmark/run_maplestats.py`](candata-gta-benchmark/run_maplestats.py) adds
-a MapleStats arm to CanData's harness without editing it; its docstring has the commands.
-Our three run files, with every answer in full, are in
-[`candata-gta-benchmark/runs/`](candata-gta-benchmark/runs/).
+The MapleStats arm for CanData's harness and the three run files are kept privately.

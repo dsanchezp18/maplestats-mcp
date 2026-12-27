@@ -244,7 +244,7 @@ def test_the_workflow_wires_the_job_and_the_alert():
         encoding="utf-8"
     )
     assert "scripts/check_skipped_hosts.py" in workflow
-    assert "needs: [smoke, answer-keys, skipped-hosts]" in workflow
+    assert "needs: [smoke, skipped-hosts]" in workflow
     assert "needs.skipped-hosts.result == 'failure'" in workflow
     assert "smoke-skips-${{ matrix.script }}" in workflow
     assert 'grep -E "^SKIPHOST "' in workflow

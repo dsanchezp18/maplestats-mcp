@@ -113,46 +113,6 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The Maple Test answer keys rebuilt from the live sources. A failure means a
-  # person has to look: a published value was revised (population and wages
-  # are), or a trap no longer holds (a refused period has been released), or a
-  # source moved. The keys' own --check prints which question changed.
-  answer-keys:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          python-version: "3.12"
-          version: "0.11.7" # same uv as both Dockerfiles; bump all three together
-      - run: uv sync --locked
-      - name: Check the Maple Test keys against the sources
-        run: |
-          status=0
-          for key in build_key build_key_v2 build_key_v3; do
-            echo "== tests.maple_test.$key --check"
-            # Exit 75: a source was down after the key's own retries; skipped, not drift.
-            uv run python -m "tests.maple_test.$key" --check 2>&1 | tee -a keys.log && continue
-            if [ "${PIPESTATUS[0]}" -eq 75 ]; then
-              echo "::warning::$key: a source was unavailable, so its questions were not checked"
-            else
-              status=1
-            fi
-          done
-          exit $status
-        shell: bash -o pipefail {0}
-      - name: Summarize drift
-        if: failure()
-        run: |
-          {
-            echo "### Maple Test answer keys no longer match the sources"
-            echo '```'
-            grep -v '^\s*$' keys.log | tail -n 40 || echo "(no log captured)"
-            echo '```'
-            echo "Rebuild the key that drifted, read the diff, and re-grade the runs it affects."
-          } >> "$GITHUB_STEP_SUMMARY"
-
   # A skip never fails a run by itself, so one source that is down all day stays a warning.
   # But a host that took many scripts down (StatCan's www150 answered every automated client
   # with a Cloudflare challenge on 2026-11-17 and a dozen scripts skipped without an alarm), or
@@ -215,10 +175,10 @@ jobs:
   # email, which only reaches whoever last edited the cron line. Later
   # failing runs comment on the open issue rather than opening new ones.
   alert:
-    needs: [smoke, answer-keys, skipped-hosts]
+    needs: [smoke, skipped-hosts]
     # Only for main (a branch's trial run is not production's), and for scripts cut by the
     # time limit too, which end as cancelled.
-    if: ${{ always() && github.ref_name == 'main' && (needs.smoke.result == 'failure' || needs.smoke.result == 'cancelled' || needs.answer-keys.result == 'failure' || needs.skipped-hosts.result == 'failure') }}
+    if: ${{ always() && github.ref_name == 'main' && (needs.smoke.result == 'failure' || needs.smoke.result == 'cancelled' || needs.skipped-hosts.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

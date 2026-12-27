@@ -7,8 +7,8 @@ Cloudflare challenge. About 110 tables have a production copy in the CCEI space
 found by reading the flow once at one observation per series (sdmx_spaces.client.
 vector_keys) and then asked for by its data key.
 
-Checked live 2026-11-17 against recorded WDS histories (tests/maple_test/
-citation_checks.json): 44 series of 13 flows matched value for value. The one table that
+Checked live 2026-11-17 against recorded WDS
+histories: 44 series of 13 flows matched value for value. The one table that
 differed, 12-10-0163 (merchandise trade), differed in months StatCan has revised since the
 record was made. OBS_VALUE is the unscaled WDS `value`, UNIT_MULT is its scalarFactorCode
 and DECIMALS its decimals.

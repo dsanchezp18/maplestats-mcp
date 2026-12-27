@@ -19,7 +19,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 
 # Each is a (vector, product id, coordinate or None) triple. A coordinate is given only where
-# a recorded WDS answer (tests/maple_test/replay, wds/__tests__/fixtures) pairs it with the
+# a recorded WDS answer (the benchmark records or wds/__tests__/fixtures) pairs it with the
 # vector; a None coordinate still lets the vector tools work.
 SEED: tuple[tuple[int, int, str | None], ...] = (
     # Labour Force Survey, 14-10-0287 (seasonally adjusted): the Alberta dashboard's copy
