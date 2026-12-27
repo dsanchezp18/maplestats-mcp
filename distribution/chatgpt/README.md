@@ -9,17 +9,18 @@ OpenAI's [submission](https://developers.openai.com/plugins/deploy/submission),
 
 **Resubmission.** OpenAI refused v0.9.0 on 2026-12-24 under
 [guideline 6.2b](https://developers.openai.com/plugins/plugin-guidelines): `call_tool` could
-run operations the reviewer had not seen. The app now uses its own address,
-`/chatgpt/mcp`, which lists 37 tools under their own names and can run nothing else
-([`chatgpt.py`](../../src/maplestats_mcp/chatgpt.py)). Changing that list means a new review.
+run operations the reviewer had not seen. The package now points to
+`https://mcp.maplestats.danielstats.io/chatgpt/full/mcp`, which lists all 563 tools under
+their own names, about 85,000 tokens ([`chatgpt.py`](../../src/maplestats_mcp/chatgpt.py)).
+`plan_query` says which to call and `read_tool_guide` gives one tool's whole description;
+neither runs anything, and `reproduce_workbook` only writes rows it is given.
 
-**Full profile (trial).** `https://mcp.maplestats.danielstats.io/chatgpt/full/mcp` lists all
-563 tools under their own names, about 85,000 tokens. `plan_query` says which to call and
-`read_tool_guide` gives one tool's whole description; neither runs anything. It is not
-submitted. OpenAI documents no limit on the number of tools (read 2026-12-26), but a
-[forum post](https://community.openai.com/t/1371022) reports an error for definitions over
-5,000 tokens. To try it: ChatGPT settings, developer mode, add a custom MCP server with that
-address and no authentication, then ask a question that needs a tool the short list lacks.
+The portal does not let an existing listing change its server address (2026-12-26), so this is
+a second listing, with the package name `maplestats-canada`. Its scan read all 563 tools with
+no blocking finding.
+
+**Short list.** `/chatgpt/mcp` still serves 37 tools, the fallback if OpenAI or ChatGPT
+cannot take the long list.
 
 | File | What it is |
 |---|---|
@@ -39,7 +40,8 @@ and the ZIP layout without the network.
 
 1. `uv run python distribution/chatgpt/check_test_cases.py` (all eight PASS).
 2. Record the video again: the first one shows the three old tools. Record it from `DEMO_VIDEO_SCRIPT.md`; host it unlisted.
-3. `uv run python distribution/chatgpt/build_zip.py --demo-url <video URL>`.
+3. `uv run python distribution/chatgpt/build_zip.py --demo-url <video URL>`. Add `--version <x.y.z>` when the
+   portal already holds this version.
 4. In the portal: verify the organization's identity (individual) first, then
    upload the ZIP, add the server, and copy the domain-verification token.
 5. Set the token as `MAPLE_OPENAI_APPS_CHALLENGE` on the Azure app; check

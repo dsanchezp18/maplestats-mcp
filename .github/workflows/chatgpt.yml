@@ -34,7 +34,7 @@ jobs:
           uv run uvicorn maplestats_mcp.asgi:app --host 127.0.0.1 --port 8000 > server.log 2>&1 &
           curl --silent --fail --retry 60 --retry-delay 2 --retry-connrefused http://127.0.0.1:8000/health
       - name: The five positive and three negative cases
-        run: uv run python distribution/chatgpt/check_test_cases.py --url http://127.0.0.1:8000/chatgpt/mcp
+        run: uv run python distribution/chatgpt/check_test_cases.py --url http://127.0.0.1:8000/chatgpt/full/mcp
       - name: Server log
         if: failure()
         run: tail -n 60 server.log

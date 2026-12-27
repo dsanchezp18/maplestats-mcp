@@ -58,7 +58,7 @@ def test_exactly_five_positive_and_three_negative_cases():
         assert case["tools_triggered"] and case["expected_behavior"]
         tools = {t.strip() for t in case["tools_triggered"].split(",")}
         # Each is listed under its own name (OpenAI's guideline 6.2b).
-        assert tools <= set(chatgpt.TOOLS), tools
+        assert tools <= set(chatgpt.full_profile().tools), tools
     for case in cases["negative"]:
         assert case["description"] and case["prompt"]
 
@@ -75,7 +75,7 @@ def test_mcp_json_points_at_the_hosted_server_without_auth():
     assert len(servers) == 1
     (server,) = servers.values()
     assert server["type"] == "streamable-http"
-    assert server["url"] == "https://mcp.maplestats.danielstats.io" + chatgpt.PATH
+    assert server["url"] == "https://mcp.maplestats.danielstats.io" + chatgpt.FULL_PATH
     assert server["extensions"]["com.openai"]["auth"]["type"] == "none"
     assert "headers" not in server
 

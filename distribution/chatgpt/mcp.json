@@ -3,7 +3,7 @@
   "mcpServers": {
     "maplestats": {
       "type": "streamable-http",
-      "url": "https://mcp.maplestats.danielstats.io/chatgpt/mcp",
+      "url": "https://mcp.maplestats.danielstats.io/chatgpt/full/mcp",
       "extensions": {
         "com.openai": {
           "auth": {
