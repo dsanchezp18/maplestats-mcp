@@ -36,11 +36,6 @@ def enabled() -> bool:
     return config.get_statcan_fallback_enabled()
 
 
-def is_blocked(exc: BaseException) -> bool:
-    """True for an error that means "this host answered with the bot challenge"."""
-    return enabled() and isinstance(exc, TRIGGERS)
-
-
 def with_fix[E: Exception](exc: E, lang: str, english: str, french: str) -> E:
     """`exc` again (same class) with a "Fix:" sentence added: what does work instead.
 

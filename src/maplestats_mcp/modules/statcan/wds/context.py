@@ -270,6 +270,15 @@ def unavailable_elsewhere(
     return pick(lang, f"StatCan publishes {text_en}", f"Statistique Canada publie {text_fr}")
 
 
+def is_geography(dimension: dict[str, Any], member: dict[str, Any]) -> bool:
+    """Whether `member` is a place: by the dimension's name or, in the first dimension
+    (the CSV's GEO), by its geoLevel. 37-10-0030's is "Province of study", with geoLevel 0
+    for Canada and 2 for the provinces (read live 2026-12-26)."""
+    return str(dimension.get("dimensionNameEn") or "").startswith("Geograph") or (
+        int(dimension.get("dimensionPositionId") or 0) == 1 and member.get("geoLevel") is not None
+    )
+
+
 def _context_for(
     series: VectorSeries,
     info: dict[str, Any] | None,
@@ -300,7 +309,7 @@ def _context_for(
             name = match.get(f"memberName{suffix}") or match.get("memberNameEn") or ""
             dim_name = dim.get(f"dimensionName{suffix}") or dim.get("dimensionNameEn") or ""
             members.append(SeriesMember(dimension=dim_name, member=name, member_id=member_id))
-            if geography is None and dim.get("dimensionNameEn", "").startswith("Geograph"):
+            if geography is None and is_geography(dim, match):
                 geography = name
             if unit_code is None and match.get("memberUomCode") is not None:
                 unit_code = match.get("memberUomCode")

@@ -181,7 +181,7 @@ def check_frequencies(loaded: Sequence[Loaded], frequency: Frequency | None, lan
                 f"converted to {frequency}. Fix: pass a frequency no finer than every series "
                 "(annual is always possible).",
                 f"{s.info.id} est de fréquence {frequency_name(s.info.periods_per_year, 'fr')} "
-                f"et ne peut pas être convertie en {frequency}. Correctif : choisissez une "
+                f"et ne peut pas être convertie en {frequency}. Solution : choisissez une "
                 "fréquence pas plus fine que celle de chaque série (annual convient toujours).",
             )
         return
@@ -198,7 +198,7 @@ def check_frequencies(loaded: Sequence[Loaded], frequency: Frequency | None, lan
             "('average' for rates, prices and indexes; 'sum' for flows such as sales; "
             "'end_of_period' for stocks), or choose series of one frequency.",
             f"Les séries n'ont pas la même fréquence ({listed_fr}) ; MapleStats ne devine pas "
-            "comment les aligner. Correctif : passez frequency='annual' (ou 'quarterly') avec "
+            "comment les aligner. Solution : passez frequency='annual' (ou 'quarterly') avec "
             "aggregation ('average' pour les taux, prix et indices ; 'sum' pour les flux comme "
             "les ventes ; 'end_of_period' pour les stocks), ou choisissez des séries de même "
             "fréquence.",
@@ -251,7 +251,7 @@ def unit_clash(numerator: Loaded, denominator: Loaded, lang: str) -> None:
             "indexes with the same base, or use the dollar or count series the index is "
             "built from.",
             f"{numerator.info.id} est en {a!r} et {denominator.info.id} en {b!r} : un indice "
-            "n'a pas de niveau, son rapport à une autre unité n'a pas de sens. Correctif : "
+            "n'a pas de niveau, son rapport à une autre unité n'a pas de sens. Solution : "
             "divisez deux indices de même base, ou utilisez les séries en dollars ou en "
             "nombres d'où vient l'indice.",
         )
@@ -267,7 +267,7 @@ def unit_clash(numerator: Loaded, denominator: Loaded, lang: str) -> None:
             "series in current dollars, or both in the same constant dollars.",
             f"{numerator.info.id} est en {a!r} et {denominator.info.id} en {b!r} : des dollars "
             "courants et constants (ou enchaînés), ou deux années de base, ne se divisent pas. "
-            "Correctif : prenez les deux séries en dollars courants, ou dans les mêmes dollars "
+            "Solution : prenez les deux séries en dollars courants, ou dans les mêmes dollars "
             "constants.",
         )
 
@@ -368,7 +368,7 @@ def ratio(
             "value in the window. Fix: widen the window (start, end) or check that both "
             "series cover it.",
             f"{numerator.info.id} et {denominator.info.id} n'ont aucune période commune avec "
-            "une valeur dans la fenêtre. Correctif : élargissez la fenêtre (start, end) ou "
+            "une valeur dans la fenêtre. Solution : élargissez la fenêtre (start, end) ou "
             "vérifiez que les deux séries la couvrent.",
         )
     points: list[RatioPoint] = []
@@ -485,7 +485,7 @@ def check_units(loaded: Sequence[Loaded], lang: str) -> str:
             f"The series are not in one unit ({listed}), so their values do not rank. Fix: "
             "choose the same measure for every place.",
             f"Les séries ne sont pas dans la même unité ({listed}) : leurs valeurs ne se "
-            "classent pas. Correctif : choisissez la même mesure pour chaque lieu.",
+            "classent pas. Solution : choisissez la même mesure pour chaque lieu.",
         )
     # The values are in full units, so a unit that names a scale ("Persons in thousands")
     # would read the 4,600,000 beside it as 4.6 billion; ratio_unit strips it the same way.
@@ -528,7 +528,7 @@ def rank(
                 f"{frequency_name(ppy)}. Fix: give a period of that frequency, or pass "
                 "frequency (with aggregation) to rank, for example, annual averages.",
                 f"period={period!r} est de fréquence {frequency_name(given_ppy, 'fr')}, les "
-                f"séries de fréquence {frequency_name(ppy, 'fr')}. Correctif : donnez une "
+                f"séries de fréquence {frequency_name(ppy, 'fr')}. Solution : donnez une "
                 "période de cette fréquence, ou passez frequency (avec aggregation) pour "
                 "classer, par exemple, des moyennes annuelles.",
             )
@@ -650,7 +650,7 @@ def cagr(
             "series tools' transform='diff' or 'yoy_diff'), or take the growth of the level "
             "the rate is computed from.",
             f"{series.info.id} est un pourcentage ou un taux ({series.info.unit}) ; la "
-            "croissance composée d'un taux n'a pas de sens. Correctif : donnez la variation en "
+            "croissance composée d'un taux n'a pas de sens. Solution : donnez la variation en "
             "points de pourcentage (transform='diff' ou 'yoy_diff' des outils de séries), ou "
             "la croissance du niveau d'où vient le taux.",
         )
@@ -677,7 +677,7 @@ def cagr(
                 "frequency='annual' (with aggregation='average' for prices and indexes, 'sum' "
                 "for flows) to compare annual figures.",
                 f"{name}={text!r} est de fréquence {frequency_name(given_ppy, 'fr')}, "
-                f"{series.info.id} de fréquence {frequency_name(ppy, 'fr')} ici. Correctif : "
+                f"{series.info.id} de fréquence {frequency_name(ppy, 'fr')} ici. Solution : "
                 "donnez une période de cette fréquence, ou passez frequency='annual' (avec "
                 "aggregation='average' pour les prix et indices, 'sum' pour les flux).",
             )
@@ -700,7 +700,7 @@ def cagr(
                 + ". Fix: choose periods the series covers.",
                 f"{series.info.id} n'a pas de valeur pour {text}"
                 + (" (une période incomplète ne peut pas être agrégée)" if frequency else "")
-                + ". Correctif : choisissez des périodes que la série couvre.",
+                + ". Solution : choisissez des périodes que la série couvre.",
             )
         if value <= 0:
             raise error(

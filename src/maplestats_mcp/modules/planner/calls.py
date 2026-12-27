@@ -123,6 +123,9 @@ RECIPES: dict[str, dict[str, Any]] = {
     },
     "ckan_datastore_search": {"portal": text("portal"), "resource_id": text("id"), "limit": 5},
     "ckan_search_datasets": {"portal": text("portal"), "query": text("keywords"), "rows": 5},
+    # The jurisdiction defaults to BC, so a call without one answers for the wrong province.
+    "salary_summarize": {"jurisdiction": text("bc|ab|on")},
+    "salary_search": {"jurisdiction": text("bc|ab|on")},
 }
 
 
@@ -252,6 +255,15 @@ def cmhc_values(
     if french:
         values["lang"] = "fr"
     return values
+
+
+def in_french(tool: str, call: str | None) -> str | None:
+    """The call line with lang='fr', for a tool that takes a language and does not have one."""
+    properties = (schemas().get(tool) or {}).get("properties") or {}
+    if call is None or "lang" not in properties or '"lang":' in call:
+        return call
+    body = call[1:-1]
+    return f'{{{body}{"," if body else ""}"lang":"fr"}}'
 
 
 def call_for(step: PlanStep, values: dict[str, Any] | None = None) -> str | None:

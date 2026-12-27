@@ -51,7 +51,7 @@ from maplestats_mcp.shared.errors import (
 from maplestats_mcp.shared.executor import ParseBudgetExceeded, run_parse
 from maplestats_mcp.shared.fr_typography import fr_or_en, lang_error, truncation_note_lang
 from maplestats_mcp.shared.http import get_raw
-from maplestats_mcp.shared.i18n import normalize_lang
+from maplestats_mcp.shared.i18n import fr_number, normalize_lang
 from maplestats_mcp.shared.limits import fit_to_budget, join_limits
 from maplestats_mcp.shared.models import Provenance
 from maplestats_mcp.shared.rate_limiter import get_limiter
@@ -137,7 +137,8 @@ class Inventory:
     tables: list[sheet_tables.TableInfo] = field(default_factory=list)
     ids: dict[str, int] = field(default_factory=dict)
     text_sheets: list[str] = field(default_factory=list)
-    skipped: list[SkippedSheet] = field(default_factory=list)
+    # (sheet, (reason in English, in French)): the inventory is cached for both languages.
+    skipped: list[tuple[str, tuple[str, str]]] = field(default_factory=list)
     citation: str | None = None
 
 
@@ -339,10 +340,10 @@ def _supersede(cards: list[dict[str, Any]]) -> set[str]:
     return replaced
 
 
-def _unreadable(url: str, stem: str) -> tuple[str, str | None]:
+def _unreadable(url: str, stem: str, lang: str = "en") -> tuple[str, str | None]:
     """(kind, reason it is not read) for a workbook."""
     if url.lower().endswith(".zip"):
-        return "archive", _ARCHIVE_REASON
+        return "archive", fr_or_en(lang, *_ARCHIVE_REASON)
     if "quickstats" in stem:
         # The dashboard tabs are skipped; the data sheets behind them are read as tables.
         return "interactive", None
@@ -350,8 +351,14 @@ def _unreadable(url: str, stem: str) -> tuple[str, str | None]:
 
 
 _ARCHIVE_REASON = (
-    "A .zip archive of an older release; its workbooks could not be listed from it just now "
-    "(the archive is read by parts, with range requests): open it on cihi.ca."
+    (
+        "A .zip archive of an older release; its workbooks could not be listed from it just now "
+        "(the archive is read by parts, with range requests): open it on cihi.ca."
+    ),
+    (
+        "Archive .zip d'une diffusion antérieure ; ses classeurs n'ont pas pu être listés à "
+        "l'instant (l'archive est lue par parties, par requêtes de plage) : ouvrez-la sur cihi.ca."
+    ),
 )
 
 
@@ -381,6 +388,7 @@ def _member_refs(
         taken.add(member_id)
         topic, _ = classify_topic(stem)
         size_mb = f"{member.size / 1e6:.1f}"
+        size_fr = fr_number(member.size / 1e6, 1)
         too_large = max(member.size, member.compressed_size) > constants.MAX_FILE_BYTES
         reason = None
         if too_large:
@@ -389,7 +397,7 @@ def _member_refs(
                 f"{size_mb} MB inside the archive, over this reader's 30 MiB cap. The "
                 "archive compresses it as one piece, so its sheets cannot be fetched by parts: "
                 "open it on cihi.ca.",
-                f"{size_mb} Mo dans l'archive, au-delà de la limite de 30 Mio de ce lecteur. "
+                f"{size_fr} Mo dans l'archive, au-delà de la limite de 30 Mio de ce lecteur. "
                 "L'archive le compresse d'un seul tenant : ses feuilles ne peuvent donc pas "
                 "être lues par parties. Ouvrez-le sur cihi.ca.",
             )
@@ -406,7 +414,7 @@ def _member_refs(
                 description=fr_or_en(
                     lang,
                     f"Workbook inside the .zip archive {archive.id} ({size_mb} MB).",
-                    f"Classeur de l'archive .zip {archive.id} ({size_mb} Mo).",
+                    f"Classeur de l'archive .zip {archive.id} ({size_fr} Mo).",
                 ),
                 # Percent-encoded, so spaces or a "#" in the path keep the address whole.
                 url=f"{archive.url}#{quote(member.name, safe='/')}",
@@ -452,7 +460,7 @@ async def _listing(lang: str) -> tuple[list[WorkbookRef], bool]:
         for card in cards:
             stem = workbook_id(card["url"])
             topic, _ = classify_topic(stem)
-            kind, reason = _unreadable(card["url"], stem)
+            kind, reason = _unreadable(card["url"], stem, lang)
             refs.append(
                 WorkbookRef(
                     id=stem,
@@ -657,9 +665,9 @@ async def _by_parts(ref: WorkbookRef, lang: str) -> file_download.Downloaded:
             f"cihi: {ref.url} is over this reader's {constants.MAX_FILE_BYTES:,}-byte cap and "
             "the server did not answer range requests, so it cannot be read by parts: open it "
             "on cihi.ca.",
-            f"cihi : {ref.url} dépasse la limite de {constants.MAX_FILE_BYTES:,} octets de ce "
-            "lecteur et le serveur n'a pas répondu aux requêtes par plage ; il ne peut donc pas "
-            "être lu par parties. Ouvrez-le sur cihi.ca.",
+            f"cihi : {ref.url} dépasse la limite de {fr_number(constants.MAX_FILE_BYTES)} octets "
+            "de ce lecteur et le serveur n'a pas répondu aux requêtes par plage ; il ne peut donc "
+            "pas être lu par parties. Ouvrez-le sur cihi.ca.",
         ) from exc
     return file_download.Downloaded(body=body, final_url=ref.url, content_type="")
 
@@ -689,10 +697,23 @@ async def _member_body(ref: WorkbookRef, lang: str) -> tuple[bytes, bool]:
 
 
 _INTERACTIVE_REASON = (
-    "interactive: a drop-down tab that shows one selection at a time; its figures are rows "
-    "of the workbook's flat tables or hidden data sheets (see `tables`)"
+    (
+        "interactive: a drop-down tab that shows one selection at a time; its figures are rows "
+        "of the workbook's flat tables or hidden data sheets (see `tables`)"
+    ),
+    (
+        "interactive : un onglet à liste déroulante qui montre une sélection à la fois ; ses "
+        "chiffres sont des lignes des tableaux plats ou des feuilles de données masquées du "
+        "classeur (voir `tables`)"
+    ),
 )
-_HIDDEN_REASON = "hidden: a helper sheet (drop-down lists, figure ranges or totals checks)"
+_HIDDEN_REASON = (
+    "hidden: a helper sheet (drop-down lists, figure ranges or totals checks)",
+    (
+        "masquée : une feuille auxiliaire (listes déroulantes, plages des figures ou vérification "
+        "des totaux)"
+    ),
+)
 # A sheet with no table that says it is driven by a drop-down (Quick Stats 2022 dashboards,
 # the virtual care mental health "1-3 Interactive tables" tab) is a dashboard, not notes.
 _DROP_DOWN = re.compile(r"drop[- ]?down|d[ée]roulant|select (?:a|an|the|one)\b", re.IGNORECASE)
@@ -700,13 +721,22 @@ _HEAD_ROWS = 12
 _CONTENTS = re.compile(r"^(?:table of contents|table des matieres)$")
 
 
-def _too_large_reason(note: ranged.Omitted) -> str:
+def _too_large_reason(note: ranged.Omitted) -> tuple[str, str]:
     rows = f"{note.rows:,} rows, " if note.rows else ""
+    rows_fr = f"{fr_number(note.rows)} lignes, " if note.rows else ""
     return (
-        f"too large: {rows}{note.compressed_size / 1e6:.1f} MB compressed "
-        f"({note.size / 1e6:.0f} MB of sheet XML). The workbook is over this reader's 30 MiB "
-        "download cap, so it is read by parts, and this sheet does not fit in the cap with "
-        "the rest: open it on cihi.ca"
+        (
+            f"too large: {rows}{note.compressed_size / 1e6:.1f} MB compressed "
+            f"({note.size / 1e6:.0f} MB of sheet XML). The workbook is over this reader's 30 MiB "
+            "download cap, so it is read by parts, and this sheet does not fit in the cap with "
+            "the rest: open it on cihi.ca"
+        ),
+        (
+            f"trop volumineuse : {rows_fr}{fr_number(note.compressed_size / 1e6, 1)} Mo compressés "
+            f"({fr_number(note.size / 1e6)} Mo de XML de feuille). Le classeur dépasse la limite de "
+            "téléchargement de 30 Mio de ce lecteur ; il est donc lu par parties, et cette feuille "
+            "ne tient pas dans la limite avec le reste : ouvrez-la sur cihi.ca"
+        ),
     )
 
 
@@ -742,25 +772,19 @@ def _scan_inventory(body: bytes) -> Inventory:
                 hidden=hidden,
             )
             if hidden and not tables:
-                inventory.skipped.append(SkippedSheet(sheet=title.strip(), reason=_HIDDEN_REASON))
+                inventory.skipped.append((title.strip(), _HIDDEN_REASON))
                 continue
             if interactive:
-                inventory.skipped.append(
-                    SkippedSheet(sheet=title.strip(), reason=_INTERACTIVE_REASON)
-                )
+                inventory.skipped.append((title.strip(), _INTERACTIVE_REASON))
                 continue
             if not tables:
                 head, several = _sheet_head(sheet)
                 omitted = ranged.omitted_note(head[0]) if head else None
                 if omitted is not None:
-                    inventory.skipped.append(
-                        SkippedSheet(sheet=title.strip(), reason=_too_large_reason(omitted))
-                    )
+                    inventory.skipped.append((title.strip(), _too_large_reason(omitted)))
                     continue
                 if several and any(_DROP_DOWN.search(text) for text in head):
-                    inventory.skipped.append(
-                        SkippedSheet(sheet=title.strip(), reason=_INTERACTIVE_REASON)
-                    )
+                    inventory.skipped.append((title.strip(), _INTERACTIVE_REASON))
                     continue
                 inventory.text_sheets.append(title)
                 if inventory.citation is None and declared <= 400:
@@ -849,7 +873,10 @@ async def list_tables(workbook: str, lang: str = "en") -> WorkbookTables:
         tables=shown,
         total_tables=len(tables),
         text_sheets=[s.strip() for s in inventory.text_sheets],
-        skipped=inventory.skipped,
+        skipped=[
+            SkippedSheet(sheet=sheet, reason=fr_or_en(lang, *reason))
+            for sheet, reason in inventory.skipped
+        ],
         citation=inventory.citation,
         provenance=_provenance(
             ref,
@@ -1124,8 +1151,8 @@ def _page_note(returned: int, matching: int, offset: int, lang: str) -> str | No
         f"Returned rows {first:,} to {last:,} of {matching:,} matching rows; filter on a "
         "label column (filters, contains), pick fewer value columns, or page with offset "
         f"(limit max {constants.ROWS_MAX}; responses are capped near 200 KB).",
-        f"Lignes {first:,} à {last:,} sur {matching:,} lignes correspondantes ; filtrez sur "
-        "une colonne d'identification (filters, contains), choisissez moins de colonnes de "
+        f"Lignes {fr_number(first)} à {fr_number(last)} sur {fr_number(matching)} lignes "
+        "correspondantes ; filtrez sur une colonne d'identification (filters, contains), choisissez moins de colonnes de "
         f"valeurs ou paginez avec offset (limit max. {constants.ROWS_MAX} ; les réponses "
         "sont plafonnées à environ 200 Ko).",
     )
@@ -1329,7 +1356,7 @@ async def get_notes(workbook: str, sheet: str | None = None, lang: str = "en") -
                 f"{constants.TEXT_MAX_CHARS} characters, {constants.TEXT_TOTAL_CHARS:,} "
                 "characters in all",
                 f"chaque page est coupée à {constants.TEXT_MAX_PARAGRAPHS} paragraphes de "
-                f"{constants.TEXT_MAX_CHARS} caractères, {constants.TEXT_TOTAL_CHARS:,} "
+                f"{constants.TEXT_MAX_CHARS} caractères, {fr_number(constants.TEXT_TOTAL_CHARS)} "
                 "caractères au total",
             ),
         ),

@@ -55,8 +55,9 @@ async def pmprb_get_report_table(year: int, table: str, lang: Lang = "en") -> Pm
     to 2024); `table` is a title start like 'Figure 1' or 'Table 5'
     ('Tableau 5' works too) or the index from pmprb_list_report_tables.
     A title can own several tables (a chart drawn from two, or sub-tables
-    with their own caption); all are returned. Numbers drop '$' and '%',
-    so read units from the column name or label.
+    with their own caption); all are returned, told apart by `subtitle`.
+    Numbers drop '$' and '%', so read units from the column name, label
+    or subtitle.
     Keywords: PMPRB table, patented medicine price index, price ratio by
     country, patented drug sales, R&D-to-sales ratio, pharmaceutical
     statistics, annual report data, drug price trends.

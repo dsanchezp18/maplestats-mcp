@@ -332,14 +332,7 @@ def _asked_places(question: str) -> list[tuple[str, str]]:
 
 
 def _geography(ctx: _Ctx) -> tuple[dict, dict] | None:
-    return next(
-        (
-            (d, m)
-            for d, m in ctx.members
-            if str(d.get("dimensionNameEn", "")).startswith("Geograph")
-        ),
-        None,
-    )
+    return next(((d, m) for d, m in ctx.members if context.is_geography(d, m)), None)
 
 
 def _swap(coordinate: str, position: int, member_id: int) -> str:
@@ -1856,7 +1849,7 @@ async def check_answer(
                 lang,
                 f"figures needs 1 to {MAX_FIGURES} figures. Fix: pass each figure the answer "
                 "reports, with its source id.",
-                f"figures doit contenir de 1 à {MAX_FIGURES} chiffres. Correctif : passez "
+                f"figures doit contenir de 1 à {MAX_FIGURES} chiffres. Solution : passez "
                 "chaque chiffre de la réponse avec l'identifiant de sa source.",
             )
         )

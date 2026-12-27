@@ -46,7 +46,7 @@ from maplestats_mcp.shared.ckan import CkanConfig, action, parse_dt
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 from maplestats_mcp.shared.executor import run_parse
-from maplestats_mcp.shared.i18n import normalize_lang, pick
+from maplestats_mcp.shared.i18n import fr_number, normalize_lang, pick
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.models import Provenance
 from maplestats_mcp.shared.rate_limiter import TokenBucket, get_limiter
@@ -790,7 +790,7 @@ def check_amounts(min_amount: float | None, max_amount: float | None, lang: str)
         raise_localized(
             InvalidInput,
             f"min_amount {min_amount:,.0f} is after max_amount {max_amount:,.0f}.",
-            f"min_amount {min_amount:,.0f} est après max_amount {max_amount:,.0f}.",
+            f"min_amount {fr_number(min_amount)} est après max_amount {fr_number(max_amount)}.",
             lang,
         )
 

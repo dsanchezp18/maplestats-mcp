@@ -226,14 +226,17 @@ async def _get(
     not_found: tuple[str, str],
     lang: str,
     data: bool,
+    names_lang: str | None = None,
 ) -> httpx.Response:
+    """One request. `names_lang` is the language asked of the API when it is not the
+    call's: the catalogue is one cache entry for both languages."""
     BUDGET.spend(lang, data=data)
     await get_limiter(
         constants.RATE_LIMIT_SOURCE,
         rate=constants.RATE_LIMIT_PER_SECOND,
         capacity=constants.RATE_LIMIT_CAPACITY,
     ).acquire()
-    headers = request_headers(url, {"Accept": accept, "Accept-Language": lang})
+    headers = request_headers(url, {"Accept": accept, "Accept-Language": names_lang or lang})
     try:
         response = await _client.get(url, params=params, headers=headers, timeout=timeout)
     except httpx.HTTPError as exc:
@@ -311,7 +314,8 @@ async def _catalogue(lang: str) -> tuple[dict[str, dict[str, Any]], bool]:
                 "The OECD dataflow list was not found.",
                 "la liste des jeux de données de l'OCDE est introuvable.",
             ),
-            lang="en",
+            lang=lang,
+            names_lang="en",
             data=False,
         )
         payload = decode_json(response, url) or {}

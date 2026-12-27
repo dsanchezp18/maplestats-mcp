@@ -231,7 +231,7 @@ async def load_boc(
             "count would miss its start. Fix: shorten the window (start, end), for example to "
             "ten years of a daily series.",
             f"La fenêtre contient plus d'observations de {name} qu'une lecture Valet n'en "
-            "renvoie : le compte manquerait le début. Correctif : raccourcissez la fenêtre "
+            "renvoie : le compte manquerait le début. Solution : raccourcissez la fenêtre "
             "(start, end), par exemple à dix ans pour une série quotidienne.",
         )
     info = result.series.get(name) or next(iter(result.series.values()), None)
@@ -241,7 +241,7 @@ async def load_boc(
             f"Bank of Canada series {name} has no observations in the window. Fix: check the "
             "name (boc_search_series) and the window.",
             f"La série {name} de la Banque du Canada n'a aucune observation dans la fenêtre. "
-            "Correctif : vérifiez le nom (boc_search_series) et la fenêtre.",
+            "Solution : vérifiez le nom (boc_search_series) et la fenêtre.",
         )
     points = [(o.ref_date, o.values.get(name)) for o in result.observations if name in o.values]
     ppy = _valet_ppy(info.frequency, [d for d, _ in points])
@@ -294,7 +294,7 @@ async def load(
             f"WDS returned no data for vector(s) {', '.join(f'v{v}' for v in failed)} in the "
             "window. Fix: check the vector (wds_get_series_info) and the window.",
             f"Le WDS n'a renvoyé aucune donnée pour le ou les vecteurs "
-            f"{', '.join(f'v{v}' for v in failed)} dans la fenêtre. Correctif : vérifiez le "
+            f"{', '.join(f'v{v}' for v in failed)} dans la fenêtre. Solution : vérifiez le "
             "vecteur (wds_get_series_info) et la fenêtre.",
         )
     boc_loaded = await asyncio.gather(
@@ -398,7 +398,7 @@ async def ratio(
             "numerator_aggregation and denominator_aggregation need frequency: they say how "
             "each series is combined into it. Fix: pass frequency='annual' (or 'quarterly').",
             "numerator_aggregation et denominator_aggregation exigent frequency : ils disent "
-            "comment chaque série y est ramenée. Correctif : passez frequency='annual' (ou "
+            "comment chaque série y est ramenée. Solution : passez frequency='annual' (ou "
             "'quarterly').",
         )
     over: Aggregation = numerator_aggregation or aggregation
@@ -511,9 +511,12 @@ def _total_member(dimension: dict[str, Any], members: list[dict[str, Any]]) -> i
     roots = [m for m in members if m.get("parentMemberId") is None]
     if len(roots) == 1:
         return int(roots[0]["memberId"])
-    if str(dimension.get("dimensionNameEn") or "").strip().casefold() != "geography":
-        return None
-    canada = [m for m in roots if str(m.get("memberNameEn")).strip().casefold() == "canada"]
+    canada = [
+        m
+        for m in roots
+        if str(m.get("memberNameEn")).strip().casefold() == "canada"
+        and context.is_geography(dimension, m)
+    ]
     return int(canada[0]["memberId"]) if len(canada) == 1 else None
 
 
@@ -583,7 +586,7 @@ async def _expand(product_id: str, coordinate: str, exclude: set[int], lang: str
             f"That dimension has {len(refs)} members; at most {MAX_RANKED} are ranked in one "
             "call. Fix: exclude members (exclude_member_ids) or pass the series one by one.",
             f"Cette dimension compte {len(refs)} membres ; au plus {MAX_RANKED} sont classés "
-            "par appel. Correctif : excluez des membres (exclude_member_ids) ou passez les "
+            "par appel. Solution : excluez des membres (exclude_member_ids) ou passez les "
             "séries une à une.",
         )
     return _Expansion(refs, names, total, containers)
@@ -743,7 +746,7 @@ def _level_notes(
                 "Canada was in the series given, so it takes a rank although it contains the "
                 "other places. Fix: leave it out to rank the places alone.",
                 "Le Canada figure parmi les séries fournies : il occupe un rang alors qu'il "
-                "englobe les autres lieux. Correctif : retirez-le pour classer les lieux seuls.",
+                "englobe les autres lieux. Solution : retirez-le pour classer les lieux seuls.",
             )
         )
     wider = sorted({c for n in names for c in containers.get(n, ())} & set(names))
@@ -755,7 +758,7 @@ def _level_notes(
                 f"The ranking mixes levels: {shown} contain other members ranked here. Fix: "
                 "drop one level with exclude_member_ids.",
                 f"Le classement mêle des niveaux : {shown} englobent d'autres membres classés "
-                "ici. Correctif : retirez un niveau avec exclude_member_ids.",
+                "ici. Solution : retirez un niveau avec exclude_member_ids.",
             )
         )
     return notes
@@ -791,7 +794,7 @@ async def _existing(
             "No member of that dimension forms a series with the rest of the coordinate. Fix: "
             "check the coordinate with wds_get_cube_metadata.",
             "Aucun membre de cette dimension ne forme une série avec le reste de la "
-            "coordonnée. Correctif : vérifiez la coordonnée avec wds_get_cube_metadata.",
+            "coordonnée. Solution : vérifiez la coordonnée avec wds_get_cube_metadata.",
         )
     return [SeriesRef(vector_id=v) for v, _ in found], dict(found), dropped
 

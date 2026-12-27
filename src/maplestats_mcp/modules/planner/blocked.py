@@ -90,8 +90,11 @@ def _sorted(
         if plan_step.tool in present:
             continue
         present.add(plan_step.tool)
-        purpose = french_text(ROUTES_FR[dependency.key]) if french else plan_step.purpose
-        routes.append(StepOut(tool=plan_step.tool, purpose=purpose, call=calls.call_for(plan_step)))
+        purpose, call = plan_step.purpose, calls.call_for(plan_step)
+        if french:
+            purpose = french_text(ROUTES_FR[dependency.key])
+            call = calls.in_french(plan_step.tool, call)
+        routes.append(StepOut(tool=plan_step.tool, purpose=purpose, call=call))
     return [*routes, *working, *stuck]
 
 

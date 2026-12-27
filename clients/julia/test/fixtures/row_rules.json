@@ -710,5 +710,145 @@
    "sheets": "[list]",
    "total_rows": 2
   }
+ },
+ "averages_are_the_rows_when_the_rows_behind_them_are_not_asked_for": {
+  "payload": {
+   "averages": [
+    {
+     "cma": "Edmonton",
+     "year": 2024,
+     "average_price": 36.5
+    },
+    {
+     "cma": "Toronto",
+     "year": 2024,
+     "average_price": 37.25
+    }
+   ],
+   "returned_count": 2,
+   "total_matched": 2,
+   "rows": [],
+   "cmas": [
+    {
+     "cma": "Edmonton"
+    },
+    {
+     "cma": "Toronto"
+    },
+    {
+     "cma": "Edmonton"
+    },
+    {
+     "cma": "Toronto"
+    }
+   ],
+   "provenance": {
+    "source": "x",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "cma": "Edmonton",
+    "year": 2024,
+    "average_price": 36.5
+   },
+   {
+    "cma": "Toronto",
+    "year": 2024,
+    "average_price": 37.25
+   }
+  ],
+  "left_out": {
+   "returned_count": 2,
+   "total_matched": 2,
+   "rows": "[list]",
+   "cmas": "[list]"
+  }
+ },
+ "the_rows_win_over_their_averages": {
+  "payload": {
+   "averages": [
+    {
+     "cma": "Edmonton",
+     "year": 2024,
+     "average_price": 36.5
+    },
+    {
+     "cma": "Toronto",
+     "year": 2024,
+     "average_price": 37.25
+    }
+   ],
+   "rows": [
+    {
+     "provider": "A",
+     "price": 35
+    }
+   ],
+   "provenance": {
+    "source": "x",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "provider": "A",
+    "price": 35
+   }
+  ],
+  "left_out": {
+   "averages": "[list]"
+  }
+ },
+ "the_cells_of_a_table_without_rows_are_its_rows": {
+  "payload": {
+   "kind": "static",
+   "subjects": [
+    "a"
+   ],
+   "columns": [],
+   "rows": [],
+   "flags": [],
+   "cells": [
+    [
+     "Groupe",
+     "2016"
+    ],
+    [
+     "TOTAL",
+     "197 806",
+     "r"
+    ]
+   ],
+   "returned_count": 2,
+   "total_rows": 2,
+   "provenance": {
+    "source": "x",
+    "url": "https://example.org/data",
+    "limits": null
+   }
+  },
+  "rows": [
+   {
+    "column_1": "Groupe",
+    "column_2": "2016",
+    "column_3": null
+   },
+   {
+    "column_1": "TOTAL",
+    "column_2": "197 806",
+    "column_3": "r"
+   }
+  ],
+  "left_out": {
+   "kind": "static",
+   "subjects": "[list]",
+   "flags": "[list]",
+   "returned_count": 2,
+   "total_rows": 2
+  }
  }
 }

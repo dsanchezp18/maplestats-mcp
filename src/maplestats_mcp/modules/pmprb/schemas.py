@@ -34,7 +34,8 @@ class PmprbTableInfo(BaseModel):
         default=None, description="The report's own title, e.g. 'Figure 1. Annual Rate ...'."
     )
     subtitle: str | None = Field(
-        default=None, description="A sub-table's caption, when a figure or table has several."
+        default=None,
+        description="The caption or sub-heading of one table, when a figure or table has several.",
     )
     section: str | None = Field(default=None, description="The report heading it sits under.")
     columns: list[str] = Field(default_factory=list)
@@ -55,7 +56,7 @@ class PmprbTable(BaseModel):
     rows: list[dict[str, Value]] = Field(
         default_factory=list,
         description="Rows keyed by column. Numbers are parsed; '$' and '%' are dropped, "
-        "so read the unit from the column name or label.",
+        "so read the unit from the column name, label or subtitle.",
     )
 
 

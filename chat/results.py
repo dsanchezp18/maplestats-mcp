@@ -698,10 +698,6 @@ _FIGURE = re.compile(
     r"(?P<unit>\s?%|\s(?:thousand|million|billion|mille|millions?|milliards?)\b)?",
     re.IGNORECASE,
 )
-# Table numbers (18-10-0004-01), vector ids (v41690973) and periods are not figures.
-_NOT_FIGURES = re.compile(
-    r"\b\d{2}-\d{2}-\d{4}(?:-\d{2})?\b|\bv\d{4,}\b|\b\d{4}-\d{2}(?:-\d{2})?\b|\bQ[1-4]\b"
-)
 _WORD_FACTORS = {
     "thousand": 1e3,
     "mille": 1e3,
@@ -737,6 +733,18 @@ _MONTH_NAMED = re.compile(
     r"(?:\b(?P<d1>\d{1,2})(?:er)?\s+)?"
     rf"\b(?P<month>{_MONTH_WORDS})\b"
     r"(?:\s+(?P<d2>\d{1,2})\b,?)?(?:\s+(?P<year>\d{4})\b)?"
+)
+
+# Not figures: links (their table ids), table numbers (18-10-0004-01), vector ids
+# (v41690973), periods, an index's base (2002=100, 201612=100) and the day of a date. In "In December
+# 11 provinces" 11 is a count, so a day after its month needs a year or punctuation.
+_DAY = r"(?:0?[1-9]|[12]\d|3[01])"
+_NOT_FIGURES = re.compile(
+    r"https?://[^\s)]+"
+    r"|\b\d{2}-\d{2}-\d{4}(?:-\d{2})?\b|\bv\d{4,}\b|\b\d{4}-\d{2}(?:-\d{2})?\b|\bQ[1-4]\b"
+    r"|\b\d{4}(?:\d{2})?\s?=\s?100\b"
+    rf"|(?<![\d.,]){_DAY}(?:er)?\s+(?:{_MONTH_WORDS})\b"
+    rf"|\b(?:{_MONTH_WORDS})\s+{_DAY}(?=\s+\d{{4}}\b|[,.;:)](?!\d)|\s*$)",
 )
 
 
@@ -786,15 +794,19 @@ def _equal(stated: float, decimals: int, candidate: float) -> bool:
     return abs(abs(candidate) - abs(stated)) <= 0.5 * 10**-decimals + 1e-9
 
 
+def _scale(series: dict[str, Any]) -> float:
+    return series.get("scale_factor") or _SCALE_FACTORS.get(
+        str(series.get("scale") or "").lower(), 1.0
+    )
+
+
 def _levels(
     data: list[dict[str, Any]],
 ) -> list[tuple[dict[str, Any], dict[str, Any], float]]:
     """(series, point, value scaled to units) for every point that has a value."""
     rows = []
     for series in data:
-        scale = series.get("scale_factor") or _SCALE_FACTORS.get(
-            str(series.get("scale") or "").lower(), 1.0
-        )
+        scale = _scale(series)
         for point in series.get("points") or []:
             if isinstance(point.get("value"), int | float):
                 rows.append((series, point, float(point["value"]) * scale))
@@ -838,8 +850,9 @@ def _named_points(points: list[dict[str, Any]], named: set[str]) -> list[int]:
 
 
 # One pair of returned values: (later or first series', earlier or second's, what they
-# are, whether both are in one unit, whether that unit is a percentage, one series).
-_Pair = tuple[float, float, str, bool, bool, bool]
+# are, whether both are in one unit, whether that unit is a percentage, one series, the
+# scale of the unit).
+_Pair = tuple[float, float, str, bool, bool, bool, float]
 
 
 def _is_percent(series: dict[str, Any]) -> bool:
@@ -882,9 +895,9 @@ def _pairs(data: list[dict[str, Any]], answer: str) -> list[_Pair]:
                 a, b = points[later], points[earlier]
                 who = f"{a['period']} vs {b['period']}"
                 percent = _is_percent(series)
-                pairs.append(
-                    (float(a["value"]), float(b["value"]), who, True, percent, True)
-                )
+                scale = _scale(series)
+                one, two = float(a["value"]), float(b["value"])
+                pairs.append((one, two, who, True, percent, True, scale))
     for i, (s1, p1, _) in enumerate(held):
         values = {str(p["period"]): float(p["value"]) for p in p1}
         for s2, p2, chosen in held[i + 1 :]:
@@ -897,10 +910,12 @@ def _pairs(data: list[dict[str, Any]], answer: str) -> list[_Pair]:
                     s2.get("scale"),
                 )
                 percent = alike and _is_percent(s1)
+                alike = alike and _scale(s1) == _scale(s2)
+                scale = _scale(s1)
                 t1, t2 = s1.get("title"), s2.get("title")
                 pairs += [
-                    (one, two, f"{t1} vs {t2}, {period}", alike, percent, False),
-                    (two, one, f"{t2} vs {t1}, {period}", alike, percent, False),
+                    (one, two, f"{t1} vs {t2}, {period}", alike, percent, False, scale),
+                    (two, one, f"{t2} vs {t1}, {period}", alike, percent, False, scale),
                 ]
     return pairs
 
@@ -915,7 +930,7 @@ def _formula(
     result is the plainer reading.
     """
     negative = None
-    for a, b, who, alike, percent, one_series in pairs:
+    for a, b, who, alike, percent, one_series, _ in pairs:
         tried: list[tuple[float, str]] = []
         if alike and (percent or not as_percent):
             tried.append((a - b, "{a:g} - {b:g} ({who})"))
@@ -935,6 +950,18 @@ def _formula(
     return negative
 
 
+def _count_change(
+    stated: float, decimals: int, factor: float, pairs: list[_Pair]
+) -> str | None:
+    """The difference that gives a stated count, or None: "rose by 33,800" from a series
+    in thousands that went from 21,012.3 to 21,046.1."""
+    for a, b, who, alike, percent, _, scale in pairs:
+        if alike and not percent and _equal(stated, decimals, (a - b) * scale / factor):
+            times = f" x {scale:g}" if scale != 1.0 else ""
+            return f"({a:.12g} - {b:.12g}){times} ({who})"
+    return None
+
+
 def check_figures(
     answer: str, data: list[dict[str, Any]], lang: str = "en"
 ) -> list[dict[str, str]]:
@@ -946,7 +973,9 @@ def check_figures(
     does (see _pairs), and the formula is given;
     "not_found" means neither does, which is not the same as wrong (the figure may come
     from a source the model read elsewhere, or compare two periods it does not name). A
-    figure with no decimals is only ever found: an integer would match by chance.
+    figure with no decimals is only ever found, as an integer would match by chance,
+    unless it is a count of 1,000 or more, which has to be a difference to the unit, or
+    has two digits before its word ("34 thousand").
     """
     if not data:
         return []
@@ -967,9 +996,18 @@ def check_figures(
         if hit is not None:
             checked.append({"text": text, "status": "match", "detail": hit})
             continue
-        if decimals > 0 and factor == 1.0:
+        count = not as_percent and (
+            value >= 1000 if factor == 1.0 else decimals > 0 or value >= 10
+        )
+        if count or (decimals > 0 and factor == 1.0):
             pairs = pairs if pairs is not None else _pairs(data, answer)
-            formula = _formula(value, decimals, as_percent, pairs)
+            formula = (
+                _formula(value, decimals, as_percent, pairs)
+                if decimals > 0 and factor == 1.0
+                else None
+            )
+            if formula is None and count:
+                formula = _count_change(value, decimals, factor, pairs)
             if formula is not None:
                 checked.append({"text": text, "status": "computed", "detail": formula})
                 continue

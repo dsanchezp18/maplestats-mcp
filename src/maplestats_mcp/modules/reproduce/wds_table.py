@@ -106,6 +106,11 @@ def wds_ref_date(point, code):
     return point["refPer"][:size]
 
 
+def wds_first_day(period):
+    """The first day of a REF_DATE's period: "2019/2020" and "2019" are 2019-01-01."""
+    return (period.split("/")[0] + "-01-01")[:10]
+
+
 def wds_dguid(member):
     """The DGUID of a geography member: vintage, A (administrative) or S (statistical),
     the four-digit geographic level, then the member's code."""
@@ -229,11 +234,12 @@ def wds_write(output, metadata, codes, dimensions, answers):
             if not point.get("releaseTime"):
                 continue
             period = wds_ref_date(point, code)
-            # The same bounds as the file's filters: REF_DATE compares as text, and an
-            # end of "2025" means through 2025-12-31, so 2025's months are kept.
-            if (START_PERIOD and period < START_PERIOD) or (
+            # The same bounds as the file's filters: the period's first day, and an end
+            # of "2025" means through 2025-12-31, so 2025's months are kept.
+            first_day = wds_first_day(period)
+            if (START_PERIOD and first_day < wds_first_day(START_PERIOD)) or (
                 END_PERIOD
-                and period > END_PERIOD + {4: "-12-31", 7: "-31"}.get(len(END_PERIOD), "")
+                and first_day > END_PERIOD + {4: "-12-31", 7: "-31"}.get(len(END_PERIOD), "")
             ):
                 continue
             value = point["value"]
@@ -524,6 +530,9 @@ wds_ref_date <- function(ref_per, ref_per2, code) {
     paste0(substr(ref_per, 1, size), "/", substr(ref_per2, 1, size)))
 }
 
+# The first day of a REF_DATE's period: "2019/2020" and "2019" are 2019-01-01.
+wds_first_day <- function(period) substr(paste0(sub("/.*", "", period), "-01-01"), 1, 10)
+
 # The DGUID of a geography member: vintage, A (administrative) or S (statistical),
 # the four-digit geographic level, then the member's code.
 wds_dguid <- function(member) {
@@ -689,12 +698,13 @@ wds_write <- function(output, metadata, codes, dimensions, answers) {
     field <- function(name) vapply(points, \(p) if (is.null(p[[name]])) NA_character_ else as.character(p[[name]]), character(1))
     period <- wds_ref_date(field("refPer"), field("refPer2"), code)
     keep_rows <- rep(TRUE, length(period))
-    # The same bounds as the file's filters: REF_DATE compares as text, and an
-    # end of "2025" means through 2025-12-31, so 2025's months are kept.
-    if (!is.null(start_period)) keep_rows <- keep_rows & !(period < start_period)
+    # The same bounds as the file's filters: the period's first day, and an end
+    # of "2025" means through 2025-12-31, so 2025's months are kept.
+    first_day <- wds_first_day(period)
+    if (!is.null(start_period)) keep_rows <- keep_rows & !(first_day < wds_first_day(start_period))
     if (!is.null(end_period)) {
       end_bound <- paste0(end_period, switch(as.character(nchar(end_period)), "4" = "-12-31", "7" = "-31", ""))
-      keep_rows <- keep_rows & !(period > end_bound)
+      keep_rows <- keep_rows & !(first_day > end_bound)
     }
     if (!any(keep_rows)) next
     points <- points[keep_rows]

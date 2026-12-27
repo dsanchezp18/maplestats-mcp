@@ -3,7 +3,7 @@
 
 const DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp"
 const PROTOCOL_VERSION = "2025-06-18"
-const CLIENT_VERSION = "0.1.0"
+const CLIENT_VERSION = "0.1.1"
 
 # The server's own tools, called by name; every other tool goes through call_tool.
 const DIRECT_TOOLS = ("search_tools", "plan_query", "call_tool")
@@ -31,6 +31,8 @@ function http_transport(url, headers, body; timeout)
         status_exception=false,
         readtimeout=ceil(Int, timeout),
         retry=false,
+        # A 301 or 302 is followed with the same POST: HTTP.jl makes it a GET otherwise.
+        redirect_method=:same,
     )
     return (
         response.status,
@@ -336,8 +338,9 @@ fields. Nested fields become `parent_child` columns and names are cleaned to
 snake_case. Values keep their JSON types: dates stay text. The server is always
 asked for `detail = "full"`: a brief result writes six or more rows as CSV text,
 which cannot be read as rows, so the frame has every field the server sends.
-Warns once (`@warn`) when the server could not return some of the series or cut the rows.
-A tool's standing limits do not warn: read them in the provenance's `limits`.
+Warns once (`@warn`) when the server could not return some of the series, cut the rows,
+stopped before the end of the source, or returned no rows and says why. A tool's standing
+limits do not warn: read them in the provenance's `limits`.
 
 With a tool's `transform` or `frequency`, the values computed are in `transformed_value`
 (the Bank's: `transformed_<series code>`); `value` stays as published. An argument named
@@ -352,11 +355,11 @@ function get_data(tool::AbstractString; client::Client=default_client(), kwargs.
     # Notes the server states once for several items are written back in.
     noted = resolve_shared_notes(call_server_tool(client, String(tool), arguments))
     payload = with_computed_values(noted)
-    warning = warning_text(payload)
+    rows, left = rows_and_left_out(payload)
+    warning = warning_text(payload; empty=isempty(rows))
     warning === nothing || @warn "$(tool): $(warning)"
     repeated = repeated_text(payload)
     repeated === nothing || @warn "$(tool): $(repeated)"
-    rows, left = rows_and_left_out(payload)
     frame = rows_to_frame(rows, column_names(payload, rows))
     metadata!(frame, "citation", result_citation(payload); style=:note)
     metadata!(frame, "provenance", result_provenance(payload); style=:note)

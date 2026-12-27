@@ -427,6 +427,24 @@ async def test_geography_mismatch_offers_the_right_member():
     assert "coordinate 10.7.0.0.0.1 (Alberta)" in result.problems[0].fix
 
 
+async def test_a_first_dimension_with_geo_levels_is_the_geography(monkeypatch):
+    # 37-10-0030 names its first dimension "Province of study" (read live 2026-12-26).
+    places = LFS["dimension"][0]
+    study = {
+        **places,
+        "dimensionNameEn": "Province of study",
+        "member": [
+            {**m, "geoLevel": 0 if m["memberNameEn"] == "Canada" else 2} for m in places["member"]
+        ],
+    }
+    monkeypatch.setitem(CUBES, 14100287, {**LFS, "dimension": [study, *LFS["dimension"][1:]]})
+    problems, _ = await _check(
+        "What is the unemployment rate in Alberta?",
+        {"value": 6.5, "period": "2026-09", "vector_id": 2062815},
+    )
+    assert problems == [(0, "geography")]
+
+
 async def test_not_published_gives_the_access_ladder():
     problems, result = await _check(
         "What is the poverty rate for persons with disabilities in Alberta?",

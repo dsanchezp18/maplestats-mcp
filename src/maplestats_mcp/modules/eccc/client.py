@@ -108,7 +108,7 @@ from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.http import api_get
-from maplestats_mcp.shared.i18n import french_spacing
+from maplestats_mcp.shared.i18n import call_lang, french_spacing
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.limits import fit_to_budget, join_limits, truncation_note
 from maplestats_mcp.shared.rate_limiter import get_limiter
@@ -253,7 +253,8 @@ async def _all_collections(lang: str = "en") -> tuple[list[CollectionSummary], b
     # (confirmed live 2026-10-03: climate-stations is "Climat - Stations" with
     # lang=fr); item properties carry both languages either way.
     async def fetch() -> list[CollectionSummary]:
-        obj = await _get("/collections", params={"f": "json", "lang": lang}, lang=lang)
+        # Errors in the call's language: a search reads the other language's list too.
+        obj = await _get("/collections", params={"f": "json", "lang": lang}, lang=call_lang())
         return [_collection_summary(c) for c in list_or_empty(obj, "collections")]
 
     return await cached_fetch(

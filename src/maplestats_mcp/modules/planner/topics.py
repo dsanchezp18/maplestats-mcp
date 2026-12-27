@@ -80,9 +80,13 @@ _VACANCY_TERMS = (
 # words also bring a question about them to the prices topic ("price of gas in Calgary").
 _FUEL_PRICE_TERMS = (
     "price of gas",
+    "gas cost",
+    "cost of gas",
+    "how much is gas",
     "diesel",
     "pump price*",
     "fuel price*",
+    "essence",
     "prix de l'essence",
     "prix a la pompe",
     "prix du diesel",
@@ -108,22 +112,24 @@ _DEPARTMENT_SPENDING = (
     r"|isc|sac|phac|aspc|ised|isde|eccc|dfo|mpo|nrcan|rncan|cbsa|asfc)\b)"
 )
 
+# These lists open the economy topic and order its steps, so that a word that points at a
+# trade step also brings the question to it ("import duty" pointed at one and opened none).
 _TRADE_TERMS = (
     "trade",
-    "export",
+    "export*",
+    # No stem: "import*" would meet "important".
     "import",
-    "exports",
-    "imports",
-    "exportation",
+    "imported",
+    "importe",
+    "importent",
     "importation",
     "commodity",
     "tariff",
     "hs code",
+    "code sh",
     "marchandise",
 )
-_TARIFF_TERMS = (
-    "tariff",
-    "tariffs",
+_DUTY_TERMS = (
     "duty rate",
     "customs duty",
     "import duty",
@@ -132,6 +138,7 @@ _TARIFF_TERMS = (
     "tarif douanier",
     "tarif des douanes",
 )
+_TARIFF_TERMS = ("tariff", *_DUTY_TERMS)
 # US duties on Canadian goods are the Federal Register's (us_register_), not Canada's tariff
 # or a Federal Reserve series: these phrases are blanked out of both topics.
 US_TARIFF_TERMS = (
@@ -209,6 +216,32 @@ _DEFINITION_TERMS = (
     "involuntary",
     "guide to the labour force survey",
     "involontaire*",
+)
+# Pay lists of named or titled public employees: the public_salaries topic's, not the wage
+# tables' (the labour topic blanks them).
+_PUBLIC_SALARY_TERMS = (
+    "public service salar*",
+    "public sector salar*",
+    "public servant salar*",
+    "public servants salar*",
+    "public servants pay",
+    "public servants paid",
+    "public employees salar*",
+    "government employees salar*",
+    "salary disclosure*",
+    "sunshine list",
+    "salaires de la fonction publique",
+    "salaires des fonctionnaires",
+    "remuneration des fonctionnaires",
+    "salaires du secteur public",
+    "divulgation des salaires",
+)
+# Spending on research and development, which StatCan measures (27-10-0273).
+_RD_TERMS = (
+    "research and development",
+    "r d",  # "R&D", once the ampersand is gone, and "R-D"
+    "recherche et developpement",
+    "recherche et le developpement",
 )
 # How the CPI and the national accounts are built: the guides' text answers these.
 _PERSONAL_INFLATION_TERMS = (
@@ -290,6 +323,16 @@ _ELECTRICITY_PRICE_TERMS = (
     "prix de l'electricite",
     "price of electricity",
 )
+# "Number of nurses" as people ask it: the health_workforce topic's, not the health system's.
+_HOW_MANY_PROVIDERS = (
+    "how many nurse*",
+    "how many doctor*",
+    "how many physician*",
+    "number of doctors",
+    "combien d'infirmi*",
+    "combien de medecin*",
+    "nombre d'infirmi*",
+)
 _WEATHER_TERMS = (
     "weather",
     "climate",
@@ -311,6 +354,17 @@ _WEATHER_TERMS = (
     "debit journalier",
     "weather forecast",
     "previsions meteo",
+)
+_DEBT_TERMS = (
+    "federal debt",
+    "provincial debt",
+    "government debt",
+    "public debt",
+    "net debt",
+    "dette federale",
+    "dette provinciale",
+    "dette publique",
+    "dette nette",
 )
 _TRANSIT_TERMS = (
     "transit",
@@ -472,6 +526,47 @@ _OIL_GAS_TERMS = (
     *("petrinex", "oil", "crude", "natural gas", "gas production", "wells"),
     *("petrole", "gaz naturel", "puits"),
 )
+# People counted by where they live, without the word "population". Poverty and care homes
+# have topics of their own.
+_PEOPLE_LIVING = (
+    r"^(?!.*\b(?:poverty|care|pauvrete|soins)\b).*?\b(?P<cue>"
+    r"(?:people|residents|canadians) (?:live|living|reside) in"
+    r"|(?:how many|number of) (?:residents|inhabitants)"
+    r"|(?:combien|nombre) d'habitants"
+    r"|(?:gens|personnes|canadiens) (?:habitent|vivent|resident) (?:a|au|aux|en|dans)"
+    r")\b"
+)
+_GRAIN_EXPORTS = (
+    r"^(?=.*?\b(?:grains?|wheat|canola|barley|durum|lentils?|ble|orge|lentilles?|cereales?)\b)"
+    r".*?\b(?P<cue>export\w*)\b"
+)
+_RD_SPENDING = (
+    r"^(?=.*?\b(?:research and development|r[ -]d|recherche et (?:le )?developpement)\b)"
+    r".*?\b(?P<cue>spend\w*|spent|expenditures?|depens\w+)\b"
+)
+# Vehicles counted, or people killed on the roads: Statistics Canada's figures, not the
+# recall list or a transit schedule, which "car" and "bus" also bring.
+_VEHICLE_FIGURE_TERMS = (
+    "sold",
+    "sale",
+    "registered",
+    "registration",
+    "vendu",
+    "vendue",
+    "vente",
+    "immatricul*",
+)
+_ROAD_DEATH_TERMS = (
+    "killed",
+    "died",
+    "death",
+    "fatal*",
+    "deces",
+    "mort",
+    "mortel*",
+    "tue",
+    "tuee",
+)
 # A housing question about starts: its CMHC calls name the starts category (calls.py).
 STARTS_TERMS = ("housing start", "dwelling start", "home start", "mise en chantier")
 # The current population, or a year the 2021 Census cannot answer; "population active" is the
@@ -508,24 +603,26 @@ TOPICS: tuple[Topic, ...] = (
             "rental",
             "vacancy",
             "mortgage",
-            "housing starts",
+            *STARTS_TERMS,
             "affordab*",
             "dwelling",
+            "apartment",
             "shelter cost",
             "condo",
             "building permit",
             "logement",
+            "maison",
+            "appartement",
+            "residence pour aine",
             "frais de logement",
             "loyer",
             "hypothe*",
-            "mises en chantier",
             "permis de batir",
             "permis de construire",
             "habitation",
             "inoccupation",
             "mls",
             "crea",
-            "prix des maisons",
             "rentsafe*",
             "short-term rental*",
             "airbnb",
@@ -568,7 +665,7 @@ TOPICS: tuple[Topic, ...] = (
             PlanStep(
                 "wds_search_cubes",
                 "StatCan New Housing Price Index, building permits",
-                ("building permit", "permis de batir", "permis de construire", "house"),
+                ("building permit", "permis de batir", "permis de construire", "house", "maison"),
             ),
             PlanStep(
                 "boc_search_series",
@@ -579,7 +676,7 @@ TOPICS: tuple[Topic, ...] = (
                 "crea_get_hpi_links",
                 "CREA MLS® Home Price Index (resale prices): download link, attribution and "
                 "terms only; no values, since CREA's terms forbid publishing them",
-                ("mls", "crea", "resale", "home price", "house price", "prix des maisons"),
+                ("mls", "crea", "resale", "home price", "house price", "maison"),
             ),
             PlanStep(
                 "wds_get_data_from_cube_coord",
@@ -632,6 +729,11 @@ TOPICS: tuple[Topic, ...] = (
             "retirement home",
             "group home",
             "foster home",
+            "maison de retraite",
+            "maison de soins",
+            "maison d'hebergement",
+            "maison blanche",
+            "a la maison",
         ),
     ),
     Topic(
@@ -711,8 +813,15 @@ TOPICS: tuple[Topic, ...] = (
             ),
         ),
         ("CPI is not seasonally adjusted unless the series says so; compare year over year.",),
-        # Electricity prices are the energy topic's Ontario price tool, not the CPI.
-        _ELECTRICITY_PRICE_TERMS,
+        # Electricity prices are the energy topic's Ontario price tool, not the CPI; natural gas
+        # is not sold at the pump, and "essence" is also a tree species.
+        (
+            *_ELECTRICITY_PRICE_TERMS,
+            "natural gas",
+            "essence d'arbre",
+            "essence forestiere",
+            "essences d'arbres",
+        ),
     ),
     Topic(
         "labour",
@@ -720,10 +829,11 @@ TOPICS: tuple[Topic, ...] = (
         (
             "unemployment",
             "employment",
-            "jobs",
+            "job",
             "labour",
             "labor",
             "wage",
+            "salary",
             "earnings",
             "workforce",
             "chomage",
@@ -822,10 +932,12 @@ TOPICS: tuple[Topic, ...] = (
         (
             "LFS monthly estimates are survey based with sampling error; small areas use 3-month averages.",
         ),
-        # The department's name is not a labour-market question.
+        # The department's name is not a labour-market question, and a province's pay
+        # disclosure list is the public_salaries topic's.
         shadows=(
             "employment and social development canada",
             "emploi et developpement social canada",
+            *_PUBLIC_SALARY_TERMS,
         ),
     ),
     Topic(
@@ -1266,26 +1378,21 @@ TOPICS: tuple[Topic, ...] = (
             "economy",
             "economic growth",
             "recession",
-            "trade",
-            "exports",
-            "imports",
+            *_TRADE_TERMS,
+            *_DUTY_TERMS,
             "industry",
             "manufacturing",
+            "fabrication",
             "retail sales",
             "vente au detail",
             "produit interieur brut",
             "pib",
             "economie",
             "croissance",
-            "exportation",
-            "importation",
             "commerce",
             "commerce interieur",
             "internal trade",
             "interprovincial trade",
-            "tariff",
-            "customs duty",
-            "droits de douane",
         ),
         (
             PlanStep("statcan_daily_get_releases", "what StatCan released recently on the topic"),
@@ -1340,7 +1447,16 @@ TOPICS: tuple[Topic, ...] = (
                 _PROVINCIAL_ALLOCATION_TERMS,
             ),
         ),
-        shadows=US_TARIFF_TERMS,
+        shadows=(
+            *US_TARIFF_TERMS,
+            "n'importe",
+            "peu importe",
+            # Reading a file into a program, not trade.
+            "import data",
+            "import a csv",
+            "import a statcan",
+            "import statcan",
+        ),
     ),
     Topic(
         "population",
@@ -1366,6 +1482,15 @@ TOPICS: tuple[Topic, ...] = (
             "aire de diffusion",
             "ilot de diffusion",
             "secteur de recensement",
+            "mother tongue",
+            "speak english",
+            "speak french",
+            "parlent francais",
+            "parlent anglais",
+            "french speaker",
+            "english speaker",
+            "francophone*",
+            "anglophone*",
         ),
         (
             PlanStep(
@@ -1455,6 +1580,9 @@ TOPICS: tuple[Topic, ...] = (
         (
             "Census boundaries change between 2016 and 2021; check the area matches before comparing.",
         ),
+        # Low income is the poverty topic's, not a question about household income levels.
+        shadows=("low income", "faible revenu"),
+        patterns=(_PEOPLE_LIVING,),
     ),
     Topic(
         "first_nations",
@@ -1624,6 +1752,7 @@ TOPICS: tuple[Topic, ...] = (
             "personnel infirmier",
             "infirmieres autorisees",
             "infirmieres praticiennes",
+            *_HOW_MANY_PROVIDERS,
         ),
     ),
     Topic(
@@ -1868,8 +1997,7 @@ TOPICS: tuple[Topic, ...] = (
             "fire",
             "flood",
             "earthquake",
-            "tide",
-            "water level",
+            *_TIDE_TERMS,
             "meteo",
             "climat",
             "qualite de l'air",
@@ -1878,7 +2006,6 @@ TOPICS: tuple[Topic, ...] = (
             "inondation",
             "seisme",
             "tremblement de terre",
-            "maree",
             "streamflow",
             "river",
             "riviere",
@@ -2025,8 +2152,10 @@ TOPICS: tuple[Topic, ...] = (
             "lithium",
             "critical minerals",
             "production miniere",
-            # Bare "or" is also the English conjunction, so gold is "l'or".
+            # Bare "or" is also the English conjunction, so gold is "l'or"; "d'or" alone would
+            # meet Val-d'Or.
             "l'or",
+            "production d'or",
             "cuivre",
             "potasse",
             "mineraux critiques",
@@ -2048,8 +2177,10 @@ TOPICS: tuple[Topic, ...] = (
             "fish catch",
             "commercial fishing",
             "fish landed",
+            "fish caught",
+            "prise de poisson",
             "peches",
-            "debarquements",
+            "debarquement",
             "peche commerciale",
         ),
         (
@@ -2141,10 +2272,10 @@ TOPICS: tuple[Topic, ...] = (
             "fiscal reference tables",
             "fiscal monitor",
             "federal deficit",
-            "federal debt",
+            *_DEBT_TERMS,
             "tableaux de reference financiers",
             "deficit federal",
-            "dette federale",
+            "deficit budgetaire",
             "municipal finance*",
             "municipal budget",
             "municipal spending",
@@ -2158,13 +2289,13 @@ TOPICS: tuple[Topic, ...] = (
             PlanStep(
                 "finance_fiscal_monitor_list_issues",
                 "Finance Canada monthly Fiscal Monitor issues (deficit, revenues, spending)",
-                ("fiscal monitor", "federal deficit"),
+                ("fiscal monitor", "federal deficit", "deficit federal"),
             ),
             PlanStep(
                 "finance_frt_list_tables",
                 "Fiscal Reference Tables: long federal and provincial series (table number "
                 "for finance_frt_get_table)",
-                ("fiscal reference tables", "federal debt", "dette federale"),
+                ("fiscal reference tables", *_DEBT_TERMS),
             ),
             PlanStep(
                 "gc_infobase_list_files",
@@ -2329,6 +2460,10 @@ TOPICS: tuple[Topic, ...] = (
         (
             "vehicle",
             "car",
+            "truck",
+            "road accident",
+            "road death",
+            "death on the road",
             "transit",
             "bus",
             "train",
@@ -2336,6 +2471,10 @@ TOPICS: tuple[Topic, ...] = (
             "collision",
             "vehicule",
             "voiture",
+            "camion",
+            "accident de la route",
+            "mort sur les route",
+            "deces sur les route",
             "autobus",
             "circulation",
             "timetable",
@@ -2352,6 +2491,21 @@ TOPICS: tuple[Topic, ...] = (
             "transport collectif",
         ),
         (
+            PlanStep(
+                "wds_search_cubes",
+                "vehicles sold or registered: new motor vehicle sales by month (20-10-0085), new "
+                "registrations by quarter, fuel type and place (20-10-0025), all registered "
+                "vehicles by year, 2017 to 2025 (23-10-0308)",
+                _VEHICLE_FIGURE_TERMS,
+                cues=_VEHICLE_FIGURE_TERMS,
+            ),
+            PlanStep(
+                "wds_search_cubes",
+                "people killed in transport accidents, by year, Canada (13-10-0156, cause of "
+                "death V01-V99)",
+                _ROAD_DEATH_TERMS,
+                cues=_ROAD_DEATH_TERMS,
+            ),
             PlanStep(
                 "transit_list_agencies",
                 "the agency key for the city (transit_list_national_agencies for some 100 more)",
@@ -2388,10 +2542,13 @@ TOPICS: tuple[Topic, ...] = (
             ),
             PlanStep(
                 "ckan_search_datasets",
-                "collision and traffic datasets on provincial portals: portal='on', 'bc', 'qc'...",
-                ("traffic", "collision", "circulation"),
+                "collision and traffic datasets on provincial portals: portal='on', 'bc', 'qc'...; "
+                "all provinces, no longer updated: portal='federal', query='National Collision "
+                "Database'",
+                ("traffic", "collision", "circulation", "road accident", "accident de la route"),
             ),
         ),
+        shadows=("food truck", "camion de cuisine", "camion-restaurant", "camion de rue"),
     ),
     Topic(
         "crime",
@@ -2402,6 +2559,8 @@ TOPICS: tuple[Topic, ...] = (
             "theft",
             "assault",
             "homicide",
+            "murder",
+            "meurtre",
             "public safety",
             "community safety",
             "criminalite",
@@ -2798,6 +2957,8 @@ AGRICULTURE = Topic(
         ),
     ),
     ("forest harvest", "timber harvest", "harvest of wood", "recolte de bois"),
+    # Exports of grain are the Canadian Grain Commission's first, by destination.
+    patterns=(_GRAIN_EXPORTS,),
 )
 TOPICS = (*TOPICS, AGRICULTURE)
 
@@ -4385,6 +4546,8 @@ HEALTH_WORKFORCE = Topic(
         "personnel infirmier",
         "infirmieres autorisees",
         "infirmieres praticiennes",
+        "infirmi*",
+        *_HOW_MANY_PROVIDERS,
         "pharmacien*",
         "physiotherapeute*",
         "ergotherapeute*",
@@ -4654,7 +4817,7 @@ CROSS_BORDER_TERMS: tuple[str, ...] = (
 # spending or transport topic was added to every plan of that topic).
 RESEARCH_FUNDING = Topic(
     "research_funding",
-    "Research grants and awards",
+    "Research grants, and spending on research and development",
     (
         "research grant*",
         "research funding",
@@ -4665,8 +4828,19 @@ RESEARCH_FUNDING = Topic(
         "crsh",
         "irsc",
         "subventions de recherche",
+        *_RD_TERMS,
     ),
-    (PlanStep("research_awards_search", "NSERC, SSHRC and CIHR research grants"),),
+    (
+        PlanStep(
+            "wds_search_cubes",
+            "spending on research and development by funder and performer (27-10-0273), and as a "
+            "share of GDP by province (27-10-0359)",
+            _RD_TERMS,
+            cues=_RD_TERMS,
+        ),
+        PlanStep("research_awards_search", "NSERC, SSHRC and CIHR research grants"),
+    ),
+    patterns=(_RD_SPENDING,),
 )
 FOREIGN_AID = Topic(
     "foreign_aid",
@@ -4753,48 +4927,45 @@ REFUGEE_CLAIMS = Topic(
     ),
     (PlanStep("irb_get_rpd_outcomes", "IRB refugee claim outcomes by country and quarter"),),
 )
+# Deputy ministers are on the provinces' lists; the federal ones are on none of them.
+_DEPUTY_MINISTER_PAY = (
+    r"^(?!.*\bfederal)(?=.*\b(?:salar\w*|salaires?|earns?|paid|pay|remuneration|gagnent?)\b)"
+    r".*?\b(?P<cue>deputy ministers?|sous[ -]ministres?)\b"
+)
+_SALARY_PROVINCES = ("British Columbia", "Alberta", "Ontario")
 PUBLIC_SALARIES = Topic(
     "public_salaries",
     "Public-sector salary disclosures",
-    (
-        "public service salar*",
-        "public sector salar*",
-        "public servant salar*",
-        "public servants salar*",
-        "public servants pay",
-        "public servants paid",
-        "public employees salar*",
-        "government employees salar*",
-        "salary disclosure*",
-        "sunshine list",
-        "salaires de la fonction publique",
-        "salaires des fonctionnaires",
-        "remuneration des fonctionnaires",
-        "salaires du secteur public",
-        "divulgation des salaires",
-    ),
+    _PUBLIC_SALARY_TERMS,
     (
         PlanStep(
             "salary_summarize",
-            "BC public servants paid $75,000 or more: count, median and total pay by fiscal "
-            "year or inferred role",
-            places=("British Columbia",),
+            "people on a province's pay disclosure list: count, median and total pay by year, "
+            "jurisdiction='bc' (British Columbia), 'ab' (Alberta) or 'on' (Ontario's sunshine "
+            "list)",
+            places=_SALARY_PROVINCES,
         ),
         PlanStep(
             "salary_search",
-            "BC public servants paid $75,000 or more by name, position title or pay",
-            places=("British Columbia",),
+            "rows of that list by position title, employer or pay (names are left out by "
+            "default): same jurisdiction",
+            places=_SALARY_PROVINCES,
         ),
     ),
     caveats=(
         (
-            "The $75,000 listing threshold is nominal and never indexed, so part of the growth "
-            "in the number listed is pay growth: deflate with CPI (wds_, table 18-10-0005-01) "
-            "before comparing years. Role categories are inferred by MapleStats from titles."
+            "Each list has its own threshold, so do not compare counts between provinces: "
+            "$75,000 in British Columbia and $100,000 in Ontario, both fixed, so part of the "
+            "growth in the number listed is pay growth (deflate with CPI, wds_, table "
+            "18-10-0005-01); Alberta's changes by year. No other province's list is covered. "
+            "Role categories are inferred by MapleStats from titles."
         ),
     ),
-    # "earn over $75,000", "salaires de plus de 75 000 $": the listing threshold itself.
-    patterns=(r"\b(?:salar\w*|earn\w*|paid|pay|remuneration|salaire\w*)(?: \S+){0,4} 75 ?000\b",),
+    patterns=(
+        # "earn over $75,000", "salaires de plus de 75 000 $": the listing threshold itself.
+        r"\b(?:salar\w*|earn\w*|paid|pay|remuneration|salaire\w*)(?: \S+){0,4} 75 ?000\b",
+        _DEPUTY_MINISTER_PAY,
+    ),
 )
 US_TRADE_MEASURES = Topic(
     "us_trade_measures",
@@ -4825,6 +4996,114 @@ US_TRADE_MEASURES = Topic(
         r"\bdroits? (?:anti-?dumping|compensateurs?) americains?\b",
     ),
 )
+# Everyday subjects that Statistics Canada's tables answer and that no topic above named: one
+# step each, with the main tables (titles and coverage read on the WDS 2026-12-26). They come
+# last, so on a tie the more specific topic (overdoses, study permits) stays first.
+VITAL_STATISTICS = Topic(
+    "vital_statistics",
+    "Births, deaths, marriages and divorces",
+    (
+        "birth",
+        "born",
+        "baby",
+        "fertility",
+        "death",
+        "died",
+        "die",
+        "marriage",
+        "married",
+        "divorce*",
+        "naissance",
+        "bebe",
+        "fecondite",
+        "deces",
+        "mort",
+        "mariage",
+    ),
+    (
+        PlanStep(
+            "wds_search_cubes",
+            "births (17-10-0016) and deaths (17-10-0006) by province and year, fertility rates "
+            "(13-10-0418), leading causes of death (13-10-0394); marriages (39-10-0055) and "
+            "divorces (39-10-0051), both to 2020",
+        ),
+    ),
+    shadows=(
+        "foreign-born",
+        "canadian-born",
+        "born outside",
+        "born abroad",
+        "place of birth",
+        "country of birth",
+        "date of birth",
+        "lieu de naissance",
+        "pays de naissance",
+        "date de naissance",
+    ),
+)
+EDUCATION = Topic(
+    "education",
+    "Education: enrolment, graduates, tuition and attainment",
+    (
+        "education",
+        "tuition",
+        "university",
+        "college",
+        "postsecondary",
+        "student",
+        "graduate",
+        "universite",
+        "universitaire",
+        "postsecondaire",
+        "etudiant",
+        "diplome",
+        "scolarite",
+    ),
+    (
+        PlanStep(
+            "wds_search_cubes",
+            "postsecondary enrolments (37-10-0018) and graduates (37-10-0020), undergraduate "
+            "tuition fees (37-10-0120), educational attainment at ages 25 to 64 by province "
+            "(37-10-0130)",
+        ),
+    ),
+    # Study permits are the immigration topic's.
+    shadows=("international student", "etudiant etranger", "etudiant international"),
+)
+POVERTY = Topic(
+    "poverty",
+    "Poverty, low income and food insecurity",
+    (
+        "poverty",
+        "low income",
+        "food insecurity",
+        "food bank",
+        "pauvrete",
+        "faible revenu",
+        "insecurite alimentaire",
+        "banque alimentaire",
+    ),
+    (
+        PlanStep(
+            "wds_search_cubes",
+            "low-income statistics by age and family type (11-10-0135), poverty by demographic "
+            "group (11-10-0093), food insecurity (13-10-0835); none counts food bank visits",
+        ),
+    ),
+)
+TOURISM = Topic(
+    "tourism",
+    "Tourism and international visitors",
+    ("tourism", "tourist", "visitor", "tourisme", "touriste", "touristique", "visiteur"),
+    (
+        PlanStep(
+            "wds_search_cubes",
+            "visitors entering Canada by country of residence, monthly (24-10-0050), their trips "
+            "and spending (24-10-0064), tourism GDP (36-10-0234) and jobs (36-10-0232)",
+        ),
+    ),
+    shadows=("visitor visa", "visitor record", "visa de visiteur", "fiche de visiteur"),
+)
 TOPICS = (
     *TOPICS,
     US_TRADE_MEASURES,
@@ -4836,4 +5115,8 @@ TOPICS = (
     WHO_HEALTH,
     REFUGEE_CLAIMS,
     CORPORATE_OWNERSHIP,
+    VITAL_STATISTICS,
+    EDUCATION,
+    POVERTY,
+    TOURISM,
 )

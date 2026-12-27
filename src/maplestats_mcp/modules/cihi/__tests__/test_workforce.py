@@ -629,6 +629,10 @@ async def test_french_listing_workbook_and_labels(httpx_mock):
     tables = await client.list_tables(PHARMACISTS_ID, lang="fr")
     assert [t.table for t in tables.tables] == ["1", "2.0", "2.1", "14.0", "Supply", "9"]
     assert tables.tables[0].name == "Tableau 1"
+    # Why a sheet is not read was in English only.
+    reasons = {s.sheet: s.reason.split(" :")[0].split("\u00a0:")[0] for s in tables.skipped}
+    assert reasons and set(reasons.values()) <= {"interactive", "masquée"}
+    assert not any("sheet" in s.reason or "tab " in s.reason for s in tables.skipped)
     # Alberta is the French file's "Alb.", and the English file's "Alta.": one filter finds both.
     result = await client.get_table(PHARMACISTS_ID, "1", columns=["Alberta"], lang="fr")
     assert result.columns == ["Alb."]
@@ -637,6 +641,15 @@ async def test_french_listing_workbook_and_labels(httpx_mock):
     with pytest.raises(InvalidInput) as excinfo:
         await client.get_table(PHARMACISTS_ID, "1", columns=["Atlantide"], lang="fr")
     assert "inconnue" in str(excinfo.value)
+
+
+def test_a_sheet_too_large_to_read_says_so_in_both_languages():
+    note = ranged.Omitted(part="x", rows=4002, size=62_000_000, compressed_size=9_500_000)
+    english, french = client._too_large_reason(note)
+    assert english.startswith("too large: 4,002 rows, 9.5 MB compressed (62 MB of sheet XML)")
+    assert french.startswith(
+        "trop volumineuse : 4\u00a0002 lignes, 9,5 Mo compressés (62 Mo de XML de feuille)"
+    )
 
 
 async def test_a_workbook_with_no_french_twin_is_not_found_in_french(httpx_mock):

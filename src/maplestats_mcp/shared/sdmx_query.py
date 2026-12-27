@@ -42,6 +42,8 @@ from maplestats_mcp.modules.statcan.wds import query as wds_query
 from maplestats_mcp.modules.statcan.wds import query_checks
 from maplestats_mcp.shared import duck_sandbox
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
+from maplestats_mcp.shared.executor import run_in_pool
+from maplestats_mcp.shared.i18n import fr_number
 
 # Observations a slice may hold. The sandbox gets them as JSON over a pipe, and `obs`
 # here has two columns per dimension: 35,000 Eurostat series over nine years (about
@@ -478,18 +480,14 @@ def _adjustment(dims: Sequence[SliceDimension], codes: Sequence[str], title: str
     return _label_adjustment(title)
 
 
-async def run(
-    *,
-    sql: str,
+def _load(
     dataset: str,
     dataset_title: str,
     dims: Sequence[SliceDimension],
     series: Sequence[SliceSeries],
-    lang: str,
-) -> Outcome:
-    """Load the slice into `obs`, check `sql`, run it and return the result."""
-    wds_client.use_lang(lang)
-    columns_by_dim = dimension_columns(dims)
+    columns_by_dim: Mapping[str, str],
+) -> tuple[duck_sandbox.Table, dict[str, set[Any]], list[query_checks.SeriesRef]]:
+    """The slice as `obs`, the values each text column holds, and the series it numbers."""
     rows: list[tuple[Any, ...]] = []
     refs: list[query_checks.SeriesRef] = []
     places = [{code: i for i, code in enumerate(d.labels, start=1)} for d in dims]
@@ -515,8 +513,8 @@ async def run(
                     wds_client._m(
                         f"The slice holds more than {MAX_ROWS:,} rows. Name codes for more "
                         "dimensions, or narrow the periods.",
-                        f"La tranche dépasse {MAX_ROWS:,} lignes. Précisez des codes pour "
-                        "d'autres dimensions, ou réduisez les périodes.".replace(",", " "),
+                        f"La tranche dépasse {fr_number(MAX_ROWS)} lignes. Précisez des codes pour "
+                        "d'autres dimensions, ou réduisez les périodes.",
                     )
                 )
             rows.append(
@@ -559,13 +557,32 @@ async def run(
         text_columns |= {column, f"{column}_label"}
     values = [list(column) for column in zip(*rows, strict=True)]
     table = duck_sandbox.Table(name="obs", columns=table_columns, values=values)
-    names = [name for name, _ in table_columns]
-    planned = query_checks.plan(sql, text_columns, series_column="series_id", obs_columns=names)
     held = {
         name: set(column)
         for (name, _), column in zip(table_columns, values, strict=True)
         if name in text_columns
     }
+    return table, held, refs
+
+
+async def run(
+    *,
+    sql: str,
+    dataset: str,
+    dataset_title: str,
+    dims: Sequence[SliceDimension],
+    series: Sequence[SliceSeries],
+    lang: str,
+) -> Outcome:
+    """Load the slice into `obs`, check `sql`, run it and return the result."""
+    wds_client.use_lang(lang)
+    columns_by_dim = dimension_columns(dims)
+    # Off the event loop: a slice of 100,000 rows takes about a second to lay out.
+    table, held, refs = await run_in_pool(
+        _load, dataset, dataset_title, dims, series, columns_by_dim
+    )
+    names = [name for name, _ in table.columns]
+    planned = query_checks.plan(sql, held.keys(), series_column="series_id", obs_columns=names)
     query_checks.check_literals(planned.literals, held)
     findings = query_checks.Findings()
     seconds = wds_query.query_time_limit()
@@ -602,7 +619,7 @@ async def run(
         column_types=result.types,
         rows=result.rows,
         truncated=result.truncated,
-        input_rows=len(rows),
+        input_rows=len(table.values[0]),
         dimension_columns=columns_by_dim,
         warnings=findings.warnings,
     )

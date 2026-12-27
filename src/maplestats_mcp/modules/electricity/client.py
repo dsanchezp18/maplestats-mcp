@@ -66,7 +66,7 @@ from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.http import get_raw
-from maplestats_mcp.shared.i18n import ERROR_KEYS, french_spacing
+from maplestats_mcp.shared.i18n import ERROR_KEYS, fr_number, french_spacing
 from maplestats_mcp.shared.i18n import t as i18n_text
 from maplestats_mcp.shared.licences import IESO_TERMS
 from maplestats_mcp.shared.rate_limiter import get_limiter
@@ -402,7 +402,7 @@ def _years_note(
     if years not in ([before, chosen], [before]) or not matched:
         return "", ""
     span = f"{len(matched):,} hours returned ({matched[0].date.isoformat()} to {matched[-1].date.isoformat()})"
-    span_fr = f"{len(matched):,} heures renvoyées (du {matched[0].date.isoformat()} au {matched[-1].date.isoformat()})"
+    span_fr = f"{fr_number(len(matched))} heures renvoyées (du {matched[0].date.isoformat()} au {matched[-1].date.isoformat()})"
     if years == [before, chosen]:
         english = (
             f" The {chosen} file held fewer than the {limit} hours asked for, so the last "

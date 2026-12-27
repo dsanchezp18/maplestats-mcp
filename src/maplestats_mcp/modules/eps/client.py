@@ -26,7 +26,7 @@ from maplestats_mcp.shared import arcgis
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
-from maplestats_mcp.shared.i18n import pick
+from maplestats_mcp.shared.i18n import fr_number, pick
 from maplestats_mcp.shared.limits import join_limits
 
 _CONFIG = arcgis.ArcGISHubConfig(
@@ -322,9 +322,7 @@ async def list_occurrences(
                         f"Returned occurrences {offset + 1} to {offset + len(features)} of "
                         f"{total:,}, newest first; page with offset, narrow the filters, or use "
                         "eps_summarize_occurrences for counts",
-                        f"Incidents {offset + 1} à {offset + len(features)} sur {total:,}".replace(
-                            ",", "\u00a0"
-                        )
+                        f"Incidents {offset + 1} à {offset + len(features)} sur {fr_number(total)}"
                         + ", du plus récent au plus ancien ; paginez avec offset, resserrez "
                         "les filtres ou utilisez eps_summarize_occurrences pour les "
                         "dénombrements",

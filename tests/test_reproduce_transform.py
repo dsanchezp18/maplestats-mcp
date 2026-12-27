@@ -515,3 +515,30 @@ def test_generated_r_and_julia_treat_edges_holes_and_gaps_as_the_tool(
     assert run.returncode == 0, run.stderr[-3000:]
     got = [line.split() for line in run.stdout.splitlines()]
     _assert_same_rows([(n, d, None if v == "NA" else float(v)) for n, d, v in got], expected)
+
+
+@pytest.mark.r_julia
+@pytest.mark.parametrize(("base", "expected"), [("2024-01", [100, 120, 90]), ("2020", [None] * 3)])
+def test_the_r_index_is_one_value_per_period(base, expected, tmp_path):
+    # ifelse() on the one-value test of the base gave the first period's index to every
+    # row until 2026-12-26.
+    rscript = shutil.which("Rscript")
+    if rscript is None:
+        pytest.skip("R is not installed")
+    request = builders.TransformRequest("index", None, "average", index_base=base)
+    plan = builders._Plan(request, "wds", {"1": 1}, [], "", latest_n=3)
+    code = builders._r_transform(plan)
+    script = (
+        "".join(f"library({p})\n" for p in code.imports)
+        + 'data <- tibble(vectorId = 1, refPer = c("2024-01-01", "2024-02-01", "2024-03-01"),\n'
+        "  value = c(50, 60, 45))\n" + code.body + 'cat(data$value, sep = "\\n")\n'
+    )
+    path = tmp_path / "index.R"
+    path.write_text(script, encoding="utf-8")
+    run = subprocess.run(
+        [rscript, str(path)], check=False, capture_output=True, text=True, timeout=120
+    )
+    assert run.returncode == 0, run.stderr[-3000:]
+    got = [None if v == "NA" else float(v) for v in run.stdout.split()]
+    # No value in the base period: no index, as in the tool.
+    assert got == expected

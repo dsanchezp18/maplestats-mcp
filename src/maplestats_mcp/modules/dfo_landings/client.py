@@ -57,6 +57,7 @@ from maplestats_mcp.shared.errors import (
     UpstreamError,
     UpstreamUnavailable,
 )
+from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.http import api_get, get_raw
 from maplestats_mcp.shared.i18n import fr_number
 from maplestats_mcp.shared.licences import OGL_CANADA
@@ -103,6 +104,10 @@ _REGION_TOTAL = re.compile(r"^(?:canada|atlanti(?:c|que).*)$")
 
 def _is_region_total(region: str) -> bool:
     return _REGION_TOTAL.match(_fold(region)) is not None
+
+
+def _is_species_total(species: str, group: str | None) -> bool:
+    return _fold(species).startswith("total") or _fold(group or "") == "grand total"
 
 
 def _decode(raw: bytes) -> str:
@@ -247,9 +252,7 @@ def parse_sea_csv(text: str) -> tuple[list[ParsedRow], list[str]]:
                 "suppressed": q_hidden or v_hidden,
                 # Region sums count too: summing the rows with include_totals=False
                 # must not add the provinces, then the Atlantic sum, then Canada.
-                "is_total": _fold(species).startswith("total")
-                or _fold(group) == "grand total"
-                or _is_region_total(cells[1]),
+                "is_total": _is_species_total(species, group) or _is_region_total(cells[1]),
             }
         )
     return rows, list(dict.fromkeys(notes))
@@ -306,7 +309,7 @@ def parse_freshwater_csv(text: str, year: int, lang: str) -> tuple[list[ParsedRo
                     "quantity_tonnes": quantity,
                     "value_dollars": value * 1000 if value is not None else None,
                     "suppressed": q_hidden or v_hidden,
-                    "is_total": _fold(species) == "total" or _is_region_total(region),
+                    "is_total": _is_species_total(species, None) or _is_region_total(region),
                 }
             )
     return rows, notes
@@ -494,7 +497,8 @@ async def get_landings(
             )
 
         async def fetch_sea() -> tuple[list[ParsedRow], list[str]]:
-            return parse_sea_csv(_decode(await _fetch_bytes(url, "sea", lang)))
+            raw = await _fetch_bytes(url, "sea", lang)
+            return await run_parse(lambda: parse_sea_csv(_decode(raw)))
 
         (parsed, notes), _ = await cached_fetch(
             f"dfo_landings:sea:{lang}", constants.CACHE_TTL_SECONDS, fetch_sea
@@ -580,7 +584,17 @@ async def get_landings(
             lang,
         )
     in_scope = [r for r in all_rows if _matches(r, region, species, species_group)]
-    matched = [r for r in in_scope if include_totals or not r["is_total"]]
+    # Asked for Canada (or Atlantic) itself, every row is a region sum: only its species
+    # totals repeat other rows. Leaving out both kinds left nothing.
+    region_total = region is not None and _is_region_total(region)
+    matched = [
+        r
+        for r in in_scope
+        if include_totals
+        or not (
+            _is_species_total(r["species"], r["species_group"]) if region_total else r["is_total"]
+        )
+    ]
     left_out = len(in_scope) - len(matched)
     return Landings(
         fishery=fishery,
@@ -619,11 +633,19 @@ async def get_landings(
             + (
                 _say(
                     f" include_totals=False left out {left_out} total rows: species-group, "
-                    "all-species and 'Total' rows, and the Canada and Atlantic rows, which "
-                    "repeat the provinces.",
+                    "all-species and 'Total' rows"
+                    + (
+                        "."
+                        if region_total
+                        else ", and the Canada and Atlantic rows, which repeat the provinces."
+                    ),
                     f" include_totals=False a exclu {left_out} lignes de total : totaux par "
-                    "groupe d'espèces, toutes espèces et 'Total', et les lignes Canada et "
-                    "Atlantique, qui reprennent les provinces.",
+                    "groupe d'espèces, toutes espèces et 'Total'"
+                    + (
+                        "."
+                        if region_total
+                        else ", et les lignes Canada et Atlantique, qui reprennent les provinces."
+                    ),
                     lang,
                 )
                 if left_out

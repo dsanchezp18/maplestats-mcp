@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import threading
 
 import httpx
 import pytest
@@ -506,3 +507,37 @@ async def test_extract_redirect_off_the_registry_host_is_refused(httpx_mock):
     with pytest.raises(UpstreamError, match="attacker.example"):
         await client.get_residue_limits("glyphosate")
     assert len(httpx_mock.get_requests()) == 1
+
+
+async def test_an_empty_answer_states_the_general_limit(httpx_mock):
+    # No MRL for a food is not "no limit": the Food and Drug Regulations set 0.1 ppm.
+    httpx_mock.add_response(url=f"{_BASE}mrl", content=_MRL)
+    httpx_mock.add_response(url=f"{_BASE}mrl?lang=fr", content=_MRL_FR)
+    empty = await client.get_residue_limits("glyphosate", commodity="blueberries")
+    assert empty.total_matched == 0
+    assert "0.1 ppm" in (empty.provenance.limits or "")
+    assert "B.15.002" in (empty.provenance.limits or "")
+    french = await client.get_residue_limits("glyphosate", commodity="bleuets", lang="fr")
+    assert "0,1 ppm" in (french.provenance.limits or "")
+    assert "Aucune LMR ne correspond" in (french.provenance.limits or "")
+    found = await client.get_residue_limits("glyphosate", commodity="wheat")
+    assert found.total_matched == 1 and found.provenance.limits is None
+
+
+async def test_extracts_are_parsed_off_the_event_loop(httpx_mock, monkeypatch):
+    # The 11-12 MB product extract held every other call for about a second.
+    threads: list[str] = []
+    real = client.parse_extract
+
+    def spy(*args):
+        threads.append(threading.current_thread().name)
+        return real(*args)
+
+    monkeypatch.setattr(client, "parse_extract", spy)
+    httpx_mock.add_response(url=f"{_BASE}product", content=_csv(_ROUNDUP, pad=True))
+    httpx_mock.add_response(url=f"{_BASE}ingredient", content=_INGREDIENTS)
+    httpx_mock.add_response(url=f"{_BASE}mrl", content=_MRL)
+    await client.search_products("roundup")
+    await client._ingredients()
+    await client.get_residue_limits("glyphosate")
+    assert len(threads) == 3 and all(name.startswith("maple-parse") for name in threads)

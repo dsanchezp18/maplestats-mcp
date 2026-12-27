@@ -164,13 +164,22 @@ def sdmx_period(raw: str) -> str | None:
     return f"{year}-{kind}{int(number):02d}" if kind == "M" else f"{year}-Q{int(number)}"
 
 
-def _ordinal(period: str) -> tuple[int, int]:
-    """(year, month or quarter) of an SDMX period, 0 for a bare year, so periods of
-    one frequency order correctly and a year alone sorts before its sub-periods."""
-    match = re.match(r"^(\d{4})(?:-(?:[QM]?)(\d{1,2}))?", period.strip())
+def _months(period: str) -> tuple[int, int]:
+    """The first and last month an SDMX period covers, counted from year 0: 2024 is
+    January to December, 2024-Q3 July to September, 2024-06 (or a day in it) June alone.
+
+    A period and a bound can then differ in kind. Compared by their own numbers, every
+    month of 2024 came after the bound `2024`, and Q3 meant March. A bound in weeks
+    counts as its whole year: no table read here is weekly."""
+    match = re.match(r"^(\d{4})(?:-([QSM]?)(\d{1,2}))?", period.strip())
     if not match:
         return (0, 0)
-    return int(match.group(1)), int(match.group(2) or 0)
+    january = int(match.group(1)) * 12
+    if match.group(3) is None:
+        return january, january + 11
+    length = {"Q": 3, "S": 6}.get(match.group(2), 1)
+    first = january + (int(match.group(3)) - 1) * length
+    return first, first + length - 1
 
 
 def parse(
@@ -195,8 +204,8 @@ def parse(
             continue
         key = (row["ref_area"], row.get("sex") or "", row.get("classif1") or "")
         grouped.setdefault(key, []).append(row)
-    first = _ordinal(start_period) if start_period else None
-    last = _ordinal(end_period) if end_period else None
+    first = _months(start_period)[0] if start_period else None
+    last = _months(end_period)[1] if end_period else None
     series: list[sdmx.Series] = []
     for (area, sex, classif1), rows in grouped.items():
         observations: list[tuple[str, float, str | None]] = []
@@ -204,8 +213,8 @@ def parse(
             period = sdmx_period(row.get("time", ""))
             if period is None:
                 continue
-            ordinal = _ordinal(period)
-            if (first and ordinal < first) or (last and ordinal > last):
+            begins, ends = _months(period)
+            if (first is not None and begins < first) or (last is not None and ends > last):
                 continue
             try:
                 value = float(row["obs_value"])
@@ -214,10 +223,10 @@ def parse(
             observations.append((period, value, row.get("obs_status.label") or None))
         if not observations:
             continue
-        observations.sort(key=lambda o: _ordinal(o[0]))
+        observations.sort(key=lambda o: _months(o[0]))
         if last_n is not None:
             observations = observations[-last_n:]
-        newest = max(rows, key=lambda r: _ordinal(sdmx_period(r.get("time", "")) or ""))
+        newest = max(rows, key=lambda r: _months(sdmx_period(r.get("time", "")) or ""))
         first_row = rows[0]
         dims: list[tuple[str, str, str]] = []
         for kind in shape.kinds:

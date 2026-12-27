@@ -605,7 +605,8 @@ async def get_indicator_data(
             )
         return position
 
-    wanted = [(index(k), v.strip().lower()) for k, v in (filters or {}).items()]
+    # Accents aside, like the indicator search: the tables write Québec and Montréal.
+    wanted = [(index(k), _fold(v.strip())) for k, v in (filters or {}).items()]
     place_index = next(
         (
             i
@@ -614,7 +615,7 @@ async def get_indicator_data(
         ),
         None,
     )
-    needle = (place or "").strip().lower()
+    needle = _fold((place or "").strip())
     if needle and place_index is None:
         raise lang_error(
             InvalidInput,
@@ -625,9 +626,9 @@ async def get_indicator_data(
 
     def keep(row: list[str]) -> bool:
         cells = row + [""] * (len(header) - len(row))
-        if needle and place_index is not None and needle not in cells[place_index].lower():
+        if needle and place_index is not None and needle not in _fold(cells[place_index]):
             return False
-        return all(cells[i].lower() == v for i, v in wanted)
+        return all(_fold(cells[i]) == v for i, v in wanted)
 
     matching = [_padded(r, len(header)) for r in data if keep(r)]
     # The newest rows are the newest time frames, not the end of the file: a data

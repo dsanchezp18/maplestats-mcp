@@ -70,8 +70,9 @@ from maplestats_mcp.shared import sdmx
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.http import decode_json, get_raw
-from maplestats_mcp.shared.i18n import fr_number, normalize_lang, pick
+from maplestats_mcp.shared.i18n import call_lang, fr_number, normalize_lang, pick
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
@@ -209,7 +210,7 @@ async def _catalogue() -> tuple[dict[str, dict[str, Any]], bool]:
                     f"The IMF dataflow list for {agency} was not found.",
                     f"la liste des jeux de données du FMI pour {agency} est introuvable.",
                 ),
-                lang="en",
+                lang=call_lang(),
             )
             payload = decode_json(response, url) or {}
             for flow in list_or_empty(payload.get("data") or {}, "dataflows"):
@@ -228,7 +229,12 @@ async def _catalogue() -> tuple[dict[str, dict[str, Any]], bool]:
                     },
                 )
         if not flows:
-            raise UpstreamError("The IMF dataflow lists came back empty.")
+            raise_localized(
+                UpstreamError,
+                "The IMF dataflow lists came back empty.",
+                "les listes des jeux de données du FMI sont revenues vides.",
+                call_lang(),
+            )
         return flows
 
     return await cached_fetch("imf:catalogue", constants.CACHE_TTL_CATALOGUE_SECONDS, fetch)
@@ -708,7 +714,7 @@ async def _fetch(
             lang=lang,
         )
         try:
-            return _parse_data(response.content, dims)
+            return await run_parse(_parse_data, response.content, dims)
         except UpstreamError as exc:
             raise_localized(
                 UpstreamError, f"{fid}: {exc}", f"{fid} : réponse illisible : {exc}", lang
@@ -895,16 +901,8 @@ async def search_series(
             lang,
         )
     notes = [_not_statcan(lang), *_dataset_notes(fid, lang)]
-    if len(fetched) > constants.MAX_SERIES:
-        notes.append(
-            pick(
-                lang,
-                f"Only the first {constants.MAX_SERIES} of {len(fetched)} series were read.",
-                f"Seules les {constants.MAX_SERIES} premières séries sur {len(fetched)} ont été "
-                "lues.",
-            )
-        )
-        fetched = fetched[: constants.MAX_SERIES]
+    # Every series is searched: BOP has 735 for Canada, and its current account comes
+    # after the 500th. `limit` cuts what matched, below.
     words = _tokens(query) if query else []
     infos = [_series_info(s) for s in fetched]
     if words:

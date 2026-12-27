@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 import time
 
 import pytest
 
 from maplestats_mcp.modules.statcan.wds import client, constants, query, tools
+from maplestats_mcp.shared import duck_sandbox
 from maplestats_mcp.shared.errors import InvalidInput
 
 CPI, UNEMP = 41690973, 2062815
@@ -451,3 +453,29 @@ async def test_duckdb_errors_keep_only_their_first_line(httpx_mock):
     with pytest.raises(InvalidInput) as caught:
         await _query("SELECT refper FROM obs")
     assert "LINE 1" not in str(caught.value)
+
+
+async def test_an_aggregate_lays_out_and_encodes_obs_once(httpx_mock, monkeypatch):
+    # The aggregate's diagnostic and the SQL itself read the same table.
+    _latest(httpx_mock)
+    _metadata(httpx_mock)
+    tables: list[str] = []
+    encoded: list[int] = []
+    lay_out, encode = query._table, duck_sandbox._encode
+
+    def table(series):
+        tables.append(threading.current_thread().name)
+        return lay_out(series)
+
+    def encoding(values):
+        encoded.append(len(values))
+        return encode(values)
+
+    monkeypatch.setattr(query, "_table", table)
+    monkeypatch.setattr(duck_sandbox, "_encode", encoding)
+    sql = f"SELECT avg(value) FROM obs WHERE vector_id = {CPI}"
+    assert query.query_checks.plan(sql).diagnostic_sql
+    result = await _query(sql, latest_n=24)
+    assert result.rows == [[155.25]]
+    assert len(tables) == 1 and tables[0].startswith("maple-parse")
+    assert len(encoded) == len(query.OBS_COLUMNS)

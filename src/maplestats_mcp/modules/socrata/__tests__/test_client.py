@@ -614,3 +614,16 @@ async def test_aggregates_alone_are_sent_without_a_group(httpx_mock, select):
     result = await client.query_dataset_rows("bts", "keg4-3bc2", select=select)
     assert result.rows == [{"sum_value": "11711365117", "count": "277772"}]
     assert httpx_mock.get_requests()[0].url.params["$select"] == select
+
+
+async def test_a_full_page_says_more_rows_may_match(httpx_mock):
+    # With the default limit, 10 of thousands of matching rows came back with no sign of the rest.
+    httpx_mock.add_response(json=[{"id": n} for n in range(10)], is_reusable=True)
+    full = await client.query_dataset_rows(PORTAL, "44ah-ugrd", offset=20, order="id")
+    assert "the page is full (10 rows), so more rows may match" in (full.provenance.limits or "")
+    assert "offset=30" in (full.provenance.limits or "")
+    french = await client.query_dataset_rows(PORTAL, "44ah-ugrd", lang="fr")
+    assert "la page est pleine (10 lignes)" in (french.provenance.limits or "")
+    assert "offset=10" in (french.provenance.limits or "")
+    short = await client.query_dataset_rows(PORTAL, "44ah-ugrd", limit=11)
+    assert "page is full" not in (short.provenance.limits or "")

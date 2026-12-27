@@ -996,6 +996,18 @@ async def compare_countries(
             )
         )
     rank, rank_period, ranked = _rank(countries)
+    if rank is not None and "(index" in spec.label_en:
+        notes.append(
+            pick(
+                lang,
+                "These are index levels, which show the change since the index's base period. "
+                "canada_rank orders the economies by that change, not by how expensive homes "
+                "are or how strong a currency is.",
+                "Ce sont des niveaux d'indice, qui montrent la variation depuis la période de "
+                "base de l'indice. canada_rank classe les économies selon cette variation, et "
+                "non selon la cherté des logements ou la force de la monnaie.",
+            )
+        )
     return ComparisonResult(
         indicator=name,
         indicator_label=pick(lang, spec.label_en, spec.label_fr),

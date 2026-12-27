@@ -92,7 +92,7 @@ def test_shared_errors_have_french_twins():
 
 
 def test_shared_helpers_follow_the_call_language():
-    from maplestats_mcp.shared.arg_checks import check_choice, check_range
+    from maplestats_mcp.shared.arg_checks import check_range
     from maplestats_mcp.shared.i18n import reset_call_lang, set_call_lang
 
     with pytest.raises(InvalidInput) as english:
@@ -104,12 +104,9 @@ def test_shared_helpers_follow_the_call_language():
     try:
         with pytest.raises(InvalidInput) as french:
             check_range(2020, 2010, "year_from", "year_to")
-        with pytest.raises(InvalidInput) as choice:
-            check_choice("x", ["a", "b"], "class")
     finally:
         reset_call_lang(token)
     assert str(french.value).startswith(f"Entrée invalide{NBSP}: year_from (2020) est postérieur")
-    assert f"Valeurs valides{NBSP}: a, b." in str(choice.value)
 
 
 async def test_call_language_middleware_sets_french_for_the_tool_call():

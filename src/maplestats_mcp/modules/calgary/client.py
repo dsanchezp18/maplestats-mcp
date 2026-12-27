@@ -538,6 +538,18 @@ async def get_community_populations(
             "(par ex. « BRIDGELAND/RIVERSIDE ») ou son code de trois lettres (par ex. « BRD »).",
             lang,
         )
+    total = offset + len(rows)
+    if len(rows) == limit or not rows:
+        # A full page may not be the end: ask how many match (years with by="total").
+        count = await socrata_client.query_dataset_rows(
+            constants.PORTAL,
+            constants.POPULATION_DATASET,
+            select=f"count({'distinct census_year' if by == 'total' else '*'}) AS total",
+            where=where or None,
+            limit=1,
+            lang=lang,
+        )
+        total = (_integer(count.rows[0], "total") if count.rows else None) or 0
     return CommunityPopulationList(
         by=by,
         where=where,
@@ -548,8 +560,25 @@ async def get_community_populations(
             cached=result.provenance.cached,
             schema_name="calgary.CommunityPopulationList",
             as_of=await _rows_updated(constants.POPULATION_DATASET),
-            coverage=pick(lang, constants.POPULATION_COVERAGE, constants.POPULATION_COVERAGE_FR),
+            coverage=pick(
+                lang,
+                f"{constants.POPULATION_COVERAGE}; {len(rows)} of {total} matching rows, from "
+                f"offset {offset}",
+                f"{constants.POPULATION_COVERAGE_FR} ; {len(rows)} lignes sur {total} "
+                f"correspondantes, à partir du rang {offset}",
+            ),
             limits=join_limits(
+                pick(
+                    lang,
+                    f"{total - offset - len(rows)} more matching rows follow these (newest year "
+                    "first, then by name): a ranking or a sum needs them all, so raise limit or "
+                    "continue with offset",
+                    f"{total - offset - len(rows)} autres lignes correspondantes suivent (année "
+                    "la plus récente d'abord, puis par nom) : un classement ou une somme les "
+                    "exige toutes ; augmentez limit ou continuez avec offset",
+                )
+                if total > offset + len(rows)
+                else None,
                 pick(
                     lang,
                     "1968-1977 and 2016 on use the community boundaries of their year; "

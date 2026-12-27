@@ -508,3 +508,22 @@ async def test_query_layer_geometry_request_the_service_rejects_is_invalid_input
             include_geometry=True,
             limit=constants.GEOMETRY_ROWS_MAX,
         )
+
+
+@pytest.mark.parametrize(
+    ("asked", "sent"),
+    [
+        ("out of control", "Out of Control"),
+        (" BEING HELD ", "Being Held"),
+        ("under Control", "Under Control"),
+        ("out", "Out"),
+        # Not one of the four: sent as given, since BC publishes no list of values.
+        ("Fire of Note", "Fire of Note"),
+    ],
+)
+async def test_wildfire_status_matches_in_any_capitalisation(httpx_mock, asked, sent):
+    """FIRE_STATUS is compared exactly: "out" matched 0 fires where "Out" matched 318."""
+    httpx_mock.add_response(json=_WILDFIRE_COLLECTION)
+    await client.get_active_wildfires(status=asked)
+    cql = httpx_mock.get_requests()[0].url.params["CQL_FILTER"]
+    assert cql == f"FIRE_STATUS='{sent}'"

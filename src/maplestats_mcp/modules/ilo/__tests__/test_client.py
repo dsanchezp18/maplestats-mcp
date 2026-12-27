@@ -516,3 +516,52 @@ def test_rplumber_helpers():
     modelled_flow = rplumber.shape_for("DF_LAP_2GDP_NOC_RT")
     assert modelled_flow is not None and modelled_flow[1] is True
     assert rplumber.shape_for("DF_EMP_TEMP_SEX_AGE_NB") is None
+
+
+def _rplumber_rows(freq):
+    """Every month or quarter of 2023 and 2024 for Canada, newest first, made up."""
+    header, *rows = _text("rplumber_une_a.csv").splitlines()
+    canada = next(r for r in rows if '"2025",6.819' in r)
+    count = {"M": 12, "Q": 4}[freq]
+    times = [
+        f"{year}M{n:02d}" if freq == "M" else f"{year}Q{n}"
+        for year in (2024, 2023)
+        for n in range(count, 0, -1)
+    ]
+    return "\n".join([header, *(canada.replace('"2025",6.819', f'"{t}",5.5') for t in times)])
+
+
+@pytest.mark.parametrize(
+    ("freq", "start", "end", "last_n", "expected"),
+    [
+        ("M", "2024", "2024", None, [f"2024-M{m:02d}" for m in range(1, 13)]),
+        ("M", None, "2024", 3, ["2024-M10", "2024-M11", "2024-M12"]),
+        ("M", "2024-Q3", "2024-Q4", None, [f"2024-M{m:02d}" for m in range(7, 13)]),
+        ("M", "2024-11", "2024-12-31", None, ["2024-M11", "2024-M12"]),
+        ("M", "2024-S2", None, 1, ["2024-M12"]),
+        ("Q", "2024", "2024", None, ["2024-Q1", "2024-Q2", "2024-Q3", "2024-Q4"]),
+        ("Q", "2024-06", None, None, ["2024-Q3", "2024-Q4"]),
+        ("Q", "2024-Q2", "2024-Q3", None, ["2024-Q2", "2024-Q3"]),
+    ],
+)
+def test_rplumber_bounds_of_another_length_cover_their_months(freq, start, end, last_n, expected):
+    """A bare end year came before its own months, so 2024 lost all of 2024, and a quarter's
+    number was read as a month's, so Q3 to Q4 gave March and April."""
+    from maplestats_mcp.modules.ilo import rplumber
+
+    found = rplumber.shape_for("DF_UNE_DEAP_SEX_AGE_RT")
+    assert found is not None
+    series = rplumber.parse(_rplumber_rows(freq), found[0], freq, start, end, last_n)
+    assert [o[0] for o in series[0].observations] == expected
+
+
+async def test_get_data_on_the_second_route_keeps_the_end_year(httpx_mock):
+    _sdmx_denied(httpx_mock)
+    httpx_mock.add_response(url=RPLUMBER, text=_rplumber_rows("M"))
+    result = await client.get_data(
+        "DF_UNE_DEAP_SEX_AGE_RT",
+        "can.m.une_deap_rt.sex_t.age_ythadult_yge15",
+        start_period="2023",
+        end_period="2024",
+    )
+    assert len(result.rows) == 24 and result.rows[-1].period == "2024-M12"

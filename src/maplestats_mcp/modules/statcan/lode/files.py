@@ -48,6 +48,7 @@ from maplestats_mcp.shared.http import (
     request_headers,
     wait_honouring_retry_after,
 )
+from maplestats_mcp.shared.i18n import fr_number
 
 # Redirects are followed by _open, which checks every hop against the data host.
 _client = new_client(timeout=600.0, follow_redirects=False)
@@ -316,7 +317,7 @@ async def _range(url: str, start: int, end: int) -> bytes:
         raise UpstreamError(
             say(
                 f"{url} returned more than the {end - start + 1:,} bytes asked for.",
-                f"{url} a renvoyé plus que les {end - start + 1:,} octets demandés.",
+                f"{url} a renvoyé plus que les {fr_number(end - start + 1)} octets demandés.",
             )
         )
     return response.content

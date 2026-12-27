@@ -93,6 +93,7 @@ from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.fr_typography import fr_or_en, lang_error
 from maplestats_mcp.shared.http import new_client
+from maplestats_mcp.shared.i18n import call_lang
 from maplestats_mcp.shared.limits import join_limits
 
 _NAME = "elections_financial_returns:contributions"
@@ -457,14 +458,15 @@ async def list_parties(lang: str = "en") -> list[FilterOption]:
 
     async def fetch() -> list[FilterOption]:
         async with _SESSION_LOCK:
-            response = await _send("GET", url, lang)
+            # Errors in the call's language: _party reads the other language's list too.
+            response = await _send("GET", url, call_lang())
         parties = returns_client._parse_select_options(
             BeautifulSoup(response.text, "html.parser"), "PartyList"
         )
         if response.status_code != 200 or not parties:
             raise lang_error(
                 UpstreamError,
-                lang,
+                call_lang(),
                 f"{_NAME}: the search form came back without its party list.",
                 f"{_NAME} : le formulaire de recherche est revenu sans sa liste de partis.",
             )

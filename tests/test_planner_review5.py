@@ -520,7 +520,7 @@ def test_housing_terms_for_one_phrase_count_one_hit(question, term):
 def test_no_housing_term_is_covered_by_another_housing_term():
     # The general check (tests/test_planner.py) catches a term that is another's plural or
     # hyphenated spelling; this one also catches a term whose every match, singular or plural,
-    # holds another term's match ("home affordability" and "affordab*"). The three pairs left
+    # holds another term's match ("home affordability" and "affordab*"). The four pairs left
     # are meant: a housing question that names starts, shelter cost or rentals scores twice.
     housing = next(topic for topic in TOPICS if topic.key == "housing")
     covered = {
@@ -533,7 +533,8 @@ def test_no_housing_term_is_covered_by_another_housing_term():
         )
     }
     assert covered == {
-        ("housing starts", "housing"),
+        ("housing start", "housing"),
+        ("dwelling start", "dwelling"),
         ("frais de logement", "logement"),
         ("short-term rental*", "rental"),
     }

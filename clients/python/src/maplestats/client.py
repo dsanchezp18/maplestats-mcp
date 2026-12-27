@@ -366,8 +366,9 @@ class Client:
 
         Always asks the server for detail="full": a brief result writes six or
         more rows as CSV text, which cannot be read as rows. Warns once when the
-        server could not return some of the series or cut the rows. A tool's standing
-        limits do not warn: read them in `provenance["limits"]`.
+        server could not return some of the series, cut the rows, stopped before the
+        end of the source, or returned no rows and says why. A tool's standing limits
+        do not warn: read them in `provenance["limits"]`.
 
         With a tool's `transform` or `frequency`, the values computed are in
         `transformed_value` (the Bank's: `transformed_<series code>`); `value` stays
@@ -376,13 +377,13 @@ class Client:
         raw = self._tool(tool, arguments, "full")
         # Notes the server states once for several items are written back in.
         payload = with_computed_values(resolve_shared_notes(raw))
-        warning = warning_text(payload)
+        rows, left_out = rows_and_left_out(payload)
+        warning = warning_text(payload, empty=not rows)
         if warning:
             warnings.warn(f"{tool}: {warning}", stacklevel=2)
         repeated = repeated_text(payload)
         if repeated:
             warnings.warn(f"{tool}: {repeated}", stacklevel=2)
-        rows, left_out = rows_and_left_out(payload)
         columns = column_names(payload, rows)
         names = clean_names(columns)
         data = pl.DataFrame(

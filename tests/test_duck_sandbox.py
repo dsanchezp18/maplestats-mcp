@@ -6,6 +6,7 @@ attacks end to end; these cover the pieces.
 
 from __future__ import annotations
 
+import threading
 from datetime import date, datetime
 
 import pytest
@@ -154,3 +155,26 @@ async def test_the_child_checks_the_statement_again():
             max_cell_chars=10,
         )
     assert caught.value.kind == "statement" and "COPY" in caught.value.detail
+
+
+async def test_a_table_is_encoded_once_off_the_event_loop(monkeypatch):
+    # Encoding 100,000 rows held the event loop for about a second, and each tool sends the
+    # same table twice: with its diagnostic and with the caller's SQL.
+    threads: list[str] = []
+    real = duck_sandbox._encode
+
+    def encode(values):
+        threads.append(threading.current_thread().name)
+        return real(values)
+
+    monkeypatch.setattr(duck_sandbox, "_encode", encode)
+    table = duck_sandbox.Table(
+        name="t", columns=[("a", "BIGINT"), ("b", "BIGINT")], values=[[1, 2], [3, 4]]
+    )
+    for sql, expected in (("SELECT sum(a) FROM t", 3), ("SELECT sum(b) FROM t", 7)):
+        result = await duck_sandbox.run_query(
+            [table], sql, seconds=5.0, row_cap=1, max_chars=1_000, max_cell_chars=100
+        )
+        assert result.rows == [[expected]]
+    assert len(threads) == 2  # one per column
+    assert all(name.startswith("maple-parse") for name in threads)

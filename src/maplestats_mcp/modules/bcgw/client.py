@@ -116,8 +116,8 @@ async def get_active_wildfires(
 
     Confirmed live 2026-09-22: `status` values observed include "Out of
     Control", "Being Held", "Under Control", and "Out" -- there is no
-    fixed enum published, so this passes the value through rather than
-    validating against a hardcoded list. There is no fire-centre/region
+    fixed enum published, so these are matched in any capitalisation and
+    another value is passed through as given. There is no fire-centre/region
     field on this layer to filter by.
 
     Most of the layer is extinguished fires: on 2026-10-03, 250 of 312
@@ -129,7 +129,9 @@ async def get_active_wildfires(
 
     clauses: list[str] = []
     if status:
-        clauses.append(f"FIRE_STATUS='{_escape_cql_literal(status)}'")
+        asked = status.strip().casefold()
+        published = next((s for s in constants.WILDFIRE_STATUSES if s.casefold() == asked), status)
+        clauses.append(f"FIRE_STATUS='{_escape_cql_literal(published)}'")
     elif not include_out:
         clauses.append(f"(FIRE_STATUS IS NULL OR FIRE_STATUS<>'{constants.WILDFIRE_OUT_STATUS}')")
     if fire_year is not None:

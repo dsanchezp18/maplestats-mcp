@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import threading
 
 import httpx
 import pytest
@@ -59,6 +60,22 @@ async def test_search_surveys_parses_listing(httpx_mock):
     assert result.total_matched == 2
     assert result.surveys[1].survey_id == 5108
     assert result.surveys[1].name == "Aboriginal Children's Survey"
+
+
+async def test_the_directory_is_parsed_once_for_several_searches(httpx_mock, monkeypatch):
+    parsed: list[str] = []
+    real = client._directory_listings
+
+    def parse(html):
+        parsed.append(threading.current_thread().name)
+        return real(html)
+
+    monkeypatch.setattr(client, "_directory_listings", parse)
+    httpx_mock.add_response(url=constants.SURVEY_LIST_URL_EN, html="<html></html>")
+    httpx_mock.add_response(url=constants.SURVEY_LIST_URL_EN, html=_LIST_HTML)
+    assert (await client.search_surveys()).total_matched == 2
+    assert (await client.search_surveys("aboriginal")).total_matched == 1
+    assert len(parsed) == 1 and parsed[0].startswith("maple-parse")
 
 
 async def test_search_surveys_filters_by_query(httpx_mock):

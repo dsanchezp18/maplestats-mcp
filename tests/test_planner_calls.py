@@ -127,7 +127,8 @@ def test_every_step_of_a_plan_carries_its_call_in_both_languages():
     english = client.plan("rent in Montreal").topics[0].steps[0]
     french = client.plan("loyers à Montréal", "fr").topics[0].steps[0]
     assert french.purpose != english.purpose
-    assert french.call == english.call
+    # The same call, asked in French.
+    assert french.call == calls.in_french(french.tool, english.call) != english.call
 
 
 def test_a_plan_off_the_catalogue_has_no_call(monkeypatch):

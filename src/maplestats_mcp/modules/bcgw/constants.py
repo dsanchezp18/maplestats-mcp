@@ -55,6 +55,9 @@ WILDFIRE_ATTRIBUTE_FIELDS = (
 )
 # Extinguished fires; left out of the wildfire tool unless asked for.
 WILDFIRE_OUT_STATUS = "Out"
+# The four values seen in FIRE_STATUS (live 2026-09-22; "Out" and "Under Control" again
+# 2026-12-26). The filter compares exact text, so another capitalisation matched nothing.
+WILDFIRE_STATUSES = ("Out of Control", "Being Held", "Under Control", WILDFIRE_OUT_STATUS)
 # Largest fires first; OBJECTID breaks ties so pages stay stable (a
 # two-key sortBy was accepted live 2026-10-03).
 WILDFIRE_SORT = "FIRE_SIZE_HECTARES D,OBJECTID A"

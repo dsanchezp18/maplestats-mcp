@@ -52,7 +52,8 @@ from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
-from maplestats_mcp.shared.i18n import french_spacing
+from maplestats_mcp.shared.executor import run_parse
+from maplestats_mcp.shared.i18n import fr_number, french_spacing
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
@@ -247,7 +248,7 @@ def _skipped_note(skipped: int, what_en: str, what_fr: str, lang: str) -> str | 
         f"Rows of the {what_en} extract skipped because their number of cells differs "
         f"from the header: {skipped:,}",
         f"Lignes de l'extrait {what_fr} ignorées parce que leur nombre de cellules diffère "
-        f"de l'en-tête : {skipped:,}".replace(",", "\u00a0"),
+        f"de l'en-tête : {fr_number(skipped)}",
         lang,
     )
 
@@ -285,27 +286,30 @@ def to_product(cells: tuple[str, ...] | list[str], lang: str) -> PesticideProduc
     )
 
 
+def _read_products(body: bytes, lang: str) -> tuple[list[_Product], int]:
+    rows, skipped = parse_extract(body, constants.PRODUCT_COLUMNS, "product", lang)
+    if len(rows) < 1000:
+        _raise(
+            UpstreamError,
+            f"pmra: the product extract has only {len(rows)} rows.",
+            f"pmra : l'extrait des produits n'a que {len(rows)} lignes.",
+            lang,
+        )
+    products = [
+        _Product(
+            cells=tuple(r),
+            text=_fold(f"{r[0]} {r[1]} {r[2]}"),
+            ingredients=_fold(f"{r[8]} {r[9]}"),
+        )
+        for r in rows
+    ]
+    return products, skipped
+
+
 async def _products(lang: str) -> tuple[tuple[list[_Product], int], bool]:
     async def fetch() -> tuple[list[_Product], int]:
-        rows, skipped = parse_extract(
-            await _get(_url("product", lang)), constants.PRODUCT_COLUMNS, "product", lang
-        )
-        if len(rows) < 1000:
-            _raise(
-                UpstreamError,
-                f"pmra: the product extract has only {len(rows)} rows.",
-                f"pmra : l'extrait des produits n'a que {len(rows)} lignes.",
-                lang,
-            )
-        products = [
-            _Product(
-                cells=tuple(r),
-                text=_fold(f"{r[0]} {r[1]} {r[2]}"),
-                ingredients=_fold(f"{r[8]} {r[9]}"),
-            )
-            for r in rows
-        ]
-        return products, skipped
+        # In the parsing pool: about a second of CPU time for the 11-12 MB extract.
+        return await run_parse(_read_products, await _get(_url("product", lang)), lang)
 
     return await cached_fetch(f"pmra:products:{lang}", constants.EXTRACT_TTL_SECONDS, fetch)
 
@@ -416,9 +420,7 @@ async def search_products(
             lang,
             _text(
                 f"{len(products):,} products in the extract; status filter '{status}'",
-                f"{len(products):,} produits dans l'extrait ; filtre de statut '{status}'".replace(
-                    ",", "\u00a0"
-                ),
+                f"{fr_number(len(products))} produits dans l'extrait ; filtre de statut '{status}'",
                 lang,
             ),
             join_limits(
@@ -434,7 +436,8 @@ async def search_products(
 
 async def _ingredients(lang: str = "en") -> tuple[tuple[dict[str, list[str]], int], bool]:
     async def fetch() -> tuple[dict[str, list[str]], int]:
-        rows, skipped = parse_extract(
+        rows, skipped = await run_parse(
+            parse_extract,
             await _get(_url("ingredient", "en")),
             constants.INGREDIENT_COLUMNS,
             "ingredient",
@@ -450,8 +453,8 @@ async def _mrls(lang: str, msg_lang: str | None = None) -> tuple[tuple[list[list
     say = msg_lang or lang
 
     async def fetch() -> tuple[list[list[str]], int]:
-        rows, skipped = parse_extract(
-            await _get(_url("mrl", lang)), constants.MRL_COLUMNS, "mrl", say
+        rows, skipped = await run_parse(
+            parse_extract, await _get(_url("mrl", lang)), constants.MRL_COLUMNS, "mrl", say
         )
         if len(rows) < 1000:
             _raise(
@@ -599,8 +602,11 @@ async def get_residue_limits(
             cached,
             "ResidueLimitList",
             lang,
-            _text(f"{len(rows):,} MRLs", f"{len(rows):,} LMR".replace(",", "\u00a0"), lang),
+            _text(f"{len(rows):,} MRLs", f"{fr_number(len(rows))} LMR", lang),
             join_limits(
+                _text(constants.GENERAL_LIMIT, constants.GENERAL_LIMIT_FR, lang)
+                if not matched
+                else None,
                 _text(
                     f"chemicals lists the first {_TOP_CHEMICALS} of {len(chemicals)} matched "
                     "chemicals, alphabetically",

@@ -560,6 +560,8 @@ def _resolve_region(
         for r, rec in zip(rows, sample.records, strict=True)
     }
     exact = [r for r in candidates if folded in by_name[r.region_code]]
+    if not exact and folded in constants.CITY_REGIONS:
+        exact = [r for r in candidates if r.region_code == constants.CITY_REGIONS[folded]]
     if not exact:
         exact = [
             r for r in candidates if any(folded and folded in n for n in by_name[r.region_code])

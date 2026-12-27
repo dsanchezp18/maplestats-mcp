@@ -55,7 +55,7 @@ from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
-from maplestats_mcp.shared.i18n import french_spacing
+from maplestats_mcp.shared.i18n import fr_number, french_spacing
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
@@ -441,7 +441,7 @@ async def get_production(
             lang,
             _text(
                 f"{len(data.rows):,} rows in the {chosen} file",
-                f"{len(data.rows):,} lignes dans le fichier {chosen}".replace(",", "\u00a0"),
+                f"{fr_number(len(data.rows))} lignes dans le fichier {chosen}",
                 lang,
             ),
             _quality_note([data], matched, lang),

@@ -62,6 +62,7 @@ from maplestats_mcp.shared.errors import (
     UpstreamUnavailable,
 )
 from maplestats_mcp.shared.http import get_raw
+from maplestats_mcp.shared.i18n import fr_number
 from maplestats_mcp.shared.newer_data import newer_data_note
 from maplestats_mcp.shared.rate_limiter import get_limiter
 from maplestats_mcp.shared.transform import (
@@ -1143,7 +1144,8 @@ async def _series_from_wds(
                 "SDMX par une vérification Cloudflare que seule une personne dans un navigateur "
                 "peut passer (depuis novembre 2026) ; MapleStats lit donc ce tableau par le "
                 "Service de données Web (WDS) de StatCan. Le WDS accepte au plus "
-                f"{wds_constants.WDS_MAX_LIST} séries par appel et la clé {key!r} couvre {combinations:,} combinaisons de membres. "
+                f"{wds_constants.WDS_MAX_LIST} séries par appel et la clé {key!r} couvre "
+                f"{fr_number(combinations)} combinaisons de membres. "
                 f"Nommez des membres au lieu d'un joker, en commençant par la dimension "
                 f"{widest + 1} ({name}, {len(choices[widest])} membres), ou utilisez "
                 "wds_get_full_table_download pour le tableau entier.",
@@ -1466,6 +1468,8 @@ async def get_vector_data(
     lang: str = "en",
     request: TransformRequest | None = None,
 ) -> SdmxData:
+    # Before the first WDS call, so its errors are in the call's language too.
+    wds_client.use_lang(lang)
     series_info = await wds_client.get_series_info_from_vector(vector_id)
     # Non-time dimension count from WDS metadata (cached), not the SDMX
     # structure, which is unusable for some tables.

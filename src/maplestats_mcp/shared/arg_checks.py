@@ -4,8 +4,9 @@ Two mistakes kept producing an empty *success* instead of an error: a
 range whose start is after its end (a date range, a year range), and a
 filter value the source does not know (a recall class, a vehicle make, a
 geography). An agent reads an empty success as "there is no data", which
-is the wrong conclusion in both cases. These helpers raise `InvalidInput`
-with the valid values listed, so the caller can correct the request.
+is the wrong conclusion in both cases. `check_range` raises `InvalidInput`
+for the first; `format_choices` lists the valid values for the error a module
+raises for the second, so the caller can correct the request.
 """
 
 from __future__ import annotations
@@ -52,30 +53,3 @@ def format_choices(valid: Iterable[object], lang: str = "en") -> str:
         more = len(values) - _MAX_LISTED
         shown += pick(lang, f", ... ({more} more)", f", ... ({more} de plus)")
     return shown
-
-
-def check_choice(
-    value: str | None,
-    valid: Iterable[str],
-    name: str,
-    *,
-    case_sensitive: bool = False,
-) -> str | None:
-    """Return the canonical spelling of `value` from `valid`, or raise InvalidInput.
-
-    None passes through (the filter is optional). Matching ignores case
-    and surrounding spaces unless `case_sensitive` is set.
-    """
-    if value is None:
-        return None
-    options = list(valid)
-    wanted = value.strip()
-    for option in options:
-        if option == wanted or (not case_sensitive and option.casefold() == wanted.casefold()):
-            return option
-    raise call_error(
-        InvalidInput,
-        f"{name} {value!r} is not a known value. Valid values: {format_choices(options)}.",
-        f"{name} {value!r} n'est pas une valeur connue. Valeurs valides : "
-        f"{format_choices(options, 'fr')}.",
-    )

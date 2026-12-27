@@ -335,6 +335,16 @@ is_plain_list <- function(x) is.list(x) && is.null(names(x))
 # A sheet's `header` and rows of cells as a query result. A cell without a
 # heading is column_N, and a short row is filled with blanks.
 sheet_table <- function(payload) {
+  cells <- payload[["cells"]]
+
+  # A static ISQ table: its lines are `cells`, and none of them is the heading.
+  in_cells <- identical(payload[["rows"]], list()) &&
+    is_plain_list(cells) && length(cells) > 0 &&
+    all(purrr::map_lgl(cells, is_plain_list))
+  if (in_cells) {
+    payload <- payload[!names(payload) %in% c("cells", "columns", "rows")]
+    payload <- c(payload, list(rows = cells, header = list(NULL)))
+  }
   rows <- payload[["rows"]]
   above <- payload[["header_rows"]]
   last_above <- if (is_plain_list(above) && length(above) > 0) {
@@ -365,7 +375,7 @@ sheet_table <- function(payload) {
 # it (its columns, flags, files or series), best first.
 table_names <- c(
   "rows", "records", "observations", "ranked", "awards", "projects",
-  "occurrences", "candidates", "groups"
+  "occurrences", "candidates", "groups", "averages"
 )
 
 # The list the result names as its data, else its longest list of objects, or
@@ -613,12 +623,16 @@ cut_flags <- c(
 matched_counts <- c(
   "matching_rows", "total_matched", "total_matches", "total_matching",
   "rows_matched", "records_matched", "number_matched", "matched_count",
-  "total_count", "total_rows"
+  "reports_matched", "total_count", "total_rows"
 )
 returned_counts <- c(
   "returned_count", "returned", "rows_returned", "records_returned",
   "number_returned"
 )
+
+# FALSE when the server stopped before the end of the source, or a period asked
+# for is not published: what is missing is not in its counts.
+complete_flags <- c("complete", "scan_complete")
 
 # How the result says that rows were cut, or NULL when it does not.
 cut_text <- function(payload) {
@@ -650,8 +664,10 @@ cut_text <- function(payload) {
 # What the caller must know of a partial result: the series the server could
 # not return, with the reasons, and rows it cut. NULL when there is neither.
 # `provenance.limits` alone is no reason to warn: it can state a tool's standing
-# caps. It is quoted when rows were cut.
-warning_text <- function(payload) {
+# caps. It is quoted when rows were cut or not read, and when the result has no
+# rows (`empty`): it can then say which argument is missing, such as a
+# workbook's sheet.
+warning_text <- function(payload, empty = FALSE) {
   if (!is_object(payload)) {
     return(NULL)
   }
@@ -670,9 +686,31 @@ warning_text <- function(payload) {
     )
   }
 
-  cut <- cut_text(payload)
-  limits <- if (!is.null(cut)) result_provenance(payload)[["limits"]]
-  parts <- c(refused, cut, if (length(limits) > 0) paste("Limits:", limits))
+  source <- result_provenance(payload)
+  flags <- payload[intersect(complete_flags, names(payload))]
+  unread <- names(purrr::keep(flags, isFALSE))
+  said <- c(
+    cut_text(payload),
+    if (length(unread) > 0) {
+      c(
+        paste0(
+          "The result does not cover all that was asked for (", unread[[1]],
+          " is false)."
+        ),
+        if (length(source[["coverage"]]) > 0) {
+          paste("Coverage:", source[["coverage"]])
+        }
+      )
+    }
+  )
+  has_limits <- length(source[["limits"]]) > 0
+  if (empty && has_limits && length(c(refused, said)) == 0) {
+    said <- "No rows returned."
+  }
+  if (has_limits && length(said) > 0) {
+    said <- c(said, paste("Limits:", source[["limits"]]))
+  }
+  parts <- c(refused, said)
   if (length(parts) > 0) paste(parts, collapse = " ") else NULL
 }
 

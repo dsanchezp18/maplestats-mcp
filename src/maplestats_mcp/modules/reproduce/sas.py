@@ -487,6 +487,10 @@ def _filter(item: Filter, spec: Spec) -> list[str]:
         return [_either([f"klowcase(strip({first})) = {_text_expr(v)}" for v in cleaned], " or ")]
     if item.op == "starts":
         return [f"{first} =: {_text_expr(item.value)}"]
+    if item.op in ("since", "until"):
+        # The first day of the period: "2019/2020" and "2019" are 2019-01-01.
+        day = f"substr(cats(scan({first}, 1, '/'), '-01-01'), 1, 10)"
+        return [f"{day} {'>=' if item.op == 'since' else '<='} {_text_expr(item.value)}"]
     symbol = {"eq": "=", "ge": ">=", "le": "<="}[item.op]
     if isinstance(item.value, int | float) and not isinstance(item.value, bool):
         # A missing number is smaller than every number in SAS: leave it out.

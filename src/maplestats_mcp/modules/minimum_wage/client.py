@@ -34,7 +34,7 @@ from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.http import api_get
-from maplestats_mcp.shared.i18n import pick
+from maplestats_mcp.shared.i18n import fr_number, pick
 from maplestats_mcp.shared.licences import OGL_CANADA
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
@@ -282,7 +282,7 @@ def _jurisdiction_codes(jurisdictions: list[str] | None, lang: str) -> set[str]:
                 f"jurisdictions: {name!r} is not a province, a territory or 'federal'. "
                 f"Fix: use a name or one of {known}.",
                 f"jurisdictions : {name!r} n'est ni une province, ni un territoire, ni « fédéral ». "
-                f"Correctif : utilisez un nom ou l'un de {known}.",
+                f"Solution : utilisez un nom ou l'un de {known}.",
                 lang,
             )
         codes.add(code)
@@ -399,16 +399,21 @@ async def get_rates(
     # before it may have ended sooner than the file implies.
     unsure = {(r.code, r.effective_date) for r in everything if r.conflicting}
     for rate in matched:
-        if rate.until and (rate.code, rate.until + timedelta(days=1)) in unsure:
+        if (
+            rate.wage is not None
+            and rate.until
+            and (rate.code, rate.until + timedelta(days=1)) in unsure
+        ):
             notes.append(
                 pick(
                     lang,
                     f"{rate.jurisdiction}: the ${rate.wage:.2f} rate of {rate.effective_date} may "
                     f"have ended before {rate.until}. The file's next date has two rates, so one "
                     "of them may belong to a date in between.",
-                    f"{rate.jurisdiction} : le taux de {rate.wage:.2f} $ du {rate.effective_date} "
-                    f"a peut-être pris fin avant le {rate.until}. La date suivante du fichier a "
-                    "deux taux ; l'un d'eux peut appartenir à une date intermédiaire.",
+                    f"{rate.jurisdiction} : le taux de {fr_number(rate.wage, 2)} $ du "
+                    f"{rate.effective_date} a peut-être pris fin avant le {rate.until}. La date "
+                    "suivante du fichier a deux taux ; l'un d'eux peut appartenir à une date "
+                    "intermédiaire.",
                 )
             )
     limits = None

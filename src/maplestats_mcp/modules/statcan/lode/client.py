@@ -412,10 +412,12 @@ def pick_data_member(
             continue
         if strict and len(pool) > 1 and not wanted:
             listing = ", ".join(f"{m.name} ({m.size / 1e6:.1f} MB)" for m in pool[:30])
+            listing_fr = ", ".join(f"{m.name} ({fr_number(m.size / 1e6, 1)} Mo)" for m in pool[:30])
             raise InvalidInput(
                 say(
                     f"The ZIP has several data files; pass member as one of: {listing}",
-                    f"Le ZIP contient plusieurs fichiers de données ; passez member parmi : {listing}",
+                    "Le ZIP contient plusieurs fichiers de données ; passez member parmi : "
+                    f"{listing_fr}",
                 )
             )
         return max(pool, key=lambda m: m.size)
@@ -498,7 +500,8 @@ async def query(
                 say(
                     f"{picked.name} unpacks to {picked.size / 1e6:,.0f} MB, over the "
                     f"{constants.MAX_MEMBER_BYTES / 1e6:,.0f} MB limit.",
-                    f"{picked.name} occupe {picked.size / 1e6:,.0f} Mo une fois décompressé, au-delà de la limite de {constants.MAX_MEMBER_BYTES / 1e6:,.0f} Mo.",
+                    f"{picked.name} occupe {fr_number(picked.size / 1e6)} Mo une fois décompressé, "
+                    f"au-delà de la limite de {fr_number(constants.MAX_MEMBER_BYTES / 1e6)} Mo.",
                 )
             )
         if files.cached(item.url, picked.name, files.version_stamp(total, picked)) is None:
@@ -510,7 +513,10 @@ async def query(
                 f"This query needs {to_download / 1e6:,.0f} MB of downloads, over the per-call cap of "
                 f"{cap / 1e6:,.0f} MB (MAPLE_LODE_MAX_DOWNLOAD_MB; 0 turns downloads off). "
                 "Pick a smaller file, or a province for per-province databases.",
-                f"Cette requête exige {to_download / 1e6:,.0f} Mo de téléchargements, au-delà du plafond de {cap / 1e6:,.0f} Mo par appel (MAPLE_LODE_MAX_DOWNLOAD_MB ; 0 désactive les téléchargements). Choisissez un fichier plus petit, ou une province pour les bases de données par province.",
+                f"Cette requête exige {fr_number(to_download / 1e6)} Mo de téléchargements, "
+                f"au-delà du plafond de {fr_number(cap / 1e6)} Mo par appel "
+                "(MAPLE_LODE_MAX_DOWNLOAD_MB ; 0 désactive les téléchargements). Choisissez un "
+                "fichier plus petit, ou une province pour les bases de données par province.",
             )
         )
     records: list[dict[str, Scalar]] = []
@@ -585,7 +591,7 @@ async def query(
             limits=say(
                 f"at most {limit} records returned; downloads capped at {cap / 1e6:,.0f} MB",
                 f"au plus {limit} enregistrements renvoyés ; téléchargements plafonnés à "
-                f"{cap / 1e6:,.0f} Mo",
+                f"{fr_number(cap / 1e6)} Mo",
             ),
             lang=current_lang(),
         ),
@@ -744,7 +750,8 @@ async def describe(database: str, file: str | None = None, lang: str = "en") -> 
                         f"{data.name} is a GeoPackage in a {total / 1e6:,.0f} MB archive; its "
                         "schema is read only after statcan_lode_query downloads it. Fields below "
                         "come from the product page.",
-                        f"{data.name} est un GeoPackage dans une archive de {total / 1e6:,.0f} Mo ; "
+                        f"{data.name} est un GeoPackage dans une archive de "
+                        f"{fr_number(total / 1e6)} Mo ; "
                         "son schéma n'est lu qu'après son téléchargement par statcan_lode_query. "
                         "Les champs ci-dessous viennent de la page du produit.",
                     )
@@ -780,7 +787,7 @@ async def describe(database: str, file: str | None = None, lang: str = "en") -> 
                 "read by HTTP range; a GeoPackage is downloaded only when under "
                 f"{constants.DESCRIBE_DOWNLOAD_BYTES / 1e6:,.0f} MB",
                 "lu par requêtes de plage HTTP ; un GeoPackage n'est téléchargé que s'il fait "
-                f"moins de {constants.DESCRIBE_DOWNLOAD_BYTES / 1e6:,.0f} Mo",
+                f"moins de {fr_number(constants.DESCRIBE_DOWNLOAD_BYTES / 1e6)} Mo",
             ),
             lang=current_lang(),
         ),
@@ -862,9 +869,9 @@ async def preview_member(
                 f"Read the first {read / 1e6:,.1f} MB (compressed) of "
                 f"{target.compressed_size / 1e6:,.0f} MB; rows beyond that were not scanned. "
                 "Raise scan_mb to look further.",
-                f"Les premiers {read / 1e6:,.1f} Mo (compressés) sur "
-                f"{target.compressed_size / 1e6:,.0f} Mo ont été lus ; les lignes suivantes n'ont "
-                "pas été parcourues. Augmentez scan_mb pour aller plus loin.",
+                f"Les premiers {fr_number(read / 1e6, 1)} Mo (compressés) sur "
+                f"{fr_number(target.compressed_size / 1e6)} Mo ont été lus ; les lignes suivantes "
+                "n'ont pas été parcourues. Augmentez scan_mb pour aller plus loin.",
             )
         )
     if match and not found:
