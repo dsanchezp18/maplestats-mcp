@@ -11,7 +11,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
 
 from starlette.responses import PlainTextResponse
@@ -162,33 +162,38 @@ def with_startup_preload(app, preload, after: Callable[[], None] | None = None):
     return wrapped
 
 
-def with_profile(app, profile_app, path: str):
-    """Serve `profile_app` at `path` and `app` everywhere else, starting both.
+def with_profiles(app, profile_apps: dict):
+    """Serve each of `profile_apps` at its path and `app` at /mcp, starting them all.
 
     Each FastMCP app starts its session manager in its own lifespan, and a server
-    gets one lifespan call, so the profile's runs inside the main app's.
+    gets one lifespan call, so the profiles' run inside the main app's.
     """
     main_lifespan = app.router.lifespan_context
-    profile_lifespan = profile_app.router.lifespan_context
+    lifespans = [(p.router.lifespan_context, p) for p in profile_apps.values()]
 
     @asynccontextmanager
-    async def both(starlette):
-        async with main_lifespan(starlette) as state, profile_lifespan(profile_app):
+    async def every(starlette):
+        async with AsyncExitStack() as stack:
+            state = await stack.enter_async_context(main_lifespan(starlette))
+            for lifespan, profile_app in lifespans:
+                await stack.enter_async_context(lifespan(profile_app))
             yield state
 
-    app.router.lifespan_context = both
+    app.router.lifespan_context = every
     # Starlette would answer "/mcp/" with a redirect to http:// behind a TLS proxy, which
     # clients refuse or follow in clear text.
     app.router.redirect_slashes = False
-    profile_app.router.redirect_slashes = False
+    for profile_app in profile_apps.values():
+        profile_app.router.redirect_slashes = False
 
     async def wrapped(scope, receive, send):
         # Exactly the spellings shared/security.py limits: any other one (a second slash)
         # would reach an MCP app without the token, origin and rate checks.
-        if scope["type"] == "http" and scope["path"] in (path, f"{path}/"):
-            await profile_app({**scope, "path": path}, receive, send)
-            return
         if scope["type"] == "http":
+            path = scope["path"].removesuffix("/")
+            if path in profile_apps:
+                await profile_apps[path]({**scope, "path": path}, receive, send)
+                return
             # Nor any other path: the app's route also matches "/mcp" with a line break after it.
             if scope["path"] not in ("/mcp", "/mcp/"):
                 await PlainTextResponse("Not Found", status_code=404)(scope, receive, send)
@@ -222,19 +227,25 @@ def build_asgi_app():
     check_hosting_config()
     # Idle sessions are dropped after 5 minutes (the default is 30): a small instance
     # cannot hold the 10,000 sessions one busy caller could otherwise open.
-    profile = chatgpt.build_chatgpt_server()
-    inner = with_profile(
+    profiles = {
+        profile.path: chatgpt.build_chatgpt_server(profile)
+        for profile in (chatgpt.REVIEWED, chatgpt.full_profile())
+    }
+    inner = with_profiles(
         mcp.http_app(session_idle_timeout=300),
-        profile.http_app(path=chatgpt.PATH, session_idle_timeout=300),
-        chatgpt.PATH,
+        {
+            path: server.http_app(path=path, session_idle_timeout=300)
+            for path, server in profiles.items()
+        },
     )
     if config.get_preload_enabled():
 
-        async def preload_both() -> None:
+        async def preload_all() -> None:
             await preload(mcp)
-            await preload(profile)
+            for server in profiles.values():
+                await preload(server)
 
-        inner = with_startup_preload(inner, preload_both, after=start_background_warmups)
+        inner = with_startup_preload(inner, preload_all, after=start_background_warmups)
     held_requests = HeldRequests()
     secured = with_http_security(
         inner,

@@ -1173,26 +1173,8 @@ def add_middleware(mcp: FastMCP, *profile: Middleware) -> None:
     mcp.add_middleware(ToolTimeoutMiddleware(config.get_tool_timeout_seconds()))
 
 
-def build_server() -> FastMCP:
-    STATS.register_tools(("search_tools", "call_tool", "plan_query"))
-    mcp = new_server(
-        "maplestats-mcp",
-        gis_profile.cut_text(SERVER_INSTRUCTIONS, gis_profile.INSTRUCTION_CUTS),
-    )
-    catalogue = read_catalogue() or {}
-    for module_dir in module_dirs():
-        add_module(mcp, module_dir, catalogue.get(module_dir.name))
-    add_middleware(mcp)
-    mcp.add_transform(
-        AnnotatedBM25SearchTransform(
-            max_results=5,
-            always_visible=list(SEARCH_ALWAYS_VISIBLE),
-            search_tool_name="search_tools",
-            call_tool_name="call_tool",
-            search_result_serializer=search.serialize_tools_brief,
-            full_result_serializer=search.serialize_tools_compact,
-        )
-    )
+def add_server_docs(mcp: FastMCP) -> None:
+    """The docs:// pages about the server itself; the modules bring their own."""
 
     @mcp.resource("docs://catalogue")
     def module_catalogue_doc() -> str:
@@ -1214,6 +1196,29 @@ def build_server() -> FastMCP:
         failing with UpstreamUnavailable."""
         return render_status()
 
+
+def build_server() -> FastMCP:
+    STATS.register_tools(("search_tools", "call_tool", "plan_query"))
+    mcp = new_server(
+        "maplestats-mcp",
+        gis_profile.cut_text(SERVER_INSTRUCTIONS, gis_profile.INSTRUCTION_CUTS),
+    )
+    catalogue = read_catalogue() or {}
+    for module_dir in module_dirs():
+        add_module(mcp, module_dir, catalogue.get(module_dir.name))
+    add_middleware(mcp)
+    mcp.add_transform(
+        AnnotatedBM25SearchTransform(
+            max_results=5,
+            always_visible=list(SEARCH_ALWAYS_VISIBLE),
+            search_tool_name="search_tools",
+            call_tool_name="call_tool",
+            search_result_serializer=search.serialize_tools_brief,
+            full_result_serializer=search.serialize_tools_compact,
+        )
+    )
+
+    add_server_docs(mcp)
     return mcp
 
 

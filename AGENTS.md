@@ -108,6 +108,12 @@ change to one of those tools' descriptions that names an unlisted tool fails
 `tests/test_chatgpt_profile.py`: add an edit in `_DESCRIPTION_EDITS`. A tool added to the
 list needs a new review by OpenAI.
 
+A third server at `/chatgpt/full/mcp` lists every tool, with short descriptions and schemas
+built from the catalogue (`chatgpt.full_profile`); a new tool appears there by itself. Its
+first sentence and first 350 characters are what ChatGPT reads, so a description must say what
+the tool does before anything else. `plan_query` and `read_tool_guide` only advise there; never
+add a tool to a ChatGPT profile that runs another one by name.
+
 ### Response contract
 
 Every tool's return type annotation is a Pydantic `BaseModel` (never

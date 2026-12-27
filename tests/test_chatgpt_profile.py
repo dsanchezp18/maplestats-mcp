@@ -218,6 +218,19 @@ async def test_results_do_not_name_an_unlisted_tool():
     assert json.loads(block.text) == expected  # the two never disagree
 
 
+async def test_the_full_profile_lists_every_tool_and_no_executor(every_tool, monkeypatch):
+    monkeypatch.setenv("MAPLE_QUERY_SERIES", "1")
+    monkeypatch.setenv("MAPLE_PUMF_TABULATE", "1")
+    async with Client(chatgpt.build_chatgpt_server(chatgpt.full_profile())) as client:
+        listed = await client.list_tools()
+        with pytest.raises(ToolError):
+            await client.call_tool("call_tool", {"name": "boc_get_series", "arguments": {}})
+    assert {t.name for t in listed} == every_tool | {chatgpt.GUIDE_TOOL}
+    texts = [json.dumps([t.name, t.description, t.input_schema]) for t in listed]
+    assert not re.search(r"search_tools|call_tool", " ".join(texts))
+    assert sum(map(len, texts)) < 400_000  # about 100,000 tokens
+
+
 def test_the_full_server_is_untouched():
     from maplestats_mcp.server import mcp
 
@@ -281,7 +294,7 @@ async def test_both_addresses_are_served_over_http(monkeypatch):
     assert stopped.is_set()
 
 
-@pytest.mark.parametrize("path", ["/mcp", "/mcp/", chatgpt.PATH, chatgpt.PATH + "/"])
+@pytest.mark.parametrize("path", ["/mcp", "/mcp/", chatgpt.PATH, chatgpt.FULL_PATH])
 async def test_every_accepted_spelling_goes_through_the_checks(path, monkeypatch):
     from maplestats_mcp import asgi
 
