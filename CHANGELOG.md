@@ -8,6 +8,856 @@ each; `scripts/build_changelog.py` writes them in here at release time.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
+New sources (Legal Entity Identifiers, the US Federal Register, Canada's
+sanctions list, minimum wages since 1965, household inflation), a ChatGPT
+profile, and two rounds of review fixes to figures, sources and French. Two
+breaking changes: `salary_summarize`'s `threshold` can now be null, and
+`toronto_get_ward_profile` no longer returns `councillor`.
+
+### Added
+
+- `worldbank_get_canada_profile`: the World Bank's country metadata for Canada
+  (latest census, national accounts reference year, IMF data dissemination
+  standard and about 20 other fields).
+- `calc_ratio`: `numerator_aggregation` and `denominator_aggregation`, for two series that need
+  different ones, such as sales summed over the year per person of its average population.
+- `plan_query`: `more_topics` names the topics a question also matched past the four planned in full,
+  with their tools. They were left out with nothing said.
+- Chat demo: a **Figure check** tab under each answer that fetched data. Each number in the answer is marked as in the data the server returned (with its series and period), computed from two returned values (with the formula), or not found. It runs on the tool results already in hand, with no extra data call or model call. Not found does not mean wrong, and the tab says so; whole numbers under 10, years, table numbers and vector ids are not checked. English and French.
+- Chat demo: three more starter questions that depend on a distinction: Canada's annual inflation rate in 2025 (annual average, not December to December), whether Toronto rents grew faster than family incomes (constant against current dollars), and the average rent in Toronto in 1985 (a series that does not exist).
+- A full ChatGPT profile at `/chatgpt/full/mcp` on the hosted server: every tool under its own
+  name, with short descriptions so the list is about 85,000 tokens instead of 220,000.
+  `plan_query` says which tools answer a question and the new `read_tool_guide` returns one
+  tool's whole description; neither runs another tool. `/mcp` and `/chatgpt/mcp` do not change.
+- A ChatGPT profile at `/chatgpt/mcp` on the hosted server: 37 tools, each listed and called
+  under its own name, with no `search_tools`, `call_tool` or `plan_query`. OpenAI's plugin
+  guidelines ask for every operation to be its own tool. `/mcp` does not change.
+- Canada's consolidated autonomous sanctions list, from Global Affairs Canada's XML file
+  (Open Government Licence - Canada): `gac_sanctions_search` finds the people, entities and
+  ships listed under a regulation by name or alias, regulation, kind, IMO number or listing
+  date, and says how each name matched; `gac_sanctions_summarize` counts listings by
+  regulation, kind or year. Every result says that the list has no force of law, may lag the
+  regulations, leaves out United Nations lists and Criminal Code terrorist entities, and that
+  a similar name is not an identification.
+- `gleif_search_entities`, `gleif_get_entity` and `gleif_get_ownership`: Legal Entity
+  Identifiers (LEI) of Canadian companies, from GLEIF's public data (CC0 1.0). Find an entity
+  by name, business registry number, province or status, read its record, and list its direct
+  and ultimate parents or its direct subsidiaries. Federal registry numbers are also given in
+  the form `ised_corporations_get_corporation` takes, so a company that holds an LEI can now
+  be found by name. A parent is the company that consolidates the accounts, not a shareholder;
+  an entity that names none returns the reason it gave. Sole proprietors are not returned.
+  MapleStats is independent of GLEIF.
+- Optional Google Connected Apps domain verification via
+  `MAPLE_GOOGLE_CONNECTED_APPS_TOKEN` at `/.well-known/google-connected-apps`,
+  independent of the existing OpenAI challenge.
+- `cpi_personal_index`: estimated 12-month inflation for renters, for owners with or
+  without a mortgage, or for the user's own spending by category, beside the official CPI
+  for Canada, with what each category adds, up to 60 months of history and the formula.
+- Website: a household inflation page with the same estimates since January 2023 and a
+  calculator that runs in the browser and sends nothing.
+- Both say how far the estimate can be off: it ran above the official CPI by 0.4 points on
+  average in 2023, and a single group cannot be checked. For owners with a mortgage they also
+  give the rate if 65% of each payment were interest, as in Statistics Canada's debt service
+  table, instead of the 48% that fits the CPI basket.
+- `GET /stats` has an `in_flight` section: how many `/mcp` requests are reading their body, waiting for a slot and running, with how long the oldest has been in each step, and the running ones counted by protocol method (a fixed list; anything else is `other`). The access log writes a line only when a response starts, so a request that holds a slot without answering was invisible. The maintainer's own lane (`X-Maple-Internal`) is not counted. `refused_requests` gains the reasons `slow_body` and `hold_timeout`.
+- `statcan_pumf_get_codebook`: `implied_decimals`, the decimals a Labour Force Survey
+  microdata file leaves out of its wages and hours.
+- `minimum_wage_get_rates`: the general minimum wage of every province, territory and the
+  federal jurisdiction, each change since 1965 and those already announced, from Employment
+  and Social Development Canada (Open Government Licence - Canada). Where the file gives two
+  rates for one date with nothing to tell them apart, both are returned and marked.
+- `smoke.yml` can run one live script by name.
+- `arcgis_hub_*`: two Newfoundland and Labrador portals. `portal="nl_geohub"` is the
+  provincial GeoHub (25 datasets: wildfires since 2006, forest harvest, resource roads,
+  aquaculture sites) and `portal="nl_water"` the Water Resources GeoHub (30 datasets: flood
+  hazard zones, water supply areas, permits, dams). Most items carry the Open Government
+  Licence - Newfoundland and Labrador; each item's own licence is in `license_info`. The rows
+  of Provincial Protected Areas are not served, because its terms forbid giving copies to a
+  third party.
+- `/health` on the server and on the chat gives the `commit` that is running, and each Azure deploy
+  fails if it is not the one just rolled out. The version alone stays the same between releases.
+- `ircc_monthly_*`: study and work permits held on December 31 of each year since 2000, by
+  province and study level, program or census metropolitan area, or by country of
+  citizenship (8 IRCC tables published only as Excel files; `query='year_end'` lists them).
+  Totals are the ones IRCC publishes, not sums of rounded cells.
+- StatCan series: `ref_period_span`, and a reading note, for periods with two ends. Table
+  17-10-0021-01's value dated 2025 is July 2025 to June 2026 (2025/2026); only the
+  first year was shown.
+- Website: Pulse now covers Canada, the ten provinces and the three territories on one page,
+  in English and French. A picker switches between Canada, a province and a territory; each
+  province has six Statistics Canada series as tiles with sparklines (unemployment rate,
+  employment, CPI, average hourly wage, housing starts and population), a side-by-side table
+  with Canada and five bar charts. The territories have their own series, because Statistics
+  Canada publishes them differently: the Labour Force Survey as three-month moving averages,
+  the CPI for the capital city, and average weekly earnings from the payroll survey. Figures a
+  geography does not have (real GDP, housing starts for the territories, the policy rate and
+  the dollar) show as greyed tiles that link to a coverage table saying what each geography
+  publishes and why. Every figure is fetched through `wds_get_data_from_vectors` by
+  `scripts/capture_cases.py pulse_provincial pulse_territorial`, which the Website workflow
+  re-records beside the Pulse data. The address of the separate provincial page now sends
+  visitors to Pulse.
+- `elections_provincial_*`: the Quebec general election of 5 October 2026 (127 ridings,
+  final results), which is now the default for `province="qc"`; pass `election="2022"` for
+  the previous one. Elections Quebec now writes party codes without dots
+  ("PLQ/QLP"), and the `party` filter still finds each abbreviation. The Conservatives' code
+  is PCOQ in 2026, when PCQ is the Parti communiste's.
+- `sdmx_get_data` and `sdmx_get_vector_data`: observations of a table whose years run July to
+  June carry `ref_period_span`, and a note says what the latest one covers. Births "2025" are
+  those of July 2025 to June 2026.
+- `pbo_get_publication`: tables carry `units`, the unit of each column as the Parliamentary
+  Budget Officer publishes it ("$ millions"). A cost of $19,353 million read as 19,353.
+- `statcan_pumf_tabulate`: `statistic="total"` with `value_variable` returns the weighted sum
+  of that variable (total income, total hours). It used to return the number of people under
+  the variable's name. `share` refuses `value_variable`.
+- Stata client in `clients/stata`: the `maplestats` command searches the tools, loads
+  a tool's rows as the dataset in memory with the citation in its notes, and saves the
+  do-file that fetches the same data from the publisher. It uses the Java that Stata
+  17 and newer ship, so there is nothing else to install. Install it with
+  `net install maplestats, from("https://raw.githubusercontent.com/dsanchezp18/maplestats-mcp/main/clients/stata")`.
+- Stata client 0.3.0: `maplestats vector unrate=v2062815, from(2020m1)` and
+  `maplestats boc usd=FXUSDCAD, last(24)` load Statistics Canada and Bank of Canada
+  series as time series: one variable per series, a variable `date`, `tsset` done.
+  `merge` adds series to the observations in memory by date, for a time series or a
+  panel; `merge(type vars)`, `append` and `frame()` put rows elsewhere.
+- Stata client: dates load as Stata dates, and StatCan series keep their main variables
+  with titles and units as labels. `get` can reshape (`wide`), `tsset` and keep results in
+  a `cache()` folder for runs without the server. New: `maplestats cite` (text or
+  BibTeX), messages and help in French, and a dialog box (`db maplestats`).
+- Stata client 0.4.0: data can be found and loaded without codes. `maplestats find
+  unemployment rate` lists the Statistics Canada tables and Bank of Canada series with
+  those words, `maplestats table 14-10-0287` shows a table's dimensions and members, and
+  `maplestats table 14-10-0287, geography(Alberta) labour(Unemployment rate) data(1)
+  from(2020m1) clear` loads the series.
+- Website: a page for the Stata command, in English and French, linked from Connect.
+- Stata client 0.5.0: `maplestats deflate wage, base(2020)` puts variables in constant dollars
+  with the Consumer Price Index, for Canada, one place, or each row's own province.
+- Stata client: `maplestats table ..., long merge` adds a panel to a panel by date and
+  geography, and `names()` names the values of a panel. One province's values go to its own
+  rows only, and the command says so when they go to every row.
+- Stata client: `maplestats get tool, all` loads every row that matches, page by page.
+- Stata client 0.6.0: `geography(AB)`, `geography(10 7)`, `from(.)`, `from(tm(2020m1))`, `freq(m)`,
+  `names()` for vectors and Bank of Canada series, and `if`/`in` with `maplestats deflate`.
+- Stata client: `maplestats code` without a tool writes a script for the data in memory, and
+  `script(r)` chooses its language; `language(r)` still works.
+- Stata client: `merge` stores `r(n_merged)` and `r(n_unmatched)`.
+- `/stats` now says how results are read. `detail_mode` counts each call by the format it
+  asked for (`brief` or `full`, call_tool's `detail` argument, or `direct`, a tool called by
+  its own name, which answers in full), by tool and by kind of client. It also gives
+  the size of results in five ranges of estimated tokens per mode (under 1k, 1k to 5k, 5k
+  to 20k, 20k to 50k, 50k or more), the estimated tokens delivered per day, which tools had a
+  result cut by the 200,000-byte response budget, and for each tool the share of its
+  `call_tool` calls that asked for `full` (a tool whose callers mostly ask for full is a tool
+  whose brief result falls short; reported from five calls up). Counts only: no arguments,
+  text, result content, address or session identifier is kept, and nothing links one call to
+  another. Added 2026-12-14, to see whether models choose the brief format sensibly.
+- `us_register_search` and `us_register_get_document`: US proclamations, executive
+  orders, agency notices and rules from the US Federal Register, to follow the US
+  measures that affect trade with Canada. Results give titles, abstracts, dates,
+  amendment notes, the total number of matches and links to the official PDF, never
+  the legal text. Each says, in English or French, that these are documents and not
+  duty rates, and that a later document may amend or revoke an earlier one.
+  `plan_query` sends questions about US tariffs to them.
+
+### Changed
+
+- `arcgis_hub_search_datasets` searches each portal's whole catalogue by default,
+  not only its datasets, so `total_count` is the catalogue size (Open Ottawa: 715
+  items, not 306) and spreadsheets, linked files, documents, maps and apps are
+  found without a flag. `include_all` now defaults to true; pass `include_all=false`
+  for datasets only. On portals that list only "all", the default `Feature Service`
+  filter no longer applies unless `item_type` is passed.
+- The website menu links to the benchmarks page, which has a new title.
+- `calc_rank`: with `product_id` and a starred `coordinate`, the member that contains the others
+  (Canada, "Total - Gender") no longer takes a rank; its value is in the new `total` field. A note
+  says when the ranking mixes a province with its cities, or when Canada is among listed `series`.
+- The privacy policy and the terms name both addresses of the hosted server, `/mcp` and
+  `/chatgpt/mcp`.
+- The ChatGPT directory package points to `/chatgpt/full/mcp`, the profile with every tool.
+- `/chatgpt/full/mcp`: `reproduce_workbook` writes the rows it is given and no longer runs another
+  tool by name. OpenAI's scan read that argument as a generic executor.
+- R, Python and Julia clients: `get_data` warns once when the server could not return
+  some of the series, naming them with their reasons, or when the result says rows were
+  cut, quoting `provenance.limits`. Limits alone do not warn. The fields left out of the rows now hold `failed` whole instead of `"[list]"`.
+- `statcan_pumf_tabulate`: means of Labour Force Survey wages and hours come out in dollars and
+  hours. They were in cents and tenths of an hour, with a note: **do not divide them again**.
+- Payroll Explorer is now a dashboard laid out like the MapleStats Payroll Shiny app, with Ledger and Trends tabs under a bar that holds the fiscal year and the choice of dollars. Ledger has the year's tiles, the salary bands beside the role categories, and the employee table with year, category, title, minimum and maximum amount filters, a reset button and a CSV download (up to 1,000 rows, never names). Trends has tiles comparing the latest year with the first, the trend chart for all employees or one role category, the role mix beside it, and the table by year. The tab, year, dollars, measure, category and filters are kept in the page address, so a link reopens the same view. A province switch at the top of the bar shows the same dashboard for Alberta and Ontario: the year's tiles, salary bands, people listed or median pay by ministry or sector, the trend for everyone or one ministry or sector, the ministry or sector mix, the table by year, and a live employee search by title, employer and amount with the same CSV download. Every province can be shown in dollars of its latest year, using its own CPI (18-10-0005-01). Ontario gets B.C.'s inflation-adjusted bar: how many people earned more than $100,000 of 2021 raised with prices, since Ontario's own $100,000 bar has not moved since 1996.
+- Render backup: `render.yaml` sets `MAPLE_PRELOAD=0`, so the free 512 MB instance opens its
+  port at once and loads each module on its first call. Preloading every module there made
+  deploys fail when `/health` did not answer in time (2026-11-10 and 2026-12-12). The Azure
+  endpoint still preloads.
+- Python, R, Julia and Stata clients, and `reproduce_workbook`: a field of an inner list that
+  has the same name as an outer field is prefixed with its list
+  (`co_applicants_institution`). It used to replace the outer value: an award paid to one
+  university was shown under another. The clients also warn when the outer figures repeat on
+  several rows.
+- Python, R and Julia clients: a call with `transform=` or `frequency=` gives the computed
+  values as a numeric column, `transformed_value` (`transformed_<code>` for each Bank of Canada
+  series), beside the published `value`. They were left as text in the metadata. Values
+  combined to a longer period become the rows.
+- Chat: **Figure check** compares only the periods an answer is likely to mean (the latest one
+  against the one before, a year earlier or the first, and the periods it names), and accepts a
+  percentage only from a change, a share or a gap between two percentages. On a long series it
+  used to mark almost any wrong percentage as "Computed".
+- Chat: `/stats` counts a question whose visitor left before the end as `abandoned`, and its
+  tokens count toward the day's budget.
+- `plan_query`: new topics for births, deaths, marriages and divorces; education; poverty;
+  and tourism, each naming its main Statistics Canada tables. "How many people live in",
+  "murder" and government debt also open a topic. The general guidance is shorter.
+- `search_tools` ranks plain-language queries faster: tool descriptions are read for table
+  and vector numbers only when the query holds one.
+- `phac_infobase_query`: a filter value that its column never holds ("Female" for "Females") is an
+  error that lists the column's values, where it returned an empty result. Values that exist but
+  never occur together still return an empty result.
+- `transit_rt_get_service_alerts`: with a route or stop filter, alerts about the whole agency (a
+  strike) are kept, and an alert about one trip is found by that trip's route.
+- A response over the size limit that lists several series one after the other keeps the
+  latest rows of every series, and says how many of each. It used to drop the first series
+  whole and call the rest "the most recent".
+- A file over a reader's size limit has its own error code, `[too_large]`, instead of
+  `[upstream_error]`. The advice is to give the user the download link or query the source's
+  rows; it used to say "retry once", which could never work.
+- Hosted server: addresses with extra slashes, such as `/mcp//`, answer 404 instead of a redirect.
+- `statcan_pumf_tabulate` refuses a filter code that neither the codebook nor the file has, and
+  lists the valid ones. It returned an empty table, or a total without that group.
+- `statcan_census_profile_get_data`: the result's own `release_date` is null when its values came
+  out on different days.
+- Payroll page: the Alberta figures say how many people listed have a base salary under
+  $100,000. Alberta also lists people who signed a severance, who pull the mean and median down.
+- `docker-compose.yml` reads an optional `.env` file, so every setting in the documented table
+  works in Docker. Most were ignored without a word.
+- `transit_get_stop_departures` leaves out arrivals nobody can board, a trip's last stop or
+  a drop-off-only stop, and says how many. A terminus listed every train twice, once coming
+  in and once going out.
+- `bc_env_get_snow_station_data`: names in `variables` that the station does not
+  report are now an error listing what it does report (`SWE` answered 0 readings; the
+  column is `SW`). When only some are unknown, a note names them, and
+  `bc_env_get_air_station_data` does the same for `parameters`.
+- `salary_search` leaves names out unless `include_names=true`, and the Payroll page opens on
+  totals: its list of posts loads when the reader opens it.
+- Live-check alerts come only from main and include scripts cut by the time limit; the Render
+  backup deploys only after CI passes.
+- `wds_get_cube_metadata`: `dimension` also takes the dimension's name ("Geography"). In a brief
+  result, a call that looks up members (`dimension`, `member_query` or `member_offset`) leaves out
+  the table's footnotes, says so, and gives them with `footnote_limit=10`; they were half of it.
+- `search_tools`: the line on `wds_query_table`, `wds_query_series`, `eurostat_query_dataset` and
+  `oecd_query_dataset` now names the SQL table (`obs`) and its main columns. In saved benchmark
+  runs, the first query of nearly every answer failed for want of them.
+- The server instructions, `search_tools`' description and `plan_query`'s description no longer say to use MapleStats "before web search or memory", or that web pages and memory "often hold older or revised figures". They still say what the server covers and to fetch the values, not stop at a table number. OpenAI's plugin review reads a comparison with other sources, or an instruction to prefer a plugin, as a finding on a listing; the same text goes to every client.
+- Stata client 0.6.1: Bank of Canada data are cited by the names of their series, as in "Bank of
+  Canada. USD/CAD (FXUSDCAD).", on the screen, in the notes and in BibTeX. The BibTeX title was
+  "Data read with boc_get_observations"; its key is the same.
+- Stata client: a busy server (HTTP 503) is asked again, up to three times over 17 seconds.
+- Stata client: `maplestats find` lists one headline figure per table.
+- Stata client 0.6.5: `append` with nothing in memory is a first load, with the variable `date`
+  and one variable per series, so a loop can start with it. `merge` stops when the data already
+  have a variable of the new one's name; it used to keep the old values and give them the new
+  series' title and flags. The label of a computed variable names its transform.
+- Stata has its own item in the website menu, next to Benchmarks, instead of a
+  place under Guides.
+- Stata client: a result with only some of the matching rows says so in red, for example 50 of
+  2,383, and stores the total in `r(n_matched)`.
+- Stata client: panels show the members' names instead of vector numbers, the main variables have
+  readable labels, and many vectors of one table are cited as one source.
+- Stata client: `append` keeps the shape of the data in memory. It added long rows under data with
+  one variable per series, in other variables.
+- Stata client: `append` stops when a variable it would continue holds another series, unless you
+  named it.
+- Stata client: `vector`, `boc` and `table` load the whole series when no period is typed. They
+  loaded 12 periods, or 30 dates for the Bank of Canada; `last(12)` still does.
+- Stata client: `r(n_matched)` is now `r(n_available)`; the old name still works.
+- Stata client: error messages say what to type, without the notes meant for AI agents.
+- Website: the Stata page is now a small site for the `maplestats` command, laid out like those of
+  other Stata packages: a home page with installation, a quick start and a table of commands, a
+  page of examples, and the whole help file on a page of its own. In English and French.
+- `wds_query_series`, `wds_query_table`, `eurostat_query_dataset` and `oecd_query_dataset` prepare
+  their rows without holding up other callers, and once instead of twice when the SQL has an
+  aggregate.
+- `statcan_surveys_search_surveys`, `statcan_surveys_search_rdc_holdings` and
+  `statcan_surveys_search_rtra_datasets` answer a repeated search faster: the page is parsed once
+  a day, not on each search.
+- `/stats` `result_size` (calls, mean and largest result per tool) is now saved with the call
+  counts and survives a restart; before it covered only the calls since the last restart,
+  which left a few hundred results after a deploy. The counts for this section start at the
+  deploy that adds them, and a few minutes of them can be lost while an old and a new revision
+  save into the same file during a rollout.
+- A request refused because its host's circuit breaker is open now has its own error code, `[upstream_paused]`, instead of `[upstream_unavailable]`. The message says that MapleStats itself is up and only that source is paused, gives the time to retry in UTC and in Eastern time, and the fix points to `docs://status` and `statcan_check_access`. The French message says the same. On 2026-12-09 a five-failure pause on StatCan's WDS read as MapleStats being down. `CircuitOpen` is still an `UpstreamUnavailable`, so code that catches that class is unaffected; a client that matched the text `[upstream_unavailable]` should also accept `[upstream_paused]`, as the smoke scripts now do.
+
+### Removed
+
+- The Maple Test harness, questions, answer keys, recorded answers, replay tests and weekly
+  key check are no longer in this repository. The result reports stay in `tests/maple_test/`.
+  The published figures can no longer be reproduced from the repository.
+
+### Fixed
+
+- `ab_economic_*`: when the Government of Alberta's site is switched off (Azure answers
+  HTTP 403, "This web app is stopped"), the error is coded `[upstream_unavailable]` and says
+  so, where it was `[upstream_error]` with a piece of the page's HTML.
+- `ircc_monthly_query`: answers from the permanent resident tables now carry
+  IRCC's own province and Canada totals in `published_totals`. Its CSV files
+  suppress small counts, so a sum of their rows fell short: 51,515 for Alberta
+  in 2025 where IRCC publishes 51,620.
+- `ckan_get_dataset` and `ckan_search_datasets`: Ontario datasets now name the
+  branch that maintains them.
+- `opendatasoft_vancouver_get_dataset`: now gives the City team responsible for
+  the dataset (`data_team`) and its owner.
+- Tools read a value sent in another form instead of refusing it: `"v41690973"` for a
+  vector, a table number or census code as a whole number, and a single value where a list
+  is expected (`coordinates`, `vector_ids`, `geography_codes`, `members`).
+- `calc_ratio`, `calc_rank`, `calc_cagr` and `calc_count_changes`: a series takes
+  `"v41690973"` and a whole-number `product_id`, reads `vector` as `vector_id` and
+  `table_id` as `product_id`, and names an unknown key instead of dropping it.
+- `call_tool` reads `table_id` as `product_id` on the `wds_` tools, and the singular names of the list arguments of
+  `wds_get_data_from_vectors` and `statcan_census_profile_get_data`.
+- `bis_get_series`, `bis_compare_countries`, `bis_describe_dataset` and
+  `bis_list_datasets` keep working while the BIS statistics API is down, as it
+  was in late December 2026. They then read the BIS's bulk download file for
+  the dataset (the same series, up to 15 MB zipped), say so in the answer and
+  give the day the file was written. The largest banking and debt securities
+  files are not read; the error gives their download link.
+- `cbsa_border_wait_times` with `lang="fr"`: the agency's French feed now writes each wait as
+  "0 semaine, 0 jour, 0 heure, 15 minutes", which came back as `other` with no minutes; it
+  is read as 15 minutes again. "Temporarily closed" is now `closed` in both languages.
+- `reproduce_code`: reads arguments in the forms the tools accept ("v41690973", one name where a list
+  is asked, a common alternative name), which it refused after the tool had answered them.
+- `calc_ratio`: no longer says a ratio is off by a factor of 12 when the monthly series was summed to
+  the year over one at annual rates.
+- `cgc_weekly_describe`, `cgc_weekly_query`, `cgc_exports_describe` and `cgc_exports_query`: current
+  data again. The Canadian Grain Commission moved to canada.ca in October 2026 and left old copies
+  on its former site, so the weekly figures stopped at the week ending October 4 and the exports at
+  the file of September 29. Weekly files before crop year 2018-19 are still read from the
+  former site.
+- `/chatgpt/mcp`: results no longer name tools that address does not offer. The clause or sentence
+  that names one is cut, and the values, citations and other caveats stay. Error messages, which
+  already left out the gateway tools, now leave out every tool that is not listed.
+- `ckan_` tools and the other CKAN portals: when a portal's own search index fails, the
+  error now says the portal is failing (`upstream_unavailable`) and that nothing in the
+  request needs correcting. It used to be `invalid_input`, which asked the caller to
+  correct an argument (Ontario's catalogue, 2026-12-25). Search errors now quote the
+  index's reason instead of the query CKAN echoes before it.
+- R, Python and Julia clients and `reproduce_workbook`: the rows of a query result
+  (`wds_query_series`, `wds_query_table`, `eurostat_query_dataset`, `oecd_query_dataset`)
+  are read by column name, whatever other lists the result holds; a query that matches
+  nothing gives no rows (the clients keep its column names). Refused series are never taken as the rows, a first series
+  without observations no longer turns the others into JSON text, and a series without
+  observations keeps one row. A call whose every series was refused gives no rows.
+- `reproduce_workbook`: the notes and the Source sheet name the series the source did
+  not return, with the reasons; when none came back, the error names them.
+- Python client: the timeout covers the whole reply, although the server's keep-alive
+  messages restart httpx's own; redirects are followed, without the token when the
+  address is on another host; any status that is not 2xx raises `MapleStatsError`.
+- R client: the citation and provenance are kept for a result with a `results` field; a
+  column of text and numbers is text, not a list; names that clean alike no longer fail;
+  a tool with an argument called `tool` (`docs_find_data_documentation`,
+  `feedback_draft_issue`) can be called.
+- R and Julia clients: any status that is not 2xx raises, a redirect that was not
+  followed included.
+- Julia client: a column of whole and decimal numbers is `Float64`.
+- The clients' and the skill's documentation state the hosted server's limit of 180
+  requests a minute.
+- Results over the response budget: a table whose rows are lists (a SQL result, a file
+  preview) loses whole rows at the end, where every row used to lose its last columns and
+  no longer matched `columns`.
+- Brief results: columns `x_en` and `x_fr` that hold figures (English and French pupils)
+  are both kept; one was dropped as a translation of the other. A SQL result keeps every
+  column the `SELECT` named that has a value, where codes and default flags such as
+  `decimals` or `status` were removed or blanked.
+- A result built from a last good copy, served while a source answers with a bot check, is
+  no longer stored as fresh, so every call that gets it carries the caveat. A page found
+  to be bad (a maintenance notice) is no longer kept as the last good copy.
+- Two simultaneous calls for the same data in English and French each get an error in
+  their own language.
+- File downloads wait as long as a `Retry-After` header asks (up to 30 seconds), and a
+  download still refused with HTTP 429 is coded `[upstream_unavailable]` and says to try
+  again later. An accented response header no longer hides a 404 or 503.
+- Hosted `/mcp`: a request that never finished sending its body no longer holds one of the 12 request slots. The body is now read, within 10 s, before the request asks for a slot; a body that has not arrived by then is refused with HTTP 408, and a body past the 2 MB cap that declared no length is refused with 413 (it used to read as a disconnect). On 2026-12-13 requests waiting in `request.body()` held slots until their clients left, during episodes that refused about 9% of `/mcp` requests with HTTP 503 "Server is busy".
+- Hosted `/mcp`: a request that holds a slot for longer than the tool timeout plus 10 s is stopped and the slot freed (HTTP 504 if its response had not started). Nothing a tool does is cut sooner: tool calls keep `MAPLE_TOOL_TIMEOUT_SECONDS`.
+- `isq_get_table`: the region, sex, age group or year of each row is back. Tables whose page has
+  drop-down filters (26 of 39 sampled) came back with the rows of every choice mixed together and
+  nothing to tell them apart. The filters are now the first columns, and rows follow their order.
+- `cwfis_list_situation_reports` and `cwfis_get_situation_report`: say that the service is offline
+  while the Government of Canada keeps it closed as a cyber safety measure, not a bare "HTTP 403".
+- `cwfis_` and `bcgw_` tools: an outage page is reduced to its title instead of pasted as HTML.
+- Hosted server: a client that keeps a `subscriptions/listen` stream open (MCP 2026-07-28)
+  no longer holds one of the slots for tool calls. A dozen such clients could take every
+  slot, and other callers got "Server is busy" (HTTP 503). These streams now have their own
+  limit, and `/stats` counts them as `listening`.
+- `statcan_pumf_tabulate`: the mean of a 2021 Census income variable or dwelling value left in
+  88888888 (not available) and 99999999 (not applicable), which the codebook files do not
+  label, so mean total income came out near $20 million. It is now $46,535 for women+ and
+  $62,505 for men+, against $46,560 and $62,650 in the Census Profile.
+- `statcan_pumf_tabulate`: a blank field is labelled ("Not applicable") and `filters` takes
+  `"blank"`, the code the Labour Force Survey codebook gives it; it matched nothing before.
+- `minimum_wage_get_rates`: Saskatchewan's rate in force is $15.70, not $15.35. Employment and
+  Social Development Canada's file lacks six rates (Prince Edward Island April 2024, New
+  Brunswick April 2009, Ontario, Manitoba and Saskatchewan October 2023, Saskatchewan October
+  2026) and dates British Columbia's $17.85 a year late (June 2025). Each now comes from the
+  jurisdiction's own page, named in `source_url`.
+- Chat demo: the day's question and token budgets no longer start again with each deploy. They are
+  read from the saved usage counts.
+- Weekly live check: a source behind a Cloudflare bot check (seen on open.alberta.ca) is reported
+  as not checked, not as a changed answer key, and the Maple Test v3 questions from the
+  other sources are still compared.
+- Payroll Explorer's inflation-adjusted chart titles said "FYE FYE 2026 dollars".
+- Payroll: a slow answer no longer replaces a newer search, and a CSV keeps the province it
+  was asked for. Previous and Next page through the search on screen.
+- Payroll: growth after inflation is measured above the bar raised with prices (B.C. total
+  pay +55.5% since FYE 2007, not +300.0%); Alberta's, whose bar moves each year, is not compared.
+- Payroll: a ministry with no row in a year shows a gap, not zero; Ontario's chart names its
+  own $100,000 bar; salary filters accept any amount; labels no longer show `&amp;`.
+- Payroll: the page says that a title and employer can identify a person, that B.C.'s lists
+  leave out deputy ministers and appointees, and that it is an independent project.
+- `cimt_*`: countries are named in English and French, and can be asked for by name, while
+  StatCan's own country list is blocked. 225 trading partners are stored; before, a reply
+  showed codes such as 553 for China. Two-letter codes (KR, NZ, UK) work too, and a short
+  code that is not known is refused instead of being matched inside another name.
+- The privacy policy and the terms name `/chatgpt/full/mcp`, the address with every tool for ChatGPT.
+- Pulse: the refresh no longer stops in the first days of January, when the latest bond
+  yields are still last year's. Year-to-date changes name their year ("in 2026").
+- Pulse: when a province's or territory's latest value is late or suppressed, every place
+  shows the latest month they all have (an older figure used to appear under the newer
+  month). A series three months behind the others stops the refresh instead.
+- Pulse: the 2-10 year spread and the breakeven use days both yields have.
+- Pulse: a failed refresh falls back to the last good capture (the committed files are the
+  second fallback), turns a job red, and past releases are no longer announced as next.
+- Pulse: corrected texts on the timing of monthly and provincial GDP, on the 10-year yield
+  (it is not the benchmark for five-year mortgages) and on breakeven inflation; chart
+  sources name only the tables plotted; "since" years come from the data.
+- `reproduce_code` and `wds_get_full_table_download`: the script that rebuilds a table
+  through WDS keeps the whole of its last period. With `end_period="2025"` it dropped
+  2025's months (and with `"2025-03"` that month's days) that the file route kept; both
+  routes now apply the same bounds, in R, Python and Stata.
+- `reproduce_code`: `wds_get_full_table_download` with `format="sdmx"` is refused with a
+  next step, where it returned scripts that download the CSV, a different file.
+- `ckan_datastore_aggregate`: on portals without SQL, a condition on a timestamp column
+  compares dates, so `=` a bare date no longer counts zero rows, and `!=` and `not_in`
+  leave out empty (null) cells as the SQL portals do. A date with no time zone is read as
+  UTC when the column has one.
+- `wds_get_data_by_reference_period_range` and `wds_query_series`: a start after the
+  end is refused; WDS answers it with no observations and no error.
+  `wds_get_changed_series_data` checks the vector id before calling WDS.
+- Errors: a timeout, a refused connection or an HTTP 5xx or 429 that a module let through
+  is coded `[upstream_unavailable]`, and other HTTP errors `[upstream_error]`, where both
+  were `[error]`.
+- `search_tools`: the Canadian Dairy Commission's `cdc_` tools are no longer ranked down
+  as a foreign publisher's.
+- Website: the home page's federal budget example quotes the Parliamentary Budget
+  Officer's October 2026 outlook, no longer June's, and the build finds the outlook's
+  fiscal table by its columns, so a new capture no longer breaks it.
+- The same clients and `reproduce_workbook` read the list a result names as its data (`rows`,
+  `records`...) before a longer one. The latest value of a series, or a short result, came back
+  as the list that describes it, with no warning. A sheet read by `bc_stats_read_file` and its
+  like gives its rows, not the list of sheets.
+- Stata client 0.6.3: a period with two ends keeps `ref_period_span`, and the server's notes
+  on each series go to the dataset's notes, with the one on a July-to-June year in red.
+- Stata client 0.6.3: `all` reads every name the tools use for the count of matches
+  (`number_matched`, `total_candidates`...) and says so when a tool gives none.
+- Chat: a suppressed or missing value is written with its status, not drawn as a bar of 0.
+- Stata client 0.6.3, from its own review: without `to()`, periods after today load (projection
+  tables gave 2 years of 51); `merge` asks for every period in memory; a suppressed value says so;
+  a period without data is error 2000 and keeps the data in memory; and long `merge` stops when
+  the geography in memory is a number with labels, instead of giving every place one place's values.
+- Python, R, Julia and Stata clients and `reproduce_workbook`: a result whose figures are in
+  `averages` (`telecom_get_city_plan_prices`) or in `cells` (the static tables of
+  `isq_get_table`) came back empty, with no warning. Its figures are now the rows; those of a
+  static table are in `column_1`, `column_2` and so on.
+- Python, R, Julia and Stata clients: a result with no rows quotes the server's limits, which can
+  name the argument to add. A workbook with several sheets used to look empty instead of asking
+  for `sheet`.
+- Python, R, Julia and Stata clients: they say so when `hc_vigilance_search_reactions` returns
+  only some of the reports that match, and when any tool says that its result is not complete.
+- R and Julia clients: a server address that redirects with HTTP 301 or 302 works, as in Python.
+- Python, R and Julia clients: the version is now 0.1.1. It had stayed at 0.1.0, so `pip install`
+  kept the old code; the Python README gives the command that updates it. Stata is 0.6.6.
+- Chat: **Figure check** marks a correct change in a count published in thousands ("rose by
+  33,800", "33.8 thousand") as computed. The days of dates, the table numbers inside links and
+  index bases (2002=100) are no longer checked as figures, nor take the place of real ones.
+- Website: when the data of the Pulse page cannot be refreshed, the
+  household inflation page keeps the index refreshed in the same build.
+- Privacy page: it now says that some public source files are kept across restarts of the server.
+- R client: `ms_get_data()` lost the decimals after the fourth of a number inside a list, and
+  `ms_search_tools()` those of a tool's argument limits.
+- Python, R and Julia clients: `get_data()` warns when a map layer's result was cut
+  (`exceeded_transfer_limit`).
+- Julia client: the help and the README show how to pass an argument called `end`.
+- Chat: an answer over more than 8 series kept only 8 in the table and in the figure check, with
+  no notice. Both now cover the rest, and a line says how many series the chart draws.
+- Chat: in French, correct figures in thousands or billions were marked "Introuvable".
+- Website: a CI run that finished late for an older commit, or a scheduled rebuild after a
+  failed one, could publish the wrong version of the site.
+- `plan_query`: everyday French questions open the topic their English form does: house
+  prices, gasoline, water levels, gold production, budget deficits, research and
+  development, fish catches, manufacturing sales, road deaths, seniors' residences, nurses.
+- `plan_query`: "export", "import", "HS code", "import duty", "job" and "salary" reach the
+  trade, customs tariff and wage tools; only some plural forms did.
+- `plan_query`: questions about provincial pay lists get the `salary_*` tools for Ontario and
+  Alberta as well as British Columbia, with each list's threshold. A topic with no step for
+  the place named is no longer returned empty; the general search steps are given instead.
+- `plan_query`: pay questions that name one of those provinces, deputy ministers' included, begin
+  with its pay list, not with federal spending or Job Bank wages.
+- `plan_query`: questions about vehicle sales or registrations and road deaths begin with the
+  Statistics Canada tables, not with recalls and bus stops.
+- `plan_query` with `lang='fr'`: every ready-made call asks the tool for French, and
+  the search words it suggests are French where the tool reads one language.
+- `search_tools` and the website's search: "how many" and "how much" no longer rank tools;
+  "us" (the pronoun) and the French "eu" are no longer read as the United States and the
+  European Union; Alberta, Ontario and Quebec electricity tools rank lower for another
+  province's question.
+- `statcan_pumf_`: a ZIP address with a query, fragment or percent-encoding is read as the
+  plain address, so variants no longer download the same archive again. At most three
+  microdata downloads run at once; a further one is refused with a message to retry.
+- French planner texts: "Pour un ratio" (said "rapport"), inventory "revised back to 1990"
+  and releases "back to 2012" (said "until"), and "déclarants" for tax filers.
+- `skills/maplestats/SKILL.md`: the header is valid YAML again.
+- `jobbank_*`: the region "Vancouver" is the Lower Mainland--Southwest economic region, which holds
+  the city. It returned the wages of Vancouver Island and Coast.
+- `pmprb_get_report_table`: in Table 10, "Intramural" is a row above its own lines instead of part
+  of every column name, which made the grand total read as intramural spending. The tables of one
+  figure carry the report's sub-heading in `subtitle` ("(a) Absolute change in millions of
+  dollars", "(b) Relative change in percent"), so counts, dollars and percentages can be told apart.
+- `pmra_get_residue_limits`: an answer with no match says that a general limit of 0.1 ppm applies to
+  a food with no limit of its own (Food and Drug Regulations, B.15.002).
+- `socrata_query_dataset_rows`: `limits` says when the page is full and more rows may match.
+- `cra_digital_economy_registry_*`, `pmra_*` and `pmprb_*`: reading their large pages and files no
+  longer holds up the server's other calls.
+- `eurostat_query_dataset` and `oecd_query_dataset`, on a server where they are switched off: the
+  error names `eurostat_get_data` or `oecd_get_data`, not Statistics Canada tools.
+- French answers: errors from `call_tool`, argument checks, and IMF, OECD, OEB, ECCC, Elections
+  Canada and Statistics Canada requests are in French throughout, with one suggested fix instead of
+  two; numbers are written "10 000" and "1,5"; and `statcan_pumf_tabulate`'s variance method and the
+  reasons why `cihi_workforce_*` does not read a sheet are in French.
+- `ircc_processing_get_time`: "UK" is the United Kingdom, not Ukraine. A country is matched
+  by its code, a usual short name or whole words, and one without a time gets its own message.
+- `elections_results_` and `ourcommons_`: a riding is found however its hyphen or dash is
+  written ("Toronto-Danforth"), and one that matches nothing gets the closest names.
+- `statcan_daily_`: today's release is no longer marked as scheduled once its article is out,
+  and `get_article` by title says so when a newer release is due out that day.
+- `wds_query_table`: members with a classification code are found, with it ("Manufacturing
+  [31-33]") or without it.
+- `check_answer`: a figure labelled in French or with a province's short name
+  ("Colombie-Britannique", "B.C.") is no longer reported as the wrong place.
+- `plan_query`: questions about immigration, refugee claims, sanctions or foreign aid are not
+  refused for naming another country.
+- `transit_*`: for up to three hours after an agency replaced its feed, an answer could join new
+  trips to old tables and fail or show no trips; its tables now come from one version of the feed.
+- `transit_get_feed_info` and the transit timetables: a feed without the two dates of
+  `feed_info.txt` is dated from its calendar files, and a date outside them is refused, where it
+  returned an empty timetable. A route number shared by two routes says which one runs that day.
+- `finance_frt_get_table`: a Fiscal Reference Tables page in two units gives the unit of each
+  column in `info.column_units`, and repeated headings are named by their unit ("Actual (per
+  cent of potential GDP)") instead of "Actual (2)".
+- `minimum_wage_*`: a rate set for one group (women, men, a zone) no longer ends the rates of the
+  others, so Ontario in 1967 and Prince Edward Island in 1970 return every rate in force. A day for
+  which the file has only one group's rate says so.
+- `isq_get_table`: headings that span several columns or rows sit over their own figures.
+- `mb_stats_*`: a year-to-date tile says that its value covers January to the end of the quarter,
+  in `value_covers`.
+- `oeb_query_dataset`: `where` compares numbers as numbers: 1.5 no longer matches 15, nor 5 match -5.
+- `ckan_read_resource`, `arcgis_hub_query_file`, `ab_opendata_read_resource` and the ECCC, NWT and
+  Saskatchewan file readers: `limits` names the columns with cells cut at 500 characters, and counts
+  the rows with cells past the last column of the table found.
+- `eps_summarize_occurrences`: by month, a `top` smaller than the number of months returns the
+  latest months, where it returned the oldest, and says what is left out.
+- `gazette_list_issues` and `gazette_get_issue`: extra editions of the Canada Gazette are listed
+  with their number and can be opened by date, or by date and number (`2026-12-21-x10`).
+- `elections_provincial_get_results` and `elections_provincial_get_seats`: Champlain in 2003 and
+  Saint-Jean in 1994 say that their figures are those of the new election held after a tie.
+- `nrcan_minerals_get_series`: a total that crosses 2001 and 2002 says that oil and gas leave it.
+- `cgc_query_exports`: a destination the file spells several ways (South Korea and Republic of
+  Korea, Russia and Russian Federation, Saint Lucia and St. Lucia) is read whole from any of its
+  names, and `limits` names the labels.
+- `nrcan_fuel_prices_get_prices`: the current month carries the note that it is not over, as the
+  current week did.
+- `plan_query`: a question about national or provincial housing starts begins with
+  StatCan's all-areas table (34-10-0158) and says that CMHC's portal tables for Canada
+  and the provinces cover only centres of 10,000 people or more. Its CMHC calls name the
+  starts category, and a French plan's CMHC calls use CMHC's French names.
+- `plan_query`: Saskatchewan and Alberta oil questions each get a Petrinex call for their
+  own province, and Ontario, Quebec and Alberta electricity steps, and British Columbia's
+  wildfire map, stay out of plans about other provinces.
+- `plan_query`: a population question about a year after 2021, or about now, begins with
+  the population estimates and names the table for metropolitan areas (17-10-0148).
+- `plan_query` and `check_answer` read "à Québec", "RMR de Québec" and "région de Québec"
+  as Quebec City, not the province.
+- `plan_query`: "fires" no longer brings Ontario municipal finances (FIR), nor
+  "Trois-Rivières" and "Rivière-du-Loup" the weather tools. For a question about another
+  country, the message says that `search_tools` finds the international tools.
+- `cmhc_get_table_data`: `aggregate='annual'` and `'ytd'` work for Canada and the
+  provinces. Results for them state which areas the table covers, and that CMHC's French
+  and English portals answer the same starts request with different tables.
+- `cmhc_*`: portal results carry CMHC's own data licence, which allows reuse and sale
+  with its notice, instead of the website's personal-use terms. The Excel tables
+  (`cmhc_dt_*`) keep the website's terms.
+- `cmhc_get_table_data`: a "-" cell (no units exist) is null with the flag "-" in a table of
+  rents, rates, prices or durations; it stays 0 in a table of counts. A quarterly French
+  table states its period, and an unknown category says its name must be in the language
+  of `lang`.
+- `calc_rank` without a period ranks the latest period that most series have, so one
+  suppressed place no longer moves the ranking back years.
+- Hosted server: the address with a slash at the end, `/mcp/`, works. It was redirected to a
+  plain `http://` address, which clients refuse to follow. It passes the same token, origin and
+  rate checks as `/mcp`.
+- Hosted server: browser clients on an allowed origin can use the 2026-07-28 protocol. The
+  preflight answer now allows the `Mcp-Method` and `Mcp-Name` headers that protocol requires.
+- `MAPLE_MAX_REQUESTS_PER_CLIENT` (off by default) no longer counts open `subscriptions/listen`
+  streams, so a client that listens for changes can still call tools.
+- A call that runs out of time while the server is converting a table, or while another call is
+  already fetching the same data, says to make the same call again in about a minute. It used to
+  say that retrying would time out again.
+- One zip file that fails no longer pauses every other file on the same host: reading part of it
+  counts as one failure, whatever the number of attempts, and the error names the HTTP status.
+- A file that could not be read because the server was busy with other files says so and asks to
+  try again. It was reported as too large. Both messages now have a French version.
+- Brief results keep `freshness` when it says how far to trust the values, such as EPCOR's
+  "unvalidated monitoring data", Hydro-Québec's raw flows and a partial final year.
+- Brief results name the licence for Eurostat, the OECD, the IMF, the World Bank, the NWT Bureau
+  of Statistics, the Ontario Energy Board and others whose licence text opens with the source.
+  Several gave only "Source: ..." or "Two statements apply."
+- `wds_get_cube_metadata`: a brief result returns every member that `member_limit` and
+  `member_offset` ask for, not the first 10 of them.
+- StatCan's quarterly population (17-10-0009) and non-permanent residents (17-10-0121) had
+  null year-over-year and annual changes: StatCan files both as "Occasional Daily". Transforms
+  now compare each quarter with the one a year before, and `context.frequency` says "Quarterly",
+  with StatCan's own label in a note.
+- `reproduce_code` for a whole StatCan table with `members` kept no row when the file writes a
+  code after the name ("Colon and rectum [C18.0-C18.9, C19.9, C20.9, C26.0]"), and stopped on a
+  column whose name ends with a space. Names now match with or without the code, in English or
+  French, and an unknown dimension or member is refused.
+- The scripts that rebuild a StatCan table through WDS write the same columns as StatCan's file
+  when the first dimension is not called "Geography" (17-10-0022) and when members have a code
+  (36-10-0434).
+- `wds_query_table` said that a 2021 Census table (98-10) did not match its own dimensions. It now
+  says that census files have another layout, and which tools read them.
+- `statcan_pumf_tabulate`: Labour Force Survey files that call the variable SEX (2006 and 2010, for
+  example) get standard errors and quality bands; when a survey's method cannot run, the note names
+  what is missing.
+- `statcan_pumf_tabulate`: a mean or total of the Census file's dwelling value or shelter cost says
+  that it counts each household once per member, and which filter gives one record per household.
+- `statcan_census_profile_get_data` gave every value the release date of the first. Each value has
+  its own `release_date`.
+- `cimt_get_trade` with `annualize` says when the latest year is not complete, and how many months
+  each row sums (`months_covered`). It also says that StatCan's service sums whole calendar years
+  whatever months are asked for.
+- `cimt_get_province_breakdown` described imports as exports. Its note now says that imports are by
+  province of clearance.
+- `statcan_sdg_get_indicator_data` returns the indicator's name and unit (`indicator_name`,
+  `units`).
+- `statcan_indicators_get_indicators` no longer returns HTML tags inside three values (terms of
+  trade and the two capital stocks).
+- The Python, R, Julia and Stata scripts of `reproduce_code` with `frequency` treat the ends and the
+  gaps of weekly and daily series as the tool does. The last year of a weekly Bank of Canada series
+  was missing in the script, and a period with a long gap had a figure.
+- `salary_summarize`: `threshold` is null for a year Alberta states none for. A 2020 summary
+  gave the 2025 threshold.
+- Payroll page: the Ontario and Alberta figures cite their price index, and British Columbia's
+  rows no longer show under another province while a search runs.
+- Pulse page: the day of the last policy rate change is labelled as the day it took effect.
+- Website, README and skill: the exceptions to "an error, not a substitute value", the token of
+  the HTTP server command, the four tools `MAPLE_QUERY_SERIES` hides, and the option names on
+  the Stata page (`frequency`, not `freq:uency`).
+- `ckan_datastore_aggregate`: numbers stored as text with a decimal comma or thousands
+  separators ("9743,14", "1 234,50", "1,234.56") are read; Laval's contracts summed to half
+  their value. Cells that cannot be read are counted on every portal, and "1,234", a thousand
+  in English and a decimal in French, is never guessed.
+- `nrcan_minerals_get_production`, 1990 to 2014: values written with unquoted thousands
+  separators are read whole. The nonmetals total for 2008 came back as 19, not 19,375,536.
+- `cer_query_file`: the "Week End" column of the weekly refinery files is read as a date, so
+  the latest rows are the latest weeks and not those of January 1990. A column of month/day
+  dates is read in the order its own values settle.
+- `nfd_query_table`: sums name the provinces with no figure in a summed year.
+- `statcan_indicators_get_indicators`: a fall that StatCan shows only with a down arrow has
+  its minus sign.
+- `ons_get_indicator` and `ons_get_series`: the unemployment, employment and inactivity rates
+  and vacancies are three-month averages labelled by their middle month, not their last.
+- Spreadsheets read by `nl_stats_`, `bc_stats_`, `mb_stats_`, `ckan_`, `arcgis_hub_` and the
+  other file readers give a percentage as shown ("14.7%"), not as the stored fraction (0.147).
+- `ilo_get_data` and `ilo_compare_countries`, when they read the ILO's second service:
+  monthly and quarterly data kept nothing of the end year when `end_period` was a bare
+  year, and a quarter given as a bound on monthly data was read as a month number (Q3 to
+  Q4 returned March and April). Bounds now cover the months they name.
+- `imf_search_series` compared the query with the first 200 series only, so Canada's
+  balance of payments (735 series) had no "current account". It now searches them all.
+- `ecb_get_indicator`: the deposit, refinancing and marginal lending rates have a row only
+  on the days they change. A period with no change was reported as an outage of the ECB's
+  portal; the answer now begins with the rate in force at the start of the period, and says
+  so. `ecb_get_series` reports a period without values as such, not as an outage.
+- `calgary_get_community_populations` stopped at 100 rows (in the letter H for 2019)
+  without a word; the answer now gives the number of matching rows and says when more
+  follow.
+- `bcgw_get_active_wildfires`: `status` matches in any capitalisation ("out of control"
+  matched no fire).
+- `cihi_get_indicator_data`: `place` and `filters` match without accents ("Quebec" matched
+  no row where the table writes "Québec").
+- `dfo_landings_get_landings` with `region="Canada"` (or `"Atlantic"`) and `include_totals=False`
+  returned nothing; it now leaves out only the species totals.
+- `bis_compare_countries`: a note says what Canada's rank means for the three index
+  indicators (change since the base period, not dearer homes or a stronger currency).
+- `boc_get_group_observations` gives each series' status and last observation, as
+  `boc_get_observations` does, so a survey question dropped in 2022 is marked discontinued.
+- Large files of the BC Ministry of Environment, the ECB (a 23 MB structure), the IMF and
+  Fisheries and Oceans Canada are parsed outside the event loop: one groundwater well's
+  record held every other request on the server for over two seconds, on each call.
+- `wds_search_cubes` puts titles with the question's own word before those with a longer one: "rent"
+  listed pension ("rentes") and profitability ("rentabilité") tables first.
+- A whole number is read as text only for table numbers, census and CMHC codes. A tariff
+  item or an occupation code sent as a number is refused: 0401 (dairy) arrived as 401 and
+  returned rubber belts. A list sent as text is read; a microdata filter of "24,35" is not
+  taken for one code.
+- `transform='index'` accepts weekly and quarterly base periods again, and quarterly
+  population (17-10-0009) aggregates and compares by year.
+- `calc_ratio` says when one series is at annual rates and the other is not: retail sales
+  over GDP came out twelve times too small with no word about it.
+- `wds_get_data_from_cube_coord`: a coordinate with one position too many is reported as such,
+  not as a series Statistics Canada does not publish.
+- Toronto: the City retired its councillor dataset, so `toronto_get_ward_profile` no longer
+  returns `councillor` (it links the City's members page) and `toronto_get_councillors` says it holds the 2022-2026 council.
+- `nrcan_fuel_prices_get_prices` marks a week or month that is not over.
+- ECCC greenhouse gas facilities: the thresholds before 2009, and no 0, 0 coordinates.
+- Pulse: a release out this morning is no longer "next"; a province's month is compared with
+  its own year-ago month; Canada is shown for the territories' period.
+- Payroll: chart notes match the measure drawn, Next stops at the last page, and a CSV title
+  starting with "=" stays text.
+- Reading a large Canadian Grain Commission or IRCC monthly file, and summing an IRCC table's
+  rows, no longer holds up every other request to the server: both now run in the
+  file-parsing pool. One study permit table (177,700 rows) stopped the server for about 4
+  seconds at each query, on a laptop.
+- `statcan_pumf_tabulate`: at most two tabulations run at once (new
+  `MAPLE_PUMF_MAX_CONCURRENT`, default 2), in a pool of their own. Four at once used to hold
+  every file-parsing thread, so other file reads failed at their time budget, and could use
+  more memory than the hosted server has. The next ones wait their turn.
+- `wds_query_table`, `eurostat_query_dataset`, `oecd_query_dataset`: the message on a failed query
+  lists the dimension columns of the table asked for, not only the columns every table has.
+- `aggregation="sum"` is refused for a rate, a percentage, an index or a series at annual
+  rates, in the transforms of the `wds_`, `sdmx_` and `boc_` data tools and in `calc_`
+  tools. Four quarters of GDP at annual rates used to add up to four times the year's GDP.
+- Daily and weekly data: a sum with a missing value inside, and any period with a long hole,
+  are null instead of a figure that leaves part of the period out. An index needs data
+  that reach both ends of its base period.
+- A percent change of a rate is still computed in percentage points when StatCan's list of
+  units cannot be read.
+- `statcan_pumf_tabulate`: means leave out codes labelled "Not available" or "Unknown", as
+  they did "Not stated".
+- `wds_query_series`: the example query counts the values behind each yearly average, so a
+  part year shows.
+- `boc_get_observations` and `boc_get_group_observations`: a `recent` window too long for one answer
+  keeps the latest dates. It kept the oldest: `recent=5000` of a bond yield gave 2007 to 2016.
+- Stata client: a daily or weekly Bank of Canada series loads whole. It stopped at the 2,000 or so
+  latest dates, with a note in red.
+- `boc_search_series`, `boc_search_groups` and `statcan_indicators_get_indicators` match a word
+  from its start. "rent" listed "currently operating beyond capacity" and "Current account balance".
+  The scripts of `reproduce_code` for the indicators keep the same rows.
+- Stata client: `get` could load the wrong rows with no error: the published levels
+  instead of the values computed for `transform` or `frequency`, the refused series or
+  a table's dimensions instead of the data, the series' details instead of an SQL
+  result, or JSON text when the first series had no observations. A query with no rows
+  stops with "no observations" and keeps the data in memory.
+- Stata client: a result too long for one answer is asked for in parts instead of losing
+  its oldest periods, for `vector`, `table` and the StatCan vector tools of `get`.
+- Stata client 0.6.2: periods written "Q1 2024", "T1 2024" or "Jan 2024" load as quarterly and
+  monthly dates. They stayed text.
+- Stata client: after an `append` or a `merge()` that stops with an error, `maplestats code` writes
+  the script of the data still in memory. It refused, as if the rows had been joined.
+- Stata client: `maplestats deflate` works without `generate()` for a variable whose name has more
+  than 27 characters.
+- Stata client: `cache()` does not keep a result with a series missing, which every later run
+  repeated.
+- Stata client: the help lists the values of `transform()`, `frequency()` and `aggregation()`.
+- Stata client 0.6.5, the last findings of its review. `merge()` returns `r(n_merged)` and
+  `r(n_unmatched)` with `nogenerate` and `generate()` too, and keeps both sources when
+  `assert()` fails.
+- Stata client 0.6.5: quality flags that ask for care are listed before the good ratings; a unit
+  no longer names its scale twice; a dimension called "Level of ..." no longer replaces the
+  level that `transform()` returns; and `all` drops "showing rows 1 to 200 of 2120" once every
+  row is loaded.
+- Stata client 0.6.5, dates and French: `cite` gives the day of the computer, not that of the
+  UTC clock; the note of `deflate` has the day the index was read; and `lang(fr)` reaches the
+  text of `deflate` and the commands that a result suggests.
+- Stata client 0.6.5: quarterly population (table 17-10-0009) loads by quarter, not by day;
+  `transform()` keeps the quality flags of the published values in the notes; and `merge` without
+  dates asks for the span of every date variable, so none is left without values.
+- Stata client 0.6.5: a result cut by the source, such as a map layer's, says that there are more
+  rows, and the option `all` loads them. It loaded the first ones without a word.
+- README and skill: Claude Desktop takes the hosted address in its Connectors settings, not in
+  `claude_desktop_config.json`.
+- Stata client 0.6.5, networks: a proxy password typed after a first failure is used; a token is
+  sent through a proxy without a password; and a redirect, a sign-in page or a proxy that asks
+  for a password is named in the error.
+- Stata client 0.6.4, the other findings of its review. Loading: a series without values in the
+  period is named, with the periods it has, instead of vanishing (`r(n_empty)`); Bank of Canada
+  series that do not state a frequency, such as V122531, are monthly when their dates are.
+- Stata client 0.6.4, `append` and `merge`: long `merge` says which of the values it brings have
+  a quality flag, and no longer stops when a place has no values; `append` stops when the new
+  rows count other periods than the data in memory, drops a label's unit when the units differ,
+  and says when computed values go under published ones.
+- Stata client 0.6.4, `all`: a first page cut to the size budget is asked for again (rows were
+  repeated and others missing); a source that fails midway is an error, not a short result that
+  `cache()` keeps; and tools that count rows with `max_rows` or `rows` are read whole.
+- Stata client 0.6.4: `transform()` no longer reports as cut a series that came whole; a series
+  that Statistics Canada's outage left out is not called missing from the table, and that answer
+  is not cached; `deflate` replaces the unit in the label; and `code` says that its script does
+  not make the deflated variables.
+- Stata client: one series too long for an answer, such as the monthly Consumer Price Index since
+  1914, comes whole. Its oldest periods were left out, with a warning.
+- Stata client: `geography(Alberta "Ontario")`, with quotes around only some names, is read as two
+  members.
+- Stata client: `merge` keeps the order of the data in memory, and appended panels keep the names
+  of their vectors.
+- Stata client: a member's number loads that member. `age(9)` loaded "15 to 19 years", and
+  `geography(AB)` loaded Newfoundland and Labrador, because part of a name came first.
+- Stata client: a dimension called "Value" or "Unit" no longer overwrites the figures of a panel.
+- Stata client: options typed before the comma of `maplestats table` stop the command. They were
+  ignored, and Canada was loaded.
+- Stata client: `cache()` finds its file on another day when the period runs to the latest.
+- `reproduce_code`: R scripts for `transform="index"` gave the first period's index to every
+  row (or a missing value to every row, when that period had none). They now give one index per
+  period, as the tool and the Python and Julia scripts do.
+- `reproduce_code` for a full Statistics Canada table and the script of
+  `wds_get_full_table_download` keep the periods `wds_query_table` keeps: `end_period="2019"`
+  left out 2019/2020 in a table of school or fiscal years, and `start_period="2018-01"` left out
+  2018 in an annual table.
+- `wds_query_table`: when Statistics Canada's file is behind its captcha and the slice is read
+  through WDS, `status` and `symbol` hold the file's codes (A to F, `..`, `0s`, `x`, `p`, `r`),
+  not only E, F and x; `coordinate` has the file's form (2.1.1); and the empty points WDS adds
+  after a series' last release are left out, as in the file.
+- Statistics Canada series of a table whose first dimension is a geography under another name
+  (37-10-0030's "Province of study") have their place in `context.geography` and in the
+  `geography` column of `wds_query_series`; `check_answer` checks it, and `calc_rank` keeps
+  Canada out of the ranking.
+- `wds_get_data_from_vectors` and the vector range tools return the series in the order asked:
+  a call soon after another one for the same vectors had that call's order. A repeated vector id
+  gives one series.
+- `arcgis_hub_query_file`: a large CSV that could not be read no longer stays in the
+  server's memory, and when the server stops while it prepares one, most likely for lack of
+  memory, the error says so and what to do next, and no partial file is left on disk.
+- ArcGIS portals: `arcgis_hub_get_dataset` reads apps and dashboards that a search of the
+  whole catalogue lists; they answered "not found" on portals that keep them out of their
+  dataset collection.
+- `elections_results_get_historical_candidates` says that Harvard Dataverse is down, with
+  its status page, instead of a bare HTTP 403.
+- Toronto neighbourhood tools work again with the 158-neighbourhood model: the City dropped a
+  column they read from its boundary table on 2026-12-17.
+- `crea_get_hpi_links` finds the December 2026 MLS® HPI file, in English and in French, under
+  CREA's new file name.
+- `arcgis_hub_query_feature_layer` on an app, a map or a dashboard says that it is a web page and
+  how to find the layer behind it, instead of pointing to download links it does not have.
+- `wds_search_cubes` understands plain questions. "Cost of eggs", "poverty rate", "food bank use" or
+  "work from home" find the tables StatCan titles with other words, a word no longer matches inside
+  another ("rate" in "operating"), and tables that are still updated come before those that ended.
+- `search_tools` leads everyday topics (crime, poverty, divorce, grocery prices, flu) to the
+  Statistics Canada and Public Health Agency tools that hold them.
+
+### Security
+
+- `/chatgpt/mcp//` (a second slash) was served without the token, origin, rate and
+  concurrency checks. Only `/chatgpt/mcp` and `/chatgpt/mcp/` are served now.
+- CSV files: the caller's list of allowed hosts is checked before the cache, not only on a
+  download. The CSV and ArcGIS readers refuse numeric spellings of a private address
+  (`127.1`, `0x7f000001`, `2130706433`), and the CSV reader `localhost.`.
+- The hosted server refuses every spelling of its address except `/mcp`, `/mcp/`, `/chatgpt/mcp` and
+  `/chatgpt/mcp/`. `/mcp%0A` was served without the token, origin, rate and size checks.
+
 ## [0.9.0] - 2026-12-12
 
 Provincial public-sector salary disclosures for British Columbia, Alberta and
