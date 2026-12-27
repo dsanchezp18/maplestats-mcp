@@ -8131,6 +8131,7 @@ def _write_site(
                 "cur_sources": ' aria-current="page"' if page.name == "sources.html" else "",
                 "cur_connect": ' aria-current="page"' if page.name == "connect.html" else "",
                 "cur_about": ' aria-current="page"' if page.name == "about.html" else "",
+                "cur_benchmarks": ' aria-current="page"' if page.name == "benchmarks.html" else "",
                 "cur_cases": ' aria-current="page"' if page.name == "cases.html" else "",
                 "cur_statcan": ' aria-current="page"' if page.name == "statcan.html" else "",
                 "cur_toronto": ' aria-current="page"' if page.name == "toronto.html" else "",
