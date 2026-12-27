@@ -21,69 +21,6 @@
   "series": [
    {
     "product_id": 18100256,
-    "coordinate": "1.2.0.0.0.0.0.0.0.0",
-    "vector_id": 108785714,
-    "context": {
-     "citation": "Statistics Canada. Table 18-10-0256-01, Consumer Price Index (CPI) statistics, measures of core inflation and other related statistics - Bank of Canada definitions. Vector v108785714. Released 2026-11-16.",
-     "table_id": "18-10-0256-01",
-     "table_title": "Consumer Price Index (CPI) statistics, measures of core inflation and other related statistics - Bank of Canada definitions",
-     "table_url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810025601",
-     "series_title": "Canada;Measure of core inflation based on a weighted median approach, CPI-median (year-over-year percent change)",
-     "unit": "Percent",
-     "scale": "units",
-     "frequency": "Monthly",
-     "geography": "Canada",
-     "members": [
-      {
-       "dimension": "Geography",
-       "member": "Canada",
-       "member_id": 1
-      },
-      {
-       "dimension": "Alternative measures",
-       "member": "Measure of core inflation based on a weighted median approach, CPI-median (year-over-year percent change)",
-       "member_id": 2
-      }
-     ],
-     "table_release_time": "2026-11-16T08:30",
-     "first_period": "1949-01-01",
-     "last_period": "2026-10-01",
-     "notes": []
-    },
-    "observations": [
-     {
-      "ref_period": "2026-09-01",
-      "value": 2.0,
-      "decimals": 1,
-      "scalar_factor_code": 0,
-      "scale_multiplier": 1,
-      "symbol_code": 0,
-      "status_code": 0,
-      "security_level_code": 0,
-      "release_time": "2026-11-16T13:30:00Z",
-      "symbol": "none",
-      "status": "normal",
-      "security_level": "public"
-     },
-     {
-      "ref_period": "2026-10-01",
-      "value": 2.0,
-      "decimals": 1,
-      "scalar_factor_code": 0,
-      "scale_multiplier": 1,
-      "symbol_code": 0,
-      "status_code": 0,
-      "security_level_code": 0,
-      "release_time": "2026-11-16T13:30:00Z",
-      "symbol": "none",
-      "status": "normal",
-      "security_level": "public"
-     }
-    ],
-    "transformed": null
-   },
-   {
-    "product_id": 18100256,
     "coordinate": "1.3.0.0.0.0.0.0.0.0",
     "vector_id": 108785715,
     "context": {
@@ -131,6 +68,69 @@
      {
       "ref_period": "2026-10-01",
       "value": 1.8,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-11-16T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     }
+    ],
+    "transformed": null
+   },
+   {
+    "product_id": 18100256,
+    "coordinate": "1.2.0.0.0.0.0.0.0.0",
+    "vector_id": 108785714,
+    "context": {
+     "citation": "Statistics Canada. Table 18-10-0256-01, Consumer Price Index (CPI) statistics, measures of core inflation and other related statistics - Bank of Canada definitions. Vector v108785714. Released 2026-11-16.",
+     "table_id": "18-10-0256-01",
+     "table_title": "Consumer Price Index (CPI) statistics, measures of core inflation and other related statistics - Bank of Canada definitions",
+     "table_url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810025601",
+     "series_title": "Canada;Measure of core inflation based on a weighted median approach, CPI-median (year-over-year percent change)",
+     "unit": "Percent",
+     "scale": "units",
+     "frequency": "Monthly",
+     "geography": "Canada",
+     "members": [
+      {
+       "dimension": "Geography",
+       "member": "Canada",
+       "member_id": 1
+      },
+      {
+       "dimension": "Alternative measures",
+       "member": "Measure of core inflation based on a weighted median approach, CPI-median (year-over-year percent change)",
+       "member_id": 2
+      }
+     ],
+     "table_release_time": "2026-11-16T08:30",
+     "first_period": "1949-01-01",
+     "last_period": "2026-10-01",
+     "notes": []
+    },
+    "observations": [
+     {
+      "ref_period": "2026-09-01",
+      "value": 2.0,
+      "decimals": 1,
+      "scalar_factor_code": 0,
+      "scale_multiplier": 1,
+      "symbol_code": 0,
+      "status_code": 0,
+      "security_level_code": 0,
+      "release_time": "2026-11-16T13:30:00Z",
+      "symbol": "none",
+      "status": "normal",
+      "security_level": "public"
+     },
+     {
+      "ref_period": "2026-10-01",
+      "value": 2.0,
       "decimals": 1,
       "scalar_factor_code": 0,
       "scale_multiplier": 1,
