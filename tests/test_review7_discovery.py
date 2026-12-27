@@ -336,3 +336,32 @@ def test_the_page_and_the_server_share_the_capital_cues():
 )
 def test_a_food_truck_is_not_a_transport_question(question: str) -> None:
     assert "transport" not in [topic.topic for topic in client.plan(question).topics]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Public servants pay in British Columbia",
+        "How much are public servants paid in Alberta?",
+        "Salary of deputy ministers in British Columbia",
+        "How much do deputy ministers earn? What is their salary in Ontario?",
+        "Salaire des sous-ministres en Ontario",
+    ],
+)
+def test_a_provincial_public_pay_question_starts_with_the_pay_list(question: str) -> None:
+    first = client.plan(question).topics[0]
+    assert first.topic == "public_salaries"
+    assert [step.tool for step in first.steps] == ["salary_summarize", "salary_search"]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How many federal public servants are there?",
+        "Salary of federal deputy ministers",
+        "Salary of deputy ministers in Manitoba",
+        "Salary of nurses in British Columbia",
+    ],
+)
+def test_other_pay_questions_do_not_open_the_pay_lists(question: str) -> None:
+    assert "public_salaries" not in [topic.topic for topic in client.plan(question).topics]

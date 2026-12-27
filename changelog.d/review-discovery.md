@@ -8,6 +8,8 @@
 - `plan_query`: questions about provincial pay lists get the `salary_*` tools for Ontario and
   Alberta as well as British Columbia, with each list's threshold. A topic with no step for
   the place named is no longer returned empty; the general search steps are given instead.
+- `plan_query`: pay questions that name one of those provinces, deputy ministers' included, begin
+  with its pay list, not with federal spending or Job Bank wages.
 - `plan_query`: questions about vehicle sales or registrations and road deaths begin with the
   Statistics Canada tables, not with recalls and bus stops.
 - `plan_query` with `lang='fr'`: every ready-made call asks the tool for French, and

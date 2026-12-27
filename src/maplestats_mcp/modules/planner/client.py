@@ -200,6 +200,13 @@ def _blank(text: str, phrases: tuple[str, ...]) -> str:
     return text
 
 
+def _for_named_province(topic: Topic, labels: list[str]) -> bool:
+    """Whether every step of the topic serves only some places, the question's among them."""
+    return bool(labels) and all(
+        step.places and _serves(step.places, labels) for step in topic.steps
+    )
+
+
 def _place_score(step: PlanStep, labels: list[str]) -> int:
     for label in labels:
         for word in _PLACE_WORDS.get(label, (label,)):
@@ -594,6 +601,9 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
             (uk_question and item[1].key == "united_kingdom")
             or (us_question and item[1].key == "united_states"),
             item[0],
+            # On a tie, a province's own source comes before a federal or national one:
+            # British Columbia's pay list before federal spending.
+            _for_named_province(item[1], labels),
         ),
         reverse=True,
     )

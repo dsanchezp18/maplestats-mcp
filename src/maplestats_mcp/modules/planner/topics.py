@@ -4927,6 +4927,11 @@ REFUGEE_CLAIMS = Topic(
     ),
     (PlanStep("irb_get_rpd_outcomes", "IRB refugee claim outcomes by country and quarter"),),
 )
+# Deputy ministers are on the provinces' lists; the federal ones are on none of them.
+_DEPUTY_MINISTER_PAY = (
+    r"^(?!.*\bfederal)(?=.*\b(?:salar\w*|salaires?|earns?|paid|pay|remuneration|gagnent?)\b)"
+    r".*?\b(?P<cue>deputy ministers?|sous[ -]ministres?)\b"
+)
 _SALARY_PROVINCES = ("British Columbia", "Alberta", "Ontario")
 PUBLIC_SALARIES = Topic(
     "public_salaries",
@@ -4956,8 +4961,11 @@ PUBLIC_SALARIES = Topic(
             "Role categories are inferred by MapleStats from titles."
         ),
     ),
-    # "earn over $75,000", "salaires de plus de 75 000 $": the listing threshold itself.
-    patterns=(r"\b(?:salar\w*|earn\w*|paid|pay|remuneration|salaire\w*)(?: \S+){0,4} 75 ?000\b",),
+    patterns=(
+        # "earn over $75,000", "salaires de plus de 75 000 $": the listing threshold itself.
+        r"\b(?:salar\w*|earn\w*|paid|pay|remuneration|salaire\w*)(?: \S+){0,4} 75 ?000\b",
+        _DEPUTY_MINISTER_PAY,
+    ),
 )
 US_TRADE_MEASURES = Topic(
     "us_trade_measures",
