@@ -94,6 +94,22 @@ CORES: dict[str, tuple[float, float, int, int, int]] = {
 }
 
 
+def _boardable(stop_times: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Rows a rider can board at: not a trip's last stop, nor drop-off only."""
+    last: dict[str, int] = {}
+    size: dict[str, int] = {}
+    for r in stop_times:
+        trip = r["trip_id"]
+        last[trip] = max(last.get(trip, 0), int(r["stop_sequence"]))
+        size[trip] = size.get(trip, 0) + 1
+    return [
+        r
+        for r in stop_times
+        if r.get("pickup_type") != "1"
+        and not (size[r["trip_id"]] > 1 and int(r["stop_sequence"]) == last[r["trip_id"]])
+    ]
+
+
 def _independent_counts(key: str, day: date) -> dict[str, str | int]:
     """Counts for one agency from a full download, with plain csv and zipfile."""
     url = constants.AGENCIES[key].feed_url
@@ -131,7 +147,7 @@ def _independent_counts(key: str, day: date) -> dict[str, str | int]:
         and abs(float(r["stop_lon"]) - CORES[key][1]) < 0.003
     }
     counts: dict[str, int] = {}
-    for r in rows("stop_times.txt"):
+    for r in _boardable(rows("stop_times.txt")):
         if r["stop_id"] not in near:
             continue
         hours = int((r["departure_time"] or r["arrival_time"]).split(":")[0])
@@ -215,7 +231,7 @@ def _independent_national(member: ZipMember, day: date) -> dict[str, str | int]:
     today, yesterday = active(day), active(day - timedelta(days=1))
     trip_service = {r["trip_id"]: r["service_id"] for r in rows("trips.txt")}
     counts: dict[str, int] = {}
-    for r in rows("stop_times.txt"):
+    for r in _boardable(rows("stop_times.txt")):
         hours = int((r["departure_time"] or r["arrival_time"]).split(":")[0])
         service = trip_service.get(r["trip_id"])
         counts[r["stop_id"]] = (

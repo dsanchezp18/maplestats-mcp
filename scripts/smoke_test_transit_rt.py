@@ -62,8 +62,11 @@ async def check_system(key: str) -> int:
         if tagged:
             by_route = await client.get_service_alerts(key, route_id=tagged, limit=1000)
             expected = sum(tagged in a.route_ids for a in alerts.alerts)
-            failures += by_route.total_matches != expected
-            line += f" (route {tagged}: {by_route.total_matches}/{expected})"
+            # An agency-wide alert (no route, no stop) is returned for every route too.
+            matched = sum(tagged in a.route_ids for a in by_route.alerts)
+            failures += matched != expected
+            failures += any(a.route_ids and tagged not in a.route_ids for a in by_route.alerts)
+            line += f" (route {tagged}: {matched}/{expected})"
     else:
         try:
             await client.get_service_alerts(key)
