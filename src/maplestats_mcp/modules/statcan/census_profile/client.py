@@ -64,7 +64,7 @@ from maplestats_mcp.modules.statcan.census_profile.value_store import (
 from maplestats_mcp.modules.statcan.lang import say
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.http import api_get, is_recording
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.rate_limiter import get_limiter
@@ -382,6 +382,92 @@ def _province_dguid(code: str, level: str | None) -> str:
         return _CANADA_DGUID
     sgc = _PROVINCE_SGC.get(upper, upper)
     return f"2021A0002{sgc}" if sgc in _PROVINCE_SGC.values() else code
+
+
+_DGUID_SHAPE = re.compile(r"^20\d\d[AS]\d{4}")
+# Levels a bare place name is looked up in, most likely first.
+_NAME_LEVELS = (
+    "census_subdivisions",
+    "census_metro_areas",
+    "census_divisions",
+    "population_centres",
+)
+
+
+def _sgc_of_province(text: str) -> str | None:
+    """"ON", "Ontario" or "35" as the province's SGC code; None for any other text."""
+    upper = _PROVINCE_NAMES.get(text.strip().lower(), text.strip().upper())
+    sgc = _PROVINCE_SGC.get(upper, upper)
+    return sgc if sgc in _PROVINCE_SGC.values() else None
+
+
+def _province_of(dguid: str) -> str:
+    """The province digits of a CD, CSD or CMA-part DGUID; "" where the code holds none."""
+    return dguid[9:11] if dguid[4:9] in ("A0003", "A0005") else ""
+
+
+async def _resolve_name(name: str, level: str | None, lang: str) -> tuple[str, str]:
+    """The DGUID of a place given by name ("Toronto", "Kingston, ON"), and a note.
+
+    One exact match (accents and case set aside) is used; several, or none, is refused
+    with the candidates, so a figure is never read for a guessed place.
+    """
+    place, _, tail = name.partition(",")
+    province = _sgc_of_province(tail) if tail else None
+    if tail and province is None:
+        place = name
+    wanted = _fold(place.strip())
+    levels = [level] if level else list(_NAME_LEVELS)
+    if not level and re.match(constants.FSA_PATTERN, wanted):
+        levels = ["forward_sortation_areas"]
+    near: list[tuple[str, dict[str, Any]]] = []
+    for tried in levels:
+        codes, _ = await _fetch_codelist(constants.GEOGRAPHY_LEVEL_TO_DATAFLOW[tried][1], lang)
+        if province:
+            codes = [c for c in codes if _province_of(c["code"]) in ("", province)]
+        exact = [c for c in codes if _fold(c["name"]) == wanted]
+        if len(exact) == 1:
+            found = exact[0]
+            note = say(
+                f"{name!r} was read as {found['name']} ({tried}, DGUID {found['code']}). Pass "
+                "level or a DGUID for another geography of that name (the metro area, the "
+                "census division).",
+                f"{name!r} a été lu comme {found['name']} ({tried}, IDUGD {found['code']}). "
+                "Passez level ou un IDUGD pour une autre géographie du même nom (la région "
+                "métropolitaine, la division de recensement).",
+                lang,
+            )
+            return found["code"], note
+        if exact:
+            near = [(tried, c) for c in exact]
+            break
+        near += [(tried, c) for c in codes if wanted and wanted in _fold(c["name"])]
+    abbreviations = {sgc: code for code, sgc in _PROVINCE_SGC.items()}
+
+    def label(tried: str, code: dict[str, Any]) -> str:
+        where = abbreviations.get(_province_of(code["code"]))
+        return f"{code['code']} ({code['name']}{', ' + where if where else ''}, {tried})"
+
+    listed = "; ".join(label(*item) for item in near[:8])
+    if not near:
+        raise NotFound(
+            say(
+                f"statcan_census_profile:get_data: no geography named {name!r}. Find its "
+                "DGUID with statcan_census_profile_search_geography(query=...).",
+                f"statcan_census_profile:get_data : aucune géographie nommée {name!r}. "
+                "Trouvez son IDUGD avec statcan_census_profile_search_geography(query=...).",
+                lang,
+            )
+        )
+    raise InvalidInput(
+        say(
+            f"statcan_census_profile:get_data: {name!r} is ambiguous. Pass one DGUID (or "
+            f"'name, province'): {listed}.",
+            f"statcan_census_profile:get_data : {name!r} est ambigu. Passez un IDUGD (ou "
+            f"'nom, province') : {listed}.",
+            lang,
+        )
+    )
 
 
 def level_of(code: str) -> str | None:
@@ -762,6 +848,11 @@ async def get_data(
             )
         )
     geography_codes = [_province_dguid(code, level) for code in geography_codes]
+    name_notes: list[str] = []
+    for position, code in enumerate(geography_codes):
+        if any(ch.isalpha() for ch in code) and not _DGUID_SHAPE.match(code.strip()):
+            geography_codes[position], note = await _resolve_name(code.strip(), level, lang)
+            name_notes.append(note)
     _check_codes("geography_codes", geography_codes, lang)
     _check_codes("characteristic_codes", characteristic_codes, lang)
     if words := [c for c in characteristic_codes if not c.isdigit()]:
@@ -863,7 +954,10 @@ async def get_data(
                 if from_store
                 else None
             ),
-            coverage=_omitted_note(omitted, recoded, asked, lang),
+            coverage=" ".join(
+                n for n in (*name_notes, _omitted_note(omitted, recoded, asked, lang)) if n
+            )
+            or None,
             schema_name="statcan_census_profile.CensusProfileDataResult",
             lang=lang,
         ),

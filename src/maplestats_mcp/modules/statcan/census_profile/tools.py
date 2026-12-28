@@ -102,8 +102,9 @@ async def statcan_census_profile_get_data(
     """Get 2021 Census Profile values for geographies and characteristics.
 
     Use for: retrieving actual census data (counts or rates) for one or
-    more geographies (by DGUID, from
-    statcan_census_profile_search_geography) crossed with one or more
+    more geographies (a place name such as "Toronto" or "Kingston, ON",
+    or a DGUID from statcan_census_profile_search_geography; an ambiguous
+    name is refused with the candidates) crossed with one or more
     characteristics (by code, from
     statcan_census_profile_search_characteristic), for a given gender
     breakdown. Multiple geography_codes or characteristic_codes are
