@@ -264,7 +264,8 @@ async def get_hotspots(
     layer = c.HOTSPOTS_ARCHIVE if archive else c.HOTSPOTS_CURRENT
     clauses: list[str] = []
     if agency:
-        code = agency.strip().upper()
+        # "Alberta" and "PEI" are read as their codes; US states stay codes.
+        code = province_code(agency) or agency.strip().upper()
         if code not in (*c.CANADIAN_AGENCIES, *c.OTHER_HOTSPOT_AGENCIES):
             raise lang_error(
                 InvalidInput,

@@ -310,6 +310,13 @@ def _pick_by_name(
     )
 
 
+# HMIP's province ids are the SGC codes; callers also pass the postal abbreviation.
+_PROVINCE_IDS = {
+    "NL": "10", "PE": "11", "NS": "12", "NB": "13", "QC": "24", "ON": "35",
+    "MB": "46", "SK": "47", "AB": "48", "BC": "59", "YT": "60", "NT": "61", "NU": "62",
+}  # fmt: skip
+
+
 async def _resolve_geography(geography_type: str, geography_id: str, lang: str) -> tuple[str, str]:
     """HMIP's (type, id) for what the caller passed, refusing what HMIP would misread.
 
@@ -331,6 +338,7 @@ async def _resolve_geography(geography_type: str, geography_id: str, lang: str) 
             lang,
         )
     if kind == "Province":
+        geography_id = _PROVINCE_IDS.get(geography_id.strip().upper(), geography_id)
         provinces = (await list_provinces(lang=lang)).provinces
         options = [(p.id, p.name) for p in provinces]
         if not geography_id.isdigit():
