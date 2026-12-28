@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastmcp import FastMCP
-from fastmcp.exceptions import NotFoundError
+from fastmcp.exceptions import NotFoundError, ToolError
 from fastmcp.prompts.base import Prompt
 from fastmcp.resources.base import Resource
 from fastmcp.resources.template import ResourceTemplate
@@ -565,18 +565,7 @@ class AnnotatedBM25SearchTransform(BM25SearchTransform):
                 switch = TOOL_SWITCHES.get(switched)
                 if switch is not None and not switch() and switched not in PROFILE_SWITCHES:
                     raise InvalidInput(_switched_off(switched))
-                # A name is echoed back, so a 100,000-character one is cut (live 2026-11-03).
-                shown = name if len(name) <= 100 else name[:100] + "..."
-                close = _close_tool_names(name, catalog)
-                hint = f" Did you mean {', '.join(close)}?" if close else ""
-                hint_fr = f" Vouliez-vous dire {', '.join(close)} ?" if close else ""
-                raise NotFoundError(
-                    pick(
-                        call_lang(),
-                        f"Unknown tool: {shown!r}.{hint}",
-                        f"Outil inconnu : {shown!r}.{hint_fr}",
-                    )
-                )
+                raise _unknown_tool(name, catalog)
             return await _call_with_schema(ctx, tools[name], arguments, detail)
 
         tool = Tool.from_function(
@@ -664,6 +653,52 @@ async def _call_with_schema(
     # validation middleware around call_tool would find the pydantic error there and
     # write its own message again, without the schema.
     raise InvalidArguments(f"{message} {label}{text}")
+
+
+def _unknown_tool(name: str, catalog: list[str]) -> NotFoundError:
+    """"Unknown tool", with the names it was likely meant to be."""
+    # A name is echoed back, so a 100,000-character one is cut (live 2026-11-03).
+    shown = name if len(name) <= 100 else name[:100] + "..."
+    close = _close_tool_names(name, catalog)
+    hint = f" Did you mean {', '.join(close)}?" if close else ""
+    hint_fr = f" Vouliez-vous dire {', '.join(close)} ?" if close else ""
+    return NotFoundError(
+        pick(
+            call_lang(),
+            f"Unknown tool: {shown!r}.{hint}",
+            f"Outil inconnu : {shown!r}.{hint_fr}",
+        )
+    )
+
+
+class DirectNameMiddleware(Middleware):
+    """A data tool called by its own name, spelled wrongly, is treated as call_tool treats it.
+
+    A correct name already runs (the listing hides tools, it does not block them). A name
+    differing only by a namespace, case or separator runs too; any other unknown name
+    answers with the closest ones instead of a bare "Unknown tool".
+    """
+
+    def __init__(self, transform: AnnotatedBM25SearchTransform) -> None:
+        self.transform = transform
+
+    async def on_call_tool(self, context: Any, call_next: Any) -> Any:
+        try:
+            return await call_next(context)
+        except NotFoundError:
+            name = context.message.name
+            ctx = context.fastmcp_context
+            if ctx is None:
+                raise
+            catalog = [t.name for t in await self.transform.get_tool_catalog(ctx)]
+            if name in catalog or name in SEARCH_ALWAYS_VISIBLE or name == "call_tool":
+                raise
+            resolved = _resolve_tool_name(name, catalog)
+            if resolved is None:
+                # ToolError: the protocol handler replaces a NotFoundError's text.
+                raise ToolError(str(_unknown_tool(name, catalog))) from None
+            message = context.message.model_copy(update={"name": resolved})
+            return await call_next(context.copy(message=message))
 
 
 def _resolve_tool_name(name: str, catalog: list[str]) -> str | None:
@@ -1143,17 +1178,16 @@ def build_server() -> FastMCP:
     catalogue = read_catalogue() or {}
     for module_dir in module_dirs():
         add_module(mcp, module_dir, catalogue.get(module_dir.name))
-    add_middleware(mcp)
-    mcp.add_transform(
-        AnnotatedBM25SearchTransform(
-            max_results=5,
-            always_visible=list(SEARCH_ALWAYS_VISIBLE),
-            search_tool_name="search_tools",
-            call_tool_name="call_tool",
-            search_result_serializer=search.serialize_tools_brief,
-            full_result_serializer=search.serialize_tools_compact,
-        )
+    transform = AnnotatedBM25SearchTransform(
+        max_results=5,
+        always_visible=list(SEARCH_ALWAYS_VISIBLE),
+        search_tool_name="search_tools",
+        call_tool_name="call_tool",
+        search_result_serializer=search.serialize_tools_brief,
+        full_result_serializer=search.serialize_tools_compact,
     )
+    add_middleware(mcp, DirectNameMiddleware(transform))
+    mcp.add_transform(transform)
 
     add_server_docs(mcp)
     return mcp
