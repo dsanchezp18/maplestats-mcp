@@ -70,7 +70,7 @@ _FEDERAL_PACKAGE = {
 
 def test_portal_key_literal_matches_registry():
     assert set(get_args(PortalKey)) == set(constants.PORTALS)
-    assert len(constants.PORTALS) == 11
+    assert len(constants.PORTALS) == 10
 
 
 async def test_federal_get_dataset_translates_keywords_and_resources(httpx_mock):
@@ -390,14 +390,14 @@ async def test_every_portal_routes_to_its_own_base_url(portal, httpx_mock):
 
 async def test_all_fields_rosters_are_paged_past_the_25_cap(httpx_mock):
     # CKAN returns at most 25 entries per all_fields call: Open Alberta's 405
-    # organizations and Yukon's 27 both came back as 25 (live 2026-10-03).
+    # organizations came back as 25 (live 2026-10-03).
     names = [f"org-{i:03d}" for i in range(27)]
     pages = [names[:25], names[25:]]
     for page in pages:
         httpx_mock.add_response(
             json=_ok([{"id": n, "name": n, "title": n, "package_count": 1} for n in page])
         )
-    result = await client.list_organizations("yt")
+    result = await client.list_organizations("nt")
     assert result.total_count == 27
     assert [o.name for o in result.organizations] == names
     offsets = [_query(r)["offset"] for r in httpx_mock.get_requests()]
@@ -468,7 +468,7 @@ async def test_roster_page_that_is_not_a_list_is_an_upstream_error(httpx_mock, a
     # that was then cached.
     httpx_mock.add_response(json=_ok(answer))
     with pytest.raises(UpstreamError, match="not a list of entries"):
-        await client.list_organizations("yt")
+        await client.list_organizations("nt")
 
 
 async def test_group_roster_page_that_is_not_a_list_is_bilingual(httpx_mock):

@@ -161,8 +161,7 @@ def _vector_series(
         (
             o
             for r in series.records
-            if (o := _observation(r)) is not None
-            and table_query._in_window(o.ref_period, *window)
+            if (o := _observation(r)) is not None and table_query._in_window(o.ref_period, *window)
         ),
         key=lambda o: o.ref_period,
     )
@@ -309,9 +308,7 @@ async def coordinates(
 ) -> VectorData:
     wanted = coords[:MAX_SERIES]
     found, url = await _read_or_refuse(exc, product_id, set(), set(wanted), lang)
-    series = [
-        _vector_series(product_id, found[c], latest_n, lang)[0] for c in wanted if c in found
-    ]
+    series = [_vector_series(product_id, found[c], latest_n, lang)[0] for c in wanted if c in found]
     failed = [
         FailedCoordinate(product_id=product_id, coordinate=c, reason=_not_found(lang))
         for c in wanted

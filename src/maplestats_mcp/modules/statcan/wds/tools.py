@@ -391,9 +391,7 @@ async def wds_get_data_from_vectors(
         if not substitution.enabled():
             raise
         if request.active:
-            raise substitution.with_fix(
-                exc, lang, _levels_only("en"), _levels_only("fr")
-            ) from exc
+            raise substitution.with_fix(exc, lang, _levels_only("en"), _levels_only("fr")) from exc
         return await bulk_fallback.vectors(exc, vector_ids, latest_n, lang)
 
 
@@ -526,9 +524,7 @@ async def wds_get_data_from_cube_coord(
         if not substitution.enabled():
             raise
         if request.active:
-            raise substitution.with_fix(
-                exc, lang, _levels_only("en"), _levels_only("fr")
-            ) from exc
+            raise substitution.with_fix(exc, lang, _levels_only("en"), _levels_only("fr")) from exc
         return await bulk_fallback.coordinates(exc, pid, padded, latest_n, lang)
 
 

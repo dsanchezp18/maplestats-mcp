@@ -26,7 +26,6 @@ PortalKey = Literal[
     "ab",
     "qc",
     "nt",
-    "yt",
     "montreal",
     "toronto",
     "regina",

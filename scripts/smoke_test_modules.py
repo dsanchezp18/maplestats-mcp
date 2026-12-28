@@ -570,25 +570,6 @@ STEPS: list[Step] = [
         {"query": "population estimates newfoundland"},
         _non_empty("datasets"),
     ),
-    # Yukon Bureau of Statistics: only catalogue URLs are read; the portal served
-    # the rent table under a made-up file name (2026-10-03).
-    Step("yukon_stats", "yukon_stats_list_tables", {"query": "rent"}, _non_empty("tables")),
-    Step(
-        "yukon_stats",
-        "yukon_stats_query_table",
-        lambda ctx: {"url": ctx["yukon_stats_list_tables"]["tables"][0]["url"], "limit": 2},
-        _non_empty("rows"),
-    ),
-    Step(
-        "yukon_stats",
-        "yukon_stats_query_table",
-        lambda ctx: {
-            "url": ctx["yukon_stats_list_tables"]["tables"][0]["url"].replace(
-                "/download/", "/download/zz-"
-            )
-        },
-        expect_error="pass that exact URL",
-    ),
     # BC Geographic Warehouse
     Step(
         "bcgw",

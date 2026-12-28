@@ -178,17 +178,6 @@ async def nt() -> None:
     check(listing.sheet_chosen_by == "none", "nt traffic workbook without sheet -> sheet list")
 
 
-async def yt() -> None:
-    median = await files.read_resource("yt", "e4770cee-daf9-4fb7-8646-1adb84bc4abf", limit=2)
-    check(median.format == "csv" and "median_age" in median.all_columns, "yt median age CSV")
-    await expect_error(
-        "yt 53 MB population CSV",
-        UpstreamError,
-        files.read_resource("yt", "9639c193-0dfb-440a-a864-c1ea50efb874"),
-        "stops at",
-    )
-
-
 async def regina() -> None:
     permits = await files.read_resource("regina", "dcea70fc-87dd-4e04-bc34-b3ce6580daac", limit=2)
     check(
@@ -259,7 +248,6 @@ PORTALS: dict[str, Callable[[], Awaitable[None]]] = {
     "on": on,
     "bc": bc,
     "nt": nt,
-    "yt": yt,
     "regina": regina,
     "montreal": montreal,
     "qc": qc,

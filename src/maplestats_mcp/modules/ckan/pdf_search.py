@@ -142,7 +142,9 @@ def search(
         except Exception:  # a damaged page is skipped like a page without text  # noqa: BLE001
             text = ""
         # Dot leaders between a row label and its figures run to hundreds of characters.
-        lines = [_SPACES.sub(" ", _LEADERS.sub(" ... ", line)).strip() for line in text.splitlines()]
+        lines = [
+            _SPACES.sub(" ", _LEADERS.sub(" ... ", line)).strip() for line in text.splitlines()
+        ]
         lines = [line for line in lines if line]
         if sum(len(line) for line in lines) < _MIN_TEXT:
             no_text.append(number)

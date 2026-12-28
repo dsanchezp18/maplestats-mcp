@@ -2032,7 +2032,7 @@ FR: dict[str, str] = {
         "tableaux Excel du Bureau de la statistique des T.N.-O. (recherche par mots)"
     ),
     "Yukon": "Yukon",
-    "Yukon Bureau of Statistics tables": "tableaux du Bureau des statistiques du Yukon",
+    "StatCan tables with Yukon as a geography": "tableaux de StatCan avec le Yukon comme géographie",
     "Nunavut": "Nunavut",
     "StatCan tables with Nunavut as a geography": (
         "tableaux de Statistique Canada qui ont le Nunavut comme géographie"

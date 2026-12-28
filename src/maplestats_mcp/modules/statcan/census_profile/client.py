@@ -394,7 +394,7 @@ _NAME_LEVELS = (
 
 
 def _sgc_of_province(text: str) -> str | None:
-    """"ON", "Ontario" or "35" as the province's SGC code; None for any other text."""
+    """ "ON", "Ontario" or "35" as the province's SGC code; None for any other text."""
     upper = _PROVINCE_NAMES.get(text.strip().lower(), text.strip().upper())
     sgc = _PROVINCE_SGC.get(upper, upper)
     return sgc if sgc in _PROVINCE_SGC.values() else None

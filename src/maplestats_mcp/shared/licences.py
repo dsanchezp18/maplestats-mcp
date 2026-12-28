@@ -40,11 +40,6 @@ OGL_BC = (
     "Columbia.'"
 )
 
-OGL_YUKON = (
-    "Open Government Licence - Yukon (https://open.yukon.ca/open-government-licence-yukon). "
-    "Attribution: 'Contains information licensed under the Open Government Licence - Yukon.'"
-)
-
 OGL_NL = (
     "Open Government Licence - Newfoundland and Labrador 1.0 "
     "(https://opendata.gov.nl.ca/public/opendata/page/?page-id=licence). Attribution: 'Contains "
@@ -348,7 +343,7 @@ SOURCE_LICENCES: dict[str, str] = {
     "elections-provincial": (
         "Terms differ by election agency; see the per-province licence notes in limits."
     ),
-    # British Columbia, Yukon, Newfoundland and Labrador
+    # British Columbia, Newfoundland and Labrador
     "bc_lobbyists": (
         "Open Data Licence for the Office of the Registrar of Lobbyists for British Columbia "
         "(https://www.lobbyistsregistrar.bc.ca/media/1285/open-data-licence-for-the-office-of-"
@@ -361,8 +356,6 @@ SOURCE_LICENCES: dict[str, str] = {
     "bcgw": OGL_BC
     + " Some BC Geographic Warehouse layers carry other terms; check the layer's record.",
     "drivebc": OGL_BC + " The Open511 API is also under the BC Government API Terms of Use.",
-    "yukon-stats": OGL_YUKON,
-    "yukon-bureau-of-statistics": OGL_YUKON,
     "nl-opendata": OGL_NL,
     "nl-stats": NL_STATS_TERMS,
     "nl-statistics-agency": NL_STATS_TERMS,
@@ -883,12 +876,6 @@ OGL_BC_FR = (
     "Colombie-Britannique. »"
 )
 
-OGL_YUKON_FR = (
-    "Licence du gouvernement ouvert – Yukon (https://open.yukon.ca/open-government-licence-yukon). "
-    "Attribution : « Contient des renseignements visés par la Licence du gouvernement ouvert – "
-    "Yukon. »"
-)
-
 OGL_NL_FR = (
     "Licence du gouvernement ouvert – Terre-Neuve-et-Labrador 1.0 "
     "(https://opendata.gov.nl.ca/public/opendata/page/?page-id=licence). Attribution : « Contient "
@@ -974,8 +961,6 @@ _PROVINCIAL_FR: dict[str, str] = {
     "drivebc": OGL_BC_FR
     + " L'API Open511 relève aussi des conditions d'utilisation des API du gouvernement de la "
     "Colombie-Britannique (BC Government API Terms of Use).",
-    "yukon-stats": OGL_YUKON_FR,
-    "yukon-bureau-of-statistics": OGL_YUKON_FR,
     "nl-opendata": OGL_NL_FR,
     "nl-stats": NL_STATS_TERMS_FR,
     "nl-statistics-agency": NL_STATS_TERMS_FR,
@@ -1050,7 +1035,7 @@ _PROVINCIAL_FR: dict[str, str] = {
 }
 LICENCES_FR.update(
     {SOURCE_LICENCES[source]: text for source, text in _PROVINCIAL_FR.items()}
-    | {OGL_ALBERTA: OGL_ALBERTA_FR, OGL_BC: OGL_BC_FR, OGL_YUKON: OGL_YUKON_FR, OGL_NL: OGL_NL_FR}
+    | {OGL_ALBERTA: OGL_ALBERTA_FR, OGL_BC: OGL_BC_FR, OGL_NL: OGL_NL_FR}
     | {ON_PSSD_TERMS: ON_PSSD_TERMS_FR}
 )
 
@@ -1084,7 +1069,6 @@ COMMERCIAL_USE: dict[str, CommercialUse] = {
     OGL_CANADA: "allowed",
     OGL_ALBERTA: "allowed",
     OGL_BC: "allowed",
-    OGL_YUKON: "allowed",
     OGL_NL: "allowed",
     AB_ECONOMIC_TERMS: "allowed",
     # "freely use, copy, distribute and transmit", and section 1.3 sets the

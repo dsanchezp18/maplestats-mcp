@@ -21,7 +21,6 @@ def test_pick_keeps_english_as_written():
 @pytest.mark.parametrize(
     ("source", "name"),
     [
-        ("yukon-stats", "Licence du gouvernement ouvert – Yukon"),
         ("bcgw", "Licence du gouvernement ouvert – Colombie-Britannique"),
         ("nl-opendata", "Licence du gouvernement ouvert – Terre-Neuve-et-Labrador"),
     ],
@@ -38,7 +37,6 @@ def test_french_licence_for_portal_families_and_feeds():
 
 
 def test_english_licence_unchanged():
-    assert _licence("yukon-stats", "en").startswith("Open Government Licence - Yukon")
     assert _licence("epcor", "en").startswith("Terms not stated by the publisher (EPCOR)")
 
 

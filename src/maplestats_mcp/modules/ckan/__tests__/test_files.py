@@ -333,10 +333,10 @@ async def test_datastore_404_falls_back_to_the_file(httpx_mock):
 
 
 async def test_portal_without_datastore_reads_the_file_even_if_flagged_active(httpx_mock):
-    url = "https://open.yukon.ca/dataset/x/resource/y/download/t.csv"
+    url = "https://open.alberta.ca/dataset/x/resource/y/download/t.csv"
     _mock_api(httpx_mock, _resource(url, datastore_active=True))
     httpx_mock.add_response(url=url, content=b"a,b,c\n1,2,3\n")
-    result = await files.read_resource("yt", RES)
+    result = await files.read_resource("ab", RES)
     assert result.read_via == "file"
 
 

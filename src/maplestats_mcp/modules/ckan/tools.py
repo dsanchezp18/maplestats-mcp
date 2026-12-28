@@ -57,7 +57,7 @@ async def ckan_list_portals(lang: Lang = "en") -> PortalList:
     which portals support tags, groups, and row-level DataStore queries.
     Portals: federal (open.canada.ca), on (Ontario), bc (British
     Columbia), ab (Alberta), qc (Québec, Données Québec), nt (Northwest
-    Territories), yt (Yukon), montreal, toronto, regina, niagara
+    Territories), montreal, toronto, regina, niagara
     (Niagara Region and its municipalities).
     Keywords: CKAN, list portals, portal key, which catalogues, supported
     portals, available portals, portal directory, coverage, DataStore support.
@@ -83,7 +83,7 @@ async def ckan_search_datasets(
 
     Use for: finding a dataset by topic on open.canada.ca (portal
     "federal", ~48,000 datasets incl. CRA, OSFI, Health Canada, ESDC,
-    Elections Canada), Ontario, BC, Alberta, Québec, NWT, Yukon,
+    Elections Canada), Ontario, BC, Alberta, Québec, NWT,
     Montréal, Toronto, Regina or Niagara. Empty `query` matches everything;
     narrow with Solr `fq`, e.g. "organization:statcan" or
     "res_format:CSV". `rows` ≤ 100; page with `start`. `sort` e.g.
@@ -100,7 +100,7 @@ async def ckan_search_datasets(
     trouver un jeu de données, catalogue de données, gouvernement ouvert,
     ouvert.canada.ca, Données Québec, Ville de Montréal, données ouvertes
     de l'Ontario, de la Colombie-Britannique, de l'Alberta, du Québec,
-    des Territoires du Nord-Ouest, du Yukon, de Toronto, de Regina,
+    des Territoires du Nord-Ouest, de Toronto, de Regina,
     fédéral, provincial, municipal, découvrir, parcourir, filtre, permis
     d'affaires, inspections des restaurants, demandes d'aménagement.
     """
@@ -297,7 +297,7 @@ async def ckan_datastore_search(
     """Query rows from a DataStore-backed CKAN resource (tabular data, not just metadata).
 
     Use for: reading actual records from a table on any CKAN portal
-    except Yukon and Alberta (neither has DataStore-active resources).
+    except Alberta (no DataStore-active resources).
     Only resources with
     `datastore_active: true` work; for a file-only resource use
     ckan_read_resource. `filters` is exact-match per column,
@@ -385,7 +385,7 @@ async def ckan_describe_resource(
     """List the sheets and columns of the Excel or CSV file behind a CKAN resource.
 
     Use for: looking inside a file-only dataset before reading it, on federal
-    (open.canada.ca), Ontario, BC, Québec, Montréal, NWT, Yukon,
+    (open.canada.ca), Ontario, BC, Québec, Montréal, NWT,
     Regina and Alberta portals (not Toronto: its robots.txt disallows automated file downloads). Most of their tabular datasets have no
     DataStore (`datastore_active` false), so the file is the only route to
     the numbers: ECCC wastewater indicators, CRA tax statistics and
@@ -433,7 +433,7 @@ async def ckan_read_resource(
 
     Use for: getting the numbers of a file-only dataset (no DataStore) on
     federal (open.canada.ca), Ontario, BC, Québec, Montréal, NWT,
-    Yukon, Regina or Alberta (not Toronto, whose robots.txt disallows automated file downloads): ECCC wastewater indicators, tax filer
+    Regina or Alberta (not Toronto, whose robots.txt disallows automated file downloads): ECCC wastewater indicators, tax filer
     statistics and child benefits by FSA, DFO salmon escapement, ESDC
     temporary foreign worker data, ISED insolvency statistics, Finance
     budget tables, Ontario tourism, education and farm finance workbooks, BC
@@ -494,7 +494,7 @@ async def ckan_search_pdf(
     Use for: a figure or statement inside a PDF-only publication: the
     Government of Alberta annual report and ministry annual reports on Open
     Alberta, budget and fiscal documents, statistical bulletins and program
-    reports on the federal, Ontario, BC, Québec, Montréal, NWT, Yukon, Regina
+    reports on the federal, Ontario, BC, Québec, Montréal, NWT, Regina
     portals (not Toronto). `resource_id` comes from ckan_get_dataset, or is the
     https link of a PDF on that government's own sites (portal bc: *.gov.bc.ca;
     on: *.gov.on.ca; qc: *.gouv.qc.ca; federal: *.canada.ca, *.gc.ca), read

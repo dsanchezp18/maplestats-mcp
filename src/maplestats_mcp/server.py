@@ -656,7 +656,7 @@ async def _call_with_schema(
 
 
 def _unknown_tool(name: str, catalog: list[str]) -> NotFoundError:
-    """"Unknown tool", with the names it was likely meant to be."""
+    """ "Unknown tool", with the names it was likely meant to be."""
     # A name is echoed back, so a 100,000-character one is cut (live 2026-11-03).
     shown = name if len(name) <= 100 else name[:100] + "..."
     close = _close_tool_names(name, catalog)
@@ -696,6 +696,9 @@ class DirectNameMiddleware(Middleware):
             resolved = _resolve_tool_name(name, catalog)
             if resolved is None:
                 # ToolError: the protocol handler replaces a NotFoundError's text.
+                wire = context.fastmcp_context and context.fastmcp_context.request_context
+                if not wire:
+                    raise
                 raise ToolError(str(_unknown_tool(name, catalog))) from None
             message = context.message.model_copy(update={"name": resolved})
             return await call_next(context.copy(message=message))
@@ -874,7 +877,7 @@ Sources, by tool-name prefix:
   pages, possibly full-table files) with a captcha only a person can pass: an
   error naming it is StatCan's block, not a MapleStats outage; say so and use
   the route it names; wds_ still answers.
-- Provinces: bc_stats_, isq_ (Quebec), nl_stats_, yukon_stats_, nwt_stats_,
+- Provinces: bc_stats_, isq_ (Quebec), nl_stats_, nwt_stats_,
   ab_economic_ (dashboard), ab_opendata_ (budget, projections), mb_stats_,
   sk_stats_, on_finance_ (population projections).
 - borealis_ (university data tables, DDI metadata).
