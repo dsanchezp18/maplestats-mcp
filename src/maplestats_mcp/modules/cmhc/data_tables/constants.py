@@ -71,3 +71,9 @@ CACHE_TTL_TABLE_SECONDS = 24 * 60 * 60  # 24h
 # changes once published (it is a specific historical file) -- cached
 # long, same reasoning as CACHE_TTL_TABLE_SECONDS.
 CACHE_TTL_DOWNLOAD_SECONDS = 24 * 60 * 60  # 24h
+
+# cmhc_dt_read_table: the published files live on the assets host. The size and row
+# limits are those of the other file readers.
+FILE_HOSTS = frozenset({"assets.cmhc-schl.gc.ca", "www.cmhc-schl.gc.ca"})
+FILE_MAX_BYTES = 40 * 1024 * 1024
+FILE_ROWS_MAX = 1000

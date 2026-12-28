@@ -431,6 +431,10 @@ class FileStructure(BaseModel):
     sheets: list[FileSheet]
     total_sheets: int
     truncated: bool
+    members: list[str] = Field(
+        default_factory=list,
+        description="CSV and Excel files inside a ZIP resource; pass one as `member`.",
+    )
     provenance: Provenance
 
 
@@ -469,6 +473,10 @@ class FileRows(BaseModel):
     total_rows: int = Field(description="Rows that matched, before offset and limit.")
     offset: int
     truncated: bool
+    members: list[str] = Field(
+        default_factory=list,
+        description="CSV and Excel files inside a ZIP resource; pass one as `member`.",
+    )
     provenance: Provenance
 
 

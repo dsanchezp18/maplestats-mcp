@@ -18,9 +18,11 @@ from __future__ import annotations
 import codecs
 import csv
 import io
+import stat
 import zipfile
+import zlib
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, time
 from itertools import chain, islice
@@ -28,7 +30,7 @@ from pathlib import PurePosixPath
 from typing import Any, Literal
 from urllib.parse import unquote, urlsplit
 
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, TooLarge, UpstreamError
 from maplestats_mcp.shared.executor import check_deadline
 from maplestats_mcp.shared.fr_typography import call_error
 from maplestats_mcp.shared.i18n import pick
@@ -46,6 +48,7 @@ FileFormat = Literal["xlsx", "xls", "csv"]
 CSV_SHEET = "csv"
 
 # Biggest files seen: a 10.4 MB wildfire CSV and 2.3 MB traffic workbooks (Alberta).
+MAX_ZIP_ENTRIES = 2000
 MAX_SCAN_ROWS = 1_000_000
 CSV_FIELD_LIMIT = 2**22
 HEADER_SEARCH_ROWS = 30
@@ -321,20 +324,10 @@ def _is_number(cell: str) -> bool:
     return True
 
 
-def scan_rows(
-    rows: Iterable[list[str]],
-    *,
-    csv_like: bool,
-    header_row: int | None = None,
-    header_rows: int = 1,
-    columns: list[str] | None = None,
-    filters: dict[str, str] | None = None,
-    contains: str | None = None,
-    offset: int = 0,
-    limit: int = ROWS_LIMIT_DEFAULT,
-    max_page_cells: int | None = None,
-) -> ScanResult:
-    """One pass over `rows`: header, filters, count, and the requested page."""
+def split_header(
+    rows: Iterable[list[str]], *, csv_like: bool, header_row: int | None, header_rows: int
+) -> tuple[int | None, list[str], int, Iterator[list[str]]]:
+    """The header's 0-based index, column names, width, and the rows below it."""
     if header_row is not None and header_row > MAX_HEADER_ROW:
         raise call_error(
             InvalidInput,
@@ -359,6 +352,27 @@ def scan_rows(
     header = [" ".join(r[i] for r in block if i < len(r) and r[i]) for i in range(width)]
     names = _unique_names(header, width)
     after = buffer[header_index + header_rows :] if header_index is not None else buffer
+
+    return header_index, names, width, chain(after, iterator)
+
+
+def scan_rows(
+    rows: Iterable[list[str]],
+    *,
+    csv_like: bool,
+    header_row: int | None = None,
+    header_rows: int = 1,
+    columns: list[str] | None = None,
+    filters: dict[str, str] | None = None,
+    contains: str | None = None,
+    offset: int = 0,
+    limit: int = ROWS_LIMIT_DEFAULT,
+    max_page_cells: int | None = None,
+) -> ScanResult:
+    """One pass over `rows`: header, filters, count, and the requested page."""
+    header_index, names, width, after = split_header(
+        rows, csv_like=csv_like, header_row=header_row, header_rows=header_rows
+    )
 
     by_name = {_normal(n): i for i, n in enumerate(names)}
 
@@ -392,7 +406,7 @@ def scan_rows(
     wide_rows = 0
     # Columns the caller chose are all it asked for, unless `contains` matched past them.
     every_cell = not columns or needle is not None
-    for row in chain(after, iterator):
+    for row in after:
         if not any(row):
             continue
         scanned += 1
@@ -727,4 +741,132 @@ def scan(
             UpstreamError,
             f"could not read the file: {exc}",
             f"impossible de lire le fichier : {exc}",
+        ) from exc
+
+
+def with_rows[T](
+    body: bytes,
+    fmt: FileFormat,
+    sheet: str,
+    consume: Callable[[Iterable[list[str]]], T],
+) -> T:
+    """Call `consume(rows)` over one whole sheet, every row from the first."""
+    try:
+        if fmt == "csv":
+            return consume(_csv_rows(body))
+        if fmt == "xlsx":
+            book = _open_xlsx(body)
+            try:
+                worksheet = book[sheet]
+                _fix_dimensions(worksheet)
+                return consume(_xlsx_rows(worksheet))
+            finally:
+                book.close()
+        book = _open_xls(body, formats=True)
+        return consume(_xls_rows(book, book.sheet_by_name(sheet)))
+    except (InvalidInput, UpstreamError):
+        raise
+    except Exception as exc:
+        raise call_error(
+            UpstreamError,
+            f"could not read the file: {exc}",
+            f"impossible de lire le fichier : {exc}",
+        ) from exc
+
+
+def with_table[T](
+    body: bytes,
+    fmt: FileFormat,
+    sheet: str,
+    *,
+    header_row: int | None,
+    header_rows: int,
+    consume: Callable[[list[str], Iterator[list[str]]], T],
+) -> T:
+    """Call `consume(column_names, data_rows)` over one whole sheet."""
+
+    def run(rows: Iterable[list[str]]) -> T:
+        _, names, _, after = split_header(
+            rows, csv_like=fmt == "csv", header_row=header_row, header_rows=header_rows
+        )
+        return consume(names, after)
+
+    return with_rows(body, fmt, sheet, run)
+
+
+def zip_table(
+    body: bytes, member: str | None, max_bytes: int
+) -> tuple[list[str], str | None, bytes | None]:
+    """The CSV and Excel files in a ZIP: their paths, the one chosen, and its bytes.
+
+    A workbook (itself a ZIP) comes back whole with no paths. With several tables and
+    no `member`, nothing is read. Members are read into memory, never to disk.
+    """
+    try:
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            if is_workbook_archive(archive):
+                return [], None, body
+            entries = archive.infolist()
+            if len(entries) > MAX_ZIP_ENTRIES:
+                raise call_error(
+                    TooLarge,
+                    f"the ZIP has more than {MAX_ZIP_ENTRIES} entries.",
+                    f"le ZIP contient plus de {MAX_ZIP_ENTRIES} entrées.",
+                )
+            tables: dict[str, zipfile.ZipInfo] = {}
+            for entry in entries:
+                path = PurePosixPath(entry.filename)
+                if (
+                    path.suffix.lower() not in (".csv", ".xlsx", ".xls")
+                    or entry.is_dir()
+                    or stat.S_ISLNK(entry.external_attr >> 16)
+                    or "__MACOSX" in path.parts
+                    or path.name.startswith("._")
+                ):
+                    continue
+                if entry.filename in tables:
+                    raise call_error(
+                        UpstreamError,
+                        f"the ZIP contains duplicate table paths: {entry.filename!r}.",
+                        f"le ZIP contient des chemins de table en double : {entry.filename!r}.",
+                    )
+                tables[entry.filename] = entry
+            if not tables:
+                raise call_error(
+                    InvalidInput,
+                    "the ZIP contains no CSV, XLS or XLSX files.",
+                    "le ZIP ne contient aucun fichier CSV, XLS ou XLSX.",
+                )
+            names = list(tables)
+            if member is None and len(tables) > 1:
+                return names, None, None
+            chosen = member if member is not None else names[0]
+            entry = tables.get(chosen)
+            if entry is None:
+                raise call_error(
+                    InvalidInput,
+                    f"no table at {chosen!r}; omit member to discover the ZIP's table paths.",
+                    f"aucune table à {chosen!r} ; omettez member pour découvrir les chemins du ZIP.",
+                )
+            if entry.file_size > max_bytes:
+                raise call_error(
+                    TooLarge,
+                    f"the selected ZIP member exceeds {max_bytes} bytes uncompressed.",
+                    f"le fichier choisi dépasse {max_bytes} octets une fois décompressé.",
+                )
+            if entry.flag_bits & 1 or entry.compress_type not in (
+                zipfile.ZIP_STORED,
+                zipfile.ZIP_DEFLATED,
+            ):
+                raise call_error(
+                    UpstreamError,
+                    "the selected ZIP member is encrypted or uses unsupported compression.",
+                    "le fichier choisi est chiffré ou utilise une compression non prise en charge.",
+                )
+            return names, chosen, archive.read(entry)
+    except (zipfile.BadZipFile, zlib.error, EOFError) as exc:
+        raise call_error(
+            UpstreamError,
+            "could not read the ZIP archive.",
+            "impossible de lire l'archive ZIP.",
         ) from exc

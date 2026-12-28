@@ -65,6 +65,10 @@ ASP.NET app):
 
 from __future__ import annotations
 
+import re
+import unicodedata
+from collections.abc import Iterable
+from itertools import chain, islice
 from typing import Any, NoReturn
 from urllib.parse import unquote, urljoin, urlparse
 
@@ -74,6 +78,8 @@ from defusedxml import DefusedXmlException, ElementTree
 
 from maplestats_mcp.modules.cmhc.data_tables import constants
 from maplestats_mcp.modules.cmhc.data_tables.schemas import (
+    CmhcSheet,
+    CmhcTableRows,
     DownloadLink,
     EditionOption,
     GeographyOption,
@@ -81,6 +87,7 @@ from maplestats_mcp.modules.cmhc.data_tables.schemas import (
     TableList,
     TableSummary,
 )
+from maplestats_mcp.shared import file_download, file_tables
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
@@ -653,6 +660,215 @@ def _file_name(url: str) -> str:
     return unquote(urlparse(url).path.rsplit("/", 1)[-1])
 
 
+def _geography_slug(name: str) -> str:
+    """'St. John's' -> 'st-johns', 'Greater Sudbury/Grand Sudbury' -> 'greater-sudbury'."""
+    plain = unicodedata.normalize("NFKD", name.split("/")[0].removesuffix(" CMA"))
+    plain = "".join(c for c in plain if not unicodedata.combining(c)).casefold()
+    plain = re.sub(r"['’.]", "", plain)
+    return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
+
+
+async def _published_url(
+    table: TableDetail, geography_id: str, edition_id: str, lang: str
+) -> str | None:
+    """A Rental Market Report city or province file at CMHC's own published path.
+
+    The resolver answers with every field null for every geography but Canada on
+    this table (checked live 2026-12-28), while the files are published beside
+    Canada's as rmr-<geography>-<year>-en.xlsx. Only that file name is formed,
+    and only a file the host confirms is returned.
+    """
+    default = table.default_download_url or ""
+    if lang != "en" or "/rmr-canada-" not in default:
+        return None
+    name = next((g.name for g in table.geographies if g.id == geography_id), "")
+    year = next((e.label for e in table.editions if e.id == edition_id), "")
+    if not name or not re.fullmatch(r"\d{4}", year):
+        return None
+    folder = default.split("?")[0].rsplit("/", 2)[0]
+    url = f"{folder}/{year}/rmr-{_geography_slug(name)}-{year}-en.xlsx"
+    await _limiter().acquire()
+    try:
+        await get_raw(url, headers={"Range": "bytes=0-3"})
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            return None
+        _raise_for_status(exc, url, lang)
+    except httpx.HTTPError as exc:
+        raise _no_answer(url, lang) from exc
+    return url
+
+
+def _option(given: str | None, options: list[tuple[str, str]], what: str, lang: str) -> str | None:
+    """An option's id from its id or name; None (the default) stays None."""
+    if given is None:
+        return None
+    wanted = _geography_slug(given)
+    for ident, name in options:
+        if given == ident or _geography_slug(name) == wanted:
+            return ident
+    names = [name for _, name in options]
+    _raise(
+        InvalidInput,
+        f"unknown {what} {given!r}; choose one of {names}.",
+        f"{what} inconnu : {given!r} ; choisissez parmi {names}.",
+        lang,
+    )
+
+
+def _sheet_titles(body: bytes, fmt: file_tables.FileFormat, names: list[str]) -> list[CmhcSheet]:
+    """Each sheet with its first text cell: CMHC titles its tables there, not on the tab."""
+
+    def first(rows: Iterable[list[str]]) -> str:
+        for row in islice(rows, 8):
+            for cell in row:
+                if cell.strip():
+                    return " ".join(cell.split())[:200]
+        return ""
+
+    return [CmhcSheet(sheet=n, title=file_tables.with_rows(body, fmt, n, first)) for n in names]
+
+
+def _column_names(upper: list[str], lower: list[str], width: int) -> list[str]:
+    """One name per column from CMHC's two header rows.
+
+    The upper row (bedroom types) is merged over its columns, so it is carried
+    right. A column with no name of its own is the reliability ("flag") or
+    change mark of the value on its left.
+    """
+    names: list[str] = []
+    group = ""
+    for i in range(width):
+        top = upper[i].strip() if i < len(upper) else ""
+        label = lower[i].strip() if i < len(lower) else ""
+        group = top or group
+        if label:
+            name = " ".join(f"{group} {label}".split())
+        elif not names:
+            name = "column_1"
+        elif names[-1].endswith(" flag"):
+            name = names[-1].removesuffix(" flag") + " change"
+        else:
+            name = names[-1].removesuffix(" change") + " flag"
+        while name in names:
+            name += " +"
+        names.append(name)
+    return names
+
+
+def _rows_page(
+    rows: Iterable[list[str]], contains: str | None, offset: int, limit: int
+) -> tuple[str, list[str], list[dict[str, str]], int]:
+    """(title, column names, the page of rows, matching rows) of one CMHC sheet."""
+    iterator = iter(rows)
+    head = list(islice(iterator, 25))
+    filled = [sum(1 for c in r if c.strip()) for r in head]
+    # The header is the first row with three or more cells; a row of years or
+    # bedroom types above the labels has its first cell empty.
+    at = next((i for i, n in enumerate(filled) if n >= 3), 0)
+    upper: list[str] = []
+    if at + 1 < len(head) and not (head[at][0] if head[at] else "").strip() and filled[at + 1] >= 3:
+        upper, at = head[at], at + 1
+    elif at and filled[at - 1] and not head[at - 1][0].strip():
+        upper = head[at - 1]
+    title = next((" ".join(c.split()) for r in head[:at] for c in r if c.strip()), "")
+    data = list(chain(head[at + 1 :], iterator))
+    width = max((len(r) for r in [*head[at : at + 1], *data[:50]]), default=0)
+    names = _column_names(upper, head[at] if head else [], width)
+    needle = contains.casefold() if contains else None
+    matched = [
+        r for r in data if any(r) and (needle is None or any(needle in c.casefold() for c in r))
+    ]
+    page = [
+        {n: r[i] for i, n in enumerate(names) if i < len(r) and r[i]}
+        for r in matched[offset : offset + limit]
+    ]
+    return title, names, page, len(matched)
+
+
+async def read_table_file(
+    category: str,
+    slug: str,
+    *,
+    geography: str | None = None,
+    edition: str | None = None,
+    sheet: str | None = None,
+    contains: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    lang: str = "en",
+) -> CmhcTableRows:
+    if not 1 <= limit <= constants.FILE_ROWS_MAX or offset < 0:
+        _raise(
+            InvalidInput,
+            f"limit must be 1 to {constants.FILE_ROWS_MAX} and offset 0 or more.",
+            f"limit doit être entre 1 et {constants.FILE_ROWS_MAX} et offset 0 ou plus.",
+            lang,
+        )
+    table = await get_table(category, slug, lang=lang)
+    geography_id = _option(
+        geography, [(g.id, g.name) for g in table.geographies], "geography", lang
+    )
+    edition_id = _option(edition, [(e.id, e.label) for e in table.editions], "edition", lang)
+    link = await get_download_url(
+        category, table.slug, geography_id=geography_id, edition_id=edition_id, lang=lang
+    )
+    url = link.document_url
+
+    async def fetch() -> file_download.Downloaded:
+        return await file_download.download(
+            url,
+            allow_host=lambda host: host in constants.FILE_HOSTS,
+            limiter_for=lambda _host: _limiter(),
+            max_bytes=constants.FILE_MAX_BYTES,
+            context="cmhc_dt_read_table",
+            timeout=90.0,
+        )
+
+    downloaded, cached = await file_download.cached_download(
+        file_download.cache_key(url), constants.CACHE_TTL_DOWNLOAD_SECONDS, fetch
+    )
+    body = downloaded.body
+    fmt = file_tables.detect_format(body, "xlsx")
+    names = [n for n, _, _ in await run_parse(file_tables.sheet_sizes, body, fmt)]
+    result = CmhcTableRows(
+        document_url=url,
+        geography=next((g.name for g in table.geographies if g.id == link.geography_id), None),
+        edition=next((e.label for e in table.editions if e.id == link.edition_id), None),
+        provenance=make_provenance(
+            source="cmhc-dt",
+            url=url,
+            cached=cached,
+            schema_name="cmhc.data_tables.CmhcTableRows",
+            lang=lang,
+        ),
+    )
+    if sheet is None and len(names) > 1:
+        titles = await run_parse(_sheet_titles, body, fmt, names)
+        needle = (contains or "").casefold()
+        result.sheets = [t for t in titles if needle in f"{t.sheet} {t.title}".casefold()] or titles
+        return result
+    chosen = sheet if sheet is not None else names[0]
+    if chosen not in names:
+        _raise(
+            InvalidInput,
+            f"unknown sheet {chosen!r}; sheets are {names}.",
+            f"feuille inconnue {chosen!r} ; les feuilles sont {names}.",
+            lang,
+        )
+    title, columns, rows, total = await run_parse(
+        file_tables.with_rows,
+        body,
+        fmt,
+        chosen,
+        lambda r: _rows_page(r, contains, offset, limit),
+    )
+    result.sheet, result.title, result.columns = chosen, title, columns
+    result.rows, result.total_rows, result.offset = rows, total, offset
+    result.truncated = offset + len(rows) < total
+    return result
+
+
 async def get_download_url(
     category: str,
     slug: str,
@@ -760,7 +976,15 @@ async def get_download_url(
             )
         return body
 
-    details, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_DOWNLOAD_SECONDS, fetch)
+    try:
+        details, was_cached = await cached_fetch(
+            cache_key, constants.CACHE_TTL_DOWNLOAD_SECONDS, fetch
+        )
+    except NotFound:
+        published = await _published_url(table, geography_id, edition_id, lang)
+        if published is None:
+            raise
+        details, was_cached = {"DocumentUrl": published}, False
     document_url = urljoin(constants.BASE_URL, details["DocumentUrl"])
     return DownloadLink(
         document_url=document_url,

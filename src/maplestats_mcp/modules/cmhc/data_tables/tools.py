@@ -23,7 +23,12 @@ from typing import Literal
 from fastmcp.tools import tool
 
 from maplestats_mcp.modules.cmhc.data_tables import client
-from maplestats_mcp.modules.cmhc.data_tables.schemas import DownloadLink, TableDetail, TableList
+from maplestats_mcp.modules.cmhc.data_tables.schemas import (
+    CmhcTableRows,
+    DownloadLink,
+    TableDetail,
+    TableList,
+)
 
 Lang = Literal["en", "fr"]
 
@@ -103,4 +108,43 @@ async def cmhc_dt_get_download_url(
     """
     return await client.get_download_url(
         category, slug, geography_id=geography_id, edition_id=edition_id, lang=lang
+    )
+
+
+@tool
+async def cmhc_dt_read_table(
+    category: str,
+    slug: str,
+    geography: str | None = None,
+    edition: str | None = None,
+    sheet: str | None = None,
+    contains: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    lang: Lang = "en",
+) -> CmhcTableRows:
+    """Read the figures in a CMHC data table's Excel file, any city or past edition.
+
+    Use for: vacancy rates, average rents, turnover and rental universe by
+    zone or municipality within a metropolitan area, and earlier years, from
+    the Rental Market Report data tables (category 'rental-market', slug
+    'rental-market-report-data-tables') and CMHC's other published tables.
+    `geography` and `edition` take a name or year ('Vancouver', '2025'); call
+    first without `sheet` to list the sheets and their titles.
+    Keywords: CMHC, vacancy rate by zone, rent by neighbourhood, rental market
+    report, municipality, excel, past year, turnover rate, apartment.
+    Mots-clés : SCHL, taux d'inoccupation par zone, loyer moyen par secteur,
+    rapport sur le marché locatif, municipalité, Excel, année antérieure,
+    taux de roulement, appartement.
+    """
+    return await client.read_table_file(
+        category,
+        slug,
+        geography=geography,
+        edition=edition,
+        sheet=sheet,
+        contains=contains,
+        limit=limit,
+        offset=offset,
+        lang=lang,
     )

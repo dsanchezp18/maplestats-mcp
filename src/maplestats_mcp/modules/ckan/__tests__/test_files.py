@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import io
 import re
+import zipfile
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from maplestats_mcp.modules.ckan import constants, files, licences
+from maplestats_mcp.modules.ckan import aggregate, constants, files, licences
+from maplestats_mcp.modules.ckan.schemas import Condition
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 PKG = "11111111-2222-3333-4444-555555555555"
@@ -229,12 +231,24 @@ async def test_legacy_xls_is_read(httpx_mock):
     assert result.format == "xls" and result.rows and result.all_columns
 
 
-async def test_csv_label_on_a_zip_file_name_is_refused_before_download(httpx_mock):
-    url = "https://api-proxy.edh-cde.dfo-mpo.gc.ca/catalogue/records/x/attachments/All%20Areas.zip"
-    _mock_api(httpx_mock, _resource(url, "CSV", size=9_871_656))
-    with pytest.raises(InvalidInput, match="'.zip'"):
-        await files.read_resource("federal", RES)
-    assert not any(str(r.url) == url for r in httpx_mock.get_requests())
+async def test_zipped_csv_is_read_and_totalled_from_the_file(httpx_mock):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr(
+            "sr.csv", "Date,Type\n2026-09-01,Trees\n2026-09-02,Trees\n2026-08-01,Bins\n"
+        )
+    url = "https://files.ontario.ca/x/requests.zip"
+    _mock_api(httpx_mock, _resource(url, "ZIP"))
+    httpx_mock.add_response(url=url, content=out.getvalue())
+    result = await aggregate.datastore_aggregate(
+        "on",
+        RES,
+        group_by=["Type"],
+        where=[Condition(column="Date", op="starts_with", value="2026-09")],
+    )
+    assert result.groups == [{"Type": "Trees", "count": 2}] and result.rows_scanned == 3
+    rows = await files.read_resource("on", RES)
+    assert rows.members == ["sr.csv"] and rows.total_rows == 3
 
 
 async def test_header_rows_and_columns_options_reach_the_scan(httpx_mock):

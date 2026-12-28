@@ -45,3 +45,18 @@ FIELD_LABELS = {
     "de_temps_refrn": "Période",
     "nm_temps_refrn": "Période",
 }
+
+# Appended when statistique.quebec.ca does not answer. StatCan's Québec economic
+# regions carry the administrative regions' names, and 17-10-0151 has net
+# intraprovincial migration (member lists read live 2026-12-28).
+REGIONS_FALLBACK_EN = (
+    "For Québec's administrative regions (not MRCs), Statistics Canada publishes the same "
+    "regions as economic regions: population in table 17-10-0150 and its components of "
+    "change, interregional (intraprovincial) migration included, in 17-10-0151 (wds_ tools)."
+)
+REGIONS_FALLBACK_FR = (
+    "Pour les régions administratives du Québec (pas les MRC), Statistique Canada publie "
+    "les mêmes régions comme régions économiques : la population au tableau 17-10-0150 et "
+    "les facteurs d'accroissement, dont la migration interrégionale (intraprovinciale), au "
+    "17-10-0151 (outils wds_)."
+)

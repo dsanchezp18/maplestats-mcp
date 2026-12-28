@@ -3,13 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-import io
-import stat
-import zipfile
-import zlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 import anyio
 
@@ -27,10 +23,8 @@ from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
 _TABULAR_ITEMS = {"CSV", "CSV Collection", "Microsoft Excel", "ZIP", "ZIP Archive"}
-_TABULAR_SUFFIXES = {".csv", ".xlsx", ".xls"}
 # Stored file cap, including Ottawa's inflated 2022 311 archive member.
 _MAX_BYTES = 64 * 1024 * 1024
-_MAX_ZIP_ENTRIES = 2000
 _MAX_PAGE_CELLS = 10_000
 ROWS_LIMIT_MAX = 100
 # Hold one slot across both the download and the scan so concurrent requests
@@ -68,82 +62,6 @@ def _remember(key: str, entry: _Stored) -> None:
     _stored[key] = entry
 
 
-def _select_archive_member(
-    body: bytes, member: str | None, result: FileTableResult, max_bytes: int
-) -> bytes | None:
-    """List full member names or read a single file directly into memory."""
-    try:
-        with zipfile.ZipFile(io.BytesIO(body)) as archive:
-            if file_tables.is_workbook_archive(archive):
-                return body
-            entries = archive.infolist()
-            if len(entries) > _MAX_ZIP_ENTRIES:
-                raise call_error(
-                    TooLarge,
-                    f"the ZIP has more than {_MAX_ZIP_ENTRIES} entries.",
-                    f"le ZIP contient plus de {_MAX_ZIP_ENTRIES} entrées.",
-                )
-            tables: dict[str, zipfile.ZipInfo] = {}
-            for entry in entries:
-                path = PurePosixPath(entry.filename)
-                if (
-                    path.suffix.lower() not in _TABULAR_SUFFIXES
-                    or entry.is_dir()
-                    or stat.S_ISLNK(entry.external_attr >> 16)
-                    or "__MACOSX" in path.parts
-                    or path.name.startswith("._")
-                ):
-                    continue
-                if entry.filename in tables:
-                    raise call_error(
-                        UpstreamError,
-                        f"the ZIP contains duplicate table paths: {entry.filename!r}.",
-                        f"le ZIP contient des chemins de table en double : {entry.filename!r}.",
-                    )
-                tables[entry.filename] = entry
-            if not tables:
-                raise call_error(
-                    InvalidInput,
-                    "the ZIP contains no CSV, XLS or XLSX files.",
-                    "le ZIP ne contient aucun fichier CSV, XLS ou XLSX.",
-                )
-            result.members = list(tables)
-            if member is None and len(tables) > 1:
-                result.selection_required = "member"
-                return None
-            chosen = member if member is not None else next(iter(tables))
-            entry = tables.get(chosen)
-            if entry is None:
-                raise call_error(
-                    InvalidInput,
-                    f"no table at {chosen!r}; omit member to discover the ZIP's table paths.",
-                    f"aucune table à {chosen!r} ; omettez member pour découvrir les chemins du ZIP.",
-                )
-            if entry.file_size > max_bytes:
-                raise call_error(
-                    TooLarge,
-                    f"the selected ZIP member exceeds {max_bytes} bytes uncompressed.",
-                    f"le fichier choisi dépasse {max_bytes} octets une fois décompressé.",
-                )
-            if entry.flag_bits & 1 or entry.compress_type not in (
-                zipfile.ZIP_STORED,
-                zipfile.ZIP_DEFLATED,
-            ):
-                raise call_error(
-                    UpstreamError,
-                    "the selected ZIP member is encrypted or uses unsupported compression.",
-                    "le fichier choisi est chiffré ou utilise une compression non prise en charge.",
-                )
-            result.member = chosen
-            return archive.read(entry)
-    except (zipfile.BadZipFile, zlib.error, EOFError) as exc:
-        raise call_error(
-            UpstreamError,
-            "could not read the ZIP archive.",
-            "impossible de lire l'archive ZIP.",
-        ) from exc
-
-
 def _select_table(
     body: bytes,
     result: FileTableResult,
@@ -155,9 +73,14 @@ def _select_table(
 ) -> bytes | None:
     """The table's own bytes (a ZIP member or the file), or None if a member must be chosen."""
     if body.startswith((b"PK\x03\x04", b"PK\x05\x06")):
-        selected = _select_archive_member(body, member, result, max_bytes)
+        members, chosen, selected = file_tables.zip_table(body, member, max_bytes)
+        if members:
+            result.members = members
         if selected is None:
+            result.selection_required = "member"
             return None
+        if chosen is not None:
+            result.member = chosen
         body = selected
     if member is not None and result.member is None:
         raise call_error(

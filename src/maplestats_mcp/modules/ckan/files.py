@@ -18,7 +18,7 @@ portals' format labels and file names are unreliable: confirmed live
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 from urllib.parse import unquote, urljoin, urlparse
 
@@ -139,9 +139,13 @@ def _check_tabular(declared: str | None, url: str, landing: str | None, lang: st
     fmt = (declared or "").strip().lower().lstrip(".")
     suffix = _suffix(url)
     plain_suffix = suffix.lstrip(".")
+    # A ZIP can hold the tables (Ontario, Québec, DFO); one labelled as a shapefile
+    # or another map format does not.
+    if plain_suffix == "zip" and (fmt == "zip" or fmt not in _NOT_TABULAR_FORMATS):
+        return
     if plain_suffix in _NOT_TABULAR_FORMATS:
         shown = suffix
-    elif fmt in _TABULAR_FORMATS or suffix in _TABULAR_SUFFIXES:
+    elif fmt in _TABULAR_FORMATS or suffix in _TABULAR_SUFFIXES or fmt == "zip":
         return
     elif fmt in _NOT_TABULAR_FORMATS:
         shown = declared or fmt
@@ -405,6 +409,22 @@ def _sniff(body: bytes, resolved: _Resolved, url: str) -> file_tables.FileFormat
         )
 
 
+async def _unzip(
+    body: bytes, member: str | None, lang: str
+) -> tuple[list[str], str | None, bytes | None]:
+    """(tables in the ZIP, the chosen one, its bytes); a plain file passes through."""
+    if body.startswith((b"PK\x03\x04", b"PK\x05\x06")):
+        return await run_parse(file_tables.zip_table, body, member, constants.FILE_MAX_BYTES)
+    if member is not None:
+        raise_localized(
+            InvalidInput,
+            "ckan_read_resource: member applies only to a ZIP file; omit it.",
+            "ckan_read_resource : member s'applique seulement à un fichier ZIP ; omettez-le.",
+            lang,
+        )
+    return [], None, body
+
+
 def _validate_paging(
     limit: int, offset: int, header_row: int | None, header_rows: int, lang: str = "en"
 ) -> None:
@@ -439,12 +459,37 @@ def _validate_paging(
 
 
 async def describe_resource(
-    portal: str, resource_id: str, sheet: str | None = None, lang: str = "en"
+    portal: str,
+    resource_id: str,
+    sheet: str | None = None,
+    lang: str = "en",
+    member: str | None = None,
 ) -> FileStructure:
     resolved, api_cached = await _resolve(portal, resource_id, lang)
     url = _prepare(resolved)
     downloaded, cached = await _fetch_file(resolved, url)
-    body = downloaded.body
+    members, _, table = await _unzip(downloaded.body, member, lang)
+    if table is None:
+        source = resolved.source(url)
+        return FileStructure(
+            source=source,
+            format="zip",
+            file_bytes=len(downloaded.body),
+            sheets=[],
+            total_sheets=0,
+            truncated=False,
+            members=members,
+            provenance=make_provenance(
+                source=f"ckan-{portal}",
+                url=url,
+                cached=cached and api_cached,
+                schema_name="ckan.FileStructure",
+                coverage=source.licence_warning or source.citation,
+                licence=_licence_line(source, lang),
+                lang=lang,
+            ),
+        )
+    body = table
     fmt = _sniff(body, resolved, url)
     sizes = await run_parse(file_tables.sheet_sizes, body, fmt)
     only = _choose_sheet(sizes, sheet, fmt)[0] if sheet is not None else None
@@ -455,7 +500,8 @@ async def describe_resource(
     return FileStructure(
         source=source,
         format=fmt,
-        file_bytes=len(body),
+        file_bytes=len(downloaded.body),
+        members=members,
         datastore_active=None if datastore is None else to_bool(datastore),
         sheets=[
             FileSheet(
@@ -683,6 +729,7 @@ async def read_resource(
     limit: int = constants.FILE_ROWS_DEFAULT,
     offset: int = 0,
     lang: str = "en",
+    member: str | None = None,
 ) -> FileRows:
     _validate_paging(limit, offset, header_row, header_rows, lang)
     resolved, api_cached = await _resolve(portal, resource_id, lang)
@@ -693,7 +740,20 @@ async def read_resource(
             return rows
     url = _prepare(resolved)
     downloaded, cached = await _fetch_file(resolved, url)
-    body = downloaded.body
+    members, _, table = await _unzip(downloaded.body, member, lang)
+    if table is None:
+        empty = _sheet_list(resolved, url, [], "csv", cached and api_cached, offset)
+        empty.format = "zip"
+        empty.members = members
+        empty.provenance.limits = pick(
+            lang,
+            "the ZIP holds several tables and none was requested: pass one of `members` "
+            "as `member`",
+            "le ZIP contient plusieurs tableaux et aucun n'a été demandé : passez l'un des "
+            "`members` dans `member`",
+        )
+        return empty
+    body = table
     fmt = _sniff(body, resolved, url)
     sizes = await run_parse(file_tables.sheet_sizes, body, fmt)
     if not sizes:
@@ -760,6 +820,7 @@ async def read_resource(
     return FileRows(
         source=source,
         read_via="file",
+        members=members,
         format=fmt,
         sheets=_sheet_sizes(sizes, fmt, len(result.all_columns)),
         sheet=chosen,
@@ -790,3 +851,49 @@ async def read_resource(
             lang=lang,
         ),
     )
+
+
+async def scan_resource[T](
+    portal: str,
+    resource_id: str,
+    member: str | None,
+    sheet: str | None,
+    consume: Callable[[list[str], Iterator[list[str]]], T],
+    lang: str = "en",
+) -> tuple[T, FileSource, str | None, str | None]:
+    """Run `consume(column_names, rows)` over a whole file, ZIP member or sheet.
+
+    Returns its answer, the file's source record, and the member and sheet read.
+    """
+    resolved, _ = await _resolve(portal, resource_id, lang)
+    url = _prepare(resolved)
+    downloaded, _ = await _fetch_file(resolved, url)
+    members, chosen_member, body = await _unzip(downloaded.body, member, lang)
+    if body is None:
+        raise_localized(
+            InvalidInput,
+            f"the ZIP holds several tables; pass `member` as one of {members}.",
+            f"le ZIP contient plusieurs tableaux ; passez `member` parmi {members}.",
+            lang,
+        )
+    fmt = _sniff(body, resolved, url)
+    sizes = await run_parse(file_tables.sheet_sizes, body, fmt)
+    chosen = _choose_sheet(sizes, sheet, fmt)[0] if sizes else None
+    if chosen is None:
+        names = [name for name, _, _ in sizes]
+        raise_localized(
+            InvalidInput,
+            f"the workbook has several sheets; pass `sheet` as one of {names}.",
+            f"le classeur compte plusieurs feuilles ; passez `sheet` parmi {names}.",
+            lang,
+        )
+    answer = await run_parse(
+        file_tables.with_table,
+        body,
+        fmt,
+        chosen,
+        header_row=None,
+        header_rows=1,
+        consume=consume,
+    )
+    return answer, resolved.source(url), chosen_member, None if fmt == "csv" else chosen

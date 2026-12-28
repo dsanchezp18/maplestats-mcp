@@ -30,7 +30,8 @@ async def isq_search_tables(
     about 7,000 table page names. lang 'fr' or 'en' keeps one language's
     pages (many tables are French only); with 'all', a slug that has both a
     French and an English page is one hit (`languages` lists both). Pass a
-    result's `table` to isq_get_table.
+    result's `table` to isq_get_table. For administrative regions, StatCan
+    tables 17-10-0150 and 17-10-0151 also cover them.
     Keywords: Quebec statistics, ISQ, regional data, MRC, administrative
     region, health survey, culture statistics, cinema, disposable income,
     Québec tables.

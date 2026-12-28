@@ -333,8 +333,10 @@ async def ckan_datastore_aggregate(
     order: Literal["desc", "asc", "groups"] = "desc",
     limit: int = AGGREGATE_GROUPS_DEFAULT,
     lang: Lang = "en",
+    member: str | None = None,
+    sheet: str | None = None,
 ) -> DatastoreAggregateResult:
-    """Total, count or rank the rows of a CKAN DataStore table on the server (group by).
+    """Total, count or rank the rows of a CKAN table or CSV/Excel/ZIP file (group by).
     metrics are "count" or "function:column" (sum, avg, min, max, count), e.g. "sum:value".
 
     Use for: "which code caused the most delay minutes in March", "collisions
@@ -350,6 +352,8 @@ async def ckan_datastore_aggregate(
     or 'groups'), `limit` up to 1000. Portals with datastore_search_sql compute
     it there (the SELECT is returned); others are paged here, up to 100,000
     rows after '=' and 'in' conditions, which the portal applies.
+    A resource with no DataStore is totalled from its file (up to 40 MB);
+    `member` picks a table in a ZIP, `sheet` a worksheet.
     Keywords: CKAN, DataStore, aggregate, group by, sum, total, count, ranking,
     average, filter rows, open data table, Toronto, Montréal.
     Mots-clés : CKAN, DataStore, agrégation, regrouper, somme, total, compter,
@@ -365,12 +369,18 @@ async def ckan_datastore_aggregate(
         order=order,
         limit=limit,
         lang=lang,
+        member=member,
+        sheet=sheet,
     )
 
 
 @tool
 async def ckan_describe_resource(
-    portal: PortalKey, resource_id: str, sheet: str | None = None, lang: Lang = "en"
+    portal: PortalKey,
+    resource_id: str,
+    sheet: str | None = None,
+    lang: Lang = "en",
+    member: str | None = None,
 ) -> FileStructure:
     """List the sheets and columns of the Excel or CSV file behind a CKAN resource.
 
@@ -392,6 +402,7 @@ async def ckan_describe_resource(
     date and source URL. Reads .xlsx, legacy .xls and CSV/TSV (UTF-8 or
     Windows-1252, delimiter detected); the real format is sniffed from the
     bytes because labels are often wrong. Files over 40 MB are refused.
+    For a ZIP, `members` lists its tables; pass one as `member`.
     Cached 2 hours; API calls are paced per portal.
     Keywords: CKAN, resource file, Excel, xlsx, xls, CSV, sheets, columns, header
     row, file-only dataset, open.canada.ca, Ontario, BC, licence.
@@ -400,7 +411,7 @@ async def ckan_describe_resource(
     données sans DataStore, ouvert.canada.ca, Ontario, Colombie-Britannique,
     licence.
     """
-    return await files.describe_resource(portal, resource_id, sheet, lang)
+    return await files.describe_resource(portal, resource_id, sheet, lang, member=member)
 
 
 @tool
@@ -416,6 +427,7 @@ async def ckan_read_resource(
     limit: int = FILE_ROWS_DEFAULT,
     offset: int = 0,
     lang: Lang = "en",
+    member: str | None = None,
 ) -> FileRows:
     """Read rows of the Excel or CSV file behind a CKAN resource, from any CKAN portal.
 
@@ -441,7 +453,9 @@ async def ckan_read_resource(
     published, cells cut at 500 characters. Every result carries the licence, organization, landing page,
     last-modified date, source URL and a citation line, with a plain warning
     when the licence is not open (BC Access Only, Ontario terms of use, no
-    licence stated). Files over 40 MB are refused.
+    licence stated). Files over 40 MB are refused. For a ZIP, `members` lists
+    its tables; pass one as `member`. ckan_datastore_aggregate counts or totals
+    a file's rows.
     Keywords: CKAN, read file, Excel, xlsx, xls, CSV, rows, filter, file-only dataset,
     wastewater, tax statistics, FSA, salmon, insolvency, budget, tourism.
     Mots-clés : CKAN, lire un fichier, fichier Excel, classeur, xlsx, xls, CSV,
@@ -461,6 +475,7 @@ async def ckan_read_resource(
         limit=limit,
         offset=offset,
         lang=lang,
+        member=member,
     )
 
 
