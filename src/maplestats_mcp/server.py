@@ -534,9 +534,11 @@ class AnnotatedBM25SearchTransform(BM25SearchTransform):
                 "Omit or pass {} for a tool with no required parameters.",
             ] = None,
             detail: Annotated[
-                Literal["brief", "full"] | None,
+                Literal["brief", "full", "table"] | None,
                 "'brief' (the default): values, units, citation, caveats and limits, long "
-                "row lists as CSV. 'full': every field and the full provenance.",
+                "row lists as CSV. 'table': every field and the full provenance, rows as "
+                "CSV. 'full': the same as JSON objects, several times larger; only for code "
+                "that parses them.",
             ] = None,
             ctx: Context = None,  # type: ignore[assignment]  # fastmcp injects it
         ) -> ToolResult:
@@ -794,8 +796,9 @@ tool's result. `detail` is "brief" by default: values, periods, units and
 scale, members, the citation, status flags, caveats and limits, with a
 list of six or more rows written as CSV text ({"format": "csv", "csv": ...}),
 and provenance cut to source, URL, licence and caveats. Pass
-detail="full" for every field and the full provenance block (query time,
-freshness, schema), with rows as JSON objects.
+detail="table" for every field and the full provenance block (query
+time, freshness, schema), rows as CSV; "full" is the same as JSON objects,
+several times larger.
 Errors come back as MCP tool errors, not as data: an unknown or
 misspelled name raises 'Unknown tool' (search again for the exact
 name), invalid arguments raise a validation error naming the field
@@ -827,7 +830,7 @@ plain-language query (English or French), then run it with call_tool
 (name, arguments): the tools search_tools and plan_query name are not in
 your tool list, so calling one by its own name fails.
 Results are brief by default: values, units, the citation, caveats and
-limits, with six or more rows as CSV text. Pass detail='full' to call_tool
+limits, with six or more rows as CSV text. Pass detail='table' to call_tool
 for every field and the full provenance.
 For a French question, pass lang='fr' to plan_query and every tool.
 For a handful of series use the vector tools (every observation inline);
@@ -851,8 +854,8 @@ Power Query that re-fetch the same data) and reproduce_workbook (the rows as
 an Excel workbook). docs://catalogue describes every module in one bilingual line.
 check_answer re-reads the StatCan and Bank of Canada figures an answer
 cites and returns only the problems, each with a fix.
-For ratios, rankings across places, compound annual growth or counts of
-changes (rate moves) across StatCan and Bank of Canada series, use calc_
+For averages and changes over a period, ratios, rankings across places,
+compound annual growth or counts of changes (rate moves) across StatCan and Bank of Canada series, use calc_
 (the formula and citations come back); do not do that arithmetic yourself.
 Inflation for renters, owners or the user's own spending: cpi_ (an estimate).
 Not published? Say so, give the closest published figure labelled, then public

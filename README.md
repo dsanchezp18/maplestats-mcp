@@ -48,7 +48,7 @@ chiffre revient avec sa citation, ses indicateurs de qualité et sa licence.*
   id and the Valet URL. Every result's `provenance` block names the source,
   the exact URL and the time of the query. Results are brief by default (the
   values, citation, flags, caveats and limits, long row lists as CSV text);
-  `detail="full"` on `call_tool` returns the complete `provenance` block and
+  `detail="table"` on `call_tool` returns the complete `provenance` block and
   every field.
 - **Quality flags are kept.** StatCan's "use with caution" and "too
   unreliable to be published", preliminary and revised stay on each value;
@@ -248,8 +248,9 @@ from StatCan and Bank of Canada series, and return the formula and every
 input's citation with the result: `calc_ratio` (one series over another,
 aligned by period, scale factors applied), `calc_rank` (places ranked for one
 period, ties shared), `calc_cagr` (compound annual growth between two periods)
-and `calc_count_changes` (how many times a series moved, such as policy rate
-decisions). Mismatched frequencies or units are refused, not guessed.
+`calc_summary` (the average, change, minimum and maximum of series over a
+period, without returning the observations) and `calc_count_changes` (how many
+times a series moved, such as policy rate decisions). Mismatched frequencies or units are refused, not guessed.
 `cpi_personal_index` estimates inflation for renters, for owners with or without
 a mortgage, or for the user's own spending, beside the official CPI.
 Every tool accepts `lang: "en"|"fr"`;
@@ -261,8 +262,9 @@ Through `call_tool` results are brief by default: values, periods, unit and
 scale, the citation, status flags, caveats, limits, licence and URL, with a
 list of six or more rows sent as one CSV text block (`{"format": "csv",
 "csv": ...}`) and the boilerplate (query time, cache flag, schema name,
-freshness, the reproduce hint) left out. Pass `detail="full"` for every field
-and the whole `provenance` block, rows as JSON objects. `reproduce_code` and
+freshness, the reproduce hint) left out. Pass
+`detail="table"` for every field and the whole `provenance` block, rows as
+CSV, or `detail="full"` for the same as JSON objects (several times larger). `reproduce_code` and
 `reproduce_workbook` always read the full result.
 `docs://catalogue` describes every module in both languages. The guided
 prompts take `lang` too, and each `docs://<module>/...` resource has a French
@@ -302,7 +304,7 @@ by a person
 
 ## What it covers
 
-561 tools in 110 modules. Read `docs://catalogue` (or `docs_read_resource` through `call_tool`) for the full, bilingual list.
+562 tools in 110 modules. Read `docs://catalogue` (or `docs_read_resource` through `call_tool`) for the full, bilingual list.
 
 | Area | Tool prefixes | Covers |
 |---|---|---|

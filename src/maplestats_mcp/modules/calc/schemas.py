@@ -239,3 +239,30 @@ class ChangeCountResult(BaseModel):
     formula: str
     notes: list[str] = Field(default_factory=list)
     provenance: Provenance
+
+
+class SeriesSummary(BaseModel):
+    series: InputSeries
+    frequency: str
+    periods: int = Field(description="Periods in the window with a value.")
+    without_value: int = Field(default=0, description="Periods with no value, left out.")
+    first: SeriesValue
+    last: SeriesValue
+    minimum: SeriesValue
+    maximum: SeriesValue
+    mean: float
+    change: float = Field(description="last - first, in `change_unit`.")
+    change_percent: float | None = Field(
+        default=None,
+        description="Change from first to last, percent; null for a rate (see `change`, in "
+        "percentage points) or a first value of zero or less.",
+    )
+    change_unit: str
+
+
+class SummaryResult(BaseModel):
+    summaries: list[SeriesSummary]
+    aggregation: str | None = None
+    formula: str
+    notes: list[str] = Field(default_factory=list)
+    provenance: Provenance

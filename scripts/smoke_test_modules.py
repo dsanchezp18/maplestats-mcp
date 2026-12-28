@@ -1850,6 +1850,17 @@ STEPS: list[Step] = [
     ),
     Step(
         "calc",
+        "calc_summary",
+        {
+            "series": [{"vector_id": 41690973}],
+            "start": "2024",
+            "end": "2025",
+            "frequency": "annual",
+        },
+        lambda data: data["summaries"][0]["periods"] == 2,
+    ),
+    Step(
+        "calc",
         "calc_count_changes",
         {"series": {"boc_series": "V39079"}, "start": "2024", "end": "2024", "lang": "fr"},
         lambda data: (

@@ -2223,7 +2223,7 @@ GUIDANCE_FR = tuple(
         ),
         (
             "Pour un ratio, un classement de lieux, une croissance annuelle composée ou un "
-            "nombre de variations de ces séries, appelez calc_ratio, calc_rank, calc_cagr ou "
+            "nombre de variations de ces séries, appelez calc_summary, calc_ratio, calc_rank, calc_cagr ou "
             "calc_count_changes."
         ),
     )

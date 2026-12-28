@@ -26,7 +26,9 @@ from maplestats_mcp.modules.calc.schemas import (
     RankResult,
     RatioResult,
     SeriesRef,
+    SeriesSummary,
     SeriesValue,
+    SummaryResult,
 )
 from maplestats_mcp.modules.statcan.wds import auto_notes, context
 from maplestats_mcp.modules.statcan.wds import client as wds
@@ -487,6 +489,126 @@ async def ratio(
         points=points,
         notes=notes,
         provenance=_provenance(loaded, "calc.RatioResult", lang),
+    )
+
+
+async def summary(
+    series: list[SeriesRef],
+    *,
+    start: str | None,
+    end: str | None,
+    latest_n: int | None,
+    frequency: str | None,
+    aggregation: Aggregation,
+    lang: str,
+) -> SummaryResult:
+    lang = normalize_lang(lang)
+    wds.use_lang(lang)
+    freq = _check_frequency(frequency, lang)
+    if not 1 <= len(series) <= MAX_RANKED:
+        raise compute.error(
+            lang,
+            f"Give 1 to {MAX_RANKED} series.",
+            f"Donnez de 1 à {MAX_RANKED} séries.",
+        )
+    if latest_n is not None and not 1 <= latest_n <= MAX_LATEST_N:
+        raise compute.error(
+            lang,
+            f"latest_n must be 1 to {MAX_LATEST_N}; for a longer window give start.",
+            f"latest_n doit aller de 1 à {MAX_LATEST_N} ; pour plus long, donnez start.",
+        )
+    first, last = compute.window(start, end, lang)
+    if first is None and last is None:
+        latest_n = latest_n or 12
+        if freq is None:
+            loaded = await load(series, first=None, last=None, latest_n=latest_n, lang=lang)
+        else:
+            years = latest_n // PERIODS_PER_YEAR[freq] + 2
+            loaded = await load(
+                series,
+                first=date(_today().year - years, 1, 1),
+                last=None,
+                latest_n=None,
+                lang=lang,
+            )
+    else:
+        if freq is not None and first is not None:
+            first = period_start(first, PERIODS_PER_YEAR[freq])
+        loaded = await load(series, first=first, last=last, latest_n=None, lang=lang)
+
+    summaries: list[SeriesSummary] = []
+    flagged: list[str] = []
+    for one in loaded:
+        ppy, by_period = compute.periods(one, freq, aggregation, lang)
+        keys = sorted(k for k in by_period if (not first or k >= first) and (not last or k <= last))
+        if latest_n is not None:
+            # A year still in progress has no value: the latest periods are the latest
+            # with one.
+            while keys and by_period[keys[-1]] is None:
+                keys.pop()
+            keys = keys[-latest_n:]
+        points: list[tuple[date, float]] = [(k, v) for k in keys if (v := by_period[k]) is not None]
+        if not points:
+            raise compute.not_found(
+                lang,
+                f"{one.info.id} has no value in the window. Fix: change start, end or latest_n.",
+                f"{one.info.id} n'a aucune valeur dans la fenêtre. Solution : changez start, "
+                "end ou latest_n.",
+            )
+
+        def at(point: tuple[date, float], one: Loaded = one, ppy: int | None = ppy) -> SeriesValue:
+            key, value = point
+            return SeriesValue(
+                period=period_label(key, ppy),
+                value=value,
+                status=compute.flag_at(one, key, ppy),
+            )
+
+        ends = [at(points[0]), at(points[-1])]
+        low = at(min(points, key=lambda p: p[1]))
+        high = at(max(points, key=lambda p: p[1]))
+        used = list({v.period: v for v in (*ends, low, high)}.values())
+        # Every flagged period counts toward the mean, not only the ones quoted.
+        flagged.extend(
+            f"{one.info.id} {period_label(k, ppy)} ({status})"
+            for k, _ in points
+            if (status := compute.flag_at(one, k, ppy))
+        )
+        start_value, end_value = points[0][1], points[-1][1]
+        unit = compute.full_unit(one) or ""
+        summaries.append(
+            SeriesSummary(
+                series=_with_values(one, used),
+                frequency=frequency_name(ppy, lang),
+                periods=len(points),
+                without_value=len(keys) - len(points),
+                first=ends[0],
+                last=ends[1],
+                minimum=low,
+                maximum=high,
+                mean=sum(v for _, v in points) / len(points),
+                change=round(end_value - start_value, 10),
+                change_percent=None
+                if one.rate or start_value <= 0
+                else (end_value / start_value - 1) * 100,
+                change_unit=pick(lang, "percentage points", "points de pourcentage")
+                if one.rate
+                else unit,
+            )
+        )
+    return SummaryResult(
+        summaries=summaries,
+        aggregation=aggregation if freq is not None else None,
+        formula=pick(
+            lang,
+            "Over each series' own periods with a value: mean = sum ÷ periods; change = last "
+            "− first; change_percent = (last ÷ first − 1) × 100. Values in full units.",
+            "Sur les périodes avec une valeur de chaque série : moyenne = somme ÷ périodes ; "
+            "variation = dernière − première ; change_percent = (dernière ÷ première − 1) × 100. "
+            "Valeurs en unités complètes.",
+        ),
+        notes=compute.flag_note(flagged, lang),
+        provenance=_provenance(loaded, "calc.SummaryResult", lang),
     )
 
 

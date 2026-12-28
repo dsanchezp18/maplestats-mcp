@@ -569,3 +569,19 @@ def test_mixed_sources_name_both_in_provenance():
     provenance = client._provenance([loaded("statcan"), loaded("boc")], "calc.T", "en")
     assert provenance.source == "statcan-wds,boc"
     assert "Bank of Canada" in (provenance.coverage or "")
+
+
+async def test_summary_averages_every_value_and_gives_a_rates_change_in_points(fake_sources):
+    result = await client.summary(
+        [SeriesRef(boc_series="V39079")],
+        start="2024",
+        end="2024",
+        latest_n=None,
+        frequency=None,
+        aggregation="average",
+        lang="en",
+    )
+    (only,) = result.summaries
+    assert only.mean == pytest.approx((5.0 + 4.75 + 3.25) / 3)
+    assert (only.change, only.change_percent) == (-1.75, None)
+    assert only.maximum.value == 5.0
