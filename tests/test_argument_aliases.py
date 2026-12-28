@@ -139,6 +139,9 @@ async def test_the_table_matches_the_tools_it_names():
                 "wds_query_table",
             )
         },
+        "calc_count_changes": {"start_date": Alias("start"), "end_date": Alias("end")},
+        "ircc_monthly_query": {"dataset": Alias("table_id")},
+        "phac_infobase_query": {"dataset": Alias("dataset_id")},
         "wds_get_data_from_vectors": {"vector_id": Alias("vector_ids", as_list=True)},
         "statcan_census_profile_get_data": {
             "geography_code": Alias("geography_codes", as_list=True),
@@ -263,3 +266,9 @@ def _body_text(result: Any) -> str:
     block = result.content[0]
     assert isinstance(block, TextContent)
     return block.text
+
+
+def test_an_operator_key_is_not_read_as_equals():
+    from maplestats_mcp.modules.ckan.schemas import Condition
+
+    assert Condition.model_validate({"column": "a", "operator": "gte", "value": 1}).op == ">="

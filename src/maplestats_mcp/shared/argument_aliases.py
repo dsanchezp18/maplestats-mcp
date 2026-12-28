@@ -12,7 +12,8 @@ result says so (a caveat in its provenance), so the next call can use the real
 name. Deliberately narrow:
 
 - the table is per tool, never a global rename, and no tool's published
-  signature changes;
+  signature changes (the latest-periods spellings of _LATEST_NAMES apply only to
+  a tool that has exactly one of them);
 - an alias is read only when the tool has no parameter of that name and does
   have the real one, so a tool that later gains a `limit` keeps it;
 - a caller's own argument is never overridden: when both names are given
@@ -77,11 +78,32 @@ ARGUMENT_ALIASES: dict[str, dict[str, Alias]] = {
     "wds_get_series_info": {"table_id": Alias("product_id")},
     "wds_get_data_from_vectors": {"vector_id": Alias("vector_ids", as_list=True)},
     "wds_query_table": {"table_id": Alias("product_id")},
+    "calc_count_changes": {"start_date": Alias("start"), "end_date": Alias("end")},
+    "ircc_monthly_query": {"dataset": Alias("table_id")},
+    "phac_infobase_query": {"dataset": Alias("dataset_id")},
     "statcan_census_profile_get_data": {
         "geography_code": Alias("geography_codes", as_list=True),
         "characteristic_code": Alias("characteristic_codes", as_list=True),
     },
 }
+
+
+# "How many of the newest periods" is spelled four ways across the publishers' own APIs,
+# which the tools keep; the server instructions name three of them together.
+_LATEST_NAMES = ("latest_n", "last_n", "last_n_observations", "recent", "last")
+_LATEST_GUESSES = ("periods", "n_periods", "last_n_periods", "latest")
+
+
+def _latest_aliases(parameters: Collection[str], arguments: dict[str, Any]) -> dict[str, Alias]:
+    """Another spelling of a tool's latest-periods argument, when it has exactly one."""
+    real = [name for name in _LATEST_NAMES if name in parameters]
+    if len(real) != 1:
+        return {}
+    return {
+        name: Alias(real[0])
+        for name in (*_LATEST_NAMES, *_LATEST_GUESSES)
+        if name not in parameters and isinstance(arguments.get(name), int)
+    }
 
 
 def apply_aliases(
@@ -93,15 +115,20 @@ def apply_aliases(
     and no mappings when nothing applies; otherwise a new dict, in which a mapped
     argument keeps the position of the alias it replaces.
     """
-    table = ARGUMENT_ALIASES.get(tool)
-    if not table or not arguments:
+    if not arguments:
+        return arguments, []
+    table = {**_latest_aliases(parameters, arguments), **ARGUMENT_ALIASES.get(tool, {})}
+    # One coordinate list sent to the argument that takes one.
+    if "coordinates" in parameters and isinstance(arguments.get("coordinate"), list):
+        table["coordinate"] = Alias("coordinates")
+    if not table:
         return arguments, []
     renames = {
         alias: spec
         for alias, spec in table.items()
         if alias in arguments
         and spec.real not in arguments
-        and alias not in parameters
+        and (alias not in parameters or alias == "coordinate")
         and spec.real in parameters
     }
     if not renames:

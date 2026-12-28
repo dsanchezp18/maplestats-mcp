@@ -239,6 +239,25 @@ def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^0-9a-z]+", " ", bare).split())
 
 
+def _loose(text: str) -> str:
+    """_norm without a unit in parentheses or plural s: "Vacancy Rate (%)" is "vacancy rate"."""
+    return " ".join(w.removesuffix("s") for w in _norm(re.sub(r"\([^)]*\)", "", text)).split())
+
+
+def _canonical_filters(filters: dict[str, str], available: list[FilterOption]) -> dict[str, str]:
+    """Filter keys and values as the table writes them, when only case or the key's ending
+    differ ("dwelling_type": "apartment"); anything else unchanged, to be refused."""
+    out: dict[str, str] = {}
+    for key, value in filters.items():
+        found = [f for f in available if f"{_norm(f.key)} ".startswith(f"{_norm(key)} ")]
+        if key not in {f.key for f in available} and len(found) == 1:
+            key = found[0].key
+        values = next((f.values for f in available if f.key == key), [])
+        same = [v for v in values if _norm(v) == _norm(value)]
+        out[key] = same[0] if value not in values and len(same) == 1 else value
+    return out
+
+
 def _geography_type(geography_type: str, lang: str) -> str:
     """HMIP's own name for a geography type, from the spellings callers use."""
     key = re.sub(r"[\s_\-]+", "", geography_type.casefold())
@@ -345,6 +364,10 @@ async def _resolve_geography(geography_type: str, geography_id: str, lang: str) 
     return kind, geography_id
 
 
+class _NoMatchingTable(NotFound):
+    """HMIP's 500 for a category, geography and field combination it does not know."""
+
+
 def _raise_for_status(
     exc: httpx.HTTPStatusError, context: str, lang: str = "en", *, categories: bool = False
 ) -> NoReturn:
@@ -368,7 +391,7 @@ def _raise_for_status(
                 "cmhc_list_categories(lang='fr') les énumère."
             )
         raise _error(
-            NotFound,
+            _NoMatchingTable,
             f"{context}: HMIP has no matching table for this combination ({title}).{names_en}",
             f"{context} : le PIMH n'a aucun tableau pour cette combinaison (message de la "
             f"source : {title}).{names_fr}",
@@ -915,7 +938,87 @@ async def list_categories(
     )
 
 
+async def _near_category(
+    category_level_1: str,
+    category_level_2: str,
+    geography_type: str,
+    geography_id: str,
+    lang: str,
+) -> tuple[str, str] | None:
+    """HMIP's own names for a category it answered "not found", when only one fits.
+
+    "Vacancy Rate" is "Vacancy Rate (%)"; "Rental Market" is read as the one Rental
+    Market category holding that level 2. Otherwise NotFound names the closest ones.
+    None when the names are HMIP's own, so something else in the call is wrong.
+    """
+    listed = (
+        await list_categories(geography_type=geography_type, geography_id=geography_id, lang=lang)
+    ).categories
+    if any(
+        (c.category_level_1, c.category_level_2) == (category_level_1, category_level_2)
+        for c in listed
+    ):
+        return None
+    first, second = set(_loose(category_level_1).split()), _loose(category_level_2)
+    fits = [
+        c
+        for c in listed
+        if _loose(c.category_level_2) == second and first <= set(_loose(c.category_level_1).split())
+    ]
+    if len(fits) == 1:
+        return fits[0].category_level_1, fits[0].category_level_2
+    near = fits or [
+        c
+        for c in listed
+        if first & set(_loose(c.category_level_1).split())
+        and set(second.split()) & set(_loose(c.category_level_2).split())
+    ]
+    near = near or [
+        c for c in listed if set(second.split()) & set(_loose(c.category_level_2).split())
+    ]
+    pairs = (
+        "; ".join(f"({c.category_level_1!r}, {c.category_level_2!r})" for c in near[:8])
+        or "cmhc_list_categories lists them"
+    )
+    _raise(
+        NotFound,
+        f"HMIP has no category ({category_level_1!r}, {category_level_2!r}) at this "
+        f"geography. Closest (category_level_1, category_level_2): {pairs}.",
+        f"le PIMH n'a pas de catégorie ({category_level_1!r}, {category_level_2!r}) à ce "
+        f"niveau géographique. Les plus proches (category_level_1, category_level_2) : {pairs}.",
+        lang,
+    )
+
+
 async def get_table_options(
+    category_level_1: str,
+    category_level_2: str,
+    *,
+    geography_type: str = "Country",
+    geography_id: str = "1",
+    lang: str = "en",
+) -> TableOptions:
+    try:
+        return await _table_options(
+            category_level_1,
+            category_level_2,
+            geography_type=geography_type,
+            geography_id=geography_id,
+            lang=lang,
+        )
+    except _NoMatchingTable:
+        names = await _near_category(
+            category_level_1, category_level_2, geography_type, geography_id, lang
+        )
+        if names is None:
+            raise
+        level_1, level_2 = names
+        return await _table_options(
+            level_1, level_2, geography_type=geography_type, geography_id=geography_id, lang=lang
+        )
+
+
+async def _table_options(
     category_level_1: str,
     category_level_2: str,
     *,
@@ -1258,10 +1361,19 @@ async def _resolve_fields(
         if _is_field_code(value):
             return value.upper()
         wanted = _norm(value)
-        for preferred in (True, False):
-            for option in options:
-                if (option.breakdown == kind) == preferred and _norm(option.label) == wanted:
-                    return getattr(option, attr)
+        for same in (_norm, _loose):
+            for preferred in (True, False):
+                for option in options:
+                    if (option.breakdown == kind) == preferred and same(option.label) == same(
+                        value
+                    ):
+                        return getattr(option, attr)
+        if (
+            kind == "row"
+            and wanted in ("time series", "timeseries", "historical")
+            and ("TIMESERIES" in codes)
+        ):
+            return "TIMESERIES"
         columns, rows = listing()
         _raise(
             InvalidInput,
@@ -1692,6 +1804,48 @@ async def get_table_data(
     month: int | None = None,
     lang: str = "en",
 ) -> TableDataResult:
+    """_table_data, with a category HMIP does not know read as its own name for it."""
+
+    async def read(level_1: str, level_2: str) -> TableDataResult:
+        return await _table_data(
+            level_1,
+            level_2,
+            column_field,
+            row_field,
+            geography_type=geography_type,
+            geography_id=geography_id,
+            filters=filters,
+            aggregate=aggregate,
+            year=year,
+            month=month,
+            lang=lang,
+        )
+
+    try:
+        return await read(category_level_1, category_level_2)
+    except _NoMatchingTable:
+        names = await _near_category(
+            category_level_1, category_level_2, geography_type, geography_id, lang
+        )
+        if names is None:
+            raise
+        return await read(*names)
+
+
+async def _table_data(
+    category_level_1: str,
+    category_level_2: str,
+    column_field: str,
+    row_field: str,
+    *,
+    geography_type: str = "Country",
+    geography_id: str = "1",
+    filters: dict[str, str] | None = None,
+    aggregate: Literal["annual", "ytd"] | None = None,
+    year: int | None = None,
+    month: int | None = None,
+    lang: str = "en",
+) -> TableDataResult:
     """One HMIP table as rows; `aggregate` sums a monthly flow series (`_aggregate_rows`)."""
     category_level_1 = _require(category_level_1, "category_level_1", lang)
     category_level_2 = _require(category_level_2, "category_level_2", lang)
@@ -1756,8 +1910,9 @@ async def get_table_data(
                 lang,
             )
         available_filters = _parse_available_filters(model)
+        chosen = _canonical_filters(filters or {}, available_filters)
         _validate_filters(
-            filters,
+            chosen,
             available_filters,
             f"get_table_data({category_level_1!r}, {category_level_2!r})",
             lang,
@@ -1768,7 +1923,7 @@ async def get_table_data(
             "GeographyTypeId": str(geography_type_id),
             "exportType": "csv",
         }
-        for i, (key, value) in enumerate(filters.items()):
+        for i, (key, value) in enumerate(chosen.items()):
             export_params[f"AppliedFilters[{i}].Key"] = key
             export_params[f"AppliedFilters[{i}].Value"] = value
         if year is not None:
@@ -1815,6 +1970,7 @@ async def get_table_data(
         )
     available_filters: list[FilterOption] = parsed["available_filters"]
     available_keys = {f.key for f in available_filters}
+    filters = _canonical_filters(filters, available_filters)
     defaults = {
         key: value
         for key, value in (parsed.get("default_filters") or {}).items()

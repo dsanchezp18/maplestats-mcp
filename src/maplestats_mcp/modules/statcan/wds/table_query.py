@@ -247,6 +247,64 @@ class _Blocked(Exception):
     """Statistics Canada answered the full-table file with its captcha."""
 
 
+_LOOSE_PERIOD = re.compile(r"^(\d{4})-?(?:[Qq]([1-4])|(\d{1,2})(?:-(\d{1,2}))?)$")
+# Months between two periods, by WDS frequencyCode (daily and weekly are counted in days).
+_MONTHS_PER_PERIOD = {6: 1, 7: 2, 9: 3, 10: 4, 11: 6, 12: 12, 13: 24, 14: 36, 15: 48, 16: 60}
+
+
+def _period_form(value: str | None, *, end: bool) -> str | None:
+    """REF_DATE's form for "2026-1" and "2026-Q1" (as end_period, the quarter's last month);
+    any other text unchanged, for _check_periods to judge."""
+    if value is None or not (match := _LOOSE_PERIOD.match(value.strip())):
+        return value
+    year, quarter, month, day = match.groups()
+    if quarter:
+        return f"{year}-{int(quarter) * 3 - (0 if end else 2):02d}"
+    return f"{year}-{int(month):02d}" + (f"-{int(day):02d}" if day else "")
+
+
+def _latest_start(cube: Mapping[str, Any], end_period: str | None, latest_n: int) -> str | None:
+    """A start_period early enough to hold the latest `latest_n` periods, or None.
+
+    Twice as many periods as asked (and at least a year more), since a series may end
+    before its table does; the rows are trimmed to the newest `latest_n` after reading.
+    """
+    code = int(cube.get("frequencyCode") or 0)
+    last = _bounds(None, end_period)[1] or _ref_period(str(cube.get("cubeEndDate") or "")[:10])
+    if last is None:
+        return None
+    periods = max(latest_n * 2, latest_n + 12)
+    if code in (1, 2):
+        first = date.fromordinal(max(1, last.toordinal() - periods * (7 if code == 2 else 1)))
+        return first.isoformat()
+    step = _MONTHS_PER_PERIOD.get(code)
+    if step is None:
+        return None
+    months = last.year * 12 + last.month - 1 - periods * step
+    return f"{max(1, months // 12):04d}-{months % 12 + 1:02d}"
+
+
+def _extra_columns(
+    sql: str, names: list[str], dim_columns: list[str], frequency_code: int
+) -> list[tuple[str, str, Any]]:
+    """Columns added to obs only when the SQL names them, as (name, type, value of a row):
+    the CSV's own REF_DATE and GEO, and a dimension quoted by its name ("Age group")."""
+    extras: list[tuple[str, str, Any]] = []
+    if re.search(r"\bref_date\b", sql, re.IGNORECASE):
+        width = 4 if 12 <= frequency_code <= 18 else 10 if frequency_code in (1, 2) else 7
+        extras.append(
+            ("ref_date", "VARCHAR", lambda r: None if r[4] is None else r[4].isoformat()[:width])
+        )
+    first_member = len(query.OBS_COLUMNS)
+    if re.search(r"\bgeo\b", sql, re.IGNORECASE):
+        extras.append(("geo", "VARCHAR", lambda r: r[first_member]))
+    taken = {c.lower() for c, _, _ in query.OBS_COLUMNS} | set(dim_columns)
+    for i, name in enumerate(names):
+        if name.lower() not in taken and f'"{name}"'.lower() in sql.lower():
+            extras.append((name, "VARCHAR", lambda r, i=i: r[first_member + i]))
+    return extras
+
+
 def _check_periods(start_period: str | None, end_period: str | None, lang: str) -> None:
     for name, value in (("start_period", start_period), ("end_period", end_period)):
         if value is not None and _PERIOD.match(value) and _ref_period(value) is None:
@@ -626,10 +684,17 @@ async def query_table(
     members: dict[str, list[str]] | None = None,
     start_period: str | None = None,
     end_period: str | None = None,
+    latest_n: int | None = None,
 ) -> TableQueryResult:
     """Read the slice of the table, check `sql` (query_checks.py), run it, return the result."""
     lang = client._LANG.get()
     text = query.check_sql(sql)
+    if latest_n is not None and latest_n < 1:
+        raise InvalidInput(
+            client._m("latest_n must be 1 or more.", "latest_n doit être 1 ou plus.")
+        )
+    start_period = _period_form(start_period, end=False)
+    end_period = _period_form(end_period, end=True)
     _check_periods(start_period, end_period, lang)
     pid = client.normalize_product_id(product_id)
     try:
@@ -645,6 +710,9 @@ async def query_table(
                 "wds_get_full_table_download donne le fichier.",
             )
         ) from exc
+    read_from = start_period
+    if latest_n is not None and start_period is None:
+        read_from = _latest_start(cube, end_period, latest_n)
     kept = client._kept_members(cube, members)
     dimensions = sorted(cube.get("dimension") or [], key=lambda d: int(d["dimensionPositionId"]))
     names = [str(d.get("dimensionNameEn") or "") for d in dimensions]
@@ -691,7 +759,7 @@ async def query_table(
         pid,
         str(cube.get("releaseTime") or ""),
         tuple(None if k is None else frozenset(k) for k in keep),
-        start_period,
+        read_from,
         end_period,
     )
     hit = _kept(slice_key)
@@ -702,13 +770,13 @@ async def query_table(
         else:
             try:
                 source_url = await _from_file(
-                    pid, keep, dims, start_period, end_period, rows, seconds, naming
+                    pid, keep, dims, read_from, end_period, rows, seconds, naming
                 )
                 source = "full-table file"
             except _Blocked:
                 rows.rows.clear()
                 source_url = await _from_wds(
-                    pid, cube, kept, start_period, end_period, rows, codes, seconds, naming
+                    pid, cube, kept, read_from, end_period, rows, codes, seconds, naming
                 )
                 source = "WDS by coordinate"
     except _TooManyRows as exc:
@@ -731,23 +799,45 @@ async def query_table(
             )
         ) from exc
     if not rows.rows:
+        if read_from != start_period:
+            # These members end long before the table does: read every period instead.
+            return await query_table(
+                pid,
+                sql,
+                members=members,
+                start_period=str(cube.get("cubeStartDate"))[:10],
+                end_period=end_period,
+                latest_n=latest_n,
+            )
+        first = str(cube.get("cubeStartDate") or "")[:10]
+        last = str(cube.get("cubeEndDate") or "")[:10]
         raise NotFound(
             client._m(
-                "No row of the table matches `members` and the periods asked for.",
-                "Aucune ligne du tableau ne correspond à `members` et aux périodes demandées.",
+                "No row of the table matches `members` and the periods asked for. The table "
+                f"covers {first} to {last}; leave out start_period, or pass latest_n.",
+                "Aucune ligne du tableau ne correspond à `members` et aux périodes demandées. "
+                f"Le tableau couvre {first} à {last} ; retirez start_period ou passez latest_n.",
             )
         )
     columns = [(name, kind) for name, kind, _ in query.OBS_COLUMNS]
     columns += [(c, "VARCHAR") for c in dim_columns]
+    extras = _extra_columns(text, names, dim_columns, int(cube.get("frequencyCode") or 0))
+    columns += [(name, kind) for name, kind, _ in extras]
     # Off the event loop: a slice may hold MAX_ROWS rows.
-    table = await run_in_pool(_obs_table, rows.rows, columns, with_codes)
+    used = rows.rows
+    if latest_n is not None:
+        newest = set(sorted({r[4] for r in used if r[4] is not None})[-latest_n:])
+        used = [r for r in used if r[4] is None or r[4] in newest]
+    kept_rows = list(rows.rows)
+    if extras:
+        used = [(*r, *(value(r) for _, _, value in extras)) for r in used]
+    table = await run_in_pool(_obs_table, list(used), columns, with_codes)
     if hit is None:
         _keep(
             slice_key,
-            _KeptSlice(
-                list(rows.rows), rows.seen, source, source_url, time.monotonic(), rows.spans
-            ),
+            _KeptSlice(kept_rows, rows.seen, source, source_url, time.monotonic(), rows.spans),
         )
+    rows.rows = used
     findings = await _checks(table, text, rows, cube, dim_columns, pid)
     seconds_sql = query.query_time_limit()
     try:

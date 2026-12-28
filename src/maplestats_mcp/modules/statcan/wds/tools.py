@@ -784,10 +784,11 @@ if config.get_query_series_enabled():
         start_period: str | None = None,
         end_period: str | None = None,
         lang: Lang = "en",
+        latest_n: int | None = None,
     ) -> TableQueryResult:
         """Run SQL (one SELECT ... FROM obs) over a StatCan table. obs columns:
         ref_period (DATE), value, geography, and each other dimension in
-        snake_case ("Age group" is age_group). No latest_n: use start_period.
+        snake_case ("Age group" is age_group). latest_n keeps the newest periods.
 
         The query is read-only, runs on the server and returns only its result.
 
@@ -811,7 +812,12 @@ if config.get_query_series_enabled():
         """
         client.use_lang(lang)
         return await table_query.query_table(
-            product_id, sql, members=members, start_period=start_period, end_period=end_period
+            product_id,
+            sql,
+            members=members,
+            start_period=start_period,
+            end_period=end_period,
+            latest_n=latest_n,
         )
 
 

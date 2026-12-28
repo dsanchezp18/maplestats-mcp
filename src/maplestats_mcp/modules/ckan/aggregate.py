@@ -44,6 +44,9 @@ from maplestats_mcp.shared.json_utils import list_or_empty
 _RESOURCE_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _HIDDEN = ("_full_text",)
 _FUNCTIONS = ("sum", "avg", "min", "max", "count")
+# Other ways a metric is written: "SUM(col)", "mean:col", "count(*)", "count:*".
+_FUNCTION_NAMES = {"total": "sum", "mean": "avg", "average": "avg"}
+_CALL_FORM = re.compile(r"^([A-Za-z]+)\s*\(\s*(.*?)\s*\)$")
 _NUMERIC_TYPES = frozenset(
     {
         "int", "int2", "int4", "int8", "integer", "smallint", "bigint", "numeric", "float",
@@ -111,9 +114,15 @@ def _parse_metrics(metrics: Sequence[str] | None, lang: str) -> list[_Metric]:
     parsed: list[_Metric] = []
     for raw in asked:
         text = str(raw).strip()
-        fn, _, column = text.partition(":")
+        if call := _CALL_FORM.match(text):
+            fn, column = call[1], call[2]
+        else:
+            fn, _, column = text.partition(":")
         fn = fn.strip().lower()
-        column = column.strip()
+        fn = _FUNCTION_NAMES.get(fn, fn)
+        column = column.strip().strip("\"'")
+        if column == "*" and fn == "count":
+            column = ""
         if fn == "count" and not column:
             parsed.append(_Metric("count", "count", None))
             continue
@@ -637,7 +646,8 @@ async def datastore_aggregate(
             f"the {portal!r} portal has no DataStore extension; use ckan_read_resource.",
             f"le portail {portal!r} n'a pas d'extension DataStore ; utilisez ckan_read_resource.",
         )
-    rid = resource_id.strip()
+    # A resource's page or download URL holds its id after "/resource/".
+    rid = re.sub(r"^https?://\S*/resource/([A-Za-z0-9-]+)\S*$", r"\1", resource_id.strip())
     if not _RESOURCE_ID.match(rid):
         _err(
             lang,
@@ -666,6 +676,21 @@ async def datastore_aggregate(
 
     await _check_resource(portal, rid, lang)
     kinds, _ = await _fields(portal, rid, lang)
+    # A column written in another case is that column, when only one reads so.
+    folded: dict[str, list[str]] = {}
+    for name in kinds:
+        folded.setdefault(name.strip().casefold(), []).append(name)
+
+    def actual(name: str) -> str:
+        found = folded.get(name.strip().casefold(), [])
+        return found[0] if name not in kinds and len(found) == 1 else name
+
+    columns = [actual(c) for c in columns]
+    for m in parsed:
+        if m.column and m.column != actual(m.column):
+            m.column = actual(m.column)
+            m.label = f"{m.fn}:{m.column}"
+    conditions = [c.model_copy(update={"column": actual(c.column)}) for c in conditions]
     referenced = [
         *columns,
         *(m.column for m in parsed if m.column),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -36,6 +37,27 @@ class SeriesRef(BaseModel):
         # The forms the wds_ tools and the citations use: "v41690973", a table number as a
         # whole number. An unknown key was dropped in silence, and the call then failed for
         # having no series at all, which named neither the key nor the accepted ones.
+        # A bare id: a whole number is a StatCan vector, a name that is not "v123" a
+        # Bank of Canada series. "V39079" could be either, so it is asked for.
+        if isinstance(data, int) and not isinstance(data, bool):
+            data = {"vector_id": data}
+        if isinstance(data, str):
+            text = data.strip()
+            if text.isdigit():
+                data = {"vector_id": int(text)}
+            elif re.fullmatch(r"(FX|AVG)\w+", text):
+                data = {"boc_series": text}
+            else:
+                raise ValueError(
+                    pick(
+                        call_lang(),
+                        f'write {{"vector_id": 41690973}} for a StatCan vector or '
+                        f'{{"boc_series": "{text[:30]}"}} for a Bank of Canada series',
+                        f'écrivez {{"vector_id": 41690973}} pour un vecteur de Statistique '
+                        f'Canada ou {{"boc_series": "{text[:30]}"}} pour une série de la '
+                        "Banque du Canada",
+                    )
+                )
         if not isinstance(data, dict):
             return data
         read = dict(data)

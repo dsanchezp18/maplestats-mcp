@@ -365,11 +365,19 @@ _PROVINCE_SGC = {
 }  # fmt: skip
 
 
+_PROVINCE_NAMES = {
+    "canada": "01", "newfoundland and labrador": "10", "prince edward island": "11",
+    "nova scotia": "12", "new brunswick": "13", "quebec": "24", "québec": "24",
+    "ontario": "35", "manitoba": "46", "saskatchewan": "47", "alberta": "48",
+    "british columbia": "59", "yukon": "60", "northwest territories": "61", "nunavut": "62",
+}  # fmt: skip
+
+
 def _province_dguid(code: str, level: str | None) -> str:
     """A Canada or province code as its 2021 DGUID; any other code unchanged."""
     if level not in (None, "canada_provinces_territories"):
         return code
-    upper = code.strip().upper()
+    upper = _PROVINCE_NAMES.get(code.strip().lower(), code.strip().upper())
     if upper in ("01", "1", "CA", "CAN"):
         return _CANADA_DGUID
     sgc = _PROVINCE_SGC.get(upper, upper)
@@ -753,9 +761,22 @@ async def get_data(
                 lang,
             )
         )
+    geography_codes = [_province_dguid(code, level) for code in geography_codes]
     _check_codes("geography_codes", geography_codes, lang)
     _check_codes("characteristic_codes", characteristic_codes, lang)
-    geography_codes = [_province_dguid(code, level) for code in geography_codes]
+    if words := [c for c in characteristic_codes if not c.isdigit()]:
+        # Refused here: the census API takes 40 s to answer a 404 for it.
+        raise InvalidInput(
+            say(
+                f"statcan_census_profile:get_data: characteristic_codes are numbers, got "
+                f"{words[0]!r}. Find the number with "
+                f"statcan_census_profile_search_characteristic(query={words[0]!r}).",
+                f"statcan_census_profile:get_data : characteristic_codes sont des nombres, "
+                f"reçu {words[0]!r}. Trouvez le numéro avec "
+                f"statcan_census_profile_search_characteristic(query={words[0]!r}).",
+                lang,
+            )
+        )
     gender_code = constants.GENDER_TO_CODE.get(gender)
     if gender_code is None:
         raise InvalidInput(
