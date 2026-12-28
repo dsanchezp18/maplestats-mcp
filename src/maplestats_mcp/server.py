@@ -824,156 +824,76 @@ MapleStats returns official data for information only: when an answer touches
 investing, tax, legal or financial decisions, say it is not advice.
 
 Sources, by tool-name prefix:
-- Statistics Canada: wds_ (tables/cubes, vectors, revision history), sdmx_
-  (filtered series), sdmx_space_ (extra SDMX spaces: CCEI energy with ECCC
-  emissions and NRCan indicators; the shared space: interprovincial trade,
-  rural, education (PCEIP), Quality of Life), rdaas_ (classifications and
-  concordances, e.g. NAICS), statcan_census_profile_ (2021),
-  statcan_census_profile_archive_ (2001-2016 bulk links),
-  statcan_geosuite_ (census geography tables 1996-2021, re-hosted),
-  statcan_daily_ (The Daily, release calendar), statcan_check_access (which
-  StatCan services answer scripts now), statcan_indicators_
-  (latest headline figures with growth rates),
-  statcan_delta_ (daily bulk-update files, vintage tables),
-  statcan_reference_ (guides, methods, analysis), statcan_concepts_
-  (official definitions of variables and classifications), statcan_surveys_
-  (survey directory, IMDB metadata, RDC/RTRA holdings), statcan_geo_
-  (census boundaries; spatial layers: deprivation, housing need, roads),
-  statcan_sdg_ (SDG hub), statcan_pumf_ (public use microdata: find,
-  codebooks, weighted tables), statcan_lode_ (open databases:
-  healthcare, schools, buildings, addresses, proximity), cimt_ (trade by
-  HS commodity, partner, province, monthly from 1988).
-  Since November 2026 StatCan answers some automated requests (SDMX, CIMT
-  trade, catalogue and search pages, possibly full-table files) with a
-  captcha only a person in a browser can pass. An error or note naming it
-  is StatCan's block, not a MapleStats outage: tell the user so, and use
+- Statistics Canada: wds_ (tables, vectors, revisions), sdmx_ (filtered
+  series), sdmx_space_ (energy CCEI; interprovincial trade, rural, education,
+  Quality of Life), rdaas_ (classifications, e.g. NAICS),
+  statcan_census_profile_ (2021), statcan_census_profile_archive_ (2001-2016
+  files), statcan_geosuite_ (census geography tables), statcan_daily_ (The
+  Daily, release calendar), statcan_check_access, statcan_indicators_ (latest
+  headlines), statcan_delta_ (daily updates, vintages), statcan_reference_
+  (methods, analysis), statcan_concepts_ (definitions), statcan_surveys_
+  (surveys, IMDB, RDC/RTRA), statcan_geo_ (census boundaries; spatial layers),
+  statcan_sdg_, statcan_pumf_ (public use microdata), statcan_lode_ (open
+  databases: buildings, schools, addresses), cimt_ (trade by HS commodity).
+  StatCan answers some automated requests (SDMX, CIMT, catalogue and search
+  pages, possibly full-table files) with a captcha only a person can pass: an
+  error naming it is StatCan's block, not a MapleStats outage; say so and use
   the route it names; wds_ still answers.
-- Provincial and territorial statistics agencies: bc_stats_ (BC Stats
-  Excel tables), isq_ (Institut de la statistique du Quebec), nl_stats_
-  (NL Statistics Agency workbooks), yukon_stats_ (Yukon Bureau of
-  Statistics tables), nwt_stats_ (NWT Bureau of Statistics workbooks),
-  ab_economic_ (Alberta Economic Dashboard), ab_opendata_ (Open Alberta
-  Excel and CSV files; Alberta Activity Index, population projections,
-  budget fiscal plan and economic outlook tables), mb_stats_ (Manitoba
-  Bureau of Statistics indicators and tables), sk_stats_ (Saskatchewan
-  Bureau of Statistics Excel tables and reports), on_finance_ (Ontario
-  Ministry of Finance population projections).
-- Borealis (Canadian Dataverse): borealis_ (Beyond 20/20 tables from
-  university libraries; ODESI DDI metadata, public files only).
-- Bank of Canada Valet: boc_ (also business and consumer survey results,
-  Monetary Policy Report and staff projections). CMHC housing: cmhc_ (HMIP
-  tables), cmhc_dt_ (Excel data tables). CREA MLS Home Price Index: crea_ (links, terms and
-  attribution only, no values). ECCC weather, climate, hydrometric: eccc_;
+- Provinces: bc_stats_, isq_ (Quebec), nl_stats_, yukon_stats_, nwt_stats_,
+  ab_economic_ (dashboard), ab_opendata_ (budget, projections), mb_stats_,
+  sk_stats_, on_finance_ (population projections).
+- borealis_ (university data tables, DDI metadata).
+- boc_ (Bank of Canada: rates, surveys, projections). cmhc_ (housing),
+  cmhc_dt_ (Excel tables), crea_ (home price index links only, no values).
+  eccc_ (weather, climate, hydrometric), eccc_datamart_ (files, NPRI, GHGRP);
   gridded climate projections (CMIP6/CMIP5, SSP/RCP): eccc_coverages_;
-  Data Catalogue files (browse, search, read CSV/Excel; NPRI and GHGRP
-  facility lookups): eccc_datamart_.
-- World Bank WDI, Canada and G7/OECD peers: worldbank_. BIS (policy rates,
-  debt service ratios, credit, house prices, banking and payment
-  statistics), Canada and peers: bis_. OECD Data Explorer (Economic Outlook
-  projections, productivity, unit labour costs, PPPs, tax revenue, house
-  prices, leading indicators), Canada and peers: oecd_.
-  Eurostat (EU, euro area, member states): eurostat_. ILOSTAT (ILO labour
-  statistics: unemployment, participation, hours, earnings), Canada and
-  peers: ilo_. Australian Bureau of Statistics (inflation, labour force, GDP,
-  wages): abs_. UK Office for National Statistics (inflation, GDP, labour
-  market): ons_. US Federal Reserve Board releases (fed funds, Treasury
-  yields, USD/CAD, industrial production): fed_. European Central Bank (key
-  rates, euro exchange rates incl. EUR/CAD, HICP, money and credit): ecb_.
-  International Monetary Fund (consumer prices, exchange rates, balance of payments,
-  WEO; the IMF's figures, never StatCan's): imf_. WHO Global Health
-  Observatory (life expectancy, mortality, risk factors; WHO's own
-  non-commercial terms), Canada and peers: who_. US Federal Register (US
-  proclamations, orders and notices on tariffs and trade; documents, not
-  duty rates): us_register_.
-- Company identifiers (LEI) with parents and subsidiaries: gleif_.
+- International, Canada and peers: worldbank_, bis_, oecd_, eurostat_, ilo_,
+  imf_ (never StatCan's figures), who_; abs_ (Australia), ons_ (UK), fed_ (US
+  Federal Reserve, incl. USD/CAD), ecb_ (euro, EUR/CAD), us_register_ (US
+  tariff notices, not duty rates). gleif_ (LEI, parents, subsidiaries).
 - ISED: ised_corporations_, ised_spectrum_, ised_cipo_ (trademarks),
-  ised_ip_horizons_ (patents, bulk IP files), ised_clean_growth_.
-- Federal agencies: finance_frt_ (Fiscal Reference Tables: federal and
-  provincial revenue, spending, deficits, debt), finance_fiscal_monitor_
-  (monthly federal results), competition_bureau_ (merger reviews), fcac_
-  (credit card and bank account comparisons), pbo_ (Parliamentary Budget
-  Officer publications and tables), pmprb_ (patented medicine prices),
-  telecom_ (CRTC mobile and Internet plan prices, market indicators),
-  pmra_ (pesticide products, residue limits), Health Canada: hc_drug_
-  (Drug Product Database, DIN lookup), hc_nhp_ (natural health products),
-  hc_device_ (medical device licences), hc_vigilance_ (adverse reaction
-  reports); ircc_ (Express Entry rounds), ircc_monthly_ (monthly
-  immigration counts), ircc_processing_ (current processing times),
-  ircc_backlog_ (backlog percentages, actual and projected),
-  jobbank_ (Job Bank wages by occupation and region, ESDC),
-  minimum_wage_ (every province's minimum wage since 1965),
-  cra_digital_economy_registry_, cra_charities_ (registered charities, directors),
-  cra_tax_stats_ (T1 income tax statistics by year, province, income class, age;
-  by postal FSA),
-  gc_infobase_ (federal spending, FTEs), disclosure_ (proactive disclosure:
-  contracts over $10,000, grants and contributions, ministers' and senior
-  officials' travel and hospitality; search and totals),
-  gac_aid_ (Global Affairs international assistance projects, IATI),
-  gac_sanctions_ (autonomous sanctions list: people, entities, ships),
-  research_awards_ (NSERC, SSHRC and CIHR grants and awards),
-  irb_ (refugee claim outcomes by country, IRB),
-  cihi_ (health-system indicators), cihi_workforce_ (CIHI health workforce
-  tables: physicians, nurses, pharmacists, therapists), phac_infobase_
-  (surveillance files),
+  ised_ip_horizons_ (patents), ised_clean_growth_.
+- Federal: finance_frt_ (fiscal reference tables), finance_fiscal_monitor_,
+  competition_bureau_, fcac_ (cards, bank accounts), pbo_, pmprb_ (drug
+  prices), telecom_ (CRTC plan prices), pmra_ (pesticides), hc_drug_ (DIN),
+  hc_nhp_, hc_device_, hc_vigilance_ (adverse reactions), ircc_ (Express
+  Entry), ircc_monthly_, ircc_processing_, ircc_backlog_, jobbank_ (wages),
+  minimum_wage_, cra_digital_economy_registry_, cra_charities_,
+  cra_tax_stats_, gc_infobase_ (spending, FTEs), disclosure_ (contracts,
+  grants, travel), gac_aid_, gac_sanctions_, research_awards_ (NSERC, SSHRC,
+  CIHR), irb_ (refugee outcomes), cihi_, cihi_workforce_, phac_infobase_,
   nrcan_geo_ (geocoding, place names), nrcan_energy_use_, nrcan_fuel_prices_
-  (retail gasoline and diesel prices by city), nrcan_minerals_ (annual mineral production by
-  province), cer_ (Canada Energy Regulator), cgc_ (Canadian Grain
-  Commission), cdc_ (Canadian Dairy Commission), cfia_ (reportable animal
-  diseases), tc_recalls_ (vehicle recalls), tc_cadors_ (civil aviation
-  occurrence reports), recalls_ (all recalls and
-  safety alerts), cbsa_ (current border wait times), cbsa_tariff_
-  (Customs Tariff duty rates by tariff item), gazette_ (Canada Gazette),
-  earthquakes_, dfo_iwls_ (tides, water levels), dfo_landings_ (commercial
-  fisheries landings by province and species), nfd_ (National Forestry
-  Database), cwfis_ (wildfire hotspots, fire weather), isc_ (First Nation
-  profiles, registered population, drinking water advisories).
-- Elections and Parliament: elections_results_ (federal results by
-  riding), elections_financial_returns_ (candidate returns, contributions),
-  elections_provincial_ (QC, AB, BC, SK, MB results), ourcommons_ (official
-  House of Commons MPs, roles, party standings, MPs' expenses, recorded
-  votes), senate_ (Senate votes),
-  represent_ (who represents a postal code; unofficial Open North).
-- Provincial and municipal sources: aer_ (Alberta Energy Regulator),
-  bcer_ (BC Energy Regulator wells, monthly production, drilling and facility files),
-  petrinex_ (Alberta and Saskatchewan well and facility volumes; non-commercial),
-  ab_wildfire_ (Alberta wildfire status), bc_env_ (BC air quality,
-  AQHI, snow, groundwater wells, provincial streamflow), bcgw_ (BC Geographic
-  Warehouse), bc_lobbyists_ (BC Registrar of Lobbyists), salary_
-  (provincial public-sector salary disclosures: BC employees paid $75,000 or
-  more, by name, title and year), drivebc_ (BC
-  highway road events and closures), nl_opendata_,
-  opendatasoft_vancouver_, calgary_ (Calgary building permits, civic census
-  community populations), eps_ (Edmonton police occurrences), ets_
-  (Edmonton real-time transit), bc_transit_ (BC Transit real-time:
-  Victoria, Kelowna and ten more systems), transit_rt_ (real-time
-  delays, alerts and vehicles: Calgary, Grand River, Durham, Halifax,
-  Kingston), epcor_ (Edmonton water quality),
-  toronto_ (City of Toronto: councillors, wards and their neighbourhoods,
-  neighbourhood profiles, RentSafeTO building scores, short-term rentals,
-  DineSafe),
-  electricity_ontario_ (IESO), electricity_quebec_ (Hydro-Quebec, including
-  water flows at its dams), electricity_alberta_ (AESO pool price, load,
-  generation by fuel; non-commercial use only), oeb_ (Ontario Energy Board: utility RRR
-  filings, reliability, rates), on_fir_ (Ontario municipal Financial
-  Information Return: revenue, expenses, taxes, reserves, debt by
-  municipality, 2000 on).
-- Portal families, each with a `portal` argument and a list_portals tool:
-  ckan_ (open.canada.ca, provincial and city CKAN catalogues;
-  ckan_datastore_search for rows, ckan_describe_resource and
-  ckan_read_resource for Excel and CSV files), arcgis_hub_ (provincial,
-  city and regional ArcGIS Hub portals), socrata_ (Nova Scotia, New
-  Brunswick, Calgary, Edmonton, Winnipeg; U.S. BTS border crossings).
-- Static transit timetables: transit_, with an `agency` argument --
-  transit_list_agencies (including exo, RTC, STL, STS and STQ ferries in
-  Quebec), and transit_list_national_agencies for about 100 more from
-  StatCan's snapshot.
+  (gas, diesel), nrcan_minerals_, cer_ (energy), cgc_ (grain), cdc_ (dairy),
+  cfia_ (animal diseases), tc_recalls_ (vehicles), tc_cadors_ (aviation),
+  recalls_, cbsa_ (border waits), cbsa_tariff_ (duty rates), gazette_,
+  earthquakes_, dfo_iwls_ (tides), dfo_landings_ (fisheries), nfd_
+  (forestry), cwfis_ (wildfire), isc_ (First Nations, water advisories).
+- Elections and Parliament: elections_results_ (federal),
+  elections_financial_returns_, elections_provincial_ (QC, AB, BC, SK, MB),
+  ourcommons_ (MPs, expenses, votes), senate_ (votes), represent_ (postal
+  code to representative; unofficial).
+- Provincial and municipal: aer_, bcer_ (energy regulators, wells),
+  petrinex_ (AB/SK well volumes; non-commercial), ab_wildfire_, bc_env_ (air,
+  snow, water), bcgw_ (BC Geographic
+  Warehouse), bc_lobbyists_, salary_ (public-sector disclosures), drivebc_,
+  nl_opendata_, opendatasoft_vancouver_, calgary_ (permits, civic census),
+  eps_ (Edmonton police), ets_ (Edmonton transit), bc_transit_, transit_rt_
+  (real-time delays), epcor_ (Edmonton water), toronto_ (councillors, wards,
+  neighbourhoods, RentSafeTO, DineSafe), electricity_ontario_,
+  electricity_quebec_, electricity_alberta_ (non-commercial), oeb_ (Ontario
+  utilities), on_fir_ (Ontario municipal finances).
+- Portals, with a `portal` argument and a list_portals tool: ckan_
+  (open.canada.ca, provincial and city catalogues; ckan_datastore_search for
+  rows, ckan_read_resource for Excel/CSV), arcgis_hub_, socrata_ (NS, NB,
+  Calgary, Edmonton, Winnipeg, US border crossings).
+- Transit timetables: transit_ with an `agency` argument
+  (transit_list_agencies, transit_list_national_agencies).
 
-Routing hints: many federal administrative series (IRCC permits beyond
+Routing: many federal administrative series (IRCC permits beyond
 ircc_monthly_, CRA tax statistics and charities, OSFI bank returns, ISED
-insolvency data, AAFC market prices, CFIA food testing) are ordinary
-open.canada.ca datasets -- use ckan_search_datasets with portal="federal"
-and fq="organization:<org>" (cic, cra-arc, osfi-bsif, ic, aafc-aac,
-cfia-acia).
+insolvency, AAFC market prices, CFIA food testing) are open.canada.ca
+datasets: ckan_search_datasets with portal="federal" and
+fq="organization:<org>" (cic, cra-arc, osfi-bsif, ic, aafc-aac, cfia-acia).
 
 Language: every tool accepts lang "en"|"fr"; on single-language or
 already-bilingual sources it is a documented no-op. Read

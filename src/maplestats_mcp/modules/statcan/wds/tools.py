@@ -445,9 +445,9 @@ async def wds_get_data_from_cube_coord(
     lang: Lang = "en",
     coordinates: list[str] | None = None,
 ) -> VectorData:
-    """Get the latest N observations for one or more coordinates of a
-    StatCan table, optionally as a computed change, growth rate, index or
-    aggregate.
+    """Get the latest N observations for coordinates of a StatCan table,
+    optionally as a change, growth rate, index or aggregate. A coordinate is
+    member ids joined by dots, one per dimension, in order ("2.2").
 
     Use for: fetching data when you have a productId/coordinate but not
     yet the vector ID, including year-over-year or period-to-period
@@ -785,9 +785,9 @@ if config.get_query_series_enabled():
         end_period: str | None = None,
         lang: Lang = "en",
     ) -> TableQueryResult:
-        """Run SQL (one SELECT ... FROM obs) over a StatCan table or a slice of it.
-        Main columns of obs: ref_period (DATE), value, geography, and each other
-        dimension in snake_case ("Age group" is age_group).
+        """Run SQL (one SELECT ... FROM obs) over a StatCan table. obs columns:
+        ref_period (DATE), value, geography, and each other dimension in
+        snake_case ("Age group" is age_group). No latest_n: use start_period.
 
         The query is read-only, runs on the server and returns only its result.
 

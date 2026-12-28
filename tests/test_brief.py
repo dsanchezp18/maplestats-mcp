@@ -328,7 +328,7 @@ def test_metadata_brief_keeps_one_language_and_caps_long_dimensions():
         "The CPI is not a cost-of-living index. ..."
     ] * 2
     assert "same_text_ids" not in brief["footnotes"][0]
-    assert "first 10" in brief["detail"] and "first sentence" in brief["detail"]
+    assert "members list 10" in brief["detail"] and "are cut" in brief["detail"]
 
 
 def test_metadata_brief_keeps_members_the_call_asked_for():

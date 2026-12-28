@@ -653,33 +653,27 @@ def restore_common(node: Any) -> Any:
 
 
 def _cut_note(kind: str, lang: str) -> str:
-    """One sentence on what a brief catalogue result shortened, and how to get it all."""
+    """One short sentence on what a brief catalogue result shortened, and how to get it."""
     if kind == "members":
         return pick(
             lang,
-            f"A dimension with more than {MEMBERS_KEPT} members lists its first "
-            f"{_MEMBERS_SHOWN} (`members_shown`; `member_count` is the total): pass "
-            "dimension= and member_query= to find members, or detail='full' for the list.",
-            f"Une dimension de plus de {MEMBERS_KEPT} membres n'en montre que les "
-            f"{_MEMBERS_SHOWN} premiers (`members_shown` ; `member_count` est le total) : "
-            "passez dimension= et member_query= pour trouver des membres, ou detail='full' "
-            "pour la liste.",
+            f"Dimensions over {MEMBERS_KEPT} members list {_MEMBERS_SHOWN}: use dimension= and "
+            "member_query=.",
+            f"Les dimensions de plus de {MEMBERS_KEPT} membres en montrent {_MEMBERS_SHOWN} : "
+            "utilisez dimension= et member_query=.",
         )
     if kind == "footnotes":
         return pick(
             lang,
-            "The table's footnotes (`footnote_count`) are left out of a member lookup: read "
-            "them before using the data, with footnote_limit=10 or a call without dimension "
-            "and member_query.",
-            "Les notes du tableau (`footnote_count`) sont omises d'une recherche de membres : "
-            "lisez-les avant d'utiliser les données, avec footnote_limit=10 ou un appel sans "
-            "dimension ni member_query.",
+            "Footnotes (`footnote_count`) omitted from this member lookup: read them "
+            "(footnote_limit=10) before using the data.",
+            "Notes (`footnote_count`) omises de cette recherche de membres : lisez-les "
+            "(footnote_limit=10) avant d'utiliser les données.",
         )
     return pick(
         lang,
-        "Long notes are cut to their first sentence (ending '...'); detail='full' has them whole.",
-        "Les notes longues sont coupées à leur première phrase (fin « ... ») ; detail='full' "
-        "les donne en entier.",
+        "Notes ending '...' are cut.",
+        "Les notes finissant par « ... » sont coupées.",
     )
 
 
@@ -751,6 +745,12 @@ def _metadata(
             continue
         if in_rows and key in _ITEM_DEFAULTS and value in _ITEM_DEFAULTS[key]:
             continue
+        # The usual state of a table, in a sentence; only an archived one needs saying.
+        if key == "archive_status_en" and str(value).startswith("CURRENT"):
+            continue
+        # A table's release day is what picks it; the time of day is on every row.
+        if in_rows and key == "release_time" and "product_id" in node and isinstance(value, str):
+            value = value[:10]
         # A slug that only repeats the id (open.canada.ca names datasets by their id).
         if key == "name" and value is not None and value == node.get("id"):
             continue

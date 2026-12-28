@@ -335,6 +335,7 @@ async def ckan_datastore_aggregate(
     lang: Lang = "en",
 ) -> DatastoreAggregateResult:
     """Total, count or rank the rows of a CKAN DataStore table on the server (group by).
+    metrics are "count" or "function:column" (sum, avg, min, max, count), e.g. "sum:value".
 
     Use for: "which code caused the most delay minutes in March", "collisions
     by year with cyclist victims", sums and counts over thousands of rows of a

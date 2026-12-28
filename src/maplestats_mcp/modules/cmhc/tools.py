@@ -160,6 +160,7 @@ async def cmhc_get_table_data(
     lang: Lang = "en",
 ) -> TableDataResult:
     """Get CMHC housing data for a category as a table (time series, cross-tab, or annual totals).
+    column_field and row_field come from cmhc_get_table_options ("TIMESERIES" rows for history).
 
     Use for: fetching actual CMHC Rental Market Survey vacancy rates/
     rents, housing starts/completions (mises en chantier, achèvements),
