@@ -22,3 +22,8 @@ async def _error_text(name: str, arguments: dict, *, via_call_tool: bool) -> str
 async def test_errors_raised_by_a_tool_body_are_untouched():
     text = await _error_text("no_such_tool_anywhere", {}, via_call_tool=True)
     assert "Unknown tool" in text
+
+
+async def test_a_guessed_name_is_offered_the_same_source_tool():
+    text = await _error_text("statcan_indicators_latest", {}, via_call_tool=True)
+    assert "statcan_indicators_get_indicators" in text

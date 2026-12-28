@@ -461,6 +461,8 @@ def _export_text(raw: bytes, lang: str) -> str:
             lang,
         ) from exc
     lines = text.splitlines()
+    text = _add_label_column(lines) or text
+    lines = text.splitlines()
     # Fewer than three lines is left to _parse_csv_export, which says so.
     header = next(csv.reader([lines[2]]), []) if len(lines) >= 3 else None
     if header is not None and (
@@ -477,6 +479,33 @@ def _export_text(raw: bytes, lang: str) -> str:
             lang,
         )
     return text
+
+
+def _add_label_column(lines: list[str]) -> str | None:
+    """The export with an empty row-label column added, when CMHC left it out.
+
+    A table of one total row has no label column at all: live 2026-12-28, British
+    Columbia's starts by dwelling type (5.4.2) answered
+    "Single,Semi-Detached,Row,Apartment,Total," over one row of numbers. It was
+    refused as not being the CSV export. None for any other shape: the subtitle must
+    open with a period, the header end with CMHC's trailing comma, and each row up to
+    the blank line hold as many cells as the header, the first of them a figure.
+    """
+    if len(lines) < 4 or not _PERIOD_RE.match(lines[1]):
+        return None
+    header = next(csv.reader([lines[2]]), [])
+    if not header or not header[0].strip() or header[-1].strip():
+        return None
+    end = 3
+    while end < len(lines) and lines[end].strip():
+        row = next(csv.reader([lines[end]]), [])
+        first = row[0].replace(",", "").replace(".", "") if row else ""
+        if len(row) != len(header) or not (first.isdigit() or first in ("-", "**")):
+            return None
+        end += 1
+    if end == 3:
+        return None
+    return "\n".join([*lines[:2], *("," + line for line in lines[2:end]), *lines[end:]])
 
 
 def _qs_get(query: dict[str, list[str]], *names: str) -> str | None:
@@ -1304,12 +1333,27 @@ def _filter_notes(
         name = f"{option.label} ({option.key})" if option.label else option.key
         other_values = [v for v in option.values if v != value]
         others = ", ".join(other_values)
-        example = f'filters={{"{option.key}": "{(other_values or option.values)[0]}"}}'
+        choice = (other_values or option.values)[0]
+        rows_too = option.key == "dwelling_type_desc_en" and value == "Row / Apartment"
+        if rows_too and "Apartment" in other_values:
+            choice = "Apartment"
+        example = f'filters={{"{option.key}": "{choice}"}}'
         if value is None:
             notes.append(
                 _text(
                     f"{name}: no value applied; values: {', '.join(option.values)}.",
                     f"{name} : aucune valeur appliquée ; valeurs : {', '.join(option.values)}.",
+                    lang,
+                )
+            )
+        elif option.key in defaults and rows_too:
+            notes.append(
+                _text(
+                    f"{name}: {value} (CMHC's default): row houses and apartments combined. "
+                    f"A figure asked for apartments needs {example}; the values differ. Other values: {others}.",
+                    f"{name} : {value} (valeur par défaut de la SCHL) : maisons en rangée et "
+                    f"appartements réunis. Un chiffre demandé pour les appartements exige "
+                    f"{example} ; les valeurs diffèrent. Autres valeurs : {others}.",
                     lang,
                 )
             )
@@ -1598,6 +1642,42 @@ def _check_aggregate(
         )
 
 
+def _period_params(
+    model: dict[str, Any], year: int, month: int | None, lang: str
+) -> dict[str, str]:
+    """The export's ForTimePeriod fields for a past edition of a cross-tab.
+
+    Confirmed live 2026-12-28: the resolved table model lists what the table holds in
+    "AvailableTimePeriods" ([{"Year": 2025, "Month": 10, ...}], quarter entries having
+    no month), and ExportTable with ForTimePeriod.Year and .Month answers that edition
+    instead of the latest one. A year the table lacks is an HTTP 500, so it is refused
+    here with the years it has.
+    """
+    held = sorted(
+        (entry["Year"], entry["Month"])
+        for entry in model.get("AvailableTimePeriods") or []
+        if isinstance(entry, dict) and entry.get("Year") and entry.get("Month")
+    )
+    matches = [p for p in held if p[0] == year and month in (None, p[1])]
+    if not matches:
+        months = sorted({m for y, m in held if y == year})
+        have = (
+            (f"months of {year}: {months}", f"mois de {year} : {months}")
+            if months
+            else (
+                f"years: {held[0][0]} to {held[-1][0]}" if held else "no period list",
+                f"années : {held[0][0]} à {held[-1][0]}" if held else "aucune liste",
+            )
+        )
+        _raise(
+            InvalidInput,
+            f"This table has no edition for year={year}, month={month}; it has {have[0]}.",
+            f"Ce tableau n'a pas d'édition pour year={year}, month={month} ; il a {have[1]}.",
+            lang,
+        )
+    return {"ForTimePeriod.Year": str(year), "ForTimePeriod.Month": str(matches[-1][1])}
+
+
 async def get_table_data(
     category_level_1: str,
     category_level_2: str,
@@ -1608,6 +1688,8 @@ async def get_table_data(
     geography_id: str = "1",
     filters: dict[str, str] | None = None,
     aggregate: Literal["annual", "ytd"] | None = None,
+    year: int | None = None,
+    month: int | None = None,
     lang: str = "en",
 ) -> TableDataResult:
     """One HMIP table as rows; `aggregate` sums a monthly flow series (`_aggregate_rows`)."""
@@ -1628,6 +1710,17 @@ async def get_table_data(
         lang=lang,
     )
     _check_aggregate(aggregate, category_level_1, category_level_2, row_field, lang)
+    if (year is not None or month is not None) and (year is None or row_field == "TIMESERIES"):
+        _raise(
+            InvalidInput,
+            "year (with an optional month) picks the edition of a breakdown table; a time "
+            "series (row_field='TIMESERIES') already holds every period. Pass both only for "
+            "a breakdown, and never month alone.",
+            "year (avec month au besoin) choisit l'édition d'un tableau de répartition ; une "
+            "série chronologique (row_field='TIMESERIES') contient déjà toutes les périodes. "
+            "Ne les passez que pour une répartition, et jamais month seul.",
+            lang,
+        )
     filters = filters or {}
     base = _base_path(lang)
 
@@ -1641,7 +1734,10 @@ async def get_table_data(
     }
     match_url = f"{base}/TableMapChart/TableMatchingCriteria"
     export_url = f"{base}/TableMapChart/ExportTable"
-    cache_key = f"cmhc:table_data:{lang}:{sorted(match_params.items())}:{sorted(filters.items())}"
+    cache_key = (
+        f"cmhc:table_data:{lang}:{sorted(match_params.items())}:{sorted(filters.items())}"
+        f":{year}:{month}"
+    )
 
     async def fetch() -> dict[str, Any]:
         body = await _get_html(match_url, match_params, lang)
@@ -1675,6 +1771,8 @@ async def get_table_data(
         for i, (key, value) in enumerate(filters.items()):
             export_params[f"AppliedFilters[{i}].Key"] = key
             export_params[f"AppliedFilters[{i}].Value"] = value
+        if year is not None:
+            export_params.update(_period_params(model, year, month, lang))
         text = _export_text(await _post_csv(export_url, export_params, lang), lang)
         # sic: CMHC's own JSON key is "GeograghyName" - see module docstring.
         geography_name = model.get("GeograghyName") or ""
@@ -1707,6 +1805,14 @@ async def get_table_data(
     )
     _check_column_label(column_label, parsed["table_name"], column_field, lang)
     reference_period, as_of = _reference_period(parsed.get("subtitle") or "")
+    # Never hand one edition's figures to a caller who asked for another.
+    if year is not None and str(year) not in (reference_period or ""):
+        _raise(
+            UpstreamError,
+            f"HMIP answered {reference_period!r} when asked for {year}.",
+            f"le PIMH a répondu {reference_period!r} à une demande pour {year}.",
+            lang,
+        )
     available_filters: list[FilterOption] = parsed["available_filters"]
     available_keys = {f.key for f in available_filters}
     defaults = {

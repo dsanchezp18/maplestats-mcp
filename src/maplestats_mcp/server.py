@@ -681,10 +681,27 @@ def _resolve_tool_name(name: str, catalog: list[str]) -> str | None:
 
 
 def _close_tool_names(name: str, catalog: list[str]) -> list[str]:
-    """Up to three catalogue names close to a misspelled one ("wds_get_data_from_vector")."""
+    """Up to five catalogue names to suggest for an unknown one, the same source first.
+
+    A guessed name usually keeps the source's prefix and gets the rest wrong
+    ("wds_get_table_data", "statcan_indicators_latest"). Spelling alone offered the
+    first a CMHC tool and the second nothing, so the names sharing the prefix and the
+    most words come before the names that are only spelled alike.
+    """
     if len(name) > 200:
         return []
-    return difflib.get_close_matches(normalized_tool_name(name), catalog, n=3, cutoff=0.8)
+    wanted = normalized_tool_name(name)
+    source, *words = wanted.split("_")
+
+    def rank(tool: str) -> tuple[int, float]:
+        shared = len(set(words) & set(tool.split("_")[1:]))
+        return shared, difflib.SequenceMatcher(None, wanted, tool).ratio()
+
+    same = [t for t in catalog if t.split("_")[0] == source and rank(t)[0]]
+    spelled = difflib.get_close_matches(wanted, catalog, n=3, cutoff=0.8)
+    near = [t for t in spelled if t.split("_")[0] == source]
+    same = sorted(same, key=rank, reverse=True)[:4]
+    return list(dict.fromkeys([*near, *same, *spelled]))[:5]
 
 
 async def searchable_tools(server: FastMCP) -> list[Tool]:

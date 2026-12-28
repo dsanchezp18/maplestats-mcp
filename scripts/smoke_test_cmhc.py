@@ -104,6 +104,27 @@ async def _check_edmonton() -> bool:
     )
     print(f"OK: % Change of Average Rent with 'Bedroom Type' -> column_field={change.column_field}")
     ok &= change.column_field == "2" and bool(change.rows)
+    past = await client.get_table_data(
+        "Primary Rental Market",
+        "Vacancy Rate (%)",
+        "Bedroom Type",
+        "Census Subdivisions",
+        geography_type="CMA",
+        geography_id="Winnipeg",
+        year=2024,
+    )
+    print(f"OK: year=2024 -> {past.reference_period}, {len(past.rows)} rows")
+    ok &= past.reference_period == "October 2024" and len(past.rows) > 2
+    total = await client.get_table_data(
+        "New Housing Construction",
+        "Starts (Actual)",
+        "Dwelling Types",
+        "All Areas",
+        geography_type="Province",
+        geography_id="59",
+    )
+    print(f"OK: one-row table -> {total.rows[0].period}, {total.reference_period}")
+    ok &= len(total.rows) == 1
     return ok
 
 

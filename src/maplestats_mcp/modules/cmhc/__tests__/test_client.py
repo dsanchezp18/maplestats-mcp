@@ -1038,3 +1038,33 @@ async def test_get_table_data_refuses_a_200_page_that_is_not_the_csv_export(http
     assert result.provenance.cached is False
     assert result.columns == ["Studio", "1 Bedroom", "Total"]
     assert [row.period for row in result.rows] == ["1990 October", "1991 October"]
+
+
+async def test_year_asks_the_export_for_that_edition(httpx_mock, _edmonton):
+    """A breakdown answers the latest edition unless ForTimePeriod is sent (live 2026-12-28)."""
+    matching = _fixture_text("edmonton_average_rent_by_zone_matching_criteria.html")
+    httpx_mock.add_response(url=_MATCHING, text=matching)
+    httpx_mock.add_response(
+        url=_EXPORT,
+        method="POST",
+        content=(_FIXTURES / "edmonton_average_rent_by_zone_export.csv").read_bytes(),
+    )
+    await client.get_table_data(
+        "Primary Rental Market",
+        "Average Rent ($)",
+        "2",
+        "25",
+        geography_type="CMA",
+        geography_id="0340",
+        year=2025,
+    )
+    body = httpx_mock.get_requests(url=_EXPORT)[0].content.decode()
+    assert "ForTimePeriod.Year=2025" in body and "ForTimePeriod.Month=10" in body
+
+
+def test_one_row_export_without_a_label_column_is_read():
+    """BC's starts by dwelling type, live 2026-12-28: no row-label column at all."""
+    raw = 'Starts\nNovember 2026\nSingle,Total,\n266,"2,369",\n\nSource,CMHC\n'
+    text = client._export_text(raw.encode("cp1252"), "en")
+    _, rows, _ = client._parse_csv_export(text, total_label="British Columbia")
+    assert (rows[0].period, rows[0].values["Total"].value) == ("British Columbia", 2369.0)
