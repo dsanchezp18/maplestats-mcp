@@ -384,7 +384,6 @@ def _province_dguid(code: str, level: str | None) -> str:
     return f"2021A0002{sgc}" if sgc in _PROVINCE_SGC.values() else code
 
 
-_DGUID_SHAPE = re.compile(r"^20\d\d[AS]\d{4}")
 # Levels a bare place name is looked up in, most likely first.
 _NAME_LEVELS = (
     "census_subdivisions",
@@ -850,7 +849,11 @@ async def get_data(
     geography_codes = [_province_dguid(code, level) for code in geography_codes]
     name_notes: list[str] = []
     for position, code in enumerate(geography_codes):
-        if any(ch.isalpha() for ch in code) and not _DGUID_SHAPE.match(code.strip()):
+        # A name has letters and no digit (an FSA aside); anything else is a code.
+        text = code.strip()
+        if re.match(constants.FSA_PATTERN, _fold(text)) or (
+            any(ch.isalpha() for ch in text) and not any(ch.isdigit() for ch in text)
+        ):
             geography_codes[position], note = await _resolve_name(code.strip(), level, lang)
             name_notes.append(note)
     _check_codes("geography_codes", geography_codes, lang)
