@@ -105,7 +105,7 @@ _Saved = tuple[
 # The sources a blocked StatCan tool can be answered from (shared/substitution.py): a
 # fixed list, so the counter never holds text from a request. An unknown name counts as
 # "other".
-FALLBACK_SOURCES = ("ccei", "stcshared", "boc", "ab_economic")
+FALLBACK_SOURCES = ("ccei", "stcshared", "boc", "ab_economic", "statcan_file")
 # Why the HTTP layer refused a request (shared/security.py): over the per-client rate
 # limit (429), too many in flight from one client (429), every slot busy (503), a body
 # that did not arrive in time (408), a request that held its slot too long (504).

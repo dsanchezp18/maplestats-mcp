@@ -16,6 +16,7 @@ from fastmcp.tools import tool
 
 from maplestats_mcp import config
 from maplestats_mcp.modules.statcan.wds import (
+    bulk_fallback,
     client,
     constants,
     context,
@@ -45,7 +46,7 @@ from maplestats_mcp.modules.statcan.wds.schemas import (
 )
 from maplestats_mcp.shared import substitution
 from maplestats_mcp.shared.envelope import raise_error
-from maplestats_mcp.shared.errors import InvalidInput
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.newer_data import newer_data_note
@@ -183,6 +184,10 @@ async def wds_get_cube_metadata(
                 lang,
             ),
         ) from exc
+    except UpstreamUnavailable as exc:
+        pid = client.normalize_product_id(product_id)
+        step = bulk_fallback.next_step(pid, lang)
+        raise substitution.with_fix(exc, lang, step, step) from exc
 
 
 @tool
@@ -309,6 +314,18 @@ async def wds_get_series_info(
             )
         )
         return await fallback.series_info(exc, wanted, lang)
+    except UpstreamUnavailable as exc:
+        if not substitution.enabled():
+            raise
+        wanted = (
+            Wanted(vector_id=vector_id)
+            if vector_id is not None
+            else Wanted(
+                product_id=client.normalize_product_id(product_id or 0),
+                coordinate=client._pad_coordinate(coordinate or ""),
+            )
+        )
+        return await bulk_fallback.series_info(exc, wanted, lang)
 
 
 @tool
@@ -370,6 +387,14 @@ async def wds_get_data_from_vectors(
         if request.active:
             raise await fallback.refuse(exc, lang, why=_levels_only(lang)) from exc
         return await fallback.vectors(exc, vector_ids, latest_n, lang)
+    except UpstreamUnavailable as exc:
+        if not substitution.enabled():
+            raise
+        if request.active:
+            raise substitution.with_fix(
+                exc, lang, _levels_only("en"), _levels_only("fr")
+            ) from exc
+        return await bulk_fallback.vectors(exc, vector_ids, latest_n, lang)
 
 
 def _m(en: str, fr: str, lang: str) -> str:
@@ -497,6 +522,14 @@ async def wds_get_data_from_cube_coord(
         if request.active:
             raise await fallback.refuse(exc, lang, product_id=pid, why=_levels_only(lang)) from exc
         return await fallback.coordinates(exc, pid, padded, latest_n, lang)
+    except UpstreamUnavailable as exc:
+        if not substitution.enabled():
+            raise
+        if request.active:
+            raise substitution.with_fix(
+                exc, lang, _levels_only("en"), _levels_only("fr")
+            ) from exc
+        return await bulk_fallback.coordinates(exc, pid, padded, latest_n, lang)
 
 
 async def _coordinates_from_wds(
@@ -660,12 +693,27 @@ async def wds_get_data_by_reference_period_range(
     client._check_vector_ids(vector_ids)
     client.check_ref_range(start_ref_period, end_ref_period)
     if not request.active:
-        data, _ = await asyncio.gather(
-            client.get_data_from_vector_by_reference_period_range(
-                vector_ids, start_ref_period, end_ref_period
-            ),
-            context.prefetch(vector_ids),
-        )
+        try:
+            data, _ = await asyncio.gather(
+                client.get_data_from_vector_by_reference_period_range(
+                    vector_ids, start_ref_period, end_ref_period
+                ),
+                context.prefetch(vector_ids),
+            )
+        except substitution.TRIGGERS:
+            raise
+        except UpstreamUnavailable as exc:
+            if not substitution.enabled():
+                raise
+            first = client._ref_period(start_ref_period, "start_ref_period", end=False)
+            last = client._ref_period(end_ref_period, "end_ref_period", end=True)
+            return await bulk_fallback.vectors(
+                exc,
+                vector_ids,
+                None,
+                lang,
+                window=(date.fromisoformat(first), date.fromisoformat(last)),
+            )
         return _with_newer_data_note(await _described(data), end_ref_period, lang)
     start = date.fromisoformat(client._ref_period(start_ref_period, "start_ref_period", end=False))
     end = date.fromisoformat(client._ref_period(end_ref_period, "end_ref_period", end=True))
@@ -811,14 +859,20 @@ if config.get_query_series_enabled():
         entier, agréger, regrouper, classement, tranche, tous les membres.
         """
         client.use_lang(lang)
-        return await table_query.query_table(
-            product_id,
-            sql,
-            members=members,
-            start_period=start_period,
-            end_period=end_period,
-            latest_n=latest_n,
-        )
+        try:
+            return await table_query.query_table(
+                product_id,
+                sql,
+                members=members,
+                start_period=start_period,
+                end_period=end_period,
+                latest_n=latest_n,
+            )
+        except substitution.TRIGGERS:
+            raise
+        except UpstreamUnavailable as exc:
+            step = bulk_fallback.next_step(client.normalize_product_id(product_id), lang)
+            raise substitution.with_fix(exc, lang, step, step) from exc
 
 
 @tool
@@ -930,9 +984,15 @@ async def wds_get_full_table_download(
                 ),
             )
         return await client.get_full_table_download_sdmx(product_id)
-    return await client.get_full_table_download_csv(
-        product_id, lang, members, start_period, end_period
-    )
+    try:
+        return await client.get_full_table_download_csv(
+            product_id, lang, members, start_period, end_period
+        )
+    except substitution.TRIGGERS:
+        raise
+    except UpstreamUnavailable as exc:
+        step = bulk_fallback.next_step(client.normalize_product_id(product_id), lang)
+        raise substitution.with_fix(exc, lang, step, step) from exc
 
 
 @tool

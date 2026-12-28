@@ -27,7 +27,7 @@ import math
 import re
 import time
 from collections import Counter, OrderedDict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -38,7 +38,13 @@ from maplestats_mcp.modules.statcan.wds import client, context, query, query_che
 from maplestats_mcp.modules.statcan.wds.schemas import TableQueryResult
 from maplestats_mcp.shared import duck_sandbox
 from maplestats_mcp.shared.envelope import make_provenance
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import (
+    CloudflareChallenge,
+    InvalidInput,
+    NotFound,
+    UpstreamError,
+    UpstreamUnavailable,
+)
 from maplestats_mcp.shared.executor import run_in_pool
 from maplestats_mcp.shared.i18n import fr_number
 from maplestats_mcp.shared.limits import join_limits
@@ -442,19 +448,49 @@ async def _from_file(
     naming: list[_Naming],
 ) -> str:
     """Stream the full-table CSV and keep the matching rows; the file's URL."""
-    data = await client._get("getFullTableDownloadCSV", path_suffix=f"/{pid}/en")
-    url = client._download_url(data, "getFullTableDownloadCSV")
+    try:
+        data = await client._get("getFullTableDownloadCSV", path_suffix=f"/{pid}/en")
+        url = client._download_url(data, "getFullTableDownloadCSV")
+    except CloudflareChallenge:
+        raise
+    except UpstreamUnavailable:
+        # WDS only names the file, whose address is fixed: an outage of WDS does not
+        # keep the table's own zip from being read.
+        url = bulk_url(pid)
+
+    def fresh() -> Callable[[bytes], None]:
+        rows.rows.clear()
+        rows.seen = 0
+        return _ParseState(dims, keep, start, end, rows, pid, url, naming).feed
+
+    await stream_table_csv(url, pid, fresh, seconds)
+    return url
+
+
+def bulk_url(pid: int) -> str:
+    """The English full-table zip, the address getFullTableDownloadCSV answers with."""
+    return f"https://www150.statcan.gc.ca/n1/tbl/csv/{pid}-eng.zip"
+
+
+async def stream_table_csv(
+    url: str, pid: int, fresh: Callable[[], Callable[[bytes], None]], seconds: float
+) -> None:
+    """Feed the data CSV of a full-table zip, block by block, to `fresh()`'s function.
+
+    `fresh` is called again (and must drop what it kept) when the read starts over.
+    Raises _Blocked at StatCan's captcha, which is never worked around.
+    """
     # The range reader reports a captcha as a plain HTTP error; check_file knows it.
     if await client.check_file(url) == "blocked":
         raise _Blocked
     try:
-        return await _from_file_by_range(url, pid, keep, dims, start, end, rows, seconds, naming)
+        await _from_file_by_range(url, pid, fresh(), seconds)
+        return
     except RangeRefused:
         # StatCan's file servers honoured one ranged request in six after its outage of
         # 2026-11-21, answering the rest with the whole file: read it once, in order.
-        rows.rows.clear()
-        rows.seen = 0
-    state = _ParseState(dims, keep, start, end, rows, pid, url, naming)
+        pass
+    feed = fresh()
     stream = OnePassMember(
         url,
         lambda name: name.endswith(".csv") and "MetaData" not in name,
@@ -466,27 +502,18 @@ async def _from_file(
     blocks = stream.blocks()
     try:
         async for block in blocks:
-            await run_in_pool(state.feed, block)
+            await run_in_pool(feed, block)
     except ScanLimitExceeded:
         if stream.length is not None and stream.length > MAX_ZIP_BYTES:
             raise _too_big(pid, stream.length) from None
         raise
     finally:
         await blocks.aclose()
-    return url
 
 
 async def _from_file_by_range(
-    url: str,
-    pid: int,
-    keep: list[set[str] | None],
-    dims: list[str],
-    start: str | None,
-    end: str | None,
-    rows: _Slice,
-    seconds: float,
-    naming: list[_Naming],
-) -> str:
+    url: str, pid: int, feed: Callable[[bytes], None], seconds: float
+) -> None:
     """The data CSV read by HTTP range, inflated as it arrives; RangeRefused when the host
     stops honouring ranges."""
     members, _ = await list_members(url)
@@ -508,16 +535,14 @@ async def _from_file_by_range(
         before_fetch=_FILE_LIMITER.acquire,
         prefetch=2,
     )
-    state = _ParseState(dims, keep, start, end, rows, pid, url, naming)
     blocks = stream.blocks()
     try:
         async for block in blocks:
             # Parsing a block takes a few hundred milliseconds of CPU: off the event
             # loop, so other calls keep being served while a table streams.
-            await run_in_pool(state.feed, block)
+            await run_in_pool(feed, block)
     finally:
         await blocks.aclose()
-    return url
 
 
 async def _from_wds(

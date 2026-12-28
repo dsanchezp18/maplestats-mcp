@@ -495,7 +495,10 @@ async def ckan_search_pdf(
     Government of Alberta annual report and ministry annual reports on Open
     Alberta, budget and fiscal documents, statistical bulletins and program
     reports on the federal, Ontario, BC, Québec, Montréal, NWT, Yukon, Regina
-    portals (not Toronto). `resource_id` comes from ckan_get_dataset. Matching
+    portals (not Toronto). `resource_id` comes from ckan_get_dataset, or is the
+    https link of a PDF on that government's own sites (portal bc: *.gov.bc.ca;
+    on: *.gov.on.ca; qc: *.gouv.qc.ca; federal: *.canada.ca, *.gc.ca), read
+    only where robots.txt allows. Matching
     ignores case, accents and line breaks; each hit returns the page number,
     the matching line with `context_lines` lines before and after (default 2,
     up to 10), and a link opened at that page. A table row comes out as one
