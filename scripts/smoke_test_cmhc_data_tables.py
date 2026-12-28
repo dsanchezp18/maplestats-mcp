@@ -117,10 +117,10 @@ async def main() -> int:
     # City file of a past edition (the resolver names Canada's only), read by rows.
     report = ("rental-market", "rental-market-report-data-tables")
     zones = await client.read_table_file(
-        *report, geography="Vancouver", edition="2025", sheet="Table 1.1.1"
+        *report, geography="Calgary", edition="2024", sheet="Table 1.1.1"
     )
     print(f"  {zones.title!r}: {zones.total_rows} rows")
-    ok &= any(r.get("Zone") == "Vancouver CMA" and r.get("Total Oct-25") for r in zones.rows)
+    ok &= any(r.get("Zone") == "Calgary CMA" and r.get("Total Oct-24") for r in zones.rows)
 
     # Error-path checks: must raise typed errors, not a raw httpx exception.
     try:

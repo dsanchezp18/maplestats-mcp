@@ -129,7 +129,7 @@ async def cmhc_dt_read_table(
     zone or municipality within a metropolitan area, and earlier years, from
     the Rental Market Report data tables (category 'rental-market', slug
     'rental-market-report-data-tables') and CMHC's other published tables.
-    `geography` and `edition` take a name or year ('Vancouver', '2025'); call
+    `geography` and `edition` take a name or year ('Calgary', '2024'); call
     first without `sheet` to list the sheets and their titles.
     Keywords: CMHC, vacancy rate by zone, rent by neighbourhood, rental market
     report, municipality, excel, past year, turnover rate, apartment.
