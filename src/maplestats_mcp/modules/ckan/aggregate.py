@@ -517,6 +517,17 @@ async def _check_resource(portal: str, resource_id: str, lang: str) -> dict[str,
     return shown
 
 
+def _unknown_columns(unknown: list[str], names: list[str], lang: str) -> NoReturn:
+    suggestion = file_tables.column_suggestions(unknown, names)
+    hint_en = f" Closest match: {suggestion}." if suggestion else ""
+    hint_fr = f" Correspondance la plus proche : {suggestion}." if suggestion else ""
+    _err(
+        lang,
+        f"unknown column(s) {unknown}; columns are {names}.{hint_en}",
+        f"colonne(s) inconnue(s) {unknown} ; les colonnes sont {names}.{hint_fr}",
+    )
+
+
 def _file_rows(
     names: list[str],
     rows: Iterator[list[str]],
@@ -530,11 +541,7 @@ def _file_rows(
     referenced = [*group_by, *(m.column for m in metrics if m.column), *(c.column for c in where)]
     unknown = sorted({c for c in referenced if c.strip().casefold() not in at})
     if unknown:
-        _err(
-            lang,
-            f"unknown column(s) {unknown}; columns are {names}.",
-            f"colonne(s) inconnue(s) {unknown} ; les colonnes sont {names}.",
-        )
+        _unknown_columns(unknown, names, lang)
     used = {c: at[c.strip().casefold()] for c in referenced}
     kinds = dict.fromkeys(used, "text")
     groups: dict[tuple[str, ...], tuple[dict[str, Any], _Totals]] = {}
@@ -752,9 +759,18 @@ async def _scan(
             if key not in groups:
                 groups[key] = ({c: record.get(c) for c in group_by}, _Totals(metrics))
             _add(groups[key][1], record, metrics, kinds, skipped)
+        if not records and offset < total:
+            raise_localized(
+                UpstreamError,
+                f"The portal returned no rows at offset {offset}, fewer than "
+                f"expected from its reported total of {total}; no partial totals were returned.",
+                f"Le portail n'a renvoyé aucune ligne à la position {offset}, moins que "
+                f"prévu selon son total de {total} ; aucun total partiel n'a été renvoyé.",
+                lang,
+            )
         if not records:
             break
-        offset += page_size
+        offset += len(records)
         elapsed = time.monotonic() - started
         if offset < total and elapsed > ceiling:
             _err(
@@ -824,7 +840,13 @@ async def datastore_aggregate(
         return await _from_file(
             portal, rid, columns, parsed, conditions, order, limit, member, sheet, lang
         )
-    kinds, _ = await _fields(portal, rid, lang)
+    try:
+        kinds, _ = await _fields(portal, rid, lang)
+    except NotFound:
+        # CKAN can still mark a resource active after its DataStore table is dropped.
+        return await _from_file(
+            portal, rid, columns, parsed, conditions, order, limit, member, sheet, lang
+        )
     # A column written in another case is that column, when only one reads so.
     folded: dict[str, list[str]] = {}
     for name in kinds:
@@ -848,11 +870,7 @@ async def datastore_aggregate(
     unknown = sorted({c for c in referenced if c not in kinds})
     if unknown:
         listed = [c for c in kinds if c != "_id"]
-        _err(
-            lang,
-            f"unknown column(s) {unknown}; columns are {listed}.",
-            f"colonne(s) inconnue(s) {unknown} ; les colonnes sont {listed}.",
-        )
+        _unknown_columns(unknown, listed, lang)
     for m in parsed:
         if m.column and m.fn in ("sum", "avg") and kinds[m.column] in _DATE_TYPES:
             _err(

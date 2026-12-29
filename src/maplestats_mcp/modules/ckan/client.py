@@ -61,6 +61,7 @@ from maplestats_mcp.shared.ckan import (
 )
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.file_tables import column_suggestions
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.json_utils import get_or, list_or_empty
 from maplestats_mcp.shared.limits import join_limits
@@ -1118,10 +1119,13 @@ async def datastore_search(
     unknown = [name for name in (filters or {}) if field_ids and name not in field_ids]
     if unknown:
         shown = [name for name in field_ids if name not in ("_id", "_full_text")]
+        suggestion = column_suggestions(unknown, shown)
+        hint_en = f" Closest match: {suggestion}." if suggestion else ""
+        hint_fr = f" Correspondance la plus proche : {suggestion}." if suggestion else ""
         raise_localized(
             InvalidInput,
-            f"unknown filter column(s) {unknown}; columns are {shown}.",
-            f"colonne(s) de filtre inconnue(s) {unknown}; les colonnes sont {shown}.",
+            f"unknown filter column(s) {unknown}; columns are {shown}.{hint_en}",
+            f"colonne(s) de filtre inconnue(s) {unknown}; les colonnes sont {shown}.{hint_fr}",
             lang,
         )
     return DatastoreSearchResult(
