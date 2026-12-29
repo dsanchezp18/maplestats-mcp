@@ -549,3 +549,21 @@ async def test_off_site_redirect_is_refused(httpx_mock):
     with pytest.raises(UpstreamError, match="attacker.example"):
         await client.search_tables("movie")
     assert len(httpx_mock.get_requests()) == 1
+
+
+async def test_sitemap_server_outage_offers_regional_tables(httpx_mock, monkeypatch):
+    from maplestats_mcp.shared.errors import UpstreamUnavailable
+
+    httpx_mock.add_response(url=constants.SITEMAP_URL, status_code=503, is_reusable=True)
+    with pytest.raises(UpstreamUnavailable, match="17-10-0150"):
+        await client.search_tables("population")
+
+    async def slow_download(*args, **kwargs):
+        import asyncio
+
+        await asyncio.sleep(1)
+
+    monkeypatch.setattr(client, "_OUTAGE_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(client.file_download, "download", slow_download)
+    with pytest.raises(UpstreamUnavailable, match="17-10-0150"):
+        await client.search_tables("population")

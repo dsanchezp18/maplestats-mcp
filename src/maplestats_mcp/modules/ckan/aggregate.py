@@ -36,7 +36,7 @@ from maplestats_mcp.modules.ckan import client, constants, files
 from maplestats_mcp.modules.ckan.schemas import Condition, DatastoreAggregateResult
 from maplestats_mcp.shared import file_tables
 from maplestats_mcp.shared.cache import cached_fetch
-from maplestats_mcp.shared.ckan import action, to_bool
+from maplestats_mcp.shared.ckan import to_bool
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 from maplestats_mcp.shared.executor import check_deadline
@@ -672,7 +672,7 @@ async def _run_sql(portal: str, sql: str, lang: str) -> list[dict[str, Any]]:
     info = client._portal(portal, lang)
 
     async def fetch() -> Any:
-        return await action(
+        return await client.action(
             client._config(portal, info), "datastore_search_sql", lang=lang, json_body={"sql": sql}
         )
 

@@ -475,3 +475,23 @@ async def test_group_roster_page_that_is_not_a_list_is_bilingual(httpx_mock):
     httpx_mock.add_response(json=_ok({"unexpected": "shape"}))
     with pytest.raises(UpstreamError, match="et non par une liste"):
         await client.list_groups("regina", lang="fr")
+
+
+async def test_bc_catalogue_outage_names_source(httpx_mock, monkeypatch):
+    from maplestats_mcp.shared.errors import UpstreamUnavailable
+
+    httpx_mock.add_response(
+        url=re.compile(r"https://catalogue.data.gov.bc.ca/.*"), status_code=503, is_reusable=True
+    )
+    with pytest.raises(UpstreamUnavailable, match="BC Data Catalogue"):
+        await client.search_datasets("bc", "population")
+
+    async def slow_action(*args, **kwargs):
+        import asyncio
+
+        await asyncio.sleep(1)
+
+    monkeypatch.setattr(client, "_OUTAGE_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(client, "shared_action", slow_action)
+    with pytest.raises(UpstreamUnavailable, match="BC Data Catalogue"):
+        await client.search_datasets("bc", "population")
