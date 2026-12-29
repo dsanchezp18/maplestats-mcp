@@ -17,7 +17,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.cdc import client, constants
-from maplestats_mcp.shared.errors import NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 _HERE = Path(__file__).parent
 
@@ -447,6 +447,11 @@ async def test_market_sales_class_segment_and_dates(httpx_mock):
     row = result.rows[0]
     assert (row.milk_class, row.milk_subclass, row.unit) == ("Class 4", "Class 4A", "$")
     assert row.value == 43_629_900.27
+
+
+async def test_market_rejects_reversed_dates():
+    with pytest.raises(InvalidInput, match="date_from.*date_to"):
+        await client.query_market_data("production", date_from="2026", date_to="2025")
 
 
 async def test_market_farms(httpx_mock):

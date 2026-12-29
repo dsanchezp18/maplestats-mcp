@@ -1322,6 +1322,13 @@ async def query_market_data(
     wanted_class = normalize_class(milk_class) if milk_class else None
     start = _parse_period(date_from, end=False, lang=lang) if date_from else None
     end = _parse_period(date_to, end=True, lang=lang) if date_to else None
+    if start and end and start > end:
+        raise lang_error(
+            InvalidInput,
+            lang,
+            "cdc: date_from must not be after date_to.",
+            "cdc : date_from ne doit pas être après date_to.",
+        )
 
     raw, cached = await fetch_rows(
         constants.MARKET_DATA_URL,

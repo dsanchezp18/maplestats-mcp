@@ -277,7 +277,7 @@ async def test_html_body_is_a_typed_error(httpx_mock):
 async def test_null_lists_and_fields_are_tolerated(httpx_mock):
     # ArcGIS can send `"features": null` and null attributes/geometry; none of
     # them may crash parsing (null-instead-of-absent, see shared/json_utils).
-    httpx_mock.add_response(url=_CURRENT_QUERY, json={"count": None})
+    httpx_mock.add_response(url=_CURRENT_QUERY, json={"count": 2})
     httpx_mock.add_response(
         url=_CURRENT_QUERY,
         json={
@@ -297,7 +297,7 @@ async def test_null_lists_and_fields_are_tolerated(httpx_mock):
         },
     )
     result = await client.list_occurrences()
-    assert result.total_matches == 0
+    assert result.total_matches == 2
     first, second = result.occurrences
     assert first.reported_date is None
     assert first.category == "Traffic"
@@ -310,6 +310,12 @@ async def test_null_lists_and_fields_are_tolerated(httpx_mock):
     summary = await client.summarize_occurrences(intersection_contains="NOWHERE ST")
     assert summary.total_matches == 0
     assert summary.groups == []
+
+
+async def test_null_count_is_not_reported_as_zero(httpx_mock):
+    httpx_mock.add_response(url=_CURRENT_QUERY, json={"count": None})
+    with pytest.raises(UpstreamError, match="count"):
+        await client.list_occurrences()
 
 
 async def test_load_date_live_shape_and_unexpected_formats(httpx_mock):

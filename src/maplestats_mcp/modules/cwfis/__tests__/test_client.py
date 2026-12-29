@@ -12,6 +12,13 @@ WFS = re.compile(re.escape(constants.WFS_URL) + r"\?.*")
 SITREP = re.compile(re.escape(constants.SITREP_URL) + r".*")
 
 
+async def test_empty_bbox_is_not_ignored():
+    with pytest.raises(InvalidInput, match="bbox"):
+        await client.get_hotspots(bbox=[])
+    with pytest.raises(InvalidInput, match="bbox"):
+        await client.get_perimeters(bbox=[])
+
+
 def _collection(*props: dict, total: int | None = None) -> dict:
     return {
         "type": "FeatureCollection",

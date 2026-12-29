@@ -58,6 +58,19 @@ def _data_requests(httpx_mock) -> list:
     return [r for r in httpx_mock.get_requests() if "/statistics/" in str(r.url)]
 
 
+def test_blank_filters_are_not_silently_dropped():
+    dimensions = [
+        {"id": "unit", "codes": [("PC", {"en": "Percent"})]},
+        {"id": "geo", "codes": [("FR", {"en": "France"})]},
+    ]
+    with pytest.raises(InvalidInput, match="unit"):
+        client._resolve_filters("demo", {"unit": [""]}, None, dimensions, "en")
+    with pytest.raises(InvalidInput, match="unit"):
+        client._resolve_filters("demo", {"unit": []}, None, dimensions, "en")
+    with pytest.raises(InvalidInput, match="geo"):
+        client._resolve_filters("demo", None, ["FR", " "], dimensions, "fr")
+
+
 async def test_search_ranks_current_dataset_above_discontinued(httpx_mock):
     _toc(httpx_mock)
     result = await client.search_datasets("harmonised index consumer prices monthly")

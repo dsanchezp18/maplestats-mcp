@@ -18,6 +18,7 @@ schemas, applying every portal's documented quirks from constants.py:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 from typing import Any, NoReturn
@@ -51,7 +52,6 @@ from maplestats_mcp.modules.ckan.schemas import (
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.ckan import (
     CkanConfig,
-    action,
     excerpt,
     parse_dt,
     pick_fra,
@@ -59,11 +59,58 @@ from maplestats_mcp.shared.ckan import (
     pick_translated_list,
     to_bool,
 )
+from maplestats_mcp.shared.ckan import (
+    action as shared_action,
+)
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.file_tables import column_suggestions
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.json_utils import get_or, list_or_empty
 from maplestats_mcp.shared.limits import join_limits
+
+_OUTAGE_TIMEOUT_SECONDS = 30.0
+
+
+async def action(
+    config: CkanConfig,
+    method: str,
+    params: dict[str, Any] | None = None,
+    *,
+    lang: str = "en",
+    json_body: dict[str, Any] | None = None,
+) -> Any:
+    """Bound the BC catalogue's whole retry budget, including retry waits."""
+    if config.base_url != PORTALS["bc"].base_url:
+        return await shared_action(config, method, params, lang=lang, json_body=json_body)
+    try:
+        async with asyncio.timeout(_OUTAGE_TIMEOUT_SECONDS):
+            return await shared_action(config, method, params, lang=lang, json_body=json_body)
+    except TimeoutError as exc:
+        message = pick(
+            lang,
+            "BC Data Catalogue did not respond in time. Try again later.",
+            "Le Catalogue de données de la Colombie-Britannique ne répond pas à temps. Réessayez plus tard.",
+        )
+        raise UpstreamUnavailable(message) from exc
+    except UpstreamError as exc:
+        cause = exc.__context__
+        if not isinstance(cause, httpx.HTTPStatusError) or cause.response.status_code < 500:
+            raise
+        note = pick(
+            lang,
+            "BC Data Catalogue is unavailable. Try again later.",
+            "Le Catalogue de données de la Colombie-Britannique est indisponible. Réessayez plus tard.",
+        )
+        raise UpstreamUnavailable(f"{exc} {note}") from exc
+    except UpstreamUnavailable as exc:
+        note = pick(
+            lang,
+            "BC Data Catalogue is unavailable. Try again later.",
+            "Le Catalogue de données de la Colombie-Britannique est indisponible. Réessayez plus tard.",
+        )
+        exc.args = (f"{exc} {note}",)
+        raise
 
 
 def _portal(key: str, lang: str = "en") -> Portal:
@@ -1118,10 +1165,13 @@ async def datastore_search(
     unknown = [name for name in (filters or {}) if field_ids and name not in field_ids]
     if unknown:
         shown = [name for name in field_ids if name not in ("_id", "_full_text")]
+        suggestion = column_suggestions(unknown, shown)
+        hint_en = f" Closest match: {suggestion}." if suggestion else ""
+        hint_fr = f" Correspondance la plus proche : {suggestion}." if suggestion else ""
         raise_localized(
             InvalidInput,
-            f"unknown filter column(s) {unknown}; columns are {shown}.",
-            f"colonne(s) de filtre inconnue(s) {unknown}; les colonnes sont {shown}.",
+            f"unknown filter column(s) {unknown}; columns are {shown}.{hint_en}",
+            f"colonne(s) de filtre inconnue(s) {unknown}; les colonnes sont {shown}.{hint_fr}",
             lang,
         )
     return DatastoreSearchResult(

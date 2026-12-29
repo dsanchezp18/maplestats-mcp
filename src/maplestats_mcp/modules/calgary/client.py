@@ -132,9 +132,15 @@ def build_permit_where(
     if address_contains and address_contains.strip():
         # % and _ are LIKE wildcards with no escape in SoQL; a substring search does
         # not need them, so they are dropped rather than matched as anything.
-        text = address_contains.strip().upper().replace("%", "").replace("_", "")
-        if text:
-            clauses.append(f"upper(originaladdress) like {_quote('%' + text + '%')}")
+        text = address_contains.strip().upper().replace("%", "").replace("_", "").strip()
+        if not text:
+            raise_localized(
+                InvalidInput,
+                "address_contains must contain a character other than % or _.",
+                "address_contains doit contenir un caractère autre que % ou _.",
+                lang,
+            )
+        clauses.append(f"upper(originaladdress) like {_quote('%' + text + '%')}")
     if min_housing_units is not None:
         clauses.append(f"housingunits >= {int(min_housing_units)}")
     return " AND ".join(clauses)

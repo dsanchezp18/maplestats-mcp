@@ -55,35 +55,24 @@ from maplestats_mcp.modules.planner.topics_fr import (
 )
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput
-from maplestats_mcp.shared.fitness import notes_for
+from maplestats_mcp.shared.fitness import notes_for, short_notes
 from maplestats_mcp.shared.i18n import normalize_lang
 
 _MAX_TOPICS = 4
 _GUIDANCE = (
-    "Run the steps in order within each topic.",
     (
-        "Fetch the figures with these tools and report the reference period they return. A "
-        "table number is not an answer, and a web search or memory often holds older or "
-        "revised values. For the latest figure, ask for the latest periods (latest_n, recent, "
-        "last_n_observations), not a date range: your sense of today's date may be out of date."
+        "Run the steps in order; fetch the values (a table number is not an answer), asking for "
+        "latest periods (latest_n, recent), not a date range, and report each reference period."
     ),
     (
-        "Before combining sources, align geography (province, CMA, city), period (calendar vs "
-        "fiscal year, month vs quarter) and units, and say where they differ."
+        "Align geography, period (calendar or fiscal, month or quarter) and units before "
+        "combining, cite each source, and do not merge sources into one series."
     ),
+    "A step that finds nothing: search_tools with its purpose.",
     (
-        "Cite each figure's source, with the URL and date in its provenance; do not merge "
-        "numbers from different sources into one series."
-    ),
-    "If a step finds nothing, use search_tools with its purpose as the query.",
-    (
-        "check_answer re-reads the StatCan and Bank of Canada figures you will cite, "
-        "given the question, and returns only the problems."
-    ),
-    (
-        "For a ratio, a ranking of places, compound annual growth or a count of changes "
-        "(rate moves) across those series, call calc_summary, calc_ratio, calc_rank, calc_cagr or "
-        "calc_count_changes."
+        "check_answer re-reads the StatCan and Bank of Canada figures you will cite; for a "
+        "ratio, ranking, growth rate or count of rate changes use calc_summary, calc_ratio, "
+        "calc_rank, calc_cagr or calc_count_changes."
     ),
 )
 # A step whose purpose names the place asked about ("Alberta fires...") moves
@@ -497,13 +486,17 @@ def _add_fitness_notes(plan_out: QueryPlan, lang: str) -> QueryPlan:
     # so its notes go there. A note shared by several topics goes on the first
     # (best-matching) one only: the same paragraph four times would bury the
     # topic caveats.
+    # In their short form, as brief data results carry them: a plan is read again at
+    # every later step.
+    short = short_notes()
     seen: set[str] = set()
     for rank, topic in enumerate(plan_out.topics):
         calls = [(step.tool, {"purpose": step.purpose}) for step in topic.steps]
         if rank == 0:
             calls.append(("", {"question": plan_out.question}))
         for tool, arguments in calls:
-            for note in notes_for(tool, arguments, lang, in_plan=True):
+            for found in notes_for(tool, arguments, lang, in_plan=True):
+                note = short.get(found, found)
                 if note not in seen and note not in topic.caveats:
                     topic.caveats.append(note)
                 seen.add(note)

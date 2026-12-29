@@ -2199,31 +2199,21 @@ _SAME_IN_FRENCH = re.compile(r"^[A-Z][A-Za-z.\- ]*(?: \((?:Ontario|Alberta)\))?$
 GUIDANCE_FR = tuple(
     french_text(line)
     for line in (
-        "Exécutez les étapes de chaque sujet dans l'ordre.",
         (
-            "Obtenez les chiffres avec ces outils et indiquez leur période de référence. Un "
-            "numéro de tableau n'est pas une réponse, et une recherche Web ou votre mémoire "
-            "donnent souvent des valeurs plus anciennes ou révisées. Pour le chiffre le plus "
-            "récent, demandez les dernières périodes (latest_n, recent, last_n_observations), pas "
-            "une plage de dates : votre date du jour peut être dépassée."
+            "Exécutez les étapes dans l'ordre ; obtenez les valeurs (un numéro de tableau n'est "
+            "pas une réponse) en demandant les dernières périodes (latest_n, recent), pas une "
+            "plage de dates, et indiquez chaque période de référence."
         ),
         (
-            "Avant de combiner des sources, harmonisez la géographie (province, RMR, ville), la "
-            "période (année civile ou exercice, mois ou trimestre) et les unités, et signalez les "
-            "écarts."
+            "Harmonisez géographie, période (année civile ou exercice, mois ou trimestre) et "
+            "unités avant de combiner, citez chaque source et ne fusionnez pas des sources en "
+            "une série."
         ),
+        "Une étape ne trouve rien : cherchez son objet avec search_tools.",
         (
-            "Citez la source de chaque chiffre, avec l'URL et la date de sa provenance ; ne "
-            "fusionnez pas des chiffres de sources différentes en une série."
-        ),
-        "Si une étape ne trouve rien, cherchez son objet avec search_tools.",
-        (
-            "Avant de répondre, appelez check_answer avec la question et les chiffres de "
-            "Statistique Canada et de la Banque du Canada à citer."
-        ),
-        (
-            "Pour un ratio, un classement de lieux, une croissance annuelle composée ou un "
-            "nombre de variations de ces séries, appelez calc_summary, calc_ratio, calc_rank, calc_cagr ou "
+            "check_answer relit les chiffres de Statistique Canada et de la Banque du Canada à "
+            "citer ; pour un ratio, un classement, un taux de croissance ou un nombre de "
+            "variations de taux, utilisez calc_summary, calc_ratio, calc_rank, calc_cagr ou "
             "calc_count_changes."
         ),
     )

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
+from difflib import get_close_matches
 from typing import Literal
 
 from maplestats_mcp.modules.elections_provincial import (
@@ -205,9 +206,12 @@ def _limits(province: str, limit: str | None, lang: str = "en") -> str | None:
 
 
 def _province(code: str, lang: str = "en") -> str:
-    code = code.strip().lower()
+    code = fold(code)
+    for abbreviation, names in constants.PROVINCES.items():
+        if code in (abbreviation, *(fold(name) for name in names)):
+            return abbreviation
     if code not in constants.PROVINCES:
-        if code == "on":
+        if code in ("on", "ontario"):
             raise lang_error(
                 InvalidInput,
                 lang,
@@ -217,13 +221,26 @@ def _province(code: str, lang: str = "en") -> str:
                 "d'utilisation d'Élections Ontario interdisent l'extraction automatisée de ses "
                 "résultats (voir elections_provincial_list_elections).",
             )
+        aliases = {
+            fold(name): abbreviation
+            for abbreviation, names in constants.PROVINCES.items()
+            for name in names
+        }
+        aliases.update({abbreviation: abbreviation for abbreviation in constants.PROVINCES})
+        closest = get_close_matches(code, aliases, n=1, cutoff=0.6)
+        suggestion = f" Closest match: {closest[0]} ({aliases[closest[0]]})." if closest else ""
+        suggestion_fr = (
+            f" Correspondance la plus proche : {closest[0]} ({aliases[closest[0]]})."
+            if closest
+            else ""
+        )
         raise lang_error(
             InvalidInput,
             lang,
             f"elections_provincial: province must be one of {list(constants.PROVINCES)}, "
-            f"got {code!r}.",
+            f"or their English or French names; got {code!r}.{suggestion}",
             f"elections_provincial : province doit être l'une des valeurs "
-            f"{list(constants.PROVINCES)} ; reçu {code!r}.",
+            f"{list(constants.PROVINCES)} ou leur nom anglais ou français ; reçu {code!r}.{suggestion_fr}",
         )
     return code
 

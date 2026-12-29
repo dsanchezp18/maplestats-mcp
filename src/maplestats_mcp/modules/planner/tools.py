@@ -18,31 +18,21 @@ MAX_QUESTION_CHARS = 2_000
 
 @tool
 async def plan_query(question: str, lang: Literal["en", "fr"] = "en") -> QueryPlan:
-    """Plan how to answer a question about Canadian data from official sources.
+    """Plan how to answer a question about Canadian data from several official
+    sources.
 
-    Use for: the first call on any question about Canada, a province or
-    a Canadian city that needs figures (jobs, prices, rents, GDP,
-    population, trade, interest rates): Statistics Canada, Bank of
-    Canada, CMHC and provincial and city sources are reached through
-    this server. For example: "How have
+    Use for: a question that may need more than one source, e.g. "How have
     rents and interest rates moved in Calgary since 2020?". Returns the
-    topics it touches, the tools to call for each in order, local
-    portals for any province or city named, and caveats on combining
-    them. Then run the steps with call_tool. Read-only and offline: it
-    matches the question against this server's source map and calls no
-    external API. Use search_tools instead to find a single tool for a
-    narrow, single-source need. lang='fr' gives the labels, purposes,
-    caveats and guidance in French (a question written in French gets
-    them in French too); tool and argument names stay as they are. Each
-    step's `call` holds its first arguments: pass them to call_tool with the
-    step's tool, with no search_tools call first. A step with `blocked: true`
-    sits on a StatCan path that answered with its bot check in the last 15
-    minutes: it is listed last and has no `call`; use the working route listed
-    before it.
+    topics, the tools to call for each in order, local portals and caveats on
+    combining them; offline. Pass each step's `call` to call_tool with its
+    tool. A `blocked: true` step hit StatCan's bot check in the last 15
+    minutes: use the route listed before it. For one known StatCan table call
+    wds_get_data_from_cube_coord(members=...) instead; for one other need,
+    search_tools. lang='fr' answers in French.
     Keywords: plan, which data source, where to find, combine sources,
-    cross-source, question, research, Canada data.
-    Mots-clés : planifier, quelle source de données, où trouver, combiner
-    des sources, question, recherche, données canadiennes, statistiques.
+    question, research, Canada data.
+    Mots-clés : planifier, quelle source de données, où trouver, combiner des
+    sources, question, recherche, données canadiennes.
     """
     question = question[:MAX_QUESTION_CHARS]
     # lang defaults to "en", so a client that forgets lang='fr' on a French

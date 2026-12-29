@@ -201,7 +201,8 @@ async def cmhc_get_table_data(
     Without one, CMHC applies its own default (Rental Market Survey
     rents and vacancy rates: "Row / Apartment", both structure types
     combined); `applied_filters`, `default_filters` and `filter_notes`
-    say which values the figures are for. An unrecognized filter
+    say which values the figures are for; `dwelling_type` and the citation name the dwelling
+    type, to state with every rent or vacancy rate. An unrecognized filter
     key/value raises a clear error rather than being silently ignored.
     `aggregate="annual"` (calendar-year totals) or `"ytd"` (January to
     the latest month, every year) sums a monthly flow time series -

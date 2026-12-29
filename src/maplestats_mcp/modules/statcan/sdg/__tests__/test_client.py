@@ -86,3 +86,12 @@ async def test_get_indicator_data_without_its_metadata(httpx_mock):
     result = await client.get_indicator_data("canada", "12-1-1")
     assert result.observations and result.units is None
     assert "statcan_sdg_get_indicator_metadata" in (result.provenance.limits or "")
+
+
+async def test_filtered_indicator_with_no_upstream_data(httpx_mock):
+    httpx_mock.add_response(url=f"{_GLOBAL_BASE}/en/meta/1-1-1.json", json=_META_JSON)
+    httpx_mock.add_response(url=f"{_GLOBAL_BASE}/en/data/1-1-1.json", json=[])
+    result = await client.get_indicator_data("global", "1-1-1", filters={"Geography": "Canada"})
+    assert result.total_matched == 0
+    assert "no observations" in (result.provenance.limits or "")
+    assert "could not be checked" in (result.provenance.limits or "")

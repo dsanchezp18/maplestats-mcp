@@ -15,8 +15,10 @@ from typing import Literal
 from fastmcp.tools import tool
 
 from maplestats_mcp import config
+from maplestats_mcp.modules.reproduce import wds_table
 from maplestats_mcp.modules.statcan.wds import (
     bulk_fallback,
+    by_members,
     client,
     constants,
     context,
@@ -42,11 +44,12 @@ from maplestats_mcp.modules.statcan.wds.schemas import (
     TableQueryResult,
     VectorData,
     VectorDataSet,
+    VectorSeries,
     VintageSeries,
 )
 from maplestats_mcp.shared import substitution
 from maplestats_mcp.shared.envelope import raise_error
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamUnavailable
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.newer_data import newer_data_note
@@ -467,10 +470,22 @@ async def wds_get_data_from_cube_coord(
     window: int | None = None,
     lang: Lang = "en",
     coordinates: list[str] | None = None,
+    members: dict[str, str | int | list[str | int]] | None = None,
+    start_period: str | None = None,
+    end_period: str | None = None,
 ) -> VectorData:
-    """Get the latest N observations for coordinates of a StatCan table,
-    optionally as a change, growth rate, index or aggregate. A coordinate is
-    member ids joined by dots, one per dimension, in order ("2.2").
+    """Get values from a StatCan table in one call: table number plus member
+    names (`members`), latest N or a period range; no metadata call needed.
+    Also takes coordinates, and computes a change, growth rate, index or
+    aggregate.
+
+    `members` is {"Geography": "Alberta", "Gender": "Total - Gender"}, names
+    in English or French; a list gives several series. A dimension left out
+    is filled only with its total or the headline choice (15 years and over,
+    Estimate, monthly Seasonally adjusted), listed in `filled_dimensions`;
+    otherwise the error lists every dimension still needed with its choices. `start_period` /
+    `end_period` ("2020", "2020-01", "2020-Q1") replace `latest_n`. A
+    coordinate is member ids joined by dots, one per dimension ("2.2").
 
     Use for: fetching data when you have a productId/coordinate but not
     yet the vector ID, including year-over-year or period-to-period
@@ -511,9 +526,136 @@ async def wds_get_data_from_cube_coord(
     request.check(lang)
     asked = ([coordinate] if coordinate else []) + list(coordinates or [])
     pid = client.normalize_product_id(product_id)
+    defaulted: list[str] = []
+    if members is not None:
+        if asked:
+            raise_error(
+                InvalidInput,
+                "error.invalid_input",
+                lang,
+                detail=pick(
+                    lang,
+                    "pass members, or coordinate/coordinates, not both.",
+                    "passez members, ou coordinate/coordinates, pas les deux.",
+                ),
+            )
+        asked, defaulted = await by_members.coordinates_for(pid, members)
+    span: tuple[date | None, date | None] = (None, None)
+    if start_period or end_period:
+        span, latest_n = await _period_window(
+            pid, start_period, end_period, latest_n, request, lang
+        )
     padded = client.check_coordinates(asked, latest_n)
     try:
-        return await _coordinates_from_wds(pid, padded, latest_n, request)
+        result = await _coordinates(pid, padded, latest_n, request, lang, span)
+    except NotFound as exc:
+        if not defaulted:
+            raise
+        # The unpublished combination may be one of the members chosen here.
+        raise NotFound(f"{exc} {_filled_note(defaulted, lang)}") from exc
+    if span != (None, None):
+        result = _within(result, span, pid, lang)
+    if defaulted:
+        note = _filled_note(defaulted, lang)
+        result = result.model_copy(
+            update={
+                "filled_dimensions": defaulted,
+                "provenance": result.provenance.model_copy(
+                    update={"limits": join_limits(note, result.provenance.limits)}
+                ),
+            }
+        )
+    return result
+
+
+def _filled_note(defaulted: list[str], lang: str) -> str:
+    filled = "; ".join(defaulted)
+    name = defaulted[0].split(" = ")[0]
+    return pick(
+        lang,
+        f"Dimensions not named in members were filled: {filled}. To choose another, name it "
+        f'in members, e.g. {{"{name}": "<member>"}}.',
+        f"Dimensions absentes de members, remplies d'office : {filled}. Pour choisir un autre "
+        f'membre, nommez la dimension dans members, p. ex. {{"{name}": "<membre>"}}.',
+    )
+
+
+async def _period_window(
+    pid: int,
+    start_period: str | None,
+    end_period: str | None,
+    latest_n: int,
+    request: transforms.TransformRequest,
+    lang: str,
+) -> tuple[tuple[date | None, date | None], int]:
+    """(first and last day asked for, latestN that reaches back far enough).
+
+    WDS reads a coordinate by latest N only, so a range is read from its first
+    period (moved back by a transform's lag) to the table's last one and cut after.
+    """
+    start = table_query._period_form(start_period, end=False)
+    end = table_query._period_form(end_period, end=True)
+    table_query._check_periods(start, end, lang)
+    cube, _ = await client.cube_metadata_raw(pid)
+    if start is None:
+        start = table_query._latest_start(cube, end, latest_n)
+    first, last = table_query._bounds(start, end)
+    since = first
+    if since is not None and request.active:
+        code = int(cube.get("frequencyCode") or 0)
+        since = transforms.start_to_fetch(since, request, [transforms.FREQUENCY_PPY.get(code)])
+    return (first, last), wds_table.periods_to_ask(cube, since.isoformat() if since else None)
+
+
+def _within(
+    result: VectorData, window: tuple[date | None, date | None], pid: int, lang: str
+) -> VectorData:
+    """`result` with the observations outside the asked periods dropped."""
+
+    def inside(day: date) -> bool:
+        return table_query._in_window(day, *window)
+
+    def cut[S: VectorSeries](series: S) -> S:
+        update: dict[str, object] = {
+            "observations": [o for o in series.observations if inside(o.ref_period)]
+        }
+        if series.transformed is not None:
+            update["transformed"] = series.transformed.model_copy(
+                update={"points": [p for p in series.transformed.points if inside(p.ref_date)]}
+            )
+        return series.model_copy(update=update)
+
+    out = cut(result)
+    if out.series is not None:
+        out = out.model_copy(update={"series": [cut(s) for s in out.series]})
+    if not any(s.observations for s in (out.series or [out])):
+        raise_error(
+            InvalidInput,
+            "error.invalid_input",
+            lang,
+            detail=pick(
+                lang,
+                f"table {pid} has no observation for these series between {window[0]} and "
+                f"{window[1] or 'the latest period'}; ask with latest_n to see their periods.",
+                f"le tableau {pid} n'a aucune observation pour ces séries entre {window[0]} et "
+                f"{window[1] or 'la dernière période'} ; utilisez latest_n pour voir leurs "
+                "périodes.",
+            ),
+        )
+    return out
+
+
+async def _coordinates(
+    pid: int,
+    padded: list[str],
+    latest_n: int,
+    request: transforms.TransformRequest,
+    lang: str,
+    window: tuple[date | None, date | None],
+) -> VectorData:
+    """The series from WDS, or a labelled stand-in when WDS cannot be read."""
+    try:
+        return await _coordinates_from_wds(pid, padded, latest_n, request, window)
     except substitution.TRIGGERS as exc:
         if not substitution.enabled():
             raise
@@ -529,7 +671,11 @@ async def wds_get_data_from_cube_coord(
 
 
 async def _coordinates_from_wds(
-    pid: int, padded: list[str], latest_n: int, request: transforms.TransformRequest
+    pid: int,
+    padded: list[str],
+    latest_n: int,
+    request: transforms.TransformRequest,
+    window: tuple[date | None, date | None] = (None, None),
 ) -> VectorData:
     if not request.active:
         data, _ = await asyncio.gather(
@@ -547,7 +693,14 @@ async def _coordinates_from_wds(
         raw = {}
     infos = {v: client._series_info(obj, "getSeriesInfoFromVector") for v, obj in raw.items()}
     computed = [
-        await transforms.apply(s, infos.get(s.vector_id), request, latest_n=latest_n)
+        await transforms.apply(
+            s,
+            infos.get(s.vector_id),
+            request,
+            latest_n=None if window != (None, None) else latest_n,
+            window_start=window[0],
+            window_end=window[1],
+        )
         for s in fetched
     ]
     provenance = data.provenance.model_copy(
@@ -832,7 +985,11 @@ if config.get_query_series_enabled():
     ) -> TableQueryResult:
         """Run SQL (one SELECT ... FROM obs) over a StatCan table. obs columns:
         ref_period (DATE), value, geography, and each other dimension in
-        snake_case ("Age group" is age_group). latest_n keeps the newest periods.
+        snake_case ("Age group" is age_group; wds_get_cube_metadata gives each
+        sql_column).
+
+        Name `members` to narrow the table; latest_n keeps the newest
+        periods. For a few named series use wds_get_data_from_cube_coord(members=...).
 
         The query is read-only, runs on the server and returns only its result.
 

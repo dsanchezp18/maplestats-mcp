@@ -207,3 +207,8 @@ async def test_week_end_files_give_their_latest_rows(httpx_mock):
     # 11/10/2026 alone could be 11 October; the column's 1/16/1990 settles it.
     november = await client.query_file(_URL, start="2026-11-01")
     assert [r["Runs"] for r in november.rows] == ["3"]
+
+
+async def test_reversed_date_bounds_fail_before_download():
+    with pytest.raises(InvalidInput, match="start.*end"):
+        await client.query_file(_URL, start="2025", end="2024")

@@ -43,7 +43,7 @@ async def statcan_indicators_get_indicators(
     Force Survey, employment, jobs, earnings, poverty rate, income.
     Mots-clés : Statistique Canada, indicateur, valeur actuelle, chiffre actuel,
     dernières statistiques, taux de croissance, population, IPC, PIB,
-    taux de chômage, emploi, nombre d'emplois, rémunération, taux de
+    taux de chômage au Québec et par province, emploi, nombre d'emplois, rémunération, taux de
     pauvreté, revenu, inflation, indice des prix à la consommation, EPA,
     Enquête sur la population active.
     """

@@ -73,6 +73,17 @@ async def test_get_data_passes_filters_and_trims_to_recent(httpx_mock):
     assert latest.total_rows == 2
 
 
+async def test_get_data_accepts_year_and_month_bounds(httpx_mock):
+    httpx_mock.add_response(url=_TABLES_URL, json=_TABLES)
+    httpx_mock.add_response(
+        json=[_row("2023-12-31", 1), _row("2024-02-29", 2), _row("2024-03-01", 3)]
+    )
+    result = await client.get_data(
+        "UnemploymentRates_14100287", start_date="2024", end_date="2024-02"
+    )
+    assert [row["Value"] for row in result.rows] == [2]
+
+
 async def test_list_indicators_flattens_topics(httpx_mock):
     httpx_mock.add_response(
         json={

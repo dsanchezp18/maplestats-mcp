@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import unicodedata
 from datetime import UTC, datetime, timedelta
+from difflib import get_close_matches
 from typing import Any, NoReturn
 
 import httpx
@@ -150,6 +151,32 @@ async def search_stations(
             f"limit doit être compris entre 1 et {constants.SEARCH_LIMIT_MAX} ; reçu {limit}.",
         )
     stations, cached = await _all_stations(lang)
+    if series_code is not None:
+        series_code = series_code.strip() or None
+    if series_code:
+        codes = sorted(
+            {
+                ts["code"]
+                for station in stations
+                for ts in station.get("timeSeries") or []
+                if isinstance(ts.get("code"), str)
+            }
+        )
+        wanted = series_code.strip().casefold()
+        lookup = {code.casefold(): code for code in codes}
+        if codes and wanted not in lookup:
+            closest = get_close_matches(wanted, lookup, n=1)
+            suggestion = lookup[closest[0]] if closest else None
+            choices = ", ".join(codes)
+            raise lang_error(
+                InvalidInput,
+                lang,
+                f"series_code {series_code!r} is unknown. Available: {choices}."
+                + (f" Closest match: {suggestion}." if suggestion else ""),
+                f"series_code {series_code!r} est inconnu. Valeurs disponibles : {choices}."
+                + (f" Correspondance la plus proche : {suggestion}." if suggestion else ""),
+            )
+        series_code = lookup.get(wanted, series_code.strip())
     needle = _fold(query)
     # "7120" is the station "07120": get_station pads codes, so the search does too.
     code_needle = needle.zfill(5) if needle.isdigit() else needle

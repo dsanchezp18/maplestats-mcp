@@ -1056,7 +1056,7 @@ async def summarize_fire_danger(
 ) -> DangerSummary:
     """Count the rating polygons of each danger class, province-wide or in a box."""
     params: dict[str, Any] = {}
-    if bbox:
+    if bbox is not None:
         _check_bbox(bbox, lang)
         params = {
             "geometry": ",".join(str(v) for v in bbox),

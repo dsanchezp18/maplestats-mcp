@@ -25,7 +25,7 @@ from maplestats_mcp.modules.eps.schemas import (
 from maplestats_mcp.shared import arcgis
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.i18n import fr_number, pick
 from maplestats_mcp.shared.limits import join_limits
 
@@ -227,14 +227,22 @@ def _to_occurrence(feature: dict[str, Any]) -> Occurrence:
     )
 
 
-async def _count(layer_url: str, where: str) -> int:
+async def _count(layer_url: str, where: str, lang: str) -> int:
     body = await arcgis.get_json(
         _CONFIG,
         "count",
         f"{layer_url}/query",
         params={"where": where, "returnCountOnly": "true"},
     )
-    return int(body.get("count") or 0)
+    count = body.get("count")
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        raise_localized(
+            UpstreamError,
+            "EPS returned an invalid occurrence count.",
+            "EPS a renvoyé un nombre d'incidents invalide.",
+            lang,
+        )
+    return count
 
 
 async def list_occurrences(
@@ -289,7 +297,7 @@ async def list_occurrences(
     }
 
     async def fetch() -> tuple[int, list[dict[str, Any]]]:
-        total = await _count(layer_url, where)
+        total = await _count(layer_url, where, lang)
         body = await arcgis.query_layer(_CONFIG, layer_url, 0, **request)
         return total, body.get("features") or []
 
@@ -405,7 +413,7 @@ async def summarize_occurrences(
     }
 
     async def fetch() -> tuple[int, list[dict[str, Any]]]:
-        total = await _count(layer_url, where)
+        total = await _count(layer_url, where, lang)
         body = await arcgis.get_json(_CONFIG, "summarize", f"{layer_url}/query", params=params)
         return total, body.get("features") or []
 

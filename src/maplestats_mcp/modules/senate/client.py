@@ -181,7 +181,8 @@ async def list_votes(
             f"limit doit être compris entre 1 et 500 ; reçu {limit}.",
         )
     list_path = constants.LIST_PATHS[lang]
-    path = f"{list_path}{_check_session(session, lang)}" if session else list_path
+    session = _check_session(session, lang) if session else None
+    path = f"{list_path}{session}" if session else list_path
     html, cached = await _page(path, lang)
     votes, sessions = parse_vote_list(html, session or "", lang)
     current = session or (sessions[-1] if sessions else "")

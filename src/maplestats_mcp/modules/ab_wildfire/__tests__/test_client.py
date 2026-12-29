@@ -26,6 +26,11 @@ Handler = Callable[[dict[str, str]], dict[str, Any]]
 LAYER_INFO = {"editingInfo": {"dataLastEditDate": 1790975349776}}
 
 
+async def test_danger_summary_rejects_empty_bbox():
+    with pytest.raises(InvalidInput, match="bbox"):
+        await client.summarize_fire_danger(bbox=[])
+
+
 class Server:
     """A fake ArcGIS server: routes by layer URL, records every query."""
 
