@@ -231,6 +231,10 @@ def _na_condition(var: str, values: list[str]) -> str:
     return " or ".join(f"{var} = {_text_expr(v)}" for v in values)
 
 
+def _encoding(spec: Spec) -> str:
+    return "wlatin1" if spec.encoding == "windows-1252" else spec.encoding
+
+
 def _read_text(spec: Spec, source: str, first_row: int) -> str:
     """Read a delimited file as text with measured per-column lengths.
 
@@ -241,7 +245,7 @@ def _read_text(spec: Spec, source: str, first_row: int) -> str:
     Pass 3 reads every column as text directly into its cleaned SAS name.
     """
     delimiter = _delimiter(spec.delimiter)
-    infile = f'infile {source} dsd delimiter={delimiter} truncover lrecl={_LRECL} encoding="utf-8"'
+    infile = f'infile {source} dsd delimiter={delimiter} truncover lrecl={_LRECL} encoding="{_encoding(spec)}"'
     prefix = _header_prefix_code(spec, indent="        ")
     clean_name_indented = "\n".join("    " + line for line in _CLEAN_NAME_BODY.splitlines())
     if spec.stop_at_blank:

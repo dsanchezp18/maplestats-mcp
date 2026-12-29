@@ -34,6 +34,7 @@ Two live-verified platform quirks this module encodes:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, NoReturn
@@ -195,11 +196,16 @@ async def query_records(
     where: str | None = None,
     order_by: str | None = None,
     query: str | None = None,
+    group_by: str | None = None,
     limit: int = 10,
     offset: int = 0,
     lang: str = "en",
 ) -> dict[str, Any]:
     """Query one dataset's records, optionally filtered/sorted with raw ODSQL.
+
+    With `group_by`, or a `select` of aggregate functions only, the request goes to
+    the dataset's `/aggregates` endpoint: `/records` answers `count(*)` with the same
+    total once per record (checked live 2026-12-29).
 
     `where` (if given) is passed through as ODSQL, letting a caller filter on any
     field; `query` builds a `search(*, "...")` full-text clause the same way
@@ -221,8 +227,27 @@ async def query_records(
         params["where"] = search_clause
     if order_by:
         params["order_by"] = order_by
-    url = f"{_catalog_url(config)}/datasets/{dataset_id}/records"
+    if group_by:
+        params["group_by"] = group_by
+    endpoint = "aggregates" if is_aggregate(select, group_by) else "records"
+    url = f"{_catalog_url(config)}/datasets/{dataset_id}/{endpoint}"
     return await _get(config, f"{config.source}:query_records:{dataset_id}", url, params, lang)
+
+
+_AGGREGATE = re.compile(
+    r"\s*(count|sum|avg|min|max|median|percentile)\s*\(.*\)(\s+as\s+\w+)?\s*", re.IGNORECASE
+)
+
+
+def is_aggregate(select: str | None, group_by: str | None = None) -> bool:
+    """True for a grouped query, or a `select` holding aggregate functions only."""
+    if group_by:
+        return True
+    if not select:
+        return False
+    # Split at the commas outside parentheses: percentile(x, 50) is one item.
+    items = re.split(r",(?![^()]*\))", select)
+    return all(_AGGREGATE.fullmatch(item) for item in items)
 
 
 def download_url(config: OpendatasoftConfig, dataset_id: str, fmt: str) -> str:

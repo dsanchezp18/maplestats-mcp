@@ -16,10 +16,12 @@ table list), so "last successful request" is the data request.
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 import json
 import re
+from datetime import date, timedelta
 from typing import Any
 from urllib.parse import parse_qsl, unquote_plus, urlparse
 
@@ -133,10 +135,43 @@ def _fan_out(family: list[RecordedRequest]) -> FanOut:
     return FanOut(note, family)
 
 
+# Query parameters that move through one query's pages without changing it.
+_PAGING_PARAMS = frozenset(
+    {"limit", "offset", "$limit", "$offset", "page", "pagenumber", "pagesize", "per_page",
+     "resultoffset", "resultrecordcount", "start", "startindex", "skip", "rows"}
+)  # fmt: skip
+
+
+def _query_shape(request: RecordedRequest) -> tuple[Any, ...]:
+    """The request without its paging parameters: equal for two pages of one query."""
+    fields = parse_qsl(urlparse(request.url).query, keep_blank_values=True)
+    body: Any = request.body
+    form = _form_fields(request.body) if request.body and "json" not in request.content_type else {}
+    if form:
+        fields += list(form.items())
+        body = b""
+    kept = sorted((k, v) for k, v in fields if k.lower() not in _PAGING_PARAMS)
+    return request.method, _path(request.url), tuple(kept), body
+
+
+def other_queries(requests: list[RecordedRequest], chosen: RecordedRequest) -> int:
+    """How many other queries (totals, counts) the tool sent to the chosen endpoint."""
+    shapes = {
+        _query_shape(r)
+        for r in requests
+        if r.status is not None
+        and 200 <= r.status < 300
+        and r.method == chosen.method
+        and _path(r.url) == _path(chosen.url)
+        and not _count_only(r)
+    }
+    return len(shapes - {_query_shape(chosen)})
+
+
 def choose(
     requests: list[RecordedRequest], provenance_url: str = ""
 ) -> tuple[RecordedRequest | None, int]:
-    """The data request and how many requests hit the same endpoint.
+    """The data request and how many of its pages the tool fetched.
 
     The endpoint the result names as its source wins: a search tool that
     then looks up each hit (cer_list_datasets) or checks files with HEAD
@@ -174,7 +209,9 @@ def choose(
         if len({_path(r.url) for r in family}) > 1:
             raise _fan_out(family)
     same = [r for r in ok if _path(r.url) == _path(target.url) and r.method == target.method]
-    return same[0], len(same)
+    shape = _query_shape(same[0])
+    pages = {(r.url, r.body) for r in same if _query_shape(r) == shape}
+    return same[0], len(pages)
 
 
 def _file_name(url: str, extension: str) -> str:
@@ -213,6 +250,12 @@ def find_records(payload: Any) -> dict[str, Any]:
         first = rows[0] if rows and isinstance(rows[0], list) and rows[0] else None
         if first and isinstance(first[0], dict) and {"Name", "Value"} <= set(first[0]):
             return {"records_path": [key], "name_value": True}  # Transport Canada
+    records = payload.get("records")
+    # Opendatasoft v2.0: [{"links": [], "record": {"id": ..., "fields": {...}}}].
+    if isinstance(records, list) and records and isinstance(records[0], dict):
+        inner = records[0].get("record")
+        if isinstance(inner, dict) and isinstance(inner.get("fields"), dict):
+            return {"records_path": ["records"], "record_field": "record.fields"}
     features = payload.get("features")
     if isinstance(features, list) and features and isinstance(features[0], dict):
         # ArcGIS REST puts fields under "attributes", GeoJSON under "properties".
@@ -333,7 +376,7 @@ def _html_tables(text: str) -> int:
     return len(re.findall(r"<table\b", text, flags=re.IGNORECASE))
 
 
-async def spec_from_request(request: RecordedRequest, pages: int) -> Spec:
+async def spec_from_request(request: RecordedRequest, pages: int, others: int = 0) -> Spec:
     fields = _request_fields(request)
     session = [f for f in _SESSION_FIELDS if f in (fields.get("post_form") or {})]
     method = "exact: the request the tool made, recorded while it ran"
@@ -373,6 +416,11 @@ async def spec_from_request(request: RecordedRequest, pages: int) -> Spec:
             f"The tool paged through {pages} requests to this endpoint; the script fetches "
             "the first page. Raise its limit or add an offset loop for every row."
         )
+    if others:
+        notes.append(
+            f"The tool also sent other queries to this endpoint ({others}, such as totals or "
+            "counts); the script does not repeat them."
+        )
     try:
         content_type, body, truncated = await _fetch(request)
     except httpx.HTTPError as exc:
@@ -408,6 +456,8 @@ async def spec_from_request(request: RecordedRequest, pages: int) -> Spec:
             return Spec(kind="file", file_name=_file_name(request.url, "json"), **base)
         if "/valet/observations/" in request.url:
             located["source"] = "valet"
+        if located.get("records_path") == ["object", "vectorDataPoint"]:
+            located["source"] = "statcan_vectors"  # any WDS vector request
         return Spec(kind="json", file_name=_file_name(request.url, "json"), **base, **located)
     if path.endswith(".zip") or "zip" in lower:
         return Spec(kind="zip", file_name=_file_name(request.url, "zip"), **base)
@@ -419,7 +469,13 @@ async def spec_from_request(request: RecordedRequest, pages: int) -> Spec:
             "RProtoBuf and the GTFS-RT .proto (R)."
         )
         return Spec(kind="file", file_name=_file_name(request.url, "pb"), **base)
-    text = body.decode("utf-8", "replace")
+    # Bytes that are not UTF-8 are Windows-1252 in these sources (CMHC's French CSV).
+    encoding = "utf-8"
+    try:
+        codecs.getincrementaldecoder("utf-8")().decode(body, final=not truncated)
+    except UnicodeDecodeError:
+        encoding = "windows-1252"
+    text = body.decode(encoding, "replace")
     head = text.lstrip()[:300].lower()
     if head.startswith("<?xml") or "xml" in lower:
         if "<rss" in head or "<feed" in head:
@@ -460,6 +516,7 @@ async def spec_from_request(request: RecordedRequest, pages: int) -> Spec:
             kind="csv",
             file_name=_file_name(request.url, "csv"),
             delimiter=delimiter,
+            encoding=encoding,
             header_prefix=header_prefix,
             skip_rows=header,
             stop_at_blank=stop_at_blank,
@@ -473,6 +530,18 @@ def _largest_table(text: str) -> int:
     tables = re.findall(r"<table\b.*?</table>", text, flags=re.IGNORECASE | re.DOTALL)
     rows = [len(re.findall(r"<tr\b", t, flags=re.IGNORECASE)) for t in tables]
     return rows.index(max(rows)) if rows else 0
+
+
+def _forms(value: Any) -> list[str]:
+    """A value as a request may write it: an inclusive end date also as the next
+    day, which the query then excludes ("< 2026-01-01" for end_date 2025-12-31)."""
+    text = str(value).lower()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return [text]
+    try:
+        return [text, (date.fromisoformat(text) + timedelta(days=1)).isoformat()]
+    except ValueError:
+        return [text]
 
 
 def unsent_arguments(
@@ -490,15 +559,28 @@ def unsent_arguments(
     sent = " ".join(
         unquote_plus(r.url).lower() + " " + r.body.decode("utf-8", "replace").lower() for r in made
     )
+    # A grouping or ordering word ("month") reaches the source as its own syntax
+    # (date_trunc_ym), so the request's clause shows it was sent.
+    parameters = {
+        key.lower()
+        for r in made
+        for key, _ in parse_qsl(urlparse(r.url).query) + list(_form_fields(r.body).items())
+    }
+    translated = {
+        "group_by": {"$group", "group", "group_by", "groupbyfieldsforstatistics"},
+        "order_by": {"$order", "order", "order_by", "orderbyfields"},
+    }
     unsent = []
     for key, value in arguments.items():
         if key in ignored or value in (None, "", [], {}):
+            continue
+        if parameters & translated.get(key, set()):
             continue
         values = (
             value.values()
             if isinstance(value, dict)
             else (value if isinstance(value, list) else [value])
         )
-        if any(str(v).lower() not in sent for v in values):
+        if any(all(form not in sent for form in _forms(v)) for v in values):
             unsent.append(f"{key}={value!r}")
     return unsent

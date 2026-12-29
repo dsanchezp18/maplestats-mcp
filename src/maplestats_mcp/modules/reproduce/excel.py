@@ -467,19 +467,18 @@ def _records(spec: Spec) -> str | None:
         )
     rows = walk("Payload", spec.records_path)
     if spec.record_field:
-        rows = f"List.Transform({rows}, (row) => Record.Field(row, {m_text(spec.record_field)}))"
+        rows = f"List.Transform({rows}, (row) => {walk('row', spec.record_field.split('.'))})"
     return f"    Loaded = ToTable({rows}),\n"
 
 
 def _read(spec: Spec) -> tuple[str, str] | None:
     """(helper steps for 0. Setup, steps for 1. Read inputs ending in Loaded)."""
     raw = f"    Raw = {_request(spec)},\n"
-    csv_options = (
-        f"[Delimiter = {m_text(spec.delimiter)}, Encoding = 65001, QuoteStyle = QuoteStyle.Csv]"
-    )
+    code_page = 1252 if spec.encoding == "windows-1252" else 65001
+    csv_options = f"[Delimiter = {m_text(spec.delimiter)}, Encoding = {code_page}, QuoteStyle = QuoteStyle.Csv]"
     promote = "    Loaded = Table.PromoteHeaders(Csv, [PromoteAllScalars = true]),\n"
     if spec.kind == "csv" and (spec.skip_rows or spec.stop_at_blank):
-        lines = f"List.Skip(Lines.FromBinary(Raw, null, null, 65001), {spec.skip_rows})"
+        lines = f"List.Skip(Lines.FromBinary(Raw, null, null, {code_page}), {spec.skip_rows})"
         if spec.stop_at_blank:
             lines = f'List.FirstN({lines}, each Text.Trim(_) <> "")'
         return "", (

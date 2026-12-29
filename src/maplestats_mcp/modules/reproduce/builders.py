@@ -1479,6 +1479,7 @@ async def _reference_range(args: dict[str, Any], result: dict[str, Any]) -> Spec
         records_path=["object", "vectorDataPoint"],
         each_item=True,
         notes=["WDS returns one object per vector; values are under vectorDataPoint."],
+        source="statcan_vectors",
     )
     if request is None:
         return spec

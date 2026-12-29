@@ -1956,3 +1956,77 @@ async def test_arguments_are_read_in_the_forms_the_tool_accepts(tool, written, p
     assert _by_language(result) == _by_language(await client.reproduce(tool, plain))
     guessed = not set(written) <= set(plain)
     assert any("was read as" in note for note in result.notes) == guessed
+
+
+# Defects found by running the scripts, 2026-12-29 -----------------------------------
+
+
+def test_r_vectors_scale_by_the_scalar_factor_not_cansims_val_norm():
+    from maplestats_mcp.modules.reproduce import builders
+
+    code = RENDERERS["r"](builders.vector_spec([2064516], 3), "wds_get_data_from_vectors")[0]
+    assert "10^as.numeric(scalar_id)" in code and 'select(-any_of("val_norm"))' in code
+
+
+def test_python_cleaning_reads_thousands_separators():
+    from maplestats_mcp.modules.reproduce import cleaning
+
+    body = cleaning.GENERIC["python"].body
+    frame = {"english": ["1,006", "57"], "french": ["12,5", "1\u00a0365"], "codes": ["1,2,3", "4"]}
+    namespace = {"pl": pl, "data": pl.DataFrame(frame)}
+    exec("import re\nimport unicodedata\n" + body, namespace)  # noqa: S102 - generated here
+    assert namespace["data"].to_dict(as_series=False) == {
+        "english": [1006, 57],
+        "french": [12.5, 1365.0],
+        "codes": ["1,2,3", "4"],
+    }
+    # In a semicolon file "-73,567" is a longitude, not a thousands number.
+    namespace["data"] = pl.DataFrame({"longitude": ["-73,567"]})
+    exec(cleaning.generic("python", ";").body, namespace)  # noqa: S102 - generated here
+    assert namespace["data"]["longitude"].to_list() == ["-73,567"]
+
+
+def test_opendatasoft_records_are_unwrapped_to_their_fields():
+    payload = {"records": [{"links": [], "record": {"id": "a", "fields": {"site": "x"}}}]}
+    spec = Spec(
+        kind="json", url="https://x.ca/records", file_name="records.json", method="test",
+        **probe.find_records(payload),
+    )  # fmt: skip
+    code = RENDERERS["python"](spec, "opendatasoft_vancouver_query_records")[0]
+    assert "row['record']['fields'] for row in payload['records']" in code
+
+
+def test_totals_are_not_pages_and_an_inclusive_end_date_was_sent():
+    url = "https://x.ca/resource/a.json?%24where=d+%3C+%272026-01-01%27&%24limit="
+    requests = [
+        RecordedRequest("GET", url + "100&%24group=m", b"", "", status=200),
+        RecordedRequest("GET", url + "1&%24select=count%28%2A%29", b"", "", status=200),
+    ]
+    chosen, pages = probe.choose(requests)
+    assert chosen is not None and pages == 1 and probe.other_queries(requests, chosen) == 1
+    args = {"group_by": "month", "end_date": "2025-12-31"}
+    assert probe.unsent_arguments(args, requests) == []
+
+
+async def test_a_reference_period_range_gets_the_derived_columns():
+    result = await client.reproduce(
+        "wds_get_data_by_reference_period_range",
+        {"vector_ids": [2064516], "start_ref_period": "2026-01", "end_ref_period": "2026-06"},
+    )
+    code = _by_language(result)
+    assert "ymd(ref_per)" in code["r"] and '.alias("ref_date")' in code["python"]
+
+
+async def test_stata_valet_is_long_like_python():
+    result = await client.reproduce("boc_get_observations", {"series_names": ["FXUSDCAD"]})
+    assert 'data.unpivot(index="d"' in _by_language(result)["stata"]
+
+
+async def test_a_windows_1252_csv_is_read_with_that_encoding(httpx_mock):
+    url = "https://x.ca/export.csv"
+    httpx_mock.add_response(
+        url=url, content="annee,loyer\n1990 \u00e0,1\u00a0365\n".encode("cp1252")
+    )
+    spec = await probe.spec_from_request(RecordedRequest("GET", url, b"", "", status=200), 1)
+    assert spec.encoding == "windows-1252"
+    assert 'locale(encoding = "windows-1252")' in RENDERERS["r"](spec, "cmhc_get_table_data")[0]

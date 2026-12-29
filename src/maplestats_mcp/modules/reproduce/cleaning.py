@@ -30,6 +30,46 @@ LEADING_ZERO = r"^-?0[0-9]"
 # A "$" in a do-file string could start a global macro, so Stata matches the
 # name followed by "|" instead of anchoring with "$".
 _STATA_CODE_COLUMNS = CODE_COLUMNS.removesuffix("$") + "[|]"
+# Numbers written as text with commas or no-break spaces. A column holding a
+# clear decimal comma ("12,5", "0,500", "1 234,5", as French files write them)
+# reads every comma as the decimal mark; otherwise commas group thousands
+# ("1,006", as CMHC's English CSV exports write it).
+DECIMAL_COMMA = (
+    r"^-?(0,[0-9]+|[1-9][0-9]*,([0-9]{1,2}|[0-9]{4,})"
+    r"|[1-9][0-9]{0,2}([\u00a0\u202f][0-9]{3})+,[0-9]+)$"
+)
+_HEAD = r"^-?[1-9][0-9]{0,2}"
+GROUPED_NUMBER = _HEAD + r"((,[0-9]{3})+|([\u00a0\u202f][0-9]{3})+)([.][0-9]+)?$"
+# In a semicolon-delimited file the comma is usually the decimal mark, so a
+# comma groups thousands only with a decimal point too, or two separators.
+_SEMICOLON_GROUPED = (
+    _HEAD + r"((,[0-9]{3})+[.][0-9]+|(,[0-9]{3}){2,}|([\u00a0\u202f][0-9]{3})+([.][0-9]+)?)$"
+)
+_SPACES = r"[\u00a0\u202f]"
+_SEPARATORS = r"[,\u00a0\u202f]"
+
+
+def _julia(pattern: str) -> str:
+    """PCRE writes a code point as \\x{00a0}."""
+    return pattern.replace(r"\u00a0", r"\x{00a0}").replace(r"\u202f", r"\x{202f}")
+
+
+# A "$" in a do-file string could start a global macro, so Stata matches the
+# value followed by "|" instead of anchoring with "$".
+def _stata(pattern: str) -> str:
+    return pattern.removesuffix("$") + "[|]"
+
+
+def generic(language: str, delimiter: str = ",") -> Code:
+    """The generic cleaning step for a file with this delimiter."""
+    code = GENERIC[language]
+    if delimiter != ";":
+        return code
+    narrow, wide = _SEMICOLON_GROUPED, GROUPED_NUMBER
+    if language == "julia":
+        narrow, wide = _julia(narrow), _julia(wide)
+    return Code(code.imports, code.body.replace(wide[:-1], narrow[:-1]))
+
 
 GENERIC: dict[str, Code] = {
     "r": Code(
@@ -52,7 +92,17 @@ GENERIC: dict[str, Code] = {
             "data <- data |>\n"
             "  mutate(\n"
             "    across(any_of(keep_text), \\(x) if (is.list(x)) x else as.character(x)),\n"
-            "    across(where(is.character) & !any_of(keep_text), parse_guess)\n"
+            "    across(where(is.character) & !any_of(keep_text), \\(x) {\n"
+            f'      plain <- if (any(str_detect(x, "{DECIMAL_COMMA}"), na.rm = TRUE)) {{\n'
+            f'        x |> str_remove_all("{_SPACES}") |> str_replace(",", ".")\n'
+            "      } else {\n"
+            f'        if_else(str_detect(x, "{GROUPED_NUMBER}"), str_remove_all(x, "{_SEPARATORS}"), x)\n'
+            "      }\n"
+            "      # A comma left over is neither mark, so the column stays text.\n\n"
+            '      if (any(str_detect(plain, ","), na.rm = TRUE)) return(x)\n'
+            "      parsed <- parse_guess(plain)\n"
+            "      if (is.character(parsed)) x else parsed\n"
+            "    })\n"
             "  )\n"
         ),
     ),
@@ -96,10 +146,13 @@ GENERIC: dict[str, Code] = {
             "    clean_names = numbered\n"
             "data = data.rename(dict(zip(data.columns, clean_names)))\n"
             'data = data.with_columns(pl.col(pl.Utf8).str.strip_chars().replace("", None))\n\n'
-            "# Numbers stored as text become numbers. Codes stay text as the source\n"
-            "# wrote them: columns named like one (coordinate, vector_id, dguid, NAICS,\n"
-            "# postal code) and columns with a leading zero (01, 000000001).\n\n"
+            "# Numbers stored as text become numbers: thousands separators removed\n"
+            "# (1,006) or a decimal comma read (12,5). Codes stay text as the source\n"
+            "# wrote them: columns named like one (coordinate, vector_id, dguid,\n"
+            "# NAICS, postal code) and columns with a leading zero (01, 000000001).\n\n"
             f'code_columns = re.compile(r"{CODE_COLUMNS}")\n'
+            f'grouped_number = r"{GROUPED_NUMBER}"\n'
+            f'decimal_comma = r"{DECIMAL_COMMA}"\n'
             "for column in data.columns:\n"
             "    dtype = data.schema[column]\n"
             "    if code_columns.search(column) and not dtype.is_nested():\n"
@@ -107,11 +160,20 @@ GENERIC: dict[str, Code] = {
             "        continue\n"
             "    if dtype != pl.Utf8 or data[column].null_count() == data.height:\n"
             "        continue\n"
-            "    numbers = data[column].cast(pl.Float64, strict=False)\n"
+            "    if data[column].str.contains(decimal_comma).any():\n"
+            f'        plain = data[column].str.replace_all(r"{_SPACES}", "")\n'
+            '        plain = plain.str.replace(",", ".", literal=True)\n'
+            "    else:\n"
+            "        plain = data.select(\n"
+            "            pl.when(pl.col(column).str.contains(grouped_number))\n"
+            f'            .then(pl.col(column).str.replace_all(r"{_SEPARATORS}", ""))\n'
+            "            .otherwise(pl.col(column))\n"
+            "        ).to_series()\n"
+            "    numbers = plain.cast(pl.Float64, strict=False)\n"
             f'    leading_zero = data[column].str.contains(r"{LEADING_ZERO}").any()\n'
             "    if numbers.null_count() > data[column].null_count() or leading_zero:\n"
             "        continue\n"
-            "    whole = data[column].cast(pl.Int64, strict=False)\n"
+            "    whole = plain.cast(pl.Int64, strict=False)\n"
             "    data = data.with_columns(whole if whole.null_count() == numbers.null_count() else numbers)\n"
         ),
     ),
@@ -168,6 +230,18 @@ GENERIC: dict[str, Code] = {
             f'    if regexm("`var\'|", "{_STATA_CODE_COLUMNS}") continue\n'
             f'    quietly count if regexm(`var\', "{LEADING_ZERO}")\n'
             "    if r(N) > 0 continue\n"
+            "    tempvar plain\n"
+            "    generate `plain' = `var'\n"
+            f"""    quietly count if ustrregexm(`plain' + "|", "{_stata(DECIMAL_COMMA)}")\n"""
+            "    if r(N) > 0 {\n"
+            f"""        replace `plain' = subinstr(ustrregexra(`plain', "{_SPACES}", ""), ",", ".", .)\n"""
+            "    }\n"
+            "    else {\n"
+            f"""        replace `plain' = ustrregexra(`plain', "{_SEPARATORS}", "") if ustrregexm(`plain' + "|", "{_stata(GROUPED_NUMBER)}")\n"""
+            "    }\n"
+            "    quietly count if `plain' != \"\" & missing(real(`plain'))\n"
+            "    if r(N) == 0 replace `var' = `plain'\n"
+            "    drop `plain'\n"
             "    destring `var', replace\n"
             "}\n"
         ),
@@ -195,10 +269,16 @@ GENERIC: dict[str, Code] = {
             "    eltype(column) <: Union{Missing, AbstractString} || continue\n"
             "    values = collect(skipmissing(column))\n"
             f'    (isempty(values) || any(v -> occursin(r"{LEADING_ZERO}", v), values)) && continue\n'
-            "    any(v -> isnothing(tryparse(Float64, v)), values) && continue\n"
-            "    whole = all(v -> !isnothing(tryparse(Int, v)), values)\n"
+            "    # Thousands separators are removed (1,006) or a decimal comma read\n"
+            "    # (12,5) before parsing.\n\n"
+            f'    comma = any(v -> occursin(r"{_julia(DECIMAL_COMMA)}", v), values)\n'
+            "    plain(v) = comma ?\n"
+            f'        replace(replace(v, r"{_julia(_SPACES)}" => ""), "," => "."; count = 1) :\n'
+            f'        occursin(r"{_julia(GROUPED_NUMBER)}", v) ? replace(v, r"{_julia(_SEPARATORS)}" => "") : v\n'
+            "    any(v -> isnothing(tryparse(Float64, plain(v))), values) && continue\n"
+            "    whole = all(v -> !isnothing(tryparse(Int, plain(v))), values)\n"
             "    data[!, name] = [\n"
-            "        ismissing(x) ? missing : parse(whole ? Int : Float64, x) for x in column\n"
+            "        ismissing(x) ? missing : parse(whole ? Int : Float64, plain(x)) for x in column\n"
             "    ]\n"
             "end\n"
         ),
@@ -257,11 +337,16 @@ SPECIFIC: dict[str, dict[str, Code]] = {
         ),
     },
     "statcan_vectors": {
+        # The WDS JSON read directly (a reference-period request).
         "r": Code(
-            [],
+            ["dplyr", "lubridate"],
             (
-                "# cansim adds val_norm (the value times its scalar factor) and a Date column.\n"
-                "# Suppressed observations keep a missing val_norm, as the tool returned them.\n"
+                "# scalar_factor_code is the value's power of ten; ref_per is the reference date.\n\n"
+                "data <- data |>\n"
+                "  mutate(\n"
+                "    value_normalized = as.numeric(value) * 10^as.numeric(scalar_factor_code),\n"
+                "    ref_date = ymd(ref_per)\n"
+                "  )\n"
             ),
         ),
         "python": Code(
@@ -288,6 +373,20 @@ SPECIFIC: dict[str, dict[str, Code]] = {
             (
                 "# scalarFactorCode is the value's power of ten.\n\n"
                 "data.value_normalized = data.value .* 10.0 .^ data.scalarFactorCode\n"
+            ),
+        ),
+    },
+    # R's latest-N script loads the vectors with cansim. Its val_norm also
+    # divides percentages by 100 (7% became 0.07), unlike the other languages.
+    "statcan_vectors_cansim": {
+        "r": Code(
+            ["dplyr"],
+            (
+                "# value is in the unit of the series; scalar_id is its power of ten. cansim's\n"
+                "# val_norm is dropped: it also divides percentages by 100 (7% becomes 0.07).\n\n"
+                "data <- data |>\n"
+                "  mutate(value_normalized = as.numeric(value) * 10^as.numeric(scalar_id)) |>\n"
+                '  select(-any_of("val_norm"))\n'
             ),
         ),
     },
@@ -318,13 +417,16 @@ SPECIFIC: dict[str, dict[str, Code]] = {
                 ').select("date", "series", "value")\n'
             ),
         ),
+        # The Python block has already made one row per date and series.
         "stata": Code(
             [],
             (
-                "* One column per series (<series>_v), one row per date.\n\n"
-                'generate date = date(d, "YMD")\n'
-                "format date %td\n"
-                "drop d\n"
+                "* One row per date and series, as in R and Python.\n\n"
+                'generate day = date(date, "YMD")\n'
+                "format day %td\n"
+                "drop date\n"
+                "rename day date\n"
+                "order date series value\n"
             ),
         ),
         "julia": Code(
