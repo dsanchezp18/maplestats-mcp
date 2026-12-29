@@ -269,3 +269,14 @@ def test_rows_grouped_by_place_are_not_called_the_most_recent():
     payload = {"rows": rows}
     (cut,) = trim_payload(payload, 30_000)
     assert not cut.latest and payload["rows"][0]["place"] == "P000"
+
+
+def test_a_brief_result_is_budgeted_on_what_it_sends(no_rules):
+    # The JSON is well over the budget, the CSV a brief result sends is not.
+    payload = {"rows": _rows(1_000, width=5), "provenance": _provenance()}
+    assert json_size(payload) > 20_000
+    brief = apply_budget(_result(payload), "demo_tool", {}, 20_000, "brief")
+    assert len(brief.structured_content["rows"]) == 1_000  # type: ignore[index, arg-type]
+    full = apply_budget(_result(payload), "demo_tool", {}, 20_000)
+    assert len(full.structured_content["rows"]) < 1_000  # type: ignore[index, arg-type]
+    assert "Trimmed to fit" in full.structured_content["provenance"]["limits"]  # type: ignore[index]

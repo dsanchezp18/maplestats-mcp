@@ -82,12 +82,17 @@ def _check_ref(ref: SeriesRef, lang: str) -> None:
         bool(ref.boc_series),
     ]
     if sum(forms) != 1 or (forms[1] and not (ref.product_id and ref.coordinate)):
+        # Which series and what it held: "each series needs one of" left a caller with two
+        # series to guess which was wrong and why (a product_id without its coordinate).
+        given = ", ".join(f"{k}={v!r}" for k, v in ref.model_dump(exclude_none=True).items())
         raise compute.error(
             lang,
             "Each series needs exactly one of: vector_id (StatCan), product_id with "
-            "coordinate (StatCan), or boc_series (Bank of Canada Valet).",
+            "coordinate (StatCan), or boc_series (Bank of Canada Valet). "
+            f"One series has {given or 'none of them'}.",
             "Chaque série exige exactement l'un de : vector_id (StatCan), product_id avec "
-            "coordinate (StatCan) ou boc_series (Valet de la Banque du Canada).",
+            "coordinate (StatCan) ou boc_series (Valet de la Banque du Canada). "
+            f"Une série a {given or 'aucun des trois'}.",
         )
 
 

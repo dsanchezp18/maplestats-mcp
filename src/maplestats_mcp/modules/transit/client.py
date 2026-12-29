@@ -903,7 +903,32 @@ async def _routes_running(agency_key: str, ids: list[str], day: date, lang: str)
     return [route_id for route_id in ids if route_id in running]
 
 
-async def _resolve_route(agency_key: str, route: str, day: date, lang: str = "en") -> RouteRecord:
+def _close_routes(rows: list[dict[str, str]], route: str) -> str:
+    """Up to five "route_id (number, name)" whose number or name is near `route`.
+
+    For "Route 10" or "Lakeshore West", which are neither an id nor a number.
+    """
+    wanted = gtfs.fold(route).strip()
+    for word in ("route ", "line ", "ligne ", "bus "):
+        wanted = wanted.removeprefix(word)
+    number = wanted.lstrip("0")
+    near = [
+        r
+        for r in rows
+        if (short := gtfs.fold(r.get("route_short_name", ""))).lstrip("0") == number
+        or (wanted and not wanted.isdigit() and wanted in gtfs.fold(r.get("route_long_name", "")))
+        or short == wanted
+    ]
+    return "; ".join(
+        f"{r['route_id']} ({', '.join(filter(None, (r.get('route_short_name'), r.get('route_long_name'))))})"
+        for r in near[:5]
+    )
+
+
+async def _resolve_route(
+    agency_key: str, route: str, day: date, lang: str = "en"
+) -> tuple[RouteRecord, str | None]:
+    """The route `route` names, and a note when it was one of several with that number."""
     agency = _agency(agency_key, lang)
     all_rows, _ = await _table(agency_key, "routes.txt", lang=lang)
     rows = [r for r in all_rows if not _is_excluded(agency, r)]
@@ -931,19 +956,40 @@ async def _resolve_route(agency_key: str, route: str, day: date, lang: str = "en
             lang,
         )
     if not found:
+        near = _close_routes(rows, route)
         raise_localized(
             NotFound,
-            f"{agency_key}: no route with id or short name '{route}'. Use transit_search_routes.",
+            f"{agency_key}: no route with id or short name '{route}'. "
+            + (
+                f"Close matches, pass one route_id: {near}."
+                if near
+                else "Use transit_search_routes."
+            ),
             f"{agency_key} : aucune ligne dont l'identifiant ou le numéro est « {route} ». "
-            "Utilisez transit_search_routes.",
+            + (
+                f"Lignes proches, indiquez un route_id : {near}."
+                if near
+                else "Utilisez transit_search_routes."
+            ),
             lang,
         )
     if len(found) > 1:
         shown = [r["route_id"] for r in found[:10]]
         ids = ", ".join(shown)
-        # Calgary keeps last season's route 3 beside this one (2026-12-25): the first id
-        # had no trip on any date tried, so say which of them run.
-        running = ", ".join(await _routes_running(agency_key, shown, day, lang))
+        # Calgary keeps last season's route 3 beside this one, and GO lists a route per
+        # schedule period (2026-12-28): a number then matches several ids although only
+        # one has trips on the date, so that one is read.
+        on_date = await _routes_running(agency_key, [r["route_id"] for r in found], day, lang)
+        if len(on_date) == 1:
+            note = pick(
+                lang,
+                f"'{route}' matches several routes ({ids}); {on_date[0]} is shown, the only "
+                f"one with trips on {day}.",
+                f"« {route} » correspond à plusieurs lignes ({ids}) ; {on_date[0]} est "
+                f"présentée, la seule avec des voyages le {day}.",
+            )
+            return _route_record(next(r for r in found if r["route_id"] == on_date[0])), note
+        running = ", ".join(on_date)
         raise_localized(
             InvalidInput,
             f"{agency_key}: '{route}' matches several routes ({ids}); pass the route_id. "
@@ -952,7 +998,7 @@ async def _resolve_route(agency_key: str, route: str, day: date, lang: str = "en
             f"route_id. Avec des voyages le {day} : {running or 'aucune'}.",
             lang,
         )
-    return _route_record(found[0])
+    return _route_record(found[0]), None
 
 
 # -- stops -------------------------------------------------------------
@@ -1132,7 +1178,9 @@ async def get_stop_departures(
         else None
     )
     stop_ids = frozenset([chosen["stop_id"], *(c["stop_id"] for c in children)])
-    route_record = await _resolve_route(agency_key, route, day, lang) if route else None
+    route_record, route_note = (
+        await _resolve_route(agency_key, route, day, lang) if route else (None, None)
+    )
 
     async def fetch() -> list[StopCall]:
         rows = await _scan_stop_times(agency_key, stop_ids=stop_ids, lang=lang)
@@ -1261,7 +1309,7 @@ async def get_stop_departures(
             "transit.StopDepartures",
             lang,
             extra_limits=" ".join(
-                part for part in (family_cut, frequency_note, arrivals_note) if part
+                part for part in (route_note, family_cut, frequency_note, arrivals_note) if part
             )
             or None,
         ),
@@ -1283,7 +1331,7 @@ async def get_route_summary(
     day = _service_day(await _timezone(agency_key, lang), service_date, lang)
     await _check_date(agency_key, day, lang)
     directory, dir_cached = await _directory(agency_key, lang)
-    record = await _resolve_route(agency_key, route, day, lang)
+    record, route_note = await _resolve_route(agency_key, route, day, lang)
     templated = await _frequency_trips(agency_key, lang)
     route_trips = await _trips(agency_key, route_id=record.route_id, lang=lang)
     all_trips = [t for t in route_trips if t.trip_id not in templated]
@@ -1401,6 +1449,6 @@ async def get_route_summary(
             dir_cached and scan_cached,
             "transit.RouteSummary",
             lang,
-            extra_limits=frequency_note,
+            extra_limits=" ".join(filter(None, (route_note, frequency_note))) or None,
         ),
     )

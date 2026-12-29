@@ -487,15 +487,12 @@ async def test_a_feed_without_feed_info_is_dated_by_its_calendar(httpx_mock):
     assert "fichiers de calendrier" in (info.provenance.coverage or "")
 
 
-async def test_a_number_shared_by_two_routes_names_the_one_that_runs(httpx_mock):
+async def test_a_number_shared_by_two_routes_reads_the_one_running(httpx_mock):
     files = dict(FILES)
     files["routes.txt"] = "route_id,route_short_name,route_long_name,route_type\n" + (
         "R0,10,Last season,3\nR1,10,This season,3\nR2,M1,Metro Line,1\n"
     )
     _serve(httpx_mock, "calgary", files)
-    with pytest.raises(InvalidInput, match=r"\(R0, R1\).*With trips on 2026-10-06: R1\."):
-        await client.get_route_summary("calgary", "10", service_date="2026-10-06")
-    with pytest.raises(InvalidInput, match=r"Avec des voyages le 2026-10-06\s: R1\."):
-        await client.get_stop_departures(
-            "calgary", "S1", service_date="2026-10-06", route="10", lang="fr"
-        )
+    summary = await client.get_route_summary("calgary", "10", service_date="2026-10-06")
+    assert summary.route.route_id == "R1"
+    assert "(R0, R1)" in (summary.provenance.limits or "")
