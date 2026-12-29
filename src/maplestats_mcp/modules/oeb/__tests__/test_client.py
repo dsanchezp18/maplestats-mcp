@@ -670,6 +670,15 @@ async def test_query_with_a_distributor_that_matches_nothing_still_sees_the_year
     assert result.total_matched == 0 and result.rows == []
 
 
+async def test_where_columns_are_found_when_distributor_has_no_matches(httpx_mock):
+    _mock_catalogue(httpx_mock)
+    httpx_mock.add_response(url=REL_URL, content=ACCESS_XML)
+    result = await client.query_dataset(
+        REL_SLUG, distributor="Foo Hydro", where={"cause of interruption": "tree contacts"}
+    )
+    assert result.total_matched == 0 and result.rows == []
+
+
 async def test_list_datasets_survives_one_dataset_page_without_files(httpx_mock):
     # One bad page must not fail the whole catalogue: it is listed unreadable, and
     # read again on the next call (the yearbook page is handled the same way).

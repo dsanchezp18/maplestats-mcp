@@ -776,7 +776,6 @@ def _query_scan(
     field_norms = [norm(f) for f in fields if norm(f)]
     seen_columns: list[str] = []
     seen_set: set[str] = set()
-    matched_where: set[str] = set()
     matched_fields: set[str] = set()
     has_company_field = False
     total = 0
@@ -801,10 +800,8 @@ def _query_scan(
         for key, value in where_norm.items():
             hit = False
             for name, cell in record.items():
-                if key == norm(name) or key in norm(name):
-                    matched_where.add(key)
-                    if _cell_equals(cell, value):
-                        hit = True
+                if key in norm(name) and _cell_equals(cell, value):
+                    hit = True
             if not hit:
                 keep = False
                 break
@@ -819,6 +816,9 @@ def _query_scan(
         for f in field_norms:
             if f == norm(column) or f in norm(column):
                 matched_fields.add(f)
+    matched_where = {
+        key for key in where_norm if any(key in norm(column) for column in seen_columns)
+    }
     # Read off every column seen, not off the rows that matched the distributor: a name
     # that matches no row must not make the file look as if it had no year column.
     has_year_field = any(is_year_field(c) or "effectivedate" in norm(c) for c in seen_columns)

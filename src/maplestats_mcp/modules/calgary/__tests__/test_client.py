@@ -84,6 +84,11 @@ def test_where_matches_name_or_code_quotes_and_makes_end_inclusive():
     assert "housingunits >= 2" in where
 
 
+async def test_address_with_only_wildcards_does_not_return_unfiltered_permits():
+    with pytest.raises(InvalidInput, match="address_contains"):
+        await client.list_building_permits(address_contains="%_")
+
+
 async def test_list_types_string_values_and_counts_every_match(httpx_mock):
     seen: list[dict[str, str]] = []
     _route(httpx_mock, {"count(*)": [{"total": "641"}], "permitnum": [_PERMIT_ROW]}, seen)

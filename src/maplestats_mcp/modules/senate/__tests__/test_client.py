@@ -86,6 +86,13 @@ async def test_list_votes_filters_by_bill_and_keyword(httpx_mock):
     assert [v.vote_id for v in result.votes] == [665744]
 
 
+async def test_list_votes_normalizes_session_in_results(httpx_mock):
+    httpx_mock.add_response(url="https://sencanada.ca/en/in-the-chamber/votes/45-1", text=_LIST)
+    result = await client.list_votes(session=" 45-1 ")
+    assert result.session == "45-1"
+    assert all(vote.session == "45-1" for vote in result.votes)
+
+
 async def test_french_list_reads_singular_abstention(httpx_mock):
     httpx_mock.add_response(url="https://sencanada.ca/fr/dans-la-chambre/votes/", text=_LIST_FR)
     vote = (await client.list_votes(lang="fr")).votes[0]

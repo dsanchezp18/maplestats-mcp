@@ -133,6 +133,14 @@ async def test_a_lone_year_outside_the_accepted_range_is_invalid(newest_year, ye
         await client.search(make="Honda", year_from=year_from, year_to=year_to)
 
 
+async def test_zero_year_is_not_silently_ignored(httpx_mock):
+    httpx_mock.add_response(json={"ResultSet": [_SEARCH_ROW]}, is_reusable=True, is_optional=True)
+    with pytest.raises(InvalidInput, match="model-year range"):
+        await client.search(make="Honda", year_from=0)
+    with pytest.raises(InvalidInput, match="model-year range"):
+        await client.search(make="Honda", year_to=0)
+
+
 async def test_search_is_newest_first_with_a_total(httpx_mock):
     # Live 2026-10-03: a make-only Ford search came back oldest first (1975)
     # with no total, so recent recalls were out of reach.

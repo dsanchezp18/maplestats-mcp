@@ -169,3 +169,8 @@ async def test_party_words_fold_accents_and_case(httpx_mock):
         assert (await client.search_mergers(query)).total_matched == 1, query
     # The accent is folded on the query side too.
     assert (await client.search_mergers("Générale")).total_matched == 1
+
+
+async def test_naics_typo_is_not_reported_as_no_matching_mergers():
+    with pytest.raises(InvalidInput, match="naics"):
+        await client.search_mergers(naics="211l")
