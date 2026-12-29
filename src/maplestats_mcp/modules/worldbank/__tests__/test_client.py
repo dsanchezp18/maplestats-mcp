@@ -304,6 +304,17 @@ async def test_v2_is_the_fallback_for_breakdown_rows(httpx_mock):
     assert result.countries[0].latest_value == 2.0
 
 
+async def test_data360_missing_breakdown_still_triggers_v2_fallback(httpx_mock):
+    httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
+    httpx_mock.add_response(
+        url=DATA360,
+        json=_d360_answer([_d360("CAN", 2024, 3.0, SEX="F"), _d360("CAN", 2024, None, SEX="M")]),
+    )
+    httpx_mock.add_response(url=DATA, json=_data([_row("CAN", "Canada", 2024, 2.0)]))
+    result = await client.get_canada_series("NY.GDP.MKTP.KD.ZG")
+    assert result.countries[0].latest_value == 2.0
+
+
 async def test_v2_is_the_fallback_for_an_unknown_data360_shape(httpx_mock):
     httpx_mock.add_response(url=CATALOGUE, json=_catalogue())
     httpx_mock.add_response(url=DATA360, json={"message": "nothing"})

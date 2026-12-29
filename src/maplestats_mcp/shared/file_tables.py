@@ -25,6 +25,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, time
+from difflib import get_close_matches
 from itertools import chain, islice
 from pathlib import PurePosixPath
 from typing import Any, Literal
@@ -356,6 +357,18 @@ def split_header(
     return header_index, names, width, chain(after, iterator)
 
 
+def column_suggestions(unknown: Iterable[str], names: Iterable[str]) -> str:
+    """Suggest close column names without changing the requested columns."""
+    available = list(names)
+    folded = [name.casefold() for name in available]
+    suggestions = []
+    for name in unknown:
+        matches = get_close_matches(name.casefold(), folded, n=1, cutoff=0.6)
+        if matches:
+            suggestions.append(f"{name!r} -> {available[folded.index(matches[0])]!r}")
+    return "; ".join(suggestions)
+
+
 def scan_rows(
     rows: Iterable[list[str]],
     *,
@@ -379,10 +392,13 @@ def scan_rows(
     def locate(name: str) -> int:
         found = by_name.get(_normal(name))
         if found is None:
+            suggestion = column_suggestions([name], names)
+            hint_en = f" Closest match: {suggestion}." if suggestion else ""
+            hint_fr = f" Correspondance la plus proche : {suggestion}." if suggestion else ""
             raise call_error(
                 InvalidInput,
-                f"unknown column {name!r}; columns are {names}.",
-                f"colonne inconnue {name!r} ; les colonnes sont {names}.",
+                f"unknown column {name!r}; columns are {names}.{hint_en}",
+                f"colonne inconnue {name!r} ; les colonnes sont {names}.{hint_fr}",
             )
         return found
 

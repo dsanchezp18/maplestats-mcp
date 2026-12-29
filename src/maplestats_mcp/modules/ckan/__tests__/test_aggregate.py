@@ -17,7 +17,7 @@ import pytest
 
 from maplestats_mcp.modules.ckan import aggregate, constants
 from maplestats_mcp.modules.ckan.schemas import Condition
-from maplestats_mcp.shared.errors import InvalidInput
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _FIXTURES = Path(__file__).parent / "fixtures"
 _TORONTO = json.loads((_FIXTURES / "toronto_ttc_delays_slice.json").read_text(encoding="utf-8"))
@@ -281,3 +281,15 @@ async def test_sql_reports_the_cells_it_could_not_read(httpx_mock):
     assert result.skipped_values == {"sum:montant": 2}
     assert "2 cell(s) not read as a number" in (result.provenance.limits or "")
     assert "do not meet the > or < condition" in (result.provenance.limits or "")
+
+
+async def test_scan_rejects_missing_page_instead_of_returning_partial_totals(
+    httpx_mock, monkeypatch
+):
+    monkeypatch.setattr(constants, "DATASTORE_ROWS_MAX", 10)
+    _resource(httpx_mock, _TTC)
+    _schema(httpx_mock, _TORONTO["schema"])
+    _page(httpx_mock, [{"Code": "A"}] * 10, 12, 0)
+    _page(httpx_mock, [], 12, 10)
+    with pytest.raises(UpstreamError):
+        await aggregate.datastore_aggregate("toronto", _TTC, group_by=["Code"])

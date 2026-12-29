@@ -257,8 +257,17 @@ async def search_mergers(
             f"competition_bureau : party {party!r} ne contient ni lettre ni chiffre à chercher.",
             lang,
         )
-    (reviews, skipped), cached = await _all_reviews(lang)
     prefix = (naics or "").strip()
+    if prefix and (not prefix.isascii() or not prefix.isdigit()):
+        _raise(
+            InvalidInput,
+            f"competition_bureau: naics must be a numeric code or prefix, got {naics!r}; "
+            "for example, use '2111'.",
+            f"competition_bureau : naics doit être un code ou un préfixe numérique, "
+            f"reçu {naics!r} ; par exemple, utilisez '2111'.",
+            lang,
+        )
+    (reviews, skipped), cached = await _all_reviews(lang)
     # Bounds compare months: the archive has no day, so a day is ignored.
     start = (concluded_from or "")[:7]
     end = (concluded_to or "")[:7]

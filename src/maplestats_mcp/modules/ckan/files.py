@@ -33,7 +33,7 @@ from maplestats_mcp.modules.ckan.schemas import (
 )
 from maplestats_mcp.shared import file_download, file_tables
 from maplestats_mcp.shared.cache import cached_fetch
-from maplestats_mcp.shared.ckan import CkanConfig, action, to_bool
+from maplestats_mcp.shared.ckan import CkanConfig, to_bool
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 from maplestats_mcp.shared.executor import run_parse
@@ -280,7 +280,7 @@ async def _resolve(portal_key: str, resource_id: str, lang: str) -> tuple[_Resol
     config, _ = _buckets(portal_key, portal)
 
     async def show_resource() -> Any:
-        return await action(config, "resource_show", params={"id": rid}, lang=lang)
+        return await client.action(config, "resource_show", params={"id": rid}, lang=lang)
 
     resource, cached_resource = await cached_fetch(
         f"ckan:{portal_key}:files:resource:{rid}",
@@ -300,7 +300,7 @@ async def _resolve(portal_key: str, resource_id: str, lang: str) -> tuple[_Resol
     if package_id:
 
         async def show_package() -> Any:
-            return await action(config, "package_show", params={"id": package_id}, lang=lang)
+            return await client.action(config, "package_show", params={"id": package_id}, lang=lang)
 
         loaded, cached_package = await cached_fetch(
             f"ckan:{portal_key}:files:package:{package_id}",

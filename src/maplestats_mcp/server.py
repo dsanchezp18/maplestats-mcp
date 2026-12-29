@@ -733,6 +733,9 @@ def _close_tool_names(name: str, catalog: list[str]) -> list[str]:
     wanted = normalized_tool_name(name)
     source, *words = wanted.split("_")
 
+    # A common guess for fetching a vector's observations, not its metadata.
+    suggested = {"wds_get_series_data": "wds_get_data_from_vectors"}.get(wanted)
+
     def rank(tool: str) -> tuple[int, float]:
         shared = len(set(words) & set(tool.split("_")[1:]))
         return shared, difflib.SequenceMatcher(None, wanted, tool).ratio()
@@ -741,7 +744,8 @@ def _close_tool_names(name: str, catalog: list[str]) -> list[str]:
     spelled = difflib.get_close_matches(wanted, catalog, n=3, cutoff=0.8)
     near = [t for t in spelled if t.split("_")[0] == source]
     same = sorted(same, key=rank, reverse=True)[:4]
-    return list(dict.fromkeys([*near, *same, *spelled]))[:5]
+    explicit = [suggested] if suggested in catalog else []
+    return list(dict.fromkeys([*explicit, *near, *same, *spelled]))[:5]
 
 
 async def searchable_tools(server: FastMCP) -> list[Tool]:

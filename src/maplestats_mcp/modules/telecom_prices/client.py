@@ -443,6 +443,15 @@ async def get_plan_prices(
             lang,
         )
     tech = technology.strip().lower()
+    if service == "internet" and tech not in ("lowest", "all"):
+        _raise(
+            InvalidInput,
+            "telecom_prices: technology filters apply only to mobile; "
+            "use 'lowest' or 'all' for internet.",
+            "telecom_prices : les filtres technology ne s'appliquent qu'au mobile ; "
+            "utilisez 'lowest' ou 'all' pour internet.",
+            lang,
+        )
     if service == "mobile" and tech not in ("lowest", "3g", "lte", "5g", "all"):
         _raise(
             InvalidInput,
@@ -691,6 +700,14 @@ async def get_city_plan_prices(
             lang,
         )
     tech = technology.strip().upper() if technology.strip().lower() != "all" else "all"
+    if service == "internet" and tech != "all":
+        _raise(
+            InvalidInput,
+            "telecom_prices: technology filters apply only to mobile; use 'all' for internet.",
+            "telecom_prices : les filtres technology ne s'appliquent qu'au mobile ; "
+            "utilisez 'all' pour internet.",
+            lang,
+        )
     if service == "mobile" and tech not in ("all", "3G", "LTE", "5G"):
         _raise(
             InvalidInput,

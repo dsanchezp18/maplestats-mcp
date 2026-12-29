@@ -568,3 +568,12 @@ async def test_an_empty_body_in_french(httpx_mock):
     _mock(httpx_mock, constants.PRICES, {"en": "prices"}, {"prices": b""})
     with pytest.raises(UpstreamUnavailable, match="corps vide.*Réessayez sous peu"):
         await client.get_plan_prices(lang="fr")
+
+
+@pytest.mark.httpx_mock(assert_all_responses_were_requested=False)
+async def test_internet_does_not_silently_ignore_mobile_technology(httpx_mock):
+    _prices(httpx_mock)
+    with pytest.raises(InvalidInput, match="technology"):
+        await client.get_city_plan_prices("internet", city="Ottawa-Gatineau", technology="5G")
+    with pytest.raises(InvalidInput, match="technology"):
+        await client.get_plan_prices("internet", province="Quebec", technology="5G")

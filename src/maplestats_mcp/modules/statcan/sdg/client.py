@@ -291,7 +291,7 @@ async def get_indicator_data(
     years = list_or_empty(body, "Year")
     values = list_or_empty(body, "Value")
     disaggregation_columns = [c for c in body if c not in ("Year", "Value")]
-    unknown = [c for c in (filters or {}) if c not in disaggregation_columns]
+    unknown = [c for c in (filters or {}) if c not in disaggregation_columns] if body else []
     if unknown:
         raise InvalidInput(
             say(
@@ -333,6 +333,13 @@ async def get_indicator_data(
                 "la source ne publie aucune observation pour cet indicateur",
             )
         )
+        if not body and filters:
+            notes.append(
+                say(
+                    "filter columns could not be checked because the source returned no columns",
+                    "les colonnes du filtre n'ont pas pu être vérifiées car la source n'a renvoyé aucune colonne",
+                )
+            )
     elif not meta.get("computation_units"):
         notes.append(
             say(

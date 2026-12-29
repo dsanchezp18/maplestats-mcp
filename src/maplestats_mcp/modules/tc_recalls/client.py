@@ -185,7 +185,7 @@ async def search(
     sort parameter or total, so every matching row is read (pages of
     FETCH_PAGE_SIZE, cached) and sorted and paged here.
     """
-    if not (make or model or year_from or year_to):
+    if not (make or model or year_from is not None or year_to is not None):
         raise lang_error(
             InvalidInput,
             lang,
@@ -219,17 +219,21 @@ async def search(
     if model:
         path += f"/model-name/{_segment(model, 'model', lang)}"
     range_note = None
-    if year_from or year_to:
+    if year_from is not None or year_to is not None:
         if any(
             y < constants.MODEL_YEAR_FIRST or y > constants.MODEL_YEAR_LAST
             for y in (year_from, year_to)
-            if y
+            if y is not None
         ):
             raise lang_error(
                 InvalidInput,
                 lang,
-                f"Invalid model-year range {year_from}-{year_to}.",
-                f"plage d'années-modèles invalide : {year_from}-{year_to}.",
+                f"Invalid model-year range: year_from={year_from}, year_to={year_to}. "
+                f"Each supplied year must be between {constants.MODEL_YEAR_FIRST} and "
+                f"{constants.MODEL_YEAR_LAST}.",
+                f"plage d'années-modèles invalide : year_from={year_from}, year_to={year_to}. "
+                f"Chaque année fournie doit être comprise entre {constants.MODEL_YEAR_FIRST} "
+                f"et {constants.MODEL_YEAR_LAST}.",
             )
         # The source takes a closed range only. One end alone ("2019 and later", "up to
         # 2019") runs to the other end of the accepted years: reading year_from=2019 as

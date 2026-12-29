@@ -610,7 +610,12 @@ def _resolve_geo(
     for raw in requested:
         text = raw.strip()
         if not text:
-            continue
+            raise_localized(
+                InvalidInput,
+                "geo contains a blank value. Give a country name, code or group.",
+                "geo contient une valeur vide. Indiquez un nom de pays, un code ou un groupe.",
+                lang,
+            )
         key = re.sub(r"[\s-]+", "_", _fold(text).upper())
         # EU and EA name the fixed-composition aggregates (EU27_2020, EA21), as
         # Eurostat's headlines do; the changing-composition codes are a fallback.
@@ -676,6 +681,14 @@ def _resolve_filters(
                 lang,
             )
         wanted = [raw_codes] if isinstance(raw_codes, str) else list(raw_codes)
+        if not wanted or any(not value.strip() for value in wanted):
+            raise_localized(
+                InvalidInput,
+                f"filters[{raw_dim!r}] contains no code or a blank code. Give a code for {dim_id}.",
+                f"filters[{raw_dim!r}] ne contient aucun code ou contient un code vide. "
+                f"Indiquez un code pour {dim_id}.",
+                lang,
+            )
         if dim_id == "geo":
             chosen["geo"] = _resolve_geo(wanted, dim["codes"], lang)
             continue

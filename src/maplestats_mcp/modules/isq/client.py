@@ -68,6 +68,9 @@ _ZERO_PADDED = re.compile(r"^-?0\d")
 _SPACES = re.compile(r"[\s  ]")
 
 
+_OUTAGE_TIMEOUT_SECONDS = 30.0
+
+
 async def _get(url: str, params: dict[str, Any] | None = None) -> str:
     # Streamed under the cap (a declared Content-Length above it is refused
     # before the body is read, an undeclared one stops at the cap), and pinned
@@ -75,18 +78,34 @@ async def _get(url: str, params: dict[str, Any] | None = None) -> str:
     # reader and follow the running call's `lang`.
     full_url = str(httpx.URL(url, params=params)) if params else url
     try:
-        downloaded = await file_download.download(
-            full_url,
-            allow_host=lambda host: host == constants.HOST,
-            limiter_for=lambda _host: _LIMITER,
-            max_bytes=constants.MAX_BYTES,
-            context="isq",
-            timeout=90.0,
+        async with asyncio.timeout(_OUTAGE_TIMEOUT_SECONDS):
+            downloaded = await file_download.download(
+                full_url,
+                allow_host=lambda host: host == constants.HOST,
+                limiter_for=lambda _host: _LIMITER,
+                max_bytes=constants.MAX_BYTES,
+                context="isq",
+                timeout=12.0,
+            )
+    except TimeoutError as exc:
+        note = pick(call_lang(), constants.REGIONS_FALLBACK_EN, constants.REGIONS_FALLBACK_FR)
+        message = pick(
+            call_lang(),
+            "ISQ did not respond in time; try again later.",
+            "ISQ ne répond pas à temps ; réessayez plus tard.",
         )
+        raise UpstreamUnavailable(f"{message} {note}") from exc
+    except UpstreamError as exc:
+        cause = exc.__cause__
+        if not isinstance(cause, httpx.HTTPStatusError) or cause.response.status_code < 500:
+            raise
+        note = pick(call_lang(), constants.REGIONS_FALLBACK_EN, constants.REGIONS_FALLBACK_FR)
+        raise UpstreamUnavailable(f"{exc} {note}") from exc
     except UpstreamUnavailable as exc:
         # The same class, so a paused host still reads as paused.
         note = pick(call_lang(), constants.REGIONS_FALLBACK_EN, constants.REGIONS_FALLBACK_FR)
-        raise type(exc)(f"{exc} {note}") from exc
+        exc.args = (f"{exc} {note}",)
+        raise
     return downloaded.body.decode("utf-8", errors="replace")
 
 

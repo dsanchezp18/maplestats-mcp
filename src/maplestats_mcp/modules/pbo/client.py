@@ -583,7 +583,14 @@ def _date_arg(value: str, name: str, lang: str = "en") -> str:
     value = value.strip()
     if not value:
         return ""
-    if not re.fullmatch(r"\d{4}(-\d{2}(-\d{2})?)?", value):
+    valid = bool(re.fullmatch(r"\d{4}(-\d{2}(-\d{2})?)?", value))
+    if valid:
+        try:
+            suffix = "-01-01" if len(value) == 4 else "-01" if len(value) == 7 else ""
+            date.fromisoformat(value + suffix)
+        except ValueError:
+            valid = False
+    if not valid:
         _raise(
             InvalidInput,
             f"pbo: {name} must be YYYY, YYYY-MM or YYYY-MM-DD, not {value!r}.",

@@ -381,3 +381,19 @@ async def test_english_citation_is_unchanged(httpx_mock):
     )
     hours = constants.FILE_CACHE_TTL_SECONDS // 3600
     assert result.provenance.freshness == f"File modified 2026-08-01; cached up to {hours} hours."
+
+
+async def test_aggregate_falls_back_when_active_datastore_was_removed(httpx_mock):
+    _mock_api(httpx_mock, _resource(FED_FILE, datastore_active=True))
+    httpx_mock.add_response(
+        url=re.compile(r".*/action/datastore_search\?.*"),
+        status_code=404,
+        json={"success": False, "error": {"__type": "Not Found Error", "message": "Not found"}},
+    )
+    httpx_mock.add_response(
+        url=FED_FILE, content=b"Region,Amount,Year\nNorth,10,2025\nNorth,20,2025\n"
+    )
+    result = await aggregate.datastore_aggregate(
+        "federal", RES, group_by=["Region"], metrics=["sum:Amount"]
+    )
+    assert result.groups == [{"Region": "North", "sum:Amount": 30}]

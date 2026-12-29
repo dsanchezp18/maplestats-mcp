@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import json
 import re
+from calendar import monthrange
 from collections.abc import Mapping
+from datetime import date
 from typing import Any
 
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
@@ -108,6 +110,36 @@ def read_forms(parameters: Mapping[str, Any], arguments: dict[str, Any]) -> dict
     return {**arguments, **changed} if changed else arguments
 
 
+def read_tool_forms(tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Read source-specific values only where their meaning is established."""
+    changed: dict[str, Any] = {}
+    if tool in {"boc_get_observations", "boc_get_group_observations"}:
+        for name in ("start_date", "end_date"):
+            value = arguments.get(name)
+            if not isinstance(value, str) or not re.fullmatch(r"\d{4}(?:-\d{2})?", value):
+                continue
+            parts = value.split("-")
+            year = int(parts[0])
+            month = int(parts[1]) if len(parts) == 2 else (1 if name == "start_date" else 12)
+            try:
+                day = 1 if name == "start_date" else monthrange(year, month)[1]
+                changed[name] = date(year, month, day).isoformat()
+            except ValueError:
+                continue
+    if tool.startswith("ckan_"):
+        portal = arguments.get("portal")
+        aliases = {
+            "ontario": "on",
+            "british columbia": "bc",
+            "alberta": "ab",
+            "quebec": "qc",
+            "northwest territories": "nt",
+        }
+        if isinstance(portal, str) and portal.strip().casefold() in aliases:
+            changed["portal"] = aliases[portal.strip().casefold()]
+    return {**arguments, **changed} if changed else arguments
+
+
 class ArgumentFormMiddleware(Middleware):
     """Read each tool's arguments with read_forms before they are validated.
 
@@ -125,6 +157,7 @@ class ArgumentFormMiddleware(Middleware):
         if tool is None:
             return await call_next(context)
         read = read_forms(tool.parameters, arguments)
+        read = read_tool_forms(tool.name, read)
         if read is arguments:
             return await call_next(context)
         return await call_next(context.copy(message=message.model_copy(update={"arguments": read})))
