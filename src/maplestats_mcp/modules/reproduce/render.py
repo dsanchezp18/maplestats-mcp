@@ -458,9 +458,13 @@ def _r_read(spec: Spec) -> tuple[list[str], str]:
                 "  list_rbind()\n"
             )
         elif spec.record_field:
-            keys = [*spec.records_path, spec.record_field]
+            keys = [*spec.records_path, *spec.record_field.split(".")]
             walk = "".join(f"[[{_quote(k)}]]" for k in keys)
-            body = f'payload <- fromJSON("{path}")\ndata <- as_tibble(payload{walk})\n'
+            table = f"payload{walk}"
+            if "." in spec.record_field:
+                # Objects inside the fields (a point, say) become dotted columns.
+                table = f"jsonlite::flatten({table})"
+            body = f'payload <- fromJSON("{path}")\ndata <- as_tibble({table})\n'
         else:
             walk = "".join(f"[[{_quote(k)}]]" for k in spec.records_path)
             body = (
@@ -573,7 +577,10 @@ def render_r(spec: Spec, tool: str) -> tuple[str, list[str]]:
         if spec.summary:
             packages.append("tibble")
         prepare.append("data <- data |>\n  clean_names()\n")
-        specific = cleaning.specific("r", spec.source)
+        source = spec.source
+        if native and source == "statcan_vectors":
+            source = "statcan_vectors_cansim"
+        specific = cleaning.specific("r", source)
         if specific:
             packages += specific.imports
             prepare.append(specific.body)
@@ -810,7 +817,8 @@ def py_read(spec: Spec) -> tuple[list[str], str]:
                 "]\n"
             )
         elif spec.record_field:
-            records = f"records = [row[{spec.record_field!r}] for row in payload{walk}]\n"
+            keys = "".join(f"[{k!r}]" for k in spec.record_field.split("."))
+            records = f"records = [row{keys} for row in payload{walk}]\n"
         else:
             records = f"records = payload{walk}\n"
         # Some sources mix types within a field (census profile values).
@@ -918,8 +926,8 @@ def render_python(spec: Spec, tool: str) -> tuple[str, list[str]]:
         if specific:
             imports += specific.imports
             prepare.append(specific.body)
-        imports += cleaning.GENERIC["python"].imports
-        prepare.append(cleaning.GENERIC["python"].body)
+        imports += cleaning.generic("python", spec.delimiter).imports
+        prepare.append(cleaning.generic("python", spec.delimiter).body)
     setup = _join(
         "# %% 0. Setup\n",
         _py_imports(imports),
@@ -1077,6 +1085,8 @@ def _stata_checks_in_python(spec: Spec) -> bool:
 
 def _stata_python_block(spec: Spec, csv_name: str) -> tuple[str, list[str]]:
     imports, read = _py_loaded(spec)
+    # Valet's one-column-per-series table is made long here, as in Python.
+    valet = cleaning.specific("python", spec.source) if spec.source == "valet" else None
     imports += spec.prepare["python"].imports if "python" in spec.prepare else []
     packages = py_packages(imports, spec)
     # CSV has no nested values: lists and records go to Stata as JSON text.
@@ -1102,6 +1112,7 @@ def _stata_python_block(spec: Spec, csv_name: str) -> tuple[str, list[str]]:
                 else []
             ),
             *py_prepare(spec),
+            *([valet.body] if valet else []),
             flatten,
             f'data.write_csv(RAW_DIR / "{csv_name}")\n',
         ]
@@ -1206,7 +1217,7 @@ def render_stata(spec: Spec, tool: str) -> tuple[str, list[str]]:
         specific = cleaning.specific("stata", spec.source)
         if specific:
             prepare.append(specific.body)
-        prepare.append(cleaning.GENERIC["stata"].body)
+        prepare.append(cleaning.generic("stata", spec.delimiter).body)
     # The log name sits inside a string literal, so it keeps only characters that
     # cannot close it or start a macro; reproduce_code also refuses tool names the
     # server does not register, but this line must not depend on that.
@@ -1435,7 +1446,8 @@ def _jl_read(spec: Spec) -> tuple[list[str], str] | None:
                 "]\n"
             )
         elif spec.record_field:
-            records = f"records = [row[{jl_quote(spec.record_field)}] for row in payload{walk}]\n"
+            keys = "".join(f"[{jl_quote(k)}]" for k in spec.record_field.split("."))
+            records = f"records = [row{keys} for row in payload{walk}]\n"
         else:
             records = f"records = payload{walk}\n"
         # JSON null reads as nothing; DataFrames and the cleaning expect missing.
@@ -1494,8 +1506,8 @@ def render_julia(spec: Spec, tool: str) -> tuple[str, list[str]] | None:
         if specific:
             packages += specific.imports
             prepare.append(specific.body)
-        packages += cleaning.GENERIC["julia"].imports
-        prepare.append(cleaning.GENERIC["julia"].body)
+        packages += cleaning.generic("julia", spec.delimiter).imports
+        prepare.append(cleaning.generic("julia", spec.delimiter).body)
     usings = "".join(f"using {p}\n" for p in sorted(set(packages)))
     setup = _join("# 0. Setup\n", usings, 'mkpath("data/raw")\n')
     sections = [_header("#", spec, tool), setup, "# 1. Read inputs\n", read]

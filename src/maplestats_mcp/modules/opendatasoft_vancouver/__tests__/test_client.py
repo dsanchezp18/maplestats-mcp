@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from maplestats_mcp.modules.opendatasoft_vancouver import client, constants
@@ -214,3 +216,13 @@ async def test_english_search_provenance_unchanged(httpx_mock):
     )
     result = await client.search_datasets("olympic")
     assert result.provenance.coverage == "1 of 1 total matches returned"
+
+
+async def test_an_aggregate_select_returns_one_row_per_group(httpx_mock):
+    # /records answered count(*) with the same total once per record (2026-12-29).
+    httpx_mock.add_response(
+        url=re.compile(re.escape(f"{_CATALOG_URL}/datasets/{_DATASET_ID}/aggregates?") + ".*"),
+        json={"aggregations": [{"count(*)": 208379}]},
+    )
+    result = await client.query_records(_DATASET_ID, select="count(*)")
+    assert result.rows == [{"count(*)": 208379}]

@@ -467,7 +467,7 @@ def _records(spec: Spec) -> str | None:
         )
     rows = walk("Payload", spec.records_path)
     if spec.record_field:
-        rows = f"List.Transform({rows}, (row) => Record.Field(row, {m_text(spec.record_field)}))"
+        rows = f"List.Transform({rows}, (row) => {walk('row', spec.record_field.split('.'))})"
     return f"    Loaded = ToTable({rows}),\n"
 
 

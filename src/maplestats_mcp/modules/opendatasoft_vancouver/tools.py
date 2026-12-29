@@ -63,6 +63,7 @@ async def opendatasoft_vancouver_query_records(
     where: str | None = None,
     order_by: str | None = None,
     query: str | None = None,
+    group_by: str | None = None,
     limit: int = RECORDS_LIMIT_DEFAULT,
     offset: int = 0,
     lang: Lang = "en",
@@ -72,7 +73,9 @@ async def opendatasoft_vancouver_query_records(
     Use for: reading actual data values (not just metadata) from a
     dataset found with opendatasoft_vancouver_search_datasets, filtering
     with a raw ODSQL `where` clause (e.g. "service_category_1 =
-    'Housing'"), sorting with `order_by`, or a full-text `query` match
+    'Housing'"), sorting with `order_by`, counting or summing with
+    `select` and `group_by` (e.g. select="count(*)",
+    group_by="localarea"), or a full-text `query` match
     within the dataset's own fields. Keywords: Vancouver, Opendatasoft,
     ODSQL, records, query, filter, rows, data, select, where, order,
     Explore API.
@@ -86,6 +89,7 @@ async def opendatasoft_vancouver_query_records(
         where=where,
         order_by=order_by,
         query=query,
+        group_by=group_by,
         limit=limit,
         offset=offset,
         lang=lang,

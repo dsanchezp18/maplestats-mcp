@@ -193,6 +193,16 @@ _NOTES: list[tuple[str, Template]] = [
     ),
     (
         (
+            r"The tool also sent other queries to this endpoint \((?P<count>\d+), such as totals or "
+            r"counts\); the script does not repeat them\."
+        ),
+        (
+            "L'outil a aussi envoyé d'autres requêtes à ce point d'accès ({count}, par exemple des "
+            "totaux ou des dénombrements) ; le script ne les répète pas."
+        ),
+    ),
+    (
+        (
             r"This result combines (?P<count>\d+) requests to one endpoint family "
             r"\((?P<family>\S+), such as (?P<examples>.+)\), so a script cannot say which one to "
             r"repeat\. Call the tool again with an argument that selects one of them, then "

@@ -36,6 +36,7 @@ from maplestats_mcp.shared.opendatasoft import (
     OpendatasoftConfig,
     download_url,
     excerpt,
+    is_aggregate,
     parse_dt,
 )
 from maplestats_mcp.shared.opendatasoft import (
@@ -237,6 +238,7 @@ async def query_records(
     where: str | None = None,
     order_by: str | None = None,
     query: str | None = None,
+    group_by: str | None = None,
     limit: int = constants.RECORDS_LIMIT_DEFAULT,
     offset: int = 0,
     lang: str = "en",
@@ -271,6 +273,7 @@ async def query_records(
             where=where,
             order_by=order_by,
             query=query,
+            group_by=group_by,
             limit=limit,
             offset=offset,
             lang=lang,
@@ -284,15 +287,22 @@ async def query_records(
         "where": where,
         "order_by": order_by,
         "query": query,
+        "group_by": group_by,
         "limit": limit,
         "offset": offset,
     }
     digest = hashlib.sha256(json.dumps(parameters, sort_keys=True).encode()).hexdigest()
     cache_key = f"opendatasoft-vancouver:records:{dataset_id}:{digest}"
     result, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_RECORDS_SECONDS, fetch)
-    entries = list_or_empty(result, "records")
-    rows = [entry.get("record", {}).get("fields", {}) for entry in entries]
+    aggregate = is_aggregate(select, group_by)
+    if aggregate:
+        # One flat row per group; the portal gives no number of groups.
+        rows = list_or_empty(result, "aggregations")
+    else:
+        entries = list_or_empty(result, "records")
+        rows = [entry.get("record", {}).get("fields", {}) for entry in entries]
     total_count = get_or(result, "total_count", len(rows))
+    endpoint = "aggregates" if aggregate else "records"
     return RecordQueryResult(
         dataset_id=dataset_id,
         rows=rows,
@@ -304,15 +314,22 @@ async def query_records(
         where=where,
         order_by=order_by,
         query=query,
+        group_by=group_by,
         provenance=make_provenance(
             source=constants.RATE_LIMIT_SOURCE,
-            url=f"https://{constants.DOMAIN}/api/v2/catalog/datasets/{dataset_id}/records",
+            url=f"https://{constants.DOMAIN}/api/v2/catalog/datasets/{dataset_id}/{endpoint}",
             cached=was_cached,
             schema_name="opendatasoft_vancouver.RecordQueryResult",
             coverage=pick(
                 lang,
-                f"{len(rows)} of {total_count} total matching records returned",
-                f"{len(rows)} enregistrements renvoyés sur {total_count} correspondants ; "
+                f"{len(rows)} aggregate rows returned; the portal gives no total number of "
+                "groups, so a full page (limit rows) may have more after it"
+                if aggregate
+                else f"{len(rows)} of {total_count} total matching records returned",
+                f"{len(rows)} lignes agrégées renvoyées ; le portail ne donne pas le nombre "
+                "total de groupes : une page pleine (limit lignes) peut en précéder d'autres"
+                if aggregate
+                else f"{len(rows)} enregistrements renvoyés sur {total_count} correspondants ; "
                 "champs et valeurs tels que publiés par la Ville de Vancouver, en anglais",
             ),
             limits=pick(

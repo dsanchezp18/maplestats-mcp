@@ -279,7 +279,8 @@ async def _source_spec(tool: str, args: dict[str, Any], lang: str = "en") -> Spe
         # A module-level cache served the result; replay its source URL.
         chosen = RecordedRequest("GET", url, b"", "", status=200)
         pages = 1
-    spec = await probe.spec_from_request(chosen, pages)
+    others = probe.other_queries(requests, chosen)
+    spec = await probe.spec_from_request(chosen, pages, others)
     unsent = probe.unsent_arguments(args, [chosen, *requests])
     if unsent and spec.kind != "none":
         spec.notes.append(

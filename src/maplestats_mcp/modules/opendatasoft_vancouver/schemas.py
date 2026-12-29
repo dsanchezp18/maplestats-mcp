@@ -79,4 +79,5 @@ class RecordQueryResult(BaseModel):
     where: str | None = None
     order_by: str | None = None
     query: str | None = None
+    group_by: str | None = None
     provenance: Provenance
