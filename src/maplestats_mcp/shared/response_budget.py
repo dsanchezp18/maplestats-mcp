@@ -10,6 +10,11 @@ result still matches the tool's output schema) and says in
 provenance.limits what it cut and how to get the rest. A result within
 the budget is returned untouched.
 
+The budget is on what is sent. A brief or table result writes long row lists as
+CSV, a fraction of the JSON, so its size is measured after that shaping: until
+2026-12-28 the full JSON was measured, and ten series since 1995 kept 718 of
+3,830 observations although the CSV form of all of them fit.
+
 The same pass fills provenance.caveats from shared/fitness.py's rules
 for the tool and arguments, so every module gets them without a change,
 and then shapes the result for the call's `detail` argument (shared/brief.py:
@@ -22,6 +27,7 @@ and field.
 
 from __future__ import annotations
 
+import copy
 import importlib
 import logging
 from collections.abc import Callable, Mapping, Sequence
@@ -38,7 +44,13 @@ from maplestats_mcp.shared.brief import DEFAULT_DETAIL, Detail, normalize_detail
 from maplestats_mcp.shared.brief import exempt as brief_exempt
 from maplestats_mcp.shared.detail_usage import note_trimmed
 from maplestats_mcp.shared.i18n import normalize_lang, pick
-from maplestats_mcp.shared.limits import Trimmed, join_limits, response_max_bytes, trim_payload
+from maplestats_mcp.shared.limits import (
+    Trimmed,
+    join_limits,
+    json_size,
+    response_max_bytes,
+    trim_payload,
+)
 from maplestats_mcp.shared.validation import call_arguments
 
 logger = logging.getLogger("maplestats_mcp.response_budget")
@@ -195,12 +207,78 @@ def trim_note(trimmed: list[Trimmed], max_bytes: int, tool: str, lang: str) -> s
     )
 
 
+def _sent_bytes(
+    result: ToolResult,
+    payload: dict[str, Any],
+    tool: str,
+    detail: Detail,
+    arguments: Mapping[str, Any],
+) -> int:
+    """Bytes of the text `payload` goes out as, once shaped for `detail`."""
+    lang = normalize_lang(str(arguments.get("lang", "en")))
+    shaped = apply_detail(with_payload(result, payload), tool, detail, lang, arguments)
+    block = shaped.content[0]
+    return len(block.text.encode()) if isinstance(block, TextContent) else 0
+
+
+def _trim(
+    payload: dict[str, Any], max_bytes: int, budget: int, tool: str, lang: str
+) -> list[Trimmed]:
+    """Trim `payload` in place to `budget` bytes of JSON and say so in its provenance.
+
+    The note names `max_bytes`, the budget on what is sent.
+    """
+    trimmed = trim_payload(payload, budget, reserve=_RESERVE)
+    provenance = _provenance(payload)
+    if trimmed and provenance is not None:
+        note = trim_note(trimmed, max_bytes, tool, lang)
+        provenance["limits"] = join_limits(provenance.get("limits"), note)
+    return trimmed
+
+
+def _trim_as_sent(
+    result: ToolResult,
+    payload: dict[str, Any],
+    max_bytes: int,
+    tool: str,
+    detail: Detail,
+    arguments: Mapping[str, Any],
+) -> tuple[dict[str, Any], list[Trimmed]]:
+    """`payload` cut only as far as its brief or table form needs to fit `max_bytes`.
+
+    The rows are cut from the full payload (so the note counts them), to a JSON
+    size scaled by how much smaller the shaped form is. A scale that does not get
+    there falls back to `max_bytes` of JSON, the cut a full result gets.
+    """
+    sent = _sent_bytes(result, payload, tool, detail, arguments)
+    if sent <= max_bytes:
+        return payload, []
+    lang = normalize_lang(str(arguments.get("lang", "en")))
+    target = max_bytes - _RESERVE
+    budget = json_size(payload)
+    for _ in range(3):
+        budget = max(max_bytes, int(budget * target / sent * 0.98))
+        if budget == max_bytes:
+            break
+        trial = copy.deepcopy(payload)
+        trimmed = _trim(trial, max_bytes, budget, tool, lang)
+        sent = _sent_bytes(result, trial, tool, detail, arguments)
+        if sent <= target:
+            return trial, trimmed
+    return payload, _trim(payload, max_bytes, max_bytes, tool, lang)
+
+
 def apply_budget(
-    result: ToolResult, tool: str, arguments: Mapping[str, Any], max_bytes: int
+    result: ToolResult,
+    tool: str,
+    arguments: Mapping[str, Any],
+    max_bytes: int,
+    detail: Detail = "full",
 ) -> ToolResult:
     """`result` with its caveats filled and its lists trimmed to `max_bytes`.
 
-    Returns `result` itself when nothing changes. Only a result whose
+    `detail` is the shape the result goes out in (apply_detail, run after this):
+    the budget is on that form. Returns `result` itself when nothing changes. Only a result whose
     content is the one text block FastMCP writes from the structured
     content is changed; anything else (an error, an image, a tool that
     builds its own content) passes through.
@@ -227,13 +305,13 @@ def apply_budget(
     # The text block is the structured content serialised; its length is the
     # cheap first check, so a result within budget is never walked.
     if len(result.content[0].text.encode()) > max_bytes:
-        trimmed = trim_payload(payload, max_bytes, reserve=_RESERVE)
+        if detail == "full" or brief_exempt(tool):
+            trimmed = _trim(payload, max_bytes, max_bytes, tool, lang)
+        else:
+            payload, trimmed = _trim_as_sent(result, payload, max_bytes, tool, detail, arguments)
         if trimmed:
             changed = True
             note_trimmed()
-            note = trim_note(trimmed, max_bytes, tool, lang)
-            if provenance is not None:
-                provenance["limits"] = join_limits(provenance.get("limits"), note)
             logger.info("trimmed %s to %d bytes: %s", tool, max_bytes, trimmed)
     if not changed:
         return result
@@ -357,7 +435,7 @@ class ResponseBudgetMiddleware(Middleware):
         if not isinstance(result, ToolResult):
             return result
         tool, arguments = call_arguments(context)
-        budgeted = apply_budget(result, tool, arguments, self.max_bytes)
+        budgeted = apply_budget(result, tool, arguments, self.max_bytes, detail)
         lang = normalize_lang(str(arguments.get("lang", "en")))
         if last_good:
             # A refresh met a bot check and the cache served its last good copy.
