@@ -38,6 +38,31 @@ async def test_members_fill_a_total_and_refuse_an_unnamed_geography(monkeypatch)
         await by_members.coordinates_for(1, {"Gender": "Men+"})
 
 
+async def test_headline_members_are_filled_only_when_the_names_settle_them(monkeypatch):
+    def flat(position, dimension, *names):
+        members = [_member(i, name) for i, name in enumerate(names, 1)]
+        return {"dimensionPositionId": position, "dimensionNameEn": dimension, "member": members}
+
+    lfs = {
+        "frequencyCode": 6,
+        "dimension": [
+            flat(1, "Age group", "15 to 24 years", "15 years and over", "55 years and over"),
+            flat(2, "Statistics", "Estimate", "Standard error of estimate"),
+            flat(3, "Data type", "Trend-cycle", "Seasonally adjusted", "Unadjusted"),
+        ],
+    }
+
+    async def cube(pid):
+        return lfs, False
+
+    monkeypatch.setattr(client, "cube_metadata_raw", cube)
+    coordinates, _ = await by_members.coordinates_for(1, {"Data type": "Unadjusted"})
+    assert coordinates == ["2.1.3"]
+    lfs["frequencyCode"] = 9
+    with pytest.raises(InvalidInput, match="Data type"):
+        await by_members.coordinates_for(1, {})
+
+
 def test_a_word_names_a_dimension_only_when_one_column_can_be_meant():
     columns = ["gender", "age_group", "labour_group"]
     aliases = table_query._dimension_aliases('SELECT sex, age, "x" FROM obs', columns)

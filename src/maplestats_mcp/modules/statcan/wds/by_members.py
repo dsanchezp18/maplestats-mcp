@@ -1,12 +1,20 @@
 """Coordinates of a table from member names, so one call replaces search, metadata, data.
 
 The rule is that nothing is guessed. A dimension the caller does not name is filled
-only when it has one member, or one top-level member that reads as a total and holds
-every other member ("Total - Gender"). Any other unnamed dimension, and any name that
-matches two members (two places called the same), is refused with the choices, all
-unnamed dimensions at once so that one retry is enough. A dimension whose members are
-not linked to a parent (LFS age groups: "15 years and over" beside "15 to 24 years")
-is never filled.
+only when it has one member, one top-level member that reads as a total and holds
+every other member ("Total - Gender"), or a headline convention that the table's own
+member names leave no doubt about (the LFS dimensions have no parent total):
+
+- industry: "Total, all industries", when the only members beside it are unclassified;
+- age: "All ages", or the "N years and over" no other age member starts below;
+- "Estimate", when every other member is a measure of its error;
+- "Seasonally adjusted", on a monthly table whose other members are only unadjusted
+  or trend-cycle.
+
+Every filled choice is reported to the caller, and a named one always wins. Any other
+unnamed dimension, and any name that matches two members (two places called the
+same), is refused with the choices, all unnamed dimensions at once so that one retry
+is enough.
 """
 
 from __future__ import annotations
@@ -24,7 +32,13 @@ from maplestats_mcp.shared.json_utils import list_or_empty
 
 Members = Mapping[str, str | int | Sequence[str | int]]
 
-_TOTAL = re.compile(r"^(total\b|all[ -])", re.IGNORECASE)
+_TOTAL = re.compile(r"^(total\b|all[ -]|both )", re.IGNORECASE)
+_AGES = re.compile(r"^(?:total, )?(\d+)(?: to \d+)? years?( and over)?$")
+_ERROR_MEASURE = re.compile(
+    r"standard error|margin of error|confidence interval|coefficient of variation"
+)
+_ADJUSTMENTS = {"seasonally adjusted", "unadjusted", "not seasonally adjusted", "trend-cycle"}
+_MONTHLY = 6
 # Choices shown per dimension in a refusal.
 _SHOWN = 12
 
@@ -40,6 +54,33 @@ def _labels(member: Mapping[str, Any]) -> set[str]:
     if code := str(member.get("classificationCode") or "").strip():
         names += [f"{name} [{code}]" for name in names]
     return {name.lower() for name in names}
+
+
+def _headline(
+    dimension: str, members: Sequence[Mapping[str, Any]], frequency: int
+) -> Mapping[str, Any] | None:
+    """The member a headline figure uses, when the names leave only one reading."""
+    named = {str(m.get("memberNameEn") or "").strip().lower(): m for m in members}
+    roots = {n for n, m in named.items() if m.get("parentMemberId") in (None, 0, "")}
+    if "total, all industries" in roots and all(
+        n.startswith("unclassified") for n in roots - {"total, all industries"}
+    ):
+        return named["total, all industries"]
+    if dimension.lower() in ("age", "age group"):
+        if "all ages" in named:
+            return named["all ages"]
+        ages = {name: _AGES.match(name) for name in named}
+        if all(ages.values()):
+            youngest = min(int(a[1]) for a in ages.values() if a)
+            widest = [n for n, a in ages.items() if a and a[2] and int(a[1]) == youngest]
+            if len(widest) == 1:
+                return named[widest[0]]
+        return None
+    if "estimate" in named and all(_ERROR_MEASURE.search(n) for n in named if n != "estimate"):
+        return named["estimate"]
+    if frequency == _MONTHLY and "seasonally adjusted" in named and set(named) <= _ADJUSTMENTS:
+        return named["seasonally adjusted"]
+    return None
 
 
 def _default(members: Sequence[Mapping[str, Any]]) -> Mapping[str, Any] | None:
@@ -67,7 +108,7 @@ def _choices(position: int, name: str, members: Sequence[Mapping[str, Any]]) -> 
 
 
 async def coordinates_for(pid: int, members: Members) -> tuple[list[str], list[str]]:
-    """(coordinates asked for, "Dimension = member" for each one filled with its total)."""
+    """(coordinates asked for, "Dimension = member" for each one filled for the caller)."""
     cube, _ = await client.cube_metadata_raw(pid)
     asked = {
         str(key): [str(v) for v in (value if isinstance(value, list | tuple) else [value])]
@@ -89,14 +130,21 @@ async def coordinates_for(pid: int, members: Members) -> tuple[list[str], list[s
             str(dimension.get("dimensionNameFr") or "").strip().lower()
         )
         if not values:
-            total = _default(every)
+            total = _default(every) or _headline(name, every, int(cube.get("frequencyCode") or 0))
             if total is None:
                 unresolved.append(_choices(position, name, every))
                 chosen.append([])
                 continue
             chosen.append([str(total["memberId"])])
             if len(every) > 1:
-                defaulted.append(f"{name} = {total.get('memberNameEn')}")
+                french = dimension.get("dimensionNameFr") or name
+                member = total.get("memberNameEn")
+                defaulted.append(
+                    client._m(
+                        f"{name} = {member}",
+                        f"{french} = {total.get('memberNameFr') or member}",
+                    )
+                )
             continue
         ids: list[str] = []
         for value in values:

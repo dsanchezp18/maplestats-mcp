@@ -284,6 +284,13 @@ class VectorData(VectorSeries):
         default_factory=list,
         description="Coordinates WDS could not serve, each with the reason; the others came back.",
     )
+    filled_dimensions: list[str] = Field(
+        default_factory=list,
+        description=(
+            '"Dimension = member" chosen for a dimension that `members` did not name; '
+            "name it in `members` to choose another."
+        ),
+    )
     provenance: Provenance
 
 

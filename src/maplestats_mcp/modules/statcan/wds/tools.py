@@ -49,7 +49,7 @@ from maplestats_mcp.modules.statcan.wds.schemas import (
 )
 from maplestats_mcp.shared import substitution
 from maplestats_mcp.shared.envelope import raise_error
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamUnavailable
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamUnavailable
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.newer_data import newer_data_note
@@ -481,8 +481,9 @@ async def wds_get_data_from_cube_coord(
 
     `members` is {"Geography": "Alberta", "Gender": "Total - Gender"}, names
     in English or French; a list gives several series. A dimension left out
-    is filled only when its total is unambiguous; otherwise the error lists
-    every dimension still needed with its choices. `start_period` /
+    is filled only with its total or the headline choice (15 years and over,
+    Estimate, monthly Seasonally adjusted), listed in `filled_dimensions`;
+    otherwise the error lists every dimension still needed with its choices. `start_period` /
     `end_period` ("2020", "2020-01", "2020-Q1") replace `latest_n`. A
     coordinate is member ids joined by dots, one per dimension ("2.2").
 
@@ -545,23 +546,38 @@ async def wds_get_data_from_cube_coord(
             pid, start_period, end_period, latest_n, request, lang
         )
     padded = client.check_coordinates(asked, latest_n)
-    result = await _coordinates(pid, padded, latest_n, request, lang, span)
+    try:
+        result = await _coordinates(pid, padded, latest_n, request, lang, span)
+    except NotFound as exc:
+        if not defaulted:
+            raise
+        # The unpublished combination may be one of the members chosen here.
+        raise NotFound(f"{exc} {_filled_note(defaulted, lang)}") from exc
     if span != (None, None):
         result = _within(result, span, pid, lang)
     if defaulted:
-        note = pick(
-            lang,
-            f"Dimensions not named in members, filled with their total: {'; '.join(defaulted)}.",
-            f"Dimensions absentes de members, remplies par leur total : {'; '.join(defaulted)}.",
-        )
+        note = _filled_note(defaulted, lang)
         result = result.model_copy(
             update={
+                "filled_dimensions": defaulted,
                 "provenance": result.provenance.model_copy(
                     update={"limits": join_limits(note, result.provenance.limits)}
-                )
+                ),
             }
         )
     return result
+
+
+def _filled_note(defaulted: list[str], lang: str) -> str:
+    filled = "; ".join(defaulted)
+    name = defaulted[0].split(" = ")[0]
+    return pick(
+        lang,
+        f"Dimensions not named in members were filled: {filled}. To choose another, name it "
+        f'in members, e.g. {{"{name}": "<member>"}}.',
+        f"Dimensions absentes de members, remplies d'office : {filled}. Pour choisir un autre "
+        f'membre, nommez la dimension dans members, p. ex. {{"{name}": "<membre>"}}.',
+    )
 
 
 async def _period_window(
