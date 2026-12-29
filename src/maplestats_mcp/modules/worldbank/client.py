@@ -570,10 +570,7 @@ async def _data360_rows(params: dict[str, Any], lang: str) -> list[dict[str, Any
         iso = str(item.get("REF_AREA") or "").upper()
         year = str(item.get("TIME_PERIOD") or "")
         raw = item.get("OBS_VALUE")
-        if not iso or not year.isdigit() or raw in (None, ""):
-            continue
-        number = _finite(raw)
-        if number is None:
+        if not iso or not year.isdigit():
             continue
         if (iso, year) in seen:
             # Two rows for one country and year are two breakdowns (by sex or by
@@ -585,6 +582,9 @@ async def _data360_rows(params: dict[str, Any], lang: str) -> list[dict[str, Any
                 lang,
             )
         seen.add((iso, year))
+        number = _finite(raw)
+        if number is None:
+            continue
         names = constants.COUNTRY_NAMES.get(iso, (iso, iso))
         rows.append(
             {
