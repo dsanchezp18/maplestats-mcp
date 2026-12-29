@@ -6,7 +6,10 @@ import re
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse
 
+import pytest
+
 from maplestats_mcp.modules.dfo_iwls import client, constants
+from maplestats_mcp.shared.errors import InvalidInput
 
 _STATIONS_URL = re.compile(re.escape(constants.BASE_URL) + r"/stations$")
 _VICTORIA = {
@@ -43,6 +46,14 @@ _CLOSED = {
     "operating": False,
     "timeSeries": [{"code": "wlo", "nameEn": "Water level official value"}],
 }
+
+
+async def test_search_rejects_unknown_series_and_accepts_case(httpx_mock):
+    httpx_mock.add_response(url=_STATIONS_URL, json=[_VICTORIA])
+    with pytest.raises(InvalidInput, match="series_code.*wlp"):
+        await client.search_stations(series_code="wpl")
+    assert (await client.search_stations(series_code=" WLP ")).total_matches == 1
+    assert (await client.search_stations(series_code=" ")).total_matches == 1
 
 
 async def test_search_filters_operating_and_matches_alternative_name(httpx_mock):

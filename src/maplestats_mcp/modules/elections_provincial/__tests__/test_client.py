@@ -429,3 +429,13 @@ async def test_a_riding_voted_again_after_a_tie_is_dated(
     other = await client.get_results("qc", election, district="Laviolette", lang=lang)
     assert held not in (other.provenance.limits or "")
     assert "limits" not in (other.provenance.freshness or "")
+
+
+def test_province_names_and_misspelling():
+    assert client.list_elections("QUÉBEC").elections == client.list_elections("qc").elections
+    assert (
+        client.list_elections("colombie-britannique").elections
+        == client.list_elections("bc").elections
+    )
+    with pytest.raises(ValueError, match="quebec"):
+        client.list_elections("Quebecc")

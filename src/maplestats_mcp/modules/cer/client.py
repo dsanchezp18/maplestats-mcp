@@ -335,6 +335,13 @@ async def query_file(
         )
     start_date = _parse_bound(start, "start", lang=lang)
     end_date = _parse_bound(end, "end", is_end=True, lang=lang)
+    if start_date and end_date and start_date > end_date:
+        _raise(
+            InvalidInput,
+            "start must be on or before end.",
+            "start doit précéder end ou lui être égal.",
+            lang,
+        )
     rows, cached = await _download(url, lang)
     columns_lookup = csv_files.Columns(rows)
     if lang == "fr":

@@ -279,7 +279,7 @@ async def get_hotspots(
         clauses.append(f"agency = {_quote(code)}")
     elif canada_only:
         clauses.append("agency IN (" + ",".join(_quote(a) for a in c.CANADIAN_AGENCIES) + ")")
-    if bbox:
+    if bbox is not None:
         clauses.append(_bbox_cql("geometry", bbox, lang))
     if min_frp is not None:
         clauses.append(f"frp >= {float(min_frp)}")
@@ -393,7 +393,7 @@ async def get_perimeters(
     """Current-season estimated fire perimeters, largest first."""
     _check_page(limit, offset, lang=lang)
     clauses: list[str] = []
-    if bbox:
+    if bbox is not None:
         clauses.append(_bbox_cql("geometry", bbox, lang))
     if min_area_ha is not None:
         clauses.append(f"area >= {float(min_area_ha)}")

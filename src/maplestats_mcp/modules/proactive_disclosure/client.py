@@ -230,7 +230,8 @@ def parse_fiscal_year(value: str | int | None, lang: str) -> int | None:
     if match:
         start = int(match.group(1))
         end = match.group(2)
-        if (end is None or int(end) % 100 == (start + 1) % 100) and 1990 <= start <= 2100:
+        expected = str(start + 1) if end and len(end) == 4 else f"{(start + 1) % 100:02d}"
+        if (end is None or end == expected) and 1990 <= start <= 2100:
             return start
     _fail(
         InvalidInput,

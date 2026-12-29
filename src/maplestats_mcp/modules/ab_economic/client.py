@@ -8,6 +8,7 @@ name can never reach a URL path unvalidated.
 from __future__ import annotations
 
 import re
+from calendar import monthrange
 from datetime import date, datetime
 from typing import Any, NoReturn
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
@@ -276,16 +277,23 @@ async def get_table_fields(table: str, lang: str = "en") -> TableFields:
     )
 
 
-def _parse_date(value: str | None, name: str, lang: str = "en") -> date | None:
-    if not value:
+def _parse_date(
+    value: str | None, name: str, lang: str = "en", *, last: bool = False
+) -> date | None:
+    if value is None:
         return None
     try:
+        if re.fullmatch(r"\d{4}", value):
+            return date(int(value), 12, 31) if last else date(int(value), 1, 1)
+        if re.fullmatch(r"\d{4}-\d{2}", value):
+            year, month = map(int, value.split("-"))
+            return date(year, month, monthrange(year, month)[1] if last else 1)
         return date.fromisoformat(value)
-    except ValueError:
+    except (TypeError, ValueError):
         raise_localized(
             InvalidInput,
-            f"{name} must be an ISO date (YYYY-MM-DD), got {value!r}.",
-            f"{name} doit être une date ISO (AAAA-MM-JJ) (reçu {value!r}).",
+            f"{name} must be a year, month or date (YYYY, YYYY-MM or YYYY-MM-DD), got {value!r}.",
+            f"{name} doit être une année, un mois ou une date (AAAA, AAAA-MM ou AAAA-MM-JJ) (reçu {value!r}).",
             lang,
         )
 
@@ -400,7 +408,7 @@ async def get_data(
                 lang,
             )
     start = _parse_date(start_date, "start_date", lang)
-    end = _parse_date(end_date, "end_date", lang)
+    end = _parse_date(end_date, "end_date", lang, last=True)
     if start and end and start > end:
         raise_localized(
             InvalidInput,

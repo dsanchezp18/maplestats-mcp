@@ -33,6 +33,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Literal, NoReturn
@@ -615,9 +616,25 @@ def _check_table(table: int, lang: str) -> None:
         )
 
 
+def _area_code(value: str) -> str:
+    def fold(text: str) -> str:
+        return "".join(
+            c
+            for c in unicodedata.normalize("NFKD", text.casefold())
+            if not unicodedata.combining(c)
+        ).strip()
+
+    wanted = fold(value)
+    if wanted in ("ac", "canada"):
+        return "ca"
+    for code, names in constants.AREAS.items():
+        if wanted == code or any(wanted == fold(name) for name in names):
+            return code
+    return wanted
+
+
 def _check_area(area: str, lang: str) -> str:
-    code = area.strip().lower()
-    code = "ca" if code in ("ac", "canada") else code
+    code = _area_code(area)
     if code not in constants.AREAS:
         shown = ", ".join(constants.AREAS)
         _fail(
@@ -888,7 +905,7 @@ def _fsa_code(value: str, lang: str) -> str:
 
 
 def _province(value: str, lang: str) -> str:
-    code = value.strip().lower()
+    code = _area_code(value)
     code = constants.PROVINCE_CODES.get(code, code)
     if code not in constants.AREAS or code in ("nr",):
         shown = ", ".join(c for c in constants.AREAS if c != "nr")
