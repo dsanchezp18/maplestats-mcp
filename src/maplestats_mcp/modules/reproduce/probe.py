@@ -16,6 +16,7 @@ table list), so "last successful request" is the data request.
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 import json
@@ -468,7 +469,13 @@ async def spec_from_request(request: RecordedRequest, pages: int, others: int = 
             "RProtoBuf and the GTFS-RT .proto (R)."
         )
         return Spec(kind="file", file_name=_file_name(request.url, "pb"), **base)
-    text = body.decode("utf-8", "replace")
+    # Bytes that are not UTF-8 are Windows-1252 in these sources (CMHC's French CSV).
+    encoding = "utf-8"
+    try:
+        codecs.getincrementaldecoder("utf-8")().decode(body, final=not truncated)
+    except UnicodeDecodeError:
+        encoding = "windows-1252"
+    text = body.decode(encoding, "replace")
     head = text.lstrip()[:300].lower()
     if head.startswith("<?xml") or "xml" in lower:
         if "<rss" in head or "<feed" in head:
@@ -509,6 +516,7 @@ async def spec_from_request(request: RecordedRequest, pages: int, others: int = 
             kind="csv",
             file_name=_file_name(request.url, "csv"),
             delimiter=delimiter,
+            encoding=encoding,
             header_prefix=header_prefix,
             skip_rows=header,
             stop_at_blank=stop_at_blank,

@@ -1972,9 +1972,14 @@ def test_python_cleaning_reads_thousands_separators():
     from maplestats_mcp.modules.reproduce import cleaning
 
     body = cleaning.GENERIC["python"].body
-    namespace = {"pl": pl, "data": pl.DataFrame({"all": ["1,006", "57"], "kept": ["0,500", "1"]})}
+    frame = {"english": ["1,006", "57"], "french": ["12,5", "1\u00a0365"], "codes": ["1,2,3", "4"]}
+    namespace = {"pl": pl, "data": pl.DataFrame(frame)}
     exec("import re\nimport unicodedata\n" + body, namespace)  # noqa: S102 - generated here
-    assert namespace["data"].to_dict(as_series=False) == {"all": [1006, 57], "kept": ["0,500", "1"]}
+    assert namespace["data"].to_dict(as_series=False) == {
+        "english": [1006, 57],
+        "french": [12.5, 1365.0],
+        "codes": ["1,2,3", "4"],
+    }
     # In a semicolon file "-73,567" is a longitude, not a thousands number.
     namespace["data"] = pl.DataFrame({"longitude": ["-73,567"]})
     exec(cleaning.generic("python", ";").body, namespace)  # noqa: S102 - generated here
@@ -2015,3 +2020,13 @@ async def test_a_reference_period_range_gets_the_derived_columns():
 async def test_stata_valet_is_long_like_python():
     result = await client.reproduce("boc_get_observations", {"series_names": ["FXUSDCAD"]})
     assert 'data.unpivot(index="d"' in _by_language(result)["stata"]
+
+
+async def test_a_windows_1252_csv_is_read_with_that_encoding(httpx_mock):
+    url = "https://x.ca/export.csv"
+    httpx_mock.add_response(
+        url=url, content="annee,loyer\n1990 \u00e0,1\u00a0365\n".encode("cp1252")
+    )
+    spec = await probe.spec_from_request(RecordedRequest("GET", url, b"", "", status=200), 1)
+    assert spec.encoding == "windows-1252"
+    assert 'locale(encoding = "windows-1252")' in RENDERERS["r"](spec, "cmhc_get_table_data")[0]

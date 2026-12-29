@@ -90,6 +90,8 @@ class Spec:
     method: str
     title: str = ""
     delimiter: str = ","
+    # A delimited file's encoding: "utf-8", or "windows-1252" (CMHC's French CSV).
+    encoding: str = "utf-8"
     # Literal cell text meaning missing (IP Horizons writes "NULL").
     na_values: list[str] = field(default_factory=list)
     # A header row starting with this is stripped of it (FDSN's "#EventID").

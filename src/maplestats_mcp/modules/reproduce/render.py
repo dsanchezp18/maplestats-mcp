@@ -342,6 +342,12 @@ def _r_read(spec: Spec) -> tuple[list[str], str]:
     read_args = (
         f"delim = {_quote(spec.delimiter)}{na},\n  col_types = cols(.default = col_character())"
     )
+    lines_locale = ""
+    if spec.encoding != "utf-8":
+        # read_lines re-encodes to UTF-8, so only a read of the file itself needs it.
+        lines_locale = f", locale = locale(encoding = {_quote(spec.encoding)})"
+        if not (spec.skip_rows or spec.stop_at_blank):
+            read_args += lines_locale
     download = _r_download(spec, path)
     fetch_packages = ["httr2"] if _needs_request(spec) else []
     if spec.kind == "csv" and (spec.skip_rows or spec.stop_at_blank):
@@ -352,7 +358,7 @@ def _r_read(spec: Spec) -> tuple[list[str], str]:
         )
         read = (
             f"{_trim_comment('#', spec)}"
-            f'lines <- read_lines("{path}", skip = {spec.skip_rows})\n'
+            f'lines <- read_lines("{path}", skip = {spec.skip_rows}{lines_locale})\n'
             f"{stop}"
             f'data <- read_delim(I(str_c(lines, collapse = "\\n")), {read_args})\n'
         )
@@ -584,8 +590,8 @@ def render_r(spec: Spec, tool: str) -> tuple[str, list[str]]:
         if specific:
             packages += specific.imports
             prepare.append(specific.body)
-        packages += cleaning.GENERIC["r"].imports
-        prepare.append(cleaning.GENERIC["r"].body)
+        packages += cleaning.generic("r", spec.delimiter).imports
+        prepare.append(cleaning.generic("r", spec.delimiter).body)
     # zip is called as zip::unzip, not attached, so it does not mask utils::unzip.
     libraries = "".join(f"library({p})\n" for p in sorted(set(packages)) if p != "zip")
     setup = _join(
@@ -703,6 +709,10 @@ def _py_fetch(spec: Spec) -> str:
     )
 
 
+def _py_encoding(spec: Spec) -> str:
+    return "cp1252" if spec.encoding == "windows-1252" else spec.encoding
+
+
 def py_read(spec: Spec) -> tuple[list[str], str]:
     imports = ["from pathlib import Path", "import httpx", "import polars as pl"]
     null = f", null_values={spec.na_values!r}" if spec.na_values else ""
@@ -721,10 +731,14 @@ def py_read(spec: Spec) -> tuple[list[str], str]:
         return imports, (
             f"{fetch}\n"
             f"{_trim_comment('#', spec)}"
-            f'lines = raw_path.read_text(encoding="utf-8", errors="replace").splitlines()[{spec.skip_rows}:]\n'
+            f'lines = raw_path.read_text(encoding="{_py_encoding(spec)}", errors="replace").splitlines()[{spec.skip_rows}:]\n'
             f"{stop}"
             f'data = pl.read_csv(io.StringIO("\\n".join(lines)), {read_args})\n'
         )
+    if spec.kind == "csv" and spec.encoding != "utf-8":
+        imports.append("import io")
+        text = f'raw_path.read_text(encoding="{_py_encoding(spec)}", errors="replace")'
+        return imports, f"{fetch}\ndata = pl.read_csv(io.StringIO({text}), {read_args})\n"
     if spec.kind == "csv":
         return imports, f"{fetch}\ndata = pl.read_csv(raw_path, {read_args})\n"
     if spec.kind == "sdmx":
@@ -1137,6 +1151,10 @@ _STATA_IMPORT = (
 )
 
 
+def _stata_import(spec: Spec) -> str:
+    return _STATA_IMPORT.replace('encoding("utf-8")', f'encoding("{spec.encoding}")')
+
+
 def render_stata(spec: Spec, tool: str) -> tuple[str, list[str]]:
     spec = _safe_spec(spec)
     path = f"data/raw/{spec.file_name}"
@@ -1158,7 +1176,7 @@ def render_stata(spec: Spec, tool: str) -> tuple[str, list[str]]:
     if spec.kind == "csv" and simple:
         read = (
             f'copy "{spec.url}" "{path}", replace\n'
-            f'import delimited "{path}", {_STATA_IMPORT}{delimiters}\n'
+            f'import delimited "{path}", {_stata_import(spec)}{delimiters}\n'
         )
     elif spec.kind == "zip_csv" and simple:
         folder = f"data/raw/{spec.file_name.removesuffix('.zip')}"
@@ -1333,6 +1351,10 @@ def _jl_read(spec: Spec) -> tuple[list[str], str] | None:
     # ("000000001", coordinate "2.10"); the standard cleaning converts the
     # columns that are really numbers. CSV.jl is what TidierFiles reads with.
     csv_args = f"DataFrame{delim}, types = String{missing}"
+    # StringEncodings decodes a file that is not UTF-8 (CMHC's French CSV).
+    encoded = spec.encoding != "utf-8"
+    decoders = ["StringEncodings"] if encoded else []
+    whole = f'read("{path}", String, enc"{spec.encoding}")'
     if spec.kind == "csv" and (spec.skip_rows or spec.stop_at_blank):
         stop = (
             "stop = something(findfirst(line -> isempty(strip(line)), lines), length(lines) + 1)\n"
@@ -1340,14 +1362,16 @@ def _jl_read(spec: Spec) -> tuple[list[str], str] | None:
             if spec.stop_at_blank
             else ""
         )
-        return ["CSV", "DataFrames", "Downloads"], (
+        lines = f'split({whole}, r"\\r?\\n")' if encoded else f'readlines("{path}")'
+        return ["CSV", "DataFrames", "Downloads", *decoders], (
             f"{download}\n{_trim_comment('#', spec)}"
-            f'lines = readlines("{path}")[({spec.skip_rows} + 1):end]\n'
+            f"lines = {lines}[({spec.skip_rows} + 1):end]\n"
             f"{stop}"
             f'data = CSV.read(IOBuffer(join(lines, "\\n")), {csv_args})\n'
         )
     if spec.kind == "csv":
-        read = f'data = CSV.read("{path}", {csv_args})\n'
+        source = f"IOBuffer({whole})" if encoded else f'"{path}"'
+        read = f"data = CSV.read({source}, {csv_args})\n"
         return ["CSV", "DataFrames", "Downloads"], download + read
     if spec.kind == "sdmx":
         return ["DataFrames", "Downloads", "EzXML", "Tables"], (
