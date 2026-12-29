@@ -13,6 +13,7 @@ from maplestats_mcp.modules.calc.schemas import (
     RankResult,
     RatioResult,
     SeriesRef,
+    SummaryResult,
 )
 
 
@@ -105,6 +106,44 @@ async def calc_rank(
         exclude_member_ids=exclude_member_ids,
         period=period,
         order=order,
+        frequency=frequency,
+        aggregation=aggregation,
+        lang=lang,
+    )
+
+
+@tool
+async def calc_summary(
+    series: list[SeriesRef],
+    start: str | None = None,
+    end: str | None = None,
+    latest_n: int | None = None,
+    frequency: Literal["monthly", "quarterly", "annual"] | None = None,
+    aggregation: Literal["average", "sum", "end_of_period"] = "average",
+    lang: Literal["en", "fr"] = "en",
+) -> SummaryResult:
+    """Average, change, minimum and maximum of series over a period, computed
+    on the server from every value, without returning the observations.
+
+    Use for: the average over a year or several years, how much a series rose
+    or fell between two periods, its peak or low and when, instead of fetching
+    every value and doing the arithmetic. Each series (1 to 60) is a StatCan
+    `vector_id`, `product_id` + `coordinate`, or a Bank of Canada
+    `boc_series`. Give `start`/`end` (2015, 2024-07, 2024-Q2) or `latest_n`
+    periods (default 12). `frequency='annual'` with `aggregation` ('average'
+    for prices and rates, 'sum' for flows) summarises whole years. A rate's
+    change is in percentage points. Each series is summarised over its own
+    periods.
+    Keywords: average, mean, summary statistics, change over period, percent
+    change, peak, lowest, highest value, minimum, maximum, trend.
+    Mots-clés : moyenne, statistiques sommaires, variation sur la période,
+    variation en pourcentage, sommet, creux, minimum, maximum, tendance.
+    """
+    return await client.summary(
+        series,
+        start=start,
+        end=end,
+        latest_n=latest_n,
         frequency=frequency,
         aggregation=aggregation,
         lang=lang,

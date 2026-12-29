@@ -57,7 +57,7 @@ async def ckan_list_portals(lang: Lang = "en") -> PortalList:
     which portals support tags, groups, and row-level DataStore queries.
     Portals: federal (open.canada.ca), on (Ontario), bc (British
     Columbia), ab (Alberta), qc (Québec, Données Québec), nt (Northwest
-    Territories), yt (Yukon), montreal, toronto, regina, niagara
+    Territories), montreal, toronto, regina, niagara
     (Niagara Region and its municipalities).
     Keywords: CKAN, list portals, portal key, which catalogues, supported
     portals, available portals, portal directory, coverage, DataStore support.
@@ -83,7 +83,7 @@ async def ckan_search_datasets(
 
     Use for: finding a dataset by topic on open.canada.ca (portal
     "federal", ~48,000 datasets incl. CRA, OSFI, Health Canada, ESDC,
-    Elections Canada), Ontario, BC, Alberta, Québec, NWT, Yukon,
+    Elections Canada), Ontario, BC, Alberta, Québec, NWT,
     Montréal, Toronto, Regina or Niagara. Empty `query` matches everything;
     narrow with Solr `fq`, e.g. "organization:statcan" or
     "res_format:CSV". `rows` ≤ 100; page with `start`. `sort` e.g.
@@ -100,7 +100,7 @@ async def ckan_search_datasets(
     trouver un jeu de données, catalogue de données, gouvernement ouvert,
     ouvert.canada.ca, Données Québec, Ville de Montréal, données ouvertes
     de l'Ontario, de la Colombie-Britannique, de l'Alberta, du Québec,
-    des Territoires du Nord-Ouest, du Yukon, de Toronto, de Regina,
+    des Territoires du Nord-Ouest, de Toronto, de Regina,
     fédéral, provincial, municipal, découvrir, parcourir, filtre, permis
     d'affaires, inspections des restaurants, demandes d'aménagement.
     """
@@ -297,7 +297,7 @@ async def ckan_datastore_search(
     """Query rows from a DataStore-backed CKAN resource (tabular data, not just metadata).
 
     Use for: reading actual records from a table on any CKAN portal
-    except Yukon and Alberta (neither has DataStore-active resources).
+    except Alberta (no DataStore-active resources).
     Only resources with
     `datastore_active: true` work; for a file-only resource use
     ckan_read_resource. `filters` is exact-match per column,
@@ -333,8 +333,11 @@ async def ckan_datastore_aggregate(
     order: Literal["desc", "asc", "groups"] = "desc",
     limit: int = AGGREGATE_GROUPS_DEFAULT,
     lang: Lang = "en",
+    member: str | None = None,
+    sheet: str | None = None,
 ) -> DatastoreAggregateResult:
-    """Total, count or rank the rows of a CKAN DataStore table on the server (group by).
+    """Total, count or rank the rows of a CKAN table or CSV/Excel/ZIP file (group by).
+    metrics are "count" or "function:column" (sum, avg, min, max, count), e.g. "sum:value".
 
     Use for: "which code caused the most delay minutes in March", "collisions
     by year with cyclist victims", sums and counts over thousands of rows of a
@@ -349,6 +352,8 @@ async def ckan_datastore_aggregate(
     or 'groups'), `limit` up to 1000. Portals with datastore_search_sql compute
     it there (the SELECT is returned); others are paged here, up to 100,000
     rows after '=' and 'in' conditions, which the portal applies.
+    A resource with no DataStore is totalled from its file (up to 40 MB);
+    `member` picks a table in a ZIP, `sheet` a worksheet.
     Keywords: CKAN, DataStore, aggregate, group by, sum, total, count, ranking,
     average, filter rows, open data table, Toronto, Montréal.
     Mots-clés : CKAN, DataStore, agrégation, regrouper, somme, total, compter,
@@ -364,17 +369,23 @@ async def ckan_datastore_aggregate(
         order=order,
         limit=limit,
         lang=lang,
+        member=member,
+        sheet=sheet,
     )
 
 
 @tool
 async def ckan_describe_resource(
-    portal: PortalKey, resource_id: str, sheet: str | None = None, lang: Lang = "en"
+    portal: PortalKey,
+    resource_id: str,
+    sheet: str | None = None,
+    lang: Lang = "en",
+    member: str | None = None,
 ) -> FileStructure:
     """List the sheets and columns of the Excel or CSV file behind a CKAN resource.
 
     Use for: looking inside a file-only dataset before reading it, on federal
-    (open.canada.ca), Ontario, BC, Québec, Montréal, NWT, Yukon,
+    (open.canada.ca), Ontario, BC, Québec, Montréal, NWT,
     Regina and Alberta portals (not Toronto: its robots.txt disallows automated file downloads). Most of their tabular datasets have no
     DataStore (`datastore_active` false), so the file is the only route to
     the numbers: ECCC wastewater indicators, CRA tax statistics and
@@ -391,6 +402,7 @@ async def ckan_describe_resource(
     date and source URL. Reads .xlsx, legacy .xls and CSV/TSV (UTF-8 or
     Windows-1252, delimiter detected); the real format is sniffed from the
     bytes because labels are often wrong. Files over 40 MB are refused.
+    For a ZIP, `members` lists its tables; pass one as `member`.
     Cached 2 hours; API calls are paced per portal.
     Keywords: CKAN, resource file, Excel, xlsx, xls, CSV, sheets, columns, header
     row, file-only dataset, open.canada.ca, Ontario, BC, licence.
@@ -399,7 +411,7 @@ async def ckan_describe_resource(
     données sans DataStore, ouvert.canada.ca, Ontario, Colombie-Britannique,
     licence.
     """
-    return await files.describe_resource(portal, resource_id, sheet, lang)
+    return await files.describe_resource(portal, resource_id, sheet, lang, member=member)
 
 
 @tool
@@ -415,12 +427,13 @@ async def ckan_read_resource(
     limit: int = FILE_ROWS_DEFAULT,
     offset: int = 0,
     lang: Lang = "en",
+    member: str | None = None,
 ) -> FileRows:
     """Read rows of the Excel or CSV file behind a CKAN resource, from any CKAN portal.
 
     Use for: getting the numbers of a file-only dataset (no DataStore) on
     federal (open.canada.ca), Ontario, BC, Québec, Montréal, NWT,
-    Yukon, Regina or Alberta (not Toronto, whose robots.txt disallows automated file downloads): ECCC wastewater indicators, tax filer
+    Regina or Alberta (not Toronto, whose robots.txt disallows automated file downloads): ECCC wastewater indicators, tax filer
     statistics and child benefits by FSA, DFO salmon escapement, ESDC
     temporary foreign worker data, ISED insolvency statistics, Finance
     budget tables, Ontario tourism, education and farm finance workbooks, BC
@@ -440,7 +453,9 @@ async def ckan_read_resource(
     published, cells cut at 500 characters. Every result carries the licence, organization, landing page,
     last-modified date, source URL and a citation line, with a plain warning
     when the licence is not open (BC Access Only, Ontario terms of use, no
-    licence stated). Files over 40 MB are refused.
+    licence stated). Files over 40 MB are refused. For a ZIP, `members` lists
+    its tables; pass one as `member`. ckan_datastore_aggregate counts or totals
+    a file's rows.
     Keywords: CKAN, read file, Excel, xlsx, xls, CSV, rows, filter, file-only dataset,
     wastewater, tax statistics, FSA, salmon, insolvency, budget, tourism.
     Mots-clés : CKAN, lire un fichier, fichier Excel, classeur, xlsx, xls, CSV,
@@ -460,6 +475,7 @@ async def ckan_read_resource(
         limit=limit,
         offset=offset,
         lang=lang,
+        member=member,
     )
 
 
@@ -478,8 +494,11 @@ async def ckan_search_pdf(
     Use for: a figure or statement inside a PDF-only publication: the
     Government of Alberta annual report and ministry annual reports on Open
     Alberta, budget and fiscal documents, statistical bulletins and program
-    reports on the federal, Ontario, BC, Québec, Montréal, NWT, Yukon, Regina
-    portals (not Toronto). `resource_id` comes from ckan_get_dataset. Matching
+    reports on the federal, Ontario, BC, Québec, Montréal, NWT, Regina
+    portals (not Toronto). `resource_id` comes from ckan_get_dataset, or is the
+    https link of a PDF on that government's own sites (portal bc: *.gov.bc.ca;
+    on: *.gov.on.ca; qc: *.gouv.qc.ca; federal: *.canada.ca, *.gc.ca), read
+    only where robots.txt allows. Matching
     ignores case, accents and line breaks; each hit returns the page number,
     the matching line with `context_lines` lines before and after (default 2,
     up to 10), and a link opened at that page. A table row comes out as one

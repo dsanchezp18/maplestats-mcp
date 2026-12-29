@@ -237,11 +237,6 @@ _PHRASE_EDITS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r", et statcan_daily_search_archive trouve les diffusions[^.]*", ""),
         (r", and census geography tables through statcan_geosuite_", ""),
         (r", et les tableaux de géographie du recensement par statcan_geosuite_", ""),
-        (r"the yukon_stats_ tools and the Yukon portal of the ckan_ tools", "the Yukon portal"),
-        (
-            r"les outils yukon_stats_ et le portail Yukon des outils ckan_ ne peuvent donc pas",
-            "le portail Yukon ne peut donc pas",
-        ),
         # wds_get_cube_metadata: the other way to read a dimension's leaves is SDMX.
         (r", or sdmx_key_fragment at this position of an sdmx_get_data key.*?in one call", ""),
         (r", ou sdmx_key_fragment à cette position d'une clé sdmx_get_data.*?un seul appel", ""),

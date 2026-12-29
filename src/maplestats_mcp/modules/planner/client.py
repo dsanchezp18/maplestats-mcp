@@ -82,7 +82,7 @@ _GUIDANCE = (
     ),
     (
         "For a ratio, a ranking of places, compound annual growth or a count of changes "
-        "(rate moves) across those series, call calc_ratio, calc_rank, calc_cagr or "
+        "(rate moves) across those series, call calc_summary, calc_ratio, calc_rank, calc_cagr or "
         "calc_count_changes."
     ),
 )

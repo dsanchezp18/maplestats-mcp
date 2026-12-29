@@ -7,7 +7,8 @@ portals run side by side. Resources and expectations were checked by hand on
 
 - federal: CRA individual tax statistics by FSA (CSV, 1,679 rows), an ECCC
   French CSV in Windows-1252, the ISED insolvency workbook (four comparable
-  sheets), a DFO "CSV" that is a zip and a 55 MB workbook (both refused);
+  sheets), a DFO "CSV" that is a zip of an oversized table and a 55 MB workbook (both
+  refused), and a ZIP of CSV tables (read);
 - on: a 10 MB legacy .xls, a ministry-terms-of-use workbook (licence warning),
   an ".xls" that is a web page, a file on a host off the list;
 - bc: a legacy .xls, an Access Only (licence 22) workbook and a "csv"-labelled
@@ -28,8 +29,8 @@ from collections.abc import Awaitable, Callable
 
 from _smoke_common import is_upstream_outage, skip_outage, verdict
 
-from maplestats_mcp.modules.ckan import files, pdf_search
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.modules.ckan import aggregate, files, pdf_search
+from maplestats_mcp.shared.errors import InvalidInput, TooLarge, UpstreamError
 
 failures: list[str] = []
 
@@ -89,10 +90,10 @@ async def federal() -> None:
     )
     check(bool(monthly.rows), f"federal insolvency sheet {monthly.sheet!r} -> rows")
     await expect_error(
-        "federal DFO 'CSV' that is a zip",
-        InvalidInput,
+        "federal DFO 'CSV' that is a zip of a table over the size cap",
+        TooLarge,
         files.read_resource("federal", "045f7050-d608-3580-b55b-546c82350190"),
-        ".zip",
+        "uncompressed",
     )
     await expect_error(
         "federal DFO 55 MB workbook",
@@ -100,6 +101,15 @@ async def federal() -> None:
         files.read_resource("federal", "561cc38e-4ee3-37a3-9054-f79c6580a401"),
         "stops at",
     )
+
+
+async def zipped() -> None:
+    """A ZIP of CSV tables on open.canada.ca: list, read one member, total its rows."""
+    rid = "baa4752b-0c16-4a2b-ab47-d8d06e6c4334"
+    listing = await files.read_resource("federal", rid)
+    check(len(listing.members) > 1, f"federal ZIP -> {len(listing.members)} tables")
+    totals = await aggregate.datastore_aggregate("federal", rid, member=listing.members[0])
+    check(bool(totals.rows_scanned), f"federal ZIP member -> {totals.rows_scanned} rows counted")
 
 
 async def on() -> None:
@@ -168,17 +178,6 @@ async def nt() -> None:
     check(listing.sheet_chosen_by == "none", "nt traffic workbook without sheet -> sheet list")
 
 
-async def yt() -> None:
-    median = await files.read_resource("yt", "e4770cee-daf9-4fb7-8646-1adb84bc4abf", limit=2)
-    check(median.format == "csv" and "median_age" in median.all_columns, "yt median age CSV")
-    await expect_error(
-        "yt 53 MB population CSV",
-        UpstreamError,
-        files.read_resource("yt", "9639c193-0dfb-440a-a864-c1ea50efb874"),
-        "stops at",
-    )
-
-
 async def regina() -> None:
     permits = await files.read_resource("regina", "dcea70fc-87dd-4e04-bc34-b3ce6580daac", limit=2)
     check(
@@ -243,12 +242,12 @@ async def ab() -> None:
 
 
 PORTALS: dict[str, Callable[[], Awaitable[None]]] = {
+    "zipped": zipped,
     "federal": federal,
     "federal_eccc": federal_eccc_folder,
     "on": on,
     "bc": bc,
     "nt": nt,
-    "yt": yt,
     "regina": regina,
     "montreal": montreal,
     "qc": qc,

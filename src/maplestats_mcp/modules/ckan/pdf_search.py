@@ -20,12 +20,14 @@ import logging
 import re
 import unicodedata
 from typing import Any
+from urllib.parse import urlsplit
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from maplestats_mcp.modules.ckan import constants, files
+from maplestats_mcp.modules.ckan import client, constants, files
 from maplestats_mcp.modules.ckan.schemas import PdfHit, PdfSearchResult
+from maplestats_mcp.shared import robots
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 from maplestats_mcp.shared.executor import check_deadline, run_parse
@@ -35,6 +37,7 @@ from maplestats_mcp.shared.i18n import pick
 logging.getLogger("pypdf").setLevel(logging.ERROR)
 
 _SPACES = re.compile(r"\s+")
+_LEADERS = re.compile(r"(?:\. ?){5,}")
 _RANGE = re.compile(r"^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$")
 _MIN_TEXT = 25  # characters under which a page counts as having no text layer
 
@@ -138,7 +141,10 @@ def search(
             text = reader.pages[number - 1].extract_text() or ""
         except Exception:  # a damaged page is skipped like a page without text  # noqa: BLE001
             text = ""
-        lines = [_SPACES.sub(" ", line).strip() for line in text.splitlines()]
+        # Dot leaders between a row label and its figures run to hundreds of characters.
+        lines = [
+            _SPACES.sub(" ", _LEADERS.sub(" ... ", line)).strip() for line in text.splitlines()
+        ]
         lines = [line for line in lines if line]
         if sum(len(line) for line in lines) < _MIN_TEXT:
             no_text.append(number)
@@ -150,6 +156,38 @@ def search(
 
 def _is_pdf(body: bytes) -> bool:
     return body[:1024].lstrip().startswith(b"%PDF")
+
+
+async def _linked(portal_key: str, url: str, lang: str) -> files._Resolved:
+    """A government PDF that is not a catalogue resource: on the portal's own file hosts
+    only, and only where that host's robots.txt allows it."""
+    portal = client._portal(portal_key, lang)
+    if portal.file_reader_off_reason or client.excluded_host(url):
+        client.refuse_excluded(lang) if client.excluded_host(url) else raise_localized(
+            InvalidInput,
+            f"ckan_search_pdf: {portal.file_reader_off_reason}",
+            f"ckan_search_pdf : {portal.file_reader_off_reason_fr}",
+            lang,
+        )
+    if not files.host_matcher(portal)(urlsplit(url).hostname or ""):
+        hosts = ", ".join(portal.file_hosts)
+        raise_localized(
+            InvalidInput,
+            f"ckan_search_pdf: a link must be on portal {portal_key!r}'s file hosts ({hosts}).",
+            f"ckan_search_pdf : le lien doit être sur les hôtes de fichiers du portail "
+            f"{portal_key!r} ({hosts}).",
+            lang,
+        )
+    if not await robots.may_fetch(url):
+        raise_localized(
+            InvalidInput,
+            f"ckan_search_pdf: the robots.txt of that host does not allow reading {url} "
+            "(or could not be read); open the link in a browser.",
+            f"ckan_search_pdf : le robots.txt de cet hôte ne permet pas de lire {url} "
+            "(ou n'a pas pu être lu) ; ouvrez le lien dans un navigateur.",
+            lang,
+        )
+    return files._Resolved(portal_key, portal, {"url": url, "format": "PDF"}, {}, lang)
 
 
 async def search_pdf(
@@ -184,7 +222,10 @@ async def search_pdf(
             lang,
         )
     ranges = parse_pages(pages, lang)
-    resolved, api_cached = await files._resolve(portal, resource_id, lang)
+    if resource_id.strip().lower().startswith("https://"):
+        resolved, api_cached = await _linked(portal, resource_id.strip(), lang), True
+    else:
+        resolved, api_cached = await files._resolve(portal, resource_id, lang)
     url = files._prepare(resolved, declared_check=False)
     downloaded, cached = await files._fetch_file(resolved, url)
     body = downloaded.body

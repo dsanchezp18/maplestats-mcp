@@ -5,7 +5,7 @@ the full format sensibly, and do the large results reach the callers who need th
 format. Everything here is a count under a fixed label, like the rest of shared/usage.py,
 and never holds arguments, query text, result content, an address, or a session identifier.
 
-- **Mode** of a call: `brief` or `full` (the `detail` argument of call_tool, brief when
+- **Mode** of a call: `brief`, `table` or `full` (the `detail` argument of call_tool, brief when
   omitted) or `direct` (a tool called by its own name, which answers in full because a client
   that lists the tool checks the result against its output schema; see
   response_budget._take_detail). A direct call that names `detail` counts under that value.
@@ -35,7 +35,7 @@ from typing import Any
 from maplestats_mcp.shared.brief import estimated_tokens, normalize_detail
 
 # Mode of a call: the call_tool `detail` argument, or a tool called by its own name.
-MODES = ("brief", "full", "direct")
+MODES = ("brief", "full", "table", "direct")
 MODE_DIRECT = "direct"
 
 # Result size ranges, in estimated tokens: (label, exclusive upper bound; None = no bound).
@@ -207,7 +207,7 @@ def _full_share(by_tool: dict[str, dict[str, int]]) -> dict[str, dict[str, float
     asked for `full`; the highest shares first. Direct calls are left out: they cannot choose."""
     shares: dict[str, dict[str, float | int]] = {}
     for tool, modes in by_tool.items():
-        asked = modes.get("brief", 0) + modes.get("full", 0)
+        asked = sum(modes.get(mode, 0) for mode in MODES if mode != MODE_DIRECT)
         if asked >= MIN_CALLS_FOR_SHARE:
             shares[tool] = {
                 "gateway_calls": asked,
@@ -296,7 +296,7 @@ class DetailUsage:
         }
         return {
             "note": (
-                "How results were read, by mode: brief and full are call_tool's detail "
+                "How results were read, by mode: brief, table and full are call_tool's detail "
                 "argument (brief when omitted); direct is a tool called by its own name, "
                 "which answers in full. Counts only, saved with the call counts."
             ),

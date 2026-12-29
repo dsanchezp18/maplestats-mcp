@@ -7,7 +7,7 @@ observation with a dozen decoded codes, a licence paragraph, a member list
 that repeats the series title, the reproduce hint. A model reads all of that
 on every call.
 
-`shape()` rewrites a tool's structured result in one of two ways:
+`shape()` rewrites a tool's structured result in one of three ways:
 
 - **brief** (the default): keeps what an answer needs to be right and citable:
   values, periods, units and scale, geography and members (the series title),
@@ -33,11 +33,18 @@ on every call.
   Canada) went from 122,348 to 72,157 characters. `expand_tables()` undoes all of
   it, and chat/results.py keeps a copy of that reader (tests/test_brief.py checks
   they agree).
+- **table** (2026-12-28): every field and the whole provenance, as in full, with
+  long row lists written as the same CSV blocks and shared fields stated once.
+  Nothing is left out but null fields; `expand_tables()` reads it back. Full
+  results were about a quarter of all results and two thirds of the estimated
+  tokens (/stats), mostly the field names and default codes repeated on every
+  observation.
 - **full**: today's result, field for field, except that a note, caveat or
   licence repeated in several items of one list is stated once in
-  `shared_notes` and each item says "shared_notes[i]" (both modes do this).
+  `shared_notes` and each item says "shared_notes[i]" (every mode does this).
+  Kept as row objects because the client libraries read it.
 
-Brief only changes what the model reads. The tools, their output schemas and
+Brief and table only change what the model reads. The tools, their output schemas and
 everything reproduce_code and reproduce_workbook read are unchanged: those
 call with detail='full', and `expand_tables()` turns CSV blocks back into rows
 for code that reads results (the chat demo, the Maple Test replay).
@@ -56,7 +63,7 @@ from typing import Any, Literal
 
 from maplestats_mcp.shared.i18n import normalize_lang, pick
 
-Detail = Literal["brief", "full"]
+Detail = Literal["brief", "full", "table"]
 DEFAULT_DETAIL: Detail = "brief"
 
 # A list of rows longer than this is written as CSV in a brief result; a short one
@@ -235,14 +242,16 @@ def brief_note(lang: str) -> str:
     """
     return pick(
         lang,
-        "brief: detail='full' gives every field and whole caveats.",
-        "bref : detail='full' donne tous les champs et les mises en garde entières.",
+        "brief: detail='table' (else 'full') gives every field and whole caveats.",
+        "bref : detail='table' (sinon 'full') donne tous les champs et les mises en garde "
+        "entières.",
     )
 
 
 def normalize_detail(value: Any) -> Detail:
-    """'full' when asked for it (any case), else the brief default."""
-    return "full" if str(value or "").strip().lower() == "full" else "brief"
+    """'full' or 'table' when asked for it (any case), else the brief default."""
+    asked = str(value or "").strip().lower()
+    return "full" if asked == "full" else "table" if asked == "table" else "brief"
 
 
 def exempt(tool: str) -> bool:
@@ -267,13 +276,59 @@ def shape(
     """
     out = copy.deepcopy(payload)
     changed = share_repeated_notes(out)
-    if detail == "brief":
+    if detail == "table":
+        body: Any = out.get("result") if wrapped else out
+        body = _state_common_once(_tabulate(_point_features(body)))
+        out = {**out, "result": body} if wrapped else body
+        changed = True
+    elif detail == "brief":
         cut: set[str] = set()
         if tool in METADATA_TOOLS:
             out = _brief_metadata(out, lang, wrapped, arguments or {}, cut)
         out = _brief(out, lang, wrapped, cut)
         changed = True
     return out if changed else None
+
+
+# ---- table -------------------------------------------------------------------------
+
+
+def _tabulate(node: Any) -> Any:
+    """`node` with every long list of flat rows as a CSV block, nothing else changed."""
+    if isinstance(node, list):
+        items = [_tabulate(v) for v in node]
+        return _compact_list(items) if items and isinstance(items[0], dict) else items
+    if not isinstance(node, dict):
+        return node
+    return {k: v if k == "provenance" else _tabulate(v) for k, v in node.items()}
+
+
+def _point_features(body: Any) -> Any:
+    """`body` with its GeoJSON point features ready to tabulate.
+
+    A coordinates list keeps a row out of a CSV block, so 100 weather observations went
+    out as 100 JSON objects (ECCC, about 40,000 characters brief; 2026-12-28). A point is
+    written as lon and lat, and a property that only repeats the feature's id is dropped.
+    """
+    if not isinstance(body, dict):
+        return body
+    for value in body.values():
+        if not isinstance(value, list):
+            continue
+        for item in value:
+            if not isinstance(item, dict) or not isinstance(item.get("properties"), dict):
+                continue
+            geometry = item.get("geometry")
+            if isinstance(geometry, dict) and geometry.get("type") == "Point":
+                point = geometry.get("coordinates")
+                if isinstance(point, list) and len(point) in (2, 3):
+                    item["geometry"] = dict(zip(("lon", "lat", "elev"), point, strict=False))
+            item["properties"] = {
+                k: v
+                for k, v in item["properties"].items()
+                if not (k.lower() in ("id", "identifier") and v == item.get("id"))
+            }
+    return body
 
 
 # ---- shared notes (both modes) -----------------------------------------------------
@@ -357,7 +412,7 @@ def _brief(
     payload: dict[str, Any], lang: str, wrapped: bool, cut: set[str] | None = None
 ) -> dict[str, Any]:
     body: Any = payload.get("result") if wrapped else payload
-    body = _short_caveats(body)
+    body = _point_features(_short_caveats(body))
     body = _one_language(body, normalize_lang(lang))
     if isinstance(body, dict):
         body = _query_rows_as_csv(body)
@@ -410,7 +465,7 @@ def _figure_pairs(rows: list[Any]) -> frozenset[str]:
         for row in rows
         if isinstance(row, dict)
         for key, value in row.items()
-        if key.endswith(("_en", "_fr"))
+        if key.endswith(("_en", "_fr", "_EN", "_FR"))
         and (
             isinstance(value, int | float)
             or (isinstance(value, str) and _FIGURE_TEXT.fullmatch(value.strip()))
@@ -429,9 +484,10 @@ def _superseded(node: Mapping[str, Any], key: str, lang: str, figures: frozenset
     `figures` holds the pairs that are not translations (_figure_pairs).
     """
     other = "_fr" if lang == "en" else "_en"
-    if not key.endswith(other) or key[: -len(other)] in figures:
+    suffix = key[-3:]
+    if suffix not in (other, other.upper()) or key[:-3] in figures:
         return False
-    wanted = f"{key[: -len(other)]}_{lang}"
+    wanted = key[:-3] + (f"_{lang}".upper() if suffix.isupper() else f"_{lang}")
     return wanted in node and (not _empty(node[wanted]) or _empty(node[key]))
 
 
@@ -653,33 +709,27 @@ def restore_common(node: Any) -> Any:
 
 
 def _cut_note(kind: str, lang: str) -> str:
-    """One sentence on what a brief catalogue result shortened, and how to get it all."""
+    """One short sentence on what a brief catalogue result shortened, and how to get it."""
     if kind == "members":
         return pick(
             lang,
-            f"A dimension with more than {MEMBERS_KEPT} members lists its first "
-            f"{_MEMBERS_SHOWN} (`members_shown`; `member_count` is the total): pass "
-            "dimension= and member_query= to find members, or detail='full' for the list.",
-            f"Une dimension de plus de {MEMBERS_KEPT} membres n'en montre que les "
-            f"{_MEMBERS_SHOWN} premiers (`members_shown` ; `member_count` est le total) : "
-            "passez dimension= et member_query= pour trouver des membres, ou detail='full' "
-            "pour la liste.",
+            f"Dimensions over {MEMBERS_KEPT} members list {_MEMBERS_SHOWN}: use dimension= and "
+            "member_query=.",
+            f"Les dimensions de plus de {MEMBERS_KEPT} membres en montrent {_MEMBERS_SHOWN} : "
+            "utilisez dimension= et member_query=.",
         )
     if kind == "footnotes":
         return pick(
             lang,
-            "The table's footnotes (`footnote_count`) are left out of a member lookup: read "
-            "them before using the data, with footnote_limit=10 or a call without dimension "
-            "and member_query.",
-            "Les notes du tableau (`footnote_count`) sont omises d'une recherche de membres : "
-            "lisez-les avant d'utiliser les données, avec footnote_limit=10 ou un appel sans "
-            "dimension ni member_query.",
+            "Footnotes (`footnote_count`) omitted from this member lookup: read them "
+            "(footnote_limit=10) before using the data.",
+            "Notes (`footnote_count`) omises de cette recherche de membres : lisez-les "
+            "(footnote_limit=10) avant d'utiliser les données.",
         )
     return pick(
         lang,
-        "Long notes are cut to their first sentence (ending '...'); detail='full' has them whole.",
-        "Les notes longues sont coupées à leur première phrase (fin « ... ») ; detail='full' "
-        "les donne en entier.",
+        "Notes ending '...' are cut.",
+        "Les notes finissant par « ... » sont coupées.",
     )
 
 
@@ -751,6 +801,12 @@ def _metadata(
             continue
         if in_rows and key in _ITEM_DEFAULTS and value in _ITEM_DEFAULTS[key]:
             continue
+        # The usual state of a table, in a sentence; only an archived one needs saying.
+        if key == "archive_status_en" and str(value).startswith("CURRENT"):
+            continue
+        # A table's release day is what picks it; the time of day is on every row.
+        if in_rows and key == "release_time" and "product_id" in node and isinstance(value, str):
+            value = value[:10]
         # A slug that only repeats the id (open.canada.ca names datasets by their id).
         if key == "name" and value is not None and value == node.get("id"):
             continue

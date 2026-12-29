@@ -156,8 +156,11 @@ def _resource_id(rdaas_url_or_id: str, lang: str = "en") -> str:
         raise InvalidInput(
             _say(
                 lang,
-                f"{rdaas_url_or_id!r} is not a valid RDaaS resource id or URL.",
-                f"{rdaas_url_or_id!r} n'est pas un identifiant ni une URL de ressource RDaaS valide.",
+                f"{rdaas_url_or_id!r} is not a valid RDaaS resource id or URL. Take the id "
+                "from rdaas_search_concordances or rdaas_search_classifications (query=...).",
+                f"{rdaas_url_or_id!r} n'est pas un identifiant ni une URL de ressource RDaaS "
+                "valide. Prenez l'identifiant dans rdaas_search_concordances ou "
+                "rdaas_search_classifications (query=...).",
             )
         )
     return resource_id

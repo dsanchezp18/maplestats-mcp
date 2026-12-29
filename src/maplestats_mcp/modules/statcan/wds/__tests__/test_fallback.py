@@ -19,7 +19,7 @@ import pytest
 
 from maplestats_mcp import config
 from maplestats_mcp.modules.statcan.sdmx_spaces import constants as space_constants
-from maplestats_mcp.modules.statcan.wds import constants, fallback_book, tools
+from maplestats_mcp.modules.statcan.wds import constants, fallback_book, table_query, tools
 from maplestats_mcp.shared import cache as cache_module
 from maplestats_mcp.shared import substitution
 from maplestats_mcp.shared.breaker import BREAKER, CircuitOpen
@@ -407,24 +407,31 @@ async def test_cloudflare_challenge_answers_from_ccei_and_says_so(httpx_mock, cl
     assert STATS.fallbacks == {"ccei": 1}
 
 
-async def test_an_open_breaker_alone_is_not_a_challenge(httpx_mock):
-    # The breaker opens on timeouts and 5xx answers, not on a challenge: StatCan has not
-    # said it is challenging the Web Data Service, so no substitute is read, even though
-    # ones would answer.
+async def test_a_paused_wds_is_answered_from_the_full_table_file(httpx_mock, monkeypatch):
+    # The open breaker is WDS's alone; the table's zip is another path. The challenge
+    # substitutes are not read for it.
     _open_breaker()
-    _ccei(httpx_mock)
-    calls = (
-        lambda: _fn(tools.wds_get_data_from_vectors)(vector_ids=[65201210], latest_n=3),
-        lambda: _fn(tools.wds_get_data_from_cube_coord)(product_id=36100434, coordinate="1.1.1.1"),
-        lambda: _fn(tools.wds_get_series_info)(vector_id=65201210),
-        lambda: _fn(tools.wds_get_cube_metadata)(product_id=36100434),
+    csv_text = (
+        '"REF_DATE","GEO","DGUID","Estimates","UOM","UOM_ID","SCALAR_FACTOR","SCALAR_ID",'
+        '"VECTOR","COORDINATE","VALUE","STATUS","SYMBOL","TERMINATED","DECIMALS"\n'
+        '"2026-07","Canada","x","All industries","Dollars","81","millions","6","v65201210",'
+        '"1.1.1.1","10","","","","0"\n'
+        '"2026-08","Canada","x","All industries","Dollars","81","millions","6","v65201210",'
+        '"1.1.1.1","11","E","","","0"'
     )
-    for call in calls:
-        with pytest.raises(CircuitOpen) as caught:
-            await call()
-        assert "Fix:" not in str(caught.value)
+
+    async def stream(url, pid, fresh, seconds):
+        assert url.endswith("/n1/tbl/csv/36100434-eng.zip")
+        fresh()(csv_text.encode("utf-8-sig"))
+
+    monkeypatch.setattr(table_query, "stream_table_csv", stream)
+    result = await _fn(tools.wds_get_data_from_vectors)(vector_ids=[65201210], latest_n=1)
+    (row,) = result.series[0].observations
+    assert (row.value, row.scale_multiplier, row.status_code) == (11.0, 10**6, 7)
+    assert result.provenance.substituted_for == "wds"
     assert httpx_mock.get_requests() == []
-    assert STATS.fallbacks == {}
+    with pytest.raises(CircuitOpen, match="36100434-eng.zip"):
+        await _fn(tools.wds_get_cube_metadata)(product_id=36100434)
 
 
 async def test_substituted_cube_coord_and_series_info(httpx_mock, cloudflare_challenge):

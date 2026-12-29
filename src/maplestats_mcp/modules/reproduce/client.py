@@ -76,6 +76,7 @@ _NOT_DATA = (
     "calc_rank",
     "calc_cagr",
     "calc_count_changes",
+    "calc_summary",
     "cpi_personal_index",
 )
 # Tools that return documents or text (articles, release notices,

@@ -408,6 +408,14 @@ def schema_type(schema: dict[str, Any]) -> str:
     if kind == "array":
         inner = schema_type(schema.get("items") or {})
         return f"({inner})[]" if "|" in inner else f"{inner}[]"
+    # A bare "object" made the caller guess the keys of a filter condition and the
+    # shape of a member map, and a wrong guess costs a whole extra turn.
+    if kind == "object":
+        if schema.get("properties"):
+            return signature(schema)
+        values = schema.get("additionalProperties")
+        if isinstance(values, dict) and values:
+            return f"{{str: {schema_type(values)}}}"
     if kind == "string" and schema.get("format") in ("date", "date-time"):
         return str(schema["format"])
     return _JSON_TYPES.get(str(kind), "any")

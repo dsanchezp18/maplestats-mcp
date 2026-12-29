@@ -28,22 +28,27 @@ import json
 import math
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 from typing import Any, NoReturn
 
-from maplestats_mcp.modules.ckan import client, constants
+from maplestats_mcp.modules.ckan import client, constants, files
 from maplestats_mcp.modules.ckan.schemas import Condition, DatastoreAggregateResult
+from maplestats_mcp.shared import file_tables
 from maplestats_mcp.shared.cache import cached_fetch
-from maplestats_mcp.shared.ckan import action
-from maplestats_mcp.shared.envelope import raise_localized
+from maplestats_mcp.shared.ckan import action, to_bool
+from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.executor import check_deadline
 from maplestats_mcp.shared.i18n import fr_number, pick
 from maplestats_mcp.shared.json_utils import list_or_empty
 
 _RESOURCE_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 _HIDDEN = ("_full_text",)
 _FUNCTIONS = ("sum", "avg", "min", "max", "count")
+# Other ways a metric is written: "SUM(col)", "mean:col", "count(*)", "count:*".
+_FUNCTION_NAMES = {"total": "sum", "mean": "avg", "average": "avg"}
+_CALL_FORM = re.compile(r"^([A-Za-z]+)\s*\(\s*(.*?)\s*\)$")
 _NUMERIC_TYPES = frozenset(
     {
         "int", "int2", "int4", "int8", "integer", "smallint", "bigint", "numeric", "float",
@@ -111,9 +116,15 @@ def _parse_metrics(metrics: Sequence[str] | None, lang: str) -> list[_Metric]:
     parsed: list[_Metric] = []
     for raw in asked:
         text = str(raw).strip()
-        fn, _, column = text.partition(":")
+        if call := _CALL_FORM.match(text):
+            fn, column = call[1], call[2]
+        else:
+            fn, _, column = text.partition(":")
         fn = fn.strip().lower()
-        column = column.strip()
+        fn = _FUNCTION_NAMES.get(fn, fn)
+        column = column.strip().strip("\"'")
+        if column == "*" and fn == "count":
+            column = ""
         if fn == "count" and not column:
             parsed.append(_Metric("count", "count", None))
             continue
@@ -483,7 +494,7 @@ async def _fields(portal: str, resource_id: str, lang: str) -> tuple[dict[str, s
     return kinds, total if isinstance(total, int) else 0
 
 
-async def _check_resource(portal: str, resource_id: str, lang: str) -> None:
+async def _check_resource(portal: str, resource_id: str, lang: str) -> dict[str, Any]:
     shown, _ = await client._call(
         portal,
         "resource_show",
@@ -503,6 +514,151 @@ async def _check_resource(portal: str, resource_id: str, lang: str) -> None:
         )
     if client.excluded_resource(portal, shown):
         client.refuse_excluded(lang)
+    return shown
+
+
+def _file_rows(
+    names: list[str],
+    rows: Iterator[list[str]],
+    group_by: list[str],
+    metrics: list[_Metric],
+    where: list[Condition],
+    lang: str,
+) -> tuple[list[dict[str, Any]], int, int, dict[str, int]]:
+    """The scan of _scan, over every row of a file; its columns are all text."""
+    at = {name.strip().casefold(): i for i, name in enumerate(names)}
+    referenced = [*group_by, *(m.column for m in metrics if m.column), *(c.column for c in where)]
+    unknown = sorted({c for c in referenced if c.strip().casefold() not in at})
+    if unknown:
+        _err(
+            lang,
+            f"unknown column(s) {unknown}; columns are {names}.",
+            f"colonne(s) inconnue(s) {unknown} ; les colonnes sont {names}.",
+        )
+    used = {c: at[c.strip().casefold()] for c in referenced}
+    kinds = dict.fromkeys(used, "text")
+    groups: dict[tuple[str, ...], tuple[dict[str, Any], _Totals]] = {}
+    skipped: dict[str, int] = {}
+    scanned = matched = 0
+    for row in rows:
+        if not any(row):
+            continue
+        scanned += 1
+        if scanned > file_tables.MAX_SCAN_ROWS:
+            _err(
+                lang,
+                f"the file has more than {file_tables.MAX_SCAN_ROWS:,} rows; nothing is "
+                "returned rather than totals over part of it.",
+                f"le fichier compte plus de {fr_number(file_tables.MAX_SCAN_ROWS)} lignes ; "
+                "rien n'est renvoyé plutôt que des totaux sur une partie.",
+            )
+        if not scanned % 1000:
+            check_deadline()
+        record = {c: row[i] if i < len(row) else "" for c, i in used.items()}
+        if not all(_matches(c, record[c.column], "text") for c in where):
+            continue
+        matched += 1
+        key = tuple(record[c] for c in group_by)
+        if key not in groups:
+            groups[key] = ({c: record[c] for c in group_by}, _Totals(metrics))
+        _add(groups[key][1], record, metrics, kinds, skipped)
+    if not group_by and not groups:
+        groups[()] = ({}, _Totals(metrics))
+    out = [{**values, **_finish(totals, metrics)} for values, totals in groups.values()]
+    return out, scanned, matched, skipped
+
+
+def _order_rows(
+    rows: list[dict[str, Any]], columns: list[str], label: str, order: str
+) -> list[dict[str, Any]]:
+    """Groups by their values, or by the first metric with empty totals last."""
+    if order == "groups":
+        return sorted(
+            rows, key=lambda r: tuple("" if r.get(c) is None else str(r[c]) for c in columns)
+        )
+    present = [r for r in rows if r.get(label) is not None]
+    present.sort(key=lambda r: _sort_key(r, label), reverse=order == "desc")
+    return present + [r for r in rows if r.get(label) is None]
+
+
+async def _from_file(
+    portal: str,
+    resource_id: str,
+    columns: list[str],
+    metrics: list[_Metric],
+    conditions: list[Condition],
+    order: str,
+    limit: int,
+    member: str | None,
+    sheet: str | None,
+    lang: str,
+) -> DatastoreAggregateResult:
+    """Group-by totals over the resource's own CSV or Excel file (or a ZIP member)."""
+
+    def consume(names: list[str], rows: Iterator[list[str]]):
+        return _file_rows(names, rows, columns, metrics, conditions, lang)
+
+    (rows, scanned, matched, skipped), source, member, sheet = await files.scan_resource(
+        portal, resource_id, member, sheet, consume, lang
+    )
+    if columns:
+        rows = _order_rows(rows, columns, metrics[0].label, order)
+    rows = [{k: _tidy(v) for k, v in r.items()} for r in rows]
+    more = len(rows) > limit
+    rows = rows[:limit]
+    read = ", ".join(
+        x for x in (member and f"member {member!r}", sheet and f"sheet {sheet!r}") if x
+    )
+    limits = [
+        pick(
+            lang,
+            "totalled from the resource's file, not the DataStore",
+            "calculé à partir du fichier de la ressource, et non du DataStore",
+        )
+        + (f" ({read})" if read else ""),
+        pick(
+            lang,
+            f"{len(rows)} group(s) shown; more were left out (raise limit, up to "
+            f"{constants.AGGREGATE_GROUPS_MAX})",
+            f"{len(rows)} groupe(s) affiché(s) ; d'autres ont été omis (augmentez limit, "
+            f"jusqu'à {constants.AGGREGATE_GROUPS_MAX})",
+        )
+        if more
+        else None,
+        pick(
+            lang,
+            f"{sum(skipped.values()):,} cell(s) not read as a number and left out of the totals",
+            f"{fr_number(sum(skipped.values()))} cellule(s) non lue(s) comme un nombre et "
+            "exclue(s) des totaux",
+        )
+        if skipped
+        else None,
+        source.licence_warning,
+    ]
+    return DatastoreAggregateResult(
+        portal=portal,
+        resource_id=resource_id,
+        group_by=columns,
+        metrics=[m.label for m in metrics],
+        where=conditions,
+        groups=rows,
+        returned_groups=len(rows),
+        more_groups=more,
+        rows_matched=matched,
+        rows_scanned=scanned,
+        method="scan",
+        sql=None,
+        skipped_values=skipped,
+        provenance=make_provenance(
+            source=f"ckan-{portal}",
+            url=source.source_url,
+            cached=False,
+            schema_name="DatastoreAggregateResult",
+            coverage=source.citation,
+            limits="; ".join(x for x in limits if x),
+            lang=lang,
+        ),
+    )
 
 
 async def _run_sql(portal: str, sql: str, lang: str) -> list[dict[str, Any]]:
@@ -629,15 +785,12 @@ async def datastore_aggregate(
     order: str = "desc",
     limit: int = constants.AGGREGATE_GROUPS_DEFAULT,
     lang: str = "en",
+    member: str | None = None,
+    sheet: str | None = None,
 ) -> DatastoreAggregateResult:
     info = client._portal(portal, lang)
-    if not info.has_datastore:
-        _err(
-            lang,
-            f"the {portal!r} portal has no DataStore extension; use ckan_read_resource.",
-            f"le portail {portal!r} n'a pas d'extension DataStore ; utilisez ckan_read_resource.",
-        )
-    rid = resource_id.strip()
+    # A resource's page or download URL holds its id after "/resource/".
+    rid = re.sub(r"^https?://\S*/resource/([A-Za-z0-9-]+)\S*$", r"\1", resource_id.strip())
     if not _RESOURCE_ID.match(rid):
         _err(
             lang,
@@ -664,8 +817,29 @@ async def datastore_aggregate(
     conditions = list(where or [])
     _check_conditions(conditions, lang)
 
-    await _check_resource(portal, rid, lang)
+    shown = await _check_resource(portal, rid, lang)
+    # No DataStore table: total the file itself (most federal, Ontario and BC datasets).
+    active = shown.get("datastore_active")
+    if not info.has_datastore or (active is not None and not to_bool(active)):
+        return await _from_file(
+            portal, rid, columns, parsed, conditions, order, limit, member, sheet, lang
+        )
     kinds, _ = await _fields(portal, rid, lang)
+    # A column written in another case is that column, when only one reads so.
+    folded: dict[str, list[str]] = {}
+    for name in kinds:
+        folded.setdefault(name.strip().casefold(), []).append(name)
+
+    def actual(name: str) -> str:
+        found = folded.get(name.strip().casefold(), [])
+        return found[0] if name not in kinds and len(found) == 1 else name
+
+    columns = [actual(c) for c in columns]
+    for m in parsed:
+        if m.column and m.column != actual(m.column):
+            m.column = actual(m.column)
+            m.label = f"{m.fn}:{m.column}"
+    conditions = [c.model_copy(update={"column": actual(c.column)}) for c in conditions]
     referenced = [
         *columns,
         *(m.column for m in parsed if m.column),
@@ -727,16 +901,7 @@ async def datastore_aggregate(
             portal, rid, columns, parsed, conditions, kinds, lang
         )
         if columns:
-            if order == "groups":
-                rows.sort(
-                    key=lambda r: tuple("" if r.get(c) is None else str(r.get(c)) for c in columns)
-                )
-            else:
-                label = parsed[0].label
-                present = [r for r in rows if r.get(label) is not None]
-                absent = [r for r in rows if r.get(label) is None]
-                present.sort(key=lambda r: _sort_key(r, label), reverse=order == "desc")
-                rows = present + absent
+            rows = _order_rows(rows, columns, parsed[0].label, order)
 
     rows = [{k: _tidy(v) for k, v in r.items()} for r in rows]
     more = len(rows) > limit

@@ -119,7 +119,7 @@ def test_brief_keeps_values_citations_flags_and_caveats():
     )
     for dropped in ("queried_at", "freshness", "cached", "schema_name", "reproduce", "lang"):
         assert dropped not in provenance
-    assert "detail='full'" in brief["detail"]
+    assert "detail='table'" in brief["detail"]
     # What every series shares (table, unit, the citation with its vector slot) is
     # stated once in series_common; expanding puts each series' own back.
     expanded = expand_tables(brief)
@@ -328,7 +328,7 @@ def test_metadata_brief_keeps_one_language_and_caps_long_dimensions():
         "The CPI is not a cost-of-living index. ..."
     ] * 2
     assert "same_text_ids" not in brief["footnotes"][0]
-    assert "first 10" in brief["detail"] and "first sentence" in brief["detail"]
+    assert "members list 10" in brief["detail"] and "are cut" in brief["detail"]
 
 
 def test_metadata_brief_keeps_members_the_call_asked_for():
@@ -623,3 +623,22 @@ def test_freshness_stays_only_when_it_qualifies_the_values(freshness, kept):
     brief = shape(payload, "brief")
     assert brief is not None
     assert brief["provenance"].get("freshness") == (freshness if kept else None)
+
+
+def test_table_keeps_every_field_and_brief_tabulates_points():
+    features = [
+        {
+            "id": f"a.{i}",
+            "geometry": {"type": "Point", "coordinates": [-79.4, 43.6]},
+            "properties": {"ID": f"a.{i}", "TEMP": i / 2, "FLAG_EN": "M", "FLAG_FR": "M"},
+        }
+        for i in range(8)
+    ]
+    payload = {"items": features, "provenance": {"source": "x", "queried_at": "now"}}
+    table = shape(payload, "table")
+    assert table is not None and table["provenance"] == payload["provenance"]
+    rows = expand_tables(table)["items"]
+    assert [r["properties"]["TEMP"] for r in rows] == [i / 2 for i in range(8)]
+    assert rows[0]["properties"]["FLAG_FR"] == "M"
+    brief = shape(payload, "brief")
+    assert brief is not None and brief["items"]["format"] == "csv"

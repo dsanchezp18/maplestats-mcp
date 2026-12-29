@@ -113,6 +113,7 @@ NOT_SOURCES = {
     "calc_rank",
     "calc_cagr",
     "calc_count_changes",
+    "calc_summary",
     "docs_list_resources",
     "docs_read_resource",
     "docs_find_data_documentation",

@@ -16,6 +16,7 @@ tables, is read through WDS on www150. The separate real-time viewer
 from __future__ import annotations
 
 import asyncio
+import difflib
 import math
 import re
 import unicodedata
@@ -277,6 +278,10 @@ def _unwrap_one(item: dict[str, Any], method: str) -> Any:
 
 
 def _pad_coordinate(coordinate: str) -> str:
+    coordinate = coordinate.strip()
+    # "2,2" is "2.2": a member id has no decimals, so a comma can only separate.
+    if "." not in coordinate:
+        coordinate = coordinate.replace(",", ".").replace(" ", "")
     parts = coordinate.split(".")
     if len(parts) > constants.COORDINATE_DIMENSIONS:
         raise InvalidInput(
@@ -748,6 +753,14 @@ async def get_cube_metadata(
     )
 
 
+def _member_ids(dimension: dict[str, Any], fr: bool) -> str:
+    """A dimension's first member ids with their names, to pick one without another call."""
+    key = "memberNameFr" if fr else "memberNameEn"
+    members = list_or_empty(dimension, "member")
+    listed = ", ".join(f"{m['memberId']}={m.get(key)}" for m in members[:8])
+    return f"{listed}, ..." if len(members) > 8 else listed
+
+
 async def explain_missing_coordinate(pid: int, coordinate: str, method: str) -> NoReturn:
     """Raise why a table has no series at `coordinate`, and what to call instead.
 
@@ -804,14 +817,33 @@ async def explain_missing_coordinate(pid: int, coordinate: str, method: str) -> 
         members = {int(m["memberId"]): m for m in list_or_empty(dim, "member")}
         member = members.get(int(raw)) if raw.isdigit() else None
         if member is None:
+            if raw == "0" and all(part == "0" for part in ids[position - 1 :]):
+                order = ", ".join(
+                    str(d.get("dimensionNameFr" if fr else "dimensionNameEn") or "")
+                    for d in list_or_empty(cube, "dimension")
+                )
+                raise InvalidInput(
+                    _m(
+                        f"{method}: table {pid} has {count} dimensions ({order}) and the "
+                        f"coordinate gives only {position - 1}. Fix: give one member id for "
+                        "each, in that order; dimension "
+                        f"{position}: {_member_ids(dim, fr)}.",
+                        f"{method} : le tableau {pid} a {count} dimensions ({order}) et la "
+                        f"coordonnée n'en donne que {position - 1}. Solution : donnez un "
+                        "identifiant de membre pour chacune, dans cet ordre ; dimension "
+                        f"{position} : {_member_ids(dim, fr)}.",
+                    )
+                )
             raise InvalidInput(
                 _m(
                     f"{method}: dimension {position} ({dim_name}) of table {pid} has no member "
-                    f"{raw}; it has {len(members)} members. Fix: call wds_get_cube_metadata("
+                    f"{raw}; it has {len(members)} members: {_member_ids(dim, fr)}. Fix: "
+                    "call wds_get_cube_metadata("
                     f"product_id={pid}, dimension={position}, member_query='<words>') and use "
                     "a member_id it returns.",
                     f"{method} : la dimension {position} ({dim_name}) du tableau {pid} n'a pas "
-                    f"de membre {raw} ; elle en compte {len(members)}. Solution : appelez "
+                    f"de membre {raw} ; elle en compte {len(members)} : "
+                    f"{_member_ids(dim, fr)}. Solution : appelez "
                     f"wds_get_cube_metadata(product_id={pid}, dimension={position}, "
                     "member_query='<mots>') et utilisez un member_id renvoyé.",
                 )
@@ -1728,10 +1760,125 @@ def _rebuild_notes(rebuild: TableRebuild | None, lang: str) -> list[str]:
     ]
 
 
+def _spelling(text: Any) -> str:
+    """A name with case, accents and punctuation set aside: "All-items" is "all items"."""
+    return " ".join(re.sub(r"[^0-9a-z]+", " ", _fold(str(text))).split())
+
+
+def _dimension_named(asked: str, dimensions: list[dict[str, Any]]) -> str | None:
+    """The English name of the one dimension `asked` means, when it is not written exactly."""
+    wanted = _spelling(asked)
+    names = [
+        (str(d.get("dimensionNameEn") or ""), _spelling(d.get("dimensionNameFr") or ""))
+        for d in dimensions
+    ]
+    if wanted == "geo":
+        return names[0][0]
+    # StatCan renamed "Sex" to "Gender" in its tables; callers use both.
+    other = {"sex": "gender", "gender": "sex", "sexe": "genre", "genre": "sexe"}.get(wanted)
+    for test in (
+        lambda n: wanted in (_spelling(n[0]), n[1]) or other in (_spelling(n[0]), n[1]),
+        lambda n: any(x.startswith(f"{wanted} ") for x in (_spelling(n[0]), n[1])),
+    ):
+        found = [n[0] for n in names if wanted and test(n)]
+        if len(found) == 1:
+            return found[0]
+    return None
+
+
+def canonical_members(
+    cube: dict[str, Any], members: dict[str, list[str]] | None
+) -> dict[str, list[str]] | None:
+    """`members` with near spellings of dimension and member names written as the table does.
+
+    Only a unique match that differs in case, accents or punctuation (or a dimension's
+    unique first word) is rewritten; anything else stays for _kept_members to refuse.
+    """
+    if not members:
+        return members
+    dimensions = sorted(
+        list_or_empty(cube, "dimension"), key=lambda d: int(d["dimensionPositionId"])
+    )
+    out: dict[str, list[str]] = {}
+    for key, asked in members.items():
+        lowered = str(key).strip().lower()
+        dimension = next(
+            (
+                d
+                for d in dimensions
+                if lowered
+                in {
+                    str(d.get(k) or "").strip().lower()
+                    for k in ("dimensionNameEn", "dimensionNameFr")
+                }
+            ),
+            None,
+        )
+        if dimension is None:
+            name = _dimension_named(key, dimensions) if dimensions else None
+            dimension = next((d for d in dimensions if d.get("dimensionNameEn") == name), None)
+            if dimension is None:
+                out[key] = asked
+                continue
+            key = str(name)
+        every = list_or_empty(dimension, "member")
+        exact = {
+            str(m.get(k) or "").strip().lower()
+            for m in every
+            for k in ("memberNameEn", "memberNameFr", "memberId")
+        }
+        values = []
+        for value in asked:
+            text = str(value).strip().lower()
+            if text not in exact:
+                near = {
+                    str(m.get("memberNameEn"))
+                    for m in every
+                    if _spelling(value)
+                    in (_spelling(m.get("memberNameEn")), _spelling(m.get("memberNameFr")))
+                }
+                if len(near) == 1:
+                    value = near.pop()
+            values.append(value)
+        out[key] = [*out.get(key, []), *values]
+    return out
+
+
+def _member_hint(dimension: dict[str, Any], missing: list[str]) -> tuple[str, str]:
+    """What to write instead of `missing`: the closest names, or all of a short dimension's."""
+    every = list_or_empty(dimension, "member")
+    names = [str(m.get("memberNameEn") or "") for m in every]
+    if len(names) <= 15:
+        listed = ", ".join(repr(n) for n in names)
+        return f"Its members: {listed}.", f"Ses membres : {listed}."
+    spelled = {_spelling(n): n for n in names}
+    close: list[str] = []
+    for value in missing[:3]:
+        wanted = _spelling(value)
+        inside = sorted((s for s in spelled if wanted and wanted in s), key=len)[:4]
+        near = difflib.get_close_matches(wanted, spelled, n=3, cutoff=0.6)
+        close += [spelled[s] for s in [*inside, *near]]
+    if not close and missing:
+        # The rarest word of the name asked for ("rent" in "rent index"), longest first.
+        for word in sorted(_spelling(missing[0]).split(), key=len, reverse=True):
+            found = [n for s, n in spelled.items() if len(word) > 3 and word in s.split()]
+            if found:
+                close = sorted(found, key=len)[:5]
+                break
+    listed = ", ".join(repr(n) for n in dict.fromkeys(close))
+    start_en = f"Closest names: {listed}. " if listed else ""
+    start_fr = f"Noms les plus proches : {listed}. " if listed else ""
+    return (
+        f"{start_en}wds_get_cube_metadata(member_query=...) lists the others.",
+        f"{start_fr}wds_get_cube_metadata(member_query=...) énumère les autres.",
+    )
+
+
 def _kept_members(
     cube: dict[str, Any], members: dict[str, list[str]] | None
 ) -> list[list[dict[str, Any]]]:
     """Each dimension's members that `members` keeps (all, for a dimension it does not name)."""
+    members = canonical_members(cube, members)
     dimensions = sorted(
         list_or_empty(cube, "dimension"), key=lambda d: int(d["dimensionPositionId"])
     )
@@ -1769,12 +1916,11 @@ def _kept_members(
         matched = set().union(*(labels(m) for m in found))
         missing = sorted(asked - matched)
         if missing:
+            hint_en, hint_fr = _member_hint(dimension, missing)
             raise InvalidInput(
                 _m(
-                    f"members: {missing} not in {name!r}; find the names with "
-                    "wds_get_cube_metadata(member_query=...).",
-                    f"members : {missing} absent de {name!r} ; trouvez les noms avec "
-                    "wds_get_cube_metadata(member_query=...).",
+                    f"members: {missing} not in {name!r}. {hint_en}",
+                    f"members : {missing} absent de {name!r}. {hint_fr}",
                 )
             )
         kept.append(found)
@@ -1804,6 +1950,8 @@ async def _rebuild(
     except NotFound:
         # A bulk-only table (16-10-0118) has no WDS metadata, so no rebuild.
         return None, []
+    # The script matches names itself, so it gets the table's own spellings.
+    members = canonical_members(cube, members)
     kept = _kept_members(cube, members)
     combinations = math.prod(len(k) for k in kept)
     latest_n = wds_table.periods_to_ask(cube, start_period)

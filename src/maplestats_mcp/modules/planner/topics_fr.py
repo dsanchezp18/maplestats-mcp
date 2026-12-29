@@ -2032,7 +2032,7 @@ FR: dict[str, str] = {
         "tableaux Excel du Bureau de la statistique des T.N.-O. (recherche par mots)"
     ),
     "Yukon": "Yukon",
-    "Yukon Bureau of Statistics tables": "tableaux du Bureau des statistiques du Yukon",
+    "StatCan tables with Yukon as a geography": "tableaux de StatCan avec le Yukon comme géographie",
     "Nunavut": "Nunavut",
     "StatCan tables with Nunavut as a geography": (
         "tableaux de Statistique Canada qui ont le Nunavut comme géographie"
@@ -2223,7 +2223,7 @@ GUIDANCE_FR = tuple(
         ),
         (
             "Pour un ratio, un classement de lieux, une croissance annuelle composée ou un "
-            "nombre de variations de ces séries, appelez calc_ratio, calc_rank, calc_cagr ou "
+            "nombre de variations de ces séries, appelez calc_summary, calc_ratio, calc_rank, calc_cagr ou "
             "calc_count_changes."
         ),
     )

@@ -808,15 +808,6 @@ SOURCES: dict[str, Source] = {
         "BCE",
         domain="statistics",
     ),
-    "yukon_stats": Source(
-        "Yukon Bureau of Statistics",
-        "Bureau de la statistique du Yukon",
-        "provincial",
-        "Yukon Statistics",
-        "Statistique Yukon",
-        places=("YT",),
-        row="provincial_agency",
-    ),
     "nwt_stats": Source(
         "NWT Bureau of Statistics",
         "Bureau de la statistique des Territoires du Nord-Ouest",
@@ -1270,7 +1261,6 @@ PORTAL_PLACES: dict[str, dict[str, tuple[str, PortalLevel]]] = {
         "ab": ("AB", _P),
         "qc": ("QC", _P),
         "nt": ("NT", _P),
-        "yt": ("YT", _P),
         "montreal": ("QC", _M),
         "toronto": ("ON", _M),
         "regina": ("SK", _M),

@@ -114,6 +114,14 @@ async def main() -> int:
         print(f"  {first.slug} (fr) -> {link.file_name}")
         ok &= first.english_slug is not None and bool(link.file_name)
 
+    # City file of a past edition (the resolver names Canada's only), read by rows.
+    report = ("rental-market", "rental-market-report-data-tables")
+    zones = await client.read_table_file(
+        *report, geography="Calgary", edition="2024", sheet="Table 1.1.1"
+    )
+    print(f"  {zones.title!r}: {zones.total_rows} rows")
+    ok &= any(r.get("Zone") == "Calgary CMA" and r.get("Total Oct-24") for r in zones.rows)
+
     # Error-path checks: must raise typed errors, not a raw httpx exception.
     try:
         await client.list_tables("not-a-real-category")

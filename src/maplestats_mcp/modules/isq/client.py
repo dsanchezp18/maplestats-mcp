@@ -50,7 +50,7 @@ from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
-from maplestats_mcp.shared.i18n import pick
+from maplestats_mcp.shared.i18n import call_lang, pick
 from maplestats_mcp.shared.rate_limiter import get_limiter
 from maplestats_mcp.shared.search import tokenize
 
@@ -74,14 +74,19 @@ async def _get(url: str, params: dict[str, Any] | None = None) -> str:
     # to statistique.quebec.ca on every hop. Errors are typed by the shared
     # reader and follow the running call's `lang`.
     full_url = str(httpx.URL(url, params=params)) if params else url
-    downloaded = await file_download.download(
-        full_url,
-        allow_host=lambda host: host == constants.HOST,
-        limiter_for=lambda _host: _LIMITER,
-        max_bytes=constants.MAX_BYTES,
-        context="isq",
-        timeout=90.0,
-    )
+    try:
+        downloaded = await file_download.download(
+            full_url,
+            allow_host=lambda host: host == constants.HOST,
+            limiter_for=lambda _host: _LIMITER,
+            max_bytes=constants.MAX_BYTES,
+            context="isq",
+            timeout=90.0,
+        )
+    except UpstreamUnavailable as exc:
+        # The same class, so a paused host still reads as paused.
+        note = pick(call_lang(), constants.REGIONS_FALLBACK_EN, constants.REGIONS_FALLBACK_FR)
+        raise type(exc)(f"{exc} {note}") from exc
     return downloaded.body.decode("utf-8", errors="replace")
 
 

@@ -156,11 +156,13 @@ PROVINCES: dict[str, tuple[str, tuple[PlanStep, ...]]] = {
             _arcgis("ntgs_datahub"),
         ),
     ),
+    # No Yukon portal is covered (open.yukon.ca answers scripts with a challenge);
+    # the federal catalogue and StatCan tables carry its figures.
     "yukon": (
         "Yukon",
         (
-            PlanStep("yukon_stats_list_tables", "Yukon Bureau of Statistics tables"),
-            _ckan("yt"),
+            _ckan("federal", ", query='Yukon' (no Yukon portal is covered)"),
+            PlanStep("wds_search_cubes", "StatCan tables with Yukon as a geography"),
         ),
     ),
     # No Nunavut portal is covered; the federal catalogue and StatCan tables

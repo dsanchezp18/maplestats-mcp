@@ -26,6 +26,31 @@ class TableList(BaseModel):
     provenance: Provenance
 
 
+class CmhcSheet(BaseModel):
+    sheet: str
+    title: str
+
+
+class CmhcTableRows(BaseModel):
+    document_url: str
+    geography: str | None = None
+    edition: str | None = None
+    sheets: list[CmhcSheet] = Field(
+        default_factory=list, description="With no `sheet` given: pick one of these."
+    )
+    sheet: str | None = None
+    title: str | None = None
+    columns: list[str] = Field(default_factory=list)
+    rows: list[dict[str, str]] = Field(
+        default_factory=list,
+        description="Cells as published; 'flag' and 'change' columns are CMHC's reliability and change marks.",
+    )
+    total_rows: int = 0
+    offset: int = 0
+    truncated: bool = False
+    provenance: Provenance
+
+
 class GeographyOption(BaseModel):
     id: str = Field(description="Sitecore item GUID, e.g. '{9EE6E91C-...}'.")
     name: str

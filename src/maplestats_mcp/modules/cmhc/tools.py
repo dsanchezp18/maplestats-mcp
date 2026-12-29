@@ -155,9 +155,12 @@ async def cmhc_get_table_data(
     geography_id: str = "1",
     filters: dict[str, str] | None = None,
     aggregate: Literal["annual", "ytd"] | None = None,
+    year: int | None = None,
+    month: int | None = None,
     lang: Lang = "en",
 ) -> TableDataResult:
     """Get CMHC housing data for a category as a table (time series, cross-tab, or annual totals).
+    column_field and row_field come from cmhc_get_table_options ("TIMESERIES" rows for history).
 
     Use for: fetching actual CMHC Rental Market Survey vacancy rates/
     rents, housing starts/completions (mises en chantier, achèvements),
@@ -171,7 +174,8 @@ async def cmhc_get_table_data(
     from cmhc_get_table_options for a current cross-tabulation (one row
     per province/centre, then a total row for the requested geography,
     labelled with its name, e.g. "Canada"); `reference_period` dates it
-    ("October 2025"). Each returned cell carries CMHC's own
+    ("October 2025"). A breakdown answers the latest edition: pass
+    `year` (and `month`) for a past one (year=2024 for October 2024). Each returned cell carries CMHC's own
     reliability flag (a/b/c/d = Excellent/Very good/Good/Poor, use with
     caution) alongside the value, `value: 0` where CMHC prints "-" (no
     units in the universe) in a count, or `value: null` with the raw marker
@@ -225,6 +229,8 @@ async def cmhc_get_table_data(
         geography_id=geography_id,
         filters=filters,
         aggregate=aggregate,
+        year=year,
+        month=month,
         lang=lang,
     )
 

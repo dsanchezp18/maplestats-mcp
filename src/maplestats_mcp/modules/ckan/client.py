@@ -597,7 +597,7 @@ async def _all_fields_list(
     CKAN caps an all_fields listing at 25 entries per call (its
     group_and_organization_list_all_fields_max default), so a single call
     silently dropped the rest: checked live 2026-10-03, Open Alberta has 405
-    organizations and Yukon 27, and both came back as 25. `limit`/`offset`
+    organizations and 25 came back. `limit`/`offset`
     page through the rest; a page that repeats names already seen (a portal
     ignoring `offset`) ends the loop instead of duplicating entries.
     """

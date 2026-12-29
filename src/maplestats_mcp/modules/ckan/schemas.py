@@ -12,8 +12,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
+from maplestats_mcp.shared.i18n import call_lang, pick
 from maplestats_mcp.shared.models import Provenance
 
 # Kept in sync with constants.PORTALS by a unit test -- a Literal is what
@@ -25,7 +26,6 @@ PortalKey = Literal[
     "ab",
     "qc",
     "nt",
-    "yt",
     "montreal",
     "toronto",
     "regina",
@@ -289,6 +289,40 @@ ConditionOp = Literal[
 class Condition(BaseModel):
     """One row filter of ckan_datastore_aggregate."""
 
+    @model_validator(mode="before")
+    @classmethod
+    def _read_forms(cls, data: Any) -> Any:
+        # "operator" for op was dropped in silence and the condition read as "=": a
+        # wrong total rather than an error. Other unknown keys are refused.
+        if not isinstance(data, dict):
+            return data
+        read = dict(data)
+        for guess, real in (("operator", "op"), ("field", "column"), ("values", "value")):
+            if guess in read and real not in read:
+                read[real] = read.pop(guess)
+        if unknown := sorted(str(k) for k in read if k not in cls.model_fields):
+            raise ValueError(
+                pick(
+                    call_lang(),
+                    f"unknown key {', '.join(unknown)}; a condition is column, op and value",
+                    f"clé inconnue {', '.join(unknown)} ; une condition est column, op et value",
+                )
+            )
+        if isinstance(op := read.get("op"), str):
+            op = op.strip().lower().replace(" ", "_")
+            read["op"] = {
+                "==": "=",
+                "eq": "=",
+                "<>": "!=",
+                "ne": "!=",
+                "gt": ">",
+                "gte": ">=",
+                "lt": "<",
+                "lte": "<=",
+                "like": "contains",
+            }.get(op, op)
+        return read
+
     column: str = Field(description="Column name, exactly as the DataStore lists it.")
     op: ConditionOp = Field(
         default="=",
@@ -396,6 +430,10 @@ class FileStructure(BaseModel):
     sheets: list[FileSheet]
     total_sheets: int
     truncated: bool
+    members: list[str] = Field(
+        default_factory=list,
+        description="CSV and Excel files inside a ZIP resource; pass one as `member`.",
+    )
     provenance: Provenance
 
 
@@ -434,6 +472,10 @@ class FileRows(BaseModel):
     total_rows: int = Field(description="Rows that matched, before offset and limit.")
     offset: int
     truncated: bool
+    members: list[str] = Field(
+        default_factory=list,
+        description="CSV and Excel files inside a ZIP resource; pass one as `member`.",
+    )
     provenance: Provenance
 
 
