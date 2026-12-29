@@ -1430,6 +1430,21 @@ async def _cube_coord(args: dict[str, Any], result: dict[str, Any]) -> Spec:
     request = transform_request(args)
     latest_n = _count(args.get("latest_n", 12), "latest_n")
     ids = [s["vector_id"] for s in _series_payloads(result) if s.get("vector_id")]
+    if args.get("start_period") or args.get("end_period"):
+        # The tool cut a latest-N read to these periods: ask WDS for the range it returned.
+        days = [
+            str(o.get("ref_date") or o.get("ref_period"))
+            for s in _series_payloads(result)
+            for o in (_computed(s)["points"] if request else s.get("observations") or [])
+            if isinstance(o, dict)
+        ]
+        ranged = {
+            **args,
+            "vector_ids": ids,
+            "start_ref_period": min(days),
+            "end_ref_period": max(days),
+        }
+        return await _reference_range(ranged, result)
     if request is None:
         return vector_spec(ids, latest_n)
     return await _vectors_transformed(ids, latest_n, result, request)
@@ -1442,13 +1457,12 @@ async def _reference_range(args: dict[str, Any], result: dict[str, Any]) -> Spec
     from maplestats_mcp.modules.statcan.wds.transforms import start_to_fetch
 
     request = transform_request(args)
-    assert request is not None  # builder_for routes here only with a transform
     ids = [_vector_id(v) for v in args["vector_ids"]]
     start = date.fromisoformat(
         _ref_period(str(args["start_ref_period"]), "start_ref_period", end=False)
     )
     end = _ref_period(str(args["end_ref_period"]), "end_ref_period", end=True)
-    fetch_start = start_to_fetch(start, request, _ppys(result))
+    fetch_start = start_to_fetch(start, request, _ppys(result)) if request else start
     query = urlencode(
         {
             "vectorIds": ",".join(str(i) for i in ids),
@@ -1466,6 +1480,8 @@ async def _reference_range(args: dict[str, Any], result: dict[str, Any]) -> Spec
         each_item=True,
         notes=["WDS returns one object per vector; values are under vectorDataPoint."],
     )
+    if request is None:
+        return spec
     return _with_transform(
         spec,
         _plan(

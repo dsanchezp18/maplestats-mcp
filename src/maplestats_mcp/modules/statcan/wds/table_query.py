@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import json
 import math
+import operator
 import re
 import time
 from collections import Counter, OrderedDict
@@ -60,6 +62,10 @@ MAX_ROWS = 300_000
 # A slice rebuilt from WDS (when the file is blocked) asks for at most this many series.
 WDS_MAX_COORDINATES = 1_200
 _WDS_BATCH = 300
+# A large table's small slice is read from WDS by coordinate first: the file route
+# downloads the whole table for it, which took over 70 s for one province's rate of
+# 14-10-0287 from a home network (2026-12-29), against a few seconds of WDS calls.
+WDS_FIRST_DATAPOINTS = 1_000_000
 # Compressed bytes per range request. The LFS file inflates about 20 to 1, and each
 # block is held as text, then as lines: 4 MB chunks peaked at 824 MB of memory,
 # 256 KB at 158 MB (50 MB of it the interpreter) in the same 15 s (2026-11-20).
@@ -309,6 +315,101 @@ def _extra_columns(
         if name.lower() not in taken and f'"{name}"'.lower() in sql.lower():
             extras.append((name, "VARCHAR", lambda r, i=i: r[first_member + i]))
     return extras
+
+
+# Words a query may use for a dimension that is named otherwise.
+_SYNONYMS = {"sex": "gender", "sexe": "gender", "industry": "naics", "occupation": "noc"}
+_SQL_WORDS = frozenset(
+    # One string is easier to read than a list of fifty words.
+    """select from where group order by and or as obs on in not null desc asc limit sum avg max
+    min count year month quarter round case when then else end distinct having with over
+    partition like between is date cast first last all true false""".split()  # noqa: SIM905
+)
+
+
+def _dimension_aliases(sql: str, dim_columns: list[str]) -> dict[str, str]:
+    """{word the query uses: the one dimension column it can only mean}, e.g. sex -> gender,
+    industry -> north_american_industry_classification_system_naics."""
+    bare = re.sub(r"'(?:[^']|'')*'", " ", sql.lower())
+    words = set(re.findall(r"\b[a-z_][a-z0-9_]*\b", bare))
+    words -= set(re.findall(r"\bas\s+([a-z_][a-z0-9_]*)", bare))
+    words -= _SQL_WORDS | {name for name, _, _ in query.OBS_COLUMNS} | set(dim_columns)
+    out: dict[str, str] = {}
+    for word in words:
+        for wanted in (word, _SYNONYMS.get(word, "")):
+            found = [
+                c
+                for c in dim_columns
+                if wanted and any(t in (wanted, wanted + "s") for t in c.split("_"))
+            ]
+            if len(found) == 1:
+                out[word] = found[0]
+                break
+    return out
+
+
+def _working_query(dim_columns: list[str]) -> str:
+    """The table's own columns and a query over them, for a failed one."""
+    columns = ["geography", *dim_columns[1:]]
+    example = (
+        f"SELECT ref_period, {', '.join(columns)}, value FROM obs ORDER BY ref_period DESC LIMIT 50"
+    )
+    return client._m(
+        f"Fix: this table's columns are ref_period, value, {', '.join(columns)}, unit, scale, "
+        f"status, vector_id. A working query: {example}",
+        f"Solution : les colonnes de ce tableau sont ref_period, value, {', '.join(columns)}, "
+        f"unit, scale, status, vector_id. Requête valide : {example}",
+    )
+
+
+async def _check_columns(text: str, columns: list[tuple[str, str]], dim_columns: list[str]) -> None:
+    """Refuse SQL that cannot bind to obs before reading a table for it: a misspelled
+    column used to be answered only after the whole file was downloaded."""
+    empty = duck_sandbox.Table(name="obs", columns=columns, values=[[] for _ in columns])
+    seconds = query.query_time_limit()
+    try:
+        await duck_sandbox.run_query(
+            [empty],
+            text,
+            seconds=seconds,
+            row_cap=1,
+            max_chars=query.constants.QUERY_MAX_RESULT_CHARS,
+            max_cell_chars=query.constants.QUERY_MAX_CELL_CHARS,
+        )
+    except duck_sandbox.SandboxError as exc:
+        # Only a fault in the SQL itself; anything else is judged on the real rows.
+        if exc.kind == "sql" and re.match(r"(Binder|Parser|Catalog) Error", exc.detail):
+            raise query._sandbox_error(exc, seconds, hint=_working_query(dim_columns)) from exc
+
+
+def _too_many_rows(
+    cube: Mapping[str, Any],
+    kept: list[list[dict[str, Any]]],
+    literals: Sequence[tuple[str, str]],
+    dim_columns: list[str],
+) -> InvalidInput:
+    """What to narrow, by name: the dimensions still whole, and the values the SQL filters on."""
+    dimensions = sorted(cube.get("dimension") or [], key=lambda d: int(d["dimensionPositionId"]))
+    names = [str(d.get("dimensionNameEn") or "") for d in dimensions]
+    whole = ", ".join(
+        f"{name} ({len(k)} members)" for name, k in zip(names, kept, strict=True) if len(k) > 1
+    )
+    columns = {"geography": 0, **{c: i for i, c in enumerate(dim_columns)}}
+    wanted: dict[str, list[str]] = {}
+    for column, value in literals:
+        if column in columns:
+            wanted.setdefault(names[columns[column]], []).append(value)
+    example = json.dumps(wanted or {names[0]: ["<member>"]}, ensure_ascii=False)
+    return InvalidInput(
+        client._m(
+            f"The slice holds more than {MAX_ROWS:,} rows. Fix: name members (members="
+            f"{example}) or set latest_n / start_period. Not yet narrowed: {whole}. A filter "
+            "in the SQL does not narrow the slice; `members` does.",
+            f"La tranche dépasse {fr_number(MAX_ROWS)} lignes. Solution : nommez des membres "
+            f"(members={example}) ou fixez latest_n / start_period. Encore entières : {whole}. "
+            "Un filtre dans le SQL ne réduit pas la tranche ; `members` oui.",
+        )
+    )
 
 
 def _check_periods(start_period: str | None, end_period: str | None, lang: str) -> None:
@@ -769,15 +870,32 @@ async def query_table(
         for column, k, n in zip(dim_columns, kept, naming, strict=True)
     }
     known["geography"] = known[dim_columns[0]]
-    literals = query_checks.plan(text, dim_columns).literals
+    aliases = _dimension_aliases(text, dim_columns)
+    for word, column in aliases.items():
+        known[word] = known[column]
+    literals = query_checks.plan(text, [*dim_columns, *aliases]).literals
     # A query that writes a member with its code gets that column spelled with codes.
     with_codes: dict[str, dict[str, str]] = {}
     for column, n in zip(dim_columns, naming, strict=True):
-        written = {value for name, value in literals if name == column}
+        written = {value for name, value in literals if aliases.get(name, name) == column}
         if written & (set(n.coded.values()) - known[column]):
             with_codes[column] = n.coded
             known[column] = {n.coded[name] for name in known[column]}
+            known.update({w: known[column] for w, c in aliases.items() if c == column})
     query_checks.check_literals(literals, known)
+    columns = [(name, kind) for name, kind, _ in query.OBS_COLUMNS]
+    columns += [(c, "VARCHAR") for c in dim_columns]
+    extras = _extra_columns(text, names, dim_columns, int(cube.get("frequencyCode") or 0))
+    first_member = len(query.OBS_COLUMNS)
+    for word, column in aliases.items():
+        position = first_member + dim_columns.index(column)
+        extras.append((word, "VARCHAR", operator.itemgetter(position)))
+    columns += [(name, kind) for name, kind, _ in extras]
+    await _check_columns(text, columns, dim_columns)
+    datapoints = int(cube.get("nbDatapointsCube") or 0)
+    narrowed = any(k is not None for k in keep) or read_from or end_period
+    if not narrowed and datapoints > 2 * MAX_ROWS:
+        raise _too_many_rows(cube, kept, literals, dim_columns)
     rows = _Slice(cube, dims, frequency)
     seconds = max(10.0, config.get_tool_timeout_seconds() - 40.0)
     slice_key = (
@@ -788,31 +906,43 @@ async def query_table(
         end_period,
     )
     hit = _kept(slice_key)
+    combinations = math.prod(len(k) for k in kept)
+    wds_first = (
+        datapoints >= WDS_FIRST_DATAPOINTS
+        and combinations <= WDS_MAX_COORDINATES
+        and combinations * wds_table.periods_to_ask(dict(cube), read_from)
+        <= client.constants.INLINE_MAX_OBSERVATIONS
+    )
+    blocked = False
     try:
         if hit is not None:
             rows.rows, rows.seen, rows.spans = list(hit.rows), hit.seen, hit.spans
             source, source_url = hit.source, hit.url
         else:
-            try:
-                source_url = await _from_file(
-                    pid, keep, dims, read_from, end_period, rows, seconds, naming
-                )
-                source = "full-table file"
-            except _Blocked:
-                rows.rows.clear()
-                source_url = await _from_wds(
-                    pid, cube, kept, read_from, end_period, rows, codes, seconds, naming
-                )
-                source = "WDS by coordinate"
+            source = source_url = ""
+            if wds_first:
+                try:
+                    source_url = await _from_wds(
+                        pid, cube, kept, read_from, end_period, rows, codes, seconds, naming
+                    )
+                    source = "WDS by coordinate"
+                except (UpstreamError, UpstreamUnavailable, ScanLimitExceeded):
+                    rows.rows.clear()
+            if not source:
+                try:
+                    source_url = await _from_file(
+                        pid, keep, dims, read_from, end_period, rows, seconds, naming
+                    )
+                    source = "full-table file"
+                except _Blocked:
+                    blocked = True
+                    rows.rows.clear()
+                    source_url = await _from_wds(
+                        pid, cube, kept, read_from, end_period, rows, codes, seconds, naming
+                    )
+                    source = "WDS by coordinate"
     except _TooManyRows as exc:
-        raise InvalidInput(
-            client._m(
-                f"The slice holds more than {MAX_ROWS:,} rows. Narrow it with `members` "
-                '(e.g. {"Geography": ["Canada"]}) or start_period / end_period.',
-                f"La tranche dépasse {fr_number(MAX_ROWS)} lignes. Réduisez-la avec `members` "
-                '(p. ex. {"Geography": ["Canada"]}) ou start_period / end_period.',
-            )
-        ) from exc
+        raise _too_many_rows(cube, kept, literals, dim_columns) from exc
     except ScanLimitExceeded as exc:
         raise UpstreamUnavailable(
             client._m(
@@ -844,10 +974,6 @@ async def query_table(
                 f"Le tableau couvre {first} à {last} ; retirez start_period ou passez latest_n.",
             )
         )
-    columns = [(name, kind) for name, kind, _ in query.OBS_COLUMNS]
-    columns += [(c, "VARCHAR") for c in dim_columns]
-    extras = _extra_columns(text, names, dim_columns, int(cube.get("frequencyCode") or 0))
-    columns += [(name, kind) for name, kind, _ in extras]
     # Off the event loop: a slice may hold MAX_ROWS rows.
     used = rows.rows
     if latest_n is not None:
@@ -863,7 +989,7 @@ async def query_table(
             _KeptSlice(kept_rows, rows.seen, source, source_url, time.monotonic(), rows.spans),
         )
     rows.rows = used
-    findings = await _checks(table, text, rows, cube, dim_columns, pid)
+    findings = await _checks(table, text, rows, cube, [*dim_columns, *aliases], pid)
     seconds_sql = query.query_time_limit()
     try:
         result = await duck_sandbox.run_query(
@@ -875,7 +1001,7 @@ async def query_table(
             max_cell_chars=query.constants.QUERY_MAX_CELL_CHARS,
         )
     except duck_sandbox.SandboxError as exc:
-        raise query._sandbox_error(exc, seconds_sql, hint=query._fix_hint(dim_columns)) from exc
+        raise query._sandbox_error(exc, seconds_sql, hint=_working_query(dim_columns)) from exc
     if undated := sum(1 for r in rows.rows if r[4] is None):
         # Such a row cannot be placed in time: a date filter or ORDER BY ref_period
         # would drop or misplace it without saying so.
@@ -985,7 +1111,7 @@ async def query_table(
                     "réduisez d'abord `members` ou les périodes pour un long historique sur "
                     "beaucoup de membres",
                 )
-                if source == "WDS by coordinate"
+                if blocked
                 else None,
             ),
             lang=lang,

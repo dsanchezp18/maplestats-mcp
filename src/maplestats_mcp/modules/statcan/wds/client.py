@@ -656,6 +656,16 @@ async def get_cube_metadata(
                 f"Le tableau {pid} n'a pas de dimension {asked}; ses dimensions : {listed}.",
             )
         )
+    # Imported here: table_query imports this module.
+    from maplestats_mcp.modules.statcan.wds import query, table_query
+
+    taken = {column for column, _, _ in query.OBS_COLUMNS}
+    sql_columns: dict[int, str] = {}
+    for dim in sorted(all_dimensions, key=lambda d: int(d["dimensionPositionId"])):
+        column = table_query.dimension_column(str(dim.get("dimensionNameEn") or ""), taken)
+        taken.add(column)
+        # The first dimension is obs's own `geography` column.
+        sql_columns[int(dim["dimensionPositionId"])] = column if sql_columns else "geography"
     dimensions: list[CubeDimension] = []
     cut: list[str] = []
     for dim in all_dimensions:
@@ -681,6 +691,7 @@ async def get_cube_metadata(
                 dimension_position_id=position,
                 dimension_name_en=dim["dimensionNameEn"],
                 dimension_name_fr=dim["dimensionNameFr"],
+                sql_column=sql_columns[position],
                 has_uom=bool(dim.get("hasUom")),
                 member_count=total,
                 members_matched=matched,

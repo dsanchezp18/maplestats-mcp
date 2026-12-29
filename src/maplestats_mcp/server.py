@@ -759,53 +759,32 @@ async def searchable_tools(server: FastMCP) -> list[Tool]:
 _MAX_QUERY_CHARS = 500
 
 _SEARCH_TOOLS_DESCRIPTION = """\
-Search Canadian official data: Statistics Canada, Bank of Canada, CMHC,
-provincial statistics agencies, federal departments and city portals.
+Find a tool for a Canadian figure: Statistics Canada, Bank of Canada, CMHC,
+provincial, federal and city sources.
 
-Use for: any question needing a Canadian figure (jobs, prices, rents,
-GDP, population, trade, interest rates, a province or city); these
-tools return the official values with citations. Finds the tool for one
-specific need by plain-language search (a StatCan table, a Bank of
-Canada series, a city's open data). Then fetch the values with
-call_tool: a table number alone is not an answer. Returns up to five
-tools, best match first, each with its name, a one-line description and its
-arguments as one line ({name: type, optional?: type}; a long list of
-accepted values is cut to its first values and a count), plus
-annotations for a tool that is not read-only. detail="full" returns each
-tool's whole description and input schema; a call_tool with invalid
-arguments also returns that tool's full input schema. These tools are not
-in your tool list: run one with call_tool(name, arguments); calling it by
-its own name fails. Read-only; it searches this server's catalogue only
-and calls no external API.
-Use plan_query instead when a question may span several sources or you
-do not know where to start; use call_tool to run a tool once you have
-its name. Queries in English or French both work. An empty result
-means no tool matched: rephrase with topic words (e.g. 'housing
-starts' rather than 'CMHC table').
+Use for: one specific need, in plain words (English or French). Returns up
+to five tools, best first: name, one-line description and arguments
+({name: type, optional?: type}). detail="full" gives whole descriptions and
+input schemas. Run one with call_tool(name, arguments): these tools are not
+in your tool list, so calling one by its own name fails. A table number is
+not an answer: fetch the values. For several sources, or an unclear start,
+use plan_query. Searches this server's catalogue only. No match: rephrase
+with topic words ('housing starts', not 'CMHC table').
 """
 
 _CALL_TOOL_DESCRIPTION = """\
-Run one Canadian data tool (Statistics Canada, Bank of Canada, CMHC,
-provincial and city sources) found through search_tools or plan_query.
+Run one data tool named by search_tools, plan_query or the server
+instructions.
 
-Use for: executing a tool by exact name with arguments that match the
-arguments search_tools returned for it. Data tools read public sources
-(StatCan, Bank of Canada, open-data portals). reproduce_workbook can save
-an Excel file on a local stdio server; hosted exports return base64. Returns that
-tool's result. `detail` is "brief" by default: values, periods, units and
-scale, members, the citation, status flags, caveats and limits, with a
-list of six or more rows written as CSV text ({"format": "csv", "csv": ...}),
-and provenance cut to source, URL, licence and caveats. Pass
-detail="table" for every field and the full provenance block (query
-time, freshness, schema), rows as CSV; "full" is the same as JSON objects,
-several times larger.
-Errors come back as MCP tool errors, not as data: an unknown or
-misspelled name raises 'Unknown tool' (search again for the exact
-name), invalid arguments raise a validation error naming the field
-and giving the tool's full input schema, and upstream outages or empty matches raise a typed error explaining
-what to change. search_tools, call_tool and plan_query cannot be called
-through it; call them directly. Tool calls are subject to the server's
-timeout (MAPLE_TOOL_TIMEOUT_SECONDS, default 120).
+Use for: fetching values, with the arguments that tool lists. Results are
+brief: values, periods, units, members, citation, quality flags, caveats and
+limits, licence; six or more rows come as CSV text. detail="table" adds every
+field and the full provenance (rows still CSV); "full" is the same as JSON,
+several times larger. Failures are tool errors that say what to change
+(invalid arguments return the tool's input schema), never empty successes.
+reproduce_workbook may save a file on a local server. search_tools,
+call_tool and plan_query are called directly, not through this. Time limit:
+MAPLE_TOOL_TIMEOUT_SECONDS (120 s).
 """
 
 
@@ -816,53 +795,41 @@ timeout (MAPLE_TOOL_TIMEOUT_SECONDS, default 120).
 # docs://catalogue, which is generated and cannot drift), and its
 # docs:// resources.
 SERVER_INSTRUCTIONS = """
-MapleStats MCP -- one server for Canadian open data. Use it for any
-Canadian figure: it returns official values with citations. Fetch the
-values here too: a table number found here is not an answer. For the
-latest figure, ask for the latest periods (latest_n,
-recent, last_n_observations), not a date range you choose: your sense
-of today's date may be out of date.
+MapleStats MCP: official Canadian data with citations. Use it for any Canadian
+figure and fetch the values: a table number is not an answer. For the latest
+figure ask for latest periods (latest_n, recent, last_n_observations), not a
+date range: your sense of today's date may be out of date.
 
-How to use it: for a question that may need several sources, call
-plan_query first; it returns the tools to call across agencies, in order,
-with caveats on combining them. To find one tool, call search_tools with a
-plain-language query (English or French), then run it with call_tool
-(name, arguments): the tools search_tools and plan_query name are not in
-your tool list, so calling one by its own name fails.
-Results are brief by default: values, units, the citation, caveats and
-limits, with six or more rows as CSV text. Pass detail='table' to call_tool
-for every field and the full provenance.
-For a French question, pass lang='fr' to plan_query and every tool.
-For a handful of series use the vector tools (every observation inline);
-for averages, sums or rankings over a few series, wds_query_series (where the
-server offers it; off over HTTP by default) runs SQL server-side, as
-eurostat_query_dataset and oecd_query_dataset do over those sources. For hundreds of
-series, batch the vector or coordinate tools (up to 300 per call). For a whole
-StatCan table, wds_get_full_table_download gives the file link and a Python
-script that rebuilds the same CSV through WDS, for networks where StatCan's
-captcha blocks the file; reproduce_code's scripts try the file first. Offer a
-script and run it only if the user agrees.
-Cite every figure you report: a StatCan series carries context.citation
-(table, vector, release date) to quote with each value's reference period;
-other results name their source in provenance. Keep StatCan quality flags
-(use with caution, too unreliable) with the value, and pass on the licence
-when the user will reuse the data.
-For a monthly StatCan headline (jobs, trade, permits, sales), report the
-seasonally adjusted series unless the question asks otherwise, and say which.
-After fetching data, offer reproduce_code (R, Python, Stata, Julia, SAS, Excel
-Power Query that re-fetch the same data) and reproduce_workbook (the rows as
-an Excel workbook). docs://catalogue describes every module in one bilingual line.
-check_answer re-reads the StatCan and Bank of Canada figures an answer
-cites and returns only the problems, each with a fix.
-For averages and changes over a period, ratios, rankings across places,
-compound annual growth or counts of changes (rate moves) across StatCan and Bank of Canada series, use calc_
-(the formula and citations come back); do not do that arithmetic yourself.
-Inflation for renters, owners or the user's own spending: cpi_ (an estimate).
+Run tools with call_tool(name, arguments); they are not in your tool list.
+- A StatCan table you know: wds_get_data_from_cube_coord(product_id,
+  members={dimension: member}, latest_n or start_period/end_period), one call,
+  no metadata first; a refusal lists the choices. CPI 18-10-0004, labour force
+  14-10-0287, monthly GDP 36-10-0434, population 17-10-0009.
+- One other need: search_tools. Several sources: plan_query.
+Cite every figure with its reference period (StatCan: context.citation; else
+provenance), keep quality flags (use with caution, too unreliable) with the
+value, and state units and scale. For a monthly StatCan headline (jobs, trade,
+permits, sales) report the seasonally adjusted series unless asked otherwise,
+and say which. CMHC rents and vacancy rates: say the dwelling type (the
+default is rows with apartments; filters={"dwelling_type": "Apartment"}).
+Averages, changes, ratios, rankings, growth rates and counts of rate moves over
+StatCan and Bank of Canada series: calc_, never your own arithmetic.
+check_answer re-reads the figures an answer cites and returns only problems.
 Not published? Say so, give the closest published figure labelled, then public
 microdata (statcan_pumf_, own estimate), else a custom tabulation, RTRA or an
-RDC (approval or fee; MapleStats cannot run them).
-MapleStats returns official data for information only: when an answer touches
+RDC (approval or fee; MapleStats cannot run them). Information only: for
 investing, tax, legal or financial decisions, say it is not advice.
+
+Results are brief; detail='table' gives every field and the full provenance.
+French question: pass lang='fr' to plan_query and every tool (a no-op where a
+source has one language). A few series: vector tools. Sums or rankings in SQL:
+wds_query_series or wds_query_table (off over HTTP unless the server enables
+it), eurostat_query_dataset, oecd_query_dataset. Many series: up to 300 per
+call. A whole table: wds_get_full_table_download (link, and a script that
+works where StatCan's captcha blocks the file; run it only if the user agrees).
+After fetching, offer reproduce_code (R, Python, Stata, Julia, SAS, Excel) and
+reproduce_workbook. Inflation for renters, owners or the user's own spending:
+cpi_ (an estimate).
 
 Sources, by tool-name prefix:
 - Statistics Canada: wds_ (tables, vectors, revisions), sdmx_ (filtered
@@ -876,10 +843,8 @@ Sources, by tool-name prefix:
   (surveys, IMDB, RDC/RTRA), statcan_geo_ (census boundaries; spatial layers),
   statcan_sdg_, statcan_pumf_ (public use microdata), statcan_lode_ (open
   databases: buildings, schools, addresses), cimt_ (trade by HS commodity).
-  StatCan answers some automated requests (SDMX, CIMT, catalogue and search
-  pages, possibly full-table files) with a captcha only a person can pass: an
-  error naming it is StatCan's block, not a MapleStats outage; say so and use
-  the route it names; wds_ still answers.
+  A captcha error (SDMX, CIMT, search pages, table files) is StatCan's block,
+  not an outage: say so and use the route it names; wds_ still answers.
 - Provinces: bc_stats_, isq_ (Quebec), nl_stats_, nwt_stats_,
   ab_economic_ (dashboard), ab_opendata_ (budget, projections), mb_stats_,
   sk_stats_, on_finance_ (population projections).
@@ -936,30 +901,18 @@ insolvency, AAFC market prices, CFIA food testing) are open.canada.ca
 datasets: ckan_search_datasets with portal="federal" and
 fq="organization:<org>" (cic, cra-arc, osfi-bsif, ic, aafc-aac, cfia-acia).
 
-Language: every tool accepts lang "en"|"fr"; on single-language or
-already-bilingual sources it is a documented no-op. Read
-docs://statcan/addressing and docs://statcan/gotchas before StatCan work,
-and the docs://boc/, docs://eccc/ and docs://cmhc/ resources for those
-sources. No resources in your client? docs_ tools read any docs:// page
-through call_tool (docs_read_resource with its uri).
-To say what a figure means or how it was made, docs_find_data_documentation
-(tool=<the tool that returned it>) names the definition, method and data
-dictionary tools of that source.
+Reading: docs://statcan/addressing and docs://statcan/gotchas before StatCan
+work, docs://boc/, docs://eccc/, docs://cmhc/, docs://catalogue (every
+module); no resources in your client? The docs_ tools (docs_read_resource). What a figure
+means or how it was made: docs_find_data_documentation(tool=...). Follow the
+licence in each result and never present adapted or summarised data as
+endorsed by the publisher.
 
-Every result carries a provenance block (source URL, query time,
-freshness, limits, caveats). Cite the source it names and follow its
-licence, which gives the attribution to use; never present adapted or
-summarised data as endorsed by the publisher. Failures are raised as
-errors, never returned as empty successes.
-
-If a tool misbehaves (an error that looks like a server fault, data that
-contradicts its provenance or the source, a response that does not match
-its description), tell the user and offer to draft a report for the
-maintainers, who appreciate them; the user need not write or file it: you
-can submit it to GitHub once they have read and approved the exact text.
-feedback_draft_issue writes it (version filled in, private details removed)
-with a prefilled GitHub link; docs://report-issue has the rules.
-Never file anything before the user approves the final text.
+A server fault, or data that contradicts its source or the tool's
+description: tell the user and offer a report for the maintainers
+(feedback_draft_issue writes it and gives a prefilled GitHub link;
+docs://report-issue). Never file anything before the user approves the final
+text.
 """.strip()
 
 

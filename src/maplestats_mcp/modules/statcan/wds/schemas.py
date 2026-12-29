@@ -67,6 +67,9 @@ class CubeDimension(BaseModel):
     dimension_position_id: int
     dimension_name_en: str
     dimension_name_fr: str
+    sql_column: str = Field(
+        default="", description="This dimension's column in wds_query_table's `obs`."
+    )
     has_uom: bool
     member_count: int = Field(default=0, description="All members of this dimension.")
     members_matched: int = Field(

@@ -815,7 +815,14 @@ def _reference_period(subtitle: str) -> tuple[str | None, datetime | None]:
     return match.group(0).strip(), as_of
 
 
-def _citation(table_id: str, table_name: str, geography: str, period: str | None, lang: str) -> str:
+def _citation(
+    table_id: str,
+    table_name: str,
+    geography: str,
+    period: str | None,
+    lang: str,
+    dwelling_type: str | None = None,
+) -> str:
     parts = [
         _text(
             "Canada Mortgage and Housing Corporation (CMHC), Housing Market Information Portal",
@@ -825,6 +832,9 @@ def _citation(table_id: str, table_name: str, geography: str, period: str | None
         ),
         _text(f"table {table_id}", f"tableau {table_id}", lang),
         table_name.strip(),
+        _text(f"dwelling type: {dwelling_type}", f"type de logement : {dwelling_type}", lang)
+        if dwelling_type
+        else "",
         geography,
         period or _text("reference period not stated", "période de référence non indiquée", lang),
     ]
@@ -1985,6 +1995,11 @@ async def _table_data(
         if key not in filters and (key in available_keys or not available_keys)
     }
     applied_filters = {**defaults, **filters}
+    # Row houses with apartments give other rents and rates than apartments alone:
+    # the type is said with the figures, and in the citation that travels with them.
+    dwelling_type = next(
+        (v for k, v in applied_filters.items() if k.startswith("dwelling_type")), None
+    )
 
     coverage_note = _coverage_note(
         parsed["table_name"], category_level_2, geography_type, (column_field, row_field), lang
@@ -2018,7 +2033,9 @@ async def _table_data(
             parsed["geography_name"],
             reference_period,
             lang,
+            dwelling_type,
         ),
+        dwelling_type=dwelling_type,
         category_level_1=category_level_1,
         category_level_2=category_level_2,
         column_field=column_field,
