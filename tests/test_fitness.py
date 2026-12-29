@@ -248,12 +248,12 @@ def test_docs_resource_lists_every_rule_in_both_languages():
 def test_plan_adds_matching_notes_to_caveats():
     housing = plan("How have rents moved in Calgary since 2020?")
     caveats = housing.topics[0].caveats
-    assert any(note.startswith("CMHC marks each Rental Market Survey") for note in caveats)
+    assert any(note.startswith("CMHC grades estimates") for note in caveats)
     # The topic's own caveat stays first: the notes are added after it.
-    assert not caveats[0].startswith("CMHC marks")
+    assert not caveats[0].startswith("CMHC grades")
 
     french = plan("How have rents moved in Calgary since 2020?", "fr")
-    assert any(note.startswith("La SCHL attribue") for note in french.topics[0].caveats)
+    assert any(note.startswith("La SCHL cote") for note in french.topics[0].caveats)
 
 
 def test_plan_adds_notes_for_a_table_named_in_the_question():

@@ -525,11 +525,20 @@ def check_literals(literals: Sequence[tuple[str, str]], values: Mapping[str, set
         problems.append(
             client._m(
                 f"{column} = {text!r} matches no row"
-                + (f"; did you mean {', '.join(repr(h) for h in hint)}?" if hint else "")
+                + (
+                    f"; did you mean {', '.join(repr(h) for h in hint)}? Fix: use that value"
+                    if hint
+                    else ""
+                )
                 + f" ({column} holds {len(held)} value(s)"
                 + (f", e.g. {', '.join(repr(v) for v in sorted(held)[:5])})" if not hint else ")"),
                 f"{column} = {text!r} ne correspond à aucune ligne"
-                + (f" ; vouliez-vous dire {', '.join(repr(h) for h in hint)} ?" if hint else "")
+                + (
+                    f" ; vouliez-vous dire {', '.join(repr(h) for h in hint)} ? Solution : "
+                    "utilisez cette valeur"
+                    if hint
+                    else ""
+                )
                 + f" ({column} contient {len(held)} valeur(s)"
                 + (
                     f", p. ex. {', '.join(repr(v) for v in sorted(held)[:5])})" if not hint else ")"

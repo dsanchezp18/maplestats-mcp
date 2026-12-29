@@ -151,6 +151,12 @@ class TableDataResult(BaseModel):
     table_id: str
     table_name: str
     geography_name: str
+    dwelling_type: str | None = Field(
+        default=None,
+        description="Dwelling type the figures cover, e.g. 'Row / Apartment' (CMHC's default: row "
+        "houses and apartments combined) or 'Apartment'; choose it with filters="
+        '{"dwelling_type": "Apartment"}. Null when the table has no such choice.',
+    )
     reference_period: str | None = Field(
         default=None,
         description='The period the values refer to, in CMHC\'s words: "October 2025" for a '
