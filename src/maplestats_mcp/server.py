@@ -773,7 +773,8 @@ input schemas. Run one with call_tool(name, arguments): these tools are not
 in your tool list, so calling one by its own name fails. A table number is
 not an answer: fetch the values. For several sources, or an unclear start,
 use plan_query. Searches this server's catalogue only. No match: rephrase
-with topic words ('housing starts', not 'CMHC table').
+with topic words ('housing starts', not 'CMHC table'). Looking for a
+dataset or series, not a tool: call_tool('data_search', {query}).
 """
 
 _CALL_TOOL_DESCRIPTION = """\
@@ -809,7 +810,8 @@ Run tools with call_tool(name, arguments); they are not in your tool list.
   members={dimension: member}, latest_n or start_period/end_period), one call,
   no metadata first; a refusal lists the choices. CPI 18-10-0004, labour force
   14-10-0287, monthly GDP 36-10-0434, population 17-10-0009.
-- One other need: search_tools. Several sources: plan_query.
+- One other need: search_tools. Several sources: plan_query. Which table,
+  series or dataset holds something (any publisher): data_search.
 Cite every figure with its reference period (StatCan: context.citation; else
 provenance), keep quality flags (use with caution, too unreliable) with the
 value, and state units and scale. For a monthly StatCan headline (jobs, trade,

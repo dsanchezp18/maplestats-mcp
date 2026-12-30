@@ -106,6 +106,8 @@ PENDING = {
 # Not data sources: the plan's guidance names check_answer and the calc_ tools.
 NOT_SOURCES = {
     "plan_query",
+    # A search over the other sources, not one of its own.
+    "data_search",
     "reproduce_code",
     "reproduce_workbook",
     "check_answer",

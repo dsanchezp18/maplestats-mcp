@@ -511,6 +511,7 @@ SOURCES: dict[str, Source] = {
         "ACI",
         domain="housing",
     ),
+    "data_search": Source("Data search", "Recherche de données", "utility"),
     "docs": Source("Server documentation", "Documentation du serveur", "utility"),
     "dfo_iwls": Source(
         "Fisheries and Oceans Canada: tides and water levels",
