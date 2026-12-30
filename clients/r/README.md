@@ -4,25 +4,114 @@ A small R client for the hosted [MapleStats MCP](https://maplestats.danielstats.
 server: Canadian open data from Statistics Canada, the Bank of Canada, CMHC,
 provincial agencies and city portals, returned as tibbles with their citation
 attached. It calls the server's `/mcp` endpoint with httr2 and needs no MCP
-SDK. Design: [`docs/clients.md`](../../docs/clients.md).
+SDK. Design:
+[docs/clients.md](https://github.com/dsanchezp18/maplestats-mcp/blob/main/docs/clients.md).
 
-Not on CRAN yet. Install from GitHub:
+Install the development version from GitHub:
 
 ```r
 pak::pak("dsanchezp18/maplestats-mcp/clients/r")
 ```
 
-## Use
+## Pipelines
+
+Start a query, narrow it with `dplyr`, run it with `collect()`. Nothing is sent
+before `collect()`, so a query can be printed and checked first.
+
+| Step | Functions |
+|---|---|
+| Find data | `maple_search(source = "statcan", "boc", "cmhc", "alberta" or "quebec")`; `id` feeds the next step |
+| Start a query | `maple_table()`, `maple_series()`, `maple_cmhc()`, `maple_alberta()`, `maple_quebec()`, `maple_query()` (any other tool) |
+| Narrow it | `dplyr::filter()`, `dplyr::slice_tail(n = )` |
+| Run it | `dplyr::collect()` (a tibble) |
+| Cite and reproduce | `maple_citation()`, `maple_code()` |
+| A whole StatCan table | `maple_download()` (needs `arrow`) |
 
 ```r
 library(maplestats)
+library(dplyr)
+
+cpi <- maple_table("18-10-0004") |>
+  filter(
+    geo %in% c("Canada", "Alberta"),
+    products == "All-items",
+    ref_date >= "2024"
+  ) |>
+  collect()
+
+maple_citation(cpi)
+
+# Year-over-year change of a StatCan vector, computed by the server
+maple_series("v41690973", transform = "yoy_pct_change") |>
+  slice_tail(n = 12) |>
+  collect()
+
+# A Bank of Canada series, and the R script that fetches it without MapleStats
+rates <- maple_series("FXUSDCAD") |> slice_tail(n = 5)
+collect(rates)
+writeLines(maple_code(rates, "r"), "00_download_boc.R")
+
+# CMHC, and the Alberta Economic Dashboard
+maple_cmhc("Vacancy Rate", geography = "Toronto") |>
+  filter(bedroom_type == "Total", ref_date >= "2015") |>
+  collect()
+
+maple_alberta("UnemploymentRates_14100287") |>
+  filter(geo_name == "Alberta", sex == "Both sexes", age == "15 years and over") |>
+  slice_tail(n = 12) |>
+  collect()
+
+# A whole table, kept on disk and read without loading it
+maple_download("18-10-0004") |>
+  filter(geo == "Canada", products_and_product_groups == "All-items") |>
+  collect()
+```
+
+How `filter()` works:
+
+* On a StatCan table, a condition on one dimension (`==`, `%in%`, `!=`,
+  `str_detect()`, `startsWith()`) is matched against the table's members, and
+  only those series are requested. A dimension goes by its name (backticked if
+  it has spaces), its first word (`products`) or, for the first one, `geo`. A
+  dimension with no total needs a filter; the error lists its members.
+* Conditions on `ref_date` narrow the request. `"2024"`, `"2024-03"` and
+  `"2024-Q1"` mean the whole period.
+* Anything else (on `value`, or across columns) is applied after the rows
+  arrive. `slice_tail()` keeps the order you wrote: after a condition on
+  `value` it takes the latest matching periods.
+
+`collect()` returns the whole history unless you narrow it, asking in several
+requests when the server cuts a reply. It stops with an error rather than
+return part of a result, and a query is limited to 50 series: beyond that, use
+`maple_download()`.
+
+CMHC, Alberta and Quebec take the same verbs, applied to their own columns.
+Quebec tables arrive as the publisher lays them out. For British Columbia, use
+the [bcdata](https://github.com/bcgov/bcdata) package; this one does not repeat
+it. Other sources are reachable with `maple_query()`.
+
+## What is sent, and on what terms
+
+Each call sends the server a `maplestats-r/<version>` user agent, the tool name
+and its arguments (your search words included), and your token if you set one.
+Nothing else from your session or files is sent.
+
+The data belong to their publishers. Read `attr(x, "provenance")$licence` and
+`$commercial_use` for the terms that apply to a result, and `$caveats` for what
+to know before you use a figure.
+
+## Every tool
+
+The pipelines cover the main sources. These reach everything the server offers:
+
+```r
 
 # Find a tool: name, description, arguments and input schema, best match first
-ms_search_tools("bank of canada exchange rate")
+maple_search_tools("bank of canada exchange rate")
 
 # Run it and get rows. Wrap a length-one vector in I() when the tool
 # expects an array.
-usd_cad <- ms_get_data(
+usd_cad <- maple_get_data(
   "boc_get_observations",
   series_names = I("FXUSDCAD"),
   recent = 5
@@ -31,7 +120,7 @@ attr(usd_cad, "citation")
 attr(usd_cad, "provenance")$licence
 
 # A StatCan series carries its own citation (table, vector, release date)
-unemployment <- ms_get_data(
+unemployment <- maple_get_data(
   "wds_get_data_from_vectors",
   vector_ids = I(2062815),
   latest_n = 12
@@ -39,10 +128,10 @@ unemployment <- ms_get_data(
 attr(unemployment, "citation")
 
 # The raw result, as the server returns it (every field, the whole provenance)
-ms_call_tool("boc_get_observations", series_names = I("FXUSDCAD"), recent = 5)
+maple_call_tool("boc_get_observations", series_names = I("FXUSDCAD"), recent = 5)
 
 # The server's compact answer: a list of six or more rows is one CSV text block
-ms_call_tool(
+maple_call_tool(
   "boc_get_observations",
   series_names = I("FXUSDCAD"),
   recent = 30,
@@ -50,24 +139,24 @@ ms_call_tool(
 )
 
 # Which tools to call for a question that spans sources
-ms_plan_query("How has rent in Calgary changed against wages?")
+maple_plan_query("How has rent in Calgary changed against wages?")
 
 # A script that fetches the same data straight from the publisher, for a
 # replication package
-code <- ms_reproduce_code(
+code <- maple_reproduce_code(
   "boc_get_observations",
   list(series_names = I("FXUSDCAD"), recent = 5)
 )
 writeLines(code$scripts[[1]]$code, "code/cleaning/00_download_boc.R")
 ```
 
-`ms_get_data()` takes the result's largest list of objects as the rows (a
+`maple_get_data()` takes the result's largest list of objects as the rows (a
 series' observations become one row each, carrying the series' fields), turns
 nested fields into `parent_child` columns and cleans names to snake_case, as
 `janitor::clean_names()` does. It does not convert types: parse dates with
 `lubridate::ymd()` yourself. The attributes are `citation`, `provenance`,
 `left_out` (fields of the result beside the rows), `tool` and `arguments`;
-most dplyr verbs drop them, so read them before transforming. The rows of
+`summarise()` and joins drop them, so read them before those. The rows of
 a SQL query tool (`wds_query_series`) are read by column name; a query that matches
 nothing gives an empty tibble with those columns.
 
@@ -78,9 +167,9 @@ column `transformed_value`, with `transformed_unit` and `transformed_formula`, a
 When `frequency` combines months into quarters or years, each combined period is a row
 and there is no published `value`.
 
-`ms_get_data()` warns once (class `maplestats_warning`) when the server could not return
+`maple_get_data()` warns once (class `maplestats_warning`) when the server could not return
 some of the series, naming them, when the result
-says rows were cut or is not complete, and when no rows came back but the server says
+says rows were cut or trimmed to fit the server's size budget, or is not complete, and when no rows came back but the server says
 why, quoting the limits. `attr(x, "left_out")$failed` holds each refused series with its reason. A tool's
 standing limits do not warn: read them in `attr(x, "provenance")$limits`. A result that
 states only a total of matches, without saying how many rows it returned, does not warn:
@@ -88,14 +177,14 @@ look for the total in `attr(x, "left_out")`. A series without observations keeps
 row.
 
 Two tools have an argument called `tool` themselves. Give the tool's name first and
-unnamed: `ms_get_data("docs_find_data_documentation", tool = "boc_get_observations")`.
+unnamed: `maple_get_data("docs_find_data_documentation", tool = "boc_get_observations")`.
 
-`ms_get_data()` and `ms_call_tool()` ask the server for `detail = "full"`:
+`maple_get_data()` and `maple_call_tool()` ask the server for `detail = "full"`:
 every field the tool returns, the whole provenance and each list of rows as
 objects, so the tibble has one column for every field (status codes and
 `context_*` columns included). The server's own default, `detail = "brief"`,
 writes a list of six or more rows as one CSV text block and cuts the
-provenance, which cannot be read as rows; only `ms_call_tool()` takes
+provenance, which cannot be read as rows; only `maple_call_tool()` takes
 `detail`, for when you want that compact form. `detail` needs server 0.6.0
 (2026-11-18) or newer: an older server rejects it, so the client repeats the
 call without it and gets the full result. A note the server states once for
@@ -107,19 +196,20 @@ is empty.
 
 Errors are conditions of class `maplestats_error` with the server's message,
 which says how to fix the call. A `maplestats_rate_limited` error (the hosted
-server allows 180 requests a minute) carries `retry_after`.
+server allows 180 requests a minute) carries `retry_after`. A busy server (503)
+is asked again after 2, 5 and 10 seconds.
 
 ## Settings
 
 | Setting | Default |
 |---|---|
-| `ms_client(url = )` or `MAPLESTATS_URL` | `https://mcp.maplestats.danielstats.io/mcp` |
-| `ms_client(token = )` or `MAPLESTATS_TOKEN` | none (only a self-hosted server with `MAPLE_AUTH_TOKEN` needs one) |
-| `ms_client(timeout = )` | 240 s (the hosted server lets a call run 230 s) |
+| `maple_client(url = )` or `MAPLESTATS_URL` | `https://mcp.maplestats.danielstats.io/mcp` |
+| `maple_client(token = )` or `MAPLESTATS_TOKEN` | none (only a self-hosted server with `MAPLE_AUTH_TOKEN` needs one) |
+| `maple_client(timeout = )` | 240 s (the hosted server lets a call run 230 s) |
 
 ```r
-local <- ms_client(url = "http://127.0.0.1:8000/mcp")
-ms_search_tools("rent Calgary", client = local)
+local <- maple_client(url = "http://127.0.0.1:8000/mcp")
+maple_search_tools("rent Calgary", client = local)
 ```
 
 ## Develop

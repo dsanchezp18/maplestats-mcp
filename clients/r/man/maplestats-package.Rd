@@ -6,10 +6,13 @@
 \alias{maplestats-package}
 \title{maplestats: client for the MapleStats MCP server}
 \description{
-Search the server's tools with [ms_search_tools()], call one with
-[ms_get_data()] (a tibble with its citation attached) or
-[ms_call_tool()] (the raw result), and get a script that skips MapleStats
-with [ms_reproduce_code()].
+Find data with [maple_search()], start a query with [maple_table()],
+[maple_series()], [maple_cmhc()], [maple_alberta()], [maple_quebec()] or
+[maple_query()], narrow it with `dplyr`'s `filter()` and `slice_tail()`, and
+run it with `collect()`. [maple_download()] gets a whole StatCan table.
+[maple_citation()] and [maple_code()] cite and reproduce a result.
+Underneath, [maple_search_tools()], [maple_get_data()], [maple_call_tool()]
+and [maple_reproduce_code()] reach every tool of the server.
 }
 \seealso{
 Useful links:
@@ -21,7 +24,7 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Daniel Sanchez Pazmino \email{daniel@laboratoriolide.org}
+\strong{Maintainer}: Daniel Sanchez Pazmino \email{dsanchezp998@gmail.com} [copyright holder]
 
 }
 \keyword{internal}
