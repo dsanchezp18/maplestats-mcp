@@ -5,12 +5,12 @@ test_that("search and get_data work against the hosted server", {
     identical(Sys.getenv("MAPLESTATS_LIVE"), "1"),
     "set MAPLESTATS_LIVE=1"
   )
-  client <- ms_client()
+  client <- maple_client()
 
-  found <- ms_search_tools("bank of canada exchange rate", client = client)
+  found <- maple_search_tools("bank of canada exchange rate", client = client)
   expect_true(any(startsWith(found$name, "boc_")))
 
-  data <- ms_get_data(
+  data <- maple_get_data(
     "boc_get_observations",
     series_names = I("FXUSDCAD"),
     recent = 2,

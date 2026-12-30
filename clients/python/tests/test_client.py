@@ -877,3 +877,33 @@ def test_the_timeout_covers_the_whole_reply(pings: int) -> None:
     finally:
         slow.shutdown()
         slow.server_close()
+
+
+def test_get_data_warns_when_only_the_limits_say_rows_were_trimmed(
+    client: Client, server: FakeServer
+) -> None:
+    note = "Trimmed to fit MapleStats' 100,000-byte response budget: kept 1 of 9."
+
+    def trimmed(request: httpx.Request) -> httpx.Response | None:
+        body = json.loads(request.content)
+        if body["method"] != "tools/call":
+            return None
+        payload = {"rows": [{"a": 1}], "provenance": {"limits": note}}
+        message = {"jsonrpc": "2.0", "id": body["id"]}
+        message["result"] = {"structuredContent": payload}
+        return httpx.Response(200, json=message)
+
+    server.override = trimmed
+    with pytest.warns(UserWarning, match="Trimmed to fit"):
+        client.get_data("any_tool")
+
+
+def test_a_busy_503_is_retried(
+    client: Client, server: FakeServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr("maplestats.client.time.sleep", waits.append)
+    busy = [httpx.Response(503, headers={"retry-after": "1"})]
+    server.override = lambda request: busy.pop() if busy else None
+    client.call_tool("boc_get_observations", series_names=["FXUSDCAD"], recent=3)
+    assert waits == [2]

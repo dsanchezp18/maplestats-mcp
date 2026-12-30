@@ -175,7 +175,7 @@ not_the_refusal <- c(
 search_columns <- c("name", "description", "arguments", "input_schema")
 
 test_client <- function() {
-  ms_client(url = "https://test.invalid/mcp")
+  maple_client(url = "https://test.invalid/mcp")
 }
 
 # An override that answers every tool call with `payload`.

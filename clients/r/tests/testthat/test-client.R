@@ -1,7 +1,7 @@
 # The client against recorded responses from the hosted server (no network).
 
 boc_call <- function(client, series = "FXUSDCAD") {
-  ms_call_tool(
+  maple_call_tool(
     "boc_get_observations",
     series_names = I(series),
     recent = 3,
@@ -32,7 +32,7 @@ test_that("one session is opened and tools go through call_tool", {
 
 test_that("search_tools returns a tibble of tools", {
   server <- local_fake_server()
-  found <- ms_search_tools(
+  found <- maple_search_tools(
     "bank of canada exchange rate",
     client = test_client()
   )
@@ -51,7 +51,7 @@ test_that("search_tools returns a tibble of tools", {
 
 test_that("a brief search keeps the argument signature", {
   local_fake_server()
-  found <- ms_search_tools(
+  found <- maple_search_tools(
     "bank of canada exchange rate",
     client = test_client(),
     detail = "brief"
@@ -79,7 +79,7 @@ for (refusal in old_server_errors) {
       }
       error_response(body$id, refusal)
     }
-    found <- ms_search_tools(
+    found <- maple_search_tools(
       "bank of canada exchange rate",
       client = test_client()
     )
@@ -105,7 +105,7 @@ for (refusal in old_server_errors) {
       }
       NULL
     }
-    data <- ms_get_data(
+    data <- maple_get_data(
       "boc_get_observations",
       series_names = I("FXUSDCAD"),
       recent = 3,
@@ -144,7 +144,7 @@ for (message in not_the_refusal) {
 
     expect_error(boc_call(test_client()), class = "maplestats_error")
     expect_error(
-      ms_get_data(
+      maple_get_data(
         "boc_get_observations",
         series_names = I("FXUSDCAD"),
         recent = 3,
@@ -153,7 +153,10 @@ for (message in not_the_refusal) {
       class = "maplestats_error"
     )
     expect_error(
-      ms_search_tools("bank of canada exchange rate", client = test_client()),
+      maple_search_tools(
+        "bank of canada exchange rate",
+        client = test_client()
+      ),
       class = "maplestats_error"
     )
     methods <- purrr::map_chr(server$bodies(), "method")
@@ -175,7 +178,7 @@ test_that("the repeat without detail is made once", {
   }
 
   expect_error(
-    ms_get_data(
+    maple_get_data(
       "boc_get_observations",
       series_names = I("FXUSDCAD"),
       recent = 3,
@@ -197,7 +200,7 @@ test_that("the raw call passes detail to the server's own tools", {
   client <- test_client()
 
   # search_tools takes `detail` itself, so it goes in its arguments, as given.
-  ms_call_tool(
+  maple_call_tool(
     "search_tools",
     query = "bank of canada exchange rate",
     detail = "full",
@@ -211,7 +214,7 @@ test_that("the raw call passes detail to the server's own tools", {
   )
 
   # Without one, nothing is added.
-  ms_call_tool(
+  maple_call_tool(
     "plan_query",
     question = "Unemployment rate in Alberta",
     client = client
@@ -236,7 +239,7 @@ test_that("plan_query has no detail and the server says so", {
   }
 
   expect_error(
-    ms_call_tool(
+    maple_call_tool(
       "plan_query",
       question = "Unemployment rate in Alberta",
       detail = "full",
@@ -262,7 +265,7 @@ test_that("plan_query has no detail and the server says so", {
 
 test_that("a search with no match is an empty tibble", {
   local_fake_server()
-  found <- ms_search_tools("zzqx", client = test_client())
+  found <- maple_search_tools("zzqx", client = test_client())
 
   expect_equal(nrow(found), 0)
   expect_named(found, search_columns)
@@ -270,7 +273,10 @@ test_that("a search with no match is an empty tibble", {
 
 test_that("plan_query is called directly", {
   server <- local_fake_server()
-  plan <- ms_plan_query("Unemployment rate in Alberta", client = test_client())
+  plan <- maple_plan_query(
+    "Unemployment rate in Alberta",
+    client = test_client()
+  )
 
   expect_gt(length(plan$topics[[1]]$steps), 0)
   expect_equal(server$bodies()[[3]]$params$name, "plan_query")
@@ -278,7 +284,7 @@ test_that("plan_query is called directly", {
 
 test_that("get_data tidies Bank of Canada observations", {
   local_fake_server()
-  data <- ms_get_data(
+  data <- maple_get_data(
     "boc_get_observations",
     series_names = I("FXUSDCAD"),
     recent = 3,
@@ -303,7 +309,7 @@ test_that("get_data tidies Bank of Canada observations", {
 
 test_that("get_data unnests a series' observations", {
   local_fake_server()
-  data <- ms_get_data(
+  data <- maple_get_data(
     "wds_get_data_from_vectors",
     vector_ids = I(2062815),
     latest_n = 3,
@@ -324,7 +330,7 @@ test_that("data tools are called with full detail", {
   client <- test_client()
 
   boc_call(client)
-  ms_get_data(
+  maple_get_data(
     "boc_get_observations",
     series_names = I("FXUSDCAD"),
     recent = 3,
@@ -346,7 +352,7 @@ test_that("data tools are called with full detail", {
 
 test_that("call_tool can ask for the brief answer", {
   server <- local_fake_server()
-  ms_call_tool(
+  maple_call_tool(
     "boc_get_observations",
     series_names = I("FXUSDCAD"),
     recent = 3,
@@ -362,7 +368,7 @@ test_that("call_tool can ask for the brief answer", {
 
 test_that("a brief call returns the rows as csv text", {
   local_fake_server()
-  raw <- ms_call_tool(
+  raw <- maple_call_tool(
     "wds_get_data_from_vectors",
     vector_ids = I(2062815),
     latest_n = 12,
@@ -371,7 +377,7 @@ test_that("a brief call returns the rows as csv text", {
   )
 
   # What the server's default answer holds for twelve rows, and what
-  # ms_get_data() would be unable to read as rows.
+  # maple_get_data() would be unable to read as rows.
   block <- raw$series[[1]]$observations
   expect_equal(block$format, "csv")
   expect_equal(block$rows, 12)
@@ -395,7 +401,7 @@ test_that("a long StatCan result becomes one row per observation", {
   server <- local_fake_server()
 
   # Twelve observations: the server's brief result would hold them as CSV text.
-  data <- ms_get_data(
+  data <- maple_get_data(
     "wds_get_data_from_vectors",
     vector_ids = I(2062815),
     latest_n = 12,
@@ -424,7 +430,7 @@ test_that("a long StatCan result becomes one row per observation", {
 
 test_that("a long Bank of Canada result becomes one row per date", {
   server <- local_fake_server()
-  data <- ms_get_data(
+  data <- maple_get_data(
     "boc_get_observations",
     series_names = I("FXUSDCAD"),
     recent = 12,
@@ -462,7 +468,7 @@ test_that("notes the server states once are written back into the rows", {
   # wds_two was shaped by the server's own shape(): the note both series
   # share is in a top-level `shared_notes` list and each series holds a
   # reference.
-  raw <- ms_call_tool(
+  raw <- maple_call_tool(
     "wds_get_data_from_vectors",
     vector_ids = I(c(2062810, 2062811)),
     latest_n = 3,
@@ -471,7 +477,7 @@ test_that("notes the server states once are written back into the rows", {
   expect_equal(raw$shared_notes, list(scale_note))
   expect_equal(raw$series[[1]]$context$notes[[1]], "shared_notes[0]")
 
-  data <- ms_get_data(
+  data <- maple_get_data(
     "wds_get_data_from_vectors",
     vector_ids = I(c(2062810, 2062811)),
     latest_n = 3,
@@ -537,7 +543,7 @@ test_that("a tool error raises with the server's message", {
 
 test_that("reproduce_code returns the scripts", {
   local_fake_server()
-  code <- ms_reproduce_code(
+  code <- maple_reproduce_code(
     "boc_get_observations",
     list(series_names = I("FXUSDCAD"), recent = 3),
     language = "python",
@@ -576,7 +582,7 @@ test_that("a rate limit raises with retry_after", {
   }
 
   error <- expect_error(
-    ms_search_tools("anything", client = test_client()),
+    maple_search_tools("anything", client = test_client()),
     class = "maplestats_rate_limited"
   )
   expect_equal(error$retry_after, 12)
@@ -587,7 +593,7 @@ test_that("an HTTP error raises", {
   server$override <- function(request) httr2::response(status_code = 503)
 
   expect_error(
-    ms_search_tools("anything", client = test_client()),
+    maple_search_tools("anything", client = test_client()),
     "HTTP 503",
     class = "maplestats_error"
   )
@@ -598,7 +604,7 @@ test_that("a status that is not 2xx raises", {
   server$override <- function(request) httr2::response(status_code = 304)
 
   expect_error(
-    ms_search_tools("anything", client = test_client()),
+    maple_search_tools("anything", client = test_client()),
     "HTTP 304",
     class = "maplestats_error"
   )
@@ -610,7 +616,7 @@ test_that("url and token come from the environment", {
     MAPLESTATS_TOKEN = "secret"
   )
   server <- local_fake_server()
-  ms_search_tools("bank of canada exchange rate", client = ms_client())
+  maple_search_tools("bank of canada exchange rate", client = maple_client())
 
   expect_equal(server$seen[[1]]$url, "https://self.hosted/mcp")
   expect_equal(
@@ -674,7 +680,7 @@ test_that("a transform is a numeric column", {
   server$override <- answer_with(
     computed_values$a_change_goes_on_its_published_row$payload
   )
-  data <- ms_get_data(
+  data <- maple_get_data(
     "wds_get_data_from_vectors",
     transform = "yoy_pct_change",
     client = test_client()
@@ -702,7 +708,7 @@ test_that("an input schema keeps every digit", {
   server$override <- answer_with(
     list(list(name = "a_tool", inputSchema = schema))
   )
-  found <- ms_search_tools("a tool", client = test_client())
+  found <- maple_search_tools("a tool", client = test_client())
 
   expect_match(found$input_schema, "0.123456", fixed = TRUE)
 })
@@ -717,7 +723,7 @@ test_that("refused series warn once", {
   server$override <- answer_with(payload)
 
   warnings <- testthat::capture_warnings(
-    ms_get_data(
+    maple_get_data(
       "wds_get_data_from_vectors",
       vector_ids = 1:3,
       client = test_client()
@@ -737,7 +743,7 @@ test_that("figures repeated by an inner list warn", {
   case <- row_rules$an_inner_field_does_not_replace_the_outer_one
   server$override <- answer_with(case$payload)
   expect_warning(
-    data <- ms_get_data("research_awards_search", client = test_client()),
+    data <- maple_get_data("research_awards_search", client = test_client()),
     "own figures \\(amount\\) repeat"
   )
   expect_equal(data$institution, c("Polytechnique", "Polytechnique", "Laval"))
@@ -751,7 +757,7 @@ test_that("a call with only refused series warns", {
   )
 
   warnings <- testthat::capture_warnings(
-    data <- ms_get_data(
+    data <- maple_get_data(
       "wds_get_data_from_vectors",
       vector_ids = I(3),
       client = test_client()
@@ -769,7 +775,7 @@ test_that("a call with only refused series warns", {
 test_that("an empty query keeps its column names", {
   server <- local_fake_server()
   server$override <- answer_with(row_rules$an_empty_query_has_no_rows$payload)
-  data <- ms_get_data("wds_query_series", client = test_client())
+  data <- maple_get_data("wds_query_series", client = test_client())
 
   expect_equal(nrow(data), 0)
   expect_named(data, c("year", "avg", "avg_2"))
@@ -784,7 +790,7 @@ test_that("only cut rows quote the limits", {
       provenance = list(source = "wds", limits = "At most 2 rows.")
     ))
     testthat::capture_warnings({
-      data <- ms_get_data("a_tool", client = test_client())
+      data <- maple_get_data("a_tool", client = test_client())
       expect_equal(attr(data, "provenance")$limits, "At most 2 rows.")
     })
   }
@@ -849,7 +855,9 @@ test_that("a read that stopped early quotes its coverage", {
     provenance = list(source = "hc", coverage = "PARTIAL: stopped at 40 MB.")
   ))
   expect_equal(
-    testthat::capture_warnings(ms_get_data("a_tool", client = test_client())),
+    testthat::capture_warnings(
+      maple_get_data("a_tool", client = test_client())
+    ),
     paste(
       "a_tool: The result does not cover all that was asked for",
       "(complete is false).",
@@ -870,7 +878,7 @@ test_that("an empty result quotes what the server asks for", {
     provenance = list(source = "ckan-x", limits = limits)
   ))
   warnings <- testthat::capture_warnings(
-    data <- ms_get_data("ckan_read_resource", client = test_client())
+    data <- maple_get_data("ckan_read_resource", client = test_client())
   )
   expect_equal(
     warnings,
@@ -882,7 +890,7 @@ test_that("an empty result quotes what the server asks for", {
 test_that("a redirect keeps the request a POST", {
   # The number is curl's CURL_REDIR_POST_301 | CURL_REDIR_POST_302.
   server <- local_fake_server()
-  ms_get_data(
+  maple_get_data(
     "wds_get_data_from_vectors",
     vector_ids = I(2062815),
     latest_n = 3,
@@ -895,7 +903,7 @@ test_that("a redirect keeps the request a POST", {
 test_that("a complete result does not warn", {
   local_fake_server()
   expect_no_warning(
-    ms_get_data(
+    maple_get_data(
       "wds_get_data_from_vectors",
       vector_ids = I(2062815),
       latest_n = 3,
@@ -911,7 +919,7 @@ test_that("a `results` field is not read as `result`", {
     total = 9L,
     provenance = list(source = "statcan-rdaas", url = "https://example.org/")
   ))
-  data <- ms_get_data("rdaas_search_classifications", client = test_client())
+  data <- maple_get_data("rdaas_search_classifications", client = test_client())
 
   expect_equal(data$code, c("A", "B"))
   expect_equal(attr(data, "provenance")$source, "statcan-rdaas")
@@ -941,19 +949,19 @@ test_that("a tool can have an argument called tool", {
   server$override <- answer_with(list(rows = list(list(a = 1L))))
   client <- test_client()
 
-  data <- ms_get_data(
+  data <- maple_get_data(
     "docs_find_data_documentation",
     tool = "boc_get_observations",
     client = client
   )
-  ms_call_tool(
+  maple_call_tool(
     "docs_find_data_documentation",
     tool = "boc_get_observations",
     client = client
   )
 
   # Naming the tool itself still works.
-  ms_call_tool(tool = "boc_get_observations", recent = 3, client = client)
+  maple_call_tool(tool = "boc_get_observations", recent = 3, client = client)
 
   calls <- server$bodies() |>
     purrr::keep(\(body) identical(body$method, "tools/call")) |>
