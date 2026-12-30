@@ -71,6 +71,7 @@ public final class Driver {
                 tidy.put("citations", Tidy.citations(payload));
                 tidy.put("matched", Tidy.matched(payload));
                 tidy.put("unread", Tidy.unread(payload));
+                tidy.put("nothing", Tidy.nothing(payload));
                 return tidy;
             case "nothing":
                 throw Tidy.nothingFound("a_tool", request.get("payload"));

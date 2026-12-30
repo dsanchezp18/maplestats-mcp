@@ -34,6 +34,8 @@ SHAPES = {
     "wide": {"result": [{f"v{i}": i for i in range(3000)}]},
     "partial": {"series": [{"v": 1}], "failed": REFUSED, "provenance": PROVENANCE},
     "refused": {"series": [], "failed": REFUSED, "provenance": PROVENANCE},
+    # Text that Stata would run or expand, were it put in a macro as it is.
+    "hostile": {"series": [{"v": 1}], "provenance": {"source": "x", "licence": "`=1+1' $S_DATE"}},
     "span": {
         "series": [
             {

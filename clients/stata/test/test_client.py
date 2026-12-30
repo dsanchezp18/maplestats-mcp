@@ -152,6 +152,12 @@ class ClientTest(unittest.TestCase):
             answer = self.ask({"do": "nothing", "payload": sheets | {"provenance": provenance}})[0]
             self.assertEqual((answer["rc"], answer["error"]), (2000, expected))
 
+    def test_an_empty_search_found_nothing(self) -> None:
+        # Its counts came in as one observation, over the data in memory.
+        search = {"series": [], "total_count": 0}
+        answer = self.ask({"do": "tidy", "payload": search})[0]["value"]
+        self.assertTrue(answer["nothing"])
+
     def test_a_part_of_the_reports_is_said_to_be_one(self) -> None:
         reports = {"reports": [{"id": 1}, {"id": 2}], "returned_count": 2, "reports_matched": 5}
         stopped = {"complete": False, "provenance": {"coverage": "PARTIAL: stopped at 40 MB."}}
