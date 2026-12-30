@@ -98,8 +98,11 @@ function post_message(client::Client, body)
     end
     client.token === nothing || push!(headers, "authorization" => "Bearer $(client.token)")
 
-    send() =
-        client.transport(client.url, headers, JSON3.write(body); timeout=client.timeout)
+    function send()
+        return client.transport(
+            client.url, headers, JSON3.write(body); timeout=client.timeout
+        )
+    end
     status, response_headers, text = send()
 
     # A busy server refuses the call before it starts, so asking again is safe.

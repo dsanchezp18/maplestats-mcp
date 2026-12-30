@@ -645,7 +645,7 @@ end
 
     @testset "a piped series collects, cites and gives a script" begin
         client = fake_client(FakeServer())
-        data = maple_series("FXUSDCAD"; client) |> q -> last(q, 3) |> DataFrame
+        data = (q -> DataFrame(last(q, 3)))(maple_series("FXUSDCAD"; client))
         @test size(data, 1) == 3
         @test occursin("FXUSDCAD", only(maple_citation(data)))
         query = last(maple_series("FXUSDCAD"; client), 3)
@@ -668,11 +668,9 @@ end
         server = FakeServer()
         server.override = answer_with(metadata_reply)
         client = fake_client(server)
-        query =
-            maple_table("18-10-0004"; client) |>
-            filter("Geography" => startswith("A")) |>
-            filter("ref_date" => >=("2024-01")) |>
-            filter(:value => >(100))
+        query = filter(:value => >(100))(filter("ref_date" => >=("2024-01"))(filter(
+            "Geography" => startswith("A")
+        )(maple_table("18-10-0004"; client))))
         asked(q) = MapleStats.whole_call(q, MapleStats.plan_steps(q))
         _, arguments = asked(query)
         @test arguments["members"] == Dict("Geography" => "Alberta")
@@ -753,7 +751,7 @@ end
             @test occursin("14-10-0287-01", only(maple_citation(data)))
             # Cached: no zip and no server call the second time.
             again = maple_download(14100287; dir=joinpath(dir, "cache"))
-            rows = DataFrame(filter(again; ref_date=<=("2024-01")))
+            rows = DataFrame(filter(again; ref_date=(<=("2024-01"))))
             @test size(rows, 1) == 1
             table = again = nothing
             GC.gc()
