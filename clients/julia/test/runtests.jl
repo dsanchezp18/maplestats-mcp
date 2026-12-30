@@ -668,9 +668,11 @@ end
         server = FakeServer()
         server.override = answer_with(metadata_reply)
         client = fake_client(server)
-        query = filter(:value => >(100))(filter("ref_date" => >=("2024-01"))(filter(
-            "Geography" => startswith("A")
-        )(maple_table("18-10-0004"; client))))
+        query = filter(:value => >(100))(
+            filter("ref_date" => >=("2024-01"))(
+                filter("Geography" => startswith("A"))(maple_table("18-10-0004"; client))
+            ),
+        )
         asked(q) = MapleStats.whole_call(q, MapleStats.plan_steps(q))
         _, arguments = asked(query)
         @test arguments["members"] == Dict("Geography" => "Alberta")
