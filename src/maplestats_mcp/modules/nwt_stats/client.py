@@ -407,7 +407,28 @@ async def search_files(
             lang,
         )
     chosen = [_check_topic(topic, lang)] if topic else list(constants.TOPICS)
-    loaded = await asyncio.gather(*(_topic_files(t, lang) for t in chosen), return_exceptions=True)
+    # All 39 pages at once let a slow site time out on enough requests to open the host's
+    # breaker, cutting off the other nwt_stats tools. A few at a time, and none after two
+    # outages, keeps the failures below the breaker's five.
+    gate = asyncio.Semaphore(constants.SEARCH_CONCURRENCY)
+    outages: list[Exception] = []
+
+    async def load(name: str) -> tuple[list[FileEntry], bool]:
+        async with gate:
+            if len(outages) >= constants.SEARCH_MAX_OUTAGES:
+                raise outages[0]
+            try:
+                return await _topic_files(name, lang)
+            except UpstreamError as exc:
+                cause = exc.__context__
+                if isinstance(cause, httpx.HTTPStatusError) and cause.response.status_code >= 500:
+                    outages.append(exc)
+                raise
+            except UpstreamUnavailable as exc:
+                outages.append(exc)
+                raise
+
+    loaded = await asyncio.gather(*(load(t) for t in chosen), return_exceptions=True)
     files: list[FileEntry] = []
     failed: list[str] = []
     cached = True

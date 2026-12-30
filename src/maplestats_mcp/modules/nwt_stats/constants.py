@@ -188,6 +188,10 @@ RATE_LIMIT_SOURCE = "nwt-stats"
 RATE_LIMIT_PER_SECOND = 2.0
 RATE_LIMIT_CAPACITY = 4.0
 
+# A search of every topic: pages read at once, and outages after which it stops asking.
+SEARCH_CONCURRENCY = 3
+SEARCH_MAX_OUTAGES = 2
+
 CACHE_TTL_PAGE_SECONDS = 6 * 60 * 60
 CACHE_TTL_FILE_SECONDS = 6 * 60 * 60
 

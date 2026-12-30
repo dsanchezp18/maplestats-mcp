@@ -1631,7 +1631,8 @@ async def _station_rows(url: str) -> tuple[dict[str, list[str]], bool]:
         )
         return summary.finish()
 
-    return await cached_fetch(f"bc_env:stations:{url}", constants.CACHE_TTL_HOURLY_SECONDS, fetch)
+    # Streaming Stage.csv took 66-70 s (2026-12-30), and the stations seldom change.
+    return await cached_fetch(f"bc_env:stations:{url}", constants.CACHE_TTL_LIST_SECONDS, fetch)
 
 
 async def list_hydrometric_stations(
@@ -1700,8 +1701,11 @@ async def list_hydrometric_stations(
             lang,
             freshness=pick(
                 lang,
-                "Rewritten hourly.",
-                "Réécrit toutes les heures.",
+                "Files rewritten hourly; this list is cached up to 6 hours, so latest_utc can "
+                "lag (bc_env_get_hydrometric_data reads current values).",
+                "Fichiers réécrits toutes les heures ; cette liste reste en cache jusqu'à "
+                "6 heures, donc latest_utc peut retarder (bc_env_get_hydrometric_data lit les "
+                "valeurs courantes).",
             ),
         ),
     )

@@ -975,6 +975,19 @@ def _danger_freshness(lang: str) -> str:
     )
 
 
+def _old_rating_note(rated: datetime | None, lang: str) -> str | None:
+    """A warning when the layer still holds ratings from days ago (2 months, 2026-12-30)."""
+    if rated is None or datetime.now(UTC) - rated <= timedelta(days=c.DANGER_STALE_DAYS):
+        return None
+    day = rated.date().isoformat()
+    return fr_or_en(
+        lang,
+        f"This rating is old: it was last updated on {day} and is not today's fire danger.",
+        f"Cette cote est ancienne : sa dernière mise à jour date du {day} ; ce n'est pas le "
+        "danger d'incendie d'aujourd'hui.",
+    )
+
+
 def _severity(danger_class: str | None) -> int:
     return c.DANGER_CLASSES.index(danger_class) if danger_class in c.DANGER_CLASSES else -1
 
@@ -1002,6 +1015,7 @@ async def get_fire_danger(latitude: float, longitude: float, *, lang: str = "en"
     # A point on a shared edge can touch two polygons; report the more severe.
     best = max(rows, key=lambda a: _severity(a.get("Fire_Danger")), default=None)
     danger_class = best.get("Fire_Danger") if best else None
+    rated = _utc(best.get("Last_Updated")) if best else None
     return DangerAtPoint(
         latitude=latitude,
         longitude=longitude,
@@ -1011,11 +1025,11 @@ async def get_fire_danger(latitude: float, longitude: float, *, lang: str = "en"
             if danger_class
             else None
         ),
-        rating_timestamp=_utc(best.get("Last_Updated")) if best else None,
+        rating_timestamp=rated,
         # Not "outside Alberta": late in the season the layer shrinks (20 polygons
         # and none over Edmonton on 2026-10-29), so an Alberta point can be unrated.
         note=(
-            None
+            _old_rating_note(rated, lang)
             if best
             else fr_or_en(
                 lang,
@@ -1029,7 +1043,8 @@ async def get_fire_danger(latitude: float, longitude: float, *, lang: str = "en"
             "DangerAtPoint",
             f"{c.DANGER}/query",
             was_cached,
-            as_of=await _layer_as_of(c.DANGER),
+            # The layer's edit date moves even when the ratings do not.
+            as_of=rated or await _layer_as_of(c.DANGER),
             freshness=_danger_freshness(lang),
             coverage=fr_or_en(
                 lang,
@@ -1099,13 +1114,15 @@ async def summarize_fire_danger(
         ),
         default=None,
     )
+    old = _old_rating_note(updated, lang)
     return DangerSummary(
         bbox=bbox,
         most_severe_class=counts[0].danger_class if counts else None,
         classes=counts,
         total_polygons=sum(d.polygons for d in counts),
         rating_timestamp=updated,
-        note=fr_or_en(
+        note=(f"{old} " if old else "")
+        + fr_or_en(
             lang,
             "Counts are rating polygons, not area: the polygons differ in size, so a class's "
             "share of polygons is not its share of the land.",
@@ -1117,7 +1134,7 @@ async def summarize_fire_danger(
             "DangerSummary",
             f"{c.DANGER}/query",
             was_cached,
-            as_of=await _layer_as_of(c.DANGER),
+            as_of=updated or await _layer_as_of(c.DANGER),
             freshness=_danger_freshness(lang),
             coverage=fr_or_en(
                 lang,

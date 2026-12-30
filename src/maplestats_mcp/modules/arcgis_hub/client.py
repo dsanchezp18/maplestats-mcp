@@ -13,6 +13,7 @@ domain; they now share this one client keyed by `portal`.
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from maplestats_mcp.modules.arcgis_hub import constants
@@ -398,6 +399,17 @@ async def get_dataset(portal: str, item_id: str, lang: str = "en") -> ItemDetail
     )
 
 
+def _iso_date(value: Any) -> Any:
+    """An esriFieldTypeDate (epoch milliseconds, UTC) as ISO 8601; else as given."""
+    if not isinstance(value, (int, float)):
+        return value
+    try:
+        # Not fromtimestamp: Windows refuses dates before 1970.
+        return (datetime(1970, 1, 1, tzinfo=UTC) + timedelta(milliseconds=value)).isoformat()
+    except OverflowError:
+        return value
+
+
 async def query_feature_layer(
     portal: str,
     item_id: str,
@@ -522,9 +534,16 @@ async def query_feature_layer(
     cache_key = f"{config.source}:query:{request_key!r}"
     body, was_cached = await cached_fetch(cache_key, constants.CACHE_TTL_ROWS_SECONDS, fetch)
     features = list_or_empty(body, "features")
+    dates = {
+        field["name"]
+        for field in list_or_empty(body, "fields")
+        if field.get("type") == "esriFieldTypeDate"
+    }
     rows: list[dict[str, Any]] = []
     for record in features:
         row = dict(record.get("attributes") or {})
+        for name in dates & row.keys():
+            row[name] = _iso_date(row[name])
         if return_geometry and record.get("geometry") is not None:
             row["_geometry"] = record["geometry"]
         rows.append(row)

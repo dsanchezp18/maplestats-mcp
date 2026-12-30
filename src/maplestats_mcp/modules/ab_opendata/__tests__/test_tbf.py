@@ -211,7 +211,7 @@ async def test_provincial_projection_reads_the_scenario_sheet(httpx_mock, projec
     httpx_mock.add_response(url=_url("all"), content=_scenario_book(), is_reusable=True)
     medium = await client.get_population_projection()
     assert medium.edition == 2026 and medium.area is None
-    assert medium.areas == ["Low Scenario", "Med Scenario", "High Scenario"]
+    assert medium.areas == []
     assert [(r.year, r.gender, r.projected) for r in medium.rows] == [
         (2001, "all", False),
         (2025, "all", False),

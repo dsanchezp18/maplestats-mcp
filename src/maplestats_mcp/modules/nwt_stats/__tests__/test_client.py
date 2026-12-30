@@ -13,10 +13,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import httpx
 import pytest
 
 from maplestats_mcp.modules.nwt_stats import client, constants
-from maplestats_mcp.shared.errors import NotFound
+from maplestats_mcp.shared.errors import NotFound, UpstreamUnavailable
 
 _HERE = Path(__file__).parent
 _CENSUS = "https://www.statsnwt.ca/en/Canadian-Census"
@@ -101,6 +102,14 @@ async def test_search_names_a_topic_whose_page_is_not_a_topic_page(httpx_mock):
     assert {f.topic for f in result.files} == {"census"}
     limits = result.provenance.limits or ""
     assert "did not answer" in limits and "gdp" in limits and "census" not in limits
+
+
+async def test_search_stops_asking_after_outages(httpx_mock):
+    httpx_mock.add_exception(httpx.ConnectTimeout("slow"), is_reusable=True)
+    with pytest.raises(UpstreamUnavailable):
+        await client.search_files("mother tongue")
+    # Three pages at once, each tried three times, and no fourth page.
+    assert len({str(r.url) for r in httpx_mock.get_requests()}) <= 4
 
 
 async def test_read_a_table_export(httpx_mock):

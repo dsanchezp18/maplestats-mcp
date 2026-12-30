@@ -70,6 +70,8 @@ FIRE_GROUP_FIELDS = {
 }
 
 DANGER_CLASSES = ("Low", "Moderate", "High", "Very High", "Extreme")
+# Ratings are meant to be daily; older than this, the answer says so.
+DANGER_STALE_DAYS = 3
 # Meanings from the fire danger item description on ArcGIS Online.
 DANGER_MEANING = {
     "Low": "Fire can still ignite but is not expected to spread to deeper vegetation layers or larger fuels.",

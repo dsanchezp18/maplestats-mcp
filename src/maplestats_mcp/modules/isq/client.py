@@ -36,6 +36,7 @@ import io
 import json
 import re
 import unicodedata
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
@@ -70,6 +71,17 @@ _SPACES = re.compile(r"[\s  ]")
 
 _OUTAGE_TIMEOUT_SECONDS = 30.0
 
+# The query or table the running call asked for, so an outage adds the StatCan
+# population pointer only where it answers the question.
+_SUBJECT: ContextVar[str] = ContextVar("maplestats_isq_subject", default="")
+_POPULATION = re.compile(r"popul|d[eé]mograph|migra", re.IGNORECASE)
+
+
+def _outage_note() -> str:
+    if not _POPULATION.search(_SUBJECT.get()):
+        return ""
+    return " " + pick(call_lang(), constants.REGIONS_FALLBACK_EN, constants.REGIONS_FALLBACK_FR)
+
 
 async def _get(url: str, params: dict[str, Any] | None = None) -> str:
     # Streamed under the cap (a declared Content-Length above it is refused
@@ -88,23 +100,20 @@ async def _get(url: str, params: dict[str, Any] | None = None) -> str:
                 timeout=12.0,
             )
     except TimeoutError as exc:
-        note = pick(call_lang(), constants.REGIONS_FALLBACK_EN, constants.REGIONS_FALLBACK_FR)
         message = pick(
             call_lang(),
             "ISQ did not respond in time; try again later.",
             "ISQ ne répond pas à temps ; réessayez plus tard.",
         )
-        raise UpstreamUnavailable(f"{message} {note}") from exc
+        raise UpstreamUnavailable(f"{message}{_outage_note()}") from exc
     except UpstreamError as exc:
         cause = exc.__cause__
         if not isinstance(cause, httpx.HTTPStatusError) or cause.response.status_code < 500:
             raise
-        note = pick(call_lang(), constants.REGIONS_FALLBACK_EN, constants.REGIONS_FALLBACK_FR)
-        raise UpstreamUnavailable(f"{exc} {note}") from exc
+        raise UpstreamUnavailable(f"{exc}{_outage_note()}") from exc
     except UpstreamUnavailable as exc:
         # The same class, so a paused host still reads as paused.
-        note = pick(call_lang(), constants.REGIONS_FALLBACK_EN, constants.REGIONS_FALLBACK_FR)
-        exc.args = (f"{exc} {note}",)
+        exc.args = (f"{exc}{_outage_note()}",)
         raise
     return downloaded.body.decode("utf-8", errors="replace")
 
@@ -203,6 +212,7 @@ async def search_tables(
             "isq : query doit contenir au moins un mot.",
             lang,
         )
+    _SUBJECT.set(query)
     urls, cached = await _sitemap(lang)
     by_slug: dict[str, IsqTableHit] = {}
     for url in urls:
@@ -644,6 +654,7 @@ async def get_table(
             "isq : offset doit être égal ou supérieur à 0.",
             lang,
         )
+    _SUBJECT.set(table)
     url = _page_url(table, lang)
     try:
         page = await _page(url, lang)

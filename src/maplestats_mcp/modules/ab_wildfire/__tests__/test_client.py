@@ -483,7 +483,8 @@ async def test_danger_at_a_point_takes_the_more_severe_polygon_on_an_edge(server
     query = server.queries[-1][1]
     assert query["geometry"] == "-113.4938,53.5461"
     assert query["inSR"] == "4326"
-    assert result.provenance.as_of is not None
+    # The rating's own time, not the layer's edit date.
+    assert result.provenance.as_of == result.rating_timestamp
 
 
 async def test_danger_outside_alberta_is_a_null_class_with_a_note(server):
