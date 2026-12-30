@@ -119,6 +119,8 @@ class ProductPage:
     licence: str | None
     downloads: list[Download]
     fields: list[tuple[str, str]]
+    # True when the downloads are the stored addresses, not read from StatCan's page.
+    stored: bool = False
 
 
 def parse_downloads(page: str, page_url: str) -> list[Download]:

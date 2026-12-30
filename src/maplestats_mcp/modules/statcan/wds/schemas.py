@@ -418,6 +418,7 @@ class ChangedCubeEntry(BaseModel):
 
 
 class ChangedCubeList(BaseModel):
+    release_date: str | None = None  # the day the list is for (YYYY-MM-DD)
     cubes: list[ChangedCubeEntry]
     provenance: Provenance
 

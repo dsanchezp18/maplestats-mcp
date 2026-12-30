@@ -179,21 +179,6 @@ _DESCRIPTION_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
         ("; statcan_delta_list_real_time_tables pairs the 19 with their regular tables", ""),
     ),
     "statcan_daily_get_article": ((" or statcan_daily_search_archive", ""),),
-    "statcan_surveys_search_surveys": (
-        (
-            (
-                "Distinct from statcan_reference_search_documents/search_analysis "
-                "(documents about surveys) and from"
-            ),
-            "Distinct from",
-        ),
-    ),
-    "statcan_surveys_get_survey_metadata": (
-        (
-            "not here: read them with statcan_reference_get_section_text",
-            "not here: look for the guide on Statistics Canada's site",
-        ),
-    ),
     "cmhc_list_categories": (
         (
             (

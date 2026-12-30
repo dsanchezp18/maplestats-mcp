@@ -78,7 +78,25 @@ function record_lists(payload)
     return found
 end
 
-scalar_text(v) = v === nothing ? "" : string(v)
+"""A list item as Python's str() writes it, which is what the other clients join."""
+scalar_text(v) = string(v)
+scalar_text(::Nothing) = ""
+scalar_text(v::Bool) = v ? "True" : "False"
+
+# Python writes 1234567.5 and 1e-07 where Julia writes 1.2345675e6 and 1.0e-7. A
+# whole number such as 2.0 stays "2": JSON3 has already read it as an integer.
+function scalar_text(v::AbstractFloat)
+    mantissa, exponent... = split(string(Float64(v)), 'e')
+    isempty(exponent) && return String(mantissa)
+    power = parse(Int, only(exponent))
+    if 0 <= power < 16
+        sign = startswith(mantissa, '-') ? "-" : ""
+        digits = rpad(filter(isdigit, mantissa), power + 2, '0')
+        return "$(sign)$(digits[1:(power + 1)]).$(digits[(power + 2):end])"
+    end
+    short = endswith(mantissa, ".0") ? mantissa[1:(end - 2)] : mantissa
+    return "$(short)e$(power < 0 ? '-' : '+')$(lpad(abs(power), 2, '0'))"
+end
 
 """Nested objects become dotted names; lists become text."""
 function flatten_record(record, prefix::String="")
@@ -99,8 +117,9 @@ function flatten_record(record, prefix::String="")
 end
 
 """Whether `path` leads to the list at `best_path` or to an object that holds it."""
-holds(path::Vector{String}, best_path::Vector{String}) =
-    length(path) < length(best_path) && best_path[1:length(path)] == path
+function holds(path::Vector{String}, best_path::Vector{String})
+    return length(path) < length(best_path) && best_path[1:length(path)] == path
+end
 
 """
 The result's fields outside the rows, by dotted name. `failed` (the series the source
@@ -183,7 +202,8 @@ function all_matched(computed, periods)
         get_key(computed, "periods_per_year") !=
         get_key(computed, "source_periods_per_year")
     return !combined && all(get_key(computed, "points")) do point
-        get_key(point, "value") === nothing || !isdisjoint(row_periods(point), periods)
+        return get_key(point, "value") === nothing ||
+               !isdisjoint(row_periods(point), periods)
     end
 end
 
@@ -507,7 +527,7 @@ function rows_to_frame(rows::Vector{Record}, columns=column_names(nothing, rows)
         values = map(rows) do row
             at = findfirst(p -> first(p) == column, row)
             value = at === nothing ? missing : last(row[at])
-            value === nothing ? missing : value
+            return value === nothing ? missing : value
         end
         frame[!, name] = column_vector(values)
     end
@@ -546,6 +566,10 @@ const MATCHED = (
 const RETURNED = (
     "returned_count", "returned", "rows_returned", "records_returned", "number_returned"
 )
+# The server's words for rows it left out, in either language. A full result carries no
+# flag when the server trims it to its byte budget: only `provenance.limits` says so.
+const CUT_WORDS = r"Trimmed to fit|Returned the most recent|cut at|Réponse réduite|Seules les"i
+
 # False when the server stopped before the end of the source, or a period asked for is not
 # published: what is missing is not in its counts.
 const COMPLETE = ("complete", "scan_complete")
@@ -566,6 +590,15 @@ function cut_text(payload)
     (isempty(matched) || isempty(returned)) && return nothing
     first(returned) < first(matched) || return nothing
     return "$(first(returned)) of $(first(matched)) rows returned."
+end
+
+"""Whether the server cut rows or stopped before the end of what was asked."""
+function was_cut(payload)
+    is_object(payload) || return false
+    limits = string(something(get_key(result_provenance(payload), "limits"), ""))
+    return cut_text(payload) !== nothing ||
+           occursin(CUT_WORDS, limits) ||
+           any(name -> get_key(payload, name) === false, COMPLETE)
 end
 
 """
@@ -591,6 +624,9 @@ function warning_text(payload; empty::Bool=false)
     limits, coverage = stated("limits"), stated("coverage")
     said = String[]
     cut = cut_text(payload)
+    if cut === nothing && occursin(CUT_WORDS, string(limits))
+        cut = "The server cut the result."
+    end
     cut === nothing || push!(said, cut)
     unread = filter(name -> get_key(payload, name) === false, collect(COMPLETE))
     if !isempty(unread)

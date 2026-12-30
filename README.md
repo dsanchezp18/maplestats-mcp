@@ -67,7 +67,7 @@ chiffre revient avec sa citation, ses indicateurs de qualité et sa licence.*
   (`provenance.commercial_use`; the AESO's market data, for one, are
   `not_allowed`).
 - **StatCan's data and its documentation.** Besides tables and vectors, the
-  server reaches definitions, methods and analysis (`statcan_reference_*`),
+  server reaches definitions, methods and analysis (`statcan_reference_*`, retired on 2026-12-30 while StatCan blocks those pages),
   the survey directory and IMDB metadata (`statcan_surveys_*`), PUMF codebooks
   and user guides (`statcan_pumf_*`), The Daily's articles and release tables
   (`statcan_daily_*`) and classifications (`rdaas_*`).
@@ -303,7 +303,7 @@ by a person
 
 ## What it covers
 
-555 tools in 110 modules. Read `docs://catalogue` (or `docs_read_resource` through `call_tool`) for the full, bilingual list.
+550 tools in 110 modules. Read `docs://catalogue` (or `docs_read_resource` through `call_tool`) for the full, bilingual list.
 
 | Area | Tool prefixes | Covers |
 |---|---|---|
@@ -450,7 +450,8 @@ sécurité"), and reports it.
 | `MAPLE_LAST_GOOD_MB` | `32` | Memory for the last good copy of each result, served (with its date) when a refresh meets a bot check; 0 turns it off |
 | `MAPLE_PARSE_WORKERS` / `MAPLE_PARSE_TIMEOUT_SECONDS` | `4` / `60` | Threads for parsing Excel and CSV files, and the time one parse may take |
 | `MAPLE_TOOL_TIMEOUT_SECONDS` | `120` | Longest a tool call may run |
-| `MAPLE_OCR`, `MAPLE_OCR_MEMORY_MB` | `0`, `1024` | `1` lets `statcan_reference_get_section_text` read the pages of a scanned PDF (no text layer) by OCR: the `[ocr]` extra (`pip install "maplestats-mcp[ocr]"`, pypdfium2) and the system's `tesseract` program with its English and French data (the Docker image has both) must be installed; otherwise those pages come back empty with a note. One page is read at a time, 10 pages at most per call (5 by default), within the 40 s PDF budget, at up to 12 megapixels a page. The memory value caps the tesseract child's address space (enforced on Linux only; `0` turns it off) |
+| `MAPLE_STATCAN_REFERENCE` | `0` | `1` brings back the five `statcan_reference_*` tools, retired on 2026-12-30 because StatCan's Cloudflare check blocks the catalogue and publication pages for every automated client |
+| `MAPLE_OCR`, `MAPLE_OCR_MEMORY_MB` | `0`, `1024` | `1` lets `statcan_reference_get_section_text` (retired, see above) read the pages of a scanned PDF (no text layer) by OCR: the `[ocr]` extra (`pip install "maplestats-mcp[ocr]"`, pypdfium2) and the system's `tesseract` program with its English and French data (the Docker image has both) must be installed; otherwise those pages come back empty with a note. One page is read at a time, 10 pages at most per call (5 by default), within the 40 s PDF budget, at up to 12 megapixels a page. The memory value caps the tesseract child's address space (enforced on Linux only; `0` turns it off) |
 | `MAPLE_BREAKER` | `1` | Pause requests to an upstream host after repeated failures; `0` sends every request |
 | `MAPLE_BREAKER_FAILURES` / `MAPLE_BREAKER_WINDOW_SECONDS` / `MAPLE_BREAKER_COOLDOWN_SECONDS` | `5` / `300` / `60` | Failures in a row, within the window, that pause a host, and how long before one probe request is sent |
 | `MAPLE_STATCAN_FALLBACK` | `1` | When Statistics Canada's Web Data Service answers a `wds_get_data_from_vectors`, `wds_get_data_from_cube_coord` or `wds_get_series_info` call with the Cloudflare challenge (and no last good copy is held), answer from another official source instead, labelled in `provenance` (source, url, `substituted_for`, caveats): StatCan's CCEI and shared SDMX spaces on api.statcan.gc.ca, the Bank of Canada's Valet API for the CPI vectors it carries, or the Alberta Economic Dashboard's copy of a table. StatCan is always asked first; `0` turns the substitutes off |

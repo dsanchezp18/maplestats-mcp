@@ -13,7 +13,121 @@ using Pkg
 Pkg.add(; url="https://github.com/dsanchezp18/maplestats-mcp", subdir="clients/julia")
 ```
 
+## Pipelines
+
+Start a query, narrow it with Julia's own `filter` and `last`, and run it with
+`collect` or `DataFrame`. At the REPL or in a notebook, showing a query (leave off
+the `;`) runs it and prints the rows. A query runs once and keeps them, so a later
+`collect` sends nothing; `filter` and `last` make a new query. Nothing else sends a
+request.
+
+```julia
+using MapleStats, DataFrames
+
+cpi = maple_table("18-10-0004") |>
+    filter("Geography" => "Canada") |>
+    filter("Products and product groups" => "All-items") |>
+    q -> last(q, 3) |>
+    DataFrame
+
+select(cpi, :ref_date, :value)
+maple_citation(cpi)
+```
+
+Output on 2026-12-30:
+
+```
+3×2 DataFrame
+ Row │ ref_date    value
+     │ String      Float64
+─────┼─────────────────────
+   1 │ 2026-09-01    170.0
+   2 │ 2026-10-01    170.4
+   3 │ 2026-11-01    169.3
+
+["Statistics Canada. Table 18-10-0004-01, Consumer Price Index, monthly, not seasonally adjusted. Vector v41690973. Released 2026-12-14."]
+```
+
+| Call | What it does |
+|---|---|
+| `maple_search(words; source="statcan")` | find tables (`"statcan"`) or series (`"boc"`) |
+| `maple_table(id)`, `maple_series(names)`, `maple_query(tool; ...)` | start a query |
+| `maple_table(id; transform="yoy_pct_change", frequency="annual")` | ask the server to compute |
+| `filter(query; Geography="Canada")`, `filter("name" => condition, query)` | keep rows |
+| `last(query, n)` | the `n` latest periods of each series |
+| `collect(query)`, `DataFrame(query)` | run it |
+| `maple_citation`, `maple_code` | cite it, or get a script for the publisher's data |
+
+The result has `ref_date`, one column per dimension of a table, and `value`.
+
+A condition can be any function, not only what the server takes: on a table's
+dimension it is tried on the member names and the matching members are requested
+(`filter("Geography" => startswith("New"), q)`). A dimension goes by its English or
+French name, its first words (`products`) or `geo`. A value written out
+(`"Canada"`, `!=("Canada")`, `!in([...])`) must be a member, or it is an error;
+values inside your own function or `@filter` are not checked. On `ref_date`,
+conditions such as `>=("2024")` set the period asked for; anything else
+(`filter(:value => >(5), q)`, `filter(row -> ..., q)`) is applied to the rows.
+
+The rules for what you get:
+
+- Without `last` or a period condition, the whole history, fetched in pages when the
+  server cannot send it at once.
+- Never a part: what cannot be fetched whole is an error.
+- At most 300 series a query; use `maple_download` beyond that.
+- Steps apply in the order written: `filter(:value => >(5), q)` then `last(q2, 3)`
+  is the 3 latest periods above 5, the other way round the rows above 5 among the 3
+  latest.
+- A query that failed at the REPL is not sent again by showing it; `collect` retries.
+
+### With TidierData
+
+[TidierData](https://github.com/TidierOrg/TidierData.jl) is not a dependency of this
+package. Its `@filter` and `@slice_tail` work on a query, before `collect`, and on the
+result every TidierData verb does:
+
+```julia
+using MapleStats, TidierData
+
+@chain maple_table("18-10-0004") begin
+    @filter(geography == "Canada", products_and_product_groups == "All-items")
+    @filter(ref_date >= "2026-01-01")
+    collect
+    @mutate(index = value / first(value) * 100)
+    @select(ref_date, value, index)
+end
+```
+
+Dimensions and periods in `@filter` are asked of the server, as with `filter`; other
+columns are tested on the rows. Write a dimension as `geography` or
+`products_and_product_groups`. `@filter` compares text, so write whole dates
+(`"2026-01-01"`); `filter(; ref_date=>=("2026"))` also takes a year or a month.
+`@slice_tail(n=12)` is `last(query, 12)`, the 12 latest periods of each series.
+Other verbs (`@mutate`, `@select`, `@arrange`, `@group_by`) come after `collect`.
+
+### Large tables
+
+`maple_download` fetches a whole StatCan table once and keeps it on disk as an
+Arrow file; `filter` reads only the columns it tests. It needs two more packages,
+`Pkg.add(["Arrow", "CSV"])`:
+
+```julia
+using MapleStats, Arrow, CSV
+
+table = maple_download("18-10-0004")
+table |>
+    filter("Geography" => "Canada") |>
+    filter("Products and product groups" => "All-items") |>
+    t -> last(t, 12) |>
+    DataFrame
+```
+
+If StatCan asks for a bot check, the error gives the link: download the zip in a
+browser and pass `zip="path/to/file.zip"`.
+
 ## Use
+
+`get_data` is the layer underneath: any tool by name.
 
 ```julia
 using MapleStats
@@ -93,6 +207,18 @@ is empty.
 Errors throw `MapleStatsError` with the server's message, which says how to fix
 the call. When the hosted server's limit of 180 requests a minute is hit,
 `retry_after` holds the seconds to wait.
+
+## What is sent, and terms of use
+
+Each call goes to the server at `url` with the user agent
+`maplestats-julia/<version>`, the tool's name and the arguments you pass (a search
+sends your query), and the token when you set one. No file of yours is read or
+uploaded.
+
+The data stay under each publisher's licence and terms of use, which apply to what
+you do with them: read `metadata(df, "provenance").licence`, cite with
+`metadata(df, "citation")`, and check `metadata(df, "provenance").caveats` for
+the fitness-for-use notes on a result.
 
 ## Settings
 

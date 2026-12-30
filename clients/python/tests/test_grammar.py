@@ -50,18 +50,33 @@ def test_table_query_is_lazy_and_tidy() -> None:
     assert client.asked == []
     data = cpi.collect()
     assert data.columns[:4] == [
-        "ref_period",
+        "ref_date",
         "geography",
         "products_and_product_groups",
         "value",
     ]
-    assert data["ref_period"].dtype == pl.Date
+    assert data["ref_date"].dtype == pl.Date
     assert data.height == 6
     assert len(cpi.citation) == 2 and "18-10-0004" in cpi.citation[0]
     asked = len(client.asked)
     cpi.collect()
     assert len(client.asked) == asked
-    assert base._named == []
+    assert base._steps == []
+
+
+def test_displaying_a_query_runs_it_once() -> None:
+    client = Replay()
+    query = (
+        ms.table("18-10-0004", client=client)
+        .filter(geo=["Canada", "Alberta"], products="All-items")
+        .tail(3)
+    )
+    assert "All-items" in repr(query) and "v41690973" in repr(query)
+    assert "<table" in query._repr_html_()
+    assert query.collect().height == 6
+
+    broken = ms.query("no_such_tool", client=client)
+    assert "Error" in repr(broken)
 
 
 def test_series_cmhc_and_alberta() -> None:
@@ -72,7 +87,7 @@ def test_series_cmhc_and_alberta() -> None:
     rents = ms.cmhc("Primary Rental Market", "Vacancy Rate (%)", client=client)
     vacancy = rents.filter(geo="Toronto", dwelling_type="Apartment").tail(3)
     total = vacancy.collect().filter(pl.col("bedroom_type") == "Total")
-    assert total["date"].to_list()[-1] == dt.date(2026, 10, 1)
+    assert total["ref_date"].to_list()[-1] == dt.date(2026, 10, 1)
     assert "Toronto" in vacancy.citation[0]
 
     alberta = ms.alberta("UnemploymentRates_14100287", client=client)
@@ -106,6 +121,69 @@ def test_a_cut_result_raises() -> None:
         query.collect()
 
 
+def boc(arguments: dict[str, Any], values: dict[str, float], limits: str = "") -> Any:
+    observations = [
+        {"ref_date": day, "values": {"FXUSDCAD": value}}
+        for day, value in values.items()
+    ]
+    result = {"observations": observations, "provenance": {"limits": limits}}
+    arguments = {"series_names": ["FXUSDCAD"]} | arguments
+    return {"tool": "boc_get_observations", "arguments": arguments, "result": result}
+
+
+def test_the_whole_history_is_read_in_pages_and_steps_keep_their_order() -> None:
+    client = Replay(
+        [
+            boc({"start_date": "1800-01-01"}, {"2026-01-05": 1.2}, "Trimmed to fit."),
+            boc(
+                {"start_date": "1800-01-01", "end_date": "2026-01-04"},
+                {"2026-01-02": 1.4},
+            ),
+            boc({"recent": 1}, {"2026-01-05": 1.2}),
+        ]
+    )
+    rate = ms.series("FXUSDCAD", client=client)
+    assert rate.collect()["ref_date"].to_list() == [
+        dt.date(2026, 1, 2),
+        dt.date(2026, 1, 5),
+    ]
+    # The latest day is not above 1.3; the latest day above 1.3 is the 2nd.
+    assert len(rate.tail(1).filter(pl.col("value") > 1.3)) == 0
+    assert rate.filter(pl.col("value") > 1.3).tail(1)["value"].to_list() == [1.4]
+    with pytest.raises(ms.MapleStatsError, match="No .*FXEURCAD"):
+        rate.filter(pl.col("series") != "FXEURCAD").collect()
+
+
+def test_an_expression_on_a_dimension_picks_members_and_typos_raise() -> None:
+    client = Replay()
+    table = ms.table("18-10-0004", client=client)
+    picked = table.filter(pl.col("geo").is_in(["Canada", "Alberta"])).filter(
+        products="All-items"
+    )
+    assert picked.tail(3).shape[0] == len(picked.tail(3)) == 6
+    for wrong in (pl.col("geo") != "Cananda", ~pl.col("geo").is_in(["Cananda"])):
+        with pytest.raises(ms.MapleStatsError, match="Close: 'Canada'"):
+            table.filter(wrong).collect()
+    with pytest.raises(AttributeError, match=r"\.collect\(\)"):
+        table.to_something()
+
+
+def test_missing_dimensions_are_listed_with_a_call_to_paste() -> None:
+    said = (
+        'Table 14100287 needs one member named for: Gender: "Total", "Men+" | '
+        'Age group: "15 years and over" (9 members; ...). Fix: add each.'
+    )
+
+    class Refuses(Replay):
+        def call_tool(self, tool: str, /, **arguments: Any) -> Any:
+            raise ms.MapleStatsError(said)
+
+    with pytest.raises(ms.MapleStatsError) as error:
+        ms.table("14-10-0287", client=Refuses()).collect()
+    assert "gender: 'Total', 'Men+'" in str(error.value)
+    assert "filter(gender='Total', age_group='15 years and over')" in str(error.value)
+
+
 def test_download_reads_a_zip_and_reports_a_bot_check(tmp_path: Path) -> None:
     held = io.BytesIO()
     with zipfile.ZipFile(held, "w") as zipped:
@@ -116,7 +194,12 @@ def test_download_reads_a_zip_and_reports_a_bot_check(tmp_path: Path) -> None:
 
     data = ms.download("14-10-0287", zip=archive, cache=tmp_path).collect()
     assert data.to_dicts() == [
-        {"ref_date": "2026-11", "geo": "Canada", "scalar_id": 0, "value": 6.5}
+        {
+            "ref_date": dt.date(2026, 11, 1),
+            "geography": "Canada",
+            "scalar_id": 0,
+            "value": 6.5,
+        }
     ]
     # The second read takes the Parquet file: no zip, no server.
     assert ms.download("14100287", cache=tmp_path).collect().height == 1

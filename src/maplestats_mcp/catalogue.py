@@ -73,7 +73,20 @@ _LISTED_FIELDS = {
 # allows it; the PURE geospatial class (gis_profile.py) is always defined and hidden here,
 # while MAPLE_GIS is off. The catalogue is built with every switch on and lists a tool only
 # while its switch is.
+# Retired 2026-12-30: StatCan blocks the pages they read (config.get_statcan_reference_enabled).
+RETIRED_TOOLS: frozenset[str] = frozenset(
+    f"statcan_reference_{name}"
+    for name in (
+        "search_documents",
+        "search_analysis",
+        "search_data",
+        "get_publication",
+        "get_section_text",
+    )
+)
+
 TOOL_SWITCHES: dict[str, Callable[[], bool]] = {
+    **dict.fromkeys(RETIRED_TOOLS, config.get_statcan_reference_enabled),
     "statcan_pumf_tabulate": config.get_pumf_tabulate_enabled,
     "wds_query_series": config.get_query_series_enabled,
     "wds_query_table": config.get_query_series_enabled,
@@ -81,7 +94,12 @@ TOOL_SWITCHES: dict[str, Callable[[], bool]] = {
     "oecd_query_dataset": config.get_query_series_enabled,
     **dict.fromkeys(gis_profile.PURE_GIS_TOOLS, config.get_gis_enabled),
 }
-_SWITCH_ENV = {"MAPLE_PUMF_TABULATE": "1", "MAPLE_QUERY_SERIES": "1", "MAPLE_GIS": "1"}
+_SWITCH_ENV = {
+    "MAPLE_PUMF_TABULATE": "1",
+    "MAPLE_QUERY_SERIES": "1",
+    "MAPLE_GIS": "1",
+    "MAPLE_STATCAN_REFERENCE": "1",
+}
 
 # Switches that are a profile, not a limit: while one is off its tool reads as an unknown
 # name, where the others say they are switched off on this server (server.py's call_tool).

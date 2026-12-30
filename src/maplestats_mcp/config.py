@@ -417,6 +417,17 @@ def get_pumf_tabulate_enabled() -> bool:
     return _env_switch("MAPLE_PUMF_TABULATE", True)
 
 
+def get_statcan_reference_enabled() -> bool:
+    """Whether the statcan_reference_ tools are offered (MAPLE_STATCAN_REFERENCE, off).
+
+    Retired on 2026-12-30: StatCan's Cloudflare check blocks its catalogue and
+    publication pages (HTML and PDF) for every automated client, from an ordinary
+    machine as much as from the hosted server, so all five tools always failed. The code
+    stays; set the variable to 1 (or make this default on) once the pages answer again.
+    """
+    return _env_switch("MAPLE_STATCAN_REFERENCE", False)
+
+
 def get_query_series_enabled() -> bool:
     """Whether wds_query_series is offered.
 

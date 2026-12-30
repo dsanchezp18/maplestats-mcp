@@ -15,15 +15,15 @@ pak::pak("dsanchezp18/maplestats-mcp/clients/r")
 
 ## Pipelines
 
-Start a query, narrow it with `dplyr`, run it with `collect()`. Nothing is sent
-before `collect()`, so a query can be printed and checked first.
+Start a query and narrow it with `dplyr`. It runs when you print or use it, and
+keeps what it fetched; build it again to fetch newer data.
 
 | Step | Functions |
 |---|---|
 | Find data | `maple_search(source = "statcan", "boc", "cmhc", "alberta" or "quebec")`; `id` feeds the next step |
 | Start a query | `maple_table()`, `maple_series()`, `maple_cmhc()`, `maple_alberta()`, `maple_quebec()`, `maple_query()` (any other tool) |
 | Narrow it | `dplyr::filter()`, `dplyr::slice_tail(n = )` |
-| Run it | `dplyr::collect()` (a tibble) |
+| Run it | print it, plot it or use it; `dplyr::collect()` gives the tibble |
 | Cite and reproduce | `maple_citation()`, `maple_code()` |
 | A whole StatCan table | `maple_download()` (needs `arrow`) |
 
@@ -63,26 +63,57 @@ maple_alberta("UnemploymentRates_14100287") |>
 
 # A whole table, kept on disk and read without loading it
 maple_download("18-10-0004") |>
-  filter(geo == "Canada", products_and_product_groups == "All-items") |>
+  filter(geography == "Canada", products_and_product_groups == "All-items") |>
   collect()
 ```
+
+You rarely need `collect()`. Printing, `ggplot2::ggplot()`, `as.data.frame()`,
+`as_tibble()`, `write.csv()`, `head()`, `tail()`, `maple_citation()`, `maple_code()`, `mutate()`,
+`select()`, `rename()`, `arrange()`, `group_by()`, `summarise()`, `count()`,
+`distinct()`, `pull()` and joins that start from the query run it themselves:
+
+```r
+library(ggplot2)
+
+maple_series("FXUSDCAD") |>
+  slice_tail(n = 250) |>
+  ggplot(aes(ref_date, value)) +
+  geom_line()
+```
+
+`$`, `[`, `nrow()`, `dim()` and `summary()` run it too. You do need
+`collect()` for functions that read the object's structure (`lm()`, `tidyr`
+verbs) and for `maple_download()`'s `arrow` dataset.
+
+Results are long: one row per series and period, with `ref_date` as a `Date`
+and `value`. A Bank of Canada result has a `series` column, not one column per
+series. A join keeps the citations of both sides; `maple_code()` refuses a
+joined result, so call it on each query.
 
 How `filter()` works:
 
 * On a StatCan table, a condition on one dimension (`==`, `%in%`, `!=`,
   `str_detect()`, `startsWith()`) is matched against the table's members, and
-  only those series are requested. A dimension goes by its name (backticked if
-  it has spaces), its first word (`products`) or, for the first one, `geo`. A
-  dimension with no total needs a filter; the error lists its members.
+  only those series are requested. A dimension goes by its column name, its
+  name (backticked if it has spaces), its first word (`products`) or, for the
+  first one, `geo`. `geo == "provinces"` means the ten provinces and `"all"`
+  every member. `maple_members()` lists a table's members.
+* A name on the left is always the dimension. On the right, your own variables
+  are read when `filter()` is called (`geo == where`, or `.env$where`).
+* A value that is not a member is an error, under `!=`, `!` and `|` too.
+* A dimension with no total needs a filter; the error lists the dimensions and
+  gives a call to paste.
 * Conditions on `ref_date` narrow the request. `"2024"`, `"2024-03"` and
   `"2024-Q1"` mean the whole period.
 * Anything else (on `value`, or across columns) is applied after the rows
-  arrive. `slice_tail()` keeps the order you wrote: after a condition on
-  `value` it takes the latest matching periods.
+  arrive.
+* `slice_tail(n = )` on a query keeps the latest `n` periods of **each
+  series** (a message says so when there are several). After `collect()` it is
+  `dplyr`'s: the last `n` rows of the tibble.
 
-`collect()` returns the whole history unless you narrow it, asking in several
+A query returns the whole history unless you narrow it, asking in several
 requests when the server cuts a reply. It stops with an error rather than
-return part of a result, and a query is limited to 50 series: beyond that, use
+return part of a result, and a query is limited to 300 series: beyond that, use
 `maple_download()`.
 
 CMHC, Alberta and Quebec take the same verbs, applied to their own columns.

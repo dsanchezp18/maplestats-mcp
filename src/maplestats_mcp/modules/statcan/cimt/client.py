@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 
-from maplestats_mcp.modules.statcan.cimt import constants
+from maplestats_mcp.modules.statcan.cimt import constants, tariff_names
 from maplestats_mcp.modules.statcan.cimt.country_names import COUNTRY_NAMES
 from maplestats_mcp.modules.statcan.cimt.schemas import (
     CimtPeriods,
@@ -486,28 +486,46 @@ async def _commodities(level: str, direction: str) -> list[Commodity]:
     return body
 
 
+def _tariff_note(edition: str) -> str:
+    return say(
+        f"Commodity names come from CBSA's Customs Tariff, edition {edition} "
+        "(cbsa_tariff_search), because StatCan's own list could not be loaded: the wording "
+        "is the tariff's, codes retired before that edition have no name, and units are "
+        "given only for 10-digit import codes.",
+        f"Les noms des marchandises viennent du Tarif des douanes de l'ASFC, édition {edition} "
+        "(cbsa_tariff_search), parce que la liste de Statistique Canada n'a pas pu être "
+        "chargée : le libellé est celui du Tarif, les codes retirés avant cette édition sont "
+        "sans nom et les unités ne sont données que pour les codes d'importation à 10 chiffres.",
+    )
+
+
 async def _description_lookup(
     level: str, direction: str, lang: str
-) -> tuple[dict[str, tuple[str, str]], bool]:
-    """code -> (description, unit code), and whether the list failed to load.
+) -> tuple[dict[str, tuple[str, str]], bool, str | None]:
+    """code -> (description, unit code), whether no names could be had, and a source note.
 
-    A failed list gives an empty map rather than an error (a name is not worth
+    When StatCan's list fails, the names come from CBSA's tariff (tariff_names.py) and the
+    note says so. With neither, the map is empty rather than an error (a name is not worth
     losing the data), and the caller says so with _names_note.
     """
     try:
         entries = await _commodities(level, direction)
     except (UpstreamError, UpstreamUnavailable):
-        return {}, True
+        stored = await tariff_names.load(level, direction, lang)
+        if stored is None:
+            return {}, True, None
+        return stored[0], False, _tariff_note(stored[1])
     index = 2 if lang == "en" else 3
-    return {e[0]: (e[index], e[1]) for e in entries}, False
+    return {e[0]: (e[index], e[1]) for e in entries}, False, None
 
 
 async def _unit_labels(lang: str) -> tuple[dict[str, str], bool]:
-    """Unit code -> label, and whether the list failed to load (see _description_lookup)."""
+    """Unit code -> label, and whether StatCan's list failed (the tariff's units then stand in)."""
     try:
         entries = await _code_list("uom")
     except (UpstreamError, UpstreamUnavailable):
-        return {}, True
+        index = 0 if lang == "en" else 1
+        return {code: names[index] for code, names in tariff_names.UNIT_LABELS.items()}, True
     key = "en" if lang == "en" else "fr"
     return {str(e["id"]): str(e.get(key, "")) for e in entries if "id" in e}, False
 
@@ -815,18 +833,24 @@ async def search_commodities(
             )
         )
 
+    tariff_note: str | None = None
     try:
         entries = await _commodities(level, direction)
     except (UpstreamError, UpstreamUnavailable) as exc:
-        raise _list_down(
-            exc,
-            "HS commodity",
-            "marchandises SH",
-            "cbsa_tariff_search finds HS codes and their descriptions; the other cimt_ tools "
-            "still take a code (hs_code).",
-            "cbsa_tariff_search trouve les codes SH et leurs descriptions ; les autres outils "
-            "cimt_ acceptent toujours un code (hs_code).",
-        ) from exc
+        stored = await tariff_names.load(level, direction, lang)
+        if stored is None:
+            raise _list_down(
+                exc,
+                "HS commodity",
+                "marchandises SH",
+                "cbsa_tariff_search finds HS codes and their descriptions; the other cimt_ "
+                "tools still take a code (hs_code).",
+                "cbsa_tariff_search trouve les codes SH et leurs descriptions ; les autres "
+                "outils cimt_ acceptent toujours un code (hs_code).",
+            ) from exc
+        tariff_note = _tariff_note(stored[1])
+        # One language is loaded, so the same wording fills both columns.
+        entries = [(code, unit, name, name, "", "") for code, (name, unit) in stored[0].items()]
     units, units_failed = await _unit_labels(lang)
     text_index = 2 if lang == "en" else 3
     needle = query.strip().replace(".", "")
@@ -867,7 +891,10 @@ async def search_commodities(
                     f"Showing up to {limit} of {len(found)} matching codes.",
                     f"Jusqu'à {limit} des {len(found)} codes correspondants affichés.",
                 ),
-                _names_note(units=units_failed),
+                tariff_note,
+                _names_note(
+                    units=units_failed and any(m.unit_code and not m.unit for m in matches)
+                ),
             ),
         ),
     )
@@ -1097,7 +1124,7 @@ async def get_trade(
     # twice. The largest list starts first.
     (
         (body, was_cached, url),
-        (descriptions, descriptions_failed),
+        (descriptions, descriptions_failed, tariff_note),
         (country_list, countries_failed),
         (state_list, states_failed),
         province_list,
@@ -1177,9 +1204,10 @@ async def get_trade(
                     f"Limite de {limit} lignes ; non atteinte.",
                 ),
                 _annualized_note(start, end, latest) if annualize else None,
+                tariff_note,
                 _names_note(
                     descriptions=descriptions_failed,
-                    units=units_failed,
+                    units=units_failed and any(not r.unit for r in rows),
                     partners=(
                         countries_failed is not None
                         and any(row.partner_code not in countries for row in rows)
@@ -1343,7 +1371,7 @@ async def get_top_commodities(
     # The commodity names load alongside the data (see get_trade).
     (
         (refper, province_name, country_name, state_id, state_name, (body, was_cached, url)),
-        (descriptions, descriptions_failed),
+        (descriptions, descriptions_failed, tariff_note),
     ) = await gather_or_cancel(
         top(), _description_lookup("hs6" if hs_level == "hs6" else "national", direction, lang)
     )
@@ -1370,6 +1398,7 @@ async def get_top_commodities(
                     "The service returns its largest commodities only (about 25).",
                     "Le service ne renvoie que ses principales marchandises (environ 25).",
                 ),
+                tariff_note,
                 # Each commodity's name then falls back to its code.
                 _names_note(descriptions=descriptions_failed),
             ),
@@ -1504,13 +1533,14 @@ async def get_series(
     # A commodity's unit comes from its code list and the unit labels; both
     # load alongside the data (see get_trade). A chapter series has no unit.
     names_failed = units_failed = False
+    tariff_note: str | None = None
     descriptions: dict[str, tuple[str, str]] = {}
     labels: dict[str, str] = {}
     if method == "getCommodityChart":
         level = "hs6" if len(hs) == 6 else "national"
         (
             (refper, province_name, country_name, state_id, state_name, fetched),
-            (descriptions, names_failed),
+            (descriptions, names_failed, tariff_note),
             (labels, units_failed),
         ) = await gather_or_cancel(
             chart(), _description_lookup(level, direction, lang), _unit_labels(lang)
@@ -1537,8 +1567,9 @@ async def get_series(
     points.sort(key=lambda p: (p.period, p.measure))
     _, unit_code = descriptions.get(hs, ("", ""))
     unit = labels.get(unit_code) if unit_code else None
-    # A failed unit list matters only when the commodity has a unit to name.
-    units_failed = units_failed and bool(unit_code)
+    # A failed list matters only when the commodity has a unit left unnamed. The tariff
+    # gives units for 10-digit imports only, so other stored units stay unknown.
+    units_failed = units_failed and not unit and (bool(unit_code) or tariff_note is not None)
     return SeriesResult(
         direction=direction,
         hs_code=hs,
@@ -1567,6 +1598,7 @@ async def get_series(
                     "Cinq ans de mois se terminant à la période demandée.",
                 ),
                 # The unit comes from the commodity list, so a failed list loses it too.
+                tariff_note,
                 _names_note(units=names_failed or units_failed),
             ),
         ),

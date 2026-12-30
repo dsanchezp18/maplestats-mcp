@@ -5,6 +5,10 @@ First release.
 * Pipelines: `maple_table()`, `maple_series()`, `maple_cmhc()`,
   `maple_alberta()`, `maple_quebec()` and `maple_query()` start a query that
   `dplyr`'s `filter()`, `slice_tail()` and `collect()` narrow and run.
+* Results are long, with `ref_date` as a `Date`; `maple_members()` lists a
+  table's members, and `filter()` takes `"provinces"` and `"all"`.
+* Printing a query runs it and keeps the rows; `ggplot2`, `as.data.frame()`
+  and `as_tibble()` take a query without `collect()`.
 * `maple_download()` keeps a whole StatCan table on disk as Parquet and reads it
   with `arrow`.
 * `maple_search()`, `maple_citation()` and `maple_code()`.

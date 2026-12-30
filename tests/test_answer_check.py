@@ -632,6 +632,7 @@ async def test_bank_of_canada_outage_is_noted(monkeypatch):
     )
     assert problems == []
     assert any("not re-read" in note for note in result.notes)
+    assert result.checked == 0
 
 
 async def test_a_not_re_read_note_names_its_source_in_the_language_asked(monkeypatch):
