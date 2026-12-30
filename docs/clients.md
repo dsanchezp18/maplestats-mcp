@@ -275,7 +275,8 @@ What differs from the other clients:
 | Call a tool, raw result | `maplestats raw tool, options saving(file.json)` |
 | Call a tool, tidy rows | `maplestats get tool, options clear` |
 | Script that re-fetches it | `maplestats code tool, options saving(file.do)` |
-| StatCan vectors, Bank of Canada series | `maplestats vector unrate=v2062815, from(2020m1)`, `maplestats boc usd=FXUSDCAD, last(24) merge` |
+| StatCan vectors, Bank of Canada series | `maplestats series unrate=v2062815, from(2020m1)` (or `vector`), `maplestats boc usd=FXUSDCAD, latest(24) merge` |
+| A whole StatCan table, filtered | `maplestats download 18-10-0004, geography(Alberta) latest(24) clear` |
 | Constant dollars | `maplestats deflate wage, base(2020) by(geography)` |
 | Cite the data in memory | `maplestats cite`, or `maplestats cite, bibtex` |
 
@@ -344,8 +345,15 @@ What differs from the other clients:
 - **`cache(folder)`** saves the result under a name made from the server, the
   tool and its options, and a later run reads it without the server. It never expires; `replace`
   fetches again.
+- **`download` takes a whole table** from StatCan's own zip
+  (`www150.statcan.gc.ca/n1/tbl/csv/`), keeps it, and reads it twice: once to count the rows that
+  match the members and periods typed, once to put them in Stata, so rows left out are never held.
+  Member names come from the table's metadata, as with `table`. StatCan's captcha is not worked
+  around: the command prints the file's address and reads a zip downloaded in a browser
+  (`using file.zip`). With a tool's name, `download` is `get, all cache()`.
 - **French**: `lang(fr)` or `global MAPLESTATS_LANG fr` also changes the command's
-  own messages, except the option errors in the ado file, English like Stata's. The help is in both languages, and `db maplestats` opens a dialog.
+  own messages. Stata's own errors stay in Stata's language. The help is in both languages, and
+  `db maplestats` opens a dialog.
 - **Citations** go to `r(citation)` and to the dataset's notes, so they stay in the
   saved `.dta`. `cite` gives more than three vectors of one table as one source; the tool, arguments and provenance are dataset characteristics.
 - **What is missing is said.** Series the server could not return and the limits it

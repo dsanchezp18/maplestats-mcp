@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.7}{...}
+{* *! maplestats 0.6.8}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -35,6 +35,9 @@
 {pstd}Cite both{p_end}
 {phang}{cmd:. maplestats cite}{p_end}
 
+{pstd}Or take a whole table from Statistics Canada, and load only the rows you want{p_end}
+{phang}{cmd:. maplestats download 18-10-0004, geography(Alberta) products(All-items) latest(24) clear}{p_end}
+
 
 {marker syntax}{...}
 {title:Syntax}
@@ -68,6 +71,23 @@
 {p 8 16 2}
 {cmd:maplestats boc} [{it:newvar}{cmd:=}]{it:series} [[{it:newvar}{cmd:=}]{it:series} ...]
 [{cmd:,} {it:series_options} {it:get_options} {it:tool_options}]
+
+{pstd}Either kind of series, by its code; the command tells vectors from Bank names
+
+{p 8 16 2}
+{cmd:maplestats series} [{it:newvar}{cmd:=}]{it:vector_or_series} [...]
+[{cmd:,} {it:series_options} {it:get_options} {it:tool_options}]
+
+{pstd}{bf:Load a whole table or a whole result}
+
+{p 8 16 2}
+{cmd:maplestats download} {it:table_number} [{cmd:using} {it:file.zip}]
+[{cmd:,} {it:dimension}{cmd:(}{it:members}{cmd:)} [...] {opt latest(#)} {opt from(date)} {opt to(date)}
+{opt keep(names)} {opt allvars} {opt tsset} {opt clear} {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)}
+{cmd:cache(}{it:folder}[{cmd:, replace}]{cmd:)} {opt refresh} {cmd:lang(en}|{cmd:fr)}]
+
+{p 8 16 2}
+{cmd:maplestats download} {it:tool} [{cmd:,} {opt clear} {cmd:cache(}{it:folder}{cmd:)} {opt refresh} {it:tool_options}]
 
 {pstd}{bf:Load from any other source}
 
@@ -119,7 +139,7 @@
 {synoptset 28 tabbed}{...}
 {synopthdr:series_options}
 {synoptline}
-{synopt:{opt last(#)}}the latest {it:#} periods{p_end}
+{synopt:{opt latest(#)}}the latest {it:#} periods; {opt last(#)} is the same{p_end}
 {synopt:{opt from(date)}}the first period: {cmd:2020}, {cmd:2020q1}, {cmd:2020m1} or {cmd:2020-01-31}{p_end}
 {synopt:{opt to(date)}}the last period; the latest when left out{p_end}
 {synopt:{opt freq:uency(name)}}{cmd:monthly}, {cmd:quarterly} or {cmd:annual}, or {cmd:m}, {cmd:q}, {cmd:a}{p_end}
@@ -172,6 +192,40 @@ Find a tool with {cmd:maplestats search}, see its options with
 {pstd}
 {cmd:maplestats} needs Stata 17 or newer and an internet connection. It uses the
 Java that comes with Stata, so there is nothing else to install.
+
+
+{marker download}{...}
+{title:maplestats download}
+
+{pstd}
+With a table number, {cmd:download} gets the file that Statistics Canada publishes for the whole
+table, keeps it in a folder, and reads only the rows and variables you ask for into Stata. The file
+is read one row at a time, so the rows left out take no memory; a table of millions of rows can be
+filtered on a laptop. The folder is {cmd:cache()}, else {cmd:MAPLESTATS_CACHE}, else
+{cmd:maplestats_tables} in your PERSONAL ado folder. The file is used again until you add
+{opt refresh} (or {cmd:cache(}{it:folder}{cmd:, replace)}); the command says its date.
+
+{pstd}
+Choose members with the same options as {cmd:maplestats table}, such as
+{cmd:geography("Alberta" "Ontario")}. A dimension you do not name keeps {it:every} member (unlike
+{cmd:table}, which takes the total). {opt latest(#)} keeps the latest # periods among the rows chosen.
+The variables are {cmd:date}, one per dimension, {cmd:vector_id}, {cmd:value}, {cmd:unit}, {cmd:scale}
+and {cmd:status}; {opt allvars} adds the other columns of the file, and {opt keep(names)} keeps only
+those named, which saves memory. Values are as published: {cmd:scale} says if they are in thousands,
+and so on. {cmd:status} holds the quality flags ({cmd:E} use with caution, {cmd:F} too unreliable,
+{cmd:x} confidential, {cmd:..} not available). {opt tsset} declares the panel.
+
+{pstd}
+Statistics Canada answers some networks with a captcha, a check that only a person in a browser can
+pass. The command does not get around it: it says so and prints the file's address. Download the
+file in your browser, then type {cmd:maplestats download} {it:number} {cmd:using} {it:file.zip}.
+Put {it:file.zip} in quotes if its path has blanks.
+
+{pstd}
+With a tool's name instead, such as {cmd:cmhc_get_table_data} or {cmd:ckan_read_resource},
+{cmd:download} is {cmd:maplestats get} with {opt all} and {opt cache()}: it reads every page the tool
+gives (at most 60 calls, so a very large file is not complete, and the command says how many rows are
+missing) and keeps them, so the next run does not call the server.
 
 
 {marker options}{...}
@@ -437,6 +491,13 @@ could not be reached or refused the request. 900: the result has more variables 
 
 {pstd}Rates in a frame of their own, kept in a folder for the next run{p_end}
 {phang}{cmd:. maplestats boc FXUSDCAD, last(250) frame(rates) cache(data)}{p_end}
+
+{pstd}A whole table from Statistics Canada, filtered to two provinces and two years{p_end}
+{phang}{cmd:. maplestats download 18-10-0004, geography("Alberta" "Ontario") products(All-items) from(2024) clear}{p_end}
+
+{pstd}Rows of a CMHC table and of a provincial file, kept for the next run{p_end}
+{phang}{cmd:. maplestats download cmhc_get_table_data, category_level_1(Primary Rental Market) category_level_2(Vacancy Rate (%)) column_field(2) row_field(TIMESERIES) clear}{p_end}
+{phang}{stata `"maplestats search Saskatchewan statistics files"':. maplestats search Saskatchewan statistics files}{p_end}
 
 {pstd}A do-file that fetches the same rates from the Bank of Canada{p_end}
 {phang}{cmd:. maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) saving(download_boc.do)}{p_end}

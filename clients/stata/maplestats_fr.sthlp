@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.7}{...}
+{* *! maplestats 0.6.8}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -35,6 +35,9 @@
 {pstd}Citer les deux{p_end}
 {phang}{cmd:. maplestats cite, lang(fr)}{p_end}
 
+{pstd}Ou prendre un tableau entier de Statistique Canada et ne charger que les lignes voulues{p_end}
+{phang}{cmd:. maplestats download 18-10-0004, geographie(Québec) latest(24) lang(fr) clear}{p_end}
+
 
 {marker syntax}{...}
 {title:Syntaxe}
@@ -69,6 +72,23 @@ dimension
 {p 8 16 2}
 {cmd:maplestats boc} [{it:nouvar}{cmd:=}]{it:série} [[{it:nouvar}{cmd:=}]{it:série} ...]
 [{cmd:,} {it:options_séries} {it:options_get} {it:options_outil}]
+
+{pstd}Les deux sortes de séries, par leur code; la commande distingue un vecteur d'un nom de la Banque
+
+{p 8 16 2}
+{cmd:maplestats series} [{it:nouvar}{cmd:=}]{it:vecteur_ou_série} [...]
+[{cmd:,} {it:options_séries} {it:options_get} {it:options_outil}]
+
+{pstd}{bf:Charger un tableau entier ou un résultat entier}
+
+{p 8 16 2}
+{cmd:maplestats download} {it:numéro_de_tableau} [{cmd:using} {it:fichier.zip}]
+[{cmd:,} {it:dimension}{cmd:(}{it:membres}{cmd:)} [...] {opt latest(#)} {opt from(date)} {opt to(date)}
+{opt keep(noms)} {opt allvars} {opt tsset} {opt clear} {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)}
+{cmd:cache(}{it:dossier}[{cmd:, replace}]{cmd:)} {opt refresh} {cmd:lang(en}|{cmd:fr)}]
+
+{p 8 16 2}
+{cmd:maplestats download} {it:outil} [{cmd:,} {opt clear} {cmd:cache(}{it:dossier}{cmd:)} {opt refresh} {it:options_outil}]
 
 {pstd}{bf:Charger des données de toute autre source}
 
@@ -120,7 +140,7 @@ dimension
 {synoptset 28 tabbed}{...}
 {synopthdr:options_séries}
 {synoptline}
-{synopt:{opt last(#)}}les {it:#} dernières périodes{p_end}
+{synopt:{opt latest(#)}}les {it:#} dernières périodes; {opt last(#)} est équivalent{p_end}
 {synopt:{opt from(date)}}la première période : {cmd:2020}, {cmd:2020q1}, {cmd:2020m1} ou {cmd:2020-01-31}{p_end}
 {synopt:{opt to(date)}}la dernière période; la plus récente par défaut{p_end}
 {synopt:{opt freq:uency(nom)}}{cmd:monthly}, {cmd:quarterly} ou {cmd:annual}, ou {cmd:m}, {cmd:q}, {cmd:a}{p_end}
@@ -177,6 +197,37 @@ options. Trouvez un outil avec {cmd:maplestats search}, affichez ses options ave
 {cmd:maplestats} exige Stata 17 ou une version plus récente et une connexion Internet. La
 commande utilise la version de Java fournie avec Stata : il n'y a rien d'autre à
 installer.
+
+
+{marker download}{...}
+{title:maplestats download}
+
+{pstd}
+Avec un numéro de tableau, {cmd:download} obtient le fichier que Statistique Canada publie pour le
+tableau entier, le garde dans un dossier et ne charge dans Stata que les lignes et les variables
+demandées. Le fichier est lu une ligne à la fois : les lignes écartées ne prennent pas de mémoire. Le
+dossier est celui de {cmd:cache()}, sinon {cmd:MAPLESTATS_CACHE}, sinon {cmd:maplestats_tables} dans
+votre dossier PERSONAL. Le fichier resert jusqu'à ce que vous ajoutiez {opt refresh} (ou
+{cmd:cache(}{it:dossier}{cmd:, replace)}); la commande en donne la date.
+
+{pstd}
+Les membres se choisissent comme avec {cmd:maplestats table}. Une dimension non nommée garde
+{it:tous} ses membres (alors que {cmd:table} prend le total). {opt latest(#)} garde les # dernières
+périodes. Les variables sont {cmd:date}, une par dimension, {cmd:vector_id}, {cmd:value},
+{cmd:unit}, {cmd:scale} et {cmd:status}; {opt allvars} ajoute les autres colonnes du fichier et
+{opt keep(noms)} ne garde que les variables nommées. Les valeurs sont telles que publiées :
+{cmd:scale} dit si elles sont en milliers, etc. {cmd:status} contient les indicateurs de qualité.
+
+{pstd}
+Statistique Canada répond à certains réseaux par un captcha, qu'une personne avec un navigateur peut
+seule passer. La commande ne le contourne pas : elle le dit et donne l'adresse du fichier.
+Téléchargez-le avec votre navigateur, puis tapez {cmd:maplestats download} {it:numéro} {cmd:using}
+{it:fichier.zip} (entre guillemets si le chemin contient des espaces).
+
+{pstd}
+Avec le nom d'un outil, comme {cmd:cmhc_get_table_data} ou {cmd:ckan_read_resource},
+{cmd:download} équivaut à {cmd:maplestats get} avec {opt all} et {opt cache()} : toutes les pages de
+l'outil (au plus 60 appels) sont lues puis conservées.
 
 
 {marker options}{...}
