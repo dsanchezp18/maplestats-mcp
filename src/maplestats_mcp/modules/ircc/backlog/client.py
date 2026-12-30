@@ -293,7 +293,20 @@ async def get_backlog(
         )
     last_actuals = [p.last_actual_month for p in programs if p.last_actual_month]
     latest = f"{min(last_actuals):%Y-%m}" if last_actuals else "none"
+    newest = max(last_actuals, default=None)
+    today = datetime.now(UTC).date()
+    months = (today.year - newest.year) * 12 + today.month - newest.month if newest else None
+    age = pick(
+        lang,
+        f"Newest actual figure: {newest:%Y-%m}, {months} months before today."
+        if newest
+        else "No actual figure for the programs returned.",
+        f"Chiffre réel le plus récent : {newest:%Y-%m}, soit {months} mois avant aujourd'hui."
+        if newest
+        else "Aucun chiffre réel pour les programmes retournés.",
+    )
     notes = [
+        age,
         pick(
             lang,
             "Backlog here is IRCC's measure of applications in its inventory that are beyond "
@@ -328,8 +341,10 @@ async def get_backlog(
             url=pick(lang, constants.PAGE_URL_EN, constants.PAGE_URL_FR),
             cached=was_cached,
             schema_name="ircc.backlog",
-            as_of=datetime.now(UTC),
-            freshness=pick(
+            as_of=datetime.combine(newest, datetime.min.time(), UTC) if newest else None,
+            freshness=age
+            + " "
+            + pick(
                 lang,
                 "IRCC's inventories and backlogs page, read now; its tables run to the "
                 "months shown in each program's last_actual_month.",

@@ -25,8 +25,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from maplestats_mcp import config
+from maplestats_mcp.retired import is_retired
 
-PURE_GIS_TOOLS: frozenset[str] = frozenset(
+_PURE: frozenset[str] = frozenset(
     {
         # bcgw: OGC WFS 2.0 on BC's geospatial warehouse; any layer by type_name.
         "bcgw_get_active_wildfires",
@@ -49,7 +50,9 @@ PURE_GIS_TOOLS: frozenset[str] = frozenset(
     }
 )
 
-HYBRID_GIS_TOOLS: frozenset[str] = frozenset(
+PURE_GIS_TOOLS: frozenset[str] = frozenset(t for t in _PURE if not is_retired(t))
+
+_HYBRID: frozenset[str] = frozenset(
     {
         # statcan_geo spatial layers: deprivation index, housing need, road network.
         "statcan_geo_get_spatial_layer_detail",
@@ -103,6 +106,9 @@ HYBRID_GIS_TOOLS: frozenset[str] = frozenset(
 )
 
 
+HYBRID_GIS_TOOLS: frozenset[str] = frozenset(t for t in _HYBRID if not is_retired(t))
+
+
 def hidden_tools() -> frozenset[str]:
     """The tools the profile hides right now: the PURE class under MAPLE_GIS=0, else none."""
     return frozenset() if config.get_gis_enabled() else PURE_GIS_TOOLS
@@ -148,7 +154,7 @@ def cut_text(text: str, cuts: Iterable[Cut]) -> str:
 
 
 # server.SERVER_INSTRUCTIONS: the prefixes of the two wholly PURE modules and of the
-# coverages. `statcan_geo_`, `cwfis_` and `ab_wildfire_` stay named: HYBRID tools use them.
+# coverages. `statcan_geo_` and `ab_wildfire_` stay named: HYBRID tools use them.
 INSTRUCTION_CUTS: tuple[Cut, ...] = (
     Cut("\n  gridded climate projections (CMIP6/CMIP5, SSP/RCP): eccc_coverages_;"),
     Cut("nrcan_geo_ (geocoding, place names), "),

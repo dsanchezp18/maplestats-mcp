@@ -8,17 +8,23 @@ candidate rows, tab-separated, UTF-8) holds one row per candidate per riding
 with name, party, votes, share and an elected flag, for 44,077 general-election
 and 2,449 by-election rows. The author compiled the rows from the Library of
 Parliament's ParlInfo and, for 2021, from Elections Canada.
+
+The file is one fixed dataset version under CC0, so a downloaded copy is kept on
+disk and read from there: Dataverse throttles (HTTP 429, live 2026-12-30).
 """
 
 from __future__ import annotations
 
 import csv
 import io
+import os
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field
 
+from maplestats_mcp import config
 from maplestats_mcp.modules.elections_results.historical import _fold, province_needle
 from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.cache import cached_fetch
@@ -102,8 +108,37 @@ def _parse(body: bytes) -> list[dict[str, str]] | None:
     return rows
 
 
+def _disk_path() -> Path | None:
+    directory = config.get_elections_cache_dir()
+    # The datafile id in the name: a newer dataset version is a new file.
+    return directory / "who-runs-10100743.tab" if directory else None
+
+
+def _read_disk() -> list[dict[str, str]] | None:
+    path = _disk_path()
+    try:
+        return _parse(path.read_bytes()) if path else None
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _write_disk(body: bytes) -> None:
+    path = _disk_path()
+    if path is None:
+        return
+    temp = path.with_suffix(f".{os.getpid()}.part")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp.write_bytes(body)
+        os.replace(temp, path)
+    except OSError:  # A read-only or full disk: the answer does not depend on the copy.
+        temp.unlink(missing_ok=True)
+
+
 async def _dataset(lang: str = "en") -> tuple[list[dict[str, str]], bool]:
     async def fetch() -> list[dict[str, str]]:
+        if kept := await run_parse(_read_disk):
+            return kept
         # Streamed under MAX_FILE_BYTES; the 303 to signed storage is followed
         # only to the hosts in DOWNLOAD_HOSTS, over https.
         try:
@@ -115,6 +150,21 @@ async def _dataset(lang: str = "en") -> tuple[list[dict[str, str]], bool]:
                 context="elections_results",
                 timeout=180.0,
             )
+        except UpstreamUnavailable as exc:
+            answer = getattr(exc.__cause__, "response", None)
+            if answer is None or answer.status_code != 429:
+                raise
+            raise lang_error(
+                UpstreamUnavailable,
+                lang,
+                "elections_results: Harvard Dataverse, which holds the candidate file, is "
+                "rate limiting this server (HTTP 429). Fix: try again later, not at once; do "
+                "not answer from memory. elections_results_get_historical still works.",
+                "elections_results : Harvard Dataverse, qui conserve le fichier des candidats, "
+                "limite les requêtes de ce serveur (HTTP 429). Solution : réessayez plus tard, "
+                "pas immédiatement ; ne répondez pas de mémoire. "
+                "elections_results_get_historical fonctionne toujours.",
+            ) from exc
         except UpstreamError as exc:
             # While Harvard Dataverse is down, every address answers 403 or redirects to its
             # status page, a host we do not follow (live 2026-12-23).
@@ -138,6 +188,7 @@ async def _dataset(lang: str = "en") -> tuple[list[dict[str, str]], bool]:
                 "elections_results: the candidate file has an unexpected layout.",
                 "elections_results : le fichier des candidats a une structure inattendue.",
             )
+        await run_parse(_write_disk, downloaded.body)
         return rows
 
     return await cached_fetch("elections_results:candidates", CACHE_TTL_SECONDS, fetch)

@@ -10,6 +10,7 @@ from typing import Any
 from _smoke_common import is_upstream_outage
 
 from maplestats_mcp.modules.cwfis import client
+from maplestats_mcp.retired import RETIRED_MODULES
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 
@@ -33,6 +34,11 @@ def _require(condition: bool, message: str) -> None:
 
 
 async def main() -> int:
+    if "cwfis" in RETIRED_MODULES:
+        # Exit 75 is _run_smoke's "skipped": a closed source is not called.
+        print(f"SKIP cwfis: {RETIRED_MODULES['cwfis']}")
+        return 75
+
     hot = await _check("get_hotspots(current)", client.get_hotspots(limit=5))
     _require(hot.layer.endswith("hotspots_last24hrs"), "wrong layer for no-date query")
     _require(

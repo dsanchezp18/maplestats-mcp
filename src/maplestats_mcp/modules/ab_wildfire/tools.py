@@ -226,8 +226,6 @@ async def ab_wildfire_get_fire_perimeters(
     ab_wildfire_get_fires for every fire point. fire_number is a substring
     such as "HWF" or "WWF-012-2026". include_geometry returns GeoJSON in
     WGS84 simplified to about 50 m (limit then 1-100, otherwise 1-2000).
-    Satellite-derived estimated perimeters for all of Canada are in
-    cwfis_get_fire_perimeters.
     Use for: the outline of an Alberta wildfire, the size of a burned area,
     mapping extinguished fires, how a perimeter was captured.
     Keywords: Alberta, wildfire, fire perimeter, burned area, polygon,
@@ -264,8 +262,7 @@ async def ab_wildfire_get_fire_danger(
     including towns outside the forest zone; a point elsewhere returns a null
     class. It is general public information, not a substitute for the
     site-specific rating regulated forest operations must use. For a box or
-    the whole province use ab_wildfire_summarize_fire_danger; for the
-    national fire weather indices at stations use cwfis_get_weather_stations.
+    the whole province use ab_wildfire_summarize_fire_danger.
     Use for: how dangerous is the wildfire risk at a town, is the fire
     danger extreme near me, camping or burning conditions in Alberta.
     Keywords: Alberta, fire danger, fire danger rating, wildfire risk,

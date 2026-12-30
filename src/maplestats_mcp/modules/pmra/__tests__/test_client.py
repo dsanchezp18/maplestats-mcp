@@ -10,7 +10,12 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.pmra import client, constants
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import (
+    InvalidInput,
+    NotFound,
+    UpstreamError,
+    UpstreamUnavailable,
+)
 
 _BASE = constants.EXTRACT_URL
 
@@ -371,3 +376,9 @@ async def test_extracts_are_parsed_off_the_event_loop(httpx_mock, monkeypatch):
     await client._ingredients()
     await client.get_residue_limits("glyphosate")
     assert len(threads) == 3 and all(name.startswith("maple-parse") for name in threads)
+
+
+async def test_a_refused_connection_is_said_without_retry_advice(httpx_mock):
+    httpx_mock.add_exception(httpx.ConnectError("refused"), is_reusable=True)
+    with pytest.raises(UpstreamUnavailable, match="refusing connections.*do not retry"):
+        await client._get("https://pest-control.canada.ca/x")

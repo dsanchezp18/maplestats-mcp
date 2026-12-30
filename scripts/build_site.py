@@ -52,6 +52,7 @@ from fastmcp.server.transforms.search.base import _extract_searchable_text
 from fastmcp.tools import Tool
 
 from maplestats_mcp import __version__
+from maplestats_mcp.catalogue import MODULES_ROOT, module_dirs
 from maplestats_mcp.modules.arcgis_hub.constants import PORTALS as ARCGIS_PORTALS
 from maplestats_mcp.modules.ckan.constants import PORTALS as CKAN_PORTALS
 from maplestats_mcp.modules.cpi import constants as cpi_constants
@@ -59,7 +60,7 @@ from maplestats_mcp.modules.planner import client as planner
 from maplestats_mcp.modules.reproduce import french as reproduce_french
 from maplestats_mcp.modules.salary_disclosure.constants import JURISDICTIONS as SALARY_LISTS
 from maplestats_mcp.modules.socrata.constants import PORTALS as SOCRATA_PORTALS
-from maplestats_mcp.server import MODULES_ROOT, ModuleProvider, mcp
+from maplestats_mcp.server import ModuleProvider, mcp
 from maplestats_mcp.shared import search_places
 from maplestats_mcp.shared.search import (
     NATIONAL_FACTOR,
@@ -1540,10 +1541,8 @@ def _tool_doc(tool: Tool, key: str, module_dir: Path) -> ToolDoc:
 async def collect_modules() -> list[ModuleDoc]:
     """Every module the server registers, in the server's own order."""
     modules = []
-    for module_dir in sorted(MODULES_ROOT.iterdir()):
-        # The same filter as server.build_server, so the order matches too.
-        if not module_dir.is_dir() or module_dir.name.startswith("_"):
-            continue
+    # The server's own folder list, so the order matches and retired modules are not counted.
+    for module_dir in module_dirs():
         key = module_dir.name
         if key not in SOURCES:
             raise SystemExit(f"modules/{key}/ has no SOURCES entry in scripts/build_site.py")

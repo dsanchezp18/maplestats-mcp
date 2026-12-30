@@ -20,7 +20,7 @@ a time limit stop the read earlier; the result then says it is partial.
 reactions.txt rows, `$`-delimited and double-quoted, UTF-8:
 reaction id, report id, duration, duration unit (English, French),
 preferred term (English, French), system organ class (English, French),
-MedDRA version. Rows come in roughly ascending report id order.
+MedDRA version. Rows are in no dependable order, so a read that stops early is an arbitrary subset.
 """
 
 from __future__ import annotations

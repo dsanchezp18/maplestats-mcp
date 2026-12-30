@@ -39,6 +39,8 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, NoReturn
 
+import httpx
+
 from maplestats_mcp.modules.pmra import constants
 from maplestats_mcp.modules.pmra.schemas import (
     ActiveIngredient,
@@ -51,8 +53,14 @@ from maplestats_mcp.modules.pmra.schemas import (
 from maplestats_mcp.shared import file_download
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import (
+    InvalidInput,
+    NotFound,
+    UpstreamError,
+    UpstreamUnavailable,
+)
 from maplestats_mcp.shared.executor import run_parse
+from maplestats_mcp.shared.fr_typography import call_error
 from maplestats_mcp.shared.i18n import fr_number, french_spacing
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.rate_limiter import get_limiter
@@ -161,14 +169,30 @@ async def _get(url: str) -> bytes:
     # before the body is read, an undeclared one stops at the cap, and every
     # redirect hop must stay on the registry's host. Errors are typed by the
     # shared reader and follow the running call's `lang`.
-    downloaded = await file_download.download(
-        url,
-        allow_host=lambda host: host == constants.HOST,
-        limiter_for=lambda _host: _LIMITER,
-        max_bytes=constants.MAX_EXTRACT_BYTES,
-        context="pmra",
-        timeout=180.0,
-    )
+    try:
+        downloaded = await file_download.download(
+            url,
+            allow_host=lambda host: host == constants.HOST,
+            limiter_for=lambda _host: _LIMITER,
+            max_bytes=constants.MAX_EXTRACT_BYTES,
+            context="pmra",
+            timeout=180.0,
+        )
+    except UpstreamUnavailable as exc:
+        if not isinstance(exc.__cause__, httpx.ConnectError):
+            raise
+        # A refused connection is not a blip, so the generic "retry in a minute" is
+        # replaced by the message's own Fix (live 2026-12-30).
+        raise call_error(
+            UpstreamUnavailable,
+            f"pmra: {constants.HOST}, Health Canada's pesticide registry host, is refusing "
+            "connections, so the product database cannot be read. Fix: do not retry now; say "
+            "the registry is unreachable and do not answer from memory.",
+            f"pmra : {constants.HOST}, l'hôte du registre des pesticides de Santé Canada, "
+            "refuse les connexions ; la base des produits ne peut pas être lue. Solution : ne "
+            "réessayez pas maintenant ; dites que le registre est inaccessible et ne répondez "
+            "pas de mémoire.",
+        ) from exc
     return downloaded.body
 
 

@@ -54,7 +54,7 @@ GIS_MODULE_PREFIXES = (
     "statcan.lode.",
 )
 # Names the PURE class leaves nowhere in text: the full tool names, and the prefixes no
-# HYBRID tool shares (`statcan_geo_`, `cwfis_` and `ab_wildfire_` stay in use).
+# HYBRID tool shares (`statcan_geo_` and `ab_wildfire_` stay in use).
 PURE_ONLY_PREFIXES = ("bcgw_", "eccc_coverages_", "nrcan_geo_")
 _HIDDEN_NAMES = "|".join(sorted(map(re.escape, PURE_GIS_TOOLS), key=len, reverse=True))
 HIDDEN_NAME = re.compile(
@@ -267,7 +267,7 @@ async def test_a_wholly_pure_module_has_no_provider(stats_only):
     registered = {p._root.name for p in stats_only.providers if hasattr(p, "_root")}
     assert not registered & WHOLLY_PURE_MODULES
     # Mixed modules stay: their HYBRID tools do.
-    assert {"eccc", "statcan", "cwfis", "ab_wildfire"} <= registered
+    assert {"eccc", "statcan", "ab_wildfire"} <= registered
 
 
 async def test_search_never_returns_a_hidden_tool_and_still_finds_the_hybrids(stats_only):

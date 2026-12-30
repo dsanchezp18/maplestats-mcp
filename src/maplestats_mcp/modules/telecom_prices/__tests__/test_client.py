@@ -467,7 +467,7 @@ async def test_city_rows_and_averages_are_limited(httpx_mock):
     result = await client.get_city_plan_prices("mobile", include_rows=True, limit=2)
     assert result.returned_count == 2 and result.total_matched > 2
     assert result.rows_returned == 2 and result.rows_matched > 2
-    assert "first 2 of" in (result.provenance.limits or "")
+    assert "newest 2 of" in (result.provenance.limits or "")
     plain = await client.get_city_plan_prices("mobile", city="all")
     assert plain.rows == [] and plain.rows_matched > 0
 
@@ -577,3 +577,8 @@ async def test_internet_does_not_silently_ignore_mobile_technology(httpx_mock):
         await client.get_city_plan_prices("internet", city="Ottawa-Gatineau", technology="5G")
     with pytest.raises(InvalidInput, match="technology"):
         await client.get_plan_prices("internet", province="Quebec", technology="5G")
+
+
+def test_a_cut_keeps_the_newest_rows_in_their_order():
+    years = [2020, 2025, 2021, 2024]
+    assert client._newest(years, 2, lambda y: y) == [2025, 2024]
