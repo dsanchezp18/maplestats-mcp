@@ -219,3 +219,9 @@ async def test_query_items_turns_a_numeric_feature_id_into_text(httpx_mock):
 
 
 # --- French ------------------------------------------------------------------
+
+
+def test_collection_search_reads_punctuation_as_spaces_and_wants_every_word():
+    daily = client._collection_summary({"id": "climate-daily", "title": "Climate - Daily"})
+    assert client._filter_collections([daily], "climate daily", 5) == [daily]
+    assert client._filter_collections([daily], "climate hourly", 5) == []

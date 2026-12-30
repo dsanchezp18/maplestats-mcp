@@ -128,8 +128,8 @@ async def tc_cadors_count_occurrences(
     category, e.g. bird strikes per year at CYVR, or accidents by province in
     2025. Filters are those of tc_cadors_search_occurrences. Counts come from
     the whole files; `coverage` gives the dates they span and
-    `incomplete_from`, the month from which recent counts are still filling
-    in. An occurrence with several event types counts under each. Reports are
+    `incomplete_from`, the month from which the files are essentially missing
+    recent occurrences. An occurrence with several event types counts under each. Reports are
     preliminary: "Reports contain preliminary, unsubstantiated information that
     is subject to change" / « Les rapports contiennent des informations
     préliminaires, non corroborées et susceptibles d'être modifiées ». For

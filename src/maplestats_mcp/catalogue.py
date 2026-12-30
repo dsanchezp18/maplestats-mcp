@@ -38,6 +38,7 @@ from fastmcp.utilities.components import FastMCPComponent
 from pydantic import Field
 
 from maplestats_mcp import config, gis_profile
+from maplestats_mcp.retired import RETIRED_MODULES, is_retired
 
 MODULES_ROOT = Path(__file__).parent / "modules"
 CATALOGUE_PATH = Path(__file__).parent / "tool_catalogue.json"
@@ -88,7 +89,9 @@ PROFILE_SWITCHES: frozenset[str] = gis_profile.PURE_GIS_TOOLS
 
 
 def tool_enabled(name: str) -> bool:
-    """False for a tool a setting has switched off; True for every other name."""
+    """False for a retired module's tool or one a setting switched off; True otherwise."""
+    if is_retired(name):
+        return False
     switch = TOOL_SWITCHES.get(name)
     return switch is None or switch()
 
@@ -120,11 +123,11 @@ class CatalogueTool(Tool):
 
 
 def module_dirs() -> list[Path]:
-    """Module folders the server registers; modules/_example/ is the template."""
+    """Module folders the server registers, less the retired ones; _example/ is the template."""
     return [
         path
         for path in sorted(MODULES_ROOT.iterdir())
-        if path.is_dir() and not path.name.startswith("_")
+        if path.is_dir() and not path.name.startswith("_") and path.name not in RETIRED_MODULES
     ]
 
 

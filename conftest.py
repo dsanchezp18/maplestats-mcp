@@ -17,6 +17,7 @@ os.environ.setdefault("MAPLE_TRANSPORT", "stdio")
 # file a past run left in the temp folder nor leave one (census tests that want the file
 # set the folder to their own tmp_path).
 os.environ.setdefault("MAPLE_CENSUS_CACHE_DIR", "off")
+os.environ.setdefault("MAPLE_ELECTIONS_CACHE_DIR", "off")
 
 from maplestats_mcp import config
 from maplestats_mcp.shared import cache, file_download, path_health

@@ -303,7 +303,7 @@ by a person
 
 ## What it covers
 
-562 tools in 110 modules. Read `docs://catalogue` (or `docs_read_resource` through `call_tool`) for the full, bilingual list.
+554 tools in 109 modules. Read `docs://catalogue` (or `docs_read_resource` through `call_tool`) for the full, bilingual list.
 
 | Area | Tool prefixes | Covers |
 |---|---|---|
@@ -311,7 +311,7 @@ by a person
 | Bank of Canada | `boc_` | Valet series, groups, observations |
 | CMHC | `cmhc_`, `cmhc_dt_` | Housing Market Information Portal and Excel data tables |
 | Federal agencies | `eccc_`, `eccc_coverages_`, `eccc_datamart_`, `ised_*`, `gazette_`, `minimum_wage_`, `tc_recalls_`, `recalls_`, `cdc_`, `cfia_`, `fcac_`, `finance_`, `cihi_`, `cihi_workforce_`, `phac_infobase_`, `hc_*`, `pmra_`, `pmprb_`, `gc_infobase_`, `disclosure_`, `cer_`, `nrcan_*`, `dfo_iwls_`, `dfo_landings_`, `cgc_`, `nfd_`, `ircc_*`, `cbsa_`, `cbsa_tariff_`, `pbo_`, `competition_bureau_`, `elections_results_`, `elections_financial_returns_`, `cra_digital_economy_registry_`, `cra_charities_`, `cra_tax_stats_`, `jobbank_`, `telecom_`, `earthquakes_`, `borealis_`, `isc_`, `tc_cadors_`, `gac_aid_`, `gac_sanctions_`, `irb_`, `research_awards_` | Weather, climate and gridded climate projections, pollutant releases and emissions (NPRI, GHGRP, NAPS), corporations and IP, regulations, recalls, dairy, animal disease, consumer banking, federal and provincial fiscal tables, health, health workforce (CIHI: physicians, nurses, pharmacists, therapists), drugs, natural health products, medical devices, adverse reactions, pesticides, spending, federal contracts, grants and travel and hospitality disclosures, energy, energy use by sector (NRCan, to 2023), mineral production, oceans, commercial fisheries landings, grain, forestry, immigration and application processing times, income tax statistics by province, income class, age and postal FSA, Job Bank wages and outlooks by occupation, registered charities, mobile and Internet plan prices, border wait times, customs tariff rates, budgets, mergers, elections, earthquakes, university-library data tables, First Nation profiles, registered population and drinking water advisories, political contributions to federal parties and candidates, civil aviation occurrence reports (CADORS), Global Affairs Canada's international assistance projects (IATI) and the consolidated autonomous sanctions list (not UN lists or Criminal Code terrorist entities), refugee claim outcomes (the IRB's claims tables, non-commercial reproduction only, and its open-licence decisions files), NSERC, SSHRC and CIHR research awards |
-| Wildland fire | `cwfis_`, `ab_wildfire_` | NRCan's Canadian Wildland Fire Information System (satellite hotspots, fire danger, weather stations) and Alberta Wildfire's live fire status |
+| Wildland fire | `ab_wildfire_` | Alberta Wildfire's live fire status |
 | Electricity | `electricity_ontario_`, `electricity_quebec_`, `electricity_alberta_`, `oeb_` | IESO (Ontario) demand, generation and prices; Hydro-Québec demand, generation and trade (CC BY-NC 4.0: credit Hydro-Québec, non-commercial use only); AESO (Alberta) hourly, daily and monthly pool prices, load and current generation by fuel (AESO terms: non-commercial use only); Ontario Energy Board datasets |
 | Parliament and elected officials | `ourcommons_`, `senate_`, `represent_` | MPs and their roles, party standings, Cabinet, House of Commons recorded votes (each vote, each member's ballots), Senate votes; elected officials and districts for a postal code via Open North's Represent (unofficial) |
 | Provincial agencies | `aer_`, `bcer_`, `bcgw_`, `bc_stats_`, `bc_env_`, `bc_lobbyists_`, `drivebc_`, `ab_economic_`, `ab_opendata_`, `isq_`, `nl_stats_`, `nwt_stats_`, `mb_stats_`, `sk_stats_`, `on_finance_`, `elections_provincial_`, `on_fir_`, `petrinex_` | Alberta Energy Regulator (well licences, production, ST98 energy outlook), BC Energy Regulator bulk well files (well index, monthly production by well zone, drilling, hydraulic fracture and directional survey records, facilities; BCER states no licence for them, so use them for personal or internal analysis and check with BCER before redistributing), BC Geographic Warehouse, BC Stats Excel tables, BC environmental monitoring (air quality, snow, groundwater, streamflow), BC lobbyists registry, DriveBC road events, Alberta Economic Dashboard, Open Alberta files (with the Alberta budget's fiscal plan and economic outlook tables, 2017 on), Institut de la statistique du Québec, the Newfoundland and Labrador, Yukon, Northwest Territories, Manitoba and Saskatchewan statistics bureaus (Saskatchewan's under Crown copyright, non-commercial reproduction), Ontario Ministry of Finance population projections to 2051, the Ontario Economic Accounts and Ontario Fact Sheet tables (Crown copyright, non-commercial reproduction), provincial general election results (Quebec, Alberta, British Columbia, Saskatchewan, Manitoba), Ontario's municipal Financial Information Return (every schedule of every municipality, 2000 on), Petrinex well and facility volumes for Alberta and Saskatchewan (non-commercial use with Crown copyright acknowledged; commercial use needs the Government of Alberta's consent) |
@@ -344,7 +344,9 @@ and probe nothing: the paths are noted from real calls and from
 `statcan_check_access`, and forgotten after 15 minutes or when the path answers.
 Nothing is marked while no path has been seen blocked.
 
-Not covered: provincial public-sector salary lists published only as PDF
+Not covered: NRCan's Canadian Wildland Fire Information System (the `cwfis_` tools)
+was retired on 2026-12-30, after its publisher closed the site as a cyber safety
+measure. Provincial public-sector salary lists published only as PDF
 (Manitoba, Saskatchewan, Nova Scotia, New Brunswick, Newfoundland and
 Labrador) are not read; the `salary_` tools cover British Columbia, Alberta
 and Ontario (Ontario from 2021: its earlier lists are CSV files over the
@@ -465,6 +467,7 @@ sécurité"), and reports it.
 | `MAPLE_LODE_CACHE_DIR`, `MAPLE_LODE_CACHE_MAX_GB` | system temp, `3` | Where StatCan open-database (LODE) archives are unpacked, and the size cap (least recently used files go first); use a persistent volume when hosted |
 | `MAPLE_LODE_MAX_DOWNLOAD_MB` | `300` | Largest open-database archive one call may download; `0` turns downloads off |
 | `MAPLE_IP_HORIZONS_CACHE_DIR`, `MAPLE_IP_HORIZONS_CACHE_MAX_GB` | system temp, `3` | CIPO patent table cache |
+| `MAPLE_ELECTIONS_CACHE_DIR` | system temp | The 16.6 MB candidate-results file, kept between restarts; `off` keeps it in memory only |
 | `MAPLE_CBSA_TARIFF_CACHE_DIR` | system temp | Customs Tariff editions as Parquet (under 1 MB each, newest 12 kept) |
 | `MAPLE_CENSUS_CACHE_DIR` | system temp | Census profile values kept between restarts: one file of at most 8 MB, each value 14 days (a census request takes 33 to 47 s); `off` keeps them in memory only; use a persistent volume when hosted |
 | `MAPLE_ON_FIR_CACHE_DIR`, `MAPLE_ON_FIR_CACHE_MAX_MB` | system temp, `500` | Ontario FIR years kept as Parquet (about 3 MB each); use a persistent volume when hosted |

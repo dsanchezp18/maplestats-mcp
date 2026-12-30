@@ -320,6 +320,17 @@ def _dataset_url(workbook: constants.Workbook, lang: str) -> str:
     return constants.DATASET_PAGE.format(lang=lang, dataset_id=workbook.dataset_id)
 
 
+def _newest[T](items: list[T], limit: int, period: Callable[[T], Any]) -> list[T]:
+    """The `limit` items with the latest period, in the order they came in.
+
+    A plain slice of rows sorted oldest first dropped the current figures.
+    """
+    if len(items) <= limit:
+        return items
+    order = sorted(range(len(items)), key=lambda i: period(items[i]), reverse=True)
+    return [items[i] for i in sorted(order[:limit])]
+
+
 def _check_limit(limit: int, lang: str) -> None:
     if not 1 <= limit <= constants.ROWS_MAX_LIMIT:
         _raise(
@@ -523,7 +534,7 @@ async def get_plan_prices(
             average_price=r.value,
             as_published=r.as_published,
         )
-        for r in matched[:limit]
+        for r in _newest(matched, limit, lambda r: r.year)
     ]
     years = sorted({r.year for r in rows})
     cut = len(matched) - len(points)
@@ -559,9 +570,9 @@ async def get_plan_prices(
             ),
             limits=join_limits(
                 _text(
-                    f"first {len(points)} of {len(matched)} matching averages; narrow the "
+                    f"newest {len(points)} of {len(matched)} matching averages; narrow the "
                     "filters or raise limit",
-                    f"{len(points)} premières moyennes sur {len(matched)} ; précisez les "
+                    f"{len(points)} moyennes les plus récentes sur {len(matched)} ; précisez les "
                     "filtres ou augmentez limit",
                     lang,
                 )
@@ -827,7 +838,7 @@ async def get_city_plan_prices(
             )
         )
     averages.sort(key=lambda a: (_plan_order(a.plan), place_key(a.cma), a.year))
-    returned = averages[:limit]
+    returned = _newest(averages, limit, lambda a: a.year)
     matched.sort(
         key=lambda r: (_plan_order(r.plan_en), place_key(r.place), r.year, r.provider or "")
     )
@@ -844,7 +855,7 @@ async def get_city_plan_prices(
                 price=r.value,
                 as_published=r.as_published,
             )
-            for r in matched[:limit]
+            for r in _newest(matched, limit, lambda r: r.year)
         ]
         if include_rows
         else []
@@ -947,17 +958,18 @@ async def get_city_plan_prices(
             ),
             limits=join_limits(
                 _text(
-                    f"first {len(returned)} of {len(averages)} averages; narrow the filters "
+                    f"newest {len(returned)} of {len(averages)} averages; narrow the filters "
                     "or raise limit",
-                    f"{len(returned)} premières moyennes sur {len(averages)} ; précisez les "
+                    f"{len(returned)} moyennes les plus récentes sur {len(averages)} ; précisez les "
                     "filtres ou augmentez limit",
                     lang,
                 )
                 if cut
                 else None,
                 _text(
-                    f"first {len(provider_rows)} of {len(matched)} provider rows",
-                    f"{len(provider_rows)} premières lignes de fournisseurs sur {len(matched)}",
+                    f"newest {len(provider_rows)} of {len(matched)} provider rows",
+                    f"{len(provider_rows)} lignes de fournisseurs les plus récentes sur "
+                    f"{len(matched)}",
                     lang,
                 )
                 if rows_cut
@@ -1208,7 +1220,7 @@ async def get_quarterly_trends(
             measure=r.measure_fr if lang == "fr" else r.measure_en,
             value=r.value,
         )
-        for r in matched[:limit]
+        for r in _newest(matched, limit, lambda r: (r.year, r.quarter))
     ]
     metrics = sorted({(r.metric_fr if lang == "fr" else r.metric_en) for r in rows})
     quarters = sorted({(r.year, r.quarter) for r in rows})
@@ -1246,9 +1258,9 @@ async def get_quarterly_trends(
             ),
             limits=join_limits(
                 _text(
-                    f"first {len(observations)} of {len(matched)} matching values; narrow "
+                    f"newest {len(observations)} of {len(matched)} matching values; narrow "
                     "metric, market or years, or raise limit",
-                    f"{len(observations)} premières valeurs sur {len(matched)} ; précisez "
+                    f"{len(observations)} valeurs les plus récentes sur {len(matched)} ; précisez "
                     "metric, market ou les années, ou augmentez limit",
                     lang,
                 )

@@ -298,15 +298,16 @@ async def search_reactions(
             coverage_fr = f"toutes les lignes de réaction de l'extrait où {filters_fr}"
         else:
             coverage = (
-                f"PARTIAL: reading stopped at {outcome.stop_reason} after {scanned_mb} MB, at "
-                f"report id {matcher.newest_report_id}; newer reports were not searched. Raise "
-                "max_scan_mb (up to 150) for the whole file."
+                f"PARTIAL: reading stopped at {outcome.stop_reason} after {scanned_mb} MB. "
+                "These matches are an incomplete subset: the file "
+                "is not ordered, so reports of any date may be missing. Raise max_scan_mb (up "
+                "to 150) for the whole file."
             )
             coverage_fr = (
                 f"PARTIEL : lecture arrêtée ({_stop_reason_fr(outcome.stop_reason)}) après "
-                f"{scanned_mb} Mo, à l'identifiant de déclaration {matcher.newest_report_id} ; "
-                "les déclarations plus récentes n'ont pas été cherchées. Augmentez max_scan_mb "
-                "(jusqu'à 150) pour lire tout le fichier."
+                f"{scanned_mb} Mo. Ces résultats sont un sous-ensemble incomplet : le fichier "
+                "n'est pas trié, des déclarations de toute date peuvent donc manquer. "
+                "Augmentez max_scan_mb (jusqu'à 150) pour lire tout le fichier."
             )
         return ReactionSearchResult(
             reports=reports,

@@ -62,7 +62,7 @@ from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.fr_typography import fr_or_en, lang_error, truncation_note_lang
-from maplestats_mcp.shared.limits import fit_to_budget
+from maplestats_mcp.shared.limits import fit_to_budget, join_limits
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
 _LIMITER = get_limiter(
@@ -547,17 +547,29 @@ async def search_patented_medicines(
                 f"{len(medicines)} medicines reported",
                 f"{len(medicines)} médicaments déclarés",
             ),
-            truncation_note_lang(
-                lang,
-                returned=len(shown),
-                total=len(matched),
-                unit="matching medicines",
-                unit_fr="médicaments correspondants",
-                how_to_get_more="narrow with query, company, atc or status, or raise limit "
-                f"(max {constants.MEDICINES_MAX_LIMIT}; responses are capped near 200 KB)",
-                how_to_get_more_fr="précisez avec query, company, atc ou status, ou augmentez "
-                f"limit (max. {constants.MEDICINES_MAX_LIMIT} ; les réponses sont plafonnées à "
-                "environ 200 Ko)",
+            join_limits(
+                None
+                if matched
+                else fr_or_en(
+                    lang,
+                    "No match. The medicines lists end with 2021 (only 2020 and 2021 are "
+                    "published), so a medicine patented or reported later is not in them.",
+                    "Aucun résultat. Les listes de médicaments s'arrêtent à 2021 (seules 2020 "
+                    "et 2021 sont publiées) : un médicament breveté ou déclaré ensuite n'y "
+                    "figure pas.",
+                ),
+                truncation_note_lang(
+                    lang,
+                    returned=len(shown),
+                    total=len(matched),
+                    unit="matching medicines",
+                    unit_fr="médicaments correspondants",
+                    how_to_get_more="narrow with query, company, atc or status, or raise limit "
+                    f"(max {constants.MEDICINES_MAX_LIMIT}; responses are capped near 200 KB)",
+                    how_to_get_more_fr="précisez avec query, company, atc ou status, ou augmentez "
+                    f"limit (max. {constants.MEDICINES_MAX_LIMIT} ; les réponses sont plafonnées à "
+                    "environ 200 Ko)",
+                ),
             ),
             lang=lang,
         ),
