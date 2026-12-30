@@ -1136,11 +1136,12 @@ async def get_population_projection(
     # A read with no sheet lists the sheets (a workbook of comparable sheets reads
     # none); the file is then cached for the read of the chosen sheet.
     listing = await read_resource(resource.url, limit=1, lang=lang)
-    areas = listing.sheets
+    # The Alberta workbook's sheets are scenarios, not areas.
+    areas = [] if provincial else listing.sheets
     sheet: str | None
     if provincial:
         prefix = constants.PROJECTION_SCENARIO_SHEETS[scenario]
-        sheet = next((s for s in areas if s.lower().startswith(prefix)), None)
+        sheet = next((s for s in listing.sheets if s.lower().startswith(prefix)), None)
         if sheet is None:
             _layout_changed(f"the {scenario} scenario sheet", resource.url, lang)
     elif area is None:

@@ -20,6 +20,7 @@ import pytest
 from fastmcp import FastMCP
 
 from maplestats_mcp import gis_profile
+from maplestats_mcp.retired import is_retired
 
 DEFAULT = "default"
 STATS_ONLY = "stats_only"
@@ -51,5 +52,5 @@ def server_for(profile: str) -> FastMCP:
 
 
 def hides(profile: str, tool: str) -> bool:
-    """Whether `profile` hides `tool`."""
-    return profile == STATS_ONLY and tool in gis_profile.PURE_GIS_TOOLS
+    """Whether `profile` hides `tool`; a retired module's tools are hidden in both."""
+    return is_retired(tool) or (profile == STATS_ONLY and tool in gis_profile.PURE_GIS_TOOLS)

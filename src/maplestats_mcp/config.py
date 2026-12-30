@@ -674,6 +674,14 @@ def get_tc_cadors_cache_dir() -> Path:
     return Path(raw) if raw else Path(tempfile.gettempdir()) / "maplestats-mcp" / "tc_cadors"
 
 
+def get_elections_cache_dir() -> Path | None:
+    """Where the candidate file is kept between runs (MAPLE_ELECTIONS_CACHE_DIR; "off": nowhere)."""
+    raw = os.environ.get("MAPLE_ELECTIONS_CACHE_DIR", "").strip()
+    if raw.lower() in {"0", "off", "false", "no"}:
+        return None
+    return Path(raw) if raw else Path(tempfile.gettempdir()) / "maplestats-mcp" / "elections"
+
+
 def get_research_awards_cache_dir() -> Path:
     """Where the NSERC, SSHRC and CIHR award files are kept while and after they are read.
 

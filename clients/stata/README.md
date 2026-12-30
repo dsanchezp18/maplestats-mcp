@@ -21,6 +21,18 @@ maplestats find unemployment rate
 maplestats table 14-10-0287
 maplestats table 14-10-0287, geography(Alberta) labour(Unemployment rate) data(Seasonally adjusted) from(2020m1) clear
 
+* The same vectors or Bank series, told apart by their codes
+maplestats series v2062815 v2062811, latest(24) clear
+
+* A whole StatCan table: downloaded once, kept, and only the rows asked for loaded
+maplestats download 18-10-0004, geography("Alberta" "Ontario") products(All-items) latest(24) clear
+* After a captcha, download the zip in a browser and:
+maplestats download 18-10-0004 using "18100004-eng.zip", geography(Alberta) clear
+
+* Every page of a tool's result (CMHC, a provincial file), kept for the next run
+maplestats download cmhc_get_table_data, category_level_1(Primary Rental Market) ///
+    category_level_2(Vacancy Rate (%)) column_field(2) row_field(TIMESERIES) clear
+
 * Any other source: find a tool, then see its options
 maplestats search "bank of canada exchange rate"
 maplestats describe boc_get_observations

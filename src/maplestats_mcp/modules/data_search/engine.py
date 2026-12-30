@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from maplestats_mcp.catalogue import tool_enabled
 from maplestats_mcp.modules.data_search.schemas import DataHit, SourceIssue
 from maplestats_mcp.modules.data_search.sources import (
     DUPLICATES,
@@ -250,6 +251,8 @@ def rank(
     pool: list[tuple[Source, int, Candidate, frozenset[str], frozenset[str]]] = []
     for outcome in outcomes:
         for position, row in enumerate(outcome.rows):
+            if not tool_enabled(row.tool):  # retired or switched off
+                continue
             title = _words(row.title)
             body = _words(f"{row.description or ''} {row.keywords}")
             pool.append((outcome.source, position, row, title, body))

@@ -236,6 +236,9 @@ def find_records(payload: Any) -> dict[str, Any]:
         return {"unreadable": "a JSON array of non-objects"}
     if not isinstance(payload, dict):
         return {"unreadable": "a JSON value that is not an object or array"}
+    if {"id", "size", "dimension", "value"} <= set(payload):
+        # Its lists are metadata; the values sit in one flat index over `size`.
+        return {"unreadable": "JSON-stat"}
     lists = [v for v in payload.values() if isinstance(v, list)]
     columns_of_values = (
         len(lists) >= 2

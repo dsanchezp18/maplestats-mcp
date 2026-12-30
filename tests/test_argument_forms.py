@@ -118,3 +118,8 @@ async def test_the_shipped_server_uses_it():
 )
 def test_a_calc_series_reads_the_same_forms(sent, read):
     assert SeriesRef.model_validate(sent).model_dump(exclude_none=True) == read
+
+
+def test_a_number_is_read_as_a_draw_number():
+    schema = {"properties": {"draw_number": {"anyOf": [{"type": "string"}, {"type": "null"}]}}}
+    assert read_forms(schema, {"draw_number": 330}) == {"draw_number": "330"}

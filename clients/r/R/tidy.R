@@ -240,7 +240,7 @@ record_lists <- function(payload) {
 }
 
 scalar_text <- function(value) {
-  if (is.null(value)) "" else as.character(value)
+  if (is.null(value)) "" else cell_text(value)
 }
 
 # Nested objects become dotted names; lists become text.
@@ -530,7 +530,11 @@ rows_and_left_out <- function(payload) {
 
 # snake_case, ASCII only, as janitor::clean_names() does.
 clean_name <- function(name) {
-  plain <- iconv(name, from = "UTF-8", to = "ASCII//TRANSLIT", sub = "")
+  # NFKD splits accents and subscripts from their letters and digits (CO2),
+  # then what is still not ASCII is dropped, as the Python client does.
+  plain <- name |>
+    stringi::stri_trans_nfkd() |>
+    stringr::str_replace_all("[^\\x01-\\x7F]", "")
 
   cleaned <- plain |>
     stringr::str_replace_all("([a-z0-9])([A-Z])", "\\1_\\2") |>
@@ -555,10 +559,14 @@ clean_names <- function(names) {
   number_repeats(clean_name(names))
 }
 
-# A number as the JSON text wrote it, not as 1e+05.
+# A number as the JSON text wrote it, not as 1e+05; TRUE as True, as the
+# Python client writes it.
 cell_text <- function(value) {
   if (is.numeric(value) && !is.na(value)) {
     return(format(value, digits = 15, scientific = FALSE))
+  }
+  if (is.logical(value) && !is.na(value)) {
+    return(if (value) "True" else "False")
   }
   as.character(value)
 }
@@ -628,6 +636,13 @@ matched_counts <- c(
 returned_counts <- c(
   "returned_count", "returned", "rows_returned", "records_returned",
   "number_returned"
+)
+
+# The server's words for rows it left out, in either language. A result trimmed
+# to the response budget says so only in `provenance.limits`, with no flag.
+cut_words <- paste0(
+  "(?i)Trimmed to fit|Returned the most recent|cut at|",
+  "R\u00e9ponse r\u00e9duite|Seules les"
 )
 
 # FALSE when the server stopped before the end of the source, or a period asked
@@ -704,6 +719,11 @@ warning_text <- function(payload, empty = FALSE) {
     }
   )
   has_limits <- length(source[["limits"]]) > 0
+  trimmed <- has_limits &&
+    any(stringr::str_detect(source[["limits"]], cut_words))
+  if (trimmed && length(said) == 0) {
+    said <- "The server left out part of the result."
+  }
   if (empty && has_limits && length(c(refused, said)) == 0) {
     said <- "No rows returned."
   }

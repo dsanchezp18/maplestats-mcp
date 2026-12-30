@@ -1,2 +1,6 @@
 ^\.lintr$
-^README\.md$
+^cran-comments\.md$
+^SUBMITTING\.md$
+^.*\.tar\.gz$
+^.*\.Rcheck$
+^\.gitignore$

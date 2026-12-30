@@ -154,6 +154,7 @@ FR: dict[str, str] = {
     "Saskatchewan oil and gas volumes (Petrinex)": "volumes de pétrole et de gaz de la Saskatchewan (Petrinex)",
     "civil aviation occurrences (CADORS)": "événements de l'aviation civile (SIRAC)",
     "Canada beside other countries on a WHO health indicator": "le Canada et d'autres pays sur un indicateur de santé de l'OMS",
+    "Canada beside other countries on a WHO health indicator (life expectancy, health spending)": "le Canada et d'autres pays sur un indicateur de santé de l'OMS (espérance de vie, dépenses de santé)",
     "NSERC, SSHRC and CIHR research grants": "subventions de recherche du CRSNG, du CRSH et des IRSC",
     "Global Affairs Canada international assistance by country or sector": "aide internationale d'Affaires mondiales Canada par pays ou secteur",
     "Halifax Transit real-time: system='halifax'": "Halifax Transit en temps réel : system='halifax'",

@@ -270,23 +270,24 @@ def _fold(text: str) -> str:
     and clients send, so a plain .lower() comparison missed it.
     """
     decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+    plain = "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
+    # Punctuation as a space: the id "climate-daily" is what "climate daily" asks for.
+    return " ".join(re.sub(r"[\W_]+", " ", plain).split())
 
 
 def _filter_collections(
     items: list[CollectionSummary], query: str, limit: int
 ) -> list[CollectionSummary]:
-    if not query:
+    words = _fold(query).split()
+    if not words:
         return items[:limit]
-    needle = _fold(query)
-    return [
-        item
-        for item in items
-        if needle in _fold(item.id)
-        or needle in _fold(item.title)
-        or needle in _fold(item.description)
-        or any(needle in _fold(kw) for kw in item.keywords)
-    ][:limit]
+    # Every word somewhere in the id, title, description or keywords, in any order.
+    matches = []
+    for item in items:
+        text = _fold(" ".join((item.id, item.title, item.description, *item.keywords)))
+        if all(word in text for word in words):
+            matches.append(item)
+    return matches[:limit]
 
 
 async def list_collections(lang: str = "en") -> CollectionList:
@@ -307,7 +308,7 @@ async def list_collections(lang: str = "en") -> CollectionList:
 async def search_collections(
     query: str, *, limit: int = constants.COLLECTIONS_SEARCH_LIMIT_DEFAULT, lang: str = "en"
 ) -> CollectionList:
-    """Client-side substring search over the cached collection inventory.
+    """Client-side word search over the cached collection inventory.
 
     Matches the English and the French titles, descriptions and keywords
     (an "alerte" search found nothing when only English text was read),

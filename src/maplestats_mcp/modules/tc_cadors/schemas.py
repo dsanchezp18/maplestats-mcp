@@ -26,7 +26,8 @@ class FileCoverage(BaseModel):
     incomplete_from: str | None = Field(
         default=None,
         description="First month (YYYY-MM) of the newest run of months holding far fewer "
-        "occurrences than the same months a year earlier: counts from it on are not final.",
+        "occurrences than the same months a year earlier: those months are essentially "
+        "missing from the files.",
     )
     whole_file_read: bool = Field(
         default=True,

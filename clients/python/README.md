@@ -4,7 +4,7 @@ A small Python client for the hosted [MapleStats MCP](https://maplestats.daniels
 server: Canadian open data from Statistics Canada, the Bank of Canada, CMHC,
 provincial agencies and city portals, returned as polars frames with their
 citations. It calls the server's `/mcp` endpoint over plain HTTP and needs no
-MCP SDK. Design: [`docs/clients.md`](../../docs/clients.md).
+MCP SDK. Design: [`docs/clients.md`](https://github.com/dsanchezp18/maplestats-mcp/blob/main/docs/clients.md).
 
 Not on PyPI yet. Install from GitHub:
 
@@ -12,10 +12,97 @@ Not on PyPI yet. Install from GitHub:
 pip install "git+https://github.com/dsanchezp18/maplestats-mcp#subdirectory=clients/python"
 ```
 
-To update, run the same command with `--force-reinstall --no-deps`: without them, pip
-keeps the installed code when its version number is the same.
-
 ## Use
+
+A query is lazy: nothing is sent until `.collect()`, `.citation` or `.code()`.
+
+```python
+import maplestats as ms
+import polars as pl
+
+ms.search("consumer price index", limit=3)  # id, title, ...
+
+cpi = ms.table("18-10-0004").filter(geo=["Canada", "Alberta"], products="All-items")
+latest = cpi.tail(3)
+latest.collect()  # polars.DataFrame
+latest.citation  # one line per series
+latest.code("r")  # a script that reads it from Statistics Canada
+```
+
+```text
+shape: (6, 14)
+┌────────────┬───────────┬─────────────────────────────┬───────┬───┐
+│ ref_period ┆ geography ┆ products_and_product_groups ┆ value ┆ … │
+│ date       ┆ str       ┆ str                         ┆ f64   ┆   │
+╞════════════╪═══════════╪═════════════════════════════╪═══════╪═══╡
+│ 2026-09-01 ┆ Canada    ┆ All-items                   ┆ 170.0 ┆ … │
+│ 2026-10-01 ┆ Canada    ┆ All-items                   ┆ 170.4 ┆ … │
+│ 2026-11-01 ┆ Canada    ┆ All-items                   ┆ 169.3 ┆ … │
+│ 2026-09-01 ┆ Alberta   ┆ All-items                   ┆ 178.6 ┆ … │
+│ 2026-10-01 ┆ Alberta   ┆ All-items                   ┆ 179.0 ┆ … │
+│ 2026-11-01 ┆ Alberta   ┆ All-items                   ┆ 178.0 ┆ … │
+└────────────┴───────────┴─────────────────────────────┴───────┴───┘
+
+['Statistics Canada. Table 18-10-0004-01, Consumer Price Index, monthly, not seasonally adjusted. Vector v41690973. Released 2026-12-14.',
+ 'Statistics Canada. Table 18-10-0004-01, Consumer Price Index, monthly, not seasonally adjusted. Vector v41692327. Released 2026-12-14.']
+```
+
+`filter()` takes a table's dimensions by name or first words (`geo`, `products`),
+a list, a function of the member name, or polars expressions; `tail(n)` keeps the
+n latest periods of each series; `between("2024-01", "2024-12")` keeps a range.
+Members and periods are selected by the server; expressions are applied to the
+rows, over the whole history when neither `tail` nor `between` is given. When the
+server has to cut a result the query raises, so an answer is never silently
+partial.
+
+```python
+ms.table("18-10-0004", transform="yoy_pct_change").filter(
+    geo="Canada", products="All-items"
+).between("2026-09").collect()
+
+# Bank of Canada series and StatCan vectors
+ms.series(["FXUSDCAD", "V39079"]).tail(3).collect()
+ms.series("v41690973").between("2026-09", "2026-11").collect()
+
+# CMHC: one row per period and column of CMHC's table, with its quality flag
+rents = ms.cmhc("Primary Rental Market", "Vacancy Rate (%)")
+rents.filter(geo="Toronto", dwelling_type="Apartment", bedroom_type="Total").tail(
+    3
+).collect()
+```
+
+```text
+┌──────────────┬────────────┬───────────┬───────────────┬──────────────┬───────┬──────┐
+│ period       ┆ date       ┆ geography ┆ dwelling_type ┆ bedroom_type ┆ value ┆ flag │
+╞══════════════╪════════════╪═══════════╪═══════════════╪══════════════╪═══════╪══════╡
+│ 2024 October ┆ 2024-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 2.5   ┆ a    │
+│ 2025 October ┆ 2025-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 3.0   ┆ a    │
+│ 2026 October ┆ 2026-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 3.6   ┆ a    │
+└──────────────┴────────────┴───────────┴───────────────┴──────────────┴───────┴──────┘
+```
+
+```python
+# Alberta Economic Dashboard: 6.4, 7.3, 6.9 for September to November 2026
+ms.alberta("UnemploymentRates_14100287").filter(
+    geo="Alberta", sex="Both sexes", age="15 years and over"
+).tail(3).collect()
+
+# Institut de la statistique du Québec: a dynamic table, read whole
+ms.isq("epa-emploi-et-taux-de-chomage-regions-administratives").collect()
+
+# Any other tool
+ms.query("boc_search_series", query="policy rate", limit=3).collect()
+
+# A whole StatCan table, downloaded once, kept as Parquet, as a LazyFrame
+ms.download("18-10-0205").filter(pl.col("geo") == "Canada").collect()
+```
+
+`ms.download` keeps the file in `MAPLESTATS_CACHE`, else the user's cache folder
+(`refresh=True` downloads it again). StatCan answers some networks with a bot
+check; the package does not try to get past it. Download the zip in a browser and
+pass it: `ms.download("18-10-0205", zip="18100205-eng.zip")`.
+
+## The low-level layer
 
 ```python
 import maplestats as ms
@@ -89,9 +176,22 @@ as series metadata rows, not an empty frame; when every series was refused, the 
 is empty.
 
 Errors from the server raise `maplestats.MapleStatsError` with its message,
-which says how to fix the call. `maplestats.RateLimited` (a subclass) means the
+which says how to fix the call. A busy server (HTTP 503 with `Retry-After`) is
+asked again after 2, 5 and 10 s. `maplestats.RateLimited` (a subclass) means the
 hosted server's limit of 180 requests a minute; it carries `retry_after`. A reply that is not
 complete within the timeout raises `httpx.ReadTimeout`.
+
+## What is sent, and terms of use
+
+Each request goes to the server you point the client at (the hosted one by
+default). It carries a user agent naming the client and its version, the tool
+name and the arguments, search text or question you pass, and the token when you
+set one. Do not put personal or confidential information in them.
+
+The data belong to their publishers. Each publisher's licence or terms of use
+apply: read them in `result.provenance` before you reuse or redistribute the data,
+and read `result.provenance.get("caveats")` for quality warnings. The MIT licence
+of this package covers the client code only.
 
 ## Settings
 

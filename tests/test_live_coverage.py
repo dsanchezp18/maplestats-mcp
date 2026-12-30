@@ -17,6 +17,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from maplestats_mcp.catalogue import read_catalogue
+from maplestats_mcp.retired import RETIRED_MODULES
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = ROOT / "src" / "maplestats_mcp" / "modules"
@@ -195,7 +196,7 @@ def test_the_scan_finds_every_tool_in_the_catalogue():
     scanned = set()
     for tools_py in sorted(MODULES.glob("*/**/tools.py")):
         parts = tools_py.relative_to(MODULES).parts
-        if parts[0].startswith(("_", ".")) or "__tests__" in parts:
+        if parts[0].startswith(("_", ".")) or "__tests__" in parts or parts[0] in RETIRED_MODULES:
             continue
         scanned |= set(_tool_calls(tools_py))
     assert scanned == listed, (

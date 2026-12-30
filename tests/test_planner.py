@@ -370,3 +370,10 @@ def test_topics_past_the_fourth_are_named_not_dropped():
 
 def test_a_question_on_one_subject_has_no_more_topics():
     assert client.plan("What is the unemployment rate in Alberta?").more_topics == []
+
+
+def test_a_country_comparison_gets_the_international_tools():
+    plan = client.plan("Life expectancy in Canada vs Japan")
+    assert plan.topics[0].steps[0].tool == "who_compare_countries"
+    assert not client.plan("House prices in British Columbia").out_of_scope
+    assert "united_kingdom" in {t.topic for t in client.plan("British inflation").topics}

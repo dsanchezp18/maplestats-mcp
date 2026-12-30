@@ -34,7 +34,15 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 _VECTOR = re.compile(r"[vV](\d{1,12})")
 # Text parameters whose codes never start with a zero, so a number says the same.
 _NUMBERS_AS_TEXT = frozenset(
-    {"product_id", "characteristic_codes", "geography_codes", "geography_id"}
+    {
+        "product_id",
+        "characteristic_codes",
+        "geography_codes",
+        "geography_id",
+        "draw_number",
+        "election_id",
+        "province_id",
+    }
 )
 
 

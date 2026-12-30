@@ -46,6 +46,7 @@ from _smoke_common import SKIPPED_EXIT, note_skipped_host
 from fastmcp import Client
 from mcp.types import Implementation, TextContent
 
+from maplestats_mcp.retired import RETIRED_MODULES
 from maplestats_mcp.server import mcp
 
 Context = dict[str, Any]
@@ -113,7 +114,8 @@ def _alberta_midnight_gap() -> bool:
 
 
 # Modules whose upstream is down; remove an entry once the source responds.
-DOWN_MODULES: dict[str, str] = {}
+# Retired modules (catalogue.RETIRED_MODULES) keep their steps for when they return.
+DOWN_MODULES: dict[str, str] = {**RETIRED_MODULES}
 
 # Single tools whose upstream is down while the rest of their module works.
 # oee.nrcan.gc.ca was unreachable from 2026-09-29 to at least 2026-10-03 and

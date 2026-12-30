@@ -577,6 +577,8 @@ async def test_the_wells_of_a_battery_and_of_an_operator(serve):
     )
     assert saturn.rows_matched == 4
     assert {r.jurisdiction for r in saturn.rows} == {"SK"}
+    with pytest.raises(InvalidInput, match="operator"):
+        await client.search_wells(jurisdiction="SK", query="arrow")
     water = await client.search_wells(status_fluid="water")
     assert water.rows_matched == 4
 

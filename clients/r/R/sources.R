@@ -1,0 +1,359 @@
+# Sources other than StatCan and the Bank of Canada: CMHC, the Alberta Economic
+# Dashboard and the Institut de la statistique du Quebec. Their conditions on
+# columns run here, after the rows arrive.
+
+#' CMHC, Alberta and Quebec data as a query
+#'
+#' Like [maple_table()]: start a pipeline, use `filter()` and `slice_tail()`,
+#' then `collect()`.
+#'
+#' `maple_cmhc()` follows the argument names of the `cmhc` package (`survey`,
+#' `series`, `dimension`, `breakdown`) with the names the CMHC portal uses, and
+#' returns one row per period and category, with `value` and CMHC's `quality`
+#' letter. CMHC's default dwelling type is rows with apartments. BC data are
+#' best read with the `bcdata` package, which this package does not repeat.
+#'
+#' For `maple_alberta()`, conditions such as `geo_name == "Alberta"` and on
+#' `ref_date` are sent to the dashboard's API; the columns keep the dashboard's
+#' names in snake_case. `maple_quebec()` reads a whole table in the publisher's
+#' layout.
+#'
+#' @param series A CMHC series, e.g. `"Vacancy Rate"`, `"Average Rent"` or
+#'   `"Starts"`.
+#' @param survey `"Rms"` (primary rental market), `"Srms"` (secondary), `"Scss"`
+#'   (starts and completions), `"Seniors"` or the portal's own name. `NULL`
+#'   finds it from the series.
+#' @param dimension The column breakdown, e.g. `"Bedroom Type"`. `NULL` takes
+#'   the first one the table offers.
+#' @param breakdown The row breakdown: `"Historical Time Periods"` for a time
+#'   series, or for example `"Provinces"`.
+#' @param geography `"Canada"`, a province or a metropolitan area by name.
+#' @param year,month A period, for a breakdown that is not a time series.
+#' @param filters A named list of the table's own filters, e.g.
+#'   `list(dwelling_type_desc_en = "Apartment")`.
+#' @inheritParams maple_table
+#' @return A query object (class `maplestats_query`).
+#' @examples
+#' library(dplyr)
+#' maple_cmhc("Vacancy Rate", geography = "Toronto") |>
+#'   filter(bedroom_type == "Total", ref_date >= "2015")
+#' maple_alberta("UnemploymentRates_14100287") |>
+#'   filter(geo_name == "Alberta", ref_date >= "2024")
+#'
+#' @examplesIf interactive()
+#' maple_cmhc("Average Rent", geography = "Calgary") |>
+#'   slice_tail(n = 3) |>
+#'   collect()
+#' @export
+maple_cmhc <- function(series,
+                       survey = NULL,
+                       dimension = NULL,
+                       breakdown = "Historical Time Periods",
+                       geography = "Canada",
+                       year = NULL,
+                       month = NULL,
+                       filters = list(),
+                       lang = c("en", "fr"),
+                       client = maple_default_client()) {
+  arguments <- list(
+    series = series, survey = survey, dimension = dimension,
+    breakdown = breakdown, geography = geography, year = year, month = month,
+    filters = filters
+  )
+  new_query(
+    "cmhc", "cmhc_get_table_data", arguments, client, rlang::arg_match(lang)
+  )
+}
+
+#' @rdname maple_cmhc
+#' @export
+maple_alberta <- function(table, lang = c("en", "fr"),
+                          client = maple_default_client()) {
+  new_query(
+    "alberta", "ab_economic_get_data", list(table = table), client,
+    rlang::arg_match(lang)
+  )
+}
+
+#' @rdname maple_cmhc
+#' @export
+maple_quebec <- function(table, lang = c("fr", "en"),
+                         client = maple_default_client()) {
+  new_query(
+    "quebec", "isq_get_table", list(table = table), client,
+    rlang::arg_match(lang)
+  )
+}
+
+# ---- CMHC --------------------------------------------------------------------
+
+cmhc_surveys <- c(
+  rms = "Primary Rental Market",
+  srms = "Secondary Rental Market",
+  scss = "New Housing Construction",
+  seniors = "Seniors' Rental Housing"
+)
+
+# The one of `choices` that `asked` means: the same name, or the only one that
+# starts with it ("Starts" is the actual count, not the annual rate).
+pick <- function(asked, choices, what) {
+  wanted <- spelling(asked)
+  spelled <- spelling(choices)
+  hit <- which(spelled == wanted)
+  if (length(hit) == 0) {
+    hit <- which(startsWith(spelled, wanted))
+  }
+  actual <- hit[endsWith(spelled[hit], " actual")]
+  if (length(hit) > 1 && length(actual) == 1) {
+    hit <- actual
+  }
+  if (length(unique(choices[hit])) != 1) {
+    maplestats_abort(paste0(
+      "`", what, "` = \"", asked, "\" is not one of: ",
+      paste0("\"", unique(choices), "\"", collapse = ", "), "."
+    ))
+  }
+  choices[[hit[[1]]]]
+}
+
+# The arguments cmhc_get_table_data takes, found from the names given.
+cmhc_call <- function(query) {
+  asked <- query$arguments
+  ask <- function(tool, ...) {
+    call_server_tool(query$client, tool, list(..., lang = query$lang), "full")
+  }
+  place <- list(geography_type = "Country", geography_id = "1")
+  if (!spelling(asked$geography) %in% "canada") {
+    provinces <- ask("cmhc_list_provinces")[["provinces"]]
+    names <- purrr::map_chr(provinces, "name")
+    hit <- which(spelling(names) == spelling(asked$geography))
+    place <- if (length(hit) == 1) {
+      list(geography_type = "Province", geography_id = provinces[[hit]][["id"]])
+    } else {
+      list(
+        geography_type = "MetropolitanMajorArea",
+        geography_id = asked$geography
+      )
+    }
+  }
+
+  categories <- do.call(
+    ask, c(list("cmhc_list_categories"), place)
+  )[["categories"]]
+  surveys <- purrr::map_chr(categories, "category_level_1")
+  if (!is.null(asked$survey)) {
+    code <- tolower(asked$survey)
+    wanted <- if (code %in% names(cmhc_surveys)) {
+      cmhc_surveys[[code]]
+    } else {
+      asked$survey
+    }
+    keep <- surveys == pick(wanted, surveys, "survey")
+    categories <- categories[keep]
+    surveys <- surveys[keep]
+  }
+  series <- purrr::map_chr(categories, "category_level_2")
+  chosen <- pick(asked$series, series, "series")
+  from <- unique(surveys[series == chosen])
+  if (length(from) > 1) {
+    maplestats_abort(paste0(
+      "\"", chosen, "\" is in several surveys; give `survey`: ",
+      paste0("\"", from, "\"", collapse = ", "), "."
+    ))
+  }
+  category <- list(category_level_1 = from, category_level_2 = chosen)
+
+  options <- do.call(
+    ask, c(list("cmhc_get_table_options"), category, place)
+  )[["field_options"]]
+  side <- purrr::map_chr(options, \(option) option[["breakdown"]] %||% "")
+  columns <- options[side == "column"]
+  rows <- options[side == "row"]
+  column_names <- purrr::map_chr(columns, "label")
+  row_names <- purrr::map_chr(rows, "label")
+  dimension <- asked$dimension %||% column_names[[1]]
+  dimension <- pick(dimension, column_names, "dimension")
+  breakdown <- pick(asked$breakdown, row_names, "breakdown")
+
+  arguments <- c(
+    category,
+    list(
+      column_field = columns[[match(dimension, column_names)]]$column_field,
+      row_field = rows[[match(breakdown, row_names)]]$row_field
+    ),
+    place,
+    purrr::compact(list(
+      year = asked$year, month = asked$month,
+      filters = if (length(asked$filters) > 0) asked$filters,
+      lang = if (query$lang == "fr") "fr"
+    ))
+  )
+  list(arguments = arguments, dimension = dimension, breakdown = breakdown)
+}
+
+# "1990 October" or "1990 Oct" as the first day of that month; NA otherwise.
+period_date <- function(period) {
+  parts <- stringr::str_match(period, "^(\\d{4})\\s+([A-Za-z]{3})[a-z]*$")
+  month <- match(parts[, 3], month.abb)
+  as.character(as.Date(ifelse(
+    is.na(month), NA, sprintf("%s-%02d-01", parts[, 2], month)
+  )))
+}
+
+# The CMHC table with one row per period (or place) and category.
+fetch_cmhc <- function(query) {
+  call <- cmhc_call(query)
+  payload <- call_server_tool(
+    query$client, query$tool, call$arguments, "full"
+  )
+  rows <- payload[["rows"]]
+  long <- purrr::map(rows, \(row) {
+    tibble::tibble(
+      period = row[["period"]],
+      category = names(row[["values"]]),
+      value = purrr::map_dbl(
+        row[["values"]], \(v) as.numeric(v[["value"]] %||% NA)
+      ),
+      quality = purrr::map_chr(
+        row[["values"]], \(v) v[["flag"]] %||% NA_character_
+      )
+    )
+  }) |>
+    dplyr::bind_rows()
+  if (nrow(long) == 0) {
+    return(list(data = tibble::tibble(), payload = payload))
+  }
+  names(long)[names(long) == "category"] <- clean_name(call$dimension)
+
+  dates <- period_date(long$period)
+  if (anyNA(dates)) {
+    names(long)[names(long) == "period"] <- clean_name(call$breakdown)
+  } else {
+    long$ref_date <- dates
+    long$period <- NULL
+    long <- long[c("ref_date", setdiff(names(long), "ref_date"))]
+  }
+  long$.series <- long[[clean_name(call$dimension)]]
+  list(data = long, payload = payload)
+}
+
+# ---- Alberta -----------------------------------------------------------------
+
+# Column conditions the dashboard's API can do (`column == "value"`) and the
+# date range; every condition is applied again here.
+alberta_request <- function(query, plan) {
+  fields <- call_server_tool(
+    query$client, "ab_economic_get_table_fields",
+    list(table = query$arguments$table), "full"
+  )[["columns"]]
+  columns <- purrr::map_chr(fields, "name")
+  filters <- list()
+  for (step in plan$local) {
+    if (step$type != "filter") next
+    for (condition in step$conditions) {
+      expr <- condition$expr
+      equals <- is.call(expr) && identical(expr[[1]], quote(`==`)) &&
+        is.name(expr[[2]])
+      if (!equals) next
+      column <- columns[clean_names(columns) == as.character(expr[[2]])]
+      value <- rlang::eval_tidy(expr[[3]], env = condition$env)
+      if (length(column) == 1 && rlang::is_string(value)) {
+        filters[[column]] <- value
+      }
+    }
+  }
+  purrr::compact(list(
+    table = query$arguments$table,
+    filters = if (length(filters) > 0) filters,
+    start_date = plan$start,
+    end_date = plan$end,
+    limit = 2000,
+    lang = if (query$lang == "fr") "fr"
+  ))
+}
+
+# The dashboard sends the newest rows first cut: page back by date, leaving out
+# the oldest date of a cut page so that no date is read in part.
+fetch_alberta <- function(query, plan) {
+  arguments <- alberta_request(query, plan)
+  pages <- list()
+  repeat {
+    payload <- call_server_tool(query$client, query$tool, arguments, "full")
+    page <- rows_to_tibble(payload[["rows"]])
+    limits <- paste(payload[["provenance"]][["limits"]], collapse = " ")
+    if (!stringr::str_detect(limits, trim_words)) {
+      pages <- c(pages, list(page))
+      break
+    }
+    oldest <- min(page$date)
+    page <- page[page$date > oldest, ]
+    if (nrow(page) == 0 || length(pages) >= max_pages) {
+      maplestats_abort(paste0(
+        "This is more than the dashboard sends. Narrow it with ",
+        "filter(ref_date >= ) or a column such as geo_name."
+      ))
+    }
+    pages <- c(pages, list(page))
+    arguments$end_date <- stringr::str_sub(oldest, 1, 10)
+  }
+  data <- dplyr::bind_rows(rev(pages))
+  if (nrow(data) > 0) {
+    names(data)[names(data) == "date"] <- "ref_date"
+    data$ref_date <- stringr::str_sub(data$ref_date, 1, 10)
+    keys <- setdiff(names(data), c("ref_date", "value"))
+    data$.series <- do.call(paste, c(list(""), data[keys]))
+  }
+  if (length(pages) > 1) {
+    payload[["provenance"]][["limits"]] <- NULL
+  }
+  list(data = data, payload = payload)
+}
+
+# ---- Quebec ------------------------------------------------------------------
+
+fetch_quebec <- function(query) {
+  arguments <- list(
+    table = query$arguments$table, lang = query$lang, max_rows = 5000
+  )
+  pages <- list()
+  offset <- 0
+  repeat {
+    page <- withCallingHandlers(
+      get_rows(query$tool, c(arguments, offset = offset), query$client),
+      maplestats_warning = function(warning) rlang::cnd_muffle(warning)
+    )
+    pages <- c(pages, list(page))
+    offset <- offset + nrow(page)
+    total <- attr(pages[[1]], "left_out")[["total_rows"]]
+    if (nrow(page) == 0 || is.null(total) || offset >= total) break
+    if (length(pages) >= max_pages) {
+      maplestats_abort("This table is too long to read in one query.")
+    }
+  }
+  list(data = dplyr::bind_rows(pages), first = pages[[1]])
+}
+
+# Run a CMHC, Alberta or Quebec query.
+run_source <- function(query) {
+  plan <- plan_query(query)
+  got <- switch(query$kind,
+    cmhc = fetch_cmhc(query),
+    alberta = fetch_alberta(query, plan),
+    quebec = fetch_quebec(query)
+  )
+  data <- got$data
+  for (step in plan$local) {
+    data <- apply_step(data, step)
+  }
+  data <- data[names(data) != ".series"]
+
+  if (query$kind == "quebec") {
+    attr(data, "citation") <- attr(got$first, "citation")
+    attr(data, "provenance") <- attr(got$first, "provenance")
+  } else {
+    attr(data, "citation") <- result_citation(got$payload)
+    attr(data, "provenance") <- result_provenance(got$payload)
+  }
+  attr(data, "query") <- query
+  data
+}

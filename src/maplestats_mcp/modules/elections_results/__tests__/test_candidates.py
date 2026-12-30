@@ -11,6 +11,7 @@ import httpx
 import pytest
 
 from maplestats_mcp.modules.elections_results import candidates
+from maplestats_mcp.shared import cache
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 
 _HEADER = (
@@ -193,3 +194,10 @@ async def test_redirect_to_an_unlisted_host_is_refused(httpx_mock):
     with pytest.raises(UpstreamError, match="evil.s3.amazonaws.com"):
         await candidates.get_candidates()
     assert [r.url.host for r in httpx_mock.get_requests()] == ["dataverse.harvard.edu"]
+
+
+async def test_the_file_is_read_from_disk_once_kept(dataset, monkeypatch, tmp_path):
+    monkeypatch.setenv("MAPLE_ELECTIONS_CACHE_DIR", str(tmp_path))
+    await candidates.get_candidates(election=37)
+    cache._caches.clear()  # a restart; the mocks answer once only
+    assert (await candidates.get_candidates(election=37)).total_candidates == 2

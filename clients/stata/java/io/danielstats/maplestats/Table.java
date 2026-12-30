@@ -23,7 +23,7 @@ public final class Table {
     private static final Set<String> TAKEN = new HashSet<>(Arrays.asList(
             "clear", "append", "merge", "merge2", "frame", "wide", "long", "allvars", "rawdates", "tsset", "timevar",
             "cache", "last", "from", "to", "transform", "frequency", "aggregation", "index_base", "window", "lang",
-            "names", "members",
+            "names", "members", "latest", "refresh",
 
             // Not options today: kept free, so that one added later renames no dimension.
             "all", "replace", "generate", "daterange", "if", "in", "by", "base", "keep", "force", "saving", "using",

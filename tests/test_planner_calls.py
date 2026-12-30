@@ -20,6 +20,7 @@ from maplestats_mcp.modules.planner import calls, client, cues
 from maplestats_mcp.modules.planner.places import CITIES, PROVINCES
 from maplestats_mcp.modules.planner.schemas import QueryPlan
 from maplestats_mcp.modules.planner.topics import FALLBACK_STEPS, TOPICS, PlanStep
+from maplestats_mcp.retired import is_retired
 from maplestats_mcp.server import mcp
 from tests.discovery_benchmark.runner import load_queries
 
@@ -97,6 +98,8 @@ def test_every_step_the_planner_can_name_has_a_short_call_that_fits_its_tool():
     steps = [s for t in TOPICS for s in t.steps] + list(FALLBACK_STEPS)
     steps += [s for _, group in (*PROVINCES.values(), *CITIES.values()) for s in group]
     for step in steps:
+        if is_retired(step.tool):  # never planned (planner client._available)
+            continue
         line = calls.call_for(step)
         assert line is not None, step.tool
         names = set(re.findall(r'"([a-z_0-9]+)":', line))

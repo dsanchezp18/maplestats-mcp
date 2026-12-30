@@ -54,7 +54,6 @@ from mcp.types import Icon, ToolAnnotations
 from maplestats_mcp import __version__, config, gis_profile
 from maplestats_mcp.catalogue import (
     EXTRA_FILES,
-    MODULES_ROOT,
     PROFILE_SWITCHES,
     TOOL_FILES,
     TOOL_SWITCHES,
@@ -879,7 +878,7 @@ Sources, by tool-name prefix:
   cfia_ (animal diseases), tc_recalls_ (vehicles), tc_cadors_ (aviation),
   recalls_, cbsa_ (border waits), cbsa_tariff_ (duty rates), gazette_,
   earthquakes_, dfo_iwls_ (tides), dfo_landings_ (fisheries), nfd_
-  (forestry), cwfis_ (wildfire), isc_ (First Nations, water advisories).
+  (forestry), isc_ (First Nations, water advisories).
 - Elections and Parliament: elections_results_ (federal),
   elections_financial_returns_, elections_provincial_ (QC, AB, BC, SK, MB),
   ourcommons_ (MPs, expenses, votes), senate_ (votes), represent_ (postal
@@ -1026,9 +1025,7 @@ def _build_module_catalogue() -> str:
     FileSystemProvider never reads them, so without this they'd be dead)."""
     lines = ["# MapleStats MCP — module catalogue / catalogue des modules", ""]
     catalogue = read_catalogue() or {}
-    for module_dir in sorted(MODULES_ROOT.iterdir()):
-        if not module_dir.is_dir() or module_dir.name.startswith("_"):
-            continue
+    for module_dir in module_dirs():
         # A module MAPLE_GIS=0 hides whole is not registered, so it is not described.
         entry = catalogue.get(module_dir.name)
         if entry is not None and module_hidden(entry):

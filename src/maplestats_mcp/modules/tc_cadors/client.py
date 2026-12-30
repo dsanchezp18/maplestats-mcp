@@ -549,8 +549,8 @@ def _incomplete_from(months: Counter[str], modified: datetime | None = None) -> 
     """First month of the newest run of months far below the same months a year before.
 
     Live 2026-11-28 the file held 1,516 occurrences for August 2026 (2,471 for August
-    2025) and 7 for September to November: records are published after review, so
-    the newest months fill in over weeks. A count for them is not a final figure.
+    2025) and 7 for September to November: the newest months are essentially
+    missing from the files, so a count for them says nothing about occurrences.
 
     The run starts at the newest month of the file, but never later than the month the
     file was last modified: one occurrence mistyped into the future would otherwise be
@@ -636,11 +636,13 @@ def _provenance(
                 fr_or_en(
                     lang,
                     f"From {coverage.incomplete_from} on, the file holds far fewer occurrences "
-                    "than in the same months a year earlier: recent months are still being "
-                    "filled in and their counts are not final.",
+                    "than in the same months a year earlier: recent months are essentially "
+                    "missing from the published files, so a low count there is a gap in the "
+                    "data, not fewer occurrences.",
                     f"À partir de {coverage.incomplete_from}, le fichier contient beaucoup moins "
                     "d'événements que pour les mêmes mois un an plus tôt : les mois récents "
-                    "sont encore en cours d'alimentation et leurs chiffres ne sont pas définitifs.",
+                    "manquent pour l'essentiel dans les fichiers publiés ; un chiffre faible y "
+                    "est une lacune des données, et non une baisse des événements.",
                 )
             )
     parts.append(

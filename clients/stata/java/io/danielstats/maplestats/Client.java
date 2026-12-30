@@ -1,6 +1,7 @@
 package io.danielstats.maplestats;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.Authenticator;
 import java.net.PasswordAuthentication;
 import java.net.URI;
@@ -8,6 +9,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -24,7 +29,7 @@ import java.util.regex.Pattern;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.6.7";
+    public static final String VERSION = "0.6.8";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 
@@ -137,7 +142,7 @@ public final class Client {
         }
     }
 
-    private HttpResponse<String> await(CompletableFuture<HttpResponse<String>> reply) {
+    private <T> HttpResponse<T> await(CompletableFuture<HttpResponse<T>> reply) {
         while (true) {
             try {
                 return reply.get(200, TimeUnit.MILLISECONDS);
@@ -162,6 +167,45 @@ public final class Client {
                 throw connection(Text.of("Could not reach ", "Impossible de joindre ") + url + ": " + reason + "."
                         + checkConnection());
             }
+        }
+    }
+
+    /**
+     * A file straight from its publisher, written beside `target` and then renamed, so that a
+     * stopped download leaves no half file. Anything but a zip is refused: Statistics Canada
+     * answers some networks with a check that only a person in a browser can pass.
+     */
+    public void download(String address, Path target) throws IOException {
+        Files.createDirectories(target.getParent());
+        Path part = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".part");
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(address))
+                    .header("user-agent", "maplestats-stata/" + VERSION).GET().build();
+            HttpResponse<Path> response = await(http.sendAsync(request, HttpResponse.BodyHandlers.ofFile(part,
+                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)));
+            byte[] start;
+            try (InputStream in = Files.newInputStream(part)) {
+                start = in.readNBytes(2);
+            }
+            if (response.statusCode() == 200 && start.length == 2 && start[0] == 'P' && start[1] == 'K') {
+                Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
+                return;
+            }
+            boolean challenge = response.headers().firstValue("cf-mitigated").isPresent()
+                    || response.headers().firstValue("content-type").orElse("").startsWith("text/html");
+            if (!challenge) {
+                throw connection("HTTP " + response.statusCode() + " from " + address);
+            }
+            throw new MapleStatsException(MapleStatsException.CONNECTION, Text.of(
+                    "Statistics Canada answered with a check that only a person in a browser can pass (a captcha),"
+                            + " and maplestats does not get around it. Download this file in your browser:\n  " + address
+                            + "\nthen load it with: maplestats download <table> using <the zip>",
+                    "Statistique Canada a répondu par une vérification que seule une personne avec un navigateur peut"
+                            + " passer (un captcha), et maplestats ne la contourne pas. Téléchargez ce fichier avec votre"
+                            + " navigateur :\n  " + address
+                            + "\npuis chargez-le avec : maplestats download <tableau> using <le zip>"));
+        } finally {
+            Files.deleteIfExists(part);
         }
     }
 

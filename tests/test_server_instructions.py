@@ -92,7 +92,7 @@ def test_stats_only_instructions_name_no_hidden_tool():
         assert prefix not in text, prefix
     assert not any(tool in text for tool in gis_profile.PURE_GIS_TOOLS)
     # The prefixes that still have a tool in the profile stay named.
-    for prefix in ("statcan_geo_", "cwfis_", "ab_wildfire_", "eccc_", "arcgis_hub_"):
+    for prefix in ("statcan_geo_", "ab_wildfire_", "eccc_", "arcgis_hub_"):
         assert prefix in text, prefix
 
 

@@ -1,0 +1,15 @@
+# maplestats 0.1.1
+
+First release.
+
+* Pipelines: `maple_table()`, `maple_series()`, `maple_cmhc()`,
+  `maple_alberta()`, `maple_quebec()` and `maple_query()` start a query that
+  `dplyr`'s `filter()`, `slice_tail()` and `collect()` narrow and run.
+* `maple_download()` keeps a whole StatCan table on disk as Parquet and reads it
+  with `arrow`.
+* `maple_search()`, `maple_citation()` and `maple_code()`.
+* `maple_get_data()` warns when the server trimmed a result to its size budget.
+* A busy server (HTTP 503) is asked again after 2, 5 and 10 seconds.
+* Column names keep the digits of subscripts (`co2_t`), and lists joined into
+  a cell write logicals as `True` and `False`, as the Python client does.
+* `maple_search_tools()` keeps `null` defaults in `input_schema`.

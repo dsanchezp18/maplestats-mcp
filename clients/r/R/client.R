@@ -11,12 +11,17 @@ direct_tools <- c("search_tools", "plan_query", "call_tool")
 
 the <- new.env(parent = emptyenv())
 
+# Table dimensions already read, so a pipeline asks for them once.
+the$tables <- list()
+
 env_value <- function(name) {
   value <- Sys.getenv(name)
   if (nzchar(value)) value else NULL
 }
 
 #' Create a MapleStats client
+#'
+#' Creating a client sends nothing; the session opens on the first call.
 #'
 #' @param url Server address. Defaults to `MAPLESTATS_URL`, else the hosted
 #'   server.
@@ -25,8 +30,11 @@ env_value <- function(name) {
 #' @param timeout Seconds to wait for a reply. The hosted server lets a tool
 #'   call run 230 s.
 #' @return A client object (an environment holding the session).
+#' @examples
+#' maple_client()
+#' maple_client(url = "http://127.0.0.1:8000/mcp", timeout = 60)
 #' @export
-ms_client <- function(url = NULL, token = NULL, timeout = 240) {
+maple_client <- function(url = NULL, token = NULL, timeout = 240) {
   client <- new.env(parent = emptyenv())
   client$url <- url %||% env_value("MAPLESTATS_URL") %||% default_url
   client$token <- token %||% env_value("MAPLESTATS_TOKEN")
@@ -43,16 +51,22 @@ print.maplestats_client <- function(x, ...) {
   invisible(x)
 }
 
-#' The client the ms_ functions use by default
+#' The client the maple_ functions use by default
 #'
-#' Created on first use with [ms_client()] defaults.
+#' Created on first use with [maple_client()] defaults.
 #' @return A client object.
+#' @examples
+#' maple_default_client()
 #' @export
-ms_default_client <- function() {
+maple_default_client <- function() {
   if (is.null(the$client)) {
-    the$client <- ms_client()
+    the$client <- maple_client()
   }
   the$client
+}
+
+pause <- function(seconds) {
+  Sys.sleep(seconds)
 }
 
 maplestats_abort <- function(message, class = NULL, ...) {
@@ -88,19 +102,22 @@ post_message <- function(client, body) {
     request <- request |> httr2::req_auth_bearer_token(client$token)
   }
 
-  response <- httr2::req_perform(request)
-  status <- httr2::resp_status(response)
+  # A busy server answers 503 before the call starts, so asking again is safe.
+  for (wait in c(2, 5, 10, 0)) {
+    response <- httr2::req_perform(request)
+    status <- httr2::resp_status(response)
+    if (status != 503 || wait == 0) break
+    pause(wait)
+  }
 
   # The hosted server allows 180 requests a minute per client.
   if (status == 429) {
     retry <- httr2::resp_header(response, "retry-after")
+    delay <- if (is.null(retry)) "in a minute" else paste("after", retry, "s")
     maplestats_abort(
-      paste0(
-        "Rate limited by ", client$url, "; retry after ",
-        retry %||% "a minute", " s."
-      ),
+      paste0("Rate limited by ", client$url, "; retry ", delay, "."),
       class = "maplestats_rate_limited",
-      retry_after = suppressWarnings(as.numeric(retry))
+      retry_after = suppressWarnings(as.numeric(retry %||% NA))
     )
   }
   response
@@ -298,7 +315,7 @@ call_server_tool <- function(client, name, arguments, detail = NULL) {
 #'
 #' @param query What you need, in plain English or French, e.g.
 #'   `"Calgary rent index"`.
-#' @param client A client from [ms_client()].
+#' @param client A client from [maple_client()].
 #' @param detail `"full"` (the default) for each tool's whole description
 #'   and input schema, or `"brief"` for a one-line description and the
 #'   one-line argument signature.
@@ -306,10 +323,12 @@ call_server_tool <- function(client, name, arguments, detail = NULL) {
 #'   `description`, `arguments` (the one-line signature, `NA` with
 #'   `detail = "full"`) and `input_schema` (JSON text, `NA` with
 #'   `detail = "brief"`).
+#' @examplesIf interactive()
+#' maple_search_tools("bank of canada exchange rate")
 #' @export
-ms_search_tools <- function(query,
-                            client = ms_default_client(),
-                            detail = "full") {
+maple_search_tools <- function(query,
+                               client = maple_default_client(),
+                               detail = "full") {
   found <- tryCatch(
     call_server_tool(
       client,
@@ -333,7 +352,10 @@ ms_search_tools <- function(query,
       if (is.null(t[["inputSchema"]])) {
         return(NA_character_)
       }
-      jsonlite::toJSON(t[["inputSchema"]], auto_unbox = TRUE, digits = NA) |>
+      jsonlite::toJSON(
+        t[["inputSchema"]],
+        auto_unbox = TRUE, null = "null", digits = NA
+      ) |>
         as.character()
     })
   )
@@ -343,10 +365,14 @@ ms_search_tools <- function(query,
 #'
 #' @param question The question, in English or French.
 #' @param lang `"en"` or `"fr"`.
-#' @param client A client from [ms_client()].
+#' @param client A client from [maple_client()].
 #' @return The plan as a list: topics, the tools to call in order, caveats.
+#' @examplesIf interactive()
+#' plan <- maple_plan_query("How has rent in Calgary changed against wages?")
+#' str(plan$topics, max.level = 2)
 #' @export
-ms_plan_query <- function(question, lang = "en", client = ms_default_client()) {
+maple_plan_query <- function(question, lang = "en",
+                             client = maple_default_client()) {
   call_server_tool(client, "plan_query", list(question = question, lang = lang))
 }
 
@@ -372,9 +398,10 @@ split_call <- function(tool, arguments) {
 #' wrap it in `I()` when the tool expects an array, e.g.
 #' `series_names = I("FXUSDCAD")`.
 #'
-#' @param tool Tool name, as [ms_search_tools()] returns it. Give it first and
+#' @param tool Tool name, as [maple_search_tools()] returns it.
+#'   Give it first and
 #'   unnamed when the tool has an argument called `tool` itself:
-#'   `ms_call_tool("feedback_draft_issue", tool = "boc_get_observations")`.
+#'   `maple_call_tool("feedback_draft_issue", tool = "boc_get_observations")`.
 #' @param ... The tool's arguments, by name.
 #' @param detail `NULL` (the default) or `"full"` for every field, the whole
 #'   provenance and each list of rows as objects, or `"brief"` for the server's
@@ -383,13 +410,20 @@ split_call <- function(tool, arguments) {
 #'   needs. A server older than 0.6.0 answers in full either way. For the
 #'   server's own tools (`search_tools`, `plan_query`) a `detail` you pass goes
 #'   to the tool as one of its arguments.
-#' @param client A client from [ms_client()].
+#' @param client A client from [maple_client()].
 #' @return The result as a list, provenance included.
+#' @examplesIf interactive()
+#' result <- maple_call_tool(
+#'   "boc_get_observations",
+#'   series_names = I("FXUSDCAD"),
+#'   recent = 5
+#' )
+#' str(result, max.level = 1)
 #' @export
-ms_call_tool <- function(tool,
-                         ...,
-                         detail = NULL,
-                         client = ms_default_client()) {
+maple_call_tool <- function(tool,
+                            ...,
+                            detail = NULL,
+                            client = maple_default_client()) {
   call <- split_call(tool, list(...))
   call_server_tool(client, call$tool, call$arguments, detail)
 }
@@ -411,13 +445,26 @@ ms_call_tool <- function(tool,
 #' `transformed_value` (the Bank's: `transformed_<series code>`); `value` stays
 #' as published.
 #'
-#' @inheritParams ms_call_tool
+#' @inheritParams maple_call_tool
 #' @return A tibble with attributes `citation` (character), `provenance`,
 #'   `left_out` (fields of the result beside the rows), `tool` and
 #'   `arguments`.
+#' @examplesIf interactive()
+#' rates <- maple_get_data(
+#'   "boc_get_observations",
+#'   series_names = I("FXUSDCAD"),
+#'   recent = 5
+#' )
+#' attr(rates, "citation")
 #' @export
-ms_get_data <- function(tool, ..., client = ms_default_client()) {
+maple_get_data <- function(tool, ..., client = maple_default_client()) {
   call <- split_call(tool, list(...))
+  get_rows(call$tool, call$arguments, client)
+}
+
+# maple_get_data() with the arguments already in a list, as a query has them.
+get_rows <- function(tool, arguments, client) {
+  call <- list(tool = tool, arguments = arguments)
 
   # Notes the server states once for several items are written back in.
   payload <- call_server_tool(client, call$tool, call$arguments, "full") |>
@@ -446,15 +493,22 @@ ms_get_data <- function(tool, ..., client = ms_default_client()) {
 #'
 #' @param tool Tool name.
 #' @param arguments The tool's arguments, as a named list.
-#' @param language `"r"`, `"python"`, `"stata"`, `"julia"`, `"excel"` or
-#'   `"all"`.
+#' @param language `"r"`, `"python"`, `"stata"`, `"julia"`, `"sas"`,
+#'   `"excel"` or `"all"`. Not every tool has every language: `scripts` is then
+#'   empty or shorter, and `notes` says why.
 #' @param lang `"en"` or `"fr"` for the notes.
-#' @param client A client from [ms_client()].
+#' @param client A client from [maple_client()].
 #' @return The server's result: `scripts` (language, code, packages),
 #'   `source_url`, `method` and `notes`.
+#' @examplesIf interactive()
+#' code <- maple_reproduce_code(
+#'   "boc_get_observations",
+#'   list(series_names = I("FXUSDCAD"), recent = 5)
+#' )
+#' cat(code$scripts[[1]]$code)
 #' @export
-ms_reproduce_code <- function(tool, arguments, language = "r", lang = "en",
-                              client = ms_default_client()) {
+maple_reproduce_code <- function(tool, arguments, language = "r", lang = "en",
+                                 client = maple_default_client()) {
   call_server_tool(client, "reproduce_code", list(
     tool_name = tool,
     arguments = json_object(arguments),

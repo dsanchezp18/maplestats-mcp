@@ -26,6 +26,56 @@ def _counts_by(prefix: str, groups: dict[str, str], key: str, word: str) -> str:
 
 _NOTES: list[tuple[str, Template]] = [
     (
+        r"The same query as CSV from Eurostat's SDMX API: codes without labels, one row per observation, flags in OBS_FLAG\.",
+        (
+            "La même requête en CSV par l'API SDMX d'Eurostat : des codes sans libellés, une ligne par observation, les indicateurs dans OBS_FLAG."
+        ),
+    ),
+    (
+        r"The tool's rows were cut, so the script asks for the last periods of each series, which can reach further back for a series that stopped\.",
+        (
+            "Les lignes de l'outil ont été coupées ; le script demande donc les dernières périodes de chaque série, ce qui peut remonter plus loin pour une série interrompue."
+        ),
+    ),
+    (
+        r"The script fetches the rows the SQL query read; it does not repeat the query\.",
+        ("Le script récupère les lignes lues par la requête SQL ; il ne répète pas la requête."),
+    ),
+    (
+        r"One WHO query cannot select exactly the rows this comparison used, so no script is written; call who_get_indicator for the countries and reproduce those calls\.",
+        (
+            "Une seule requête à l'OMS ne peut pas sélectionner exactement les lignes de cette comparaison ; aucun script n'est donc écrit. Appelez who_get_indicator pour les pays et reproduisez ces appels."
+        ),
+    ),
+    (
+        r"The script holds the places with a value for (?P<year>\d{4}); places the tool left unranked are not in it\.",
+        (
+            "Le script contient les lieux ayant une valeur pour {year} ; les lieux que l'outil n'a pas classés n'y sont pas."
+        ),
+    ),
+    (
+        r"Parents come from one request per level \(direct-parent and ultimate-parent, or the reporting exception\), which one script cannot repeat; cite the tool's answer\.",
+        (
+            "Les sociétés mères viennent d'une requête par niveau (direct-parent et ultimate-parent, ou le motif d'exception), ce qu'un seul script ne peut pas répéter ; citez la réponse de l'outil."
+        ),
+    ),
+    (
+        r"The tool found no direct children, so there is nothing to fetch\.",
+        ("L'outil n'a trouvé aucune filiale directe ; il n'y a donc rien à récupérer."),
+    ),
+    (
+        r"The tool left out records of natural persons, which a script would download, so no script is written\.",
+        (
+            "L'outil a omis des fiches de personnes physiques, qu'un script téléchargerait ; aucun script n'est donc écrit."
+        ),
+    ),
+    (
+        r"The columns are the World Bank's field ids and values; the tool shows a longer label for some ids\.",
+        (
+            "Les colonnes sont les identifiants de champ et les valeurs de la Banque mondiale ; l'outil affiche un libellé plus long pour certains identifiants."
+        ),
+    ),
+    (
         r"The full table is downloaded; filter it to the rows the tool returned\.",
         (
             "Le tableau complet est téléchargé ; filtrez-le pour ne garder que les lignes "

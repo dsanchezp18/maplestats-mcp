@@ -16,6 +16,7 @@ from maplestats_mcp.modules.planner import client
 from maplestats_mcp.modules.planner.calls import schemas
 from maplestats_mcp.modules.planner.places import CITIES, PROVINCES
 from maplestats_mcp.modules.planner.topics import FALLBACK_STEPS, TOPICS
+from maplestats_mcp.retired import is_retired
 
 
 def _topics(question: str, lang: str = "en") -> set[str]:
@@ -90,7 +91,8 @@ def _groups():
 def test_plan_text_names_only_arguments_the_tools_have():
     parameters = {name: set(spec.get("properties", {})) for name, spec in schemas().items()}
     unknown = []
-    for group, steps, caveats in _groups():
+    for group, all_steps, caveats in _groups():
+        steps = [step for step in all_steps if not is_retired(step.tool)]
         group_arguments = set().union(*(parameters[step.tool] for step in steps))
         for text in [*(step.purpose for step in steps), *caveats]:
             named = {tool for tool in parameters if re.search(rf"\b{tool}\b", text)}
