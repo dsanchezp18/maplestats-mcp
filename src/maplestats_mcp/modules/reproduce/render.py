@@ -1155,6 +1155,18 @@ def _stata_import(spec: Spec) -> str:
     return _STATA_IMPORT.replace('encoding("utf-8")', f'encoding("{spec.encoding}")')
 
 
+def _stata_import_command(source: str, options: str) -> str:
+    """import delimited, again without maxquotedrows() where that option is
+    refused (OpenDTA, a free do-file engine)."""
+    plain = options.replace(" maxquotedrows(unlimited)", "")
+    return (
+        f"capture import delimited {source}, {options}\n"
+        "if _rc {\n"
+        f"    import delimited {source}, {plain}\n"
+        "}\n"
+    )
+
+
 def render_stata(spec: Spec, tool: str) -> tuple[str, list[str]]:
     spec = _safe_spec(spec)
     path = f"data/raw/{spec.file_name}"
@@ -1174,9 +1186,8 @@ def render_stata(spec: Spec, tool: str) -> tuple[str, list[str]]:
     )
     packages: list[str] = []
     if spec.kind == "csv" and simple:
-        read = (
-            f'copy "{spec.url}" "{path}", replace\n'
-            f'import delimited "{path}", {_stata_import(spec)}{delimiters}\n'
+        read = f'copy "{spec.url}" "{path}", replace\n' + _stata_import_command(
+            f'"{path}"', _stata_import(spec) + delimiters
         )
     elif spec.kind == "zip_csv" and simple:
         folder = f"data/raw/{spec.file_name.removesuffix('.zip')}"
@@ -1193,8 +1204,7 @@ def render_stata(spec: Spec, tool: str) -> tuple[str, list[str]]:
             '    if strpos(lower("`file\'"), "metadata") == 0 {\n'
             "        local data_csv `file'\n"
             "    }\n"
-            "}\n"
-            f"import delimited \"`folder'/`data_csv'\", {_STATA_IMPORT}{delimiters}\n"
+            "}\n" + _stata_import_command("\"`folder'/`data_csv'\"", _STATA_IMPORT + delimiters)
         )
     elif spec.kind == "zip" and simple:
         folder = f"data/raw/{spec.file_name.removesuffix('.zip')}"
@@ -1224,7 +1234,7 @@ def render_stata(spec: Spec, tool: str) -> tuple[str, list[str]]:
             + (
                 ""
                 if spec.kind in ("zip", "file")
-                else f'\nimport delimited "data/raw/{csv_name}", {_STATA_IMPORT}\n'
+                else "\n" + _stata_import_command(f'"data/raw/{csv_name}"', _STATA_IMPORT)
             )
         )
         packages.append("python: " + ", ".join(python_packages))
@@ -1245,7 +1255,7 @@ def render_stata(spec: Spec, tool: str) -> tuple[str, list[str]]:
         "* 0. Setup\n",
         'capture mkdir "logs"\n'
         "capture log close\n"
-        f'log using "logs/{log_name}.log", replace\n'
+        f'capture log using "logs/{log_name}.log", replace\n'
         'capture mkdir "data"\n'
         'capture mkdir "data/raw"\n',
     )
@@ -1258,7 +1268,7 @@ def render_stata(spec: Spec, tool: str) -> tuple[str, list[str]]:
             else "assert _N > 0\n"
         )
         sections += ["* 2. Check inputs\n", check, "* 3. Prepare data\n", *prepare]
-    sections.append("log close\n")
+    sections.append("capture log close\n")
     return _join(*sections), packages
 
 

@@ -1627,7 +1627,7 @@ PUMF_URL = "https://www150.statcan.gc.ca/n1/pub/45-25-0001/2021001/csv/data.zip"
 @pytest.mark.parametrize("language", ["stata", "all"])
 async def test_hostile_tool_name_gets_no_script(language):
     # The product-id route skips the tool, so the name went straight into the
-    # do-file's `log using "logs/<name>.log"` line, closing the string and
+    # do-file's `capture log using "logs/<name>.log"` line, closing the string and
     # starting a command of the caller's choosing.
     with pytest.raises(InvalidInput):
         await client.reproduce(HOSTILE_TOOL, {"product_id": 18100004}, language)
@@ -1665,13 +1665,13 @@ async def test_every_registered_tool_name_passes_the_builders_name_check():
 def test_stata_log_name_keeps_only_safe_characters():
     spec = Spec(kind="csv", url="https://example.ca/data/file.csv", file_name="f.csv", method="m")
     do, _ = RENDERERS["stata"](spec, HOSTILE_TOOL)
-    assert 'log using "logs/wds_shellcalc.log", replace\n' in do
+    assert 'capture log using "logs/wds_shellcalc.log", replace\n' in do
     assert not any(line.lstrip().startswith("shell") for line in do.splitlines())
     # Nothing usable left: a fixed name. A long name is cut to 32 characters.
     do, _ = RENDERERS["stata"](spec, '"\n*')
-    assert 'log using "logs/reproduce.log", replace\n' in do
+    assert 'capture log using "logs/reproduce.log", replace\n' in do
     do, _ = RENDERERS["stata"](spec, "a" * 40)
-    assert f'log using "logs/{"a" * 32}.log", replace\n' in do
+    assert f'capture log using "logs/{"a" * 32}.log", replace\n' in do
 
 
 @pytest.mark.parametrize(
