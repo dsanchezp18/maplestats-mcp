@@ -70,6 +70,11 @@ MAX_FIGURES = 20
 _SOFT = (NotFound, UpstreamError, UpstreamUnavailable, DataLocked, InvalidInput)
 # The source did not answer: the figure is unchecked, not wrong.
 _OUTAGE = (UpstreamError, UpstreamUnavailable, DataLocked)
+# The notes that say a figure was not re-read, in both languages: such a figure is not
+# counted as checked.
+_UNREAD_NOTE = re.compile(
+    r"^(?:Figure|Chiffre) (\d+) (?:not re-read|not checked|non relu|non vérifié)\b"
+)
 
 
 def _words(pattern: str) -> re.Pattern[str]:
@@ -1900,6 +1905,14 @@ async def check_answer(
         problems.extend(await _check_statcan(statcan, question, lang, notes))
         problems.extend(_check_combinations(statcan, summed, lang))
         checked += sum(1 for c in statcan if c.vector_id is not None)
+    # One note can follow another for the same figure, so the indexes are a set.
+    unread = {int(m[1]) for note in notes if (m := _UNREAD_NOTE.match(note))}
+    checked -= sum(
+        1
+        for index in unread
+        if (figures[index].boc_series and not figures[index].vector_id)
+        or any(c.index == index and c.vector_id is not None for c in statcan)
+    )
     problems.sort(key=lambda p: (p.figure is None, p.figure or 0))
     return AnswerCheck(
         problems=problems,

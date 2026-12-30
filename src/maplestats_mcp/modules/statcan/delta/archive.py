@@ -31,6 +31,7 @@ from __future__ import annotations
 import asyncio
 import html
 import io
+import math
 import re
 import time
 from dataclasses import dataclass
@@ -681,12 +682,17 @@ def _ceiling_message(
     """How far a stopped scan got, and that calling again continues from there."""
     total = archive.data.compressed_size
     share = stream.offset / total if total else 0.0
+    # The table may be anywhere before the end of the file, so this is an upper bound.
+    more = max(1, math.ceil((total - stream.offset) / max(exc.scanned, 1)))
     saved = (
         say(
             "Progress is saved: calling statcan_delta_read_table again with the same arguments "
-            "continues from there, about as far again per call",
+            "continues from there, about as far again per call. It may take several calls "
+            f"(up to about {more} more to the end of the file); WDS is quicker (below)",
             "La progression est enregistrée : rappeler statcan_delta_read_table avec les mêmes "
-            "arguments reprend à cet endroit, à peu près aussi loin à chaque appel",
+            "arguments reprend à cet endroit, à peu près aussi loin à chaque appel. Il peut "
+            f"falloir plusieurs appels (jusqu'à environ {more} de plus pour atteindre la fin du "
+            "fichier) ; le SDW est plus rapide (ci-dessous)",
         )
         if stream.points
         else say(

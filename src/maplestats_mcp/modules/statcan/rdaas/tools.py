@@ -133,18 +133,26 @@ async def rdaas_get_classification_categories_detailed(
 
 @tool
 async def rdaas_get_classification_exclusions(
-    classification_id: str, lang: Lang = "en"
+    classification_id: str,
+    query: str = "",
+    limit: int = 100,
+    offset: int = 0,
+    lang: Lang = "en",
 ) -> ClassificationExclusions:
     """Get documented exclusions (terms explicitly NOT covered) for one classification.
 
     Use for: checking whether a term is deliberately excluded from a
-    classification rather than simply missing.
+    classification rather than simply missing. Pass `query` (a term, or
+    a code exactly); the list is paged by `limit` (default 100, max 1000)
+    and `offset`.
     Keywords: statcan, exclusions, classification, rdaas, excluded, terms,
     naics, Statistics Canada.
     Mots-clés : Statistique Canada, exclusions, classification, termes
     exclus, activités exclues, SCIAN, CNP, non couvert.
     """
-    return await client.get_classification_exclusions(classification_id, lang=lang)
+    return await client.get_classification_exclusions(
+        classification_id, lang=lang, query=query, limit=limit, offset=offset
+    )
 
 
 @tool

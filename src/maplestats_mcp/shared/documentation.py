@@ -46,7 +46,6 @@ ROUTES: dict[str, tuple[Route, ...]] = {
         Route("definition", "statcan_concepts_search"),
         Route("definition", "statcan_concepts_get_definition"),
         Route("method", "statcan_surveys_get_survey_metadata"),
-        Route("method", "statcan_reference_get_section_text"),
         Route("method", "statcan_sdg_get_indicator_metadata"),
         Route("data_dictionary", "wds_get_cube_metadata"),
         Route("data_dictionary", "sdmx_get_structure"),

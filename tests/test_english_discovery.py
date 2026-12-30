@@ -54,7 +54,6 @@ CASES = [
     ("Ontario municipality MUNID upper tier lower tier", "on_fir_search_municipalities"),
     ("cell phone plan prices Canada", "telecom_get_plan_prices"),
     ("Bank of Canada Banking and Financial Statistics tables", "boc_search_groups"),
-    ("read the Guide to the Labour Force Survey", "statcan_reference_get_publication"),
 ]
 
 # Queries whose right tool must come first, not just within TOP_N.

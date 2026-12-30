@@ -55,6 +55,7 @@ from maplestats_mcp import __version__, config, gis_profile
 from maplestats_mcp.catalogue import (
     EXTRA_FILES,
     PROFILE_SWITCHES,
+    RETIRED_TOOLS,
     TOOL_FILES,
     TOOL_SWITCHES,
     CatalogueTool,
@@ -589,6 +590,17 @@ _WITHOUT_SQL = {
 
 def _switched_off(name: str) -> str:
     """What to do about a tool this server has switched off, in the call's language."""
+    if name in RETIRED_TOOLS:
+        return pick(
+            call_lang(),
+            f"{name} was retired on 2026-12-30: StatCan's Cloudflare check blocks the pages "
+            "it read. Fix: do not retry; for definitions use statcan_concepts_search, for "
+            "survey methods statcan_surveys_get_survey_metadata, for tables wds_search_cubes.",
+            f"{name} a été retiré le 2026-12-30 : la vérification Cloudflare de Statistique "
+            "Canada bloque les pages qu'il lisait. Solution : ne réessayez pas ; pour les "
+            "définitions, statcan_concepts_search ; pour les méthodes d'enquête, "
+            "statcan_surveys_get_survey_metadata ; pour les tableaux, wds_search_cubes.",
+        )
     source, instead = next(
         (found for prefix, found in _WITHOUT_SQL.items() if name.startswith(prefix)),
         ("StatCan", "wds_get_data_from_vectors or wds_get_full_table_download"),
@@ -841,8 +853,8 @@ Sources, by tool-name prefix:
   statcan_census_profile_ (2021), statcan_census_profile_archive_ (2001-2016
   files), statcan_geosuite_ (census geography tables), statcan_daily_ (The
   Daily, release calendar), statcan_check_access, statcan_indicators_ (latest
-  headlines), statcan_delta_ (daily updates, vintages), statcan_reference_
-  (methods, analysis), statcan_concepts_ (definitions), statcan_surveys_
+  headlines), statcan_delta_ (daily updates, vintages),
+  statcan_concepts_ (definitions), statcan_surveys_
   (surveys, IMDB, RDC/RTRA), statcan_geo_ (census boundaries; spatial layers),
   statcan_sdg_, statcan_pumf_ (public use microdata), statcan_lode_ (open
   databases: buildings, schools, addresses), cimt_ (trade by HS commodity).

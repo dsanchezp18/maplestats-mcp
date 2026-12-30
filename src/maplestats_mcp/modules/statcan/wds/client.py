@@ -22,7 +22,7 @@ import re
 import unicodedata
 from calendar import monthrange
 from contextvars import ContextVar
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, NoReturn
 from zoneinfo import ZoneInfo
 
@@ -1502,7 +1502,22 @@ async def get_changed_series_list() -> ChangedSeriesList:
     """Unlike getChangedCubeList, WDS documents this method as never
     accepting a date parameter — it always reflects today's changes."""
     method = "getChangedSeriesList"
-    data = await _get(method)
+    try:
+        data = await _get(method)
+    except DataLocked as exc:
+        raise DataLocked(
+            _m(
+                f"{method}: StatCan has no release out today (HTTP 409: a non-release day, or "
+                "before 8:30am ET). This list only ever covers today. For the tables that "
+                "changed on an earlier day, call wds_get_changed_cube_list (with no date it "
+                "gives the last release day, or pass date=YYYY-MM-DD).",
+                f"{method} : Statistique Canada n'a rien diffusé aujourd'hui (HTTP 409 : jour "
+                "sans diffusion, ou avant 8 h 30 HE). Cette liste ne porte que sur aujourd'hui. "
+                "Pour les tableaux modifiés un jour antérieur, appelez "
+                "wds_get_changed_cube_list (sans date, elle donne le dernier jour de diffusion ; "
+                "sinon date=AAAA-MM-JJ).",
+            )
+        ) from exc
     # Confirmed live: the response is ONE {"status", "object"} envelope
     # whose "object" is the list of entries — not one envelope per
     # entry, which is the shape getBulkVectorDataByRange etc. use.
@@ -1539,8 +1554,10 @@ async def get_changed_cube_list(date_str: str | None = None) -> ChangedCubeList:
     timezone) client-side when none is given. The date must be YYYY-MM-DD:
     a DD/MM/YYYY path is a bare 404 upstream (confirmed live 2026-10-02)."""
     method = "getChangedCubeList"
+    defaulted = date_str is None
+    today = datetime.now(ZoneInfo("America/Toronto")).date()
     if date_str is None:
-        date_str = datetime.now(ZoneInfo("America/Toronto")).date().isoformat()
+        date_str = today.isoformat()
     elif not _DATE.match(date_str.strip()):
         raise InvalidInput(
             _m(
@@ -1550,7 +1567,31 @@ async def get_changed_cube_list(date_str: str | None = None) -> ChangedCubeList:
         )
     else:
         date_str = _ref_period(date_str, "date", end=False)
-    data = await _get(method, path_suffix=f"/{date_str}")
+    note: str | None = None
+    data: Any = None
+    try:
+        data = await _get(method, path_suffix=f"/{date_str}")
+    except DataLocked:
+        # WDS answers 409 for a day with no release (weekend, holiday, or today before
+        # 8:30am ET; confirmed live 2026-12-30). Only an unspecified date may move back:
+        # a date the caller named is never swapped for another.
+        if not defaulted:
+            raise
+        # Ten days clears the longest holiday break between releases.
+        for back in range(1, 11):
+            date_str = (today - timedelta(days=back)).isoformat()
+            try:
+                data = await _get(method, path_suffix=f"/{date_str}")
+                break
+            except DataLocked:
+                if back == 10:
+                    raise
+        note = _m(
+            f"No release today ({today.isoformat()}): these are the tables of the last "
+            f"release day, {date_str}.",
+            f"Aucune diffusion aujourd'hui ({today.isoformat()}) : voici les tableaux du "
+            f"dernier jour de diffusion, le {date_str}.",
+        )
     # Same envelope shape as getChangedSeriesList — see its comment above.
     entries_raw: list[dict[str, Any]] = (
         _unwrap_one(data, method) if isinstance(data, dict) else data
@@ -1562,12 +1603,14 @@ async def get_changed_cube_list(date_str: str | None = None) -> ChangedCubeList:
         for obj in entries_raw
     ]
     return ChangedCubeList(
+        release_date=date_str,
         cubes=entries,
         provenance=make_provenance(
             source="statcan-wds",
             url=f"{constants.BASE_URL}{method}",
             cached=False,
             schema_name="statcan.wds.ChangedCubeList",
+            limits=note,
             lang=_LANG.get(),
         ),
     )

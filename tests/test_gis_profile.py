@@ -25,6 +25,7 @@ from mcp.shared.exceptions import MCPError
 from maplestats_mcp import config, gis_profile, server
 from maplestats_mcp.catalogue import (
     PROFILE_SWITCHES,
+    RETIRED_TOOLS,
     TOOL_SWITCHES,
     module_hidden,
     read_catalogue,
@@ -65,7 +66,12 @@ HIDDEN_NAME = re.compile(
 def _catalogue_tools() -> dict[str, dict]:
     catalogue = read_catalogue()
     assert catalogue is not None
-    return {tool["name"]: tool for entry in catalogue.values() for tool in entry["tools"]}
+    return {
+        tool["name"]: tool
+        for entry in catalogue.values()
+        for tool in entry["tools"]
+        if tool["name"] not in RETIRED_TOOLS
+    }
 
 
 def _leaks(text: str) -> list[str]:

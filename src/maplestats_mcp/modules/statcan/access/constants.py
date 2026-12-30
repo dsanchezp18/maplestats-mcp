@@ -119,7 +119,7 @@ ENDPOINTS: tuple[Endpoint, ...] = (
         "Data catalogue search and publication pages",
         "Recherche du catalogue et pages de publications",
         f"{WWW150}/n1/en/type/data?text=unemployment",
-        "statcan_reference_, statcan_pumf_search, statcan_lode_list_databases",
+        "statcan_pumf_search, statcan_lode_list_databases",
         headers={"Range": "bytes=0-1023"},
     ),
     Endpoint(

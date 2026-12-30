@@ -35,7 +35,7 @@ async def statcan_concepts_search(
     subject ("Housing", "Labour"). Each result has a concept_id to pass to
     statcan_concepts_get_definition for the official wording. An empty query
     lists them all (limit, offset). These pages still answer while StatCan's
-    catalogue and guides (statcan_reference_) are behind its captcha. Not
+    catalogue and guides are behind its captcha. Not
     here: a concept defined for one survey only (statcan_surveys_get_survey_metadata)
     and the codes of NAICS, NOC or geography (rdaas_).
     Keywords: StatCan, definition, concept, variable, statistical unit,

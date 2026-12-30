@@ -485,22 +485,40 @@ async def get_classification_categories_detailed(
 
 
 async def get_classification_exclusions(
-    classification_id: str, *, lang: str = "en"
+    classification_id: str,
+    *,
+    lang: str = "en",
+    query: str = "",
+    limit: int = constants.DEFAULT_LIST_LIMIT,
+    offset: int = 0,
 ) -> ClassificationExclusions:
+    _check_page(limit, offset, lang)
     resource_id = _resource_id(classification_id, lang)
     obj = await _get_or_empty(
         f"/classification/{resource_id}/exclusions", params={"lang": lang}, lang=lang
     )
     entries = _graph_entries(obj)
-    exclusions = [_exclusion_from_json(e) for e in entries]
+    needle = query.strip().lower()
+    matching = [
+        e
+        for e in entries
+        if not needle
+        or needle in str(e.get("term", "")).lower()
+        or needle == str(e.get("sourceCodeValue", "")).lower()
+        or needle == str(e.get("targetCodeValue", "")).lower()
+    ]
+    exclusions = [_exclusion_from_json(e) for e in matching[offset : offset + limit]]
     return ClassificationExclusions(
         classification_id=resource_id,
         exclusions=exclusions,
+        total_count=len(matching),
+        offset=offset,
         provenance=make_provenance(
             source="statcan-rdaas",
             url=f"{constants.BASE_URL}/classification/{resource_id}/exclusions",
             cached=False,
             schema_name="statcan.rdaas.ClassificationExclusions",
+            limits=_page_note(len(exclusions), len(matching), offset, lang),
             coverage=_say(
                 lang,
                 "empty: RDaaS itself returns no exclusions data for this classification id "
