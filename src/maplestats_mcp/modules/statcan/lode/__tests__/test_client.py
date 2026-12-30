@@ -16,7 +16,7 @@ from maplestats_mcp.modules.statcan.lode.__tests__.test_pages_geometry import LA
 from maplestats_mcp.modules.statcan.lode.__tests__.test_reader import make_geojson
 from maplestats_mcp.modules.statcan.lode.schemas import LodeFile
 from maplestats_mcp.shared import cache
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
+from maplestats_mcp.shared.errors import CloudflareChallenge, InvalidInput, NotFound, UpstreamError
 
 ZIP_URL = "https://www150.statcan.gc.ca/n1/pub/46-26-0002/2022001/202606.zip"
 
@@ -279,3 +279,17 @@ async def test_query_reads_the_new_rows_when_the_zip_is_replaced_at_the_same_url
     rebuilt = await client.query("odef")
     assert [r["name"] for r in rebuilt.records] == ["new school", "second new school"]
     assert rebuilt.downloaded
+
+
+async def test_a_challenged_product_page_uses_only_the_stored_zip_addresses(
+    httpx_mock: HTTPXMock,
+) -> None:
+    challenge = {"status_code": 403, "headers": {"cf-mitigated": "challenge"}}
+    httpx_mock.add_response(url=constants.BY_KEY["odhf"].page_en, **challenge)
+    listed = await client.list_files("odhf", sizes=False)
+    assert [f.url for f in listed.files] == [u for u, _ in constants.FALLBACK_FILES["odhf"]]
+    assert "bot check" in (listed.provenance.limits or "")
+    # A database with no verified address stays blocked rather than guessed at.
+    httpx_mock.add_response(url=constants.BY_KEY["odb"].page_en, **challenge)
+    with pytest.raises(CloudflareChallenge):
+        await client.list_files("odb", sizes=False)

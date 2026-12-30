@@ -6,7 +6,7 @@ import re
 import httpx
 import pytest
 
-from maplestats_mcp.modules.statcan.cimt import client, constants
+from maplestats_mcp.modules.statcan.cimt import client, constants, tariff_names
 from maplestats_mcp.modules.statcan.cimt.country_names import COUNTRY_NAMES
 from maplestats_mcp.modules.statcan.lang import use_lang
 from maplestats_mcp.shared.errors import CloudflareChallenge, InvalidInput, UpstreamError
@@ -15,6 +15,15 @@ _REST = constants.BASE_URL
 _CODES = constants.CODES_BASE_URL
 _EXPORT_REFERER = constants.REFERER_BY_DIRECTION["exports"]
 _IMPORT_REFERER = constants.REFERER_BY_DIRECTION["imports"]
+
+
+@pytest.fixture(autouse=True)
+def _no_tariff(monkeypatch):
+    # A blocked commodity list falls back to CBSA's tariff, which these tests do not mock.
+    async def none(level, direction, lang):
+        return None
+
+    monkeypatch.setattr(tariff_names, "load", none)
 
 
 # The real files are JavaScript array literals: a byte-order mark, CRLF line
@@ -880,3 +889,19 @@ def test_stored_country_codes_are_unique_two_letter_codes():
     codes = [entry[2] for entry in COUNTRY_NAMES.values()]
     assert all(re.fullmatch(r"[A-Z]{2}", code) for code in codes)
     assert len(set(codes)) == len(codes)
+
+
+def test_tariff_names_lead_with_the_heading_and_keep_only_import_units():
+    rows = [
+        {"digits": "7108", "description": "Gold, unwrought.", "uom": None},
+        {"digits": "71081", "description": "Non-monetary:", "uom": None},
+        {"digits": "710812", "description": "Other unwrought forms", "uom": None},
+        {"digits": "7108120000", "description": "Other unwrought forms", "uom": "GRM"},
+    ]
+    assert tariff_names.build_names(rows, "hs6")["710812"] == (
+        "Gold, unwrought: Non-monetary: Other unwrought forms",
+        "",
+    )
+    assert tariff_names.build_names(rows, "national")["7108120000"][1] == "GRM"
+    # Export HS8 codes are another national list, so the tariff must not name them.
+    assert not tariff_names.covers("national", "exports")
