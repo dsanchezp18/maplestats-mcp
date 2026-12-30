@@ -43,3 +43,6 @@ LFS_IMPLIED_DECIMALS = {
     "XTRAHRS": 1,
     "HRLYEARN": 2,
 }
+
+# The monthly Labour Force Survey ZIPs; only recent months are published this way.
+LFS_ZIP_URL = f"https://{ALLOWED_HOST}/n1/pub/71m0001x/2021001/{{month}}-CSV.zip"

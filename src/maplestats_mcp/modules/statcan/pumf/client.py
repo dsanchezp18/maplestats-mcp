@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
+from datetime import date
 from urllib.parse import quote, unquote, urljoin, urlparse
 
 import httpx
 
+from maplestats_mcp.modules.borealis import client as borealis
 from maplestats_mcp.modules.statcan.lang import current_lang, say, use_lang
 from maplestats_mcp.modules.statcan.pumf import codebooks, constants, statfiles
 from maplestats_mcp.modules.statcan.pumf.schemas import (
@@ -23,7 +26,13 @@ from maplestats_mcp.modules.statcan.reference import client as reference
 from maplestats_mcp.shared import remote_zip
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import (
+    CloudflareChallenge,
+    InvalidInput,
+    NotFound,
+    UpstreamError,
+    UpstreamUnavailable,
+)
 from maplestats_mcp.shared.executor import run_in_pool
 from maplestats_mcp.shared.http import get_raw
 from maplestats_mcp.shared.rate_limiter import get_limiter
@@ -119,7 +128,10 @@ async def search(query: str = "", *, lang: str = "en", limit: int = 25) -> PumfS
             )
         )
     phrase = "public use microdata" if lang == "en" else "fichiers de microdonnées"
-    result = await reference.search_data(f"{query} {phrase}".strip(), count=100, lang=lang)
+    try:
+        result = await reference.search_data(f"{query} {phrase}".strip(), count=100, lang=lang)
+    except CloudflareChallenge:
+        return await _search_odesi(query, lang=lang, limit=limit)
     products = [
         PumfProduct(
             catalogue_number=doc.catalogue_number or "",
@@ -139,6 +151,88 @@ async def search(query: str = "", *, lang: str = "en", limit: int = 25) -> PumfS
     )
 
 
+async def _search_odesi(query: str, *, lang: str, limit: int) -> PumfSearchResult:
+    """The same files as deposited by university libraries (ODESI on Borealis)."""
+    found = await borealis.search_odesi_datasets(query, collection="pumfs", limit=limit, lang=lang)
+    note = say(
+        "StatCan's search is closed to automated clients, so these are the deposits in "
+        "ODESI on Borealis, which may lag StatCan. Use borealis_odesi_get_dataset for a "
+        "dataset's files and licence; for the Labour Force Survey, "
+        "statcan_pumf_list_files('71M0001X') gives StatCan's own links.",
+        "La recherche de Statistique Canada est fermée aux clients automatisés : voici les "
+        "dépôts d'ODESI sur Borealis, qui peuvent accuser un retard. Voir "
+        "borealis_odesi_get_dataset pour les fichiers et la licence ; pour l'Enquête sur la "
+        "population active, statcan_pumf_list_files('71M0001X') donne les liens de StatCan.",
+    )
+    return PumfSearchResult(
+        query=query,
+        products=[
+            PumfProduct(
+                catalogue_number=None,
+                title=d.title,
+                url=d.url,
+                release_date=d.published,
+                description=d.description,
+            )
+            for d in found.datasets
+        ],
+        total_matched=found.total_matched,
+        provenance=found.provenance.model_copy(update={"limits": note}),
+    )
+
+
+async def _lfs_files(*, lang: str) -> PumfFileList:
+    """The Labour Force Survey's monthly ZIPs, each checked by a range request."""
+    today = date.today()
+    months = []
+    for back in range(1, 15):
+        year, month = divmod(today.year * 12 + today.month - 1 - back, 12)
+        months.append(f"{year}-{month + 1:02d}")
+
+    async def check(month: str) -> PumfFile | None:
+        url = constants.LFS_ZIP_URL.format(month=month)
+        try:
+            await _members(url)
+        except (UpstreamError, UpstreamUnavailable, NotFound):
+            return None
+        return PumfFile(
+            label=f"Labour Force Survey PUMF, {month} (CSV)",
+            url=url,
+            page_url=constants.CATALOGUE_URL.format(lang=lang, number="71M0001X"),
+        )
+
+    files = [f for f in await asyncio.gather(*(check(m) for m in months)) if f]
+    if not files:
+        raise UpstreamUnavailable(
+            say(
+                "statcan_pumf: no Labour Force Survey ZIP could be read. Use "
+                "borealis_odesi_search_datasets instead.",
+                "statcan_pumf : aucun zip de l'Enquête sur la population active n'a pu être "
+                "lu. Utilisez borealis_odesi_search_datasets.",
+            )
+        )
+    return PumfFileList(
+        catalogue_number="71M0001X",
+        files=files,
+        pages_read=[],
+        provenance=make_provenance(
+            source=constants.RATE_LIMIT_SOURCE,
+            url=files[0].url,
+            cached=False,
+            schema_name="statcan_pumf.PumfFileList",
+            limits=say(
+                "StatCan's product page is closed to automated clients: these monthly links "
+                "follow its file pattern and each was checked. Older years are not listed; "
+                "find them with borealis_odesi_search_datasets.",
+                "La page du produit est fermée aux clients automatisés : ces liens mensuels "
+                "suivent le modèle des fichiers et chacun a été vérifié. Les années "
+                "antérieures ne sont pas listées ; voir borealis_odesi_search_datasets.",
+            ),
+            lang=lang,
+        ),
+    )
+
+
 async def list_files(catalogue_number: str, *, lang: str = "en") -> PumfFileList:
     use_lang(lang)
     number = catalogue_number.strip().replace("-", "")
@@ -150,7 +244,12 @@ async def list_files(catalogue_number: str, *, lang: str = "en") -> PumfFileList
             )
         )
     url = constants.CATALOGUE_URL.format(lang=lang, number=number)
-    html = await _page(url)
+    try:
+        html = await _page(url)
+    except CloudflareChallenge:
+        if number.upper() == "71M0001X":
+            return await _lfs_files(lang=lang)
+        raise
     suffix = "-eng.htm" if lang == "en" else "-fra.htm"
     pubs = sorted(
         {

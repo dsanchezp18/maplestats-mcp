@@ -10,7 +10,7 @@ from maplestats_mcp.shared.models import Provenance
 
 
 class PumfProduct(BaseModel):
-    catalogue_number: str
+    catalogue_number: str | None = None
     title: str
     url: str
     release_date: str | None = None
