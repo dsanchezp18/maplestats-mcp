@@ -1,4 +1,4 @@
-*! maplestats 0.6.6  Canadian open data from the MapleStats server
+*! maplestats 0.6.7  Canadian open data from the MapleStats server
 *! Author: Daniel Sanchez
 
 program define maplestats
@@ -50,8 +50,8 @@ end
 program define maplestats_search, rclass
     syntax anything(name=query id="search text" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_6_6.jar)
-    return local tools "`ms_tools'"
+    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_6_7.jar)
+    return local tools `"`macval(ms_tools)'"'
     return scalar N = `ms_n'
 end
 
@@ -60,9 +60,9 @@ end
 program define maplestats_find, rclass
     syntax anything(name=query id="search text" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain find, jars(maplestats_0_6_6.jar)
-    return local series "`ms_series'"
-    return local tables "`ms_tables'"
+    javacall io.danielstats.maplestats.StataMain find, jars(maplestats_0_6_7.jar)
+    return local series `"`macval(ms_series)'"'
+    return local tables `"`macval(ms_tables)'"'
     return scalar N = `ms_n'
 end
 
@@ -111,10 +111,10 @@ program define maplestats_table, rclass
         & "`clear'`append'`merge'" == "" & `"`merge2'`frame'"' == "" {
         error 4
     }
-    javacall io.danielstats.maplestats.StataMain table, jars(maplestats_0_6_6.jar)
-    local number "`ms_table_number'"
+    javacall io.danielstats.maplestats.StataMain table, jars(maplestats_0_6_7.jar)
+    local number `"`macval(ms_table_number)'"'
     if "`ms_vectors'" != "" {
-        local vectors "`ms_vectors'"
+        local vectors `"`macval(ms_vectors)'"'
         local missing = `ms_n_missing'
         local series = cond(`rows', "`ms_vectors'", "`ms_pairs'")
         if `"`cache'"' != "" {
@@ -130,8 +130,8 @@ program define maplestats_table, rclass
         if `rows' {
             local value "`names'"
             if "`merge'" != "" {
-                local value = cond("`ms_shared'" == "", "value", "`ms_shared'")
-                local keys "ms_keys(`ms_varying')"
+                local value = cond(`"`macval(ms_shared)'"' == "", "value", `"`macval(ms_shared)'"')
+                local keys `"ms_keys(`macval(ms_varying)')"'
             }
             local value "ms_value(`value')"
         }
@@ -141,12 +141,12 @@ program define maplestats_table, rclass
         return add
         return scalar n_missing = `missing'
         return local vectors "`vectors'"
-        return local place "`ms_place'"
+        return local place `"`macval(ms_place)'"'
     }
     else if "`ms_n'" != "" {
         return scalar N = `ms_n'
     }
-    return local dimensions "`ms_dimensions'"
+    return local dimensions `"`macval(ms_dimensions)'"'
     return local title `"`macval(ms_table_title)'"'
     return local table "`number'"
 end
@@ -166,9 +166,9 @@ program define maplestats_describe, rclass
     }
     local 0 ", `lang'"
     syntax [, lang(string)]
-    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_6_6.jar)
-    return local required "`ms_required'"
-    return local options "`ms_options'"
+    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_6_7.jar)
+    return local required `"`macval(ms_required)'"'
+    return local options `"`macval(ms_options)'"'
     return local tool "`tool'"
 end
 
@@ -237,7 +237,7 @@ program define maplestats_get, rclass
     frame create `work'
     frame change `work'
     capture noisily javacall io.danielstats.maplestats.StataMain get, ///
-        jars(maplestats_0_6_6.jar)
+        jars(maplestats_0_6_7.jar)
     local rc = _rc
     if `rc' == 0 {
         quietly compress
@@ -348,7 +348,7 @@ program define maplestats_get, rclass
         if "`ms_time'" != "" {
             maplestats_unit `ms_time' new_unit
         }
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_6.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_7.jar)
         local ms_after `"`macval(ms_sources)'"'
     }
     frame change `home'
@@ -381,7 +381,7 @@ program define maplestats_get, rclass
         exit `rc'
     }
     if `joined' {
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_6.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_7.jar)
         local ms_before `"`macval(ms_sources)'"'
         if "`append'" != "" {
             append using "`rows'"
@@ -468,16 +468,16 @@ program define maplestats_get, rclass
         * Only once the rows are in: after a merge that stops, the data are still one call's.
 
         char _dta[maplestats_joined] `=cond("`append'" != "", "append", "merge")'
-        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_6.jar)
+        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_7.jar)
         if "`merge_rc'" == "9" {
             exit 9
         }
     }
 
     return local cache_file `"`macval(ms_cache_file)'"'
-    return local dropped "`ms_dropped'"
-    return local panelvar "`ms_panel'"
-    return local timevar "`ms_time'"
+    return local dropped `"`macval(ms_dropped)'"'
+    return local panelvar `"`macval(ms_panel)'"'
+    return local timevar `"`macval(ms_time)'"'
     return local limits `"`macval(ms_limits)'"'
     return local left_out `"`macval(ms_left_out)'"'
     return local licence `"`macval(ms_licence)'"'
@@ -1168,7 +1168,7 @@ program define maplestats_unmatched
         quietly bysort `key' (`found'): generate byte `any' = `found'[_N] == 3
         quietly levelsof `key' if !`any', local(lacking) clean separate(", ")
         if `"`lacking'"' != "" {
-            display as error `"(no new rows for `key': `lacking')"'
+            display as error `"(no new rows for `key': `macval(lacking)')"'
         }
         drop `any'
     }
@@ -1286,10 +1286,10 @@ end
 * Values in the dollars of one period, by the monthly Consumer Price Index, all items.
 
 program define maplestats_deflate, rclass
-    syntax varlist(numeric) [if] [in], base(string) [GENerate(string) geography(string) ///
+    syntax varlist(numeric) [if] [in], base(string) [GENerate(string) geography(string asis) ///
         by(varname string) TIMEvar(varname numeric) cache(passthru) lang(passthru)]
 
-    if "`geography'" != "" & "`by'" != "" {
+    if `"`geography'"' != "" & "`by'" != "" {
         display as error "choose geography() or by()"
         exit 198
     }
@@ -1313,7 +1313,13 @@ program define maplestats_deflate, rclass
         display as error "option base(): type a year, a quarter or a month, such as 2020 or 2020m1"
         exit 198
     }
-    maplestats_period, from(`base') to(`base')
+    * Its own message: the user typed base(), not from().
+
+    capture maplestats_period, from(`base') to(`base')
+    if _rc {
+        display as error "option base(): type a year, a quarter or a month, such as 2020 or 2020m1"
+        exit 198
+    }
     local base_first = daily("`s(from)'", "YMD")
     local base_last = daily("`s(to)'", "YMD")
     if `base_first' == `base_last' {
@@ -1361,16 +1367,21 @@ program define maplestats_deflate, rclass
     if "`s(typed)'" != "" {
         local until
     }
-    local place = cond("`geography'" == "", "Canada", "`geography'")
+    * Kept as typed, so that two quoted places are two places.
+
+    local place `"`geography'"'
+    if `"`place'"' == "" {
+        local place "Canada"
+    }
     if "`by'" != "" {
         local place "_all"
     }
     tempname cpi
-    quietly maplestats_table 18-10-0004, geography(`place') products(All-items) long ///
+    quietly maplestats_table 18-10-0004, geography(`macval(place)') products(All-items) long ///
         from(`=string(`first', "%tdCCYY-NN-DD")') `until' ///
         frame(`cpi') `cache' `lang'
     local places : word 1 of `r(dimensions)'
-    local place "`r(place)'"
+    local place `"`r(place)'"'
     if "`by'" == "" & `: word count `r(vectors)'' > 1 {
         display as error "option geography(): type one place, or by() for the place of each " ///
             "observation"
@@ -1383,7 +1394,7 @@ program define maplestats_deflate, rclass
     local months = cond("`letter'" == "y", 12, cond("`letter'" == "q", 3, 1))
     local base_months = mofd(`base_last') - mofd(`base_first') + 1
     frame `cpi' {
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_6.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_7.jar)
         local ms_after `"`macval(ms_sources)'"'
         local read "`ms_read'"
         local french = "`ms_lang'" == "fr"
@@ -1494,7 +1505,7 @@ program define maplestats_deflate, rclass
         if `"`lacking'"' != "" {
             local what = cond(`french', "certaines périodes sans indice pour", ///
                 "some periods without an index for")
-            display as error `"(`what' `by': `lacking')"'
+            display as error `"(`what' `by': `macval(lacking)')"'
         }
     }
     drop `period' `link' `factor'
@@ -1502,11 +1513,11 @@ program define maplestats_deflate, rclass
     * maplestats code says that its script does not make these.
 
     char _dta[maplestats_deflated] `: char _dta[maplestats_deflated]' `generate'
-    javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_6.jar)
+    javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_7.jar)
     local ms_before `"`macval(ms_sources)'"'
-    javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_6.jar)
+    javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_7.jar)
 
-    return local geography "`where'"
+    return local geography `"`macval(where)'"'
     return local base "`base'"
     return local timevar "`time'"
     return local varlist "`generate'"
@@ -1515,8 +1526,8 @@ end
 program define maplestats_plan, rclass
     syntax anything(name=query id="question" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_6_6.jar)
-    return local tools "`ms_tools'"
+    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_6_7.jar)
+    return local tools `"`macval(ms_tools)'"'
 end
 
 program define maplestats_code, rclass
@@ -1555,7 +1566,7 @@ program define maplestats_code, rclass
     maplestats_filename, saving(`saving') `replace' suffix(``language'')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_6_6.jar)
+    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_6_7.jar)
     return local filename `"`filename'"'
     return local packages `"`macval(ms_packages)'"'
     return local method `"`macval(ms_method)'"'
@@ -1573,7 +1584,7 @@ program define maplestats_cite, rclass
     maplestats_filename, saving(`saving') `replace' suffix(`suffix')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_6_6.jar)
+    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_6_7.jar)
     return local filename `"`filename'"'
     return scalar N = `ms_n'
 end
@@ -1584,7 +1595,7 @@ program define maplestats_raw, rclass
     maplestats_filename, saving(`saving') `replace' suffix(json)
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_6_6.jar)
+    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_6_7.jar)
     return local filename `"`filename'"'
     return local tool "`tool'"
 end

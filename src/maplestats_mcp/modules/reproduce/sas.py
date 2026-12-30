@@ -153,7 +153,7 @@ def _needs_post(spec: Spec) -> bool:
 # required because SAS pads fixed-width character variables with spaces, which
 # would otherwise keep _+$ from stripping a trailing underscore.
 _CLEAN_NAME_BODY = """\
-    new = prxchange('s/[^a-z0-9]+/_/', -1, klowcase(strip(header)));
+    new = prxchange('s/[^a-z0-9]+/_/', -1, lowcase(strip(header)));
     new = prxchange('s/^_+|_+$//', -1, strip(new));
     if missing(new) then new = 'x';
     if prxmatch('/^[0-9]/', new) then new = cats('x', new);
@@ -235,6 +235,63 @@ def _encoding(spec: Spec) -> str:
     return "wlatin1" if spec.encoding == "windows-1252" else spec.encoding
 
 
+def _portable(spec: Spec) -> bool:
+    """Whether the program also runs on OpenSAS (free), which has no PROC HTTP,
+    ZIP reader or KLOWCASE: a CSV the user saves first, with no text filter."""
+    text_filters = {"contains", "terms", "words", "is", "in", "starts"}
+    return (
+        spec.kind in ("csv", "zip_csv")
+        and not _needs_post(spec)
+        and not spec.headers
+        and not spec.stop_at_blank
+        and not any(item.op in text_filters for item in spec.filters)
+    )
+
+
+def _saved_csv(spec: Spec) -> str:
+    """Where OpenSAS finds the CSV the user took out of the ZIP."""
+    return f"data/raw/{spec.file_name.removesuffix('.zip')}.csv"
+
+
+def _when_sas(name: str, body: str) -> str:
+    """The body, run only by SAS (opensas = 0)."""
+    return f"%macro {name};\n%if &opensas. = 0 %then %do;\n{body}%end;\n%mend {name};\n%{name};\n"
+
+
+_SWITCH = """\
+/* SAS: leave 0. OpenSAS (free, no PROC HTTP): download the file in Inputs, save
+   it under the name in Outputs, then set 1. */
+
+%let opensas = 0;
+%let file_encoding = encoding="{encoding}";
+
+%macro engine;
+    %if &opensas. = 1 %then %let file_encoding = ;
+%mend engine;
+%engine;
+"""
+
+# OpenSAS has no column= pointer: the same widths from each line's cells.
+_MEASURE_SCAN = """\
+data work._lens;
+    {infile} firstobs={first_row} end=__eof;
+    array __max{{&ncols.}} _temporary_;
+    input;
+    do __i = 1 to &ncols.;
+        __w = lengthn(scan(_infile_, __i, {delimiter}, 'mq'));
+        if __w > __max{{__i}} then __max{{__i}} = __w;
+    end;
+    if __eof then do;
+        do column = 1 to &ncols.;
+            max_len = min(max(__max{{column}}, 1), 32767);
+            output;
+        end;
+    end;
+    keep column max_len;
+run;
+"""
+
+
 def _read_text(spec: Spec, source: str, first_row: int) -> str:
     """Read a delimited file as text with measured per-column lengths.
 
@@ -245,7 +302,26 @@ def _read_text(spec: Spec, source: str, first_row: int) -> str:
     Pass 3 reads every column as text directly into its cleaned SAS name.
     """
     delimiter = _delimiter(spec.delimiter)
-    infile = f'infile {source} dsd delimiter={delimiter} truncover lrecl={_LRECL} encoding="{_encoding(spec)}"'
+    portable = _portable(spec)
+    encoding = "&file_encoding." if portable else f'encoding="{_encoding(spec)}"'
+    infile = f"infile {source} dsd delimiter={delimiter} truncover lrecl={_LRECL} {encoding}"
+    join = ""
+    if spec.delimiter != "\t":
+        join = (
+            "/* A quoted cell may hold a line break: lines are joined, with a space,\n"
+            "   until the quotes pair up. */\n\n"
+            "filename rows temp;\n"
+            "data _null_;\n"
+            f"    infile {source} truncover lrecl={_LRECL} {encoding};\n"
+            f"    file rows lrecl={_LRECL} {encoding};\n"
+            "    input;\n"
+            "    put _infile_ @;\n"
+            """    quotes + countc(_infile_, '"');\n"""
+            "    if mod(quotes, 2) = 0 then put;\n"
+            "    else put ' ' @;\n"
+            "run;\n\n"
+        )
+        infile = f"infile rows dsd delimiter={delimiter} truncover lrecl={_LRECL} {encoding}"
     prefix = _header_prefix_code(spec, indent="        ")
     clean_name_indented = "\n".join("    " + line for line in _CLEAN_NAME_BODY.splitlines())
     if spec.stop_at_blank:
@@ -308,8 +384,24 @@ def _read_text(spec: Spec, source: str, first_row: int) -> str:
         if spec.stop_at_blank:
             parts.append("ends with notes below a blank line")
         notes = f"/* The file {' and '.join(parts)}; read the table between. */\n\n"
+    measure = (
+        "data work._lens;\n"
+        f"    {infile} firstobs={first_row + 1} end=__eof column=__col length=__linelen;\n"
+        "    length __skip $1;\n"
+        "    array __max{&ncols.} _temporary_;\n"
+        f"{scan_body}"
+        "    keep column max_len;\n"
+        "run;\n"
+    )
+    if portable:
+        scanned = _MEASURE_SCAN.format(infile=infile, first_row=first_row + 1, delimiter=delimiter)
+        measure = (
+            "%macro measure;\n%if &opensas. = 0 %then %do;\n"
+            f"{measure}%end;\n%else %do;\n{scanned}%end;\n%mend measure;\n%measure;\n"
+        )
     return (
         f"{notes}"
+        f"{join}"
         "/* The header line gives the number of columns and their cleaned SAS names\n"
         "   (snake_case, at most 32 characters; accented letters become underscores). */\n\n"
         "data _null_;\n"
@@ -333,13 +425,7 @@ def _read_text(spec: Spec, source: str, first_row: int) -> str:
         "    rename candidate=name;\n"
         "run;\n\n"
         "/* Measure each column's width before reading so SAS allocates compact buffers. */\n\n"
-        "data work._lens;\n"
-        f"    {infile} firstobs={first_row + 1} end=__eof column=__col length=__linelen;\n"
-        "    length __skip $1;\n"
-        "    array __max{&ncols.} _temporary_;\n"
-        f"{scan_body}"
-        "    keep column max_len;\n"
-        "run;\n\n"
+        f"{measure}\n"
         "data _null_;\n"
         "    merge work._cols work._lens end=__last;\n"
         "    by column;\n"
@@ -352,8 +438,7 @@ def _read_text(spec: Spec, source: str, first_row: int) -> str:
         "        call symputx('col_names', __names);\n"
         "    end;\n"
         "run;\n\n"
-        "/* Every column is read as text; a cell over 32,767 characters is cut, and a\n"
-        "   quoted cell holding a line break is not supported by list input. */\n\n"
+        "/* Every column is read as text; a line over 32,767 characters is cut. */\n\n"
         f"data {DATA};\n"
         f"    {infile} firstobs={first_row + 1};\n"
         "    length &col_lengths.;\n"
@@ -678,6 +763,27 @@ def render_sas(spec: Spec, tool: str) -> tuple[str, list[str]] | None:
         '    if not fileexist("data/raw") then rc = dcreate("raw", "data");\n'
         "run;\n",
     )
+    if _portable(spec):
+        options, mkdirs = setup.split("data _null_;\n", 1)
+        setup = _join(
+            options.rstrip() + "\n",
+            _SWITCH.format(encoding=_encoding(spec)),
+            _when_sas("folders", "data _null_;\n" + mkdirs),
+        )
+        if spec.kind == "csv":
+            read = read.replace(download, _when_sas("download", download), 1)
+        else:
+            unzip = download + "\n" + _zip_member(spec, path)
+            read = read.replace(
+                unzip,
+                "%macro download;\n%global member;\n%if &opensas. = 0 %then %do;\n"
+                f"{unzip}%end;\n%else %do;\n"
+                "/* OpenSAS reads no ZIP: extract the data CSV and save it under this name. */\n\n"
+                f'filename raw_csv "{_saved_csv(spec)}";\n'
+                "%end;\n%mend download;\n%download;\n",
+                1,
+            )
+        packages.append("or OpenSAS with opensas = 1 and the file saved first")
     sections = [_header(spec, tool), setup, "/* 1. Read inputs */\n", read]
     if spec.kind not in ("zip", "file"):
         check = (
@@ -691,6 +797,8 @@ def render_sas(spec: Spec, tool: str) -> tuple[str, list[str]] | None:
             "    end;\n"
             "run;\n"
         )
+        if _portable(spec):
+            check = _when_sas("check_rows", check)
         sections += [
             "/* 2. Check inputs */\n",
             check,

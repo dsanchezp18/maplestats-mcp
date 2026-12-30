@@ -219,10 +219,20 @@ public final class Tidy {
         return longestRecords(payload);
     }
 
-    /** Whether every series of the result came back without a single observation. */
+    /**
+     * Whether every series of the result came back without a single observation, or a search
+     * came back with no list of rows and a count of zero: its counts are not a row.
+     */
     public static boolean nothing(Object result) {
-        List<Object> main = mainList(unwrapped(result));
-        return main != null && !main.isEmpty() && main.stream().map(item -> Json.object(item).get("observations"))
+        Object payload = unwrapped(result);
+        List<Object> main = mainList(payload);
+        if (main == null) {
+            Map<String, Object> fields = Json.object(payload);
+            return fields.values().stream().anyMatch(value -> value instanceof List && Json.array(value).isEmpty())
+                    && Stream.concat(RETURNED.stream(), TOTALS.stream())
+                            .anyMatch(name -> Long.valueOf(0).equals(fields.get(name)));
+        }
+        return !main.isEmpty() && main.stream().map(item -> Json.object(item).get("observations"))
                 .allMatch(inner -> inner instanceof List && Json.array(inner).isEmpty());
     }
 

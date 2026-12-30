@@ -50,6 +50,8 @@ public final class StataMain {
     // What a page says of its place among the rows: "showing rows 1 to 200 of 2120", with how to ask for more.
     private static final Pattern PLACE = Pattern.compile("(?<=^|[.;] )(?:(?:showing (?:rows|records)|lignes) [\\d,.\\s]+ (?:to|à) "
             + "[\\d,.\\s]+ (?:of|sur) [\\d,\\s]*\\d(?: correspondantes| matching(?: rows)?)?(?:[;,] page with [^.;]*)?"
+            + "|(?:showing )?\\d[\\d,\\s]* (?:of|des) \\d[^.;]* (?:from offset|à partir de l'offset) \\d+"
+            + "(?:\\s?; (?:raise|augmentez)[^.;]*)?"
             + "|(?:Returned the first|Seules les [\\d,\\s]+ premi[èe]re?s) [^.;]*(?:; (?:raise|add|page|narrow|augmentez|ajoutez|précisez)[^.;]*)?)"
             + "(?:\\.? *$|[.;] )", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
@@ -121,6 +123,18 @@ public final class StataMain {
         return client;
     }
 
+    /**
+     * A local the .ado expands. Stata expands what a macro holds again, so a backtick or a $name from the
+     * server or a saved file would run as code, such as `=filewrite(...)'.
+     */
+    private static void result(String name, String value) {
+        Macro.setLocal(name, inert(value));
+    }
+
+    private static String inert(String text) {
+        return text.replace('`', '\'').replaceAll("\\$(?=[A-Za-z_{])", "\\$ ");
+    }
+
     // Display -------------------------------------------------------------------
 
     /** Text from the server with SMCL's braces escaped, on one line. */
@@ -145,7 +159,9 @@ public final class StataMain {
             List<String> names = new ArrayList<>();
             for (Object item : found) {
                 Map<String, Object> tool = Json.object(item);
-                names.add(Json.text(tool.get("name")));
+                if (Json.text(tool.get("name")).matches("[a-z0-9_]+")) {
+                    names.add(Json.text(tool.get("name")));
+                }
                 SFIToolkit.displayln("");
                 paragraph(0, describeLink(Json.text(tool.get("name"))));
                 paragraph(4, plain(tool.get("description")));
@@ -160,7 +176,7 @@ public final class StataMain {
                         "(ce sont des outils ; pour des tableaux et des séries : ")
                         + "{stata maplestats find " + words + asked(",") + ":maplestats find " + words + asked(",") + "})");
             }
-            Macro.setLocal("ms_tools", String.join(" ", names));
+            result("ms_tools", String.join(" ", names));
             Macro.setLocal("ms_n", String.valueOf(found.size()));
         });
     }
@@ -198,6 +214,9 @@ public final class StataMain {
             for (Object item : cubes) {
                 Map<String, Object> cube = Json.object(item);
                 String table = Table.number(Json.text(cube.get("product_id")));
+                if (!table.matches("[0-9-]{13}")) {
+                    continue;
+                }
                 tables.add(table);
                 paragraph(4, tableLink(table) + "  " + plain(cube.get("cube_title_" + lang)) + " ("
                         + Table.month(cube.get("cube_start_date")) + Text.of(" to ", " à ") + Table.month(cube.get("cube_end_date"))
@@ -213,8 +232,11 @@ public final class StataMain {
             for (Object item : bank.subList(0, Math.min(10, bank.size()))) {
                 Map<String, Object> one = Json.object(item);
                 String name = Json.text(one.get("name"));
+                if (!name.matches("[A-Za-z0-9_.]+")) {
+                    continue;
+                }
                 series.add(name);
-                paragraph(4, (name.matches("[A-Za-z0-9_.]+") ? "{stata maplestats boc " + name + ":" + name + "}" : plain(name))
+                paragraph(4, "{stata maplestats boc " + name + ":" + name + "}"
                         + "  " + plain(one.get("label")) + (name.matches("FXA[A-Z]{6}") ? Text.of(", annual", ", annuel")
                                 : name.matches("FXM[A-Z]{6}") ? Text.of(", monthly", ", mensuel")
                                 : name.matches("FX[A-Z]{6}") ? Text.of(", daily", ", quotidien") : ""));
@@ -225,8 +247,8 @@ public final class StataMain {
                         "(aucune série ni aucun tableau ne contient ces mots ; pour d'autres sources, tapez maplestats search)"));
             }
             List<String> once = new ArrayList<>(new LinkedHashSet<>(tables));
-            Macro.setLocal("ms_tables", String.join(" ", once));
-            Macro.setLocal("ms_series", String.join(" ", series));
+            result("ms_tables", String.join(" ", once));
+            result("ms_series", String.join(" ", series));
             Macro.setLocal("ms_n", String.valueOf(once.size() + series.size()));
         });
     }
@@ -345,11 +367,15 @@ public final class StataMain {
                         number + " n'est pas un numéro de tableau comme 14-10-0287 ; pour en trouver un, tapez maplestats find"));
             }
             Table table = new Table(metadata(number, null));
-            Macro.setLocal("ms_table_number", table.number);
-            Macro.setLocal("ms_table_title", table.title);
+            if (!table.number.matches("[0-9-]{13}")) {
+                throw new MapleStatsException(MapleStatsException.TOOL, Text.of(
+                        "the server did not return a table number", "le serveur n'a pas renvoyé un numéro de tableau"));
+            }
+            result("ms_table_number", table.number);
+            result("ms_table_title", table.title);
             List<String> options = new ArrayList<>();
             table.dimensions.forEach(dimension -> options.add(dimension.option));
-            Macro.setLocal("ms_dimensions", String.join(" ", options));
+            result("ms_dimensions", String.join(" ", options));
             if (!local("members").isEmpty()) {
                 members(table, local("members"));
             } else if (!local("ms_show").isEmpty()) {
@@ -490,7 +516,7 @@ public final class StataMain {
         List<String> missing = new ArrayList<>();
         for (int i = 0; i < series.size(); i++) {
             String vector = vectors.get(Json.text(coordinates.get(i)));
-            if (vector == null) {
+            if (vector == null || !vector.matches("[0-9]+")) {
                 List<String> members = new ArrayList<>();
                 series.get(i).forEach(member -> members.add(member.name));
                 String reason = outages.get(Json.text(coordinates.get(i)));
@@ -518,14 +544,14 @@ public final class StataMain {
         }
         List<String> keys = new ArrayList<>();
         keyed.forEach(i -> keys.add(table.dimensions.get(i).option));
-        Macro.setLocal("ms_varying", String.join(" ", keys));
+        result("ms_varying", String.join(" ", keys));
         int shared = Table.shared(keyed, named);
         sharedName = shared < 0 ? "" : series.get(0).get(shared).name;
-        Macro.setLocal("ms_shared", !given.isEmpty() ? given.get(0) : shared < 0 ? ""
+        result("ms_shared", !given.isEmpty() ? given.get(0) : shared < 0 ? ""
                 : Table.names(series.subList(0, 1), List.of(shared), named).get(0));
-        Macro.setLocal("ms_place", series.get(0).get(0).name);
-        Macro.setLocal("ms_vectors", String.join(" ", ids));
-        Macro.setLocal("ms_pairs", String.join(" ", pairs));
+        result("ms_place", series.get(0).get(0).name);
+        result("ms_vectors", String.join(" ", ids));
+        result("ms_pairs", String.join(" ", pairs));
         Macro.setLocal("ms_n_missing", String.valueOf(missing.size()));
     }
 
@@ -646,8 +672,8 @@ public final class StataMain {
                 paragraph(4, "{bf:" + plain(name) + "()} " + plain(detail)
                         + (meaning.isEmpty() ? "" : ". " + plain(meaning)));
             });
-            Macro.setLocal("ms_options", String.join(" ", Json.object(schema.get("properties")).keySet()));
-            Macro.setLocal("ms_required", String.join(" ", strings(required)));
+            result("ms_options", String.join(" ", Json.object(schema.get("properties")).keySet()));
+            result("ms_required", String.join(" ", strings(required)));
         });
     }
 
@@ -757,23 +783,23 @@ public final class StataMain {
             List<String> flags = local("wide").isEmpty() && local("merge").isEmpty() ? List.of() : shape.flags;
             document(tool, arguments, citations, computed, seriesNotes, flags, empty, failed, provenance);
             if (local("wide").isEmpty() && !shape.computed.isEmpty() && Data.getVarIndex("value") > 0) {
-                Characteristic.setVariableChar("value", "maplestats_computed", shape.computed.replace('`', '\''));
+                Characteristic.setVariableChar("value", "maplestats_computed", inert(shape.computed));
             }
             keepSources(Cite.sources(tool, payload, citations));
-            Macro.setLocal("ms_found", String.join(" ", frame.named(Options.words(local("ms_ids")))));
-            Macro.setLocal("ms_time", frame.time());
-            Macro.setLocal("ms_panel", frame.panel());
-            Macro.setLocal("ms_dropped", String.join(" ", Tidy.cleanNames(shape.dropped)));
+            result("ms_found", String.join(" ", frame.named(Options.words(local("ms_ids")))));
+            result("ms_time", frame.time());
+            result("ms_panel", frame.panel());
+            result("ms_dropped", String.join(" ", Tidy.cleanNames(shape.dropped)));
             Macro.setLocal("ms_cache_file", cache == null || !kept ? "" : cache.file.toString());
 
             Macro.setLocal("ms_n", String.valueOf(frame.rows));
             Macro.setLocal("ms_k", String.valueOf(frame.columns.size()));
-            Macro.setLocal("ms_citation", String.join("; ", citations.subList(0, Math.min(100, citations.size()))));
+            result("ms_citation", String.join("; ", citations.subList(0, Math.min(100, citations.size()))));
             Macro.setLocal("ms_n_citations", String.valueOf(citations.size()));
-            Macro.setLocal("ms_arguments", Json.write(arguments));
-            Macro.setLocal("ms_left_out", Json.write(result.leftOut));
-            Macro.setLocal("ms_licence", Json.text(provenance.get("licence")));
-            Macro.setLocal("ms_limits", Json.text(provenance.get("limits")));
+            result("ms_arguments", Json.write(arguments));
+            result("ms_left_out", Json.write(result.leftOut));
+            result("ms_licence", Json.text(provenance.get("licence")));
+            result("ms_limits", Json.text(provenance.get("limits")));
             Macro.setLocal("ms_matched", String.valueOf(matched == 0 ? frame.rows : matched));
             Macro.setLocal("ms_n_failed", String.valueOf(failed.size()));
             Macro.setLocal("ms_n_empty", String.valueOf(empty.size()));
@@ -872,7 +898,7 @@ public final class StataMain {
             if (Long.parseLong(vector) <= MOST_LABELLED) {
                 List<String> names = new ArrayList<>();
                 members.values().forEach(name -> names.add(Json.text(name)));
-                ValueLabel.setLabelValue("vector_id", Integer.parseInt(vector), String.join("; ", names));
+                ValueLabel.setLabelValue("vector_id", Integer.parseInt(vector), inert(String.join("; ", names)));
             }
         });
         ValueLabel.setVarValueLabel(Data.getVarIndex("vector_id"), "vector_id");
@@ -993,10 +1019,10 @@ public final class StataMain {
                     : strL ? Data.addVarStrL(column.name)
                     : Data.addVarStr(column.name, width), Text.of("could not add the variable ", "impossible d'ajouter la variable ") + column.name);
             int index = Data.getVarIndex(column.name);
-            Data.setVarLabel(index, shape.labels.getOrDefault(column.source, column.source));
+            Data.setVarLabel(index, inert(shape.labels.getOrDefault(column.source, column.source)));
             if (shape.titles.containsKey(column.source)) {
                 Characteristic.setVariableChar(column.name, "note0", "1");
-                Characteristic.setVariableChar(column.name, "note1", shape.titles.get(column.source).replace('`', '\''));
+                Characteristic.setVariableChar(column.name, "note1", inert(shape.titles.get(column.source)));
             }
             if (column.numeric) {
                 Data.setVarFormat(index, column.format == null ? "%12.0g" : column.format);
@@ -1342,9 +1368,9 @@ public final class StataMain {
     public static int sources(String[] args) {
         return guarded(() -> {
             List<Object> kept = keptSources();
-            Macro.setLocal("ms_sources", Json.write(kept));
+            result("ms_sources", Json.write(kept));
             Macro.setLocal("ms_lang", Text.french ? "fr" : "en");
-            Macro.setLocal("ms_read", kept.isEmpty() ? "" : Json.text(Json.object(kept.get(0)).get("read")));
+            result("ms_read", kept.isEmpty() ? "" : Json.text(Json.object(kept.get(0)).get("read")));
         });
     }
 
@@ -1394,8 +1420,7 @@ public final class StataMain {
         for (int i = 0; i < notes.size(); i++) {
             // `notes` stops with r(132) on a backtick, which opens a macro in Stata, and
             // drops "$US", a global macro.
-            Characteristic.setDtaChar("note" + (i + 1), notes.get(i).replace('`', '\'')
-                    .replaceAll("\\$(?=[A-Za-z_{])", "\\$ "));
+            Characteristic.setDtaChar("note" + (i + 1), inert(notes.get(i)));
         }
         Characteristic.setDtaChar("maplestats_tool", tool);
         Characteristic.setDtaChar("maplestats_arguments", Json.write(arguments));
@@ -1426,7 +1451,7 @@ public final class StataMain {
                 Object reason = plan.get("out_of_scope");
                 paragraph(0, plain(reason instanceof String ? reason : Json.write(reason)));
             }
-            Macro.setLocal("ms_tools", String.join(" ", tools));
+            result("ms_tools", String.join(" ", tools));
         });
     }
 
@@ -1443,7 +1468,9 @@ public final class StataMain {
 
     private static void step(Map<String, Object> step, List<String> tools) {
         String tool = Json.text(step.get("tool"));
-        tools.add(tool);
+        if (tool.matches("[a-z0-9_]+")) {
+            tools.add(tool);
+        }
         paragraph(4, describeLink(tool) + ": " + plain(step.get("purpose")));
         if (step.get("call") != null) {
             paragraph(8, plain(command(tool, Json.text(step.get("call")))));
@@ -1481,14 +1508,18 @@ public final class StataMain {
                                     + " fait qu'un ; tapez maplestats code, le nom d'un outil et ses options pour chacun"));
                 }
                 arguments = Json.object(Json.parse(Characteristic.getDtaChar("maplestats_arguments")));
-                Macro.setLocal("tool", tool);
+                result("tool", tool);
             } else {
                 arguments = client().arguments(tool, local("options"));
             }
             Map<String, Object> result = client().code(tool, arguments, local("language"));
             List<Object> scripts = Json.array(result.get("scripts"));
             if (scripts.isEmpty()) {
-                throw new MapleStatsException(MapleStatsException.TOOL, Text.of("the server returned no script", "le serveur n'a renvoyé aucun script"));
+                // The notes say why, such as a language that cannot repeat a computed value.
+                StringBuilder why = new StringBuilder();
+                Json.array(result.get("notes")).forEach(note -> why.append(' ').append(Json.text(note)));
+                throw new MapleStatsException(MapleStatsException.TOOL,
+                        Text.of("the server returned no script", "le serveur n'a renvoyé aucun script") + why);
             }
             output(Json.text(Json.object(scripts.get(0)).get("code")));
             if (!Json.text(result.get("method")).isEmpty()) {
@@ -1505,9 +1536,9 @@ public final class StataMain {
                         "Le script ne crée pas " + deflated + " et n'obtient pas l'indice des prix à la consommation"
                                 + " qu'il leur faut (tableau 18-10-0004) : ajoutez-y votre ligne maplestats deflate.") + "}");
             }
-            Macro.setLocal("ms_source_url", Json.text(result.get("source_url")));
-            Macro.setLocal("ms_method", Json.text(result.get("method")));
-            Macro.setLocal("ms_packages",
+            result("ms_source_url", Json.text(result.get("source_url")));
+            result("ms_method", Json.text(result.get("method")));
+            result("ms_packages",
                     String.join(" ", strings(Json.array(Json.object(scripts.get(0)).get("packages")))));
             if (!Json.array(Json.object(scripts.get(0)).get("packages")).isEmpty()) {
                 paragraph(0, Text.of("The script needs ", "Modules requis par le script : ") + plain(String.join(", ",
