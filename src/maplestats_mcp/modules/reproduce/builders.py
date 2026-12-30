@@ -27,7 +27,7 @@ from datetime import date
 from typing import Any
 from urllib.parse import parse_qsl, urlencode
 
-from maplestats_mcp.modules.reproduce import wds_table
+from maplestats_mcp.modules.reproduce import international, wds_table
 from maplestats_mcp.modules.reproduce.render import comment_text, jl_quote
 from maplestats_mcp.modules.reproduce.spec import Code, Filter, Op, Spec
 from maplestats_mcp.modules.statcan.lang import say
@@ -1889,6 +1889,8 @@ def builder_for(tool: str, args: dict[str, Any]) -> Builder | None:
         return None
     if tool in BUILDERS:
         return BUILDERS[tool]
+    if tool in international.BUILDERS:
+        return international.BUILDERS[tool]
     # Other wds_ tools replay the WDS request they made. They used to download the
     # whole table's zip, which StatCan blocks for scripts since November 2026.
     if tool.startswith("statcan_pumf_") and str(args.get("url", "")).endswith(".zip"):

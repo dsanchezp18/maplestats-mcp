@@ -1,0 +1,6388 @@
+[
+ {
+  "tool": "wds_get_cube_metadata",
+  "arguments": {
+   "product_id": "18-10-0004",
+   "member_limit": 1,
+   "member_offset": 0,
+   "footnote_limit": 0
+  },
+  "result": {
+   "product_id": 18100004,
+   "cansim_id": "326-0020",
+   "cube_title_en": "Consumer Price Index, monthly, not seasonally adjusted",
+   "cube_title_fr": "Indice des prix à la consommation mensuel, non désaisonnalisé",
+   "cube_start_date": "1914-01-01",
+   "cube_end_date": "2026-11-01",
+   "frequency_code": 6,
+   "n_series": 2139,
+   "n_datapoints": 1158928,
+   "release_time": "2026-12-14T08:30",
+   "archive_status_en": "CURRENT - a cube available to the public and that is current",
+   "archive_status_fr": "ACTIF - un cube qui est disponible au public et qui est toujours mise a jour",
+   "subject_codes": [
+    "1802",
+    "451003"
+   ],
+   "survey_codes": [
+    "2301"
+   ],
+   "footnotes": [],
+   "footnote_count": 79,
+   "dimensions": [
+    {
+     "dimension_position_id": 1,
+     "dimension_name_en": "Geography",
+     "dimension_name_fr": "Géographie",
+     "sql_column": "geography",
+     "has_uom": false,
+     "member_count": 30,
+     "members_matched": 30,
+     "members": [
+      {
+       "member_id": 2,
+       "parent_member_id": null,
+       "member_name_en": "Canada",
+       "member_name_fr": "Canada",
+       "classification_code": "11124",
+       "geo_level": 0,
+       "terminated": false
+      }
+     ]
+    },
+    {
+     "dimension_position_id": 2,
+     "dimension_name_en": "Products and product groups",
+     "dimension_name_fr": "Produits et groupes de produits",
+     "sql_column": "products_and_product_groups",
+     "has_uom": true,
+     "member_count": 359,
+     "members_matched": 359,
+     "members": [
+      {
+       "member_id": 2,
+       "parent_member_id": null,
+       "member_name_en": "All-items",
+       "member_name_fr": "Ensemble",
+       "classification_code": null,
+       "geo_level": null,
+       "terminated": false
+      }
+     ]
+    }
+   ],
+   "provenance": {
+    "source": "statcan-wds",
+    "url": "https://www150.statcan.gc.ca/t1/wds/rest/getCubeMetadata",
+    "queried_at": "2026-12-30T21:30:39.105168Z",
+    "as_of": null,
+    "freshness": null,
+    "coverage": null,
+    "limits": "truncated (dimension 1: 1 of 30 members; dimension 2: 1 of 359 members; footnotes: 0 of 36 distinct texts); use dimension, member_query, member_limit/member_offset and footnote_limit to see more",
+    "cached": true,
+    "lang": "en",
+    "schema_name": "statcan.wds.CubeMetadata",
+    "licence": "Statistics Canada Open Licence (https://www.statcan.gc.ca/en/reference/licence). Attribution: 'Source: Statistics Canada.'",
+    "commercial_use": "allowed",
+    "caveats": [
+     "release_time is a table's latest release or revision, not when a reference period was first published: statcan_daily_search_archive gives a release's date.",
+     "The official CPI (not seasonally adjusted, table 18-10-0004) is never revised once published. Seasonally adjusted indexes (18-10-0006) are the only CPI series revised: one month after release, and each January for the past 36 months; each is adjusted on its own, so they do not add up to the all-items index. The basket weights are updated every year since 2022.",
+     "Annual inflation for a calendar year is the change between two annual average indexes, which Statistics Canada publishes each January in table 18-10-0005-01 and computes from the published, rounded indexes. Read it there: averaging the 12 monthly values of 18-10-0004-01 yourself can differ by 0.1 point, and the December-to-December change is a different measure. Say which one you report.",
+     "Most CPI components are published for Canada and the provinces only. Mortgage interest cost is published for Canada alone: no province or city has it. For Toronto, tables 18-10-0004 and 18-10-0005 publish six series only: All-items, Shelter, Rented accommodation, Owned accommodation, Water, fuel and electricity, and All-items (1992=100). A city figure for any other component does not exist; say so and offer the national or provincial figure instead."
+    ],
+    "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+   }
+  }
+ },
+ {
+  "tool": "wds_get_data_from_cube_coord",
+  "arguments": {
+   "product_id": "18-10-0004",
+   "members": {
+    "Geography": [
+     "Canada",
+     "Alberta"
+    ],
+    "Products and product groups": "All-items"
+   },
+   "latest_n": 3
+  },
+  "result": {
+   "product_id": 18100004,
+   "coordinate": "2.2.0.0.0.0.0.0.0.0",
+   "vector_id": 41690973,
+   "context": null,
+   "observations": [],
+   "transformed": null,
+   "series": [
+    {
+     "product_id": 18100004,
+     "coordinate": "2.2.0.0.0.0.0.0.0.0",
+     "vector_id": 41690973,
+     "context": {
+      "citation": "Statistics Canada. Table 18-10-0004-01, Consumer Price Index, monthly, not seasonally adjusted. Vector v41690973. Released 2026-12-14.",
+      "table_id": "18-10-0004-01",
+      "table_title": "Consumer Price Index, monthly, not seasonally adjusted",
+      "table_url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401",
+      "series_title": "Canada;All-items",
+      "unit": "2002=100",
+      "scale": "units",
+      "frequency": "Monthly",
+      "geography": "Canada",
+      "members": [
+       {
+        "dimension": "Geography",
+        "member": "Canada",
+        "member_id": 2
+       },
+       {
+        "dimension": "Products and product groups",
+        "member": "All-items",
+        "member_id": 2
+       }
+      ],
+      "table_release_time": "2026-12-14T08:30",
+      "first_period": "1914-01-01",
+      "last_period": "2026-11-01",
+      "notes": [
+       "shared_notes[0]"
+      ]
+     },
+     "observations": [
+      {
+       "ref_period": "2026-09-01",
+       "value": 170.0,
+       "decimals": 1,
+       "scalar_factor_code": 0,
+       "scale_multiplier": 1,
+       "symbol_code": 0,
+       "status_code": 0,
+       "security_level_code": 0,
+       "release_time": "2026-10-19T12:30:00Z",
+       "symbol": "none",
+       "status": "normal",
+       "security_level": "public"
+      },
+      {
+       "ref_period": "2026-10-01",
+       "value": 170.4,
+       "decimals": 1,
+       "scalar_factor_code": 0,
+       "scale_multiplier": 1,
+       "symbol_code": 0,
+       "status_code": 0,
+       "security_level_code": 0,
+       "release_time": "2026-11-16T13:30:00Z",
+       "symbol": "none",
+       "status": "normal",
+       "security_level": "public"
+      },
+      {
+       "ref_period": "2026-11-01",
+       "value": 169.3,
+       "decimals": 1,
+       "scalar_factor_code": 0,
+       "scale_multiplier": 1,
+       "symbol_code": 0,
+       "status_code": 0,
+       "security_level_code": 0,
+       "release_time": "2026-12-14T13:30:00Z",
+       "symbol": "none",
+       "status": "normal",
+       "security_level": "public"
+      }
+     ],
+     "transformed": null
+    },
+    {
+     "product_id": 18100004,
+     "coordinate": "23.2.0.0.0.0.0.0.0.0",
+     "vector_id": 41692327,
+     "context": {
+      "citation": "Statistics Canada. Table 18-10-0004-01, Consumer Price Index, monthly, not seasonally adjusted. Vector v41692327. Released 2026-12-14.",
+      "table_id": "18-10-0004-01",
+      "table_title": "Consumer Price Index, monthly, not seasonally adjusted",
+      "table_url": "https://www150.statcan.gc.ca/t1/tbl1/en/tv.action?pid=1810000401",
+      "series_title": "Alberta;All-items",
+      "unit": "2002=100",
+      "scale": "units",
+      "frequency": "Monthly",
+      "geography": "Alberta",
+      "members": [
+       {
+        "dimension": "Geography",
+        "member": "Alberta",
+        "member_id": 23
+       },
+       {
+        "dimension": "Products and product groups",
+        "member": "All-items",
+        "member_id": 2
+       }
+      ],
+      "table_release_time": "2026-12-14T08:30",
+      "first_period": "1914-01-01",
+      "last_period": "2026-11-01",
+      "notes": [
+       "shared_notes[0]"
+      ]
+     },
+     "observations": [
+      {
+       "ref_period": "2026-09-01",
+       "value": 178.6,
+       "decimals": 1,
+       "scalar_factor_code": 0,
+       "scale_multiplier": 1,
+       "symbol_code": 0,
+       "status_code": 0,
+       "security_level_code": 0,
+       "release_time": "2026-10-19T12:30:00Z",
+       "symbol": "none",
+       "status": "normal",
+       "security_level": "public"
+      },
+      {
+       "ref_period": "2026-10-01",
+       "value": 179.0,
+       "decimals": 1,
+       "scalar_factor_code": 0,
+       "scale_multiplier": 1,
+       "symbol_code": 0,
+       "status_code": 0,
+       "security_level_code": 0,
+       "release_time": "2026-11-16T13:30:00Z",
+       "symbol": "none",
+       "status": "normal",
+       "security_level": "public"
+      },
+      {
+       "ref_period": "2026-11-01",
+       "value": 178.0,
+       "decimals": 1,
+       "scalar_factor_code": 0,
+       "scale_multiplier": 1,
+       "symbol_code": 0,
+       "status_code": 0,
+       "security_level_code": 0,
+       "release_time": "2026-12-14T13:30:00Z",
+       "symbol": "none",
+       "status": "normal",
+       "security_level": "public"
+      }
+     ],
+     "transformed": null
+    }
+   ],
+   "failed": [],
+   "filled_dimensions": [],
+   "provenance": {
+    "source": "statcan-wds",
+    "url": "https://www150.statcan.gc.ca/t1/wds/rest/getDataFromCubePidCoordAndLatestNPeriods",
+    "queried_at": "2026-12-30T21:30:39.735047Z",
+    "as_of": null,
+    "freshness": null,
+    "coverage": null,
+    "limits": null,
+    "cached": false,
+    "lang": "en",
+    "schema_name": "statcan.wds.VectorData",
+    "licence": "Statistics Canada Open Licence (https://www.statcan.gc.ca/en/reference/licence). Attribution: 'Source: Statistics Canada.'",
+    "commercial_use": "allowed",
+    "caveats": [
+     "The official CPI (not seasonally adjusted, table 18-10-0004) is never revised once published. Seasonally adjusted indexes (18-10-0006) are the only CPI series revised: one month after release, and each January for the past 36 months; each is adjusted on its own, so they do not add up to the all-items index. The basket weights are updated every year since 2022.",
+     "Annual inflation for a calendar year is the change between two annual average indexes, which Statistics Canada publishes each January in table 18-10-0005-01 and computes from the published, rounded indexes. Read it there: averaging the 12 monthly values of 18-10-0004-01 yourself can differ by 0.1 point, and the December-to-December change is a different measure. Say which one you report.",
+     "Most CPI components are published for Canada and the provinces only. Mortgage interest cost is published for Canada alone: no province or city has it. For Toronto, tables 18-10-0004 and 18-10-0005 publish six series only: All-items, Shelter, Rented accommodation, Owned accommodation, Water, fuel and electricity, and All-items (1992=100). A city figure for any other component does not exist; say so and offer the national or provincial figure instead."
+    ],
+    "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+   },
+   "shared_notes": [
+    "Unit is an index (2002=100), not a price or dollar level: quote changes as percentages of the index."
+   ]
+  }
+ },
+ {
+  "tool": "boc_get_observations",
+  "arguments": {
+   "series_names": [
+    "FXUSDCAD",
+    "V39079"
+   ],
+   "recent": 3
+  },
+  "result": {
+   "series": {
+    "FXUSDCAD": {
+     "name": "FXUSDCAD",
+     "label": "USD/CAD",
+     "description": "Daily average exchange rate of the US dollar in Canadian dollars.",
+     "unit": "Canadian dollars per US dollar",
+     "frequency": "Business daily",
+     "status": "active",
+     "last_observation": "2026-12-30",
+     "successor": null,
+     "note": null
+    },
+    "V39079": {
+     "name": "V39079",
+     "label": "Target for the overnight rate (business daily)",
+     "description": "Also called the policy interest rate, the average rate that the Bank of Canada wants to see in the market for overnight money market financing. (V39079)",
+     "unit": "Percent",
+     "frequency": "Business daily",
+     "status": "active",
+     "last_observation": "2026-12-29",
+     "successor": null,
+     "note": null
+    }
+   },
+   "observations": [
+    {
+     "ref_date": "2026-12-29",
+     "values": {
+      "V39079": 2.75,
+      "FXUSDCAD": 1.4394
+     },
+     "non_numeric": null
+    },
+    {
+     "ref_date": "2026-12-28",
+     "values": {
+      "V39079": 2.75
+     },
+     "non_numeric": null
+    },
+    {
+     "ref_date": "2026-12-25",
+     "values": {
+      "V39079": 2.75
+     },
+     "non_numeric": null
+    },
+    {
+     "ref_date": "2026-12-30",
+     "values": {
+      "FXUSDCAD": 1.4426
+     },
+     "non_numeric": null
+    },
+    {
+     "ref_date": "2026-12-24",
+     "values": {
+      "FXUSDCAD": 1.4339
+     },
+     "non_numeric": null
+    }
+   ],
+   "transformed": null,
+   "provenance": {
+    "source": "boc",
+    "url": "https://www.bankofcanada.ca/valet/observations/FXUSDCAD,V39079/json?recent=3",
+    "queried_at": "2026-12-30T21:30:40.027720Z",
+    "as_of": "2026-12-30T00:00:00Z",
+    "freshness": null,
+    "coverage": null,
+    "limits": null,
+    "cached": false,
+    "lang": "en",
+    "schema_name": "boc.ObservationsResult",
+    "licence": "Bank of Canada Terms of Use (https://www.bankofcanada.ca/terms/): attribute the Bank of Canada as the source and indicate if changes were made, without implying the Bank endorses the use; content passed on through paid services must be identified as obtained from the Bank's website.",
+    "commercial_use": "allowed",
+    "caveats": [
+     "Indicative rate: one Bank of Canada daily average per currency, published by about 16:30 ET each business day. It is not a transactional rate; banks and dealers trade at their own rates.",
+     "FXUSDCAD is Canadian dollars per USD: a lower value means a stronger Canadian dollar against USD. From 2026-12-24 (1.4339) to 2026-12-30 (1.4426) it rose: the Canadian dollar weakened against USD."
+    ],
+    "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+   }
+  }
+ },
+ {
+  "tool": "cmhc_list_provinces",
+  "arguments": {},
+  "result": {
+   "provinces": [
+    {
+     "id": "10",
+     "name": "Newfoundland and Labrador",
+     "type_code": "2"
+    },
+    {
+     "id": "11",
+     "name": "Prince Edward Island",
+     "type_code": "2"
+    },
+    {
+     "id": "12",
+     "name": "Nova Scotia",
+     "type_code": "2"
+    },
+    {
+     "id": "13",
+     "name": "New Brunswick",
+     "type_code": "2"
+    },
+    {
+     "id": "24",
+     "name": "Quebec",
+     "type_code": "2"
+    },
+    {
+     "id": "35",
+     "name": "Ontario",
+     "type_code": "2"
+    },
+    {
+     "id": "46",
+     "name": "Manitoba",
+     "type_code": "2"
+    },
+    {
+     "id": "47",
+     "name": "Saskatchewan",
+     "type_code": "2"
+    },
+    {
+     "id": "48",
+     "name": "Alberta",
+     "type_code": "2"
+    },
+    {
+     "id": "59",
+     "name": "British Columbia",
+     "type_code": "2"
+    },
+    {
+     "id": "60",
+     "name": "Yukon Territories",
+     "type_code": "2"
+    },
+    {
+     "id": "61",
+     "name": "Northwest Territories",
+     "type_code": "2"
+    },
+    {
+     "id": "62",
+     "name": "Nunavut",
+     "type_code": "2"
+    }
+   ],
+   "provenance": {
+    "source": "cmhc",
+    "url": "https://www03.cmhc-schl.gc.ca/hmip-pimh/en/Navigation/ProvincesByCountry?countryId=1",
+    "queried_at": "2026-12-30T21:30:40.262859Z",
+    "as_of": null,
+    "freshness": null,
+    "coverage": null,
+    "limits": null,
+    "cached": false,
+    "lang": "en",
+    "schema_name": "cmhc.ProvinceList",
+    "licence": "CMHC Licence Agreement for the Use of Data (https://www.cmhc-schl.gc.ca/about-us/terms-conditions/hmip-terms-conditions): revocable, royalty-free licence to use, reproduce, publish, distribute or sell the data, accurately and without suggesting that CMHC endorses you; those who receive the data must accept the same terms. On a reproduction: 'Source: Canada Mortgage and Housing Corporation (CMHC), name of product or information, reference date. This information is reproduced and distributed on an \"as is\" basis with the permission of CMHC.' On a product that adapts it: 'Adapted from Canada Mortgage and Housing Corporation, name of product or information, reference date. This does not constitute an endorsement by Canada Mortgage and Housing Corporation of this product.'",
+    "commercial_use": "allowed",
+    "caveats": [],
+    "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+   }
+  }
+ },
+ {
+  "tool": "cmhc_get_table_data",
+  "arguments": {
+   "category_level_1": "Primary Rental Market",
+   "category_level_2": "Vacancy Rate (%)",
+   "column_field": "Bedroom Type",
+   "row_field": "Historical Time Periods",
+   "filters": {
+    "dwelling_type": "Apartment"
+   },
+   "geography_type": "MetropolitanMajorArea",
+   "geography_id": "Toronto"
+  },
+  "result": {
+   "table_id": "2.2.1",
+   "table_name": "Historical Vacancy Rates by Bedroom Type",
+   "geography_name": "Toronto",
+   "dwelling_type": "Apartment",
+   "reference_period": "1990 to 2026",
+   "citation": "Canada Mortgage and Housing Corporation (CMHC), Housing Market Information Portal, table 2.2.1, Historical Vacancy Rates by Bedroom Type, dwelling type: Apartment, Toronto, 1990 to 2026.",
+   "category_level_1": "Primary Rental Market",
+   "category_level_2": "Vacancy Rate (%)",
+   "column_field": "2",
+   "row_field": "TIMESERIES",
+   "columns": [
+    "Studio",
+    "1 Bedroom",
+    "2 Bedroom",
+    "3 Bedroom +",
+    "Total"
+   ],
+   "rows": [
+    {
+     "period": "2022 October",
+     "values": {
+      "Studio": {
+       "value": 2.6,
+       "flag": "a"
+      },
+      "1 Bedroom": {
+       "value": 1.9,
+       "flag": "a"
+      },
+      "2 Bedroom": {
+       "value": 1.3,
+       "flag": "a"
+      },
+      "3 Bedroom +": {
+       "value": 1.1,
+       "flag": "a"
+      },
+      "Total": {
+       "value": 1.6,
+       "flag": "a"
+      }
+     }
+    },
+    {
+     "period": "2023 October",
+     "values": {
+      "Studio": {
+       "value": 1.7,
+       "flag": "a"
+      },
+      "1 Bedroom": {
+       "value": 1.7,
+       "flag": "a"
+      },
+      "2 Bedroom": {
+       "value": 1.2,
+       "flag": "a"
+      },
+      "3 Bedroom +": {
+       "value": 1.3,
+       "flag": "a"
+      },
+      "Total": {
+       "value": 1.4,
+       "flag": "a"
+      }
+     }
+    },
+    {
+     "period": "2024 October",
+     "values": {
+      "Studio": {
+       "value": 4.4,
+       "flag": "b"
+      },
+      "1 Bedroom": {
+       "value": 3.0,
+       "flag": "a"
+      },
+      "2 Bedroom": {
+       "value": 1.9,
+       "flag": "a"
+      },
+      "3 Bedroom +": {
+       "value": 1.4,
+       "flag": "a"
+      },
+      "Total": {
+       "value": 2.5,
+       "flag": "a"
+      }
+     }
+    },
+    {
+     "period": "2025 October",
+     "values": {
+      "Studio": {
+       "value": 4.2,
+       "flag": "a"
+      },
+      "1 Bedroom": {
+       "value": 3.6,
+       "flag": "a"
+      },
+      "2 Bedroom": {
+       "value": 2.5,
+       "flag": "a"
+      },
+      "3 Bedroom +": {
+       "value": 1.9,
+       "flag": "b"
+      },
+      "Total": {
+       "value": 3.0,
+       "flag": "a"
+      }
+     }
+    },
+    {
+     "period": "2026 October",
+     "values": {
+      "Studio": {
+       "value": 4.8,
+       "flag": "b"
+      },
+      "1 Bedroom": {
+       "value": 3.9,
+       "flag": "a"
+      },
+      "2 Bedroom": {
+       "value": 3.2,
+       "flag": "a"
+      },
+      "3 Bedroom +": {
+       "value": 2.3,
+       "flag": "a"
+      },
+      "Total": {
+       "value": 3.6,
+       "flag": "a"
+      }
+     }
+    }
+   ],
+   "provenance": {
+    "source": "cmhc",
+    "url": "https://www03.cmhc-schl.gc.ca/hmip-pimh/en/TableMapChart/ExportTable",
+    "queried_at": "2026-12-30T21:30:46.540204Z",
+    "as_of": null,
+    "freshness": null,
+    "coverage": null,
+    "limits": "Request: GET https://www03.cmhc-schl.gc.ca/hmip-pimh/en/TableMapChart/TableMatchingCriteria?GeographyType=MetropolitanMajorArea&GeographyId=2270&CategoryLevel1=Primary+Rental+Market&CategoryLevel2=Vacancy+Rate+%28%25%29&ColumnField=2&RowField=TIMESERIES to resolve the table, then POST https://www03.cmhc-schl.gc.ca/hmip-pimh/en/TableMapChart/ExportTable with form fields TableId=2.2.1&GeographyId=2270&GeographyTypeId=3&exportType=csv&AppliedFilters%5B0%5D.Key=dwelling_type_desc_en&AppliedFilters%5B0%5D.Value=Apartment.",
+    "cached": false,
+    "lang": "en",
+    "schema_name": "cmhc.TableDataResult",
+    "licence": "CMHC Licence Agreement for the Use of Data (https://www.cmhc-schl.gc.ca/about-us/terms-conditions/hmip-terms-conditions): revocable, royalty-free licence to use, reproduce, publish, distribute or sell the data, accurately and without suggesting that CMHC endorses you; those who receive the data must accept the same terms. On a reproduction: 'Source: Canada Mortgage and Housing Corporation (CMHC), name of product or information, reference date. This information is reproduced and distributed on an \"as is\" basis with the permission of CMHC.' On a product that adapts it: 'Adapted from Canada Mortgage and Housing Corporation, name of product or information, reference date. This does not constitute an endorsement by Canada Mortgage and Housing Corporation of this product.'",
+    "commercial_use": "allowed",
+    "caveats": [
+     "CMHC marks each Rental Market Survey estimate a (excellent), b (very good), c (good) or d (poor, use with caution); ** means suppressed, either too unreliable or based on fewer than 4 responding entities. The survey is taken in October. For rent growth use CMHC's published percent change of average rent, computed on structures common to both years; the gap between two years' average rents also reflects new and changed units in the sample. Definitions and CMHC's thresholds: cmhc_get_methodology (survey='rental_market')."
+    ],
+    "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+   },
+   "notes": [
+    "Notes",
+    "The following letter codes are used to indicate the reliability of the estimates: a — Excellent, b — Very good, c — Good, d — Poor (Use with Caution))",
+    "** — Data suppressed to protect confidentiality or data not statistically reliable",
+    "++ — Change in rent is not statistically significant. This means that the change in rent is not statistically different than zero (0). (Applies only to % Change of Average Rent Tables).",
+    "Source, CMHC Rental Market Survey"
+   ],
+   "available_filters": [
+    {
+     "key": "dwelling_type_desc_en",
+     "label": "Dwelling Type",
+     "values": [
+      "Row",
+      "Apartment",
+      "Row / Apartment"
+     ]
+    },
+    {
+     "key": "season",
+     "label": null,
+     "values": [
+      "April",
+      "October"
+     ]
+    }
+   ],
+   "applied_filters": {
+    "season": "October",
+    "dwelling_type_desc_en": "Apartment"
+   },
+   "default_filters": {
+    "season": "October"
+   },
+   "filter_notes": [
+    "Dwelling Type (dwelling_type_desc_en): Apartment (from filters). Other values: Row, Row / Apartment.",
+    "season: October (CMHC's default, as filters did not set it). Other values: April; pass e.g. filters={\"season\": \"April\"}."
+   ],
+   "aggregate": null,
+   "aggregation_note": null,
+   "flag_legend": {
+    "a": "Excellent reliability",
+    "b": "Very good reliability"
+   }
+  }
+ },
+ {
+  "tool": "ab_economic_get_table_fields",
+  "arguments": {
+   "table": "UnemploymentRates_14100287"
+  },
+  "result": {
+   "table": "UnemploymentRates_14100287",
+   "indicator_name": "Unemployment Rate",
+   "period": "Monthly",
+   "columns": [
+    {
+     "name": "Date",
+     "data_type": "date",
+     "distinct_count": 611,
+     "values": [
+      "11/01/2026",
+      "10/01/2026",
+      "09/01/2026",
+      "08/01/2026",
+      "07/01/2026",
+      "06/01/2026",
+      "05/01/2026",
+      "04/01/2026",
+      "03/01/2026",
+      "02/01/2026",
+      "01/01/2026",
+      "12/01/2025"
+     ],
+     "values_truncated": true
+    },
+    {
+     "name": "GeoID",
+     "data_type": "nvarchar",
+     "distinct_count": 11,
+     "values": [
+      "10",
+      "12",
+      "11",
+      "47",
+      "59",
+      "24",
+      "46",
+      "48",
+      "1",
+      "35",
+      "13"
+     ],
+     "values_truncated": false
+    },
+    {
+     "name": "GeoName",
+     "data_type": "nvarchar",
+     "distinct_count": 11,
+     "values": [
+      "New Brunswick",
+      "Saskatchewan",
+      "Alberta",
+      "Newfoundland and Labrador",
+      "Nova Scotia",
+      "Ontario",
+      "Canada",
+      "Quebec",
+      "Manitoba",
+      "British Columbia",
+      "Prince Edward Island"
+     ],
+     "values_truncated": false
+    },
+    {
+     "name": "Characteristic",
+     "data_type": "nvarchar",
+     "distinct_count": 1,
+     "values": [
+      "Unemployment rate"
+     ],
+     "values_truncated": false
+    },
+    {
+     "name": "Sex",
+     "data_type": "nvarchar",
+     "distinct_count": 3,
+     "values": [
+      "Female",
+      "Both sexes",
+      "Male"
+     ],
+     "values_truncated": false
+    },
+    {
+     "name": "Age",
+     "data_type": "nvarchar",
+     "distinct_count": 4,
+     "values": [
+      "15 years and over",
+      "25 to 54 years",
+      "15 to 24 years",
+      "55 years and over"
+     ],
+     "values_truncated": false
+    },
+    {
+     "name": "Value",
+     "data_type": "decimal",
+     "distinct_count": 370,
+     "values": [
+      "10.8000",
+      "12.4000",
+      "10.4000",
+      "11.2000",
+      "4.5000",
+      "9.1000",
+      "9.9000",
+      "15.8000",
+      "13.9000",
+      "5.2000",
+      "5.1000",
+      "19.2000"
+     ],
+     "values_truncated": true
+    }
+   ],
+   "provenance": {
+    "source": "ab-economic",
+    "url": "https://api.economicdata.alberta.ca/api/chart-editor/field-info/UnemploymentRates_14100287",
+    "queried_at": "2026-12-30T21:30:47.013132Z",
+    "as_of": null,
+    "freshness": null,
+    "coverage": null,
+    "limits": null,
+    "cached": false,
+    "lang": "en",
+    "schema_name": "ab_economic.TableFields",
+    "licence": "Open Government Licence - Alberta (https://open.alberta.ca/licence). Attribution: 'Contains information licensed under the Open Government Licence - Alberta.' Indicators the dashboard builds from Statistics Canada tables (the source field names the table) also fall under: Statistics Canada Open Licence (https://www.statcan.gc.ca/en/reference/licence). Attribution: 'Source: Statistics Canada.'",
+    "commercial_use": "allowed",
+    "caveats": [],
+    "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+   }
+  }
+ },
+ {
+  "tool": "ab_economic_get_data",
+  "arguments": {
+   "table": "UnemploymentRates_14100287",
+   "limit": 2000,
+   "filters": {
+    "GeoName": "Alberta",
+    "Sex": "Both sexes",
+    "Age": "15 years and over"
+   }
+  },
+  "result": {
+   "table": "UnemploymentRates_14100287",
+   "filters": {
+    "GeoName": "Alberta",
+    "Sex": "Both sexes",
+    "Age": "15 years and over"
+   },
+   "rows": [
+    {
+     "Date": "1976-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.3
+    },
+    {
+     "Date": "1976-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "1976-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1976-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.5
+    },
+    {
+     "Date": "1976-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.2
+    },
+    {
+     "Date": "1976-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1976-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "1976-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "1976-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1976-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.0
+    },
+    {
+     "Date": "1976-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.0
+    },
+    {
+     "Date": "1976-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.2
+    },
+    {
+     "Date": "1977-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "1977-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.3
+    },
+    {
+     "Date": "1977-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "1977-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.0
+    },
+    {
+     "Date": "1977-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.5
+    },
+    {
+     "Date": "1977-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.1
+    },
+    {
+     "Date": "1977-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.3
+    },
+    {
+     "Date": "1977-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.3
+    },
+    {
+     "Date": "1977-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.5
+    },
+    {
+     "Date": "1977-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "1977-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "1977-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "1978-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "1978-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "1978-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "1978-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "1978-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "1978-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "1978-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "1978-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "1978-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.1
+    },
+    {
+     "Date": "1978-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "1978-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "1978-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.3
+    },
+    {
+     "Date": "1979-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.1
+    },
+    {
+     "Date": "1979-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.4
+    },
+    {
+     "Date": "1979-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.9
+    },
+    {
+     "Date": "1979-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.4
+    },
+    {
+     "Date": "1979-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.0
+    },
+    {
+     "Date": "1979-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.0
+    },
+    {
+     "Date": "1979-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1979-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1979-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1979-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "1979-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1979-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.9
+    },
+    {
+     "Date": "1980-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.2
+    },
+    {
+     "Date": "1980-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.1
+    },
+    {
+     "Date": "1980-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1980-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1980-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1980-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.0
+    },
+    {
+     "Date": "1980-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1980-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.0
+    },
+    {
+     "Date": "1980-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "1980-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "1980-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "1980-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "1981-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.0
+    },
+    {
+     "Date": "1981-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.1
+    },
+    {
+     "Date": "1981-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.1
+    },
+    {
+     "Date": "1981-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.6
+    },
+    {
+     "Date": "1981-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.4
+    },
+    {
+     "Date": "1981-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.3
+    },
+    {
+     "Date": "1981-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.4
+    },
+    {
+     "Date": "1981-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.3
+    },
+    {
+     "Date": "1981-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "1981-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.2
+    },
+    {
+     "Date": "1981-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "1981-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "1982-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.2
+    },
+    {
+     "Date": "1982-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.1
+    },
+    {
+     "Date": "1982-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "1982-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.5
+    },
+    {
+     "Date": "1982-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.1
+    },
+    {
+     "Date": "1982-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.8
+    },
+    {
+     "Date": "1982-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.3
+    },
+    {
+     "Date": "1982-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.1
+    },
+    {
+     "Date": "1982-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.3
+    },
+    {
+     "Date": "1982-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.6
+    },
+    {
+     "Date": "1982-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.0
+    },
+    {
+     "Date": "1982-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.3
+    },
+    {
+     "Date": "1983-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.6
+    },
+    {
+     "Date": "1983-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.9
+    },
+    {
+     "Date": "1983-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.2
+    },
+    {
+     "Date": "1983-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.9
+    },
+    {
+     "Date": "1983-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.3
+    },
+    {
+     "Date": "1983-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.4
+    },
+    {
+     "Date": "1983-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.5
+    },
+    {
+     "Date": "1983-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.0
+    },
+    {
+     "Date": "1983-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.9
+    },
+    {
+     "Date": "1983-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.6
+    },
+    {
+     "Date": "1983-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.6
+    },
+    {
+     "Date": "1983-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.2
+    },
+    {
+     "Date": "1984-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.9
+    },
+    {
+     "Date": "1984-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.5
+    },
+    {
+     "Date": "1984-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.3
+    },
+    {
+     "Date": "1984-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.2
+    },
+    {
+     "Date": "1984-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 12.0
+    },
+    {
+     "Date": "1984-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.6
+    },
+    {
+     "Date": "1984-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.4
+    },
+    {
+     "Date": "1984-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.4
+    },
+    {
+     "Date": "1984-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 12.4
+    },
+    {
+     "Date": "1984-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.5
+    },
+    {
+     "Date": "1984-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.4
+    },
+    {
+     "Date": "1984-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.3
+    },
+    {
+     "Date": "1985-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.2
+    },
+    {
+     "Date": "1985-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.7
+    },
+    {
+     "Date": "1985-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.5
+    },
+    {
+     "Date": "1985-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.2
+    },
+    {
+     "Date": "1985-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.1
+    },
+    {
+     "Date": "1985-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.6
+    },
+    {
+     "Date": "1985-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.4
+    },
+    {
+     "Date": "1985-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.4
+    },
+    {
+     "Date": "1985-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.2
+    },
+    {
+     "Date": "1985-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.3
+    },
+    {
+     "Date": "1985-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.6
+    },
+    {
+     "Date": "1985-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.1
+    },
+    {
+     "Date": "1986-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.6
+    },
+    {
+     "Date": "1986-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.6
+    },
+    {
+     "Date": "1986-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.4
+    },
+    {
+     "Date": "1986-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.9
+    },
+    {
+     "Date": "1986-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.4
+    },
+    {
+     "Date": "1986-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.8
+    },
+    {
+     "Date": "1986-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.2
+    },
+    {
+     "Date": "1986-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.5
+    },
+    {
+     "Date": "1986-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.1
+    },
+    {
+     "Date": "1986-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.5
+    },
+    {
+     "Date": "1986-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.6
+    },
+    {
+     "Date": "1986-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.5
+    },
+    {
+     "Date": "1987-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.8
+    },
+    {
+     "Date": "1987-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.7
+    },
+    {
+     "Date": "1987-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.0
+    },
+    {
+     "Date": "1987-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.2
+    },
+    {
+     "Date": "1987-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.5
+    },
+    {
+     "Date": "1987-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.8
+    },
+    {
+     "Date": "1987-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.4
+    },
+    {
+     "Date": "1987-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.6
+    },
+    {
+     "Date": "1987-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.4
+    },
+    {
+     "Date": "1987-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.4
+    },
+    {
+     "Date": "1987-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.2
+    },
+    {
+     "Date": "1987-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.3
+    },
+    {
+     "Date": "1988-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.5
+    },
+    {
+     "Date": "1988-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.1
+    },
+    {
+     "Date": "1988-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.2
+    },
+    {
+     "Date": "1988-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.9
+    },
+    {
+     "Date": "1988-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.0
+    },
+    {
+     "Date": "1988-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.7
+    },
+    {
+     "Date": "1988-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.0
+    },
+    {
+     "Date": "1988-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.0
+    },
+    {
+     "Date": "1988-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.7
+    },
+    {
+     "Date": "1988-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.1
+    },
+    {
+     "Date": "1988-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.0
+    },
+    {
+     "Date": "1988-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.6
+    },
+    {
+     "Date": "1989-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.5
+    },
+    {
+     "Date": "1989-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.4
+    },
+    {
+     "Date": "1989-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.5
+    },
+    {
+     "Date": "1989-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.5
+    },
+    {
+     "Date": "1989-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.0
+    },
+    {
+     "Date": "1989-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.2
+    },
+    {
+     "Date": "1989-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "1989-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.3
+    },
+    {
+     "Date": "1989-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.2
+    },
+    {
+     "Date": "1989-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.5
+    },
+    {
+     "Date": "1989-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.0
+    },
+    {
+     "Date": "1989-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "1990-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "1990-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.7
+    },
+    {
+     "Date": "1990-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.5
+    },
+    {
+     "Date": "1990-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.7
+    },
+    {
+     "Date": "1990-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.7
+    },
+    {
+     "Date": "1990-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.2
+    },
+    {
+     "Date": "1990-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.7
+    },
+    {
+     "Date": "1990-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.6
+    },
+    {
+     "Date": "1990-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.2
+    },
+    {
+     "Date": "1990-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.4
+    },
+    {
+     "Date": "1990-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.6
+    },
+    {
+     "Date": "1990-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.8
+    },
+    {
+     "Date": "1991-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.7
+    },
+    {
+     "Date": "1991-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.5
+    },
+    {
+     "Date": "1991-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.0
+    },
+    {
+     "Date": "1991-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.9
+    },
+    {
+     "Date": "1991-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.2
+    },
+    {
+     "Date": "1991-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.3
+    },
+    {
+     "Date": "1991-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.3
+    },
+    {
+     "Date": "1991-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.1
+    },
+    {
+     "Date": "1991-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.4
+    },
+    {
+     "Date": "1991-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.5
+    },
+    {
+     "Date": "1991-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.0
+    },
+    {
+     "Date": "1991-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.1
+    },
+    {
+     "Date": "1992-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.4
+    },
+    {
+     "Date": "1992-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.7
+    },
+    {
+     "Date": "1992-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.1
+    },
+    {
+     "Date": "1992-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.9
+    },
+    {
+     "Date": "1992-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.0
+    },
+    {
+     "Date": "1992-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.8
+    },
+    {
+     "Date": "1992-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.2
+    },
+    {
+     "Date": "1992-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.5
+    },
+    {
+     "Date": "1992-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.5
+    },
+    {
+     "Date": "1992-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.5
+    },
+    {
+     "Date": "1992-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.2
+    },
+    {
+     "Date": "1992-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.7
+    },
+    {
+     "Date": "1993-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.0
+    },
+    {
+     "Date": "1993-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.9
+    },
+    {
+     "Date": "1993-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.7
+    },
+    {
+     "Date": "1993-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.9
+    },
+    {
+     "Date": "1993-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.6
+    },
+    {
+     "Date": "1993-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.7
+    },
+    {
+     "Date": "1993-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.9
+    },
+    {
+     "Date": "1993-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.9
+    },
+    {
+     "Date": "1993-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.2
+    },
+    {
+     "Date": "1993-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.3
+    },
+    {
+     "Date": "1993-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.3
+    },
+    {
+     "Date": "1993-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.6
+    },
+    {
+     "Date": "1994-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.5
+    },
+    {
+     "Date": "1994-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.9
+    },
+    {
+     "Date": "1994-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.2
+    },
+    {
+     "Date": "1994-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.9
+    },
+    {
+     "Date": "1994-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.4
+    },
+    {
+     "Date": "1994-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.6
+    },
+    {
+     "Date": "1994-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.2
+    },
+    {
+     "Date": "1994-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.4
+    },
+    {
+     "Date": "1994-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.7
+    },
+    {
+     "Date": "1994-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.3
+    },
+    {
+     "Date": "1994-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.7
+    },
+    {
+     "Date": "1994-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.6
+    },
+    {
+     "Date": "1995-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.8
+    },
+    {
+     "Date": "1995-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.6
+    },
+    {
+     "Date": "1995-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.8
+    },
+    {
+     "Date": "1995-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.9
+    },
+    {
+     "Date": "1995-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.1
+    },
+    {
+     "Date": "1995-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.7
+    },
+    {
+     "Date": "1995-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.0
+    },
+    {
+     "Date": "1995-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.2
+    },
+    {
+     "Date": "1995-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.7
+    },
+    {
+     "Date": "1995-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.7
+    },
+    {
+     "Date": "1995-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.8
+    },
+    {
+     "Date": "1995-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.8
+    },
+    {
+     "Date": "1996-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.6
+    },
+    {
+     "Date": "1996-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.4
+    },
+    {
+     "Date": "1996-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.1
+    },
+    {
+     "Date": "1996-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.6
+    },
+    {
+     "Date": "1996-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.0
+    },
+    {
+     "Date": "1996-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.3
+    },
+    {
+     "Date": "1996-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "1996-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.5
+    },
+    {
+     "Date": "1996-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.8
+    },
+    {
+     "Date": "1996-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.7
+    },
+    {
+     "Date": "1996-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.5
+    },
+    {
+     "Date": "1996-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.2
+    },
+    {
+     "Date": "1997-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.4
+    },
+    {
+     "Date": "1997-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.4
+    },
+    {
+     "Date": "1997-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.3
+    },
+    {
+     "Date": "1997-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.2
+    },
+    {
+     "Date": "1997-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "1997-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.8
+    },
+    {
+     "Date": "1997-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.8
+    },
+    {
+     "Date": "1997-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.6
+    },
+    {
+     "Date": "1997-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.4
+    },
+    {
+     "Date": "1997-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.5
+    },
+    {
+     "Date": "1997-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "1997-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "1998-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.3
+    },
+    {
+     "Date": "1998-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.3
+    },
+    {
+     "Date": "1998-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.4
+    },
+    {
+     "Date": "1998-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.1
+    },
+    {
+     "Date": "1998-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.4
+    },
+    {
+     "Date": "1998-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.5
+    },
+    {
+     "Date": "1998-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.3
+    },
+    {
+     "Date": "1998-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.3
+    },
+    {
+     "Date": "1998-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.2
+    },
+    {
+     "Date": "1998-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.2
+    },
+    {
+     "Date": "1998-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.1
+    },
+    {
+     "Date": "1998-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.9
+    },
+    {
+     "Date": "1999-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.9
+    },
+    {
+     "Date": "1999-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.9
+    },
+    {
+     "Date": "1999-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "1999-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "1999-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.1
+    },
+    {
+     "Date": "1999-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.4
+    },
+    {
+     "Date": "1999-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.5
+    },
+    {
+     "Date": "1999-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.8
+    },
+    {
+     "Date": "1999-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.9
+    },
+    {
+     "Date": "1999-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.2
+    },
+    {
+     "Date": "1999-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.4
+    },
+    {
+     "Date": "1999-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.5
+    },
+    {
+     "Date": "2000-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2000-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2000-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.1
+    },
+    {
+     "Date": "2000-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2000-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2000-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2000-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.2
+    },
+    {
+     "Date": "2000-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.3
+    },
+    {
+     "Date": "2000-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2000-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2000-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2000-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2001-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.2
+    },
+    {
+     "Date": "2001-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2001-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2001-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2001-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "2001-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "2001-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2001-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.4
+    },
+    {
+     "Date": "2001-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.1
+    },
+    {
+     "Date": "2001-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "2001-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.5
+    },
+    {
+     "Date": "2001-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.3
+    },
+    {
+     "Date": "2002-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2002-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.4
+    },
+    {
+     "Date": "2002-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.4
+    },
+    {
+     "Date": "2002-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.6
+    },
+    {
+     "Date": "2002-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.1
+    },
+    {
+     "Date": "2002-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.5
+    },
+    {
+     "Date": "2002-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.4
+    },
+    {
+     "Date": "2002-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2002-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.6
+    },
+    {
+     "Date": "2002-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.5
+    },
+    {
+     "Date": "2002-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.1
+    },
+    {
+     "Date": "2002-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2003-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.4
+    },
+    {
+     "Date": "2003-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.2
+    },
+    {
+     "Date": "2003-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.5
+    },
+    {
+     "Date": "2003-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.8
+    },
+    {
+     "Date": "2003-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.5
+    },
+    {
+     "Date": "2003-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.2
+    },
+    {
+     "Date": "2003-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2003-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.1
+    },
+    {
+     "Date": "2003-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2003-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2003-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2003-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2004-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2004-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2004-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2004-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.4
+    },
+    {
+     "Date": "2004-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.1
+    },
+    {
+     "Date": "2004-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "2004-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "2004-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.3
+    },
+    {
+     "Date": "2004-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "2004-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2004-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "2004-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.4
+    },
+    {
+     "Date": "2005-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.4
+    },
+    {
+     "Date": "2005-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.1
+    },
+    {
+     "Date": "2005-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.6
+    },
+    {
+     "Date": "2005-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.9
+    },
+    {
+     "Date": "2005-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "2005-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.9
+    },
+    {
+     "Date": "2005-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.5
+    },
+    {
+     "Date": "2005-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "2005-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.9
+    },
+    {
+     "Date": "2005-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.1
+    },
+    {
+     "Date": "2005-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.1
+    },
+    {
+     "Date": "2005-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.3
+    },
+    {
+     "Date": "2006-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.9
+    },
+    {
+     "Date": "2006-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.2
+    },
+    {
+     "Date": "2006-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.3
+    },
+    {
+     "Date": "2006-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.4
+    },
+    {
+     "Date": "2006-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.5
+    },
+    {
+     "Date": "2006-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.6
+    },
+    {
+     "Date": "2006-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.5
+    },
+    {
+     "Date": "2006-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.0
+    },
+    {
+     "Date": "2006-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.6
+    },
+    {
+     "Date": "2006-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.4
+    },
+    {
+     "Date": "2006-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.2
+    },
+    {
+     "Date": "2006-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "2007-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "2007-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "2007-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "2007-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.5
+    },
+    {
+     "Date": "2007-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.0
+    },
+    {
+     "Date": "2007-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "2007-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.5
+    },
+    {
+     "Date": "2007-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.4
+    },
+    {
+     "Date": "2007-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "2007-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.6
+    },
+    {
+     "Date": "2007-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.9
+    },
+    {
+     "Date": "2007-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.5
+    },
+    {
+     "Date": "2008-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "2008-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.9
+    },
+    {
+     "Date": "2008-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "2008-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.6
+    },
+    {
+     "Date": "2008-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.7
+    },
+    {
+     "Date": "2008-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.3
+    },
+    {
+     "Date": "2008-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "2008-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.8
+    },
+    {
+     "Date": "2008-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.2
+    },
+    {
+     "Date": "2008-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.9
+    },
+    {
+     "Date": "2008-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 3.9
+    },
+    {
+     "Date": "2008-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2009-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2009-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "2009-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.1
+    },
+    {
+     "Date": "2009-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.6
+    },
+    {
+     "Date": "2009-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "2009-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.0
+    },
+    {
+     "Date": "2009-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.3
+    },
+    {
+     "Date": "2009-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.2
+    },
+    {
+     "Date": "2009-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.1
+    },
+    {
+     "Date": "2009-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.6
+    },
+    {
+     "Date": "2009-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.7
+    },
+    {
+     "Date": "2009-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.0
+    },
+    {
+     "Date": "2010-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "2010-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "2010-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.0
+    },
+    {
+     "Date": "2010-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.1
+    },
+    {
+     "Date": "2010-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.6
+    },
+    {
+     "Date": "2010-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.4
+    },
+    {
+     "Date": "2010-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.4
+    },
+    {
+     "Date": "2010-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.3
+    },
+    {
+     "Date": "2010-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.2
+    },
+    {
+     "Date": "2010-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.2
+    },
+    {
+     "Date": "2010-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.1
+    },
+    {
+     "Date": "2010-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.8
+    },
+    {
+     "Date": "2011-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.9
+    },
+    {
+     "Date": "2011-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.8
+    },
+    {
+     "Date": "2011-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "2011-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.8
+    },
+    {
+     "Date": "2011-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.5
+    },
+    {
+     "Date": "2011-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "2011-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.6
+    },
+    {
+     "Date": "2011-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.6
+    },
+    {
+     "Date": "2011-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.6
+    },
+    {
+     "Date": "2011-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.1
+    },
+    {
+     "Date": "2011-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.1
+    },
+    {
+     "Date": "2011-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2012-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.2
+    },
+    {
+     "Date": "2012-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2012-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.1
+    },
+    {
+     "Date": "2012-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.1
+    },
+    {
+     "Date": "2012-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.5
+    },
+    {
+     "Date": "2012-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "2012-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2012-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.3
+    },
+    {
+     "Date": "2012-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "2012-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2012-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.5
+    },
+    {
+     "Date": "2012-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2013-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "2013-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2013-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2013-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.4
+    },
+    {
+     "Date": "2013-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2013-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2013-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2013-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2013-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.4
+    },
+    {
+     "Date": "2013-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2013-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2013-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2014-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2014-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2014-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2014-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2014-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.8
+    },
+    {
+     "Date": "2014-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2014-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.3
+    },
+    {
+     "Date": "2014-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.0
+    },
+    {
+     "Date": "2014-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.6
+    },
+    {
+     "Date": "2014-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.1
+    },
+    {
+     "Date": "2014-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2014-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2015-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.7
+    },
+    {
+     "Date": "2015-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.4
+    },
+    {
+     "Date": "2015-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.6
+    },
+    {
+     "Date": "2015-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "2015-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.3
+    },
+    {
+     "Date": "2015-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.2
+    },
+    {
+     "Date": "2015-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.9
+    },
+    {
+     "Date": "2015-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.1
+    },
+    {
+     "Date": "2015-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.6
+    },
+    {
+     "Date": "2015-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.3
+    },
+    {
+     "Date": "2015-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "2015-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.1
+    },
+    {
+     "Date": "2016-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.5
+    },
+    {
+     "Date": "2016-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.8
+    },
+    {
+     "Date": "2016-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.3
+    },
+    {
+     "Date": "2016-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.6
+    },
+    {
+     "Date": "2016-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.3
+    },
+    {
+     "Date": "2016-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.2
+    },
+    {
+     "Date": "2016-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.9
+    },
+    {
+     "Date": "2016-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.4
+    },
+    {
+     "Date": "2016-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.5
+    },
+    {
+     "Date": "2016-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.5
+    },
+    {
+     "Date": "2016-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.8
+    },
+    {
+     "Date": "2016-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.6
+    },
+    {
+     "Date": "2017-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.6
+    },
+    {
+     "Date": "2017-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.1
+    },
+    {
+     "Date": "2017-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.6
+    },
+    {
+     "Date": "2017-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.2
+    },
+    {
+     "Date": "2017-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.4
+    },
+    {
+     "Date": "2017-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.8
+    },
+    {
+     "Date": "2017-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.0
+    },
+    {
+     "Date": "2017-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.4
+    },
+    {
+     "Date": "2017-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.5
+    },
+    {
+     "Date": "2017-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.7
+    },
+    {
+     "Date": "2017-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.4
+    },
+    {
+     "Date": "2017-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.2
+    },
+    {
+     "Date": "2018-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.7
+    },
+    {
+     "Date": "2018-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.5
+    },
+    {
+     "Date": "2018-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.2
+    },
+    {
+     "Date": "2018-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.8
+    },
+    {
+     "Date": "2018-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.2
+    },
+    {
+     "Date": "2018-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.6
+    },
+    {
+     "Date": "2018-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "2018-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.7
+    },
+    {
+     "Date": "2018-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "2018-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.8
+    },
+    {
+     "Date": "2018-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.3
+    },
+    {
+     "Date": "2018-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.4
+    },
+    {
+     "Date": "2019-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.6
+    },
+    {
+     "Date": "2019-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.3
+    },
+    {
+     "Date": "2019-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "2019-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.5
+    },
+    {
+     "Date": "2019-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.7
+    },
+    {
+     "Date": "2019-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.7
+    },
+    {
+     "Date": "2019-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.1
+    },
+    {
+     "Date": "2019-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.6
+    },
+    {
+     "Date": "2019-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.6
+    },
+    {
+     "Date": "2019-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.7
+    },
+    {
+     "Date": "2019-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.2
+    },
+    {
+     "Date": "2019-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.0
+    },
+    {
+     "Date": "2020-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.3
+    },
+    {
+     "Date": "2020-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.4
+    },
+    {
+     "Date": "2020-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.8
+    },
+    {
+     "Date": "2020-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 13.1
+    },
+    {
+     "Date": "2020-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 15.4
+    },
+    {
+     "Date": "2020-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 15.3
+    },
+    {
+     "Date": "2020-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 12.9
+    },
+    {
+     "Date": "2020-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 12.5
+    },
+    {
+     "Date": "2020-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 12.0
+    },
+    {
+     "Date": "2020-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.6
+    },
+    {
+     "Date": "2020-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 11.1
+    },
+    {
+     "Date": "2020-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.7
+    },
+    {
+     "Date": "2021-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 10.3
+    },
+    {
+     "Date": "2021-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.9
+    },
+    {
+     "Date": "2021-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 9.2
+    },
+    {
+     "Date": "2021-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.8
+    },
+    {
+     "Date": "2021-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.5
+    },
+    {
+     "Date": "2021-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.8
+    },
+    {
+     "Date": "2021-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.4
+    },
+    {
+     "Date": "2021-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.0
+    },
+    {
+     "Date": "2021-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.8
+    },
+    {
+     "Date": "2021-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.8
+    },
+    {
+     "Date": "2021-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.4
+    },
+    {
+     "Date": "2021-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "2022-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    },
+    {
+     "Date": "2022-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.6
+    },
+    {
+     "Date": "2022-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.3
+    },
+    {
+     "Date": "2022-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.1
+    },
+    {
+     "Date": "2022-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.9
+    },
+    {
+     "Date": "2022-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.2
+    },
+    {
+     "Date": "2022-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 4.9
+    },
+    {
+     "Date": "2022-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.6
+    },
+    {
+     "Date": "2022-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.4
+    },
+    {
+     "Date": "2022-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.5
+    },
+    {
+     "Date": "2022-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "2022-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "2023-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.1
+    },
+    {
+     "Date": "2023-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.1
+    },
+    {
+     "Date": "2023-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.9
+    },
+    {
+     "Date": "2023-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.9
+    },
+    {
+     "Date": "2023-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.7
+    },
+    {
+     "Date": "2023-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.9
+    },
+    {
+     "Date": "2023-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.9
+    },
+    {
+     "Date": "2023-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.5
+    },
+    {
+     "Date": "2023-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.3
+    },
+    {
+     "Date": "2023-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 5.8
+    },
+    {
+     "Date": "2023-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.0
+    },
+    {
+     "Date": "2023-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.5
+    },
+    {
+     "Date": "2024-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.4
+    },
+    {
+     "Date": "2024-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.3
+    },
+    {
+     "Date": "2024-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.5
+    },
+    {
+     "Date": "2024-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.4
+    },
+    {
+     "Date": "2024-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.2
+    },
+    {
+     "Date": "2024-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.2
+    },
+    {
+     "Date": "2024-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.1
+    },
+    {
+     "Date": "2024-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.3
+    },
+    {
+     "Date": "2024-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.4
+    },
+    {
+     "Date": "2024-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.4
+    },
+    {
+     "Date": "2024-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.6
+    },
+    {
+     "Date": "2024-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.8
+    },
+    {
+     "Date": "2025-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.8
+    },
+    {
+     "Date": "2025-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.8
+    },
+    {
+     "Date": "2025-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.2
+    },
+    {
+     "Date": "2025-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.2
+    },
+    {
+     "Date": "2025-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.4
+    },
+    {
+     "Date": "2025-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.8
+    },
+    {
+     "Date": "2025-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.9
+    },
+    {
+     "Date": "2025-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 8.2
+    },
+    {
+     "Date": "2025-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.7
+    },
+    {
+     "Date": "2025-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.6
+    },
+    {
+     "Date": "2025-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.5
+    },
+    {
+     "Date": "2025-12-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.7
+    },
+    {
+     "Date": "2026-01-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.4
+    },
+    {
+     "Date": "2026-02-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.3
+    },
+    {
+     "Date": "2026-03-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.5
+    },
+    {
+     "Date": "2026-04-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.0
+    },
+    {
+     "Date": "2026-05-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.6
+    },
+    {
+     "Date": "2026-06-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.0
+    },
+    {
+     "Date": "2026-07-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.0
+    },
+    {
+     "Date": "2026-08-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.8
+    },
+    {
+     "Date": "2026-09-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.4
+    },
+    {
+     "Date": "2026-10-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 7.3
+    },
+    {
+     "Date": "2026-11-01T00:00:00",
+     "GeoID": "48",
+     "GeoName": "Alberta",
+     "Characteristic": "Unemployment rate",
+     "Sex": "Both sexes",
+     "Age": "15 years and over",
+     "Value": 6.9
+    }
+   ],
+   "total_rows": 611,
+   "returned_count": 611,
+   "first_date": "1976-01-01T00:00:00",
+   "last_date": "2026-11-01T00:00:00",
+   "provenance": {
+    "source": "ab-economic",
+    "url": "https://api.economicdata.alberta.ca/data?table=UnemploymentRates_14100287&GeoName=Alberta&Sex=Both+sexes&Age=15+years+and+over",
+    "queried_at": "2026-12-30T21:30:47.238564Z",
+    "as_of": null,
+    "freshness": null,
+    "coverage": "611 most recent of 611 matching rows",
+    "limits": null,
+    "cached": false,
+    "lang": "en",
+    "schema_name": "ab_economic.TableData",
+    "licence": "Open Government Licence - Alberta (https://open.alberta.ca/licence). Attribution: 'Contains information licensed under the Open Government Licence - Alberta.' Indicators the dashboard builds from Statistics Canada tables (the source field names the table) also fall under: Statistics Canada Open Licence (https://www.statcan.gc.ca/en/reference/licence). Attribution: 'Source: Statistics Canada.'",
+    "commercial_use": "allowed",
+    "caveats": [],
+    "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+   }
+  }
+ }
+]

@@ -518,6 +518,14 @@ _RETURNED = (
 _COMPLETE = ("complete", "scan_complete")
 
 
+# The server's words for rows it left out, in either language, as the Stata client
+# reads them: a full result trimmed to the response budget says so only in `limits`.
+_TRIMMED = re.compile(
+    r"Trimmed to fit|Returned the most recent|cut at|Réponse réduite|Seules les",
+    re.IGNORECASE,
+)
+
+
 def _is_count(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -559,6 +567,8 @@ def warning_text(payload: Any, *, empty: bool = False) -> str | None:
     source = provenance(payload)
     cut = _cut_text(payload)
     said = [cut] if cut else []
+    if not cut and _TRIMMED.search(str(source.get("limits") or "")):
+        said.append("The server cut the result.")
     unread = [name for name in _COMPLETE if payload.get(name) is False]
     if unread:
         said.append(

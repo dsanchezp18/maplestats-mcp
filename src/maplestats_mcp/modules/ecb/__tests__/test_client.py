@@ -11,7 +11,7 @@ import threading
 import pytest
 
 from maplestats_mcp.modules.ecb import client
-from maplestats_mcp.shared.errors import NotFound, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError
 
 BASE = "https://data-api.ecb.europa.eu/service/"
 CATALOGUE = re.compile(re.escape(BASE + "dataflow/ECB") + r"$")
@@ -297,3 +297,9 @@ async def test_structure_is_parsed_off_the_event_loop(httpx_mock, monkeypatch):
     httpx_mock.add_response(url=STRUCTURE, text=_STRUCTURE)
     assert (await client.describe_dataset("EXR")).id == "EXR"
     assert len(threads) == 2 and all(name.startswith("maple-parse") for name in threads)
+
+
+async def test_an_unfiltered_series_list_is_refused_without_asking(exr, httpx_mock):
+    # The ECB redirects an all-wildcard key to its block page.
+    with pytest.raises(InvalidInput, match="at least one code"):
+        await client.search_series("EXR", query="canadian")

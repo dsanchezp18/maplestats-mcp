@@ -172,3 +172,11 @@ async def test_indicator_carries_the_note_on_values_left_out(httpx_mock):
     sentence = next(n for n in result.notes if "no numeric value" in n)
     assert "1 observation had no numeric value" in sentence and "1 Missing value" in sentence
     assert sentence in (result.provenance.limits or "")
+
+
+async def test_data_is_read_while_the_dataflow_list_is_down(httpx_mock):
+    httpx_mock.add_response(url=CATALOGUE, status_code=503, is_reusable=True)
+    httpx_mock.add_response(url=_structure("LF"), json=_json("structure_lf.json"), is_optional=True)
+    httpx_mock.add_response(url=_data("LF"), text=_text("data_lf.csv"))
+    result = await client.get_data("LF", "m13.3.1599.20.1+2+aus.m", last_n=3)
+    assert result.series

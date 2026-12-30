@@ -279,8 +279,16 @@ async def search_datasets(query: str, limit: int = 10, lang: str = "en") -> Data
 
 async def _dataflow(dataset: str, lang: str) -> tuple[str, dict[str, Any]]:
     match = _DATASET.match(dataset.strip())
-    catalogue, _ = await _catalogue(lang)
     fid = match.group(1) if match else ""
+    try:
+        catalogue, _ = await _catalogue(lang)
+    except UpstreamUnavailable:
+        if not fid:
+            raise
+        # The full list only supplies the name: a data or structure request for the id
+        # can still answer while the list does not (503 on 2026-12-30), and an id
+        # that does not exist gets its own 404 there.
+        return fid, {"name": fid, "version": "", "description": ""}
     info = catalogue.get(fid) or next(
         (v for k, v in catalogue.items() if k.upper() == fid.upper()), None
     )

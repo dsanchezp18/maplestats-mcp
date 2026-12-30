@@ -42,6 +42,7 @@ from maplestats_mcp.modules.statcan.lang import use_lang
 from maplestats_mcp.shared import challenge_notes
 from maplestats_mcp.shared.argument_aliases import Mapped, apply_aliases
 from maplestats_mcp.shared.argument_forms import read_forms
+from maplestats_mcp.shared.breaker import CircuitOpen
 from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import (
     DataLocked,
@@ -57,6 +58,7 @@ from maplestats_mcp.shared.i18n import pick
 _CODED_ERRORS: tuple[tuple[str, type[ValueError]], ...] = (
     ("data_locked", DataLocked),
     ("upstream_unavailable", UpstreamUnavailable),
+    ("upstream_paused", CircuitOpen),
     ("upstream_error", UpstreamError),
     ("not_found", NotFound),
 )

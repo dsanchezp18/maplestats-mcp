@@ -37,6 +37,9 @@ DEFAULT_TIMEOUT = 240.0
 _REDIRECTS = {301, 302, 307, 308}
 _MAX_REDIRECTS = 5
 
+# Seconds before each new try after a 503 with Retry-After, as the Stata client waits.
+_BUSY_WAITS = (2, 5, 10)
+
 # The server's own tools, called by name; every other tool goes through call_tool.
 _DIRECT_TOOLS = {"search_tools", "plan_query", "call_tool"}
 
@@ -205,6 +208,15 @@ class Client:
         return response
 
     def _post(self, body: dict[str, Any]) -> httpx.Response:
+        """_post_once, repeated while a busy server refuses with 503 and Retry-After."""
+        for wait in _BUSY_WAITS:
+            response = self._post_once(body)
+            if response.status_code != 503 or "retry-after" not in response.headers:
+                return response
+            time.sleep(wait)
+        return self._post_once(body)
+
+    def _post_once(self, body: dict[str, Any]) -> httpx.Response:
         headers = {}
         if self._session:
             headers["mcp-session-id"] = self._session
@@ -229,7 +241,8 @@ class Client:
         if response.status_code == 429:
             retry = response.headers.get("retry-after")
             raise RateLimited(
-                f"Rate limited by {self.url}; retry after {retry or 'a minute'} s.",
+                f"Rate limited by {self.url}; retry after "
+                + (f"{retry} s." if retry else "a minute."),
                 float(retry) if retry and retry.replace(".", "", 1).isdigit() else None,
             )
         return response

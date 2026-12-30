@@ -178,9 +178,8 @@ class DangerAtPoint(BaseModel):
     rating_timestamp: datetime | None = Field(
         default=None,
         description=(
-            "The polygon's `Last_Updated` stamp, UTC. Seen up to five hours later than the "
-            "query time, so it is not a reliable freshness measure; provenance.as_of is "
-            "the layer's own last data edit."
+            "The polygon's `Last_Updated` stamp, UTC, also given as provenance.as_of; `note` "
+            "warns when it is days old. Seen up to five hours later than the query time."
         ),
     )
     note: str | None = None

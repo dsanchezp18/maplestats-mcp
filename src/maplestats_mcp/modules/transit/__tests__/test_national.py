@@ -244,6 +244,15 @@ def test_build_agencies_tolerates_blank_columns():
     assert agency.window_start is None
 
 
+def test_agency_name_published_as_na_falls_back_to_the_feed_id():
+    agencies = national.build_agencies(
+        [{"custom_id": "ride_norfolk", "license_url": "x"}],
+        [{"custom_id": "ride_norfolk", "agency_name": "NA"}],
+        {national.member_path("ride_norfolk")},
+    )
+    assert agencies["national:ride_norfolk"].name_en == "Ride Norfolk"
+
+
 async def test_nested_zip_is_bounded(httpx_mock, monkeypatch):
     body = _outer()
     _serve(httpx_mock, body)

@@ -32,6 +32,7 @@ from maplestats_mcp.modules.planner.schemas import (
     TopicMatch,
 )
 from maplestats_mcp.modules.planner.topics import (
+    COUNTRY_COMPARISON,
     CROSS_BORDER_TERMS,
     CROSS_BORDER_TOPICS,
     FALLBACK_STEPS,
@@ -446,7 +447,8 @@ def _foreign_place(question: str, text: str) -> str | None:
     text = _blank(text, FOREIGN_SHADOWS)
     for place in FOREIGN_PLACES:
         if _matches(place, text):
-            return place.rstrip("*")
+            # "UK" keeps its capitals in the note, as FOREIGN_CODES writes it.
+            return "UK" if place == "uk" else place.rstrip("*")
     capitals = set(re.findall(r"\b[A-Z]{2,3}\b", question.replace(".", "")))
     return next((code for code in FOREIGN_CODES if code in capitals), None)
 
@@ -551,7 +553,8 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
         if topic.key in CROSS_BORDER_TOPICS
         for term in topic.terms
     )
-    crosses = border or uk_covered or us_covered or canadian_subject
+    comparison = re.search(COUNTRY_COMPARISON, text) is not None
+    crosses = border or uk_covered or us_covered or canadian_subject or comparison
     if foreign and not places and not crosses:
         out_of_scope = (
             out_of_scope_fr(foreign)

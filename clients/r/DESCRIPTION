@@ -1,14 +1,17 @@
 Package: maplestats
-Title: Client for the MapleStats MCP Server (Canadian Open Data)
+Title: Client for the 'MapleStats' Server of Canadian Open Data
 Version: 0.1.1
 Authors@R:
-    person("Daniel", "Sanchez Pazmino", role = c("aut", "cre"),
-           email = "daniel@laboratoriolide.org")
-Description: Searches and calls the tools of the hosted MapleStats MCP
-    server, which serves Canadian open data from Statistics Canada, the
-    Bank of Canada, CMHC, provincial agencies and city portals. Results
-    come back as tibbles with their citation and provenance attached as
-    attributes. Talks to the server's streamable HTTP endpoint directly.
+    person("Daniel", "Sanchez Pazmino", role = c("aut", "cre", "cph"),
+           email = "dsanchezp998@gmail.com")
+Description: Finds, filters and downloads Canadian open data from Statistics
+    Canada, the Bank of Canada, the Canada Mortgage and Housing Corporation,
+    provincial agencies and city portals, with pipelines that use the 'dplyr'
+    verbs. Queries go to the hosted 'MapleStats' server
+    <https://maplestats.danielstats.io/>, a Model Context Protocol (MCP)
+    server, over HTTP. Results come back as tibbles with their citation and
+    provenance attached, and a script can be generated that fetches the same
+    data straight from the publisher.
 License: MIT + file LICENSE
 URL: https://maplestats.danielstats.io/,
     https://github.com/dsanchezp18/maplestats-mcp
@@ -16,14 +19,17 @@ BugReports: https://github.com/dsanchezp18/maplestats-mcp/issues
 Depends:
     R (>= 4.1.0)
 Imports:
+    dplyr (>= 1.1.0),
     httr2 (>= 1.0.0),
     jsonlite,
     purrr (>= 1.0.0),
     rlang,
+    stringi,
     stringr (>= 1.5.0),
     tibble,
     utils
 Suggests:
+    arrow,
     testthat (>= 3.0.0),
     withr
 Config/testthat/edition: 3

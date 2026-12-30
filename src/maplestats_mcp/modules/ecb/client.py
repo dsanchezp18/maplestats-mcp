@@ -701,6 +701,20 @@ async def search_series(
     fid, info = await _dataflow(dataset, lang)
     structure, _ = await _structure(fid, info, lang)
     key = _check_key(key or "." * (len(structure.dimensions) - 1), structure, fid, lang)
+    if not key.strip("."):
+        # The ECB's gateway redirects an all-wildcard key to its block page (302 to
+        # /myracloud-blocked/ on 2026-12-30), so it is not sent.
+        dimensions = ".".join(d["id"] for d in structure.dimensions)
+        raise_localized(
+            InvalidInput,
+            f"The ECB does not serve an unfiltered list of {fid}'s series: name at least one "
+            f"code in key (order {dimensions}, e.g. D.CAD... for daily Canadian dollar rates "
+            "in EXR). ecb_describe_dataset lists the codes.",
+            f"la BCE ne sert pas la liste non filtrée des séries de {fid} : indiquez au moins "
+            f"un code dans key (ordre {dimensions}, p. ex. D.CAD... pour les taux quotidiens "
+            "du dollar canadien dans EXR). ecb_describe_dataset donne les codes.",
+            lang,
+        )
     rows, cached = await _fetch_csv(
         fid, key, {"detail": "nodata"}, lang, constants.CACHE_TTL_STRUCTURE_SECONDS
     )
