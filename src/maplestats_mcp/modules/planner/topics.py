@@ -62,6 +62,26 @@ class Topic:
 # neither a foreign place nor the United States comparator topic.
 _NORTH_AMERICAN = ("north american", "nord-americain*")
 
+# A country (or its adjective) other than Canada, as the planner's normalized text writes it.
+_COUNTRY = (
+    r"\b(?:united states|usa|america|mexico|united kingdom|uk|britain|british(?! columbia)"
+    r"|england|france|french(?! immersion)|germany|german|italy|italian|spain|japan|japanese"
+    r"|china|chinese|india|indian(?! act)|australia|australian|new zealand|korea|brazil|russia"
+    r"|sweden|norway|denmark|netherlands|switzerland|etats-unis|mexique|royaume-uni|angleterre"
+    r"|allemagne|italie|espagne|japon|chine|inde|australie|bresil|russie|suede|norvege|danemark"
+    r"|pays-bas|suisse)\b"
+)
+# A comparison with a country: "Germany and Canada compared", "Canada vs Japan".
+COUNTRY_COMPARISON = rf"(?=.*?(?P<country>{_COUNTRY}))(?=.*?\b(?:compar\w*|versus|vs|than)\b)"
+_HEALTH_MEASURES = (
+    "life expectancy",
+    "health spending",
+    "health expenditure",
+    "spending on health",
+    "esperance de vie",
+    "depenses de sante",
+)
+
 # Job vacancies come from the Job Vacancy and Wage Survey, not the Labour Force Survey: the
 # step for them reads as the question's own words and stays out of every other labour plan.
 _MINIMUM_WAGE_TERMS = ("minimum wage", "minimum hourly", "salaire minimum")
@@ -1152,8 +1172,19 @@ TOPICS: tuple[Topic, ...] = (
             "fmi",
             "fonds monetaire international",
             "perspectives de l'economie mondiale",
+            "compared with canada",
+            "compared to canada",
+            "compare with canada",
+            "par rapport au canada",
         ),
         (
+            PlanStep(
+                "who_compare_countries",
+                "Canada beside other countries on a WHO health indicator (life expectancy, "
+                "health spending)",
+                terms=_HEALTH_MEASURES,
+                cues=_HEALTH_MEASURES,
+            ),
             PlanStep("worldbank_search_indicators", "find the indicator code (query by words)"),
             PlanStep(
                 "worldbank_get_canada_series",
@@ -1274,13 +1305,16 @@ TOPICS: tuple[Topic, ...] = (
                 ),
             ),
         ),
+        patterns=(COUNTRY_COMPARISON,),
     ),
     Topic(
         "united_kingdom",
         "United Kingdom comparators (ONS)",
         (
             "united kingdom",
+            "uk",
             "britain",
+            "british",
             "england",
             "ons",
             "office for national statistics",
@@ -1309,9 +1343,13 @@ TOPICS: tuple[Topic, ...] = (
         ),
         # Trade with the United Kingdom is CIMT's, not a UK statistic.
         shadows=(
+            "british columbia",
             "to the united kingdom",
             "from the united kingdom",
             "with the united kingdom",
+            "to the uk",
+            "from the uk",
+            "with the uk",
             "vers le royaume-uni",
             "en provenance du royaume-uni",
             "avec le royaume-uni",
@@ -4668,7 +4706,9 @@ FOREIGN_PLACES: tuple[str, ...] = (
     "american",
     "mexico",
     "united kingdom",
+    "uk",
     "britain",
+    "british",
     "england",
     "france",
     "paris",
@@ -4708,13 +4748,13 @@ FOREIGN_PLACES: tuple[str, ...] = (
     "russie",
 )
 # Phrases that hold a foreign-place word without naming a foreign place.
-FOREIGN_SHADOWS: tuple[str, ...] = _NORTH_AMERICAN
+FOREIGN_SHADOWS: tuple[str, ...] = (*_NORTH_AMERICAN, "british columbia")
 # Matched on the question as typed, so "US" counts and the pronoun "us" does not.
 FOREIGN_CODES: tuple[str, ...] = ("US", "USA", "UK", "EU")
 # The United Kingdom is in scope for what the ONS module covers: a UK question
 # about prices, output, jobs, pay or public debt gets the united_kingdom plan.
 UK_PLACES: frozenset[str] = frozenset(
-    {"united kingdom", "britain", "england", "royaume-uni", "angleterre", "UK"}
+    {"united kingdom", "uk", "britain", "british", "england", "royaume-uni", "angleterre", "UK"}
 )
 UK_COVERED_TERMS: tuple[str, ...] = (
     "inflation",

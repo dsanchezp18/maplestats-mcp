@@ -1527,6 +1527,7 @@ async def test_missing_field_in_the_response_is_an_upstream_error(monkeypatch):
         ("upstream_unavailable", "UpstreamUnavailable"),
         ("not_found", "NotFound"),
         ("invalid_input", "InvalidInput"),
+        ("upstream_paused", "CircuitOpen"),
     ],
 )
 async def test_failed_tool_keeps_its_error_class(monkeypatch, code, expected):
@@ -1535,7 +1536,7 @@ async def test_failed_tool_keeps_its_error_class(monkeypatch, code, expected):
     import fastmcp
     from mcp.types import TextContent
 
-    from maplestats_mcp.shared import errors
+    from maplestats_mcp.shared import breaker, errors
 
     class FailedResult:
         is_error = True
@@ -1555,9 +1556,10 @@ async def test_failed_tool_keeps_its_error_class(monkeypatch, code, expected):
             return FailedResult()
 
     monkeypatch.setattr(fastmcp, "Client", FakeClient)
-    with pytest.raises(getattr(errors, expected), match="nothing to reproduce") as raised:
+    cls = getattr(errors, expected, None) or getattr(breaker, expected)
+    with pytest.raises(cls, match="nothing to reproduce") as raised:
         await client._run_tool("cer_list_datasets", {"query": "keystone"})
-    assert type(raised.value) is getattr(errors, expected)
+    assert type(raised.value) is cls
 
 
 async def test_missing_argument_is_still_reported(monkeypatch):

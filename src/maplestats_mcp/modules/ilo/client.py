@@ -156,7 +156,8 @@ async def _get(
     body = response.text[:300].strip()
     if status == 404:
         raise_localized(NotFound, not_found[0], not_found[1], lang)
-    if status == 429 or status >= 502:
+    # An Oracle error (ORA-00936) is the API's answer to a bad key, not an outage.
+    if status == 429 or (status >= 500 and "ORA-" not in response.text[:2000]):
         _raise_unavailable(url, f"HTTP {status}", lang)
     # The server answers its IIS "403 - Forbidden: Access is denied" page now and
     # then to requests that pass a moment later (2026-11-08, from three networks):
