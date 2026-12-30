@@ -24,13 +24,41 @@ blocked <- function(url, table, why) {
   )
 }
 
+# StatCan's CSV column names, as the names maple_table() gives the same things.
+same_names <- list(
+  en = c(
+    geo = "geography", uom = "unit", scalar_factor = "scale",
+    vector = "vector_id"
+  ),
+  fr = c(
+    periode_de_reference = "ref_date", geo = "geographie",
+    unite_de_mesure = "unit", facteur_scalaire = "scale",
+    vecteur = "vector_id", valeur = "value", statut = "status",
+    symbole = "symbol"
+  )
+)
+
 # Streams the zip to `file`; nothing is held in memory.
 fetch_zip <- function(url, file, table) {
   response <- httr2::request(url) |>
     httr2::req_user_agent(paste0("maplestats-r/", package_version)) |>
     httr2::req_timeout(3600) |>
     httr2::req_error(is_error = \(response) FALSE) |>
-    httr2::req_perform(path = file)
+    httr2::req_retry(max_tries = 3, retry_on_failure = TRUE)
+  response <- rlang::try_fetch(
+    httr2::req_perform(response, path = file),
+    httr2_failure = \(error) {
+      maplestats_abort(
+        paste0(
+          "The download of ", url, " failed after 3 tries. Check the ",
+          "connection and run maple_download(\"", table, "\") again, or save ",
+          "the zip in a browser and pass it as `zip`."
+        ),
+        class = "maplestats_download",
+        parent = error
+      )
+    }
+  )
 
   status <- httr2::resp_status(response)
   magic <- if (status == 200 && file.exists(file)) readBin(file, "raw", 2)
@@ -66,8 +94,10 @@ zip_to_parquet <- function(zip, id, lang, folder) {
   ) |>
     unlist(use.names = FALSE)
   columns <- clean_names(header)
+  renamed <- same_names[[lang]][columns]
+  columns[!is.na(renamed)] <- renamed[!is.na(renamed)]
   types <- purrr::map(columns, \(column) {
-    if (column %in% c("value", "valeur")) arrow::float64() else arrow::utf8()
+    if (column == "value") arrow::float64() else arrow::utf8()
   })
 
   source <- arrow::open_delim_dataset(
@@ -77,7 +107,23 @@ zip_to_parquet <- function(zip, id, lang, folder) {
     skip = 1
   )
   parquet <- file.path(work, "parquet")
-  arrow::write_dataset(source, parquet, format = "parquet")
+
+  # "2026", "2026-11" or "2026-11-30" as the Date maple_table() gives; a fiscal
+  # year "2025/2026" as the start of its first year.
+  dated <- source |>
+    dplyr::mutate(ref_date = as.Date(dplyr::case_when(
+      stringr::str_length(ref_date) == 10 ~ ref_date,
+      stringr::str_length(ref_date) == 7 &
+        stringr::str_sub(ref_date, 5, 5) == "-" ~ paste0(ref_date, "-01"),
+      TRUE ~ paste0(stringr::str_sub(ref_date, 1, 4), "-01-01")
+    )))
+  if ("vector_id" %in% columns) {
+    dated <- dated |>
+      dplyr::mutate(
+        vector_id = as.integer(stringr::str_sub(.data$vector_id, 2, 20))
+      )
+  }
+  arrow::write_dataset(dated, parquet, format = "parquet")
 
   # The metadata file starts with the table's title.
   about <- utils::read.table(
@@ -98,8 +144,10 @@ zip_to_parquet <- function(zip, id, lang, folder) {
 #' Fetches the table's full CSV file from Statistics Canada once, keeps it on
 #' disk as Parquet and returns it as an `arrow` dataset: `dplyr` verbs such as
 #' `filter()`, `group_by()` and `summarise()` work on it, and only `collect()`
-#' brings the result into memory. Columns carry StatCan's names in snake_case
-#' (`ref_date`, `geo`, `value`, `vector`, ...), all text except `value`.
+#' brings the result into memory. Columns are named as [maple_table()] names
+#' them: `ref_date` (a Date), `geography`, the other dimensions, `value`,
+#' `unit`, `scale` and `vector_id`; the rest of StatCan's columns keep their
+#' names in snake_case, as text. `status` holds the file's symbols.
 #'
 #' Needs the `arrow` package. The files stay in the user cache folder
 #' ([tools::R_user_dir()]) until you delete them or pass `refresh = TRUE`; a
@@ -119,7 +167,10 @@ zip_to_parquet <- function(zip, id, lang, folder) {
 #' library(dplyr)
 #' cpi <- maple_download("18-10-0004")
 #' cpi |>
-#'   filter(geo == "Canada", products_and_product_groups == "All-items") |>
+#'   filter(
+#'     geography == "Canada",
+#'     products_and_product_groups == "All-items"
+#'   ) |>
 #'   collect()
 #' @export
 maple_download <- function(table,

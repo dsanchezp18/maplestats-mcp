@@ -104,7 +104,15 @@ post_message <- function(client, body) {
 
   # A busy server answers 503 before the call starts, so asking again is safe.
   for (wait in c(2, 5, 10, 0)) {
-    response <- httr2::req_perform(request)
+    response <- rlang::try_fetch(
+      httr2::req_perform(request),
+      httr2_failure = \(error) {
+        maplestats_abort(
+          paste0("Could not reach ", client$url, ". Check the connection."),
+          parent = error
+        )
+      }
+    )
     status <- httr2::resp_status(response)
     if (status != 503 || wait == 0) break
     pause(wait)

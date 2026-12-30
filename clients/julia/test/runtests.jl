@@ -8,7 +8,10 @@ using MapleStats:
     rows_and_left_out,
     rows_to_frame,
     with_computed_values
+using Arrow, CSV
 using HTTP: HTTP
+using p7zip_jll: p7zip
+using DataFrames: subset
 using JSON3
 using Test
 
@@ -602,6 +605,159 @@ end
         server = FakeServer()
         server.override = _ -> (503, Pair{String,String}[], "")
         @test_throws MapleStatsError search_tools("anything"; client=fake_client(server))
+    end
+
+    @testset "a rate limit without Retry-After says a minute" begin
+        server = FakeServer()
+        server.override = _ -> (429, Pair{String,String}[], "")
+        @test_throws "retry after a minute." search_tools("x"; client=fake_client(server))
+    end
+
+    @testset "a busy server is asked again" begin
+        server = FakeServer()
+        busy = Ref(true)
+        server.override = function (_)
+            busy[] || return nothing
+            busy[] = false
+            return (503, ["retry-after" => "1"], "Server is busy")
+        end
+        @test size(
+            search_tools("bank of canada exchange rate"; client=fake_client(server)), 1
+        ) > 0
+    end
+
+    @testset "rows trimmed to the response budget warn" begin
+        server = FakeServer()
+        limits = "Trimmed to fit MapleStats' 200,000-byte response budget: kept the most recent 1 of 9 items in `rows`."
+        server.override = answer_with(
+            Dict("rows" => [Dict("a" => 1)], "provenance" => Dict("limits" => limits))
+        )
+        @test_logs (:warn, "a_tool: The server cut the result. Limits: $(limits)") get_data(
+            "a_tool"; client=fake_client(server)
+        )
+    end
+
+    @testset "joined list cells read as Python writes them" begin
+        payload = JSON3.read("""{"rows":[{"a":[true,null,1e-07,1234567.5,1.5e22]}]}""")
+        @test rows_to_frame(rows_and_left_out(payload)[1]).a ==
+            ["True; ; 1e-07; 1234567.5; 1.5e+22"]
+    end
+
+    @testset "a piped series collects, cites and gives a script" begin
+        client = fake_client(FakeServer())
+        data = maple_series("FXUSDCAD"; client) |> q -> last(q, 3) |> DataFrame
+        @test size(data, 1) == 3
+        @test occursin("FXUSDCAD", only(maple_citation(data)))
+        query = last(maple_series("FXUSDCAD"; client), 3)
+        @test occursin("polars", maple_code(query; language="python"))
+    end
+
+    @testset "filter goes to the server or to the rows" begin
+        metadata_reply = Dict(
+            "dimensions" => [
+                Dict(
+                    "dimension_name_en" => "Geography",
+                    "member_count" => 3,
+                    "members" => [
+                        Dict("member_name_en" => n, "member_id" => i) for
+                        (i, n) in enumerate(("Canada", "Alberta", "Ontario"))
+                    ],
+                ),
+            ],
+        )
+        server = FakeServer()
+        server.override = answer_with(metadata_reply)
+        client = fake_client(server)
+        query =
+            maple_table("18-10-0004"; client) |>
+            filter("Geography" => startswith("A")) |>
+            filter("ref_date" => >=("2024-01")) |>
+            filter(:value => >(100))
+        asked(q) = MapleStats.whole_call(q, MapleStats.plan_steps(q))
+        _, arguments = asked(query)
+        @test arguments["members"] == Dict("Geography" => "Alberta")
+        @test arguments["start_period"] == "2024-01-01"
+        @test_throws "No member" asked(filter("Geography" => !=("Canda"), query))
+
+        # No period given: the whole history.
+        tool, arguments = asked(maple_series("v41690973"; client))
+        @test tool == "wds_get_data_by_reference_period_range"
+        @test arguments["start_ref_period"] == "1800-01-01"
+        # `last` goes to the server only before a condition on the rows.
+        base = maple_series("FXUSDCAD"; client)
+        @test asked(last(base, 3))[2]["recent"] == 3
+        later = last(filter(:value => >(1), base), 3)
+        @test !haskey(asked(later)[2], "recent")
+    end
+
+    @testset "a cut series is fetched in pages; a failure is shown once" begin
+        server = FakeServer()
+        calls = Ref(0)
+        server.override = function (message)
+            message.method == "tools/call" || return nothing
+            calls[] += 1
+            date = calls[] == 1 ? "2024-02-01" : "2024-01-01"
+            return answer_with(
+                Dict(
+                    "rows" => [Dict("ref_date" => date, "value" => 1)],
+                    "truncated" => calls[] == 1,
+                ),
+            )(
+                message
+            )
+        end
+        client = fake_client(server)
+        @test collect(maple_series("FXUSDCAD"; client)).ref_date ==
+            ["2024-01-01", "2024-02-01"]
+
+        server.override = answer_with(
+            Dict("rows" => [Dict("value" => 1)], "truncated" => true)
+        )
+        query = maple_query("a_tool"; client)
+        @test occursin("maple_download", repr(MIME("text/plain"), query))
+        sent = length(server.seen)
+        repr(MIME("text/plain"), query)
+        @test length(server.seen) == sent
+    end
+
+    @testset "a shown query runs once; subset is asked like filter" begin
+        server = FakeServer()
+        client = fake_client(server)
+        query = last(maple_series("FXUSDCAD"; client), 3)
+        @test occursin("3×", repr(MIME("text/plain"), query))
+        calls = length(server.seen)
+        @test size(collect(query), 1) == 3
+        @test length(server.seen) == calls
+        # What TidierData's @filter writes: the period goes to the server.
+        kept = subset(
+            maple_series("v41690973"; client), [:ref_date] => (d -> d .>= "2024-03")
+        )
+        @test MapleStats.plan_steps(kept).start == "2024-03-01"
+    end
+
+    @testset "a downloaded table is filtered on disk" begin
+        mktempdir() do dir
+            csv = joinpath(dir, "14100287.csv")
+            write(
+                csv,
+                "\ufeff\"REF_DATE\",\"GEO\",\"VALUE\"\n" *
+                "\"2024-01\",\"Canada\",\"5.8\"\n" *
+                "\"2024-02\",\"Canada\",\"5.9\"\n" *
+                "\"2024-02\",\"Alberta\",\"\"\n",
+            )
+            zip = joinpath(dir, "t.zip")
+            run(pipeline(`$(p7zip()) a -tzip $(zip) $(csv)`; stdout=devnull))
+            table = maple_download("14-10-0287-01"; zip, dir=joinpath(dir, "cache"))
+            data = collect(last(filter("Geography" => "Canada", table), 1))
+            @test (data.ref_date, data.value) == (["2024-02"], [5.9])
+            @test occursin("14-10-0287-01", only(maple_citation(data)))
+            # Cached: no zip and no server call the second time.
+            again = maple_download(14100287; dir=joinpath(dir, "cache"))
+            rows = DataFrame(filter(again; ref_date=<=("2024-01")))
+            @test size(rows, 1) == 1
+            table = again = nothing
+            GC.gc()
+        end
     end
 
     @testset "a status that is not 2xx raises" begin

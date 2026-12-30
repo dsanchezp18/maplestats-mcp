@@ -17,22 +17,49 @@ dimensions <- list(
   )
 )
 
+# A server reply with one series of monthly values.
+reply <- function(value = c(1, 3), dates = c("2025-01-01", "2025-02-01"),
+                  geography = "Alberta", limits = NULL) {
+  list(
+    vector_id = 1L,
+    context = list(members = list(
+      list(dimension = "Geography", member = geography)
+    ), citation = paste("Citation", geography)),
+    observations = unname(Map(
+      \(d, v) list(ref_period = d, value = v), dates, value
+    )),
+    provenance = list(limits = limits)
+  )
+}
+
+# A Bank of Canada reply.
+rates <- function(dates, limits = NULL) {
+  list(
+    series = list(FXUSDCAD = list(label = "USD/CAD", unit = "CAD")),
+    observations = lapply(dates, \(d) {
+      list(ref_date = d, values = list(FXUSDCAD = 1))
+    }),
+    provenance = list(limits = limits)
+  )
+}
+
 test_that("dplyr verbs choose members, dates and the local condition", {
   asked <- list()
   local_mocked_bindings(
     table_dimensions = function(query) dimensions,
-    get_rows = function(tool, arguments, client) {
+    call_server_tool = function(client, tool, arguments, detail) {
       asked[[length(asked) + 1]] <<- arguments
-      tibble::tibble(
-        ref_period = c("2025-01-01", "2025-02-01"), value = c(1, 3)
-      )
+      reply()
     }
   )
+  # A variable called `geo` or `products` is a value, never the dimension.
+  geo <- "Canada"
+  products <- "All-items"
   result <- maple_table("18-10-0004", client = test_client()) |>
-    dplyr::filter(geo != "Canada", products == "All-items") |>
-    dplyr::filter(ref_date >= "2025", value > 2) |>
-    dplyr::slice_tail(n = 1) |>
-    dplyr::collect()
+    filter(geo != .env$geo, products == products) |>
+    filter(ref_date >= "2025", value > 2) |>
+    slice_tail(n = 1) |>
+    collect()
 
   expect_length(asked, 1)
   expect_equal(asked[[1]]$members$Geography, "Alberta")
@@ -40,31 +67,102 @@ test_that("dplyr verbs choose members, dates and the local condition", {
   # A latest-n is not asked of the server once `value` narrows the rows.
   expect_null(asked[[1]]$latest_n)
   expect_equal(result$value, 3)
-  expect_error(
-    maple_table(18100004, client = test_client()) |>
-      dplyr::filter(geo == "Canda") |>
-      dplyr::collect(),
-    "Close"
+  expect_equal(result$ref_date, as.Date("2025-02-01"))
+
+  # The result still takes the query's dimension names.
+  expect_equal(nrow(dplyr::filter(result, geo == "Alberta")), 1)
+
+  # Every compared value is checked, also in `!=` and `|`.
+  for (bad in list(
+    quote(geo != "Canda"), quote(geo == "Canada" | geo == "Albrta"),
+    quote(!geo %in% "Canda")
+  )) {
+    expect_error(
+      maple_table(18100004, client = test_client()) |>
+        filter(!!bad) |>
+        collect(),
+      "No Geography is called"
+    )
+  }
+})
+
+test_that("a join cites both tables", {
+  local_mocked_bindings(
+    table_dimensions = function(query) dimensions,
+    call_server_tool = function(client, tool, arguments, detail) {
+      reply(geography = unlist(arguments$members$Geography))
+    }
   )
+  query <- maple_table("18-10-0004", client = test_client())
+  one <- function(place) {
+    query |> filter(geo == place, products == "All-items")
+  }
+  both <- dplyr::left_join(one("Canada"), one("Alberta"), by = "ref_date")
+  expect_equal(maple_citation(both), c("Citation Canada", "Citation Alberta"))
+  expect_error(maple_code(both), class = "maplestats_error")
 })
 
 test_that("a trimmed reply is paged back, not returned short", {
   local_mocked_bindings(
-    get_rows = function(tool, arguments, client) {
-      older <- !is.null(arguments$end_date)
-      rows <- tibble::tibble(
-        ref_date = if (older) "2020-01-01" else "2021-01-01", value = 1
-      )
-      attr(rows, "provenance") <- list(
-        limits = if (!older) "Trimmed to fit the budget"
-      )
-      rows
+    call_server_tool = function(client, tool, arguments, detail) {
+      if (is.null(arguments$end_date)) {
+        rates("2021-01-01", "Trimmed to fit the budget")
+      } else {
+        rates("2020-01-01")
+      }
     }
   )
   result <- maple_series("FXUSDCAD", client = test_client()) |>
-    dplyr::collect()
+    collect()
 
-  expect_equal(result$ref_date, c("2020-01-01", "2021-01-01"))
+  expect_equal(result$ref_date, as.Date(c("2020-01-01", "2021-01-01")))
+  expect_named(result, c("ref_date", "series", "value", "label", "unit"))
+})
+
+test_that("a query runs once; `$` and nrow() run it; a failure is kept", {
+  calls <- 0
+  local_mocked_bindings(
+    call_server_tool = function(client, tool, arguments, detail) {
+      calls <<- calls + 1
+      if (identical(arguments$series_names, I("BAD"))) {
+        maplestats_abort("No such series.")
+      }
+      rates(c("2025-01-01", "2025-01-02"))
+    }
+  )
+  query <- maple_series("FXUSDCAD", client = test_client())
+  expect_output(print(query), "2025-01-02")
+  expect_equal(nrow(query), 2)
+  expect_equal(query$value, c(1, 1))
+  expect_equal(nrow(tibble::as_tibble(query)), 2)
+  # Looking inside a result must not send anything.
+  expect_output(utils::str(query), "ref_date")
+  expect_output(utils::str(collect(query)), "ref_date")
+  expect_equal(calls, 1)
+  expect_equal(nrow(collect(slice_tail(query, n = 1))), 1)
+  expect_equal(calls, 2)
+
+  bad <- maple_series("BAD", source = "boc", client = test_client())
+  expect_output(print(bad), "No such series")
+  expect_output(print(bad), "No such series")
+  expect_error(bad$value, "No such series")
+  expect_equal(calls, 3)
+})
+
+test_that("a missing dimension gives a call to paste", {
+  local_mocked_bindings(
+    table_dimensions = function(query) dimensions,
+    call_server_tool = function(client, tool, arguments, detail) {
+      maplestats_abort(paste0(
+        "Table 1 needs one member named for: Geography: \"Canada\" | ",
+        "Sex: \"Both sexes\", \"Men+\". Fix: add each."
+      ))
+    }
+  )
+  expect_error(
+    collect(maple_table("14-10-0287", client = test_client())),
+    'filter\\(geography == "Canada", sex == "Both sexes"\\)'
+  )
 })
 
 test_that("maple_download() reads a zip of a table, and says when blocked", {
@@ -78,7 +176,7 @@ test_that("maple_download() reads a zip of a table, and says when blocked", {
   )
   rows <- dplyr::collect(data)
   expect_equal(rows$value, c(1.5, NA))
-  expect_equal(rows$ref_date, c("2025-01", "2025-02"))
+  expect_equal(rows$ref_date, as.Date(c("2025-01-01", "2025-02-01")))
   expect_match(maple_citation(data), "99-10-0001, A test table")
 
   httr2::local_mocked_responses(list(httr2::response(

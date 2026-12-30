@@ -6,7 +6,7 @@ new_query <- function(kind, tool, arguments, client, lang = "en") {
   structure(
     list(
       kind = kind, tool = tool, arguments = arguments, client = client,
-      lang = lang, steps = list()
+      lang = lang, steps = list(), cache = new.env(parent = emptyenv())
     ),
     class = "maplestats_query"
   )
@@ -35,8 +35,16 @@ transforms <- c(
 
 #' A Statistics Canada table, or time series, as a query
 #'
-#' Start a pipeline, narrow it with `dplyr` verbs and run it with
-#' [dplyr::collect()]. Nothing is sent to the server until then.
+#' Start a pipeline and narrow it with `dplyr` verbs. It runs when it is
+#' printed or used, and keeps what it fetched; build the query again to fetch
+#' newer data.
+#'
+#' `ggplot2::ggplot()`, `as.data.frame()`, `as_tibble()`, `write.csv()`,
+#' `head()`, `tail()`, [maple_citation()], `mutate()`, `select()`, `rename()`,
+#' `arrange()`, `group_by()`, `summarise()`, `count()`, `distinct()`, `pull()`
+#' and joins that start from the query need no `collect()`. Code that reads the
+#' object itself (`$`, `[`, `nrow()`, `summary()`, `lm()`) does:
+#' [dplyr::collect()] gives the tibble.
 #'
 #' `filter()` conditions on a dimension of a table (`geo == "Canada"`,
 #' `geography %in% c("Ontario", "Quebec")`, `str_detect(products, "^Food")`)
@@ -49,12 +57,14 @@ transforms <- c(
 #' Conditions on `ref_date` narrow the periods requested; `"2024"`, `"2024-03"`
 #' and `"2024-Q1"` mean the whole period. Every other condition (on `value`, or
 #' mixing columns) is applied to the rows after they arrive.
-#' `slice_tail(n = )` keeps the latest `n` periods of each series. Without it
+#' `slice_tail(n = )` on a query keeps the latest `n` periods of each series,
+#' not the last `n` rows as it does on a tibble (a message says so when there
+#' are several series). Without it
 #' and without a date condition, `collect()` returns the whole history, in
 #' several requests when one is too large. Other verbs (`mutate()`,
 #' `summarise()`, `arrange()` and so on) run the query and then apply.
 #'
-#' A request for more than 50 series stops with an error: narrow it, or use
+#' A request for more than 300 series stops with an error: narrow it, or use
 #' [maple_download()].
 #'
 #' Series go by their Bank of Canada Valet name (`"FXUSDCAD"`, `"V39079"`) or
@@ -82,29 +92,32 @@ transforms <- c(
 #' @param lang `"en"` or `"fr"`: the language of member names and labels.
 #' @param client A client from [maple_client()].
 #' @return A query object (class `maplestats_query`). `collect()` on it gives a
-#'   tibble, one row per series and period, with `ref_date`, one column per
-#'   dimension of a table and `value`, and the citation and provenance as
+#'   tibble, one row per series and period: `ref_date` (a Date), one column per
+#'   dimension of a table, `value`, `unit`, `scale`, `status`, `symbol` and
+#'   `vector_id` (Bank of Canada: `ref_date`, `series`, `value`, `label`,
+#'   `unit`), and the citation and provenance as
 #'   attributes.
-#' @examples
+#' @examplesIf interactive()
 #' library(dplyr)
 #'
-#' query <- maple_table("18-10-0004") |>
+#' # Printing runs the query
+#' cpi <- maple_table("18-10-0004") |>
 #'   filter(
 #'     geo %in% c("Canada", "Alberta"),
 #'     products == "All-items",
 #'     ref_date >= "2024"
 #'   )
-#' query
-#'
-#' maple_series("FXUSDCAD") |> slice_tail(n = 5)
-#'
-#' @examplesIf interactive()
-#' cpi <- collect(query)
+#' cpi
 #' maple_citation(cpi)
 #'
 #' maple_series("v41690973", transform = "yoy_pct_change") |>
-#'   slice_tail(n = 12) |>
+#'   slice_tail(n = 12)
+#'
+#' # A tibble, for code that needs the columns themselves
+#' rates <- maple_series("FXUSDCAD") |>
+#'   slice_tail(n = 5) |>
 #'   collect()
+#' rates$values_fxusdcad
 #' @export
 maple_table <- function(table,
                         transform = "level",
@@ -178,12 +191,40 @@ maple_series <- function(series,
 #'
 #' @inheritParams maple_call_tool
 #' @return A query object (class `maplestats_query`).
-#' @examples
+#' @examplesIf interactive()
 #' maple_query("boc_search_series", query = "policy rate", limit = 5)
 #' @export
 maple_query <- function(tool, ..., client = maple_default_client()) {
   call <- split_call(tool, list(...))
   new_query("tool", call$tool, call$arguments, client)
+}
+
+#' The members of a StatCan table
+#'
+#' Every dimension and member name, to use in `filter()`.
+#'
+#' @inheritParams maple_table
+#' @return A tibble: `dimension` (the column name in results), `member`,
+#'   `member_id` and `parent_member_id`.
+#' @examplesIf interactive()
+#' maple_members("14-10-0287")
+#' @export
+maple_members <- function(table, lang = c("en", "fr"),
+                          client = maple_default_client()) {
+  query <- maple_table(table, lang = rlang::arg_match(lang), client = client)
+  purrr::map(table_dimensions(query), \(entry) {
+    members <- entry[["members"]]
+    tibble::tibble(
+      dimension = clean_name(
+        entry[[paste0("dimension_name_", query$lang)]] %||%
+          entry[["dimension_name_en"]]
+      ),
+      member = member_names(entry, query$lang),
+      member_id = cell(members, "member_id", as.integer),
+      parent_member_id = cell(members, "parent_member_id", as.integer)
+    )
+  }) |>
+    dplyr::bind_rows()
 }
 
 #' Find data to start a query from
@@ -251,16 +292,44 @@ maple_search <- function(query,
   }
   title <- found[[column[[2]]]]
   found <- found[setdiff(names(found), c("id", "title", column[[1]]))]
-  utils::head(
-    tibble::add_column(found, id = id, title = title, .before = 1),
-    limit
+  found <- tibble::add_column(found, id = id, title = title, .before = 1)
+  if (source == "boc") {
+    found <- boc_order(found, query, lang, client)
+  }
+  utils::head(found, limit)
+}
+
+# Discontinued series go last, and the policy rate itself, which the server's
+# word search misses, goes first when that is what was asked.
+boc_order <- function(found, query, lang, client) {
+  if (!is.null(found[["status"]])) {
+    found <- found[order(found$status == "discontinued"), ]
+  }
+  asked <- stringr::str_detect(
+    spelling(query),
+    paste0(
+      "policy rate|overnight rate|target rate|",
+      "taux directeur|financement a un jour"
+    )
   )
+  if (asked) {
+    target <- call_server_tool(
+      client, "boc_get_observations",
+      list(series_names = I("V39079"), recent = 1, lang = lang), "full"
+    )[["series"]][["V39079"]]
+    first <- tibble::tibble(
+      id = "V39079", title = target[["label"]], name = "V39079",
+      label = target[["label"]], status = target[["status"]]
+    )
+    found <- dplyr::bind_rows(first, found[found$id != "V39079", ])
+  }
+  found
 }
 
 #' The citation of a result
 #'
-#' @param x A tibble from [dplyr::collect()] or [maple_get_data()], or the
-#'   dataset from [maple_download()].
+#' @param x A query, a tibble from [dplyr::collect()] or [maple_get_data()], or
+#'   the dataset from [maple_download()].
 #' @return A character vector, one element per distinct citation.
 #' @examplesIf interactive()
 #' library(dplyr)
@@ -270,6 +339,9 @@ maple_search <- function(query,
 #'   maple_citation()
 #' @export
 maple_citation <- function(x) {
+  if (inherits(x, "maplestats_query")) {
+    x <- run_query(x)
+  }
   citation <- attr(x, "citation")
   if (is.null(citation)) {
     maplestats_abort(paste0(

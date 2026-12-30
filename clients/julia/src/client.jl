@@ -8,6 +8,9 @@ const CLIENT_VERSION = "0.1.1"
 # The server's own tools, called by name; every other tool goes through call_tool.
 const DIRECT_TOOLS = ("search_tools", "plan_query", "call_tool")
 
+# Seconds between the tries of a call that a busy server refused (503 with Retry-After).
+const BUSY_WAITS = (2, 5, 10)
+
 """
     MapleStatsError(message, retry_after)
 
@@ -95,17 +98,22 @@ function post_message(client::Client, body)
     end
     client.token === nothing || push!(headers, "authorization" => "Bearer $(client.token)")
 
-    status, response_headers, text = client.transport(
-        client.url, headers, JSON3.write(body); timeout=client.timeout
-    )
+    send() =
+        client.transport(client.url, headers, JSON3.write(body); timeout=client.timeout)
+    status, response_headers, text = send()
+
+    # A busy server refuses the call before it starts, so asking again is safe.
+    for wait in BUSY_WAITS
+        status == 503 && header(response_headers, "retry-after") !== nothing || break
+        sleep(wait)
+        status, response_headers, text = send()
+    end
     if status == 429
         retry = header(response_headers, "retry-after")
         seconds = retry === nothing ? nothing : tryparse(Float64, retry)
-        wait = something(retry, "a minute")
+        wait = retry === nothing ? "a minute" : "$(retry) s"
         throw(
-            MapleStatsError(
-                "Rate limited by $(client.url); retry after $(wait) s.", seconds
-            ),
+            MapleStatsError("Rate limited by $(client.url); retry after $(wait).", seconds)
         )
     end
     return status, response_headers, text
@@ -134,7 +142,9 @@ function parse_message(headers, text, request_id)
     for message in messages
         get(message, :id, nothing) == request_id && return message
     end
-    throw(MapleStatsError("No response to request $(request_id) in the server's reply."))
+    return throw(
+        MapleStatsError("No response to request $(request_id) in the server's reply.")
+    )
 end
 
 function next_id!(client::Client)
@@ -351,20 +361,45 @@ The frame's metadata holds `"citation"` (a vector of strings), `"provenance"`,
 `"arguments"`, with style `:note`: read them with `metadata(df, "citation")`.
 """
 function get_data(tool::AbstractString; client::Client=default_client(), kwargs...)
-    arguments = as_arguments(kwargs)
+    return fetch_frame(client, String(tool), as_arguments(kwargs))
+end
+
+"""
+get_data with the arguments as a Dict. `warn = false` says nothing of a cut result;
+`strict` makes a cut result an error, for a query whose answer would be wrong on a part.
+"""
+function fetch_frame(
+    client::Client,
+    tool::String,
+    arguments::AbstractDict;
+    warn=true,
+    strict=false,
+    cut=nothing,
+)
     # Notes the server states once for several items are written back in.
-    noted = resolve_shared_notes(call_server_tool(client, String(tool), arguments))
+    noted = resolve_shared_notes(call_server_tool(client, tool, arguments))
     payload = with_computed_values(noted)
+    strict &&
+        was_cut(payload) &&
+        throw(
+            MapleStatsError(
+                "$(tool): $(warning_text(payload)) Narrow the query, or use " *
+                "maple_download for a whole StatCan table.",
+            ),
+        )
+    # `cut` is for a caller that fetches the rest: it is told, not warned.
+    cut === nothing || (cut[] = was_cut(payload))
+    cut !== nothing && cut[] && (warn = false)
     rows, left = rows_and_left_out(payload)
-    warning = warning_text(payload; empty=isempty(rows))
+    warning = warn ? warning_text(payload; empty=isempty(rows)) : nothing
     warning === nothing || @warn "$(tool): $(warning)"
-    repeated = repeated_text(payload)
+    repeated = warn ? repeated_text(payload) : nothing
     repeated === nothing || @warn "$(tool): $(repeated)"
     frame = rows_to_frame(rows, column_names(payload, rows))
     metadata!(frame, "citation", result_citation(payload); style=:note)
     metadata!(frame, "provenance", result_provenance(payload); style=:note)
     metadata!(frame, "left_out", Dict(left); style=:note)
-    metadata!(frame, "tool", String(tool); style=:note)
+    metadata!(frame, "tool", tool; style=:note)
     metadata!(frame, "arguments", arguments; style=:note)
     return frame
 end

@@ -1,10 +1,11 @@
 """Chainable, lazy queries: ms.table(...).filter(...).tail(12).collect().
 
-A query holds what was asked and sends nothing until collect(), .result,
-.citation or .code(). Each step returns a new query, so a base query can be
-reused. What the server can select (table members, periods, CMHC and Alberta
-filters) is asked of it; the rest is applied here to the rows. A result the
-server had to cut raises, so a filtered answer is never silently partial.
+A query holds its steps in the order written and sends nothing until it is
+used: collect(), .citation, .code(), showing it, len(q), q["value"] or any
+polars DataFrame method. What the server can select (table members, periods,
+CMHC and Alberta filters) is asked of it; the other steps run here, in order.
+With no tail() or between() the whole history comes back, read in pages when
+the server trims it. What cannot be returned whole raises.
 """
 
 from __future__ import annotations
@@ -12,11 +13,16 @@ from __future__ import annotations
 import calendar
 import copy
 import datetime as dt
+import difflib
+import html
 import itertools
+import json
+import math
 import re
 import unicodedata
 import warnings
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from typing import Any, Self
 
 import polars as pl
@@ -32,11 +38,17 @@ from maplestats.tidy import (
     with_computed_values,
 )
 
-_PERIOD_COLUMNS = ("ref_period", "ref_date", "date")
+# The most series one query fetches, as in the R package.
+MAX_SERIES = 300
+MAX_PLACES = 50
+MAX_PAGES = 30
+FIRST_DAY = "1800-01-01"
+LAST_DAY = "2100-12-31"
 
 # Columns of a table result that are not dimensions.
 _TABLE_COLUMNS = (
-    *_PERIOD_COLUMNS,
+    "ref_date",
+    "ref_period",
     "value",
     "transformed_value",
     "unit",
@@ -51,6 +63,36 @@ _TABLE_COLUMNS = (
     "release_time",
 )
 
+# Columns that differ from row to row within a series: a condition on one does
+# not commute with tail().
+_ROW_LEVEL = {
+    "ref_date",
+    "ref_period",
+    "date",
+    "period",
+    "value",
+    "transformed_value",
+    "status",
+    "symbol",
+    "scale_multiplier",
+    "decimals",
+    "release_time",
+    "flag",
+}
+
+_PROVINCES = (
+    ("Newfoundland and Labrador", "Terre-Neuve-et-Labrador"),
+    ("Prince Edward Island", "Île-du-Prince-Édouard"),
+    ("Nova Scotia", "Nouvelle-Écosse"),
+    ("New Brunswick", "Nouveau-Brunswick"),
+    ("Quebec", "Québec"),
+    ("Ontario", "Ontario"),
+    ("Manitoba", "Manitoba"),
+    ("Saskatchewan", "Saskatchewan"),
+    ("Alberta", "Alberta"),
+    ("British Columbia", "Colombie-Britannique"),
+)
+
 _TRANSFORMS = ("transform", "frequency", "aggregation", "window", "index_base")
 
 
@@ -58,6 +100,9 @@ def _fold(value: Any) -> str:
     """Lower case without accents, to compare names."""
     plain = unicodedata.normalize("NFKD", str(value))
     return "".join(c for c in plain if not unicodedata.combining(c)).casefold().strip()
+
+
+_PROVINCE_NAMES = {_fold(name) for pair in _PROVINCES for name in pair}
 
 
 def _as_list(value: Any) -> list[Any]:
@@ -73,9 +118,11 @@ def _period(value: str | int | dt.date | None) -> str | None:
 
 
 def _day(period: str, last: bool) -> str:
-    """A year or month written out as its first or last day."""
+    """A year, quarter or month written out as its first or last day."""
     if re.fullmatch(r"\d{4}", period):
         return period + ("-12-31" if last else "-01-01")
+    if quarter := re.fullmatch(r"(\d{4})-Q([1-4])", period):
+        period = f"{quarter[1]}-{3 * int(quarter[2]) - (0 if last else 2):02d}"
     if not re.fullmatch(r"\d{4}-\d{2}", period):
         return period
     year, month = int(period[:4]), int(period[5:])
@@ -84,12 +131,11 @@ def _day(period: str, last: bool) -> str:
 
 
 def _with_dates(data: pl.DataFrame) -> pl.DataFrame:
-    """The period columns as dates, when every value reads as one."""
-    for name in _PERIOD_COLUMNS:
-        if name in data.columns and data[name].dtype == pl.String:
-            dates = data[name].str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False)
-            if dates.null_count() == data[name].null_count():
-                data = data.with_columns(dates.alias(name))
+    """ref_date as dates, when every value reads as one."""
+    if "ref_date" in data.columns and data["ref_date"].dtype == pl.String:
+        dates = data["ref_date"].str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False)
+        if dates.null_count() == data["ref_date"].null_count():
+            data = data.with_columns(dates.alias("ref_date"))
     return data
 
 
@@ -104,12 +150,467 @@ def _frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
     return _with_dates(data)
 
 
-def _latest_periods(data: pl.DataFrame, column: str, n: int) -> pl.DataFrame:
-    """The rows of the n latest distinct values of `column`, order kept."""
-    if column not in data.columns:
-        return data.tail(n)
-    newest = data[column].unique().sort(descending=True).head(n)
-    return data.filter(pl.col(column).is_in(newest.implode()))
+def _column(name: str, columns: list[str]) -> str:
+    """The column a name means: itself, geo, or its first words."""
+    if name in columns:
+        return name
+    key = clean_name(name)
+    aliases = {
+        "geo": ("geography", "geo_name", "geographie"),
+        "ref_period": ("ref_date",),
+        "date": ("ref_date",),
+    }
+    wanted = (key, *aliases.get(key, ()))
+    for candidate in wanted:
+        for column in columns:
+            if clean_name(column) == candidate:
+                return column
+    started = [c for c in columns if clean_name(c).startswith(key + "_")]
+    if len(started) == 1:
+        return started[0]
+    raise MapleStatsError(f'No column "{name}". The result has: {", ".join(columns)}.')
+
+
+def _unknown(what: str, missing: list[str], known: list[Any]) -> MapleStatsError:
+    names = [str(v) for v in known]
+    close = [
+        match
+        for value in missing
+        for match in difflib.get_close_matches(value, names, n=3, cutoff=0.6)
+    ]
+    hint = close or names[:8]
+    return MapleStatsError(
+        f"No {what} called {', '.join(map(repr, missing))}. "
+        f"{'Close' if close else 'It has'}: {', '.join(map(repr, hint))}."
+    )
+
+
+# Reading a polars expression -----------------------------------------------------
+
+
+def _node(expr: pl.Expr) -> dict[str, Any]:
+    found = json.loads(expr.meta.serialize(format="json"))
+    return found if isinstance(found, dict) else {}
+
+
+def _split_and(expr: pl.Expr) -> list[pl.Expr]:
+    """`a & b` as two conditions, so each can go where it can be done."""
+    if _node(expr).get("BinaryExpr", {}).get("op") in ("And", "LogicalAnd"):
+        return [part for side in expr.meta.pop()[::-1] for part in _split_and(side)]
+    return [expr]
+
+
+def _equality(expr: pl.Expr) -> tuple[str, list[str], bool] | None:
+    """(column, strings, keeps) of `col == x`, `col != x` or `col.is_in([...])`."""
+    node = _node(expr)
+    op = node.get("BinaryExpr", {}).get("op")
+    function = node.get("Function", {}).get("function", {})
+    boolean = function.get("Boolean") if isinstance(function, dict) else None
+    is_in = isinstance(boolean, dict) and "IsIn" in boolean
+    if op not in ("Eq", "NotEq", "EqValidity", "NotEqValidity") and not is_in:
+        return None
+    sides = expr.meta.pop()
+    columns = [side for side in sides if side.meta.root_names()]
+    literals = [side for side in sides if not side.meta.root_names()]
+    if len(columns) != 1 or len(literals) != 1:
+        return None
+    values = pl.select(literals[0]).to_series()
+    if isinstance(values.dtype, pl.List | pl.Array):
+        values = values.explode()
+    if values.dtype != pl.String:
+        return None
+    keeps = is_in or str(op).startswith("Eq")
+    return columns[0].meta.root_names()[0], values.drop_nulls().to_list(), keeps
+
+
+def _compared(expr: pl.Expr) -> list[tuple[str, list[str]]]:
+    """Every string the expression compares a column with, negated or not."""
+    if found := _equality(expr):
+        return [(found[0], found[1])]
+    if not expr.meta.root_names():
+        return []
+    return [pair for side in expr.meta.pop() for pair in _compared(side)]
+
+
+# Steps -----------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Where:
+    """One condition of filter(): a name and value, or a polars expression."""
+
+    name: str | None = None
+    value: Any = None
+    expr: pl.Expr | None = None
+
+    @property
+    def roots(self) -> list[str]:
+        if self.expr is None:
+            return [str(self.name)]
+        return list(dict.fromkeys(self.expr.meta.root_names()))
+
+    def __str__(self) -> str:
+        if self.expr is None:
+            return f"filter {self.name} = {self.value!r}"
+        return f"filter {self.expr}"
+
+
+@dataclass(frozen=True)
+class _Tail:
+    n: int
+
+    def __str__(self) -> str:
+        return f"tail {self.n}"
+
+
+@dataclass(frozen=True)
+class _Span:
+    start: str | None
+    end: str | None
+
+    def __str__(self) -> str:
+        return f"between {self.start} and {self.end}"
+
+
+_Step = _Where | _Tail | _Span
+
+
+class Query:
+    """A request that has not been sent. See ms.table, ms.series and ms.query."""
+
+    _tool = ""
+    _can_tail = True
+    _can_span = True
+
+    def __init__(
+        self, arguments: dict[str, Any], client: Client, lang: str = "en"
+    ) -> None:
+        if lang == "fr":
+            arguments["lang"] = "fr"
+        self._arguments = arguments
+        self._client = client
+        self._lang = lang
+        self._steps: list[_Step] = []
+        self._reset()
+
+    def _reset(self) -> None:
+        self._cache: Result | None = None
+        self._failed: str | None = None
+        # The requests a script would repeat, and the steps it would not do.
+        self._requests: list[tuple[str, dict[str, Any]]] = []
+        self._unapplied: list[str] = []
+
+    def _with(self, *steps: _Step) -> Self:
+        query = copy.copy(self)
+        query._steps = [*self._steps, *steps]
+        query._reset()
+        return query
+
+    # The grammar ---------------------------------------------------------------
+
+    def filter(self, *predicates: pl.Expr, **named: Any) -> Self:
+        """Narrow the query. Steps apply in the order written.
+
+        `name=value` picks a table dimension, a source's filter or a column:
+        `geo="Canada"`, a list for several, "all" for every member,
+        `geo="provinces"` for the ten provinces, or a function of the name.
+        Polars expressions work too (`pl.col("gender") == "Women+"`): one on a
+        table dimension picks its members, like the keyword. A member that does
+        not exist is an error, also in `!=` and `~is_in`.
+        """
+        added = [_Where(expr=part) for p in predicates for part in _split_and(p)]
+        added += [_Where(name, value) for name, value in named.items()]
+        return self._with(*added)
+
+    def tail(self, n: int) -> Self:
+        """Keep the n latest periods of each series (polars' tail, by period)."""
+        if not self._can_tail:
+            raise MapleStatsError(f"tail() does not apply to {self._tool}.")
+        if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+            raise MapleStatsError("tail() takes one positive whole number.")
+        return self._with(_Tail(n))
+
+    def between(
+        self,
+        start: str | int | dt.date | None = None,
+        end: str | int | dt.date | None = None,
+    ) -> Self:
+        """Keep the periods from start to end, both included.
+
+        "2024", "2024-Q1", "2024-03" or a date; leave one out for an open range.
+        """
+        if not self._can_span:
+            raise MapleStatsError(f"between() does not apply to {self._tool}.")
+        return self._with(_Span(_period(start), _period(end)))
+
+    # Running -------------------------------------------------------------------
+
+    def collect(self) -> pl.DataFrame:
+        """Run the query (once) and return its rows."""
+        return self.result.data
+
+    @property
+    def result(self) -> Result:
+        """The rows with citation, provenance and the raw answer."""
+        if self._cache is None:
+            self._requests, self._unapplied = [], []
+            self._cache = self._run()
+        return self._cache
+
+    @property
+    def citation(self) -> list[str]:
+        """The source lines to carry with the values. Runs the query if needed."""
+        return self.result.citation
+
+    @property
+    def provenance(self) -> dict[str, Any]:
+        """Source, URL, dates, licence and caveats. Runs the query if needed."""
+        return self.result.provenance
+
+    def code(self, language: str = "python", lang: str = "en") -> str:
+        """A script that fetches the same data straight from the publisher.
+
+        language is "python", "r", "stata", "julia", "sas" or "excel"; not every
+        source has every one. Steps done on your machine are listed at its top.
+        """
+        self.result  # noqa: B018 - the requests made are what the script repeats
+        if len(self._requests) != 1:
+            raise MapleStatsError(
+                "This query took several requests; narrow each filter to one "
+                "value to get its script."
+            )
+        tool, arguments = self._requests[0]
+        written = self._client.reproduce_code(tool, arguments, language, lang)
+        scripts = written.get("scripts") or []
+        if not scripts:
+            notes = " ".join(map(str, written.get("notes") or []))
+            raise MapleStatsError(f"No {language} script for {tool}. {notes}")
+        script = scripts[0]["code"]
+        if self._unapplied:
+            mark = {"stata": "*", "julia": "#", "sas": "*", "excel": "//"}
+            note = "; ".join(self._unapplied)
+            script = (
+                f"{mark.get(language, '#')} Not in this script, apply after it: "
+                f"{note}\n{script}"
+            )
+        return script
+
+    # Used as a DataFrame -------------------------------------------------------
+
+    def __len__(self) -> int:
+        return self.collect().height
+
+    def __bool__(self) -> bool:
+        return True
+
+    def __getitem__(self, key: Any) -> Any:
+        return self.collect()[key]
+
+    def __iter__(self) -> Any:
+        return iter(self.collect())
+
+    def __getattr__(self, name: str) -> Any:
+        """Any other DataFrame method or attribute runs the query and uses it."""
+        if not name.startswith("_") and hasattr(pl.DataFrame, name):
+            return getattr(self.collect(), name)
+        raise AttributeError(
+            f"A maplestats query has no attribute {name!r}; .collect() gives its "
+            "polars DataFrame."
+        )
+
+    # Display -------------------------------------------------------------------
+
+    def _shown(self) -> Result | None:
+        """The result for display. A failed query is not sent again to show it."""
+        if self._cache is None and self._failed is None:
+            try:
+                return self.result
+            except Exception as error:  # noqa: BLE001 - shown, not raised
+                self._failed = f"{type(error).__name__}: {error}"
+        return self._cache
+
+    def __repr__(self) -> str:
+        """The query, then its data: showing a query runs it, once."""
+        lines = [f"<maplestats query: {self._tool}>"]
+        lines += [f"  {k} = {v!r}" for k, v in self._arguments.items()]
+        lines += [f"  {step}" for step in self._steps]
+        result = self._shown()
+        if result is None:
+            lines.append(str(self._failed))
+        else:
+            lines.append(repr(result.data))
+            lines += result.citation
+        return "\n".join(lines)
+
+    def _repr_html_(self) -> str:
+        """The same in a notebook: the data table and its source lines."""
+        result = self._shown()
+        if result is None:
+            return f"<pre>{html.escape(repr(self))}</pre>"
+        cited = "".join(f"<p>{html.escape(line)}</p>" for line in result.citation)
+        return result.data._repr_html_() + cited
+
+    # Planning and applying the steps -------------------------------------------
+
+    def _plan(
+        self, server: Callable[[_Where], bool]
+    ) -> tuple[list[_Step], int | None, str | None, str | None]:
+        """The steps left to run here, and the latest-n or span to ask for.
+
+        `server` takes a condition into the request and says so. A latest-n or a
+        span is asked of the server only when no step before it could change
+        which rows it keeps.
+        """
+        local = [s for s in self._steps if not (isinstance(s, _Where) and server(s))]
+        first = next((i for i, s in enumerate(local) if isinstance(s, _Tail)), None)
+        before = local[:first] if first is not None else local
+        blocked = any(
+            isinstance(s, _Span)
+            or not s.roots
+            or {clean_name(r) for r in s.roots} & _ROW_LEVEL
+            for s in before
+            if not isinstance(s, _Tail)
+        )
+        tail = local[first] if first is not None else None
+        latest = tail.n if isinstance(tail, _Tail) and not blocked else None
+        spans = [] if latest else [s for s in before if isinstance(s, _Span)]
+        start = max((_day(s.start, False) for s in spans if s.start), default=None)
+        end = min((_day(s.end, True) for s in spans if s.end), default=None)
+        self._unapplied = [
+            str(s) for s in local if s not in spans and not (latest and s is tail)
+        ]
+        return local, latest, start, end
+
+    def _keys(self, data: pl.DataFrame) -> list[str]:
+        """The columns that tell one series from another."""
+        return []
+
+    def _checked(self, column: str) -> bool:
+        """Whether a value this column does not have is a mistake."""
+        return True
+
+    def _apply(self, data: pl.DataFrame, steps: list[_Step]) -> pl.DataFrame:
+        fetched = data
+        for step in steps:
+            if not data.width:
+                break
+            if isinstance(step, _Tail):
+                rank = pl.col("ref_date").rank("dense", descending=True)
+                if keys := self._keys(data):
+                    rank = rank.over(keys)
+                data = data.filter(rank <= step.n)
+            elif isinstance(step, _Span):
+                if step.start:
+                    start = dt.date.fromisoformat(_day(step.start, False))
+                    data = data.filter(pl.col("ref_date") >= start)
+                if step.end:
+                    end = dt.date.fromisoformat(_day(step.end, True))
+                    data = data.filter(pl.col("ref_date") <= end)
+            elif step.expr is None:
+                data = self._match_column(data, fetched, str(step.name), step.value)
+            else:
+                data = self._evaluate(data, fetched, step.expr)
+        return data
+
+    def _evaluate(
+        self, data: pl.DataFrame, fetched: pl.DataFrame, expr: pl.Expr
+    ) -> pl.DataFrame:
+        """An expression, its column names read as filter(name=) reads them."""
+        aliases = {
+            root: _column(root, data.columns)
+            for root in expr.meta.root_names()
+            if root not in data.columns
+        }
+        for root, values in _compared(expr):
+            column = aliases.get(root, root)
+            if not (self._checked(column) and fetched[column].dtype == pl.String):
+                continue
+            known = fetched[column].drop_nulls().unique(maintain_order=True).to_list()
+            if (missing := [v for v in values if v not in known]) and fetched.height:
+                raise _unknown(f'"{column}"', missing, known)
+        named = data.with_columns(pl.col(c).alias(r) for r, c in aliases.items())
+        return named.filter(expr).drop(list(aliases))
+
+    def _match_column(
+        self, data: pl.DataFrame, fetched: pl.DataFrame, name: str, wanted: Any
+    ) -> pl.DataFrame:
+        """Rows whose column passes; a value that matches nothing is an error."""
+        column = _column(name, data.columns)
+        found = fetched[column].drop_nulls().unique(maintain_order=True).to_list()
+        folded = [_fold(v) for v in found]
+        if callable(wanted):
+            keep = [v for v in found if wanted(v)]
+        elif wanted == "all" and "all" not in folded:
+            return data
+        elif wanted == "provinces" and "provinces" not in folded:
+            keep = [v for v in found if _fold(v) in _PROVINCE_NAMES]
+        else:
+            asked = [_fold(v) for v in _as_list(wanted)]
+            keep = [v for v in found if _fold(v) in asked]
+            missing = [str(v) for v in _as_list(wanted) if _fold(v) not in folded]
+            if missing and fetched.height:
+                raise _unknown(f'"{column}"', missing, found)
+        return data.filter(
+            pl.col(column).is_in(pl.Series(keep, strict=False).implode())
+        )
+
+    def _finish(self, data: pl.DataFrame, raws: list[Any]) -> Result:
+        """The frame with the source of every request."""
+        cited = list(dict.fromkeys(line for raw in raws for line in citations(raw)))
+        about = dict(provenance(raws[0]))
+        if len(raws) > 1:
+            about.pop("limits", None)
+        tool, arguments = self._requests[0]
+        return Result(
+            data=data,
+            citation=cited,
+            provenance=about,
+            left_out={},
+            tool=tool,
+            arguments=arguments,
+            raw=raws[0] if len(raws) == 1 else raws,
+        )
+
+    # Requests ------------------------------------------------------------------
+
+    def _pages(
+        self,
+        tool: str,
+        arguments: dict[str, Any],
+        rows_of: Callable[[Any], list[dict[str, Any]]],
+        older: Callable[[dict[str, Any], str], tuple[str, dict[str, Any]]],
+        latest: int | None,
+    ) -> tuple[list[dict[str, Any]], list[Any]]:
+        """One request, then older pages until whole or `latest` periods are in."""
+        rows: list[dict[str, Any]] = []
+        raws: list[Any] = []
+        advice = "Narrow it with tail() or between()."
+        for _ in range(MAX_PAGES):
+            try:
+                raw = self._client.call_tool(tool, **arguments)
+            except MapleStatsError as error:
+                # Paged past the first period of the series.
+                if raws and re.search("no observation|latest_n must be", str(error)):
+                    return rows, raws
+                raise
+            raws.append(raw)
+            page = rows_of(raw)
+            rows = page + rows
+            trimmed = _TRIMMED.search(str(provenance(raw).get("limits") or ""))
+            if not trimmed:
+                _refuse_cut(tool, raw, advice)
+                return rows, raws
+            if latest and len({r["ref_date"] for r in rows}) >= latest:
+                return rows, raws
+            if not page or set(_TRANSFORMS) & set(arguments):
+                _refuse_cut(tool, raw, advice)
+            before = dt.date.fromisoformat(str(min(r["ref_date"] for r in page))[:10])
+            day = (before - dt.timedelta(days=1)).isoformat()
+            tool, arguments = older(arguments, day)
+        raise MapleStatsError(f"{tool} needs more than {MAX_PAGES} requests. {advice}")
+
+    def _run(self) -> Result:
+        raise NotImplementedError
 
 
 def _refuse_cut(tool: str, raw: Any, advice: str) -> None:
@@ -129,190 +630,64 @@ def _refuse_cut(tool: str, raw: Any, advice: str) -> None:
         )
 
 
-class Query:
-    """A request that has not been sent. See ms.table, ms.series and ms.query."""
+def _series_rows(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    """Tidy rows: the period, one column per dimension, the value and its codes."""
+    payload = resolve_shared_notes(raw)
+    rows: list[dict[str, Any]] = []
+    for series in payload.get("series") or [payload]:
+        series = with_computed_values(series)
+        context = series.get("context") or {}
+        dimensions = {
+            clean_name(m["dimension"]): m["member"]
+            for m in context.get("members") or []
+        }
+        for point in series.get("observations") or []:
+            row = {"ref_date": point.get("ref_period") or point.get("ref_date")}
+            row |= dimensions
+            row["value"] = point.get("value")
+            computed = point.get("transformed") or {}
+            if "value" in computed:
+                row["transformed_value"] = computed["value"]
+            row |= {
+                "unit": context.get("unit"),
+                "scale": context.get("scale"),
+                "scale_multiplier": point.get("scale_multiplier"),
+                "status": point.get("status"),
+                "symbol": point.get("symbol"),
+                "vector_id": series.get("vector_id"),
+                "coordinate": series.get("coordinate"),
+                "series_title": context.get("series_title"),
+                "decimals": point.get("decimals"),
+                "release_time": point.get("release_time"),
+            }
+            rows.append(row)
+    if failed := payload.get("failed"):
+        warnings.warn(f"Series not returned: {failed}", stacklevel=2)
+    return rows
 
-    _tool = ""
-    _can_tail = True
-    _can_span = True
 
-    def __init__(
-        self, arguments: dict[str, Any], client: Client, lang: str = "en"
-    ) -> None:
-        if lang == "fr":
-            arguments["lang"] = "fr"
-        self._arguments = arguments
-        self._client = client
-        self._lang = lang
-        self._named: list[tuple[str, Any]] = []
-        self._where: list[pl.Expr] = []
-        self._tail: int | None = None
-        self._start: str | None = None
-        self._end: str | None = None
-        self._cache: Result | None = None
-        self._calls: list[tuple[str, dict[str, Any]]] = []
-
-    def _copy(self) -> Self:
-        query = copy.copy(self)
-        query._named = list(self._named)
-        query._where = list(self._where)
-        query._cache = None
-        query._calls = []
-        return query
-
-    # The grammar ---------------------------------------------------------------
-
-    def filter(self, *predicates: pl.Expr, **named: Any) -> Self:
-        """Narrow the query. Calls add up, as polars filters do.
-
-        `name=value` picks a table dimension, a source's filter or a column
-        (`geo="Canada"`, a list for several, a function of the name for
-        conditions). Polars expressions, such as `pl.col("value") > 100`, are
-        applied to the rows after they arrive, within the periods of tail() or
-        between() (the whole history when neither is given).
-        """
-        query = self._copy()
-        query._where += list(predicates)
-        query._named += list(named.items())
-        return query
-
-    def tail(self, n: int) -> Self:
-        """Keep the n latest periods of each series (polars' tail, by period)."""
-        if not self._can_tail:
-            raise MapleStatsError(f"tail() does not apply to {self._tool}.")
-        if isinstance(n, bool) or not isinstance(n, int) or n < 1:
-            raise MapleStatsError("tail() takes one positive whole number.")
-        query = self._copy()
-        query._tail = n
-        return query
-
-    def between(
-        self,
-        start: str | int | dt.date | None = None,
-        end: str | int | dt.date | None = None,
-    ) -> Self:
-        """Keep the periods from start to end, both included.
-
-        "2024", "2024-03", "2024-03-01" or a date; leave one out for an open range.
-        """
-        if not self._can_span:
-            raise MapleStatsError(f"between() does not apply to {self._tool}.")
-        query = self._copy()
-        query._start, query._end = _period(start), _period(end)
-        return query
-
-    # Running -------------------------------------------------------------------
-
-    def collect(self) -> pl.DataFrame:
-        """Run the query (once) and return its rows."""
-        return self.result.data
-
-    @property
-    def result(self) -> Result:
-        """The rows with citation, provenance and the raw answer."""
-        if self._cache is None:
-            self._cache = self._run()
-        return self._cache
-
-    @property
-    def citation(self) -> list[str]:
-        """The source lines to carry with the values. Runs the query if needed."""
-        return self.result.citation
-
-    @property
-    def provenance(self) -> dict[str, Any]:
-        """Source, URL, dates, licence and caveats. Runs the query if needed."""
-        return self.result.provenance
-
-    def code(self, language: str = "python", lang: str = "en") -> str:
-        """A script that fetches the same data straight from the publisher.
-
-        language is "python", "r", "stata", "julia", "sas" or "excel"; not every
-        source has every one. Filters applied here to the rows are not in it.
-        """
-        self.result  # noqa: B018 - the calls made are what the script repeats
-        if len(self._calls) != 1:
-            raise MapleStatsError(
-                "This query took several calls; narrow each filter to one value "
-                "to get its script."
-            )
-        if self._where:
-            warnings.warn(
-                "The script does not apply the polars expressions of filter().",
-                stacklevel=2,
-            )
-        tool, arguments = self._calls[0]
-        written = self._client.reproduce_code(tool, arguments, language, lang)
-        scripts = written.get("scripts") or []
-        if not scripts:
-            notes = " ".join(map(str, written.get("notes") or []))
-            raise MapleStatsError(f"No {language} script for {tool}. {notes}")
-        return scripts[0]["code"]
-
-    def __repr__(self) -> str:
-        lines = [f"<maplestats query: {self._tool}>"]
-        lines += [f"  {k} = {v!r}" for k, v in self._arguments.items()]
-        lines += [f"  filter {k} = {v!r}" for k, v in self._named]
-        lines += [f"  filter {expr}" for expr in self._where]
-        if self._tail:
-            lines.append(f"  tail {self._tail}")
-        if self._start or self._end:
-            lines.append(f"  between {self._start} and {self._end}")
-        lines.append("Run with .collect().")
-        return "\n".join(lines)
-
-    def _fetch(self, tool: str, arguments: dict[str, Any]) -> Any:
-        self._calls.append((tool, arguments))
-        return self._client.call_tool(tool, **arguments)
-
-    def _result_of(self, data: pl.DataFrame, raws: list[Any]) -> Result:
-        """Apply the polars expressions and attach the source of each call."""
-        for expr in self._where:
-            data = data.filter(expr)
-        cited = list(dict.fromkeys(line for raw in raws for line in citations(raw)))
-        tool, arguments = self._calls[0]
-        return Result(
-            data=data,
-            citation=cited,
-            provenance=provenance(raws[0]),
-            left_out={},
-            tool=tool,
-            arguments=arguments,
-            raw=raws[0] if len(raws) == 1 else raws,
-        )
-
-    def _match_column(self, data: pl.DataFrame, name: str, wanted: Any) -> pl.DataFrame:
-        """Rows whose column passes; a value that matches nothing is an error."""
-        if not data.width:
-            return data
-        key = clean_name(name)
-        if key == "geo" and "geo" not in data.columns:
-            key = "geography"
-        column = next((c for c in data.columns if c == name), None) or next(
-            (c for c in data.columns if clean_name(c) == key), None
-        )
-        if column is None:
-            raise MapleStatsError(
-                f'No column "{name}". The result has: {", ".join(data.columns)}.'
-            )
-        found = data[column].drop_nulls().unique(maintain_order=True).to_list()
-        if callable(wanted):
-            keep = [v for v in found if wanted(v)]
-        else:
-            asked = [_fold(v) for v in _as_list(wanted)]
-            keep = [v for v in found if _fold(v) in asked]
-            missing = set(asked) - {_fold(v) for v in keep}
-            if missing and data.height:
-                shown = ", ".join(map(str, found[:12]))
-                raise MapleStatsError(
-                    f'No "{column}" equal to {sorted(missing)}. It has: {shown}.'
-                )
-        return data.filter(
-            pl.col(column).is_in(pl.Series(keep, strict=False).implode())
-        )
-
-    def _run(self) -> Result:
-        raise NotImplementedError
+def _missing_members(message: str, table: Any, given: dict[str, Any]) -> str | None:
+    """The server's list of unnamed dimensions, with a call to paste."""
+    found = re.search(r"needs one member named for: (.*?)\. Fix:", message, re.DOTALL)
+    if not found:
+        return None
+    lines, call = [], {clean_name(k): v for k, v in given.items()}
+    for part in found[1].split(" | "):
+        name, _, listed = part.partition(': "')
+        members = re.findall(r'"([^"]*)"', '"' + listed)
+        total = re.search(r"\((\d[\d,]*) members", listed)
+        more = f" ({total[1]} in all)" if total else ""
+        lines.append(f"  {clean_name(name)}: {', '.join(map(repr, members[:4]))}{more}")
+        call[clean_name(name)] = members[0] if members else "..."
+    pasted = ", ".join(
+        f"{k}={v!r}" if k.isidentifier() else f"**{{{k!r}: {v!r}}}"
+        for k, v in call.items()
+    )
+    return (
+        f"Table {table} needs a member for {len(lines)} more dimension(s):\n"
+        + "\n".join(lines)
+        + f'\nFor example:\n  ms.table("{table}").filter({pasted})'
+    )
 
 
 class TableQuery(Query):
@@ -320,15 +695,21 @@ class TableQuery(Query):
 
     _tool = "wds_get_data_from_cube_coord"
 
-    def _dimensions(self, members: bool) -> list[dict[str, Any]]:
-        """The table's dimensions, with every member name when asked."""
+    def _keys(self, data: pl.DataFrame) -> list[str]:
+        return [c for c in ("vector_id", "coordinate") if c in data.columns]
+
+    def _checked(self, column: str) -> bool:
+        return column not in _TABLE_COLUMNS
+
+    def _dimensions(self) -> list[dict[str, Any]]:
+        """The table's dimensions with every member's name and id."""
         found: dict[str, dict[str, Any]] = {}
         offset = 0
         while True:
             raw = self._client.call_tool(
                 "wds_get_cube_metadata",
                 product_id=self._arguments["product_id"],
-                member_limit=2000 if members else 1,
+                member_limit=2000,
                 member_offset=offset,
                 footnote_limit=0,
             )
@@ -343,10 +724,11 @@ class TableQuery(Query):
                     },
                 )
                 entry["members"] += [
-                    m[f"member_name_{self._lang}"] for m in dimension["members"]
+                    (m[f"member_name_{self._lang}"], m.get("member_id"))
+                    for m in dimension["members"]
                 ]
                 more |= dimension["member_count"] > offset + 2000
-            if not (members and more):
+            if not more:
                 return list(found.values())
             offset += 2000
 
@@ -359,122 +741,150 @@ class TableQuery(Query):
         for dimension, full in names:
             if full == key:
                 return dimension
-        if key == "geo":
-            found = [d for d, full in names if full.startswith("geo")]
-        else:
-            found = [d for d, full in names if full.startswith(key + "_")]
-        unique = list({d["en"]: d for d in found}.values())
+        if key in _TABLE_COLUMNS:
+            return None
+        start = "geo" if key == "geo" else key + "_"
+        unique = list(
+            {d["en"]: d for d, full in names if full.startswith(start)}.values()
+        )
         if len(unique) > 1:
             listed = ", ".join(d[self._lang] for d in unique)
             raise MapleStatsError(f'"{name}" could be {listed}: name one in full.')
-        return unique[0] if unique else None
+        if unique:
+            return unique[0]
+        listed = ", ".join(d[self._lang] for d in dimensions)
+        raise MapleStatsError(
+            f'The table has no dimension or column "{name}". '
+            f"Its dimensions are: {listed}."
+        )
 
-    def _members(self) -> tuple[dict[str, list[Any]], list[tuple[str, Any]]]:
-        """The members to ask the server for, and the filters left for the rows."""
+    def _pick(self, where: _Where, label: str, names: list[str]) -> list[str]:
+        """The members a condition on one dimension keeps."""
+        what = f'member of "{label}"'
+        if where.expr is not None:
+            for _, values in _compared(where.expr):
+                if missing := [v for v in values if v not in names]:
+                    raise _unknown(what, missing, names)
+            table = pl.DataFrame({root: names for root in where.roots})
+            return table.filter(where.expr)[where.roots[0]].to_list()
+        value = where.value
+        folded = {_fold(n): n for n in names}
+        if callable(value):
+            return [n for n in names if value(n)]
+        if value == "all" and "all" not in folded:
+            return names
+        if value == "provinces" and "provinces" not in folded:
+            return [n for n in names if _fold(n) in _PROVINCE_NAMES]
+        asked = [str(v) for v in _as_list(value)]
+        if missing := [v for v in asked if _fold(v) not in folded]:
+            raise _unknown(what, missing, names)
+        return [folded[_fold(v)] for v in asked]
+
+    def _members(
+        self,
+    ) -> tuple[dict[str, list[Any]], list[_Step], int | None, str | None, str | None]:
+        """The members to ask for, the steps left, the latest-n and the span."""
+        conditions = [s for s in self._steps if isinstance(s, _Where)]
+        roots = [clean_name(r) for s in conditions for r in s.roots]
+        dimensions = (
+            self._dimensions() if any(r not in _TABLE_COLUMNS for r in roots) else []
+        )
+        chosen: dict[str, list[str]] = {}
+        needed: dict[str, list[str]] = {}
+        labelled = {d[self._lang] or d["en"]: d for d in dimensions}
+
+        def server(where: _Where) -> bool:
+            if not dimensions:
+                return False
+            found = {r: self._find_dimension(r, dimensions) for r in where.roots}
+            hit = {d[self._lang] or d["en"]: d for d in found.values() if d}
+            if len(hit) == 1 and all(found.values()):
+                label, dimension = next(iter(hit.items()))
+                names = [name for name, _ in dimension["members"]]
+                keep = self._pick(where, label, names)
+                before = chosen.get(label, keep)
+                chosen[label] = [n for n in dict.fromkeys(before) if n in keep]
+                if not chosen[label]:
+                    raise MapleStatsError(f'No member of "{label}" passes: {where}.')
+                return True
+            # Across dimensions: all their members are asked for, filtered here.
+            for label, dimension in hit.items():
+                needed[label] = [name for name, _ in dimension["members"]]
+            if where.expr is not None:
+                for root, values in _compared(where.expr):
+                    if dimension := found.get(root):
+                        names = [name for name, _ in dimension["members"]]
+                        if missing := [v for v in values if v not in names]:
+                            raise _unknown(f'member of "{root}"', missing, names)
+            return False
+
+        local, latest, start, end = self._plan(server)
+        for label, names in needed.items():
+            chosen.setdefault(label, list(dict.fromkeys(names)))
+        wanted = math.prod(len(v) for v in chosen.values())
+        if wanted > MAX_SERIES:
+            product = self._arguments["product_id"]
+            raise MapleStatsError(
+                f"That is {wanted} series, more than the {MAX_SERIES} a query "
+                f"fetches. Narrow the filter, or use ms.download({product!r})."
+            )
+        # A name several members share is sent as their ids.
         members: dict[str, list[Any]] = {}
-        kept: list[tuple[str, Any]] = []
-        if not self._named:
-            return members, kept
-        full = any(callable(value) for _, value in self._named)
-        dimensions = self._dimensions(full)
-        for name, value in self._named:
-            dimension = self._find_dimension(name, dimensions)
-            if dimension is None:
-                if clean_name(name) not in _TABLE_COLUMNS:
-                    listed = ", ".join(d[self._lang] for d in dimensions)
-                    raise MapleStatsError(
-                        f'The table has no dimension or column "{name}". '
-                        f"Its dimensions are: {listed}."
-                    )
-                kept.append((name, value))
-                continue
-            label = dimension[self._lang] or dimension["en"]
-            if callable(value):
-                chosen = [m for m in dimension["members"] if value(m)]
-            else:
-                chosen = _as_list(value)
-            if label in members:
-                narrower = {_fold(v) for v in chosen}
-                chosen = [v for v in members[label] if _fold(v) in narrower]
-            if not chosen:
-                raise MapleStatsError(f'No member of "{label}" passes the filters.')
-            members[label] = chosen
-        return members, kept
-
-    def _series_rows(self, raw: dict[str, Any]) -> list[dict[str, Any]]:
-        """Tidy rows: the period, one column per dimension, the value and its codes."""
-        payload = resolve_shared_notes(raw)
-        listed = payload.get("series") or [payload]
-        rows: list[dict[str, Any]] = []
-        for series in listed:
-            series = with_computed_values(series)
-            context = series.get("context") or {}
-            dimensions = {
-                clean_name(m["dimension"]): m["member"]
-                for m in context.get("members") or []
-            }
-            for point in series.get("observations") or []:
-                row = {"ref_period": point.get("ref_period") or point.get("ref_date")}
-                row |= dimensions
-                row["value"] = point.get("value")
-                computed = point.get("transformed") or {}
-                if "value" in computed:
-                    row["transformed_value"] = computed["value"]
-                row |= {
-                    "unit": context.get("unit"),
-                    "scale": context.get("scale"),
-                    "scale_multiplier": point.get("scale_multiplier"),
-                    "status": point.get("status"),
-                    "symbol": point.get("symbol"),
-                    "vector_id": series.get("vector_id"),
-                    "coordinate": series.get("coordinate"),
-                    "series_title": context.get("series_title"),
-                    "decimals": point.get("decimals"),
-                    "release_time": point.get("release_time"),
-                }
-                rows.append(row)
-        failed = payload.get("failed")
-        if failed:
-            warnings.warn(f"Series not returned: {failed}", stacklevel=2)
-        return rows
+        for label, names in chosen.items():
+            every = labelled[label]["members"]
+            members[label] = []
+            for name in names:
+                ids = [str(i) for n, i in every if n == name]
+                members[label] += ids if len(ids) > 1 else [name]
+        return members, local, latest, start, end
 
     def _run(self) -> Result:
-        members, kept = self._members()
+        members, local, latest, start, end = self._members()
         arguments = dict(self._arguments)
-        # An empty `members` makes the server list the dimensions it needs.
-        arguments["members"] = {
-            k: v[0] if len(v) == 1 else v for k, v in members.items()
-        }
-        start, end = self._start, self._end
-        # Filters on the rows are over the whole history unless a span says otherwise.
-        if (kept or self._where) and not (start or end or self._tail):
-            start = "1800"
-        if start:
-            arguments["start_period"] = start
-        if end:
-            arguments["end_period"] = end
-        if self._tail and not (start or end):
-            arguments["latest_n"] = self._tail
-        product = self._arguments["product_id"]
-        advice = f"Narrow it with filter(), tail() or between(), or use ms.download({product!r})."
+        if latest:
+            arguments["latest_n"] = latest
+        else:
+            arguments["start_period"] = start or FIRST_DAY
+            if end:
+                arguments["end_period"] = end
+
+        def call(picked: dict[str, list[Any]]) -> dict[str, Any]:
+            # An empty `members` makes the server list the dimensions it needs.
+            one = {k: v[0] if len(v) == 1 else v for k, v in picked.items()}
+            return arguments | {"members": one}
+
+        def older(sent: dict[str, Any], day: str) -> tuple[str, dict[str, Any]]:
+            sent = {k: v for k, v in sent.items() if k != "latest_n"}
+            sent.setdefault("start_period", FIRST_DAY)
+            return self._tool, sent | {"end_period": day}
+
+        def fetch(picked: dict[str, list[Any]]) -> tuple[list[Any], list[Any]]:
+            return self._pages(self._tool, call(picked), _series_rows, older, latest)
+
+        self._requests.append((self._tool, call(members)))
         try:
-            raw = self._fetch(self._tool, arguments)
+            if math.prod(len(v) for v in members.values()) == 1:
+                rows, raws = fetch(members)
+            else:
+                # All series in one request; one at a time only when trimmed.
+                raw = self._client.call_tool(self._tool, **call(members))
+                if _TRIMMED.search(str(provenance(raw).get("limits") or "")):
+                    rows, raws = [], []
+                    for combination in itertools.product(*members.values()):
+                        one = {
+                            k: [v] for k, v in zip(members, combination, strict=True)
+                        }
+                        more, seen = fetch(one)
+                        rows, raws = rows + more, raws + seen
+                else:
+                    _refuse_cut(self._tool, raw, "Name fewer members.")
+                    rows, raws = _series_rows(raw), [raw]
         except MapleStatsError as error:
-            if "needs one member" in str(error):
-                raise MapleStatsError(
-                    f"{error}\nIn Python, add them with filter(), for example "
-                    'filter(**{"Dimension name": "member"}).'
-                ) from None
-            if "one call takes" in str(error):
-                raise MapleStatsError(f"{error} {advice}") from None
+            table = self._arguments["product_id"]
+            if said := _missing_members(str(error), table, call(members)["members"]):
+                raise MapleStatsError(said) from None
             raise
-        _refuse_cut(self._tool, raw, advice)
-        data = _frame(self._series_rows(raw))
-        for name, value in kept:
-            data = self._match_column(data, name, value)
-        if self._tail and (start or end):
-            data = _latest_periods(data, "ref_period", self._tail)
-        return self._result_of(data, [raw])
+        return self._finish(self._apply(_frame(rows), local), raws)
 
 
 class VectorQuery(TableQuery):
@@ -482,28 +892,68 @@ class VectorQuery(TableQuery):
 
     _tool = "wds_get_data_from_vectors"
 
+    def _keys(self, data: pl.DataFrame) -> list[str]:
+        return ["vector_id"]
+
     def _run(self) -> Result:
-        tool, arguments = self._tool, dict(self._arguments)
-        start, end = self._start, self._end
-        if (self._named or self._where) and not (start or end or self._tail):
-            start = "1800"
-        if start or end:
+        local, latest, start, end = self._plan(lambda where: False)
+        ids = self._arguments["vector_ids"]
+        by_range = "wds_get_data_by_reference_period_range"
+
+        def call(some: list[int]) -> tuple[str, dict[str, Any]]:
+            arguments = dict(self._arguments, vector_ids=some)
+            if latest:
+                return self._tool, arguments | {"latest_n": latest}
             # This tool wants both ends.
-            tool = "wds_get_data_by_reference_period_range"
-            arguments["start_ref_period"] = _day(start or "1800", last=False)
-            arguments["end_ref_period"] = _day(
-                end or dt.date.today().isoformat(), last=True
-            )
-        elif self._tail:
-            arguments["latest_n"] = self._tail
-        raw = self._fetch(tool, arguments)
-        _refuse_cut(tool, raw, "Narrow it with tail() or between().")
-        data = _frame(self._series_rows(raw))
-        for name, value in self._named:
-            data = self._match_column(data, name, value)
-        if self._tail and (start or end):
-            data = _latest_periods(data, "ref_period", self._tail)
-        return self._result_of(data, [raw])
+            return by_range, arguments | {
+                "start_ref_period": start or FIRST_DAY,
+                "end_ref_period": end or LAST_DAY,
+            }
+
+        def older(sent: dict[str, Any], day: str) -> tuple[str, dict[str, Any]]:
+            sent = {k: v for k, v in sent.items() if k != "latest_n"}
+            sent.setdefault("start_ref_period", FIRST_DAY)
+            return by_range, sent | {"end_ref_period": day}
+
+        def fetch(some: list[int]) -> tuple[list[Any], list[Any]]:
+            return self._pages(*call(some), _series_rows, older, latest)
+
+        self._requests.append(call(ids))
+        if len(ids) == 1:
+            rows, raws = fetch(ids)
+        else:
+            tool, arguments = call(ids)
+            raw = self._client.call_tool(tool, **arguments)
+            if _TRIMMED.search(str(provenance(raw).get("limits") or "")):
+                rows, raws = [], []
+                for one in ids:
+                    more, seen = fetch([one])
+                    rows, raws = rows + more, raws + seen
+            else:
+                _refuse_cut(tool, raw, "Ask for fewer series.")
+                rows, raws = _series_rows(raw), [raw]
+        data = _frame(rows)
+        if data.height:
+            data = data.sort("vector_id", "ref_date", maintain_order=True)
+        return self._finish(self._apply(data, local), raws)
+
+
+def _boc_rows(raw: Any) -> list[dict[str, Any]]:
+    payload = with_computed_values(resolve_shared_notes(raw))
+    about = payload.get("series") or {}
+    rows = []
+    for point in payload.get("observations") or []:
+        values = point.get("values") or {}
+        computed = point.get("transformed") or {}
+        for name in dict.fromkeys([*values, *computed]):
+            row = {"ref_date": point.get("ref_date"), "series": name}
+            row["value"] = values.get(name)
+            if computed:
+                row["transformed_value"] = computed.get(name)
+            row["label"] = (about.get(name) or {}).get("label")
+            row["unit"] = (about.get(name) or {}).get("unit")
+            rows.append(row)
+    return rows
 
 
 class SeriesQuery(Query):
@@ -511,41 +961,45 @@ class SeriesQuery(Query):
 
     _tool = "boc_get_observations"
 
+    def _keys(self, data: pl.DataFrame) -> list[str]:
+        return ["series"]
+
     def _run(self) -> Result:
-        arguments = dict(self._arguments)
-        start, end = self._start, self._end
-        if (self._named or self._where) and not (start or end or self._tail):
-            start = "1800"
-        if start:
-            arguments["start_date"] = _day(start, last=False)
-        if end:
-            arguments["end_date"] = _day(end, last=True)
-        if self._tail and not (start or end):
-            arguments["recent"] = self._tail
-        raw = self._fetch(self._tool, arguments)
-        _refuse_cut(self._tool, raw, "Narrow it with tail() or between().")
-        payload = with_computed_values(resolve_shared_notes(raw))
-        about = payload.get("series") or {}
-        rows = []
-        for point in payload.get("observations") or []:
-            values = point.get("values") or {}
-            computed = point.get("transformed") or {}
-            for name in dict.fromkeys([*values, *computed]):
-                row = {"date": point.get("ref_date"), "series": name}
-                row["value"] = values.get(name)
-                if computed:
-                    row["transformed_value"] = computed.get(name)
-                row["label"] = (about.get(name) or {}).get("label")
-                row["unit"] = (about.get(name) or {}).get("unit")
-                rows.append(row)
+        local, latest, start, end = self._plan(lambda where: False)
+        names = self._arguments["series_names"]
+
+        def call(some: list[str]) -> dict[str, Any]:
+            arguments = dict(self._arguments, series_names=some)
+            if latest:
+                return arguments | {"recent": latest}
+            arguments["start_date"] = start or FIRST_DAY
+            return arguments | ({"end_date": end} if end else {})
+
+        def older(sent: dict[str, Any], day: str) -> tuple[str, dict[str, Any]]:
+            sent = {k: v for k, v in sent.items() if k != "recent"}
+            sent.setdefault("start_date", FIRST_DAY)
+            return self._tool, sent | {"end_date": day}
+
+        def fetch(some: list[str]) -> tuple[list[Any], list[Any]]:
+            return self._pages(self._tool, call(some), _boc_rows, older, latest)
+
+        self._requests.append((self._tool, call(names)))
+        if len(names) == 1:
+            rows, raws = fetch(names)
+        else:
+            raw = self._client.call_tool(self._tool, **call(names))
+            if _TRIMMED.search(str(provenance(raw).get("limits") or "")):
+                rows, raws = [], []
+                for one in names:
+                    more, seen = fetch([one])
+                    rows, raws = rows + more, raws + seen
+            else:
+                _refuse_cut(self._tool, raw, "Ask for fewer series.")
+                rows, raws = _boc_rows(raw), [raw]
         data = _frame(rows)
         if data.height:
-            data = data.sort("series", "date", maintain_order=True)
-        for name, value in self._named:
-            data = self._match_column(data, name, value)
-        if self._tail and (start or end):
-            data = _latest_periods(data, "date", self._tail)
-        return self._result_of(data, [raw])
+            data = data.sort("series", "ref_date", maintain_order=True)
+        return self._finish(self._apply(data, local), raws)
 
 
 class ToolQuery(Query):
@@ -561,18 +1015,20 @@ class ToolQuery(Query):
         self._tool = tool
 
     def _run(self) -> Result:
-        self._calls.append((self._tool, dict(self._arguments)))
+        self._requests.append((self._tool, dict(self._arguments)))
+        local = self._plan(lambda where: False)[0]
         result = self._client.get_data(self._tool, **self._arguments)
-        if self._named or self._where:
-            _refuse_cut(
-                self._tool, result.raw, "Ask the tool for less, or for more rows."
-            )
+        advice = "Ask the tool for less, or for more rows."
+        if local:
+            _refuse_cut(self._tool, result.raw, advice)
+        elif isinstance(result.raw, dict):
+            limits = str(provenance(result.raw).get("limits") or "")
+            if _TRIMMED.search(limits):
+                _refuse_cut(self._tool, result.raw, advice)
         data = result.data
-        for name, value in self._named:
-            data = self._match_column(data, name, value)
-        for expr in self._where:
-            data = data.filter(expr)
-        result.data = data
+        if "ref_period" in data.columns and "ref_date" not in data.columns:
+            data = data.rename({"ref_period": "ref_date"})
+        result.data = self._apply(data, local)
         return result
 
 
@@ -582,6 +1038,7 @@ class CmhcQuery(Query):
     _tool = "cmhc_get_table_data"
     # Filters the server applies itself.
     _SERVER = ("dwelling_type", "dwelling_type_desc_en", "season")
+    _PLACES = ("geo", "geography", "province", "metro", "cma")
 
     def __init__(
         self,
@@ -594,8 +1051,12 @@ class CmhcQuery(Query):
         super().__init__(arguments, client, lang)
         self._by = clean_name(by)
         self._series = clean_name(over) in ("historical_time_periods", "timeseries")
-        self._over = "period" if self._series else clean_name(over)
+        self._over = "ref_date" if self._series else clean_name(over)
         self._can_tail = self._can_span = self._series
+
+    def _keys(self, data: pl.DataFrame) -> list[str]:
+        keys = ("geography", "dwelling_type", self._by)
+        return [c for c in keys if c in data.columns]
 
     def _geography(self, kind: str, name: str) -> dict[str, str]:
         """The server's geography for a name; `geo` must be one kind only."""
@@ -622,54 +1083,74 @@ class CmhcQuery(Query):
 
     def _run(self) -> Result:
         arguments = dict(self._arguments)
-        places: list[tuple[str, Any]] = []
-        server: dict[str, str] = {}
-        local: list[tuple[str, Any]] = []
-        for name, value in self._named:
-            key = clean_name(name)
-            if key in ("geo", "geography", "province", "metro", "cma"):
-                kind = {"geography": "geo", "cma": "metro"}.get(key, key)
-                places += [(kind, v) for v in _as_list(value)]
-            elif key in (self._by, self._over, "value", "flag"):
-                local.append((name, value))
-            elif key in self._SERVER:
-                if callable(value) or len(_as_list(value)) != 1:
-                    raise MapleStatsError(f"CMHC takes one value of {name} a query.")
-                server[key] = str(_as_list(value)[0])
+        asked: dict[str, list[str]] = {}
+
+        def server(where: _Where) -> bool:
+            keys = [clean_name(r) for r in where.roots]
+            if not set(keys) & {*self._PLACES, *self._SERVER}:
+                return False
+            if where.expr is None:
+                if callable(where.value):
+                    raise MapleStatsError(f"CMHC takes names for {keys[0]}.")
+                values = [str(v) for v in _as_list(where.value)]
             else:
-                raise MapleStatsError(
-                    f'CMHC has no filter "{name}" here: use geo, province, metro, '
-                    f"dwelling_type, season, {self._by} or {self._over}."
-                )
-        if server:
-            arguments["filters"] = server
+                found = _equality(where.expr)
+                if len(keys) != 1 or not found or not found[2]:
+                    raise MapleStatsError(
+                        f"CMHC picks {' and '.join(keys)} by name: use "
+                        "filter(name=...), == or is_in()."
+                    )
+                values = found[1]
+            key = {"geography": "geo", "cma": "metro"}.get(keys[0], keys[0])
+            if key in asked:
+                kept = [v for v in asked[key] if _fold(v) in map(_fold, values)]
+                if not kept:
+                    raise MapleStatsError(f"No {key} passes both filters.")
+                values = kept
+            asked[key] = values
+            return True
+
+        local = self._plan(server)[0]
+        filters: dict[str, str] = {}
+        places: list[tuple[str, str]] = []
+        for key, values in asked.items():
+            if key in self._SERVER:
+                if len(values) != 1:
+                    raise MapleStatsError(f"CMHC takes one value of {key} a query.")
+                filters[key] = values[0]
+            elif values == ["provinces"]:
+                raw = self._client.call_tool("cmhc_list_provinces")
+                places += [
+                    ("province", p["id"])
+                    for p in raw["provinces"]
+                    if _fold(p["name"]) in _PROVINCE_NAMES
+                ]
+            else:
+                places += [(key, v) for v in values]
+        if filters:
+            arguments["filters"] = filters
+        if len(places) > MAX_PLACES:
+            raise MapleStatsError(f"Ask for at most {MAX_PLACES} places.")
         raws, rows = [], []
         for kind, place in places or [("geo", "Canada")]:
-            raw = self._fetch(self._tool, arguments | self._geography(kind, str(place)))
+            call = arguments | self._geography(kind, place)
+            self._requests.append((self._tool, call))
+            raw = self._client.call_tool(self._tool, **call)
+            _refuse_cut(self._tool, raw, "Ask for less.")
             raws.append(raw)
             for line in raw["rows"]:
                 period = line["period"]
+                day = _cmhc_date(period) if self._series else period
                 for column, cell in line["values"].items():
-                    row: dict[str, Any] = {self._over: period}
-                    if self._series:
-                        row["date"] = _cmhc_date(period)
+                    row: dict[str, Any] = {self._over: day}
                     row["geography"] = raw.get("geography_name")
                     if raw.get("dwelling_type"):
-                        row.setdefault("dwelling_type", raw["dwelling_type"])
+                        row["dwelling_type"] = raw["dwelling_type"]
                     row[self._by] = column
                     row["value"] = cell.get("value")
                     row["flag"] = cell.get("flag")
                     rows.append(row)
-        data = _frame(rows)
-        if self._start:
-            data = data.filter(pl.col("date") >= _as_date(self._start, last=False))
-        if self._end:
-            data = data.filter(pl.col("date") <= _as_date(self._end, last=True))
-        for name, value in local:
-            data = self._match_column(data, name, value)
-        if self._tail:
-            data = _latest_periods(data, "date", self._tail)
-        return self._result_of(data, raws)
+        return self._finish(self._apply(_frame(rows), local), raws)
 
 
 _MONTHS = {name.casefold(): i for i, name in enumerate(calendar.month_name) if name}
@@ -685,77 +1166,114 @@ def _cmhc_date(period: str) -> str | None:
     return f"{year[0]}-{month:02d}-01"
 
 
-def _as_date(period: str, last: bool) -> dt.date:
-    return dt.date.fromisoformat(_day(period, last))
-
-
 class AlbertaQuery(Query):
     """An Alberta Economic Dashboard table."""
 
     _tool = "ab_economic_get_data"
 
-    def _columns(self) -> list[str]:
-        raw = self._client.call_tool(
-            "ab_economic_get_table_fields", table=self._arguments["table"]
-        )
-        return [column["name"] for column in raw["columns"]]
-
-    def _choices(self) -> tuple[dict[str, list[Any]], list[tuple[str, Any]]]:
-        """Column values the server filters on, and functions applied here."""
-        choices: dict[str, list[Any]] = {}
-        local: list[tuple[str, Any]] = []
-        if not self._named:
-            return choices, local
-        columns = self._columns()
-        for name, value in self._named:
-            key = clean_name(name)
-            key = "geo_name" if key == "geo" else key
-            column = next((c for c in columns if clean_name(c) == key), None)
-            if column is None:
-                listed = ", ".join(columns)
-                raise MapleStatsError(f'No column "{name}". The table has: {listed}.')
-            if callable(value) or column in ("Date", "Value"):
-                local.append((column, value))
-                continue
-            chosen = _as_list(value)
-            if column in choices:
-                chosen = [v for v in choices[column] if v in chosen]
-            if not chosen:
-                raise MapleStatsError(f'No value of "{column}" passes the filters.')
-            choices[column] = chosen
-        return choices, local
+    def _keys(self, data: pl.DataFrame) -> list[str]:
+        return [c for c in data.columns if c not in ("ref_date", "value")]
 
     def _run(self) -> Result:
-        choices, local = self._choices()
+        table = self._arguments["table"]
+        columns: list[str] = []
+        if any(isinstance(s, _Where) for s in self._steps):
+            fields = self._client.call_tool("ab_economic_get_table_fields", table=table)
+            columns = [column["name"] for column in fields["columns"]]
+        choices: dict[str, list[str]] = {}
+
+        def server(where: _Where) -> bool:
+            names = {clean_name(c): c for c in columns}
+            found = []
+            for root in where.roots:
+                key = {"geo": "geo_name", "ref_date": "date"}.get(
+                    clean_name(root), clean_name(root)
+                )
+                if key not in names:
+                    listed = ", ".join(columns)
+                    raise MapleStatsError(f'No column "{root}". It has: {listed}.')
+                found.append(names[key])
+            if len(found) != 1 or found[0] in ("Date", "Value"):
+                return False
+            column = found[0]
+            if where.expr is None:
+                if callable(where.value) or where.value == "provinces":
+                    return False
+                if where.value == "all":
+                    return True
+                values = [str(v) for v in _as_list(where.value)]
+            else:
+                equal = _equality(where.expr)
+                if not equal or not equal[2]:
+                    return False
+                values = equal[1]
+            if column in choices:
+                values = [v for v in choices[column] if v in values]
+            if not values:
+                raise MapleStatsError(f'No value of "{column}" passes: {where}.')
+            choices[column] = values
+            return True
+
+        local, _, start, end = self._plan(server)
         arguments = dict(self._arguments, limit=2000)
-        if self._start:
-            arguments["start_date"] = _day(self._start, last=False)
-        if self._end:
-            arguments["end_date"] = _day(self._end, last=True)
+        if start:
+            arguments["start_date"] = start
+        if end:
+            arguments["end_date"] = end
+        wanted = math.prod(len(v) for v in choices.values())
+        if wanted > MAX_SERIES:
+            raise MapleStatsError(f"That is {wanted} requests; narrow the filter.")
         raws, rows = [], []
         for combination in itertools.product(*choices.values()):
             call = dict(arguments)
             if choices:
-                call["filters"] = dict(zip(choices, map(str, combination), strict=True))
-            raw = self._fetch(self._tool, call)
+                call["filters"] = dict(zip(choices, combination, strict=True))
+            self._requests.append((self._tool, call))
+            rows += self._whole(call, raws)
+        data = _frame(
+            [
+                {
+                    ("ref_date" if k == "Date" else clean_name(k)): v
+                    for k, v in row.items()
+                }
+                for row in rows
+            ]
+        )
+        if data.height:
+            data = data.sort("ref_date", maintain_order=True)
+        return self._finish(self._apply(data, local), raws)
+
+    def _whole(self, call: dict[str, Any], raws: list[Any]) -> list[dict[str, Any]]:
+        """Every row of one request, paged back by date when the dashboard cuts."""
+        rows: list[dict[str, Any]] = []
+        page_call = call
+        for _ in range(MAX_PAGES):
+            raw = self._client.call_tool(self._tool, **page_call)
             raws.append(raw)
-            found = raw["rows"]
-            if raw["total_rows"] > raw["returned_count"]:
-                # The oldest date returned may be incomplete; newer ones are whole.
-                dates = {row["Date"] for row in found}
-                if not self._tail or len(dates) <= self._tail or local or self._where:
-                    raise MapleStatsError(
-                        f"{raw['total_rows']:,} rows match and one call returns "
-                        f"{raw['returned_count']:,}: filter to fewer series, or "
-                        "narrow with between()."
-                    )
-            rows += found
-        data = _frame([{clean_name(k): v for k, v in row.items()} for row in rows])
-        for name, value in local:
-            data = self._match_column(data, clean_name(name), value)
-        if self._tail:
-            data = _latest_periods(data, "date", self._tail)
-        return self._result_of(data, raws)
+            page = raw["rows"]
+            if raw["total_rows"] <= raw["returned_count"]:
+                if not rows and not page and "filters" in call:
+                    # No rows at all, at any date, means a value that is not there.
+                    probe: dict[str, Any] = {
+                        k: call[k] for k in ("table", "filters")
+                    } | {"limit": 1}
+                    if not self._client.call_tool(self._tool, **probe)["total_rows"]:
+                        raise MapleStatsError(
+                            f"No rows for {call['filters']}: check the values with "
+                            "ab_economic_get_table_fields."
+                        )
+                return page + rows
+            # The oldest date of a cut page may be incomplete: read it again.
+            oldest = min(row["Date"] for row in page)
+            whole = [row for row in page if row["Date"] > oldest]
+            if not whole:
+                break
+            rows = whole + rows
+            page_call = call | {"end_date": str(oldest)[:10]}
+        raise MapleStatsError(
+            "This is more than the dashboard sends: filter to fewer series, or "
+            "narrow with between()."
+        )
 
 
 class IsqQuery(Query):
@@ -766,11 +1284,14 @@ class IsqQuery(Query):
     _can_span = False
 
     def _run(self) -> Result:
+        local = self._plan(lambda where: False)[0]
         raws, rows, offset = [], [], 0
-        while True:
-            raw = self._fetch(
-                self._tool, dict(self._arguments, offset=offset, max_rows=5000)
-            )
+        self._requests.append(
+            (self._tool, dict(self._arguments, offset=0, max_rows=5000))
+        )
+        for _ in range(MAX_PAGES):
+            call: dict[str, Any] = dict(self._arguments, offset=offset, max_rows=5000)
+            raw = self._client.call_tool(self._tool, **call)
             raws.append(raw)
             found = raw.get("rows") or []
             # ISQ's signs (r revised, p provisional, F unreliable) stay with the row.
@@ -780,16 +1301,14 @@ class IsqQuery(Query):
             offset += raw.get("returned_count") or 0
             if not raw.get("returned_count") or offset >= raw.get("total_rows", 0):
                 break
+        else:
+            raise MapleStatsError("This table is too long to read in one query.")
         if raws[0].get("kind") == "static":
             raise MapleStatsError(
                 "This ISQ table is a fixed layout, not rows: use "
                 'ms.get_data("isq_get_table", table=...) for its cells.'
             )
-        del self._calls[1:]
-        data = _frame(rows)
-        for name, value in self._named:
-            data = self._match_column(data, name, value)
-        return self._result_of(data, raws[:1])
+        return self._finish(self._apply(_frame(rows), local), raws[:1])
 
 
 # Entry points ------------------------------------------------------------------
@@ -821,9 +1340,11 @@ def series_query(
 ) -> SeriesQuery | VectorQuery:
     wanted = [series] if isinstance(series, str | int) else list(series)
     vectors = all(
-        isinstance(s, int) or re.fullmatch(r"v\d{5,}", str(s)) for s in wanted
+        isinstance(s, int) or re.fullmatch(r"v\d{5,}|V\d{7,}", str(s)) for s in wanted
     )
     source = source or ("statcan" if vectors else "boc")
+    if len(wanted) > MAX_SERIES:
+        raise MapleStatsError(f"Ask for at most {MAX_SERIES} series.")
     if source == "boc":
         arguments = {"series_names": [str(s) for s in wanted]} | _transforms(asked)
         return SeriesQuery(arguments, client, lang)

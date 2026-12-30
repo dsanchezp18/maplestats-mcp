@@ -62,15 +62,25 @@ the same numbers.}
 }
 \value{
 A query object (class `maplestats_query`). `collect()` on it gives a
-  tibble, one row per series and period, with `ref_date`, one column per
-  dimension of a table and `value`, and the citation and provenance as
+  tibble, one row per series and period: `ref_date` (a Date), one column per
+  dimension of a table, `value`, `unit`, `scale`, `status`, `symbol` and
+  `vector_id` (Bank of Canada: `ref_date`, `series`, `value`, `label`,
+  `unit`), and the citation and provenance as
   attributes.
 }
 \description{
-Start a pipeline, narrow it with `dplyr` verbs and run it with
-[dplyr::collect()]. Nothing is sent to the server until then.
+Start a pipeline and narrow it with `dplyr` verbs. It runs when it is
+printed or used, and keeps what it fetched; build the query again to fetch
+newer data.
 }
 \details{
+`ggplot2::ggplot()`, `as.data.frame()`, `as_tibble()`, `write.csv()`,
+`head()`, `tail()`, [maple_citation()], `mutate()`, `select()`, `rename()`,
+`arrange()`, `group_by()`, `summarise()`, `count()`, `distinct()`, `pull()`
+and joins that start from the query need no `collect()`. Code that reads the
+object itself (`$`, `[`, `nrow()`, `summary()`, `lm()`) does:
+[dplyr::collect()] gives the tibble.
+
 `filter()` conditions on a dimension of a table (`geo == "Canada"`,
 `geography %in% c("Ontario", "Quebec")`, `str_detect(products, "^Food")`)
 are matched against the table's member list, and only those series are
@@ -82,36 +92,40 @@ has none, `collect()` says so and lists the members.
 Conditions on `ref_date` narrow the periods requested; `"2024"`, `"2024-03"`
 and `"2024-Q1"` mean the whole period. Every other condition (on `value`, or
 mixing columns) is applied to the rows after they arrive.
-`slice_tail(n = )` keeps the latest `n` periods of each series. Without it
+`slice_tail(n = )` on a query keeps the latest `n` periods of each series,
+not the last `n` rows as it does on a tibble (a message says so when there
+are several series). Without it
 and without a date condition, `collect()` returns the whole history, in
 several requests when one is too large. Other verbs (`mutate()`,
 `summarise()`, `arrange()` and so on) run the query and then apply.
 
-A request for more than 50 series stops with an error: narrow it, or use
+A request for more than 300 series stops with an error: narrow it, or use
 [maple_download()].
 
 Series go by their Bank of Canada Valet name (`"FXUSDCAD"`, `"V39079"`) or
 their StatCan vector number (`41690973`, `"v41690973"`).
 }
 \examples{
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 library(dplyr)
 
-query <- maple_table("18-10-0004") |>
+# Printing runs the query
+cpi <- maple_table("18-10-0004") |>
   filter(
     geo \%in\% c("Canada", "Alberta"),
     products == "All-items",
     ref_date >= "2024"
   )
-query
-
-maple_series("FXUSDCAD") |> slice_tail(n = 5)
-
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-cpi <- collect(query)
+cpi
 maple_citation(cpi)
 
 maple_series("v41690973", transform = "yoy_pct_change") |>
-  slice_tail(n = 12) |>
+  slice_tail(n = 12)
+
+# A tibble, for code that needs the columns themselves
+rates <- maple_series("FXUSDCAD") |>
+  slice_tail(n = 5) |>
   collect()
+rates$values_fxusdcad
 \dontshow{\}) # examplesIf}
 }

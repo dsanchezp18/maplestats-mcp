@@ -7,8 +7,8 @@
 maple_citation(x)
 }
 \arguments{
-\item{x}{A tibble from [dplyr::collect()] or [maple_get_data()], or the
-dataset from [maple_download()].}
+\item{x}{A query, a tibble from [dplyr::collect()] or [maple_get_data()], or
+the dataset from [maple_download()].}
 }
 \value{
 A character vector, one element per distinct citation.

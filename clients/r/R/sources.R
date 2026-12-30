@@ -5,7 +5,7 @@
 #' CMHC, Alberta and Quebec data as a query
 #'
 #' Like [maple_table()]: start a pipeline, use `filter()` and `slice_tail()`,
-#' then `collect()`.
+#' and print or use the query.
 #'
 #' `maple_cmhc()` follows the argument names of the `cmhc` package (`survey`,
 #' `series`, `dimension`, `breakdown`) with the names the CMHC portal uses, and
@@ -33,17 +33,13 @@
 #'   `list(dwelling_type_desc_en = "Apartment")`.
 #' @inheritParams maple_table
 #' @return A query object (class `maplestats_query`).
-#' @examples
+#' @examplesIf interactive()
 #' library(dplyr)
 #' maple_cmhc("Vacancy Rate", geography = "Toronto") |>
 #'   filter(bedroom_type == "Total", ref_date >= "2015")
 #' maple_alberta("UnemploymentRates_14100287") |>
-#'   filter(geo_name == "Alberta", ref_date >= "2024")
-#'
-#' @examplesIf interactive()
-#' maple_cmhc("Average Rent", geography = "Calgary") |>
-#'   slice_tail(n = 3) |>
-#'   collect()
+#'   filter(geo_name == "Alberta", sex == "Both sexes") |>
+#'   slice_tail(n = 3)
 #' @export
 maple_cmhc <- function(series,
                        survey = NULL,
@@ -229,7 +225,7 @@ fetch_cmhc <- function(query) {
   if (anyNA(dates)) {
     names(long)[names(long) == "period"] <- clean_name(call$breakdown)
   } else {
-    long$ref_date <- dates
+    long$ref_date <- as.Date(dates)
     long$period <- NULL
     long <- long[c("ref_date", setdiff(names(long), "ref_date"))]
   }
@@ -252,13 +248,18 @@ alberta_request <- function(query, plan) {
     if (step$type != "filter") next
     for (condition in step$conditions) {
       expr <- condition$expr
-      equals <- is.call(expr) && identical(expr[[1]], quote(`==`)) &&
-        is.name(expr[[2]])
-      if (!equals) next
-      column <- columns[clean_names(columns) == as.character(expr[[2]])]
-      value <- rlang::eval_tidy(expr[[3]], env = condition$env)
-      if (length(column) == 1 && rlang::is_string(value)) {
-        filters[[column]] <- value
+      compared <- is.call(expr) && length(expr) == 3 && is.name(expr[[2]]) &&
+        as.character(expr[[1]])[[1]] %in% compare_ops
+      if (!compared) next
+      at <- which(clean_names(columns) == as.character(expr[[2]]))
+      if (length(at) != 1) next
+      value <- as.character(rlang::eval_tidy(expr[[3]], env = condition$env))
+      values <- as.character(unlist(fields[[at]][["values"]]))
+      if (!isTRUE(fields[[at]][["values_truncated"]]) && length(values) > 0) {
+        check_values(setdiff(value, values), values, columns[[at]])
+      }
+      if (identical(expr[[1]], quote(`==`)) && length(value) == 1) {
+        filters[[columns[[at]]]] <- value
       }
     }
   }
@@ -299,7 +300,7 @@ fetch_alberta <- function(query, plan) {
   data <- dplyr::bind_rows(rev(pages))
   if (nrow(data) > 0) {
     names(data)[names(data) == "date"] <- "ref_date"
-    data$ref_date <- stringr::str_sub(data$ref_date, 1, 10)
+    data$ref_date <- as.Date(stringr::str_sub(data$ref_date, 1, 10))
     keys <- setdiff(names(data), c("ref_date", "value"))
     data$.series <- do.call(paste, c(list(""), data[keys]))
   }
@@ -333,6 +334,18 @@ fetch_quebec <- function(query) {
   list(data = dplyr::bind_rows(pages), first = pages[[1]])
 }
 
+check_category <- function(data, condition) {
+  expr <- condition$expr
+  compared <- is.call(expr) && length(expr) == 3 && is.name(expr[[2]]) &&
+    as.character(expr[[1]])[[1]] %in% compare_ops
+  column <- if (compared) as.character(expr[[2]])
+  text <- purrr::keep(names(data), \(name) is.character(data[[name]]))
+  if (compared && column %in% setdiff(text, c("ref_date", "value"))) {
+    asked <- as.character(rlang::eval_tidy(expr[[3]], env = condition$env))
+    check_values(setdiff(asked, data[[column]]), unique(data[[column]]), column)
+  }
+}
+
 # Run a CMHC, Alberta or Quebec query.
 run_source <- function(query) {
   plan <- plan_query(query)
@@ -343,6 +356,11 @@ run_source <- function(query) {
   )
   data <- got$data
   for (step in plan$local) {
+    if (query$kind == "cmhc" && step$type == "filter") {
+      for (condition in step$conditions) {
+        check_category(got$data, condition)
+      }
+    }
     data <- apply_step(data, step)
   }
   data <- data[names(data) != ".series"]
@@ -354,6 +372,5 @@ run_source <- function(query) {
     attr(data, "citation") <- result_citation(got$payload)
     attr(data, "provenance") <- result_provenance(got$payload)
   }
-  attr(data, "query") <- query
   data
 }

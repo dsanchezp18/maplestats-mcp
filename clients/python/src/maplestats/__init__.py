@@ -4,6 +4,7 @@ import maplestats as ms
 
 cpi = ms.table("18-10-0004").filter(geo="Canada", products="All-items").tail(12)
 cpi.collect()     # a polars DataFrame
+cpi               # in a notebook or print(), shows the data (runs it once)
 cpi.citation      # what to cite
 cpi.code("r")     # a script that reads it from Statistics Canada
 
@@ -150,10 +151,12 @@ def table(
         ms.table("18-10-0004").filter(geo="Canada", products="All-items").tail(12)
 
     Names are dimension names in full or their first words, `geo` for the
-    geography; members are matched by the server and a wrong one is refused.
-    A dimension left out gets its total or headline member, or the error lists
-    the choices. Without tail() or between() the server sends the 12 latest
-    periods. The server computes `transform` ("diff", "pct_change",
+    geography; "all" is every member, geo="provinces" the ten provinces, and a
+    member that does not exist is an error. A dimension left out gets its total
+    or headline member, or the error lists every one still missing. Steps apply
+    in the order written. Without tail() or between() the whole history comes
+    back; at most 300 series a query. The period column is ref_date. The server
+    computes `transform` ("diff", "pct_change",
     "yoy_pct_change", "index", "moving_average", ...), `frequency`,
     `aggregation`, `window` and `index_base` into transformed_value.
     """
@@ -171,8 +174,8 @@ def series(
 
     source is "boc" or "statcan"; by default numbers and names like "v41690973"
     are StatCan vectors and anything else a Bank of Canada series. Without tail()
-    or between() the server sends the 30 latest Bank of Canada dates or the 12
-    latest StatCan periods. The computations are those of ms.table().
+    or between() the whole history comes back; at most 300 series a query. The
+    period column is ref_date. The computations are those of ms.table().
     """
     return grammar.series_query(
         names, source, client or default_client(), lang, computations
@@ -195,8 +198,9 @@ def download(
     """A whole StatCan table as a polars LazyFrame, downloaded once.
 
     The file is kept as Parquet in `cache` (MAPLESTATS_CACHE, else the user's
-    cache folder); refresh=True downloads it again. Columns are the file's, in
-    snake_case (ref_date, geo, value, ...). StatCan answers some networks with a
+    cache folder); refresh=True downloads it again. Columns are named as in
+    ms.table() (ref_date as a date, geography, the dimensions, value, unit,
+    scale, vector_id, ...). StatCan answers some networks with a
     bot check: then download the zip in a browser and pass its path as `zip`.
     """
     return bulk.download(number, client or default_client(), lang, zip, refresh, cache)
