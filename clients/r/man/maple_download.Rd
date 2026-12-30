@@ -36,8 +36,10 @@ An `arrow` Dataset, with the citation as an attribute
 Fetches the table's full CSV file from Statistics Canada once, keeps it on
 disk as Parquet and returns it as an `arrow` dataset: `dplyr` verbs such as
 `filter()`, `group_by()` and `summarise()` work on it, and only `collect()`
-brings the result into memory. Columns carry StatCan's names in snake_case
-(`ref_date`, `geo`, `value`, `vector`, ...), all text except `value`.
+brings the result into memory. Columns are named as [maple_table()] names
+them: `ref_date` (a Date), `geography`, the other dimensions, `value`,
+`unit`, `scale` and `vector_id`; the rest of StatCan's columns keep their
+names in snake_case, as text. `status` holds the file's symbols.
 }
 \details{
 Needs the `arrow` package. The files stay in the user cache folder
@@ -52,7 +54,10 @@ pass. The package does not try to get past it: the error gives the link, and
 library(dplyr)
 cpi <- maple_download("18-10-0004")
 cpi |>
-  filter(geo == "Canada", products_and_product_groups == "All-items") |>
+  filter(
+    geography == "Canada",
+    products_and_product_groups == "All-items"
+  ) |>
   collect()
 \dontshow{\}) # examplesIf}
 }

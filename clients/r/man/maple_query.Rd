@@ -25,5 +25,7 @@ For sources without a function of their own. Give the tool's arguments here;
 tools and their arguments with [maple_search_tools()].
 }
 \examples{
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 maple_query("boc_search_series", query = "policy rate", limit = 5)
+\dontshow{\}) # examplesIf}
 }

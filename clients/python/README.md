@@ -14,7 +14,10 @@ pip install "git+https://github.com/dsanchezp18/maplestats-mcp#subdirectory=clie
 
 ## Use
 
-A query is lazy: nothing is sent until `.collect()`, `.citation` or `.code()`.
+A query is lazy: nothing is sent until it is used. It is used by `.collect()`,
+`.citation`, `.code()`, `len(q)`, `q["value"]`, any polars DataFrame method
+(`q.select(...)`, `q.to_pandas()`, which needs pandas and pyarrow), or by showing
+it in a notebook or with `print`. It runs once and keeps the result.
 
 ```python
 import maplestats as ms
@@ -32,7 +35,7 @@ latest.code("r")  # a script that reads it from Statistics Canada
 ```text
 shape: (6, 14)
 ┌────────────┬───────────┬─────────────────────────────┬───────┬───┐
-│ ref_period ┆ geography ┆ products_and_product_groups ┆ value ┆ … │
+│ ref_date   ┆ geography ┆ products_and_product_groups ┆ value ┆ … │
 │ date       ┆ str       ┆ str                         ┆ f64   ┆   │
 ╞════════════╪═══════════╪═════════════════════════════╪═══════╪═══╡
 │ 2026-09-01 ┆ Canada    ┆ All-items                   ┆ 170.0 ┆ … │
@@ -47,13 +50,23 @@ shape: (6, 14)
  'Statistics Canada. Table 18-10-0004-01, Consumer Price Index, monthly, not seasonally adjusted. Vector v41692327. Released 2026-12-14.']
 ```
 
-`filter()` takes a table's dimensions by name or first words (`geo`, `products`),
-a list, a function of the member name, or polars expressions; `tail(n)` keeps the
-n latest periods of each series; `between("2024-01", "2024-12")` keeps a range.
-Members and periods are selected by the server; expressions are applied to the
-rows, over the whole history when neither `tail` nor `between` is given. When the
-server has to cut a result the query raises, so an answer is never silently
-partial.
+`filter()` takes a table's dimensions by name or first words (`geo`, `products`):
+a member, a list, `"all"`, `geo="provinces"` (the ten provinces), a function of
+the member name, or a polars expression (`pl.col("gender") == "Women+"`), which
+picks members the same way. A member that does not exist is an error, also in
+`!=` and `~is_in`. `tail(n)` keeps the n latest periods of each series and
+`between("2024-01", "2024-12")` keeps a range. Steps apply in the order written:
+`.tail(12).filter(pl.col("value") > 170)` looks at the last 12 periods,
+`.filter(pl.col("value") > 170).tail(12)` at the last 12 that pass.
+
+- Without `tail` or `between` the whole history comes back, in several requests
+  when the server trims it. What cannot be returned whole raises.
+- One query fetches at most 300 series, as in the R package; use `ms.download`
+  for more.
+- The period column is `ref_date`, a date, for tables, series, CMHC, Alberta and
+  downloads.
+- A dimension left out gets its total or headline member. When there is none,
+  the error lists every dimension still missing and a call to paste.
 
 ```python
 ms.table("18-10-0004", transform="yoy_pct_change").filter(
@@ -72,13 +85,13 @@ rents.filter(geo="Toronto", dwelling_type="Apartment", bedroom_type="Total").tai
 ```
 
 ```text
-┌──────────────┬────────────┬───────────┬───────────────┬──────────────┬───────┬──────┐
-│ period       ┆ date       ┆ geography ┆ dwelling_type ┆ bedroom_type ┆ value ┆ flag │
-╞══════════════╪════════════╪═══════════╪═══════════════╪══════════════╪═══════╪══════╡
-│ 2024 October ┆ 2024-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 2.5   ┆ a    │
-│ 2025 October ┆ 2025-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 3.0   ┆ a    │
-│ 2026 October ┆ 2026-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 3.6   ┆ a    │
-└──────────────┴────────────┴───────────┴───────────────┴──────────────┴───────┴──────┘
+┌────────────┬───────────┬───────────────┬──────────────┬───────┬──────┐
+│ ref_date   ┆ geography ┆ dwelling_type ┆ bedroom_type ┆ value ┆ flag │
+╞════════════╪═══════════╪═══════════════╪══════════════╪═══════╪══════╡
+│ 2024-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 2.5   ┆ a    │
+│ 2025-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 3.0   ┆ a    │
+│ 2026-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 3.6   ┆ a    │
+└────────────┴───────────┴───────────────┴──────────────┴───────┴──────┘
 ```
 
 ```python
@@ -94,7 +107,8 @@ ms.isq("epa-emploi-et-taux-de-chomage-regions-administratives").collect()
 ms.query("boc_search_series", query="policy rate", limit=3).collect()
 
 # A whole StatCan table, downloaded once, kept as Parquet, as a LazyFrame
-ms.download("18-10-0205").filter(pl.col("geo") == "Canada").collect()
+# Same column names and ref_date type as ms.table
+ms.download("18-10-0205").filter(pl.col("geography") == "Canada").collect()
 ```
 
 `ms.download` keeps the file in `MAPLESTATS_CACHE`, else the user's cache folder

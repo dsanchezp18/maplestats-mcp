@@ -56,7 +56,7 @@ A query object (class `maplestats_query`).
 }
 \description{
 Like [maple_table()]: start a pipeline, use `filter()` and `slice_tail()`,
-then `collect()`.
+and print or use the query.
 }
 \details{
 `maple_cmhc()` follows the argument names of the `cmhc` package (`survey`,
@@ -71,15 +71,12 @@ names in snake_case. `maple_quebec()` reads a whole table in the publisher's
 layout.
 }
 \examples{
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 library(dplyr)
 maple_cmhc("Vacancy Rate", geography = "Toronto") |>
   filter(bedroom_type == "Total", ref_date >= "2015")
 maple_alberta("UnemploymentRates_14100287") |>
-  filter(geo_name == "Alberta", ref_date >= "2024")
-
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-maple_cmhc("Average Rent", geography = "Calgary") |>
-  slice_tail(n = 3) |>
-  collect()
+  filter(geo_name == "Alberta", sex == "Both sexes") |>
+  slice_tail(n = 3)
 \dontshow{\}) # examplesIf}
 }

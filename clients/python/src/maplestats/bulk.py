@@ -90,6 +90,50 @@ def _to_parquet(archive: Path, product: int, lang: str, out: Path) -> None:
         part.replace(out)
 
 
+# The download's headings, as ms.table names the same things.
+_NAMES = {
+    "en": {
+        "geo": "geography",
+        "vector": "vector_id",
+        "uom": "unit",
+        "scalar_factor": "scale",
+    },
+    "fr": {
+        "periode_de_reference": "ref_date",
+        "geo": "geographie",
+        "valeur": "value",
+        "vecteur": "vector_id",
+        "unite_de_mesure": "unit",
+        "facteur_scalaire": "scale",
+        "coordonnee": "coordinate",
+        "statut": "status",
+        "symbole": "symbol",
+        "decimales": "decimals",
+    },
+}
+
+
+def _as_table(data: pl.LazyFrame, lang: str) -> pl.LazyFrame:
+    """Column names and types as ms.table has them: ref_date is a Date."""
+    names = data.collect_schema().names()
+    renamed = {k: v for k, v in _NAMES[lang].items() if k in names}
+    data = data.rename(renamed)
+    names = data.collect_schema().names()
+    if "vector_id" in names:
+        number = pl.col("vector_id").str.strip_prefix("v")
+        data = data.with_columns(number.cast(pl.Int64, strict=False))
+    if "ref_date" in names:
+        # "2024" and "2024-03" are the first day; a fiscal "2024/2025" stays text.
+        first = data.select("ref_date").head(1).collect()
+        ending = {4: "-01-01", 7: "-01", 10: ""}.get(
+            len(first.item() or "") if first.height else 10
+        )
+        if ending is not None:
+            day = pl.col("ref_date") + ending
+            data = data.with_columns(day.str.to_date("%Y-%m-%d").alias("ref_date"))
+    return data
+
+
 def download(
     table: str | int,
     client: Client,
@@ -103,7 +147,7 @@ def download(
     folder = Path(cache) if cache else cache_dir()
     path = folder / f"{product}-{lang}.parquet"
     if path.exists() and not refresh and zip is None:
-        return pl.scan_parquet(path)
+        return _as_table(pl.scan_parquet(path), lang)
     if zip is not None and not Path(zip).is_file():
         raise MapleStatsError(f"No file at {zip}.")
     folder.mkdir(parents=True, exist_ok=True)
@@ -117,4 +161,4 @@ def download(
         else:
             archive = Path(zip)
         _to_parquet(archive, product, lang, path)
-    return pl.scan_parquet(path)
+    return _as_table(pl.scan_parquet(path), lang)

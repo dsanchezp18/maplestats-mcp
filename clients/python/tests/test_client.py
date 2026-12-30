@@ -867,13 +867,12 @@ def test_the_timeout_covers_the_whole_reply(pings: int) -> None:
     threading.Thread(target=slow.serve_forever, daemon=True).start()
     try:
         url = f"http://127.0.0.1:{slow.server_port}/mcp"
-        started = time.monotonic()
-        with (
-            Client(url=url, timeout=2.0) as client,
-            pytest.raises(httpx.ReadTimeout),
-        ):
-            client.search_tools("anything")
-        assert time.monotonic() - started < 3.0
+        with Client(url=url, timeout=2.0) as client:
+            # Building the first client loads certificates: not part of the wait.
+            started = time.monotonic()
+            with pytest.raises(httpx.ReadTimeout):
+                client.search_tools("anything")
+            assert time.monotonic() - started < 3.0
     finally:
         slow.shutdown()
         slow.server_close()

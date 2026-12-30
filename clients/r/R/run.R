@@ -1,7 +1,7 @@
 # Run a query: decide what to ask the server for, fetch it (in pages when the
 # server trims it to its size budget), then apply the rest of the steps here.
 
-max_series <- 50
+max_series <- 300
 max_pages <- 30
 first_day <- "1800-01-01"
 
@@ -133,25 +133,100 @@ result_columns <- c(
   "decimals", "release_time", "transformed_value", "coordinate"
 )
 
-# The dimensions a condition names, and whether it also reads other columns. A
-# dimension's own name hides a variable of yours, as a column would; a short
-# name such as `products` yields to a variable that exists.
+compare_ops <- c("==", "!=", "%in%", "%nin%", "%notin%", "%!in%")
+order_ops <- c(">=", ">", "<=", "<")
+
+# The names a condition reads as data: not function names, not `.env$x`.
+data_names <- function(expr) {
+  if (is.name(expr)) {
+    return(as.character(expr))
+  }
+  if (!is.call(expr)) {
+    return(character())
+  }
+  head <- if (is.name(expr[[1]])) as.character(expr[[1]]) else ""
+  if (head %in% c("$", "[[")) {
+    if (identical(expr[[2]], quote(.env))) {
+      return(character())
+    }
+    return(data_names(expr[[2]]))
+  }
+  if (head == "function") {
+    return(character())
+  }
+  unique(unlist(purrr::map(as.list(expr)[-1], data_names))) %||% character()
+}
+
+# The variables a condition may use, copied when filter() is called, so that a
+# loop or a later assignment does not change the query.
+snapshot <- function(quo) {
+  env <- rlang::quo_get_env(quo)
+  expr <- own_values(rlang::quo_get_expr(quo), env)
+  values <- list()
+  for (name in data_names(expr)) {
+    value <- rlang::env_get(env, name, default = NULL, inherit = TRUE)
+    if (!is.null(value) && !is.function(value)) {
+      values[[name]] <- value
+    }
+  }
+  rlang::new_quosure(expr, rlang::env(env, !!!values))
+}
+
+# `.env$x` and `.env[["x"]]` as the value of your `x`.
+own_values <- function(expr, env) {
+  if (!is.call(expr)) {
+    return(expr)
+  }
+  pronoun <- length(expr) == 3 && identical(expr[[2]], quote(.env))
+  dollar <- list(quote(`$`), quote(`[[`))
+  if (pronoun && list(expr[[1]]) %in% dollar) {
+    name <- expr[[3]]
+    if (identical(expr[[1]], quote(`[[`))) {
+      name <- rlang::eval_bare(name, env)
+    }
+    return(rlang::env_get(env, as.character(name), inherit = TRUE))
+  }
+  as.call(purrr::map(as.list(expr), \(part) own_values(part, env)))
+}
+
+# On the right of a comparison, a variable of yours is your variable, even when
+# a dimension or column goes by the same name: write its value into the
+# condition. Names on the left are always the data's.
+resolve <- function(expr, env) {
+  if (!is.call(expr)) {
+    return(expr)
+  }
+  head <- if (is.name(expr[[1]])) as.character(expr[[1]]) else ""
+  if (head %in% c(compare_ops, order_ops) && length(expr) == 3) {
+    expr[[2]] <- resolve(expr[[2]], env)
+    expr[[3]] <- if (length(data_names(expr[[2]])) > 0) {
+      inline(expr[[3]], env)
+    } else {
+      resolve(expr[[3]], env)
+    }
+    return(expr)
+  }
+  as.call(purrr::map(as.list(expr), \(part) resolve(part, env)))
+}
+
+inline <- function(expr, env) {
+  names <- setdiff(data_names(expr), result_columns)
+  known <- purrr::keep(names, \(name) rlang::env_has(env, name, inherit = TRUE))
+  if (length(known) == 0 || length(known) < length(data_names(expr))) {
+    return(expr)
+  }
+  value <- rlang::eval_tidy(expr, env = env)
+  if (is.function(value)) expr else value
+}
+
+# The dimensions a condition names, and whether it also reads other columns.
 read_condition <- function(expr, env, dimensions) {
-  names <- all.vars(expr)
+  names <- data_names(expr)
   found <- purrr::map_int(names, \(name) {
     if (name %in% result_columns) {
       return(NA_integer_)
     }
-    position <- match_dimension(name, dimensions)
-    full <- !is.na(position) && spelling(name) %in% spelling(c(
-      dimensions[[position]][["dimension_name_en"]],
-      dimensions[[position]][["dimension_name_fr"]]
-    ))
-    variable <- rlang::env_get(env, name, default = NULL, inherit = TRUE)
-    if (!full && !is.null(variable) && !is.function(variable)) {
-      return(NA_integer_)
-    }
-    position
+    match_dimension(name, dimensions)
   })
   mine <- names[is.na(found)]
   columns <- purrr::keep(mine, \(name) {
@@ -163,36 +238,93 @@ read_condition <- function(expr, env, dimensions) {
   )
 }
 
+provinces <- c(
+  "Newfoundland and Labrador", "Prince Edward Island", "Nova Scotia",
+  "New Brunswick", "Quebec", "Ontario", "Manitoba", "Saskatchewan", "Alberta",
+  "British Columbia", "Terre-Neuve-et-Labrador",
+  "\u00cele-du-Prince-\u00c9douard", "Nouvelle-\u00c9cosse",
+  "Nouveau-Brunswick", "Qu\u00e9bec", "Colombie-Britannique"
+)
+
+# Every value compared with a dimension must be one of its members, wherever
+# the comparison sits (`!=`, `!`, `|`). "all" and "provinces" stand for those
+# members.
+check_compared <- function(expr, env, dimensions, lang) {
+  if (!is.call(expr)) {
+    return(expr)
+  }
+  head <- if (is.name(expr[[1]])) as.character(expr[[1]]) else ""
+  if (!head %in% compare_ops || length(expr) != 3) {
+    return(as.call(purrr::map(
+      as.list(expr), \(part) check_compared(part, env, dimensions, lang)
+    )))
+  }
+  sides <- list(expr[[2]], expr[[3]])
+  position <- purrr::map_int(sides, \(side) {
+    if (is.name(side) && !as.character(side) %in% result_columns) {
+      match_dimension(as.character(side), dimensions)
+    } else {
+      NA_integer_
+    }
+  })
+  at <- which(!is.na(position))
+  if (length(at) == 0) {
+    expr[[2]] <- check_compared(expr[[2]], env, dimensions, lang)
+    expr[[3]] <- check_compared(expr[[3]], env, dimensions, lang)
+    return(expr)
+  }
+  other <- sides[[3 - at[[1]]]]
+  plain <- length(read_condition(other, env, dimensions)$names) == 0 &&
+    !any(data_names(other) %in% result_columns)
+  if (!plain) {
+    return(expr)
+  }
+  dimension <- dimensions[[position[[at[[1]]]]]]
+  title <- dimension[["dimension_name_en"]]
+  labels <- member_names(dimension, lang)
+  asked <- as.character(rlang::eval_tidy(other, env = env))
+  if (head %in% c("==", "!=") && length(asked) != 1) {
+    maplestats_abort(paste0(
+      "Compare ", clean_name(title), " with several values using %in%."
+    ))
+  }
+  special <- asked %in% c("all", "provinces") & !asked %in% labels
+  if (!any(special)) {
+    check_values(setdiff(asked, labels), labels, title)
+    return(expr)
+  }
+  every <- unlist(purrr::map(asked[special], \(word) {
+    if (word == "all") labels else labels[labels %in% provinces]
+  }))
+  check_values(setdiff(asked[!special], labels), labels, title)
+  if (length(every) == 0) {
+    maplestats_abort(paste0(title, " has no provinces among its members."))
+  }
+  member_of <- call("%in%", sides[[at[[1]]]], unique(c(asked[!special], every)))
+  if (head %in% c("==", "%in%")) member_of else call("!", member_of)
+}
+
+check_values <- function(unknown, labels, what) {
+  if (length(unknown) == 0) {
+    return(invisible())
+  }
+  close <- unlist(purrr::map(unknown, \(value) {
+    agrep(value, labels, value = TRUE, ignore.case = TRUE, max.distance = 2)
+  }))
+  close <- utils::head(unique(close), 5)
+  maplestats_abort(paste0(
+    "No ", what, " is called ",
+    paste0("\"", unknown, "\"", collapse = ", "), ".",
+    if (length(close) > 0) {
+      paste0(" Close: ", paste0("\"", close, "\"", collapse = ", "), ".")
+    }
+  ))
+}
+
 # Which members satisfy a condition on one dimension.
 matching_members <- function(expr, env, names, dimension, lang) {
   labels <- member_names(dimension, lang)
   mask <- rlang::set_names(rep(list(labels), length(names)), names)
-
-  # A value asked for by `==` or `%in%` that no member has would otherwise drop
-  # out of the request without a word.
-  exact <- is.call(expr) && length(expr) == 3 &&
-    as.character(expr[[1]])[[1]] %in% c("==", "%in%") &&
-    is.name(expr[[2]]) && as.character(expr[[2]]) %in% names
-  if (exact) {
-    asked <- as.character(rlang::eval_tidy(expr[[3]], env = env))
-    unknown <- setdiff(asked, labels)
-    if (length(unknown) > 0) {
-      close <- unlist(purrr::map(unknown, \(value) {
-        agrep(value, labels, value = TRUE, ignore.case = TRUE, max.distance = 2)
-      }))
-      maplestats_abort(paste0(
-        "No member of ", dimension[["dimension_name_en"]], " is called ",
-        paste0("\"", unknown, "\"", collapse = ", "), ".",
-        if (length(close) > 0) {
-          paste0(
-            " Close: ",
-            paste0("\"", utils::head(unique(close), 5), "\"", collapse = ", "),
-            "."
-          )
-        }
-      ))
-    }
-  }
   keep <- rlang::eval_tidy(expr, data = mask, env = env)
   which(rep_len(keep, length(labels)) %in% TRUE)
 }
@@ -290,7 +422,10 @@ plan_query <- function(query) {
     here <- list()
     for (quo in step$conditions) {
       env <- rlang::quo_get_env(quo)
-      for (expr in split_and(drop_pronoun(rlang::quo_get_expr(quo)))) {
+      for (part in split_and(drop_pronoun(rlang::quo_get_expr(quo)))) {
+        expr <- check_compared(
+          resolve(part, env), env, dimensions, query$lang
+        )
         read <- read_condition(expr, env, dimensions)
         positions <- unique(unname(read$names))
 
@@ -398,63 +533,113 @@ request <- function(query, members, ids, start, end, latest) {
   list(tool = tool, arguments = arguments)
 }
 
-# One series (or set of Bank series), page by page from the newest until whole
-# or until `latest` rows are in hand.
-fetch_series <- function(query, members, id, plan) {
-  end <- plan$end
-  latest <- plan$latest
-  pages <- list()
+# What a reply left out, or NULL when it is whole. A latest-n reply saying it
+# returned the latest rows is whole.
+trimmed <- function(payload, latest) {
+  limits <- paste(payload[["provenance"]][["limits"]], collapse = " ")
+  words <- "Trimmed to fit|R\u00e9ponse r\u00e9duite"
+  if (is.null(latest)) {
+    words <- trim_words
+  }
+  stringr::str_detect(limits, words)
+}
 
-  repeat {
-    call <- request(query, members, id, plan$start, end, latest)
-    warnings <- list()
-    page <- withCallingHandlers(
-      rlang::try_fetch(
-        get_rows(call$tool, call$arguments, query$client),
-        maplestats_error = function(error) {
-          table_error(error, query)
-        }
-      ),
-      maplestats_warning = function(warning) {
-        warnings <<- c(warnings, list(warning))
-        rlang::cnd_muffle(warning)
-      }
-    )
-    limits <- paste(attr(page, "provenance")[["limits"]], collapse = " ")
-    trimmed <- stringr::str_detect(limits, trim_words)
-    if (!trimmed) {
-      purrr::walk(warnings, rlang::cnd_signal)
-    }
-    if (length(pages) == 0) {
-      first <- page
-    }
-    pages <- c(pages, list(page))
-    rows <- sum(purrr::map_int(pages, nrow))
-    if (!trimmed || (!is.null(plan$latest) && rows >= plan$latest)) {
-      break
-    }
+reply_series <- function(payload) {
+  listed <- payload[["series"]]
+  if (length(listed) > 0) listed else list(payload)
+}
 
-    dates <- page[["ref_period"]] %||% page[["ref_date"]]
-    computed <- any(computed_names %in% names(query$arguments))
-    if (computed || length(dates) == 0 || length(pages) >= max_pages) {
-      maplestats_abort(paste0(
-        "This is more than the server sends at once. Narrow the dates, e.g. ",
-        "filter(ref_date >= \"2000\")",
-        if (query$kind == "table") {
-          paste0(
-            ", or get the whole table with maple_download(\"",
-            query$arguments$product_id, "\")"
-          )
-        },
-        "."
-      ))
-    }
-    end <- format(as.Date(min(dates)) - 1)
-    latest <- NULL
+too_much <- function(query) {
+  maplestats_abort(paste0(
+    "This is more than the server sends at once. Narrow the dates, e.g. ",
+    "filter(ref_date >= \"2000\")",
+    if (query$kind == "table") {
+      paste0(
+        ", or get the whole table with maple_download(\"",
+        query$arguments$product_id, "\")"
+      )
+    },
+    "."
+  ))
+}
+
+# Every reply needed for the series asked: one request, split by series when
+# the server trims it, and paged back by date when one series is too long.
+fetch_replies <- function(query, members, ids, plan, end = plan$end,
+                          latest = plan$latest, depth = 0) {
+  call <- request(query, members, ids, plan$start, end, latest)
+  payload <- rlang::try_fetch(
+    call_server_tool(query$client, call$tool, call$arguments, "full"),
+    maplestats_error = function(error) table_error(error, query)
+  )
+  if (is.null(payload)) {
+    return(list())
+  }
+  if (length(payload[["failed"]]) > 0 || isFALSE(payload[["complete"]])) {
+    maplestats_abort(paste0(
+      "The server could not return every series: ",
+      paste(unlist(payload[["failed"]]), collapse = " ")
+    ))
+  }
+  if (!trimmed(payload, latest)) {
+    return(list(payload))
+  }
+  if (depth >= max_pages) {
+    too_much(query)
   }
 
-  data <- dplyr::bind_rows(rev(pages))
-  list(data = data, first = first, paged = length(pages) > 1)
+  # Ask for half the series at a time.
+  halves <- function(x) split(x, seq_along(x) > length(x) / 2)
+  again <- function(members, ids, query) {
+    fetch_replies(query, members, ids, plan, end, latest, depth + 1)
+  }
+  if (length(ids) > 1) {
+    return(unlist(
+      purrr::map(halves(ids), \(half) again(members, half, query)), FALSE, FALSE
+    ))
+  }
+  if (length(members) > 0 && max(lengths(members)) > 1) {
+    widest <- which.max(lengths(members))
+    return(unlist(purrr::map(halves(members[[widest]]), \(half) {
+      members[[widest]] <- half
+      again(members, ids, query)
+    }), FALSE, FALSE))
+  }
+  names <- query$arguments$series_names
+  if (length(names) > 1) {
+    return(unlist(purrr::map(halves(unclass(names)), \(half) {
+      query$arguments$series_names <- I(half)
+      again(members, ids, query)
+    }), FALSE, FALSE))
+  }
+
+  # One series: the newest part is in hand, ask for what comes before it.
+  points <- unlist(
+    purrr::map(reply_series(payload), "observations"),
+    recursive = FALSE
+  ) %||% payload[["observations"]]
+  dates <- purrr::map_chr(points, \(p) p[["ref_period"]] %||% p[["ref_date"]])
+  computed <- any(computed_names %in% names(query$arguments))
+  if (computed || length(dates) == 0) {
+    too_much(query)
+  }
+  if (!is.null(latest)) {
+    latest <- latest - length(dates)
+    if (latest <= 0) {
+      return(list(payload))
+    }
+  }
+  before <- format(as.Date(min(dates)) - 1)
+  older <- fetch_replies(
+    query, members, ids, plan, before, NULL, depth + 1
+  )
+  if (!is.null(latest)) {
+    older <- purrr::map(older, \(reply) {
+      reply$observations <- utils::tail(reply$observations, latest)
+      reply
+    })
+  }
+  c(older, list(payload))
 }
 
 table_error <- function(error, query) {
@@ -462,95 +647,197 @@ table_error <- function(error, query) {
 
   # The server's answer to a date range that holds no period.
   if (stringr::str_detect(message, "latest_n must be 1 or more")) {
-    return(tibble::tibble())
+    return(NULL)
   }
-  unfiltered <- stringr::str_detect(message, "needs one member")
-  if (query$kind == "table" && unfiltered) {
-    maplestats_abort(paste0(
-      message, "\nIn R, add them with filter(), e.g. ",
-      "filter(products == \"All-items\")."
-    ))
+  missing <- stringr::str_detect(message, "needs one member named for")
+  if (query$kind == "table" && missing) {
+    missing_members(message, query)
   }
   rlang::zap()
 }
 
-# A table series' member names, one column per dimension, from its coordinate.
-dimension_titles <- function(dimensions, lang) {
-  titles <- purrr::map_chr(dimensions, \(dimension) {
-    dimension[[paste0("dimension_name_", lang)]] %||%
-      dimension[["dimension_name_en"]]
+# The server's list of dimensions without a member, as a call to paste.
+missing_members <- function(message, query) {
+  listed <- message |>
+    stringr::str_remove("^[\\s\\S]*needs one member named for: ") |>
+    stringr::str_remove("\\. Fix: [\\s\\S]*$") |>
+    stringr::str_split_1(" \\| ")
+  names <- clean_names(stringr::str_remove(listed, ":[\\s\\S]*$"))
+  members <- purrr::map(listed, \(part) {
+    stringr::str_match_all(part, "\"([^\"]+)\"")[[1]][, 2]
   })
-  clean_names(titles)
-}
-
-add_dimensions <- function(data, page, dimensions, lang) {
-  coordinate <- attr(page, "left_out")[["coordinate"]]
-  if (is.null(coordinate) || nrow(data) == 0) {
-    return(data)
-  }
-  ids <- stringr::str_split_1(coordinate, "\\.")
-  columns <- purrr::imap(dimensions, \(dimension, position) {
-    every <- purrr::map_chr(
-      dimension[["members"]], \(m) as.character(m[["member_id"]])
-    )
-    name <- member_names(dimension, lang)[match(ids[[position]], every)]
-    rep(name, nrow(data))
-  }) |>
-    rlang::set_names(dimension_titles(dimensions, lang))
-
-  taken <- names(data) %in% names(columns)
-  names(data)[taken] <- paste0(names(data)[taken], "_value")
-  dplyr::bind_cols(
-    data["ref_date"],
-    tibble::as_tibble(columns),
-    data[names(data) != "ref_date"]
+  given <- purrr::map(
+    purrr::keep(query$steps, \(step) step$type == "filter"),
+    \(step) purrr::map_chr(step$conditions, rlang::as_label)
   )
+  conditions <- c(
+    unlist(given),
+    paste0(names, " == \"", purrr::map_chr(members, 1), "\"")
+  )
+  table <- query$arguments$product_id
+  maplestats_abort(paste0(
+    "This table needs a member for: ", paste(names, collapse = ", "), ".\n",
+    "  maple_table(\"", table, "\") |>\n    filter(",
+    paste(conditions, collapse = ", "), ")\n",
+    paste(purrr::map2_chr(names, members, \(name, values) {
+      paste0(
+        "  ", name, ": ",
+        paste0("\"", utils::head(values, 4), "\"", collapse = ", "),
+        if (length(values) > 4) ", ..."
+      )
+    }), collapse = "\n"),
+    "\nmaple_members(\"", table, "\") lists every member."
+  ))
 }
 
-# Every series the plan asks for.
+# ---- Rows --------------------------------------------------------------------
+
+cell <- function(points, name, type) {
+  empty <- type(NA)
+  purrr::map_vec(points, \(p) type(p[[name]] %||% empty), .ptype = empty)
+}
+
+# StatCan series: period, one column per dimension, value, a few codes.
+statcan_rows <- function(payload, query) {
+  computed <- query$arguments
+  combined <- !is.null(computed$frequency)
+  changed <- !is.null(computed$transform) || !is.null(computed$window) ||
+    !is.null(computed$index_base)
+
+  purrr::map(reply_series(payload), \(series) {
+    context <- series[["context"]]
+    points <- series[["observations"]]
+    derived <- series[["transformed"]][["points"]]
+    if (combined) {
+      points <- purrr::map(derived, \(d) {
+        list(ref_period = d[["ref_date"]], value = d[["level"]])
+      })
+    }
+    if (length(points) == 0) {
+      return(NULL)
+    }
+    periods <- cell(points, "ref_period", as.character)
+    rows <- tibble::tibble(ref_date = as.Date(periods))
+    if (query$kind == "table") {
+      for (member in context[["members"]]) {
+        column <- clean_name(member[["dimension"]])
+        if (column %in% c("ref_date", "value", "unit", "status")) {
+          column <- paste0(column, "_dimension")
+        }
+        rows[[column]] <- member[["member"]]
+      }
+    }
+    rows$value <- cell(points, "value", as.numeric)
+    if (changed) {
+      at <- match(format(rows$ref_date), purrr::map_chr(derived, "ref_date"))
+      rows$transformed_value <- cell(derived, "value", as.numeric)[at]
+    }
+    rows$unit <- context[["unit"]] %||% NA_character_
+    rows$scale <- context[["scale"]] %||% NA_character_
+    rows$status <- cell(points, "status", as.character)
+    rows$symbol <- cell(points, "symbol", as.character)
+    rows$vector_id <- series[["vector_id"]] %||% NA_integer_
+    if (query$kind == "vector") {
+      rows$series_title <- context[["series_title"]] %||% NA_character_
+    }
+    id <- series[["vector_id"]] %||% series[["coordinate"]]
+    rows$.series <- as.character(id)
+    rows
+  }) |>
+    dplyr::bind_rows()
+}
+
+# Bank of Canada series, long: one row per series and date.
+boc_rows <- function(payload, query) {
+  combined <- !is.null(query$arguments$frequency)
+  observations <- payload[["observations"]]
+  purrr::imap(payload[["series"]], \(about, name) {
+    derived <- payload[["transformed"]][[name]][["points"]]
+    if (combined) {
+      rows <- tibble::tibble(
+        ref_date = as.Date(cell(derived, "ref_date", as.character)),
+        series = name,
+        value = cell(derived, "level", as.numeric)
+      )
+    } else {
+      has <- purrr::keep(observations, \(o) {
+        name %in% c(names(o[["values"]]), names(o[["non_numeric"]]))
+      })
+      rows <- tibble::tibble(
+        ref_date = as.Date(cell(has, "ref_date", as.character)),
+        series = rep(name, length(has)),
+        value = purrr::map_dbl(
+          has, \(o) as.numeric(o[["values"]][[name]] %||% NA)
+        )
+      )
+      text <- purrr::map_chr(
+        has, \(o) as.character(o[["non_numeric"]][[name]] %||% NA)
+      )
+      if (!all(is.na(text))) {
+        rows$non_numeric <- text
+      }
+    }
+    if (length(query$arguments$transform) > 0) {
+      at <- match(format(rows$ref_date), purrr::map_chr(derived, "ref_date"))
+      rows$transformed_value <- cell(derived, "value", as.numeric)[at]
+    }
+    rows$label <- about[["label"]] %||% NA_character_
+    rows$unit <- about[["unit"]] %||% NA_character_
+    rows <- rows[order(rows$ref_date), ]
+    rows$.series <- rep(name, nrow(rows))
+    rows
+  }) |>
+    dplyr::bind_rows()
+}
+
+# StatCan tables and vectors, and Bank of Canada series.
 fetch_all <- function(query, plan) {
-  combos <- list(list())
-  ids <- list(NULL)
+  members <- list()
+  ids <- NULL
+  wanted <- length(query$arguments$series_names)
   if (query$kind == "table") {
     members <- selected_members(query, plan)
     wanted <- prod(lengths(members))
-    if (wanted > max_series) {
-      maplestats_abort(paste0(
-        "That is ", wanted, " series, more than the ", max_series,
-        " a query fetches. Narrow the filter, or get the whole table with ",
-        "maple_download(\"", query$arguments$product_id, "\")."
-      ))
-    }
-    if (length(members) > 0) {
-      grid <- expand.grid(members, stringsAsFactors = FALSE)
-      combos <- purrr::map(
-        seq_len(nrow(grid)), \(i) as.list(grid[i, , drop = FALSE])
-      )
-    }
   }
   if (query$kind == "vector") {
-    ids <- as.list(as.numeric(query$arguments$vector_ids))
-    if (length(ids) > max_series) {
-      maplestats_abort(paste0("Ask for at most ", max_series, " series."))
-    }
+    ids <- as.numeric(query$arguments$vector_ids)
+    wanted <- length(ids)
   }
-  wanted <- expand.grid(combo = seq_along(combos), id = seq_along(ids))
+  if (wanted > max_series) {
+    maplestats_abort(paste0(
+      "That is ", wanted, " series, more than the ", max_series,
+      " a query fetches. Narrow the filter",
+      if (query$kind == "table") {
+        paste0(
+          ", or get the whole table with maple_download(\"",
+          query$arguments$product_id, "\")"
+        )
+      },
+      "."
+    ))
+  }
 
-  fetch_one <- function(combo, id) {
-    got <- fetch_series(query, combos[[combo]], ids[[id]], plan)
-    data <- got$data
-    names(data)[names(data) == "ref_period"] <- "ref_date"
-    if (query$kind == "table") {
-      data <- add_dimensions(data, got$first, plan$dimensions, query$lang)
-    }
-    if (nrow(data) > 0) {
-      data$.series <- paste(combo, id)
-    }
-    list(data = data, first = got$first, paged = got$paged)
+  replies <- fetch_replies(query, members, ids, plan)
+  rows <- if (query$kind == "series") boc_rows else statcan_rows
+  data <- dplyr::bind_rows(purrr::map(replies, \(reply) rows(reply, query)))
+  if (nrow(data) == 0) {
+    data <- tibble::tibble(
+      ref_date = as.Date(character()), value = numeric(),
+      .series = character()
+    )
   }
-  rlang::try_fetch(
-    purrr::pmap(wanted, fetch_one),
-    purrr_error_indexed = function(error) rlang::cnd_signal(error$parent)
+  # Pages arrive oldest first within a series; keep the series together.
+  series <- match(data$.series, unique(data$.series))
+  data <- data[order(series, data$ref_date), ]
+
+  provenance <- if (length(replies) > 0) result_provenance(replies[[1]])
+  if (length(replies) > 1) {
+    provenance[["limits"]] <- NULL
+  }
+  list(
+    data = data,
+    citation = unique(unlist(purrr::map(replies, result_citation))),
+    provenance = provenance
   )
 }
 
@@ -560,6 +847,16 @@ apply_step <- function(data, step) {
     return(data)
   }
   if (step$type == "tail") {
+    series <- length(unique(data[[".series"]]))
+    if (series > 1) {
+      rlang::inform(
+        paste0(
+          "slice_tail(n = ", step$n, ") on a query keeps the latest ", step$n,
+          " periods of each of the ", series, " series."
+        ),
+        class = "maplestats_message"
+      )
+    }
     if ("ref_date" %in% names(data)) {
       data <- data[order(data$ref_date), ]
     }
@@ -581,6 +878,7 @@ apply_step <- function(data, step) {
     for (name in names(condition$columns)) {
       mask[[name]] <- data[[condition$columns[[name]]]]
     }
+    check_series(data, condition)
     date <- date_comparison(condition$expr, condition$env)
     keep <- if (!is.null(date) && !is.null(mask$ref_date)) {
       compare_period(mask$ref_date, date$op, date$value)
@@ -619,38 +917,124 @@ name_columns <- function(local, titles) {
   })
 }
 
+# A query is fetched once: printing it and then using it asks the server once.
 run_query <- function(query) {
+  if (is.null(query$cache$data)) {
+    data <- compute_query(query)
+
+    # For maple_code(). No token and no second copy of the rows in what a user
+    # may save with the result.
+    kept <- query
+    kept$cache <- new.env(parent = emptyenv())
+    if (!is.null(kept$client$token)) {
+      kept$client <- maple_client(
+        url = query$client$url, timeout = query$client$timeout
+      )
+      kept$client$token <- NULL
+    }
+
+    # A plain list: str() of the rows must not run the query again.
+    attr(data, "query") <- unclass(kept)
+    class(data) <- union("maplestats_tbl", class(data))
+    query$cache$data <- data
+  }
+  query$cache$data
+}
+
+# The rows, for printing and for `$`, `[` and nrow(): a query that failed is not
+# sent again until collect().
+query_rows <- function(query) {
+  cache <- .subset2(query, "cache")
+  if (!is.null(cache$error)) {
+    rlang::cnd_signal(cache$error)
+  }
+  rlang::try_fetch(
+    run_query(query),
+    maplestats_error = \(error) {
+      cache$error <- error
+      rlang::zap()
+    }
+  )
+}
+
+compute_query <- function(query) {
   if (query$kind %in% c("cmhc", "alberta", "quebec")) {
     return(run_source(query))
   }
   plan <- plan_query(query)
   if (query$kind == "tool") {
-    data <- get_rows(query$tool, query$arguments, query$client)
+    data <- as_dates(get_rows(query$tool, query$arguments, query$client))
     for (step in plan$local) {
       data <- apply_step(data, step)
     }
     return(data)
   }
 
-  results <- fetch_all(query, plan)
-  data <- dplyr::bind_rows(purrr::map(results, "data"))
-  titles <- dimension_titles(plan$dimensions, query$lang)
-  for (step in name_columns(plan$local, titles)) {
+  got <- fetch_all(query, plan)
+  data <- got$data
+  for (step in name_columns(plan$local, plan$dimensions, data)) {
     data <- apply_step(data, step)
   }
+  dimensions <- dimension_columns(plan$dimensions, data, got$data, query)
   data <- data[names(data) != ".series"]
-
-  firsts <- purrr::map(results, "first")
-  provenance <- attr(firsts[[1]], "provenance")
-  if (any(purrr::map_lgl(results, "paged"))) {
-    # The note on the first page's cut no longer holds.
-    provenance[["limits"]] <- NULL
-  }
-  attr(data, "citation") <-
-    unique(unlist(purrr::map(firsts, attr, "citation")))
-  attr(data, "provenance") <- provenance
-  attr(data, "query") <- query
+  attr(data, "citation") <- got$citation
+  attr(data, "provenance") <- got$provenance
+  attr(data, "dimensions") <- dimensions
   data
+}
+
+# `ref_period` or `ref_date` as a Date column called ref_date.
+as_dates <- function(data) {
+  names(data)[names(data) == "ref_period"] <- "ref_date"
+  dates <- "^\\d{4}-\\d{2}-\\d{2}"
+  text <- data[["ref_date"]]
+  readable <- all(stringr::str_detect(text, dates), na.rm = TRUE)
+  if (is.character(text) && readable) {
+    data$ref_date <- as.Date(stringr::str_sub(data$ref_date, 1, 10))
+  }
+  data
+}
+
+# A table's dimension columns, in the table's order.
+dimension_columns <- function(dimensions, data, all, query) {
+  if (query$kind != "table") {
+    return(NULL)
+  }
+  after <- match("value", names(all))
+  setdiff(names(all)[seq_len(max(after - 1, 0))], "ref_date")
+}
+
+# A Bank series that is filtered by name must be one of those fetched.
+check_series <- function(data, condition) {
+  expr <- condition$expr
+  named <- is.call(expr) && length(expr) == 3 &&
+    identical(expr[[2]], quote(series)) &&
+    as.character(expr[[1]])[[1]] %in% compare_ops
+  if (named && "series" %in% names(data)) {
+    asked <- as.character(rlang::eval_tidy(expr[[3]], env = condition$env))
+    check_values(setdiff(asked, data$series), unique(data$series), "series")
+  }
+}
+
+# Tell each local condition which column each dimension name of yours means.
+name_columns <- function(local, dimensions, data) {
+  purrr::map(local, \(step) {
+    if (step$type == "filter") {
+      step$conditions <- purrr::map(step$conditions, \(condition) {
+        names <- condition$read$names
+        columns <- purrr::map_chr(names, \(position) {
+          titles <- spelling(c(
+            dimensions[[position]][["dimension_name_en"]],
+            dimensions[[position]][["dimension_name_fr"]] %||% ""
+          ))
+          names(data)[spelling(names(data)) %in% titles][[1]]
+        })
+        condition$columns <- as.list(rlang::set_names(columns, names(names)))
+        condition
+      })
+    }
+    step
+  })
 }
 
 # The single call maple_code() asks a script for, and the steps it cannot hold.
