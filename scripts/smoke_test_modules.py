@@ -1878,6 +1878,13 @@ STEPS: list[Step] = [
         {"question": "How have rents and mortgage rates changed in Calgary?"},
         _non_empty("topics"),
     ),
+    # Data search over every catalogue; a source down is listed, never fatal.
+    Step(
+        "data_search",
+        "data_search",
+        {"query": "building permits Ottawa", "limit": 10},
+        lambda data: "arcgis_hub:ottawa" in {hit["source"] for hit in data["results"]},
+    ),
     # StatCan SDMX. 14100063's structure document is empty upstream (HTTP 200,
     # zero bytes), so its steps also prove the WDS fallback; the data steps
     # prove the newest observations come back by default.

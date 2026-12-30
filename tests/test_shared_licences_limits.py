@@ -24,6 +24,8 @@ from maplestats_mcp.shared.limits import fit_to_budget, join_limits, truncation_
 MODULES = Path(__file__).resolve().parents[1] / "src" / "maplestats_mcp" / "modules"
 NO_UPSTREAM = {
     "example",
+    # Lists other sources' catalogues; each licence comes with the fetch.
+    "maplestats-data-search",
     "maplestats-docs",
     "maplestats-feedback",
     "maplestats-planner",
