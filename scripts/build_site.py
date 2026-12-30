@@ -3807,7 +3807,7 @@ STATCAN_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     (
         "Releases, catalogues and methods",
         "Diffusions, catalogues et méthodes",
-        ("daily", "reference", "concepts", "surveys", "access"),
+        ("daily", "concepts", "surveys", "access"),
     ),
 )
 
