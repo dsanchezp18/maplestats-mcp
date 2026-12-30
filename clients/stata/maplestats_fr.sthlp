@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.6}{...}
+{* *! maplestats 0.6.7}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -518,7 +518,8 @@ le tableau n'a pas de série. {cmd:maplestats find} enregistre {cmd:r(N)}, {cmd:
 {title:Auteur}
 
 {pstd}
-Daniel Sanchez{break}
+Daniel Sanchez Pazmino{break}
+{browse "mailto:dsanchezp998@gmail.com":dsanchezp998@gmail.com}{break}
 {browse "https://github.com/dsanchezp18/maplestats-mcp"}
 
 {pstd}

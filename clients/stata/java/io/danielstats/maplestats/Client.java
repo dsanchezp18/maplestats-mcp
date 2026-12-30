@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.6.6";
+    public static final String VERSION = "0.6.7";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 
@@ -77,6 +77,11 @@ public final class Client {
 
     private static MapleStatsException connection(String message) {
         return new MapleStatsException(MapleStatsException.CONNECTION, message);
+    }
+
+    private static String checkConnection() {
+        return Text.of(" Check your internet connection, and behind a proxy see help netio.",
+                " Vérifiez votre connexion Internet et, derrière un mandataire (proxy), voyez help netio.");
     }
 
     private HttpResponse<String> post(Map<String, Object> body) {
@@ -149,12 +154,13 @@ public final class Client {
                 if (cause instanceof TimeoutException) {
                     throw connection(Text.of(
                             "No answer from " + url + " within " + TIMEOUT.toSeconds() + " seconds.",
-                            "Aucune réponse de " + url + " après " + TIMEOUT.toSeconds() + " secondes."));
+                            "Aucune réponse de " + url + " après " + TIMEOUT.toSeconds() + " secondes.") + checkConnection());
                 }
                 String reason = cause instanceof IOException && cause.getMessage() != null
                         ? cause.getMessage()
                         : cause.getClass().getSimpleName();
-                throw connection(Text.of("Could not reach ", "Impossible de joindre ") + url + ": " + reason);
+                throw connection(Text.of("Could not reach ", "Impossible de joindre ") + url + ": " + reason + "."
+                        + checkConnection());
             }
         }
     }

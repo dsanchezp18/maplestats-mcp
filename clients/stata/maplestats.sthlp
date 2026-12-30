@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.6}{...}
+{* *! maplestats 0.6.7}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -495,7 +495,8 @@ stores {cmd:r(tool)}, {cmd:r(language)}, {cmd:r(source_url)}, {cmd:r(method)},
 {title:Author}
 
 {pstd}
-Daniel Sanchez{break}
+Daniel Sanchez Pazmino{break}
+{browse "mailto:dsanchezp998@gmail.com":dsanchezp998@gmail.com}{break}
 {browse "https://github.com/dsanchezp18/maplestats-mcp"}
 
 {pstd}

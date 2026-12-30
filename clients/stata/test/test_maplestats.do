@@ -340,6 +340,14 @@ notes
 assert strpos("`: char _dta[note3]'", "Not returned: vector_id 7") == 1
 assert "`: char _dta[note6]'" == "Caution: use with care"
 
+* Server text is never run nor expanded by Stata ----
+
+global MAPLESTATS_URL "`base'/hostile"
+maplestats get boc_get_observations, series_names(FXUSDCAD) clear
+assert `"`r(licence)'"' == "'=1+1' " + char(36) + " S_DATE"
+global MAPLESTATS_URL "`base'/partial"
+maplestats get boc_get_observations, series_names(FXUSDCAD) clear
+
 * cache() does not keep a result with a series missing, so the next run asks again
 
 maplestats get boc_get_observations, series_names(FXUSDCAD) cache("`plus'/partial") clear
