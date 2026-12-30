@@ -7,6 +7,7 @@ import com.stata.sfi.Missing;
 import com.stata.sfi.SFIToolkit;
 import com.stata.sfi.ValueLabel;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -15,15 +16,18 @@ import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -642,6 +646,345 @@ public final class StataMain {
         if (!local("ms_value").isEmpty() && !sharedName.isEmpty()) {
             String unit = shape.labels.getOrDefault("value", "").replaceFirst("^\\S+ ?\\(?", "").replaceFirst("\\)$", "");
             shape.labels.put("value", Shape.label(sharedName, unit));
+        }
+    }
+
+    // The frequency codes of Statistics Canada's tables, as Dates reads them.
+    private static final Map<Long, String> FREQUENCIES = Map.of(6L, "monthly", 9L, "quarterly", 12L, "annual");
+
+    /** A variable of the table's file: what it is called, and which column of the file fills it. */
+    private static final class Kept {
+        final String name;
+        final String label;
+        final int column;
+        final boolean numeric;
+        int width = 1;
+        int index;
+
+        Kept(String name, String label, int column, boolean numeric) {
+            this.name = name;
+            this.label = label;
+            this.column = column;
+            this.numeric = numeric;
+        }
+    }
+
+    /**
+     * The full table as Statistics Canada publishes it, kept in a folder and read twice: once to
+     * count the rows that are wanted, once to put them in Stata. Rows left out are never held.
+     */
+    public static int download(String[] args) {
+        return guarded(() -> {
+            String typed = Options.unquote(local("what"));
+            String number = typed.matches("[0-9 -]+") ? Table.number(typed) : typed;
+            if (!number.matches("[0-9-]{13}")) {
+                throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
+                        typed + " is not a table number such as 14-10-0287; to look for one, type maplestats find",
+                        typed + " n'est pas un numéro de tableau comme 14-10-0287 ; pour en trouver un, tapez maplestats find"));
+            }
+            String product = number.replaceAll("[^0-9]", "").substring(0, 8);
+            String edition = Text.french ? "fra" : "eng";
+            String folder = local("ms_cache").isEmpty()
+                    ? setting("MAPLESTATS_CACHE", local("ms_default")) : local("ms_cache");
+
+            // The table's metadata is kept beside its file.
+            Macro.setLocal("ms_cache", inert(folder));
+            Table table = new Table(metadata(number, null));
+            long frequency = frequencyCode(metadata(number, null));
+
+            String given = local("using");
+            Path zip;
+            boolean fresh = false;
+            if (!given.isEmpty()) {
+                zip = resolve(Options.unquote(given));
+                if (!Files.isRegularFile(zip)) {
+                    throw new MapleStatsException(601, Text.of("file not found: ", "fichier introuvable : ") + zip);
+                }
+                byte[] start;
+                try (InputStream in = Files.newInputStream(zip)) {
+                    start = in.readNBytes(2);
+                }
+                if (start.length < 2 || start[0] != 'P' || start[1] != 'K') {
+                    throw new MapleStatsException(MapleStatsException.TOOL, Text.of(
+                            zip + " is not a zip file; a web page saved under that name is the usual cause",
+                            zip + " n'est pas un fichier zip ; la cause habituelle est une page web enregistrée sous ce nom"));
+                }
+            } else {
+                zip = resolve(folder).resolve("statcan_" + product + "-" + edition + ".zip");
+                if (!Files.isRegularFile(zip) || !local("ms_cache_replace").isEmpty()) {
+                    String address = "https://www150.statcan.gc.ca/n1/tbl/csv/" + product + "-" + edition + ".zip";
+                    paragraph(0, Text.of("(downloading ", "(téléchargement de ") + address + " ...)");
+                    client().download(address, zip);
+                    fresh = true;
+                }
+            }
+            loadTable(table, product, zip, frequency, fresh);
+        });
+    }
+
+    private static long frequencyCode(Map<String, Object> metadata) {
+        Object code = metadata.get("frequency_code");
+        return code instanceof Long ? (Long) code : 0;
+    }
+
+    private static void loadTable(Table table, String product, Path zip, long frequency, boolean fresh)
+            throws IOException {
+
+        // The members typed for each dimension; a dimension not typed keeps every member.
+        List<Set<String>> wanted = new ArrayList<>();
+        table.dimensions.forEach(dimension -> wanted.add(null));
+        Map<String, Object> members = new LinkedHashMap<>();
+        for (Map.Entry<String, String> option : Options.parse(local("options")).entrySet()) {
+            Table.Dimension dimension = table.dimension(option.getKey());
+            complete(table, dimension);
+            List<Table.Member> picked = table.pick(dimension, Json.text(option.getValue()));
+            Set<String> ids = new LinkedHashSet<>();
+            List<Object> names = new ArrayList<>();
+            picked.forEach(member -> {
+                ids.add(String.valueOf(member.id));
+                names.add(member.name);
+            });
+            if (wanted.set(table.dimensions.indexOf(dimension), ids) != null) {
+                throw new MapleStatsException(MapleStatsException.SYNTAX, "option " + dimension.option
+                        + Text.of("() given twice", "() indiquée deux fois"));
+            }
+            members.put(dimension.name, names);
+        }
+        String from = local("from");
+        String to = local("to");
+        int latest = local("last").isEmpty() ? 0 : Integer.parseInt(local("last"));
+        List<String> keep = Options.words(local("keep"));
+
+        List<Kept> columns = new ArrayList<>();
+        TreeMap<String, Long> periods = new TreeMap<>();
+        Set<String> units = new LinkedHashSet<>();
+        Map<String, Boolean> coordinates = new HashMap<>();
+        Download.read(zip, product, (layout, rows) -> {
+            columns.addAll(columns(table, layout, !local("allvars").isEmpty() || !keep.isEmpty(), keep));
+            List<String> row;
+            for (long read = 1; (row = rows.next()) != null; read++) {
+                stopped(read);
+                if (row.size() < layout.header.size() || !wanted(layout, row, wanted, coordinates, from, to)) {
+                    continue;
+                }
+                periods.merge(row.get(layout.date), 1L, Long::sum);
+                if (units.size() < 2) {
+                    String scale = layout.scale < 0 ? "" : row.get(layout.scale).trim();
+                    units.add(row.get(layout.uom) + (scale.isEmpty() || scale.startsWith("unit") ? "" : ", " + scale));
+                }
+                for (Kept column : columns) {
+                    if (!column.numeric && column.column > 0) {
+                        String text = row.get(column.column);
+
+                        // A character takes at most three bytes, so most need no counting.
+                        if (text.length() * 3 > column.width) {
+                            column.width = Math.max(column.width, text.getBytes(StandardCharsets.UTF_8).length);
+                        }
+                    }
+                }
+            }
+        });
+        while (latest > 0 && periods.size() > latest) {
+            periods.pollFirstEntry();
+        }
+        long total = periods.values().stream().mapToLong(Long::longValue).sum();
+        if (total == 0) {
+            throw new MapleStatsException(2000, Text.of(
+                    "no rows of table " + table.number + " match these options; the table runs from ",
+                    "aucune ligne du tableau " + table.number + " ne correspond à ces options ; le tableau va de ")
+                    + table.span);
+        }
+
+        // Each period as a Stata date, worked out once.
+        List<Object> texts = new ArrayList<>(periods.keySet());
+        Dates dates = Dates.of("ref_date", texts, FREQUENCIES.getOrDefault(frequency, ""));
+        Map<String, Double> dated = new HashMap<>();
+        if (dates != null) {
+            for (int i = 0; i < texts.size(); i++) {
+                dated.put((String) texts.get(i), (Double) dates.values.get(i));
+            }
+        }
+
+        failOn(Data.setObsTotal(total), Text.of(
+                "not enough memory for " + total + " observations: choose fewer members or periods, or keep()",
+                "mémoire insuffisante pour " + total + " observations : choisissez moins de membres ou de périodes, ou keep()"));
+        String unit = units.size() == 1 ? units.iterator().next() : "";
+        for (Kept column : columns) {
+            boolean date = column.column == 0;
+            boolean strL = column.width > MAX_STR;
+            if (date && dates == null) {
+                column.width = periods.keySet().stream().mapToInt(String::length).max().orElse(1);
+            }
+            failOn(column.numeric && !(date && dates == null) ? Data.addVarDouble(column.name)
+                    : strL ? Data.addVarStrL(column.name) : Data.addVarStr(column.name, column.width),
+                    Text.of("could not add the variable ", "impossible d'ajouter la variable ") + column.name);
+            column.index = Data.getVarIndex(column.name);
+            Data.setVarLabel(column.index, inert(Shape.label(column.label, column.name.equals("value") ? unit : "")));
+            if (column.numeric) {
+                Data.setVarFormat(column.index, date && dates != null ? dates.format : "%12.0g");
+            } else if (column.width > MAX_DISPLAY) {
+                Data.setVarFormat(column.index, "%" + MAX_DISPLAY + "s");
+            }
+        }
+
+        long[] flagged = {0};
+        Download.read(zip, product, (layout, rows) -> {
+            long at = 0;
+            List<String> row;
+            for (long read = 1; (row = rows.next()) != null; read++) {
+                stopped(read);
+                if (row.size() < layout.header.size() || !wanted(layout, row, wanted, coordinates, from, to)
+                        || !periods.containsKey(row.get(layout.date))) {
+                    continue;
+                }
+                at++;
+                if (layout.status >= 0 && !row.get(layout.status).isEmpty()) {
+                    flagged[0]++;
+                }
+                for (Kept column : columns) {
+                    String text = row.get(column.column);
+                    int rc;
+                    if (column.column == 0 && dates != null) {
+                        rc = Data.storeNum(column.index, at, dated.get(text));
+                    } else if (column.numeric && column.column != 0) {
+                        rc = Data.storeNum(column.index, at, parsed(text));
+                    } else {
+                        rc = Data.storeStr(column.index, at, inert(text));
+                    }
+                    failOn(rc, Text.of("could not fill the variable ", "impossible de remplir la variable ") + column.name);
+                }
+            }
+        });
+        Data.updateModified();
+        record(table, members, zip, periods, from, to, latest, columns, total, fresh, flagged[0]);
+    }
+
+    /** The source, in the dataset's notes, and what the .ado returns. */
+    private static void record(Table table, Map<String, Object> members, Path zip, TreeMap<String, Long> periods,
+            String from, String to, int latest, List<Kept> columns, long total, boolean fresh, long flagged)
+            throws IOException {
+        String pid = table.number.replaceAll("[^0-9]", "");
+        String language = Text.french ? "fr" : "en";
+        String fetched = Files.getLastModifiedTime(zip).toInstant().toString();
+        String citation = Text.of("Statistics Canada. Table ", "Statistique Canada. Tableau ") + table.number + "  "
+                + table.title + ". https://doi.org/10.25318/" + pid + (Text.french ? "-fra" : "-eng");
+        Map<String, Object> arguments = new LinkedHashMap<>();
+        arguments.put("product_id", pid.substring(0, 8));
+        arguments.put("lang", language);
+        if (!members.isEmpty()) {
+            arguments.put("members", members);
+        }
+        if (!from.isEmpty() || latest > 0) {
+            arguments.put("start_period", periods.firstKey());
+        }
+        if (!to.isEmpty()) {
+            arguments.put("end_period", periods.lastKey());
+        }
+        Map<String, Object> provenance = new LinkedHashMap<>();
+        provenance.put("source", "statcan-wds");
+        provenance.put("url", "https://www150.statcan.gc.ca/t1/tbl1/" + language + "/tv.action?pid=" + pid);
+        provenance.put("queried_at", fetched);
+        provenance.put("licence", Text.of("Statistics Canada Open Licence", "Licence ouverte de Statistique Canada"));
+        String tool = "wds_get_full_table_download";
+        List<String> citations = List.of(citation);
+        document(tool, arguments, citations, List.of(), List.of(), List.of(), List.of(), List.of(), provenance);
+        keepSources(Cite.sources(tool, Map.of("provenance", provenance), citations));
+        Characteristic.setDtaChar("maplestats_shape", "long");
+
+        result("ms_table_number", table.number);
+        result("ms_citation", citation);
+        result("ms_file", zip.toString());
+        result("ms_time", columns.stream().anyMatch(column -> column.column == 0 && column.numeric) ? "date" : "");
+        Macro.setLocal("ms_panel", Data.getVarIndex("vector_id") > 0 ? "vector_id" : "");
+        Macro.setLocal("ms_n", String.valueOf(total));
+        Macro.setLocal("ms_k", String.valueOf(columns.size()));
+        SFIToolkit.displayln("(" + total + " observations, " + columns.size() + Text.of(" variables, ", " variables, ")
+                + plain(periods.firstKey()) + Text.of(" to ", " à ") + plain(periods.lastKey()) + ")");
+        paragraph(0, "(" + Text.of(fresh ? "saved to " : "read from ", fresh ? "enregistré dans " : "lu dans ")
+                + plain(zip) + Text.of(", dated ", ", daté du ") + plain(fetched.split("T")[0])
+                + (fresh || !local("using").isEmpty() ? "" : Text.of("; add refresh to fetch it again", " ; ajoutez refresh pour le télécharger de nouveau"))
+                + ")");
+        if (flagged > 0) {
+            paragraph(0, "(" + flagged + Text.of(" rows have a flag in status, such as E (use with caution), F (too unreliable),"
+                    + " x (confidential) or .. (not available))", " lignes ont un indicateur dans status, comme E (à utiliser avec"
+                    + " prudence), F (trop peu fiable), x (confidentiel) ou .. (indisponible))"));
+        }
+        paragraph(0, plain(citation));
+    }
+
+    /** The variables to make: the usual ones, every column with allvars, or those named in keep(). */
+    private static List<Kept> columns(Table table, Download.Layout layout, boolean all, List<String> keep) {
+        if (layout.dimensions.size() != table.dimensions.size()) {
+            throw new MapleStatsException(MapleStatsException.TOOL, Text.of(
+                    "the file has " + layout.dimensions.size() + " dimensions and the table " + table.dimensions.size(),
+                    "le fichier a " + layout.dimensions.size() + " dimensions et le tableau " + table.dimensions.size()));
+        }
+        List<Kept> columns = new ArrayList<>();
+        columns.add(new Kept("date", Text.of("Reference period", "Période de référence"), layout.date, true));
+        for (int i = 0; i < table.dimensions.size(); i++) {
+            Table.Dimension dimension = table.dimensions.get(i);
+            columns.add(new Kept(dimension.option, dimension.name, layout.dimensions.get(i), false));
+        }
+        columns.add(new Kept("vector_id", Text.of("Vector", "Vecteur"), layout.vector, true));
+        columns.add(new Kept("value", Text.of("Value", "Valeur"), layout.value, true));
+        columns.add(new Kept("unit", Text.of("Unit of measure", "Unité de mesure"), layout.uom, false));
+        columns.add(new Kept("scale", Text.of("Scalar factor", "Facteur scalaire"), layout.scale, false));
+        columns.add(new Kept("status", "Status", layout.status, false));
+        if (all) {
+            columns.add(new Kept("symbol", Text.of("Symbol", "Symbole"), layout.symbol, false));
+            columns.add(new Kept("dguid", "DGUID", layout.dguid, false));
+            columns.add(new Kept("uom_id", Text.of("Unit of measure code", "Code d'unité de mesure"), layout.uomId, true));
+            columns.add(new Kept("scalar_id", Text.of("Scalar factor code", "Code de facteur scalaire"), layout.scaleId, true));
+            columns.add(new Kept("coordinate", Text.of("Coordinate", "Coordonnées"), layout.coordinate, false));
+            columns.add(new Kept("terminated", Text.of("Terminated", "Terminé"), layout.terminated, false));
+            columns.add(new Kept("decimals", Text.of("Decimals", "Décimales"), layout.decimals, true));
+        }
+        columns.removeIf(column -> column.column < 0);
+        if (keep.isEmpty()) {
+            return columns;
+        }
+        List<Kept> out = new ArrayList<>();
+        for (String name : keep) {
+            out.add(columns.stream().filter(column -> column.name.equals(name) && !out.contains(column)).findFirst()
+                    .orElseThrow(() -> new MapleStatsException(MapleStatsException.SYNTAX, "keep(): " + name
+                            + Text.of(" is not a variable of this table, or is named twice; it has ",
+                                    " n'est pas une variable de ce tableau, ou est nommée deux fois ; il a ")
+                            + columns.stream().map(column -> column.name).collect(Collectors.joining(" ")))));
+        }
+        return out;
+    }
+
+    private static boolean wanted(Download.Layout layout, List<String> row, List<Set<String>> wanted,
+            Map<String, Boolean> coordinates, String from, String to) {
+        boolean member = coordinates.computeIfAbsent(row.get(layout.coordinate), coordinate -> {
+            String[] ids = coordinate.split("\\.");
+            for (int i = 0; i < wanted.size(); i++) {
+                if (wanted.get(i) != null && (i >= ids.length || !wanted.get(i).contains(ids[i]))) {
+                    return false;
+                }
+            }
+            return true;
+        });
+        if (!member || from.isEmpty() && to.isEmpty()) {
+            return member;
+        }
+        String day = Download.day(row.get(layout.date));
+        return (from.isEmpty() || day.compareTo(from) >= 0) && (to.isEmpty() || day.compareTo(to) <= 0);
+    }
+
+    private static double parsed(String text) {
+        String number = text.startsWith("v") ? text.substring(1) : text;
+        try {
+            return number.isEmpty() ? Missing.getValue() : Double.parseDouble(number);
+        } catch (NumberFormatException error) {
+            return Missing.getValue();
+        }
+    }
+
+    /** Stops when Break was pressed, which a long file would otherwise ignore. */
+    private static void stopped(long read) {
+        if (read % 20_000 == 0 && SFIToolkit.pollnow() != 0) {
+            throw new MapleStatsException(MapleStatsException.BREAK, "--Break--");
         }
     }
 
