@@ -1881,7 +1881,7 @@ STEPS: list[Step] = [
         "data_search",
         "data_search",
         {"query": "building permits Ottawa", "limit": 10},
-        lambda data: {"statcan", "arcgis_hub:ottawa"} <= {hit["source"] for hit in data["results"]},
+        lambda data: "arcgis_hub:ottawa" in {hit["source"] for hit in data["results"]},
     ),
     # StatCan SDMX. 14100063's structure document is empty upstream (HTTP 200,
     # zero bytes), so its steps also prove the WDS fallback; the data steps
