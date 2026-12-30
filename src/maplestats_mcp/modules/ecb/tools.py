@@ -126,8 +126,8 @@ async def ecb_search_series(
     Use for: finding the exact ECB series key: every euro reference rate
     (EXR key `D..EUR.SP00.A`), the HICP items for the euro area (HICP key
     `M.U2.N..4D0.ANR`), a bank interest rate. `key` has one part per
-    dimension (empty or `*` for all, codes joined by `+`); empty lists
-    the whole dataset. `query` keeps series whose title has every word
+    dimension (empty or `*` for all, codes joined by `+`); at least one
+    part must name a code. `query` keeps series whose title has every word
     (English, e.g. "Canadian dollar", "services").
     Keywords: ECB, series search, series key, find series, series titles,
     euro area series, SDMX, ECB Data Portal.

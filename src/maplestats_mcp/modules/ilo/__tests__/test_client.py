@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from maplestats_mcp.modules.ilo import client
-from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
+from maplestats_mcp.shared.errors import InvalidInput, UpstreamError, UpstreamUnavailable
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -390,3 +390,10 @@ async def test_get_data_on_the_second_route_keeps_the_end_year(httpx_mock):
         end_period="2024",
     )
     assert len(result.rows) == 24 and result.rows[-1].period == "2024-M12"
+
+
+async def test_a_500_that_is_not_a_bad_key_is_an_outage(httpx_mock):
+    # 502 and above counted as unavailable, so a plain 500 skipped the second route.
+    httpx_mock.add_response(url=CATALOGUE, status_code=500)
+    with pytest.raises(UpstreamUnavailable):
+        await client.search_datasets("unemployment")

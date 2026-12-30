@@ -17,7 +17,6 @@
     <a href="https://github.com/dsanchezp18/maplestats-mcp/actions/workflows/uptime.yml"><img src="https://img.shields.io/github/actions/workflow/status/dsanchezp18/maplestats-mcp/uptime.yml?branch=main&label=uptime" alt="Hosted server uptime check"></a>
     <a href="https://github.com/microsoft/pyright"><img src="https://img.shields.io/badge/types-Pyright-1674b1" alt="Type-checked with Pyright"></a>
     <a href="https://m8ven.ai/mcp/dsanchezp18/maplestats-mcp"><img src="https://m8ven.ai/badge/mcp/dsanchezp18/maplestats-mcp" alt="M8ven Score"></a>
-    <a href="https://mcplookup.com/server/io.github.dsanchezp18/maplestats-mcp"><img src="https://mcplookup.com/badge/io.github.dsanchezp18/maplestats-mcp" alt="MCPLookup Trust Index"></a>
     <a href="https://glama.ai/mcp/servers/dsanchezp18/maplestats-mcp"><img src="https://glama.ai/mcp/servers/dsanchezp18/maplestats-mcp/badges/score.svg" alt="MapleStats MCP server quality and maintenance score on Glama"></a>
     <a href="https://mcprush.com/to/maplestats-mcp?ref=badge"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmcprush.com%2Fbadge%2Fmaplestats-mcp%2Fshields.json&amp;query=%24.message&amp;label=mcprush&amp;color=BEF264&amp;labelColor=1A1A1A" alt="MapleStats MCP grade on Mcprush"></a>
     <a href="https://lobehub.com/mcp/dsanchezp18-maplestats-mcp"><img src="https://lobehub.com/badge/mcp/dsanchezp18-maplestats-mcp" alt="MapleStats MCP on LobeHub"></a>
