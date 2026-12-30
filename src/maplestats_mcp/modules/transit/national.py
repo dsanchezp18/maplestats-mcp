@@ -115,7 +115,10 @@ def build_agencies(
             custom_id, source, member_path(custom_id) in archive_names
         )
         province = (source.get("prov_terr") or "").strip().lower()
-        name = (check.get("agency_name") or "").strip() or _title(custom_id)
+        name = (check.get("agency_name") or "").strip()
+        # validation_summary.csv writes "NA" for a feed with no agency name (2026-12-30).
+        if name in ("", "NA"):
+            name = _title(custom_id)
         key = f"{constants.NATIONAL_PREFIX}{custom_id}"
         own_licence = source.get("license_url", "").strip()
         attribution = source.get("attribution", "").strip()

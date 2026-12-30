@@ -1630,6 +1630,15 @@ async def search_wells(
     _bounded(limit, 1, constants.SEARCH_MAX, "limit", lang)
     name = _text(query)
     op = _text(operator)
+    if name and codes == ["SK"]:
+        raise lang_error(
+            InvalidInput,
+            lang,
+            "query matches the well name, and Saskatchewan's file leaves it blank: search SK "
+            "by operator, facility_id or well (the UWI).",
+            "query cherche dans le nom du puits, vide dans le fichier de la Saskatchewan : "
+            "cherchez en SK par operator, facility_id ou well (l'UWI).",
+        )
     q = WellQuery(
         well=_well_id(well),
         name=name.lower() if name else None,
@@ -1685,11 +1694,13 @@ async def search_wells(
         notes.append(
             _say(
                 lang,
-                "No well matched. well is a UWI ('100/01-01-008-16W4/00', or its start) or "
+                "No well matched. query searches Alberta's well names only; otherwise use "
+                "operator, facility_id or well. well is a UWI ('100/01-01-008-16W4/00', or its start) or "
                 "the file's digits; facility_id the end of a facility ID. Status fluids in "
                 f"the files: {', '.join(sorted(k for k in fluids if k))}; modes: "
                 f"{', '.join(sorted(k for k in modes if k))}.",
-                "Aucun puits ne correspond. well est un UWI (« 100/01-01-008-16W4/00 », ou "
+                "Aucun puits ne correspond. query ne cherche que dans les noms de puits de "
+                "l'Alberta ; sinon, utilisez operator, facility_id ou well. well est un UWI (« 100/01-01-008-16W4/00 », ou "
                 "son début) ou les chiffres du fichier ; facility_id la fin d'un identifiant "
                 f"d'installation. Fluides de statut des fichiers : "
                 f"{', '.join(sorted(k for k in fluids if k))} ; modes : "

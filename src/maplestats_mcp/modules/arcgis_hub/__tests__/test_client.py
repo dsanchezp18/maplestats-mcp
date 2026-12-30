@@ -191,11 +191,13 @@ async def test_query_feature_layer_returns_attributes(httpx_mock):
             "&resultRecordCount=10&resultOffset=0&returnGeometry=false"
         ),
         json={
-            "features": [{"attributes": {"ObjectId": 1}}],
+            "fields": [{"name": "Awarded", "type": "esriFieldTypeDate"}],
+            "features": [{"attributes": {"ObjectId": 1, "Awarded": -86400000}}],
             "exceededTransferLimit": False,
         },
     )
     result = await client.query_feature_layer(PORTAL, "14cca5b087f74d2d9eadc018c261d1b3")
+    assert result.rows[0]["Awarded"] == "1969-12-31T00:00:00+00:00"
     assert result.returned_count == 1
     assert result.rows[0]["ObjectId"] == 1
     assert result.exceeded_transfer_limit is False

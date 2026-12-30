@@ -207,7 +207,9 @@ class PopulationProjection(BaseModel):
         description="The area read (a sheet of the geography's workbook); null for Alberta, "
         "and null when no area was given (then `areas` lists them and no rows are read)."
     )
-    areas: list[str] = Field(description="Every area of this geography's workbook.")
+    areas: list[str] = Field(
+        description="Every area of this geography's workbook; empty for Alberta."
+    )
     rows: list[ProjectionRow]
     dataset: str
     dataset_title: str
