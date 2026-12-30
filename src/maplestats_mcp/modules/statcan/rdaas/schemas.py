@@ -192,6 +192,8 @@ class ClassificationExclusion(BaseModel):
 class ClassificationExclusions(BaseModel):
     classification_id: str
     exclusions: list[ClassificationExclusion]
+    total_count: int = 0  # entries matching the query, over all pages
+    offset: int = 0
     provenance: Provenance
 
 

@@ -30,7 +30,13 @@ from maplestats_mcp.modules.statcan.lode.schemas import (
 from maplestats_mcp.shared import remote_zip
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import (
+    CloudflareChallenge,
+    InvalidInput,
+    NotFound,
+    UpstreamError,
+    UpstreamUnavailable,
+)
 from maplestats_mcp.shared.executor import run_in_pool
 from maplestats_mcp.shared.http import get_raw
 from maplestats_mcp.shared.i18n import fr_number
@@ -139,7 +145,14 @@ def _licence(db: Database, product: pages.ProductPage | None = None) -> tuple[st
 async def list_databases(lang: str = "en") -> LodeDatabaseList:
     use_lang(lang)
     landing_url = constants.LANDING_URL[lang]
-    landing = pages.parse_landing(await _page(landing_url, "landing"))
+    # StatCan's Cloudflare check covers its product pages (and may cover this one):
+    # the database list itself is stored here, so it is still returned, with a note.
+    challenged: list[str] = []
+    try:
+        landing = pages.parse_landing(await _page(landing_url, "landing"))
+    except CloudflareChallenge:
+        landing = []
+        challenged.append("landing")
     by_url = {entry.page_url.rstrip("/"): entry for entry in landing}
     databases: list[LodeDatabase] = []
     refused: list[str] = []
@@ -148,7 +161,9 @@ async def list_databases(lang: str = "en") -> LodeDatabaseList:
         entry = by_url.get(page_url.rstrip("/"))
         releases: list[LodeRelease] = list(entry.releases) if entry else []
         description = db.description_en if lang == "en" else db.description_fr
-        if not entry:
+        if not entry and challenged:
+            challenged.append(db.key)
+        elif not entry:
             # Accessibility products and the NAR are not on the landing page;
             # their product page carries the release date. A page with no ZIP link, no
             # release date and not even StatCan's page footer (a maintenance page, or a
@@ -162,6 +177,8 @@ async def list_databases(lang: str = "en") -> LodeDatabaseList:
                 release_date = product.release_date
             except NotLodePage:
                 refused.append(db.key)
+            except CloudflareChallenge:
+                challenged.append(db.key)
             if release_date:
                 label = f"{release_date}"
                 releases = [LodeRelease(date=release_date, version=None, label=label)]
@@ -187,6 +204,18 @@ async def list_databases(lang: str = "en") -> LodeDatabaseList:
         "descriptions are summaries; formats are as last verified",
         "les descriptions sont des résumés ; les formats sont ceux de la dernière vérification",
     )
+    if challenged:
+        missing = ", ".join(k for k in challenged if k != "landing")
+        limits = join_limits(
+            limits,
+            say(
+                "StatCan's bot check blocked pages this list reads release dates from, so "
+                f"none is listed for: {missing}. Do not retry",
+                "la vérification anti-robot de Statistique Canada a bloqué des pages d'où "
+                f"viennent les dates de diffusion ; aucune n'est donc listée pour : {missing}. "
+                "Ne réessayez pas",
+            ),
+        )
     if refused:
         limits = join_limits(
             limits,
@@ -222,7 +251,35 @@ async def _product(db: Database, lang: str) -> tuple[pages.ProductPage, str]:
     # Download links are language-neutral; the English page is read for
     # them so a French call needs no second set of parsing rules.
     page_url = db.page_en
-    return pages.parse_product(await _page(page_url, "product"), page_url), page_url
+    try:
+        return pages.parse_product(await _page(page_url, "product"), page_url), page_url
+    except CloudflareChallenge:
+        known = constants.FALLBACK_FILES.get(db.key)
+        if not known:
+            raise
+        stored = pages.ProductPage(
+            release_date=None,
+            date_modified=None,
+            licence=None,
+            downloads=[pages.Download(url=url, label=label) for url, label in known],
+            fields=[],
+            stored=True,
+        )
+        return stored, page_url
+
+
+def _stored_note(product: pages.ProductPage) -> str | None:
+    """What to say when `product` is the stored file list and not StatCan's page."""
+    if not product.stored:
+        return None
+    return say(
+        "StatCan's product page is blocked by its bot check: these are ZIP addresses "
+        f"verified on {constants.FILES_VERIFIED}; a newer release or another format would "
+        "not be listed.",
+        "La page du produit de Statistique Canada est bloquée par sa vérification "
+        f"anti-robot : ce sont des adresses ZIP vérifiées le {constants.FILES_VERIFIED} ; une "
+        "diffusion plus récente ou un autre format n'y figurerait pas.",
+    )
 
 
 def _file_note(db: Database, fmt: str, url: str) -> tuple[bool, str | None]:
@@ -303,6 +360,7 @@ async def list_files(database: str, lang: str = "en", sizes: bool = True) -> Lod
                 "page de produit de Statistique Canada, en cache 1 jour ; tailles tirées de "
                 "requêtes HEAD",
             ),
+            limits=_stored_note(product),
             lang=lang,
         ),
     )
@@ -555,6 +613,9 @@ async def query(
                 f"{len(plan)} fichiers lus : {read_names}.",
             )
         )
+    product, _ = await _product(db, current_lang())
+    if stored_note := _stored_note(product):
+        notes.append(stored_note)
     notes.append(
         say(
             'StatCan prints ".." for not available; it is returned as null.',
@@ -756,6 +817,8 @@ async def describe(database: str, file: str | None = None, lang: str = "en") -> 
                         "Les champs ci-dessous viennent de la page du produit.",
                     )
                 )
+    if stored_note := _stored_note(product):
+        notes.append(stored_note)
     page_fields = [LodeField(name=n, description=d) for n, d in product.fields]
     if page_fields:
         sources.append("product page variable list")

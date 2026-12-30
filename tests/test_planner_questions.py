@@ -12,7 +12,7 @@ import warnings
 
 import pytest
 
-from maplestats_mcp.catalogue import tool_module
+from maplestats_mcp.catalogue import tool_enabled, tool_module
 from maplestats_mcp.modules.planner import client
 from maplestats_mcp.modules.planner.places import CITIES, PROVINCES
 from maplestats_mcp.modules.planner.topics import FALLBACK_STEPS, TOPICS
@@ -275,7 +275,8 @@ async def test_every_step_names_its_required_arguments(profile: str):
     tools = {tool.name: tool for tool in await server_for(profile)._list_tools()}
     missing = []
     for all_steps in _planned_steps():
-        steps = [step for step in all_steps if not hides(profile, step.tool)]
+        # A retired tool's step is dropped from every plan too (planner/client.py).
+        steps = [s for s in all_steps if not hides(profile, s.tool) and tool_enabled(s.tool)]
         modules_before: set[str] = set()
         for step in steps:
             tool = tools[step.tool]

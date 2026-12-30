@@ -10,6 +10,7 @@ import re
 
 import pytest
 
+from maplestats_mcp.catalogue import tool_enabled
 from maplestats_mcp.modules.arcgis_hub.constants import PORTALS as ARCGIS_PORTALS
 from maplestats_mcp.modules.ckan.constants import PORTALS as CKAN_PORTALS
 from maplestats_mcp.modules.planner import client
@@ -44,7 +45,8 @@ async def test_every_planned_tool_is_registered(profile: str):
     # tools the profile hides are the only ones not registered, and plan() drops their steps
     # (test_a_hidden_tool_is_never_planned, in test_gis_profile.py).
     registered = {tool.name for tool in await server_for(profile)._list_tools()}
-    planned = {step.tool for step in _all_steps()}
+    # plan() drops a retired or switched-off tool's step (planner/client.py).
+    planned = {step.tool for step in _all_steps() if tool_enabled(step.tool)}
     missing = {tool for tool in planned - registered if not hides(profile, tool)}
     assert not missing, f"plan names unregistered tools: {sorted(missing)}"
 

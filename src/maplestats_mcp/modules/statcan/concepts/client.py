@@ -208,6 +208,18 @@ def _rank(listing: ConceptListing, words: list[str], folded_query: str) -> int |
     return 0 if all(word in haystack for word in words) else None
 
 
+# Endings cut when a word matches nothing: StatCan titles say "Employed person" and
+# "Employee", not "employment". Longest first; the stem keeps at least four letters.
+_SUFFIXES = ("ments", "ations", "ment", "ation", "ings", "ing", "ers", "ees", "er", "ed", "es", "s")
+
+
+def _stem(word: str) -> str:
+    for suffix in _SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= 4:
+            return word[: -len(suffix)]
+    return word
+
+
 async def search(
     query: str = "",
     *,
@@ -261,9 +273,14 @@ async def search(
         wanted = _fold(subject.strip())
         matched = [x for x in matched if any(wanted in _fold(s) for s in x.subjects)]
     folded_query = " ".join(_fold(query).split())
+    stemmed: str | None = None
     if folded_query:
         words = folded_query.split()
         ranked = [(rank, x) for x in matched if (rank := _rank(x, words, folded_query)) is not None]
+        stems = [_stem(word) for word in words]
+        if not ranked and stems != words:
+            stemmed = " ".join(stems)
+            ranked = [(rank, x) for x in matched if (rank := _rank(x, stems, stemmed)) is not None]
         ranked.sort(key=lambda pair: (-pair[0], len(pair[1].title), pair[1].title))
         matched = [x for _, x in ranked]
 
@@ -285,6 +302,13 @@ async def search(
             f"{len(page)} des {len(matched)} résultats à partir de offset {offset} ; passez "
             f"offset={offset + len(page)} pour les suivants.",
         )
+    if stemmed is not None and matched:
+        note = say(
+            f"Nothing matched {query!r}; these match the word stems {stemmed!r}.",
+            f"Rien ne correspondait à {query!r} ; voici les résultats pour les radicaux "
+            f"{stemmed!r}.",
+        )
+        limits = f"{note} {limits}" if limits else note
     return ConceptSearchResult(
         query=query,
         kind=kind,  # type: ignore[arg-type]

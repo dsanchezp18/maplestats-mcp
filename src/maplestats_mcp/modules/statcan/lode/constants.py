@@ -359,3 +359,23 @@ DATABASES: tuple[Database, ...] = (
 )
 
 BY_KEY = {db.key: db for db in DATABASES}
+
+# Used only when a product page on www150 answers with StatCan's Cloudflare check:
+# the .zip files under /n1/pub/ are not challenged. Each URL is published on
+# open.canada.ca or was read from the product page before the block, and answered a
+# HEAD request with a ZIP on FILES_VERIFIED. A newer release would not appear here,
+# so every answer built from this list says so. Databases with no entry have no
+# file address verified, and their files stay blocked.
+FILES_VERIFIED = "2026-12-30"
+FALLBACK_FILES: dict[str, tuple[tuple[str, str], ...]] = {
+    "odhf": (
+        (
+            "https://www150.statcan.gc.ca/n1/pub/13-26-0001/2020001/zip/odhf_v2_geojson.zip",
+            "ODHF v2 (GeoJSON)",
+        ),
+    ),
+    "odef": (
+        ("https://www150.statcan.gc.ca/n1/pub/37-26-0001/2022001/ODEF_v3.0.zip", "ODEF v3.0"),
+    ),
+    "nar": (("https://www150.statcan.gc.ca/n1/pub/46-26-0002/2022001/202606.zip", "NAR 2026-06"),),
+}

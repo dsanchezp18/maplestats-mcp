@@ -34,7 +34,8 @@ def server():
 @pytest.fixture(scope="module")
 def every_tool() -> set[str]:
     modules = catalogue.read_catalogue() or {}
-    return {tool["name"] for entry in modules.values() for tool in entry["tools"]}
+    names = {tool["name"] for entry in modules.values() for tool in entry["tools"]}
+    return names - catalogue.RETIRED_TOOLS
 
 
 async def test_lists_exactly_the_reviewed_tools(server):

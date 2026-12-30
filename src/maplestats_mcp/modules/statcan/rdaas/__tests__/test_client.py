@@ -251,6 +251,17 @@ async def test_get_classification_exclusions_parses_source_and_target_fields(htt
     assert excl.term == "Commissioner - government services"
 
 
+async def test_exclusions_are_filtered_and_paged(httpx_mock):
+    entry = _EXCLUSIONS_RESPONSE["@graph"][0]
+    graph = [entry, {**entry, "term": "Mayor"}, {**entry, "term": "Commissioner - police"}]
+    httpx_mock.add_response(json={"@graph": graph})
+    result = await client.get_classification_exclusions(
+        "MJRdRiFsfmJAprtT", query="commissioner", limit=1, offset=1
+    )
+    assert [e.term for e in result.exclusions] == ["Commissioner - police"]
+    assert result.total_count == 2
+
+
 async def test_get_classification_exclusions_handles_empty_body(httpx_mock):
     httpx_mock.add_response(content=b"")
     result = await client.get_classification_exclusions("MJRdRiFsfmJAprtT")

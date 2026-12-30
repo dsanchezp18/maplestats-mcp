@@ -180,3 +180,10 @@ async def test_cloudflare_challenge_is_reported_as_the_block_it_is(httpx_mock):
     )
     with pytest.raises(CloudflareChallenge):
         await client.search("tenure")
+
+
+async def test_a_query_that_matches_nothing_is_retried_on_word_stems(httpx_mock):
+    httpx_mock.add_response(url=constants.LIST_URL_EN, html=_LIST_HTML)
+    result = await client.search("immigrants")
+    assert [c.concept_id for c in result.concepts] == ["variable-85205"]
+    assert "word stems" in (result.provenance.limits or "")

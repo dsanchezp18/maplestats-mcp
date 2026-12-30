@@ -29,8 +29,7 @@ async def statcan_surveys_search_surveys(
     and statistical programs. query matches whole words of the name
     (accents ignored) or its acronym: 'IPPI' gives 2318, 'RMPI' 2306,
     'LFS' 3701, 'EICS' 4428 (French ones too: EPA, IPMB, ECAE).
-    Distinct from statcan_reference_search_documents/search_analysis
-    (documents about surveys) and from statcan_daily_* (release
+    Distinct from statcan_daily_* (release
     bulletin) -- this is the master list of the surveys/programs
     themselves. An empty query returns the full directory. Keywords:
     StatCan, survey, surveys Statistics Canada runs, statistical program,
@@ -69,10 +68,8 @@ async def statcan_surveys_get_survey_metadata(
     those sections in full and no others. IMDB (Integrated Metadata
     Base) is separate from the Reference/Analysis catalogues. Concepts
     and definitions (LFS involuntary part-time, CPI hedonic quality
-    adjustment) are in each survey's guide, not here: read them with
-    statcan_reference_get_section_text (publication='71-543-G', the Guide
-    to the Labour Force Survey, or '62-553-X', the CPI Reference Paper,
-    with query=<the concept>).
+    adjustment) are in each survey's guide, not here: look for the guide on
+    Statistics Canada's site.
     Keywords: StatCan, IMDB, survey metadata, definitions, methodology,
     target population, sampling, sample size, mandatory or voluntary
     survey, collection method, imputation, disclosure control,

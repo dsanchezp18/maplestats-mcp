@@ -371,3 +371,13 @@ async def test_a_bad_vector_id_for_changed_data_is_invalid_input():
     # WDS answers it with FAILED, which read as a fault of the source.
     with pytest.raises(InvalidInput, match="positive numbers"):
         await client.get_changed_series_data_from_vector(0)
+
+
+async def test_changed_cube_list_on_a_day_without_a_release_names_the_day_it_used(httpx_mock):
+    held = {"message": "The product is not released yet"}
+    httpx_mock.add_response(status_code=409, json=held)
+    httpx_mock.add_response(json={"status": "SUCCESS", "object": []})
+    result = await client.get_changed_cube_list()
+    first, second = (str(r.url).rsplit("/", 1)[-1] for r in httpx_mock.get_requests())
+    assert result.release_date == second < first
+    assert second in (result.provenance.limits or "")

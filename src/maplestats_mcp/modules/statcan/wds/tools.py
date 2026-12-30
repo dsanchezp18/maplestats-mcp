@@ -1049,7 +1049,8 @@ async def wds_get_changed_cube_list(date: str | None = None, lang: Lang = "en") 
     """List StatCan tables (cubes) that changed on a given date.
 
     Use for: detecting which tables were updated, e.g. after the daily
-    8:30am ET release. `date` is YYYY-MM-DD (default: today, Eastern).
+    8:30am ET release. `date` is YYYY-MM-DD (default: today, Eastern, or
+    the last release day when today has none).
     Keywords: statcan, changed, updated, cube, table, release, today,
     wds.
     Mots-clés : Statistique Canada, tableaux modifiés, mises à jour,
