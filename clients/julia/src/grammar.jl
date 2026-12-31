@@ -591,7 +591,7 @@ function fetch_pages(q::Query, tool, arguments, latest)
         catch err
             # The server's answer to a range that holds no period.
             err isa MapleStatsError &&
-            occursin("latest_n must be 1 or more", err.message) || rethrow()
+                occursin("latest_n must be 1 or more", err.message) || rethrow()
             isempty(pages) ? (return DataFrame()) : break
         end
         push!(pages, frame)
@@ -710,8 +710,8 @@ function run_query(q::Query)
             fetch_pages(q, tool, arguments, plan.latest)
         catch err
             q.kind == :table &&
-            err isa MapleStatsError &&
-            occursin("needs one member", err.message) || rethrow()
+                err isa MapleStatsError &&
+                occursin("needs one member", err.message) || rethrow()
             advice = "\nIn Julia, add them with filter(\"Dimension name\" => \"member\")."
             throw(MapleStatsError(err.message * advice, err.retry_after))
         end
@@ -910,13 +910,15 @@ function maple_search(
     found = DataFrame([name => [row[name] for row in rows] for name in columns])
 
     # One entry per source that gave no answer, or was not asked.
-    issues(entries) = [
-        (
-            source=String(name),
-            reason=String(entry.reason),
-            detail=something(get(entry, :detail, nothing), missing),
-        ) for entry in entries for name in entry.sources
-    ]
+    function issues(entries)
+        return [
+            (
+                source=String(name),
+                reason=String(entry.reason),
+                detail=something(get(entry, :detail, nothing), missing),
+            ) for entry in entries for name in entry.sources
+        ]
+    end
     failed = issues(get(result, :failed, []))
     if !isempty(failed)
         named = join(("$(f.source) ($(f.reason))" for f in failed), ", ")
