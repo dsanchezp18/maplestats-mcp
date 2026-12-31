@@ -14,3 +14,16 @@ async def test_search_falls_back_to_borealis(monkeypatch):
     monkeypatch.setattr(client.reference, "search_data", challenged)
     monkeypatch.setattr(client, "_search_odesi", deposits)
     assert await client.search("labour") == "from borealis"
+
+
+async def test_list_files_falls_back_to_the_verified_links(monkeypatch):
+    async def challenged(url):
+        raise CloudflareChallenge("challenged")
+
+    async def members(url):
+        return [], 0, False
+
+    monkeypatch.setattr(client, "_page", challenged)
+    monkeypatch.setattr(client, "_members", members)
+    result = await client.list_files("72M0003X")
+    assert result.files[0].url.endswith("/72m0003x/2024001/2022.zip")

@@ -596,7 +596,91 @@ _RECENT_POPULATION = (
     r".*\b(?:202[2-9]|20[3-9]\d|current|currently|now|today|latest|actuel\w*|aujourd'hui)\b"
 )
 
+# "Wages by education" needs both ideas: a wage word and a schooling word (#564).
+_WAGE_BY_EDUCATION = (
+    r"^(?=.*?\b(?:wages?|salar(?:y|ies)|earnings?|salaires?|remuneration)\b)"
+    r".*?\b(?P<cue>(?:level of )?education|educational attainment|high school|bachelor\w*"
+    r"|university degree|college diploma|niveau (?:de scolarite|d'etudes)|scolarite|diplom\w+"
+    r"|baccalaureat|secondaire)\b"
+)
+
+# Words a wages-by-education question uses that would otherwise bring in the general labour,
+# enrolment and school-location plans.
+WAGES_BY_EDUCATION_COVERS = frozenset(
+    {
+        "wage",
+        "salary",
+        "earnings",
+        "salaire",
+        "school",
+        "ecole",
+        "education",
+        "university",
+        "universite",
+        "college",
+        "degree",
+        "diploma",
+        "diplome",
+        "scolarite",
+        "horaire",  # "salaire horaire": not a bus timetable
+    }
+)
+
 TOPICS: tuple[Topic, ...] = (
+    Topic(
+        "wages_by_education",
+        "Wages by education level",
+        (),
+        (
+            PlanStep(
+                "wds_get_data_from_cube_coord",
+                "average OFFERED hourly wage of job vacancies by minimum education required "
+                "(JVWS, quarterly from 2015, not wages people earn): product_id=14-10-0443, coordinate="
+                "1.1.<id>.5 (id 6 high school diploma, 12 bachelor's degree)",
+                args=(("product_id", "14-10-0443"), ("coordinate", "1.1.12.5")),
+            ),
+            PlanStep(
+                "statcan_pumf_tabulate",
+                "hourly wages people earn, from the Labour Force Survey microdata (no StatCan "
+                "table has them by education): mean of HRLYEARN, rows=['EDUC']; url is a monthly ZIP from "
+                "statcan_pumf_list_files('71M0001X')",
+                args=(("statistic", "mean"), ("value_variable", "HRLYEARN")),
+            ),
+            PlanStep(
+                "statcan_daily_get_chart_data",
+                "published LFS hourly wages by education, ages 25 to 34, 1996 to 2025: Chart 2 "
+                "of this article (StatCan's bot check may require a browser)",
+                args=(
+                    (
+                        "url",
+                        (
+                            "https://www150.statcan.gc.ca/n1/pub/75-006-x/2026001/article/"
+                            "00010-eng.htm"
+                        ),
+                    ),
+                ),
+            ),
+            PlanStep(
+                "statcan_pumf_list_files",
+                "annual wages and salaries, not hourly: Canadian Income Survey microdata, "
+                "variables HLEV2G (education) and WGSAL",
+                args=(("catalogue_number", "72M0003X"),),
+            ),
+            PlanStep(
+                "wds_get_cube_metadata",
+                "census employment income by highest certificate or degree: 98-10-0410 (2021 "
+                "Census) and 37-10-0152 (2016 Census)",
+                args=(("product_id", "98-10-0410"),),
+            ),
+        ),
+        (
+            (
+                "Offered wages of vacancies, hourly wages of employees and annual census income "
+                "are different measures; do not join them into one series."
+            ),
+        ),
+        patterns=(_WAGE_BY_EDUCATION,),
+    ),
     Topic(
         "housing",
         "Housing: starts, rents, prices, mortgages",

@@ -45,8 +45,8 @@ async def statcan_pumf_list_files(
     """List a PUMF's free ZIP downloads (years, files and formats).
 
     Use for: the download links for one PUMF, e.g. 71M0001X (monthly
-    LFS files by year) or 98M0001X (Census individuals and hierarchical
-    files, 1991-2021). Next: statcan_pumf_get_codebook with a ZIP url.
+    LFS files by year), 72M0003X (Canadian Income Survey) or 98M0001X
+    (Census individuals and hierarchical files, 1991-2021). Next: statcan_pumf_get_codebook with a ZIP url.
     Keywords: PUMF download, microdata file, ZIP, survey year, edition,
     catalogue number, Statistics Canada, year.
     Mots-clés : téléchargement FMGD, fichier de microdonnées, ZIP, année

@@ -342,3 +342,25 @@ class ReleaseTablesResult(BaseModel):
     truncated: bool = Field(default=False, description="True when rows past `limit` were left out.")
     note: str | None = None
     provenance: Provenance
+
+
+class ChartTable(BaseModel):
+    number: int = Field(description="Chart number or position on the page; pass as `table`.")
+    title: str
+    url: str
+    columns: list[str] = Field(default_factory=list)
+    rows: list[list[str]] | None = Field(
+        default=None,
+        description="Cells as published (symbols such as x or .. kept). Null in a listing: "
+        "ask again with `table`.",
+    )
+    row_count: int | None = None
+    notes: list[str] = Field(default_factory=list, description="Footnotes and sources.")
+
+
+class ChartTables(BaseModel):
+    url: str
+    title: str
+    citation: str
+    tables: list[ChartTable]
+    provenance: Provenance
