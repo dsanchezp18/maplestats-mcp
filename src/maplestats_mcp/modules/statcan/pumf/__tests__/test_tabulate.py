@@ -9,11 +9,12 @@ from __future__ import annotations
 import asyncio
 import io
 import zipfile
+from pathlib import Path
 
 import pytest
 
 from maplestats_mcp.modules.statcan.lang import use_lang
-from maplestats_mcp.modules.statcan.pumf import client, tabulate
+from maplestats_mcp.modules.statcan.pumf import borealis_files, client, tabulate
 from maplestats_mcp.modules.statcan.pumf.schemas import PumfVariable, ValueLabel
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
 from maplestats_mcp.shared.remote_zip import ZipMember
@@ -459,3 +460,80 @@ async def test_a_dwelling_amount_says_it_is_averaged_over_people(monkeypatch, tm
     )
     assert homes.cells[0].estimate == 600000.0
     assert not any("one record per person" in note for note in homes.notes)
+
+
+async def test_numeric_codes_sort_as_numbers_and_the_cut_is_reported(monkeypatch, tmp_path):
+    variables = [
+        PumfVariable(name="HRLYEARN", width=6, values=[]),
+        PumfVariable(name="FINALWT", width=5, label="weight", values=[]),
+    ]
+    text = "HRLYEARN,FINALWT\n1000,1\n10000,2\n2150,7\n"
+    monkeypatch.setattr(tabulate.constants, "TABLE_ROWS_MAX", 2)
+    table = await _tabulate_file(
+        monkeypatch, tmp_path, _OTHER_PUMF, text, variables, rows=["HRLYEARN"]
+    )
+    assert [c.groups[0].code for c in table.cells] == ["1000", "2150"]
+    assert any("1 of 3 rows are not shown; they hold 20.0%" in n for n in table.notes)
+
+
+async def test_median_is_the_first_value_reaching_half_the_weight(monkeypatch, tmp_path):
+    variables = [
+        PumfVariable(name="WAGE", width=4, values=[ValueLabel(code="9999", label="Not stated")]),
+        PumfVariable(name="FINALWT", width=5, label="weight", values=[]),
+    ]
+    text = "WAGE,FINALWT\n10,1\n20,1\n30,2\n9999,50\n"
+    arguments = {"rows": [], "statistic": "median", "value_variable": "WAGE"}
+    table = await _tabulate_file(monkeypatch, tmp_path, _OTHER_PUMF, text, variables, **arguments)
+    assert (table.cells[0].estimate, table.cells[0].weighted_count) == (20.0, 4.0)
+
+
+async def test_pooled_files_average_their_weights(monkeypatch, tmp_path):
+    variables = [PumfVariable(name="FINALWT", width=5, label="weight", values=[])]
+    members = [ZipMember(f"pub{m}.csv", 0, 12_000_000, 8, 0) for m in ("01", "02")]
+    for member, weight in zip(members, ("100", "300"), strict=True):
+        (tmp_path / member.name).write_text(f"FINALWT\n{weight}\n")
+
+    async def load_codebook(url, lang="en", *, data_member=None):
+        return variables, [], False
+
+    async def listed(url):
+        return members, 1, False
+
+    async def local_data_file(url, member, *, also_keep=(), also_extract=()):
+        return tmp_path / member.name
+
+    monkeypatch.setattr(tabulate.client, "load_codebook", load_codebook)
+    monkeypatch.setattr(tabulate.client, "_members", listed)
+    monkeypatch.setattr(tabulate, "local_data_file", local_data_file)
+    table = await tabulate.tabulate(_OTHER_PUMF, rows=[], data_file="all")
+    assert (table.weighted_total, table.unweighted_n) == (200.0, 2)
+
+
+async def test_a_full_download_queue_is_waited_for(monkeypatch):
+    monkeypatch.setattr(tabulate, "_downloads", {})
+    release = asyncio.Event()
+
+    async def slow() -> Path:
+        await release.wait()
+        return Path()
+
+    for name in "abc":
+        tabulate._downloads[name] = asyncio.create_task(slow())
+    waiting = asyncio.create_task(tabulate._download_slot("d"))
+    await asyncio.sleep(0)
+    assert not waiting.done()
+    release.set()
+    assert await waiting is None
+
+
+def test_borealis_terms_limited_to_subscribers_are_refused():
+    # The 2016 Census PUMF deposits: no restricted file, but limited users (live 2026-12-31).
+    version = {
+        "termsOfUse": "<h2>Statistics Canada Open Licence</h2>",
+        "restrictions": "The data is restricted to use by current students, faculty and staff "
+        "of subscribing institutions for academic research and teaching only.",
+    }
+    with pytest.raises(InvalidInput, match="limit who may use it"):
+        borealis_files.licence_of(version, "https://doi.org/x")
+    version["restrictions"] = ""
+    assert borealis_files.licence_of(version, "x") == "Statistics Canada Open Licence"
