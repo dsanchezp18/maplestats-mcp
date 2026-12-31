@@ -139,6 +139,11 @@ def _day(period: str, last: bool) -> str:
     return f"{period}-{day:02d}"
 
 
+def _quarter(day: str) -> str:
+    """The quarter that holds a day, as "2026-Q1"."""
+    return f"{day[:4]}-Q{(int(day[5:7]) + 2) // 3}"
+
+
 def _with_dates(data: pl.DataFrame) -> pl.DataFrame:
     """ref_date as dates, when every value reads as one."""
     if "ref_date" in data.columns and data["ref_date"].dtype == pl.String:
@@ -536,11 +541,15 @@ class Query:
                     rank = rank.over(keys)
                 data = data.filter(rank <= step.n)
             elif isinstance(step, _Span):
+                # OSFI's fiscal quarters are text ("2026-Q1"), not dates.
+                bound = dt.date.fromisoformat
+                if data["ref_date"].dtype == pl.String:
+                    bound = _quarter
                 if step.start:
-                    start = dt.date.fromisoformat(_day(step.start, False))
+                    start = bound(_day(step.start, False))
                     data = data.filter(pl.col("ref_date") >= start)
                 if step.end:
-                    end = dt.date.fromisoformat(_day(step.end, True))
+                    end = bound(_day(step.end, True))
                     data = data.filter(pl.col("ref_date") <= end)
             elif step.expr is None:
                 data = self._match_column(data, fetched, str(step.name), step.value)
@@ -1421,6 +1430,244 @@ class IsqQuery(Query):
                 'ms.get_data("isq_get_table", table=...) for its cells.'
             )
         return self._finish(self._apply(_frame(rows), local), raws[:1])
+
+
+# OSFI, IRCC and CRTC ------------------------------------------------------------
+
+# IRCC's columns that are not dimensions.
+_IRCC_MEASURES = ("ref_date", "value", "cells", "suppressed_cells")
+
+
+def _asked_values(where: _Where) -> list[str] | None:
+    """The strings a condition keeps a column to, or None."""
+    if where.expr is not None:
+        found = _equality(where.expr)
+        return found[1] if found and found[2] else None
+    value = where.value
+    if callable(value) or value in ("all", "provinces"):
+        return None
+    return [str(v) for v in _as_list(value)]
+
+
+def _refuse_trimmed(tool: str, raw: dict[str, Any]) -> None:
+    """A reply that left rows out is never passed on."""
+    limits = str(provenance(raw).get("limits") or "")
+    if _TRIMMED.search(limits):
+        raise MapleStatsError(
+            f"{tool} could not return all the rows asked for: {limits} "
+            "Narrow the query with filter(), tail() or between()."
+        )
+
+
+def _years(
+    start: str | None, end: str | None, names: tuple[str, str]
+) -> dict[str, int]:
+    bounds = zip(names, (start, end), strict=True)
+    return {name: int(day[:4]) for name, day in bounds if day}
+
+
+class OsfiQuery(Query):
+    """An OSFI financial return: one row per period, institution and data point."""
+
+    _tool = "osfi_get_data"
+
+    def _keys(self, data: pl.DataFrame) -> list[str]:
+        return ["institution", "data_point"]
+
+    def _run(self) -> Result:
+        asked = self._arguments
+        chosen: dict[str, list[str]] = {}
+
+        def server(where: _Where) -> bool:
+            keys = [clean_name(r) for r in where.roots]
+            if len(keys) != 1 or keys[0] not in ("data_point", "institution"):
+                return False
+            key = keys[0]
+            given = asked.get(key)
+            if key in chosen or not (
+                given is None or (key == "institution" and given == "all")
+            ):
+                return False
+            values = _asked_values(where)
+            if not values:
+                return False
+            chosen[key] = list(dict.fromkeys(values))
+            return True
+
+        local, latest, start, end = self._plan(server)
+        points = chosen.get("data_point") or _as_list(asked.get("data_point") or [])
+        if not points:
+            raise MapleStatsError(
+                "Give data_point, or filter(data_point=). Find addresses with "
+                f'ms.query("osfi_search_data_points", return_id="{asked["return_id"]}",'
+                ' query="total assets").'
+            )
+        institutions = chosen.get("institution") or [asked.get("institution")]
+        if len(points) * len(institutions) > MAX_SERIES:
+            raise MapleStatsError(
+                "That is more series than a query fetches; narrow it."
+            )
+
+        # A quarterly return takes fiscal quarters, not days.
+        if start or end:
+            listed = self._client.call_tool("osfi_list_returns")["returns"]
+            wanted = str(asked["return_id"]).upper()
+            quarterly = any(
+                r["return_id"].upper() == wanted and r["frequency"] == "quarterly"
+                for r in listed
+            )
+            if quarterly:
+                start = _quarter(start) if start else None
+                end = _quarter(end) if end else None
+        raws, rows = [], []
+        # One request per series, so that latest_n counts the periods of each.
+        for who, point in itertools.product(institutions, points):
+            call = {"return_id": asked["return_id"], "data_point": point}
+            extra = {
+                "institution": who,
+                "latest_n": latest,
+                "start": start,
+                "end": end,
+                "lang": asked.get("lang"),
+            }
+            call |= {k: v for k, v in extra.items() if v is not None}
+            self._requests.append((self._tool, call))
+            raw = self._client.call_tool(self._tool, **call)
+            _refuse_trimmed(self._tool, raw)
+            raws.append(raw)
+            rows += raw["rows"]
+        # No unit, and the newest period of a total can be incomplete.
+        notes = dict.fromkeys(
+            f"{provenance(r).get('coverage')} ({r.get('period_basis')})" for r in raws
+        )
+        warnings.warn(" ".join(notes), stacklevel=4)
+        names = ("ref_date", "institution", "data_point", "label", "value")
+        data = _frame([{name: row.get(name) for name in names} for row in rows])
+        return self._finish(self._apply(data, local), raws)
+
+
+def _period_start(period: str | None) -> str | None:
+    """The first day of "2024-03", "2024-Q1" or "2024"."""
+    if period is None:
+        return None
+    day = _day(period, False)
+    return day if len(day) == 10 else f"{day}-01-01"
+
+
+class IrccQuery(Query):
+    """An IRCC monthly table: one row per period and group."""
+
+    _tool = "ircc_monthly_query"
+
+    def _keys(self, data: pl.DataFrame) -> list[str]:
+        return [c for c in data.columns if c not in _IRCC_MEASURES]
+
+    def _run(self) -> Result:
+        asked = self._arguments
+        filters: dict[str, str] = dict(asked.get("filters") or {})
+
+        def server(where: _Where) -> bool:
+            keys = [clean_name(r) for r in where.roots]
+            if len(keys) != 1 or keys[0] in (*_IRCC_MEASURES, *filters):
+                return False
+            values = _asked_values(where)
+            if not values or len(values) != 1:
+                return False
+            filters[keys[0]] = values[0]
+            return True
+
+        local, _, start, end = self._plan(server)
+        arguments: dict[str, Any] = {"table_id": asked["table"]}
+        if filters:
+            arguments["filters"] = filters
+        for name in ("group_by", "period", "lang"):
+            if name in asked:
+                arguments[name] = asked[name]
+        arguments |= _years(start, end, ("year_from", "year_to"))
+        arguments |= {"sort": "period", "limit": 5000}
+        self._requests.append((self._tool, arguments))
+
+        # The server sends at most 5,000 rows, the newest ones: older years are
+        # asked for again until every matching row is in.
+        raws, rows = [], []
+        for _ in range(MAX_PAGES):
+            raw = self._client.call_tool(self._tool, **arguments)
+            raws.append(raw)
+            got = raw["rows"]
+            if raw["total_matched"] <= len(got):
+                rows = got + rows
+                break
+            years = [str(r.get("period") or "")[:4] for r in got]
+            later = [r for r, y in zip(got, years, strict=True) if y > min(years)]
+            if "" in years or not later:
+                raw_total = raw["total_matched"]
+                raise MapleStatsError(
+                    f"{raw_total} rows match, more than one call returns. Narrow it "
+                    "with filter() on a dimension, fewer group_by dimensions or "
+                    "period='year'."
+                )
+            rows = later + rows
+            arguments = arguments | {"year_to": int(min(years))}
+        else:
+            raise MapleStatsError("This is too long to fetch: narrow it.")
+
+        # A quarter or year summed from fewer months reads as a drop.
+        partial = re.search(
+            r"(Partial periods?|Périodes? partielles?)[\s\S]*?"
+            r"(with no counts\.|sans effectif\.)",
+            raws[0].get("note") or "",
+        )
+        if partial:
+            warnings.warn(partial[0], stacklevel=4)
+        keys = dict.fromkeys(k for r in rows for k in r.get("dimensions") or {})
+        data = _frame(
+            [
+                {"ref_date": _period_start(r.get("period"))}
+                | {k: (r.get("dimensions") or {}).get(k) for k in keys}
+                | {
+                    "value": r.get("value"),
+                    "cells": r.get("cells"),
+                    "suppressed_cells": r.get("suppressed_cells"),
+                }
+                for r in rows
+            ]
+        )
+        if data.height and data["ref_date"].null_count() == data.height:
+            data = data.drop("ref_date")
+        return self._finish(self._apply(data, local), raws[:1])
+
+
+class CrtcQuery(Query):
+    """A CRTC sector market table: one row per year and series."""
+
+    _tool = "telecom_get_market_table"
+
+    def _keys(self, data: pl.DataFrame) -> list[str]:
+        return ["block", "series", "qualifier"]
+
+    def _run(self) -> Result:
+        local, _, start, end = self._plan(lambda where: False)
+        arguments = dict(self._arguments)
+        internet = str(arguments["table"]).upper().startswith("N-")
+        arguments.setdefault("sector", "internet" if internet else "mobile")
+        arguments |= _years(start, end, ("from_year", "to_year"))
+        self._requests.append((self._tool, arguments))
+        raw = self._client.call_tool(self._tool, **arguments)
+        _refuse_trimmed(self._tool, raw)
+
+        # Years that do not compare, and shares written as fractions.
+        if note := provenance(raw).get("limits"):
+            warnings.warn(str(note), stacklevel=4)
+        names = ("block", "series", "qualifier", "value", "as_published")
+        data = _frame(
+            [
+                {"ref_date": f"{o['year']}-01-01"}
+                | {name: o.get(name) for name in names}
+                | {"mobile_phone_only": o.get("mobile_phone_only")}
+                for o in raw["observations"]
+            ]
+        )
+        return self._finish(self._apply(data, local), [raw])
 
 
 # Entry points ------------------------------------------------------------------

@@ -781,8 +781,9 @@ def _ircc(t: Any, q: Query, _: Any) -> Candidate:
     return Candidate(
         t.table_id,
         t.title,
-        "ircc_monthly_describe_table",
-        {"table_id": t.table_id},
+        "ircc_monthly_query",
+        # One total per year: every table answers that in full.
+        {"table_id": t.table_id, "group_by": [], "period": "year"},
         kind="table",
         keywords=_text("immigration IRCC permits", t.dataset),
         url=t.csv_url,
@@ -887,7 +888,8 @@ def _osfi(r: Any, q: Query, _: Any) -> Candidate:
         r.return_id,
         r.title,
         "osfi_search_data_points",
-        {"return_id": r.return_id},
+        # All its data points: the default 50 would be a cut list.
+        {"return_id": r.return_id, "limit": 1000},
         kind="table",
         keywords=_text("osfi bsif financial return bank insurer releve financier", r.return_id),
         period=_span(r.first_period, r.last_period or "present"),

@@ -844,6 +844,18 @@ fetch_all <- function(query, plan) {
   )
 }
 
+# Dates as they are; a fiscal quarter ("2026-Q1") as its first day.
+period_days <- function(periods) {
+  if (!is.character(periods)) {
+    return(as.Date(periods))
+  }
+  quarter <- stringr::str_match(periods, "^(\\d{4})-Q([1-4])$")
+  month <- 3L * as.integer(quarter[, 3]) - 2L
+  as.Date(dplyr::if_else(
+    is.na(month), periods, sprintf("%s-%02d-01", quarter[, 2], month)
+  ))
+}
+
 # One local step, on the rows in hand.
 apply_step <- function(data, step) {
   if (nrow(data) == 0) {
@@ -873,7 +885,7 @@ apply_step <- function(data, step) {
   keeps <- purrr::map(step$conditions, \(condition) {
     mask <- as.list(data)
     if ("ref_date" %in% names(data)) {
-      mask$ref_date <- as.Date(data$ref_date)
+      mask$ref_date <- period_days(data$ref_date)
       mask$ref_period <- mask$ref_date
     }
 
@@ -948,6 +960,9 @@ query_rows <- function(query) {
 compute_query <- function(query) {
   if (query$kind %in% c("cmhc", "alberta", "quebec")) {
     return(run_source(query))
+  }
+  if (query$kind %in% federal_kinds) {
+    return(run_federal(query))
   }
   plan <- plan_query(query)
   if (query$kind == "tool") {
@@ -1032,6 +1047,9 @@ script_call <- function(query) {
       tool = query$tool, arguments = query$arguments,
       local = step_text(query$steps)
     ))
+  }
+  if (query$kind %in% federal_kinds) {
+    return(federal_script(query))
   }
   plan <- plan_query(query)
   exact <- !is.null(plan$latest) && length(plan$local) == 1

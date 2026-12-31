@@ -173,6 +173,14 @@ function boc(client; series="FXUSDCAD")
 end
 
 @testset "MapleStats client" begin
+    @testset "an IRCC query sends single values and an empty group_by" begin
+        query = maple_ircc("T"; group_by=String[], client=fake_client(FakeServer()))
+        narrowed = filter("province_territory" => "Alberta", query)
+        requests, _ = MapleStats.federal_plan(narrowed)
+        @test requests[1]["filters"] == Dict("province_territory" => "Alberta")
+        @test requests[1]["group_by"] == String[]
+    end
+
     @testset "one session; tools go through call_tool" begin
         server = FakeServer()
         client = fake_client(server)
