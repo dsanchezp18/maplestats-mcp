@@ -457,8 +457,10 @@ pas servir ensemble.
 
 {pstd}
 {bf:Confidentialité.} Votre texte de recherche, les noms d'outils et les options sont
-envoyés au serveur MapleStats, qui transmet à l'éditeur ce dont il a besoin. Les données
-en mémoire ne sont jamais envoyées. Les options sont aussi enregistrées dans les notes et
+envoyés au serveur MapleStats, qui transmet à l'éditeur ce dont il a besoin. Les valeurs
+et les observations en mémoire ne sont jamais envoyées; avec {cmd:merge} sans période, ou
+avec {cmd:deflate}, leurs première et dernière dates sont envoyées comme période à obtenir.
+Les options sont aussi enregistrées dans les notes et
 les caractéristiques du jeu de données : vérifiez {cmd:notes} avant de partager un
 fichier. Voir {browse "https://maplestats.danielstats.io/fr/privacy.html"}.
 

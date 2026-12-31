@@ -442,8 +442,9 @@ cannot be used together.
 
 {pstd}
 {bf:Privacy.} Your search text, tool names and options go to the MapleStats server,
-which passes what it needs to the publisher. The data in memory are never sent. The
-options are also saved in the dataset's notes and characteristics, so check
+which passes what it needs to the publisher. The values and rows of the data in memory
+are never sent; when {cmd:merge} has no period, or with {cmd:deflate}, their first and
+last dates are sent as the period to fetch. The options are also saved in the dataset's notes and characteristics, so check
 {cmd:notes} before you share a file. See
 {browse "https://maplestats.danielstats.io/privacy.html"}.
 
