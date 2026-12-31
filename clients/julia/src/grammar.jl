@@ -7,7 +7,8 @@
     Query
 
 A request that has not been sent yet, made by [`maple_table`](@ref),
-[`maple_series`](@ref) or [`maple_query`](@ref). Narrow it with `filter` and
+[`maple_series`](@ref), [`maple_cmhc`](@ref), [`maple_alberta`](@ref),
+[`maple_quebec`](@ref) or [`maple_query`](@ref). Narrow it with `filter` and
 `last`; `collect` or `DataFrame` runs it, and so does showing it at the REPL. A
 query runs once and keeps its rows; each step returns a new query.
 
@@ -414,15 +415,24 @@ function plan_steps(q::Query)
 
     for (name, condition) in q.conditions
         if condition isa Latest
-            tailed || narrowed || (latest = condition.n)
+            # The Bank of Canada's `recent` counts published observations, before
+            # they are combined: with `frequency` the periods are cut here.
+            combined = q.kind == :series && haskey(q.arguments, "frequency")
+            tailed || narrowed || combined || (latest = condition.n)
             tailed = true
         elseif name != "" && q.kind != :tool && is_period(name)
             range = tailed ? nothing : bounds(condition)
             narrowed = true
             if range !== nothing
                 low, high = range
-                low === nothing || (start = start === nothing ? low : max(start, low))
-                high === nothing || (stop = stop === nothing ? high : min(stop, high))
+                if low !== nothing
+                    low = as_day(low, false)
+                    start = start === nothing ? low : max(start, low)
+                end
+                if high !== nothing
+                    high = as_day(high, true)
+                    stop = stop === nothing ? high : min(stop, high)
+                end
                 # The server's bounds are inclusive.
                 condition isa Columnwise ||
                     condition isa Comparison && condition.f in (>, <) ||
@@ -587,7 +597,8 @@ function fetch_pages(q::Query, tool, arguments, latest)
     while length(pages) < MAX_PAGES
         cut = Ref(false)
         frame = try
-            fetch_frame(q.client, tool, arguments; cut)
+            shape = q.kind == :series ? boc_rows : nothing
+            fetch_frame(q.client, tool, arguments; cut, shape)
         catch err
             # The server's answer to a range that holds no period.
             err isa MapleStatsError &&
@@ -595,7 +606,7 @@ function fetch_pages(q::Query, tool, arguments, latest)
             isempty(pages) ? (return DataFrame()) : break
         end
         push!(pages, frame)
-        (!cut[] || latest !== nothing && sum(nrow, pages) >= latest) && break
+        (!cut[] || latest !== nothing && period_count(pages) >= latest) && break
         period = findfirst(is_period, names(frame))
         (computed || period === nothing || nrow(frame) == 0) && throw(
             MapleStatsError(
@@ -616,6 +627,45 @@ function fetch_pages(q::Query, tool, arguments, latest)
     end
     metadata!(frame, "left_out", metadata(first(pages), "left_out"); style=:note)
     return frame
+end
+
+"""The number of periods on the pages read so far."""
+function period_count(pages)
+    seen = Set{Any}()
+    for page in pages
+        column = findfirst(is_period, names(page))
+        column === nothing || union!(seen, page[!, column])
+    end
+    return length(seen)
+end
+
+"""
+Bank of Canada observations as one row per series and date, as in the Python and R
+clients, with the series' label and unit.
+"""
+function boc_rows(payload)
+    get_key(payload, "observations") === nothing && return nothing
+    about = something(get_key(payload, "series"), Dict())
+    rows = Record[]
+    for point in something(get_key(payload, "observations"), [])
+        values = something(get_key(point, "values"), Dict())
+        computed = something(get_key(point, "transformed"), Dict())
+        codes = unique(String[first(p) for p in [entries(values); entries(computed)]])
+        for code in codes
+            row = Record([
+                "ref_date" => get_key(point, "ref_date"),
+                "series" => code,
+                "value" => get_key(values, code),
+            ])
+            isempty(entries(computed)) ||
+                push!(row, "transformed_value" => get_key(computed, code))
+            described = something(get_key(about, code), Dict())
+            push!(row, "label" => get_key(described, "label"))
+            push!(row, "unit" => get_key(described, "unit"))
+            push!(rows, row)
+        end
+    end
+    return rows
 end
 
 """`ref_date` for the period, and for a table one column per dimension."""
@@ -692,13 +742,31 @@ function apply_steps(frame::DataFrame, steps)
     return frame
 end
 
+"""`ref_date` as a `Date`, as in the Python and R clients, when every period is one."""
+function dated!(frame::DataFrame)
+    "ref_date" in names(frame) || return frame
+    days = map(as_date, frame.ref_date)
+    any(isnothing, days) || (frame[!, "ref_date"] = identity.(days))
+    return frame
+end
+
+"""A year, month or day as the `Date` of its first day; `nothing` for anything else."""
+function as_date(period)
+    ismissing(period) && return missing
+    period isa Date && return period
+    text = string(period)
+    occursin(r"^\d{4}(-\d{2}(-\d{2})?)?$", text) || return nothing
+    return Date(text)
+end
+
 """`collect(query)`: run it. One row per observation, with its citation and provenance."""
 function Base.collect(q::Query)
-    q.result[] === nothing && (q.result[] = run_query(q))
+    q.result[] === nothing && (q.result[] = dated!(run_query(q)))
     return copy(q.result[])
 end
 
 function run_query(q::Query)
+    q.kind in SOURCE_KINDS && return run_source(q)
     plan = plan_steps(q)
     if q.kind == :tool
         frame = fetch_frame(q.client, q.tool, q.arguments; strict=true)
@@ -716,10 +784,19 @@ function run_query(q::Query)
             throw(MapleStatsError(err.message * advice, err.retry_after))
         end
         coordinate = q.kind == :table ? coordinate_of(frame) : nothing
+        if q.kind == :series && nrow(frame) > 0
+            sort!(frame, "ref_date")
+        end
         return series_columns!(frame, plan.dimensions, coordinate)
     end
     frame = if length(frames) == 1
-        only(frames)
+        frame = copy(only(frames))
+        # One Bank of Canada call holds every series: `last` counts within each.
+        if q.kind == :series && "series" in names(frame)
+            codes = unique(frame.series)
+            insertcols!(frame, ".series" => indexin(frame.series, codes))
+        end
+        frame
     else
         foreach(i -> insertcols!(frames[i], ".series" => i), eachindex(frames))
         vcat(frames...; cols=:union)
@@ -814,7 +891,9 @@ all sources, `limit` when `source` is given); `timeout_seconds` (2 to 40) is eac
 source's deadline.
 
 The `id` of a `"statcan"` table feeds [`maple_table`](@ref), of a `"boc"` series
-[`maple_series`](@ref). Sources that did not answer are named in one warning and
+[`maple_series`](@ref), of a `"cmhc"` row [`maple_cmhc`](@ref), and of an
+`"ab_economic"` or `"isq"` table [`maple_alberta`](@ref) or
+[`maple_quebec`](@ref). Sources that did not answer are named in one warning and
 listed in `metadata(found, "failed")`; those not asked in
 `metadata(found, "skipped")`, and the matches before the limits are counted in
 `metadata(found, "total_matches")`. To search the server's tools instead, use
@@ -959,6 +1038,11 @@ to the rows here are not in the script. Without a query, returns a function for
 `|>`.
 """
 function maple_code(q::Query; kwargs...)
+    if q.kind in SOURCE_KINDS
+        tool, arguments = source_call(q)
+        isempty(q.conditions) || @warn "The script does not apply the query's steps."
+        return script_of(tool, arguments; client=q.client, kwargs...)
+    end
     plan = plan_steps(q)
     tool, arguments = whole_call(q, plan)
     # A lone `last` is in the script; other steps run on the rows here.

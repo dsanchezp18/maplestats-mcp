@@ -21,8 +21,8 @@ policy_rate_titles <- c(
 #' provincial and international catalogues and open-data portals. Each row says
 #' which tool fetches it and with what arguments: `maple_query(found[1, ])` runs
 #' it. The `id` of a `"statcan"` table also feeds [maple_table()], a `"boc"`
-#' series [maple_series()], a `"cmhc"` row [maple_cmhc()] (as `series`, with
-#' `survey`), and an `"ab_economic"` or `"isq"` table [maple_alberta()] or
+#' series [maple_series()], a `"cmhc"` row [maple_cmhc()], and an
+#' `"ab_economic"` or `"isq"` table [maple_alberta()] or
 #' [maple_quebec()]. To search the server's tools instead, use
 #' [maple_search_tools()].
 #'
@@ -49,8 +49,7 @@ policy_rate_titles <- c(
 #' @inheritParams maple_table
 #' @return A tibble, best match first: `source`, `id`, `title`, `description`,
 #'   `kind`, `tool`, `arguments` (a list column), `needs` (arguments of the tool
-#'   that the search could not fill), `period`, `url`, `score` and `also_in`;
-#'   CMHC rows add `survey`.
+#'   that the search could not fill), `period`, `url`, `score` and `also_in`.
 #' @examplesIf interactive()
 #' found <- maple_search("building permits Ottawa")
 #' attr(found, "failed")
@@ -103,17 +102,6 @@ maple_search <- function(query,
     score = purrr::map_dbl(hits, "score"),
     also_in = texts("also_in")
   )
-
-  # maple_cmhc() takes the series and survey names, not the server's joined id.
-  cmhc <- which(found$source == "cmhc")
-  if (length(cmhc) > 0) {
-    level <- function(name) {
-      purrr::map_chr(found$arguments[cmhc], name)
-    }
-    found$survey <- NA_character_
-    found$survey[cmhc] <- level("category_level_1")
-    found$id[cmhc] <- level("category_level_2")
-  }
 
   # "statcan" is also a group and "cmhc" covers its Excel tables: the rows whose
   # id starts a query go first.

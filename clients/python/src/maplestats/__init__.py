@@ -8,7 +8,7 @@ cpi               # in a notebook or print(), shows the data (runs it once)
 cpi.citation      # what to cite
 cpi.code("r")     # a script that reads it from Statistics Canada
 
-ms.search, ms.series, ms.query, ms.download, ms.cmhc, ms.alberta and ms.isq
+ms.search, ms.series, ms.query, ms.download, ms.cmhc, ms.alberta and ms.quebec
 work the same way; ms.call_tool and ms.get_data are the low-level layer.
 """
 
@@ -48,6 +48,7 @@ __all__ = [
     "get_data",
     "isq",
     "plan_query",
+    "quebec",
     "query",
     "reproduce_code",
     "search",
@@ -126,7 +127,8 @@ def search(
     du Québec. None searches all. With one source named, its own rows come first.
 
     The id of a "statcan" table feeds ms.table(), of a "boc" series
-    ms.series(), and of a "cmhc" row ms.cmhc(category, id). Sources that did not
+    ms.series(), of a "cmhc" row ms.cmhc(), and of an "ab_economic" or "isq"
+    table ms.alberta() or ms.quebec(). Sources that did not
     answer raise one warning and are listed in .failed. limit is at most 100;
     per_source caps the rows of one source (5 over all sources, limit when
     source is given); timeout_seconds (2 to 40) is each source's deadline. To
@@ -232,33 +234,47 @@ def download(
 
 
 def cmhc(
-    category: str,
-    table: str,
-    by: str = "Bedroom Type",
-    over: str = "Historical Time Periods",
+    series: str,
+    survey: str | None = None,
+    dimension: str | None = None,
+    breakdown: str = "Historical Time Periods",
+    geography: str = "Canada",
+    year: int | None = None,
+    month: int | None = None,
+    filters: Mapping[str, str] | None = None,
     lang: str = "en",
     client: Client | None = None,
-    **arguments: Any,
 ) -> grammar.CmhcQuery:
-    """A CMHC housing table, one row per period and `by` value.
+    """A CMHC housing table, one row per period and category.
 
-        ms.cmhc("Primary Rental Market", "Vacancy Rate (%)").filter(
-            geo="Toronto", dwelling_type="Apartment"
+        ms.cmhc("Vacancy Rate", geography="Toronto").filter(
+            dwelling_type="Apartment", bedroom_type="Total"
         ).tail(5)
 
-    by and over are CMHC's labels (cmhc_get_table_options lists them); `over`
-    other than history gives one edition broken down (tail() and between() do
-    not apply; pass year= and month= for a past one). filter() takes geo,
-    province or metro (Canada when none), dwelling_type, season, and the `by`
-    column. Other arguments of cmhc_get_table_data pass through.
+    series is a CMHC series ("Vacancy Rate", "Average Rent", "Starts") or the id
+    of a "cmhc" row of ms.search() ("Primary Rental Market/Vacancy Rate (%)").
+    survey is "Rms" (primary rental market), "Srms" (secondary), "Scss" (starts
+    and completions), "Seniors" or the portal's own name; None finds it from the
+    series. dimension is the column breakdown ("Bedroom Type"; None takes the
+    first one the table offers) and breakdown the row one: "Historical Time
+    Periods", or for example "Provinces" (then tail() and between() do not
+    apply; year= and month= pick a past edition). geography is "Canada", a
+    province or a metropolitan area by name; filters are the table's own
+    filters. filter() also takes geo, province or metro (several places),
+    dwelling_type, season and the dimension's column.
     """
-    arguments = {
-        "category_level_1": category,
-        "category_level_2": table,
-        "column_field": by,
-        "row_field": over,
-    } | arguments
-    return grammar.CmhcQuery(arguments, by, over, client or default_client(), lang)
+    asked = {
+        "series": series,
+        "survey": survey,
+        "dimension": dimension,
+        "breakdown": breakdown,
+        "geography": geography,
+        "year": year,
+        "month": month,
+        "filters": dict(filters) if filters else None,
+    }
+    asked = {name: value for name, value in asked.items() if value is not None}
+    return grammar.CmhcQuery(asked, client or default_client(), lang)
 
 
 def alberta(
@@ -273,9 +289,15 @@ def alberta(
     return grammar.AlbertaQuery({"table": table}, client or default_client(), lang)
 
 
-def isq(table: str, lang: str = "fr", client: Client | None = None) -> grammar.IsqQuery:
+def quebec(
+    table: str, lang: str = "fr", client: Client | None = None
+) -> grammar.IsqQuery:
     """An Institut de la statistique du Québec table (find one with isq_search_tables).
 
     The table is read whole; filter() then applies to its rows.
     """
     return grammar.IsqQuery({"table": table}, client or default_client(), lang)
+
+
+# The first name of quebec().
+isq = quebec

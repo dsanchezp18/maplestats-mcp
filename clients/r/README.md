@@ -33,7 +33,7 @@ maple_table("18-10-0004")
 maple_search("building permits Ottawa")
 
 cmhc <- maple_search("vacancy rate", source = "cmhc")
-maple_cmhc(cmhc$id[[1]], survey = cmhc$survey[[1]])
+maple_cmhc(cmhc$id[[1]]) # "Primary Rental Market/Vacancy Rate (%)"
 ```
 
 `source` takes one or more of a source (`"statcan"` tables, `"boc"`, `"cmhc"`,
@@ -64,7 +64,7 @@ keeps what it fetched; build it again to fetch newer data.
 | Narrow it | `dplyr::filter()`, `dplyr::slice_tail(n = )` |
 | Run it | print it, plot it or use it; `dplyr::collect()` gives the tibble |
 | Cite and reproduce | `maple_citation()`, `maple_code()` |
-| A whole StatCan table | `maple_download()` (needs `arrow`) |
+| A whole StatCan table | `maple_download()` (needs `arrow`); `maple_cache_list()`, `maple_cache_clear()` |
 
 ```r
 library(maplestats)
@@ -122,7 +122,21 @@ maple_series("FXUSDCAD") |>
 
 `$`, `[`, `nrow()`, `dim()` and `summary()` run it too. You do need
 `collect()` for functions that read the object's structure (`lm()`, `tidyr`
-verbs) and for `maple_download()`'s `arrow` dataset.
+verbs), for `slice()`, `slice_head()`, `relocate()`, `semi_join()`,
+`anti_join()` and `ungroup()`, and for `maple_download()`'s `arrow` dataset.
+
+### Where downloads are kept
+
+`maple_download()` writes Parquet copies to the folder in the
+`MAPLESTATS_CACHE` environment variable, else to
+`tools::R_user_dir("maplestats", "cache")`. Nothing else is written to disk,
+and the copies stay until you remove them:
+
+```r
+maple_cache_list()
+maple_cache_clear("18-10-0004") # one table
+maple_cache_clear()             # every copy
+```
 
 Results are long: one row per series and period, with `ref_date` as a `Date`
 and `value`. A Bank of Canada result has a `series` column, not one column per

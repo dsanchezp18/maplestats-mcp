@@ -41,16 +41,15 @@ server's default is 10).}
 \value{
 A tibble, best match first: `source`, `id`, `title`, `description`,
   `kind`, `tool`, `arguments` (a list column), `needs` (arguments of the tool
-  that the search could not fill), `period`, `url`, `score` and `also_in`;
-  CMHC rows add `survey`.
+  that the search could not fill), `period`, `url`, `score` and `also_in`.
 }
 \description{
 One search over Statistics Canada, the Bank of Canada, CMHC, federal,
 provincial and international catalogues and open-data portals. Each row says
 which tool fetches it and with what arguments: `maple_query(found[1, ])` runs
 it. The `id` of a `"statcan"` table also feeds [maple_table()], a `"boc"`
-series [maple_series()], a `"cmhc"` row [maple_cmhc()] (as `series`, with
-`survey`), and an `"ab_economic"` or `"isq"` table [maple_alberta()] or
+series [maple_series()], a `"cmhc"` row [maple_cmhc()], and an
+`"ab_economic"` or `"isq"` table [maple_alberta()] or
 [maple_quebec()]. To search the server's tools instead, use
 [maple_search_tools()].
 }

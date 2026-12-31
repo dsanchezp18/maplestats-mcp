@@ -409,12 +409,15 @@ plan_query <- function(query) {
   latest <- NULL
   narrowed <- FALSE
   tailed <- FALSE
+  # The Bank of Canada's `recent` counts published observations, before they
+  # are combined: with `frequency` the periods are cut here.
+  combined <- query$kind == "series" && !is.null(query$arguments$frequency)
 
   # Steps are read in the order written: that order decides what the server may
   # do before a latest-n.
   for (step in query$steps) {
     if (step$type == "tail") {
-      if (!tailed && !narrowed) latest <- step$n
+      if (!tailed && !narrowed && !combined) latest <- step$n
       tailed <- TRUE
       local <- c(local, list(step))
       next
@@ -900,21 +903,6 @@ apply_step <- function(data, step) {
     rep_len(keep, nrow(data)) %in% TRUE
   })
   data[purrr::reduce(keeps, `&`), ]
-}
-
-# Tell each local condition which column each dimension name of yours means.
-name_columns <- function(local, titles) {
-  purrr::map(local, \(step) {
-    if (step$type == "filter") {
-      step$conditions <- purrr::map(step$conditions, \(condition) {
-        names <- condition$read$names
-        condition$columns <-
-          as.list(rlang::set_names(titles[names], names(names)))
-        condition
-      })
-    }
-    step
-  })
 }
 
 # A query is fetched once: printing it and then using it asks the server once.

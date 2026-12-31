@@ -11,8 +11,9 @@ function open_store end
 
 A full table on disk, from [`maple_download`](@ref). `filter` and `last` narrow it
 without reading it, as for a [`Query`](@ref); `collect` or `DataFrame` returns the
-matching rows. Column names are the file's, in snake_case (`ref_date`, `geo`,
-`value`); `filter` also takes them as the table writes them.
+matching rows. Column names are those of [`maple_table`](@ref) (`ref_date`, the first
+day of the period, `geography`, the dimensions, `value`, `unit`, `scale`,
+`vector_id`); `filter` also takes them as the table writes them.
 """
 struct MapleTable
     path::String
@@ -162,9 +163,99 @@ function maple_download(
     return store
 end
 
+# StatCan's CSV names, as maple_table() names the same things.
+const SAME_NAMES = Dict(
+    "en" => Dict(
+        "geo" => "geography",
+        "uom" => "unit",
+        "scalar_factor" => "scale",
+        "vector" => "vector_id",
+    ),
+    "fr" => Dict(
+        "periode_de_reference" => "ref_date",
+        "geo" => "geographie",
+        "unite_de_mesure" => "unit",
+        "facteur_scalaire" => "scale",
+        "vecteur" => "vector_id",
+        "valeur" => "value",
+        "statut" => "status",
+        "symbole" => "symbol",
+    ),
+)
+
+"""
+"2026" or "2026-09" as the first day of the period, the date maple_table() gives; a
+fiscal year "2025/2026" is the start of its first year.
+"""
+function first_day(period)
+    ismissing(period) && return missing
+    text = String(period)
+    length(text) == 10 && return text
+    occursin(r"^\d{4}-\d{2}$", text) && return text * "-01"
+    return first(text, 4) * "-01-01"
+end
+
+function vector_number(code)
+    ismissing(code) && return missing
+    return something(tryparse(Int, lstrip(String(code), ['v', 'V'])), missing)
+end
+
+function whole_number(text)
+    ismissing(text) && return missing
+    return something(tryparse(Int, String(text)), missing)
+end
+
+"""The provenance of a full-table file, with the fields a server result has."""
+function file_provenance(t::MapleTable)
+    language = t.lang == "fr" ? "fra" : "eng"
+    number = lpad(t.product_id, 8, '0')
+    return (;
+        source="statcan-full-table",
+        url="https://www150.statcan.gc.ca/n1/tbl/csv/$(number)-$(language).zip",
+        queried_at=string(unix2datetime(mtime(t.path))) * "Z",
+        as_of=nothing,
+        freshness=nothing,
+        coverage=nothing,
+        limits=nothing,
+        cached=true,
+        lang=t.lang,
+        schema_name=nothing,
+        licence="Statistics Canada Open Licence " *
+                "(https://www.statcan.gc.ca/en/reference/licence). " *
+                "Attribution: 'Source: Statistics Canada.'",
+        commercial_use="allowed",
+        caveats=String[],
+        reproduce=nothing,
+    )
+end
+
+"""A file column read through `f`, one cell at a time."""
+struct Converted{F,V} <: AbstractVector{Any}
+    f::F
+    values::V
+end
+Base.size(c::Converted) = size(c.values)
+Base.getindex(c::Converted, i::Int) = c.f(c.values[i])
+
+"""The store's columns under the names and types of maple_table()."""
+function open_table(t::MapleTable)
+    stored, column = open_store(t.path)
+    renamed = SAME_NAMES[t.lang == "fr" ? "fr" : "en"]
+    names = String[get(renamed, name, name) for name in stored]
+    source = Dict(zip(names, stored))
+    function read(name)
+        values = column(source[name])
+        name == "ref_date" && return Converted(first_day, values)
+        name == "vector_id" && return Converted(vector_number, values)
+        name == "decimals" && return Converted(whole_number, values)
+        return values
+    end
+    return names, read
+end
+
 """`collect(table)`: the rows of a downloaded table that pass, as a DataFrame."""
 function Base.collect(t::MapleTable)
-    names, column = open_store(t.path)
+    names, column = open_table(t)
     period_name = first(names)
     keep = trues(length(column(period_name)))
 
@@ -195,13 +286,14 @@ function Base.collect(t::MapleTable)
         values = column(name)
         frame[!, name] = column_vector(Any[plain(values[i]) for i in rows])
     end
-    frame = apply_steps(frame, t.conditions[(done + 1):end])
+    frame = dated!(apply_steps(frame, t.conditions[(done + 1):end]))
 
     number = lpad(t.product_id, 8, '0')
     table = "$(number[1:2])-$(number[3:4])-$(number[5:8])-01"
     saved = Date(unix2datetime(mtime(t.path)))
     citation = "Statistics Canada. Table $(table). Full-table file saved $(saved)."
     metadata!(frame, "citation", [citation]; style=:note)
+    metadata!(frame, "provenance", file_provenance(t); style=:note)
     metadata!(frame, "tool", "wds_get_full_table_download"; style=:note)
     arguments = Dict{String,Any}("product_id" => t.product_id, "lang" => t.lang)
     metadata!(frame, "arguments", arguments; style=:note)

@@ -25,7 +25,8 @@ maple_quebec(table, lang = c("fr", "en"), client = maple_default_client())
 }
 \arguments{
 \item{series}{A CMHC series, e.g. `"Vacancy Rate"`, `"Average Rent"` or
-`"Starts"`.}
+`"Starts"`, or the `id` of a `"cmhc"` row of [maple_search()]
+(`"Primary Rental Market/Vacancy Rate (\%)"`).}
 
 \item{survey}{`"Rms"` (primary rental market), `"Srms"` (secondary), `"Scss"`
 (starts and completions), `"Seniors"` or the portal's own name. `NULL`

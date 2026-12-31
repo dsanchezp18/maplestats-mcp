@@ -211,9 +211,22 @@ test_that("a search row is fetchable and a failed source is reported", {
     class = "maplestats_warning"
   )
   expect_equal(attr(found, "failed")$source, c("abs", "ilo"))
-  expect_equal(found$id, "Vacancy Rate (%)")
-  expect_equal(found$survey, "Primary Rental Market")
+  expect_equal(found$id, "Primary Rental Market/Vacancy Rate (%)")
   query <- maple_query(found[1, ], client = test_client())
   expect_equal(query$tool, "cmhc_get_table_options")
   expect_equal(query$arguments, found$arguments[[1]])
+})
+
+test_that("a verb that needs rows says to collect() first", {
+  query <- maple_series("FXUSDCAD", client = test_client())
+  expect_error(dplyr::slice_head(query), "collect", class = "maplestats_error")
+})
+
+test_that("slice_tail() after frequency is not sent as `recent`", {
+  query <- maple_series(
+    "FXUSDCAD",
+    frequency = "monthly", client = test_client()
+  )
+  plan <- maplestats:::plan_query(dplyr::slice_tail(query, n = 12))
+  expect_null(plan$latest)
 })

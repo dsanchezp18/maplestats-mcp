@@ -86,6 +86,31 @@ pull.maplestats_query <- function(.data, ...) {
   dplyr::pull(run_query(.data), ...)
 }
 
+# Verbs that are not run for a query: say so rather than "no applicable method".
+needs_rows <- function(verb) {
+  maplestats_abort(paste0(
+    verb, "() works on rows: collect() the query first, then ", verb, "()."
+  ))
+}
+
+#' @exportS3Method dplyr::slice
+slice.maplestats_query <- function(.data, ...) needs_rows("slice")
+
+#' @exportS3Method dplyr::slice_head
+slice_head.maplestats_query <- function(.data, ...) needs_rows("slice_head")
+
+#' @exportS3Method dplyr::relocate
+relocate.maplestats_query <- function(.data, ...) needs_rows("relocate")
+
+#' @exportS3Method dplyr::semi_join
+semi_join.maplestats_query <- function(x, y, ...) needs_rows("semi_join")
+
+#' @exportS3Method dplyr::anti_join
+anti_join.maplestats_query <- function(x, y, ...) needs_rows("anti_join")
+
+#' @exportS3Method dplyr::ungroup
+ungroup.maplestats_query <- function(x, ...) needs_rows("ungroup")
+
 # A join may have a query on either side once the first is a query.
 rows_of <- function(x) {
   if (inherits(x, "maplestats_query")) run_query(x) else x

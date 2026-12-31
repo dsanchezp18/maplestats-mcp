@@ -378,6 +378,7 @@ function fetch_frame(
     warn=true,
     strict=false,
     cut=nothing,
+    shape=nothing,
 )
     # Notes the server states once for several items are written back in.
     noted = resolve_shared_notes(call_server_tool(client, tool, arguments))
@@ -394,6 +395,7 @@ function fetch_frame(
     cut === nothing || (cut[] = was_cut(payload))
     cut !== nothing && cut[] && (warn = false)
     rows, left = rows_and_left_out(payload)
+    shape === nothing || (rows = something(shape(payload), rows))
     warning = warn ? warning_text(payload; empty=isempty(rows)) : nothing
     warning === nothing || @warn "$(tool): $(warning)"
     repeated = warn ? repeated_text(payload) : nothing

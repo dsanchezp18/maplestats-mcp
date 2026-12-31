@@ -83,12 +83,6 @@ def search(
     result = client.call_tool("data_search", **arguments)
 
     rows = [dict(hit) for hit in result["results"]]
-    # ms.cmhc() takes the category and table names, not the server's joined id.
-    for row in rows:
-        if row["source"] == "cmhc":
-            row["id"] = row["arguments"]["category_level_2"]
-            row["category"] = row["arguments"]["category_level_1"]
-
     # "statcan" is also a group and "cmhc" covers its Excel tables: the rows whose
     # id starts a query go first.
     if asked is not None and len(asked) == 1:
@@ -119,11 +113,8 @@ def search(
     # which ms.query() reads back.
     for row in rows:
         row["arguments"] = json.dumps(row["arguments"], ensure_ascii=False)
-    schema = dict(_SCHEMA)
-    if any("category" in row for row in rows):
-        schema["category"] = pl.String
     found = SearchResults(
-        {name: [row.get(name) for row in rows] for name in schema}, schema=schema
+        {name: [row.get(name) for row in rows] for name in _SCHEMA}, schema=_SCHEMA
     )
 
     issues = {

@@ -11,6 +11,7 @@ Not in the General registry yet. Install from GitHub:
 ```julia
 using Pkg
 Pkg.add(; url="https://github.com/dsanchezp18/maplestats-mcp", subdir="clients/julia")
+Pkg.add("DataFrames") # the examples below load it
 ```
 
 ## Pipelines
@@ -39,7 +40,7 @@ Output on 2026-12-30:
 ```
 3×2 DataFrame
  Row │ ref_date    value
-     │ String      Float64
+     │ Date        Float64
 ─────┼─────────────────────
    1 │ 2026-09-01    170.0
    2 │ 2026-10-01    170.4
@@ -53,11 +54,37 @@ Output on 2026-12-30:
 | `maple_search(words; source=nothing)` | find data in every source (see Find data) |
 | `maple_query(found[1, :])` | the query of a search row |
 | `maple_table(id)`, `maple_series(names)`, `maple_query(tool; ...)` | start a query |
+| `maple_cmhc(series)`, `maple_alberta(table)`, `maple_quebec(table)` | CMHC and provincial tables |
 | `maple_table(id; transform="yoy_pct_change", frequency="annual")` | ask the server to compute |
 | `filter(query; Geography="Canada")`, `filter("name" => condition, query)` | keep rows |
 | `last(query, n)` | the `n` latest periods of each series |
 | `collect(query)`, `DataFrame(query)` | run it |
 | `maple_citation`, `maple_code` | cite it, or get a script for the publisher's data |
+
+Bank of Canada series come one row per series and date (`ref_date`, `series`,
+`value`, `label`, `unit`), and `ref_date` is a `Date` in every query, as in the
+Python and R clients.
+
+## CMHC, Alberta and Quebec
+
+```julia
+using MapleStats, DataFrames
+
+vacancy = maple_cmhc("Vacancy Rate"; geography="Toronto") |>
+    filter("bedroom_type" => "Total") |>
+    q -> last(q, 3) |>
+    DataFrame
+
+found = maple_search("vacancy rate"; source="cmhc")
+maple_cmhc(found.id[1]) |> q -> last(q, 1) |> DataFrame
+
+maple_alberta("UnemploymentRates_14100287") |>
+    filter(; geo_name="Alberta", sex="Both sexes", age="15 years and over") |>
+    q -> last(q, 3) |>
+    DataFrame
+
+maple_quebec("epa-emploi-et-taux-de-chomage-regions-administratives") |> DataFrame
+```
 
 ## Find data
 
@@ -134,7 +161,7 @@ end
 Dimensions and periods in `@filter` are asked of the server, as with `filter`; other
 columns are tested on the rows. Write a dimension as `geography` or
 `products_and_product_groups`. `@filter` compares text, so write whole dates
-(`"2026-01-01"`); `filter(; ref_date=>=("2026"))` also takes a year or a month.
+(`"2026-01-01"`); `filter(; ref_date = >=("2026"))` also takes a year or a month.
 `@slice_tail(n=12)` is `last(query, 12)`, the 12 latest periods of each series.
 Other verbs (`@mutate`, `@select`, `@arrange`, `@group_by`) come after `collect`.
 

@@ -9,7 +9,7 @@ maple_download(
   zip = NULL,
   refresh = FALSE,
   lang = c("en", "fr"),
-  cache_dir = tools::R_user_dir("maplestats", "cache"),
+  cache_dir = download_cache(),
   client = maple_default_client()
 )
 }
@@ -42,9 +42,11 @@ them: `ref_date` (a Date), `geography`, the other dimensions, `value`,
 names in snake_case, as text. `status` holds the file's symbols.
 }
 \details{
-Needs the `arrow` package. The files stay in the user cache folder
-([tools::R_user_dir()]) until you delete them or pass `refresh = TRUE`; a
-large table takes hundreds of megabytes while it is converted. StatCan
+Needs the `arrow` package. The files stay in the folder named by the
+`MAPLESTATS_CACHE` environment variable, else in the user cache folder
+(`tools::R_user_dir("maplestats", "cache")`), until you remove them with
+[maple_cache_clear()] or pass `refresh = TRUE`; a large table takes hundreds
+of megabytes while it is converted. StatCan
 sometimes answers scripts with a check that only a person in a browser can
 pass. The package does not try to get past it: the error gives the link, and
 `zip` takes the file you saved.

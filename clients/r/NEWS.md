@@ -18,3 +18,10 @@ First release.
 * Column names keep the digits of subscripts (`co2_t`), and lists joined into
   a cell write logicals as `True` and `False`, as the Python client does.
 * `maple_search_tools()` keeps `null` defaults in `input_schema`.
+* `maple_cmhc()` takes the `id` of a `maple_search()` row as `series`, and reads
+  French tables and tables without a column breakdown.
+* `maple_cache_list()` and `maple_cache_clear()` show and remove the copies
+  `maple_download()` keeps; the `MAPLESTATS_CACHE` folder is used when set.
+* A malformed server reply is a `maplestats_error`.
+* `slice()`, `slice_head()`, `relocate()`, `semi_join()`, `anti_join()` and
+  `ungroup()` on a query say to `collect()` first.

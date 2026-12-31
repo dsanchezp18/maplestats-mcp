@@ -126,6 +126,6 @@ maple_series("v41690973", transform = "yoy_pct_change") |>
 rates <- maple_series("FXUSDCAD") |>
   slice_tail(n = 5) |>
   collect()
-rates$values_fxusdcad
+rates$value
 \dontshow{\}) # examplesIf}
 }

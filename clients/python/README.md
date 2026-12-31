@@ -6,7 +6,11 @@ provincial agencies and city portals, returned as polars frames with their
 citations. It calls the server's `/mcp` endpoint over plain HTTP and needs no
 MCP SDK. Design: [`docs/clients.md`](https://github.com/dsanchezp18/maplestats-mcp/blob/main/docs/clients.md).
 
-Not on PyPI yet. Install from GitHub:
+```bash
+pip install maplestats
+```
+
+The development version installs from GitHub:
 
 ```bash
 pip install "git+https://github.com/dsanchezp18/maplestats-mcp#subdirectory=clients/python"
@@ -77,21 +81,21 @@ ms.table("18-10-0004", transform="yoy_pct_change").filter(
 ms.series(["FXUSDCAD", "V39079"]).tail(3).collect()
 ms.series("v41690973").between("2026-09", "2026-11").collect()
 
-# CMHC: one row per period and column of CMHC's table, with its quality flag
-rents = ms.cmhc("Primary Rental Market", "Vacancy Rate (%)")
+# CMHC: one row per period and column of CMHC's table, with its quality letter
+rents = ms.cmhc("Vacancy Rate", "Rms")
 rents.filter(geo="Toronto", dwelling_type="Apartment", bedroom_type="Total").tail(
     3
 ).collect()
 ```
 
 ```text
-┌────────────┬───────────┬───────────────┬──────────────┬───────┬──────┐
-│ ref_date   ┆ geography ┆ dwelling_type ┆ bedroom_type ┆ value ┆ flag │
-╞════════════╪═══════════╪═══════════════╪══════════════╪═══════╪══════╡
-│ 2024-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 2.5   ┆ a    │
-│ 2025-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 3.0   ┆ a    │
-│ 2026-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 3.6   ┆ a    │
-└────────────┴───────────┴───────────────┴──────────────┴───────┴──────┘
+┌────────────┬───────────┬───────────────┬──────────────┬───────┬─────────┐
+│ ref_date   ┆ geography ┆ dwelling_type ┆ bedroom_type ┆ value ┆ quality │
+╞════════════╪═══════════╪═══════════════╪══════════════╪═══════╪═════════╡
+│ 2024-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 2.5   ┆ a       │
+│ 2025-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 3.0   ┆ a       │
+│ 2026-10-01 ┆ Toronto   ┆ Apartment     ┆ Total        ┆ 3.6   ┆ a       │
+└────────────┴───────────┴───────────────┴──────────────┴───────┴─────────┘
 ```
 
 ```python
@@ -101,7 +105,7 @@ ms.alberta("UnemploymentRates_14100287").filter(
 ).tail(3).collect()
 
 # Institut de la statistique du Québec: a dynamic table, read whole
-ms.isq("epa-emploi-et-taux-de-chomage-regions-administratives").collect()
+ms.quebec("epa-emploi-et-taux-de-chomage-regions-administratives").collect()
 
 # Any other tool
 ms.query("boc_search_series", query="policy rate", limit=3).collect()
@@ -137,7 +141,7 @@ ms.table("18-10-0004")
 ms.search("building permits Ottawa")
 
 cmhc = ms.search("vacancy rate", source="cmhc")
-ms.cmhc(cmhc["category"][0], cmhc["id"][0])
+ms.cmhc(cmhc["id"][0])  # "Primary Rental Market/Vacancy Rate (%)"
 ```
 
 `source` takes one or more of a source (`"statcan"` tables, `"boc"`, `"cmhc"`,

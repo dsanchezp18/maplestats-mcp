@@ -19,7 +19,8 @@
 #' layout.
 #'
 #' @param series A CMHC series, e.g. `"Vacancy Rate"`, `"Average Rent"` or
-#'   `"Starts"`.
+#'   `"Starts"`, or the `id` of a `"cmhc"` row of [maple_search()]
+#'   (`"Primary Rental Market/Vacancy Rate (\%)"`).
 #' @param survey `"Rms"` (primary rental market), `"Srms"` (secondary), `"Scss"`
 #'   (starts and completions), `"Seniors"` or the portal's own name. `NULL`
 #'   finds it from the series.
@@ -137,19 +138,30 @@ cmhc_call <- function(query) {
     ask, c(list("cmhc_list_categories"), place)
   )[["categories"]]
   surveys <- purrr::map_chr(categories, "category_level_1")
-  if (!is.null(asked$survey)) {
-    code <- tolower(asked$survey)
+  # The id of a maple_search() row is "survey/series". A series name may hold a
+  # slash itself, so only a survey's name before the first one splits it.
+  series_asked <- asked$series
+  survey <- asked$survey
+  prefix <- stringr::str_remove(series_asked, "/.*$")
+  joined <- stringr::str_detect(series_asked, "/") &&
+    spelling(prefix) %in% spelling(surveys)
+  if (joined) {
+    survey <- survey %||% prefix
+    series_asked <- stringr::str_remove(series_asked, "^[^/]*/")
+  }
+  if (!is.null(survey)) {
+    code <- tolower(survey)
     wanted <- if (code %in% names(cmhc_surveys)) {
       cmhc_surveys[[code]]
     } else {
-      asked$survey
+      survey
     }
     keep <- surveys == pick(wanted, surveys, "survey")
     categories <- categories[keep]
     surveys <- surveys[keep]
   }
   series <- purrr::map_chr(categories, "category_level_2")
-  chosen <- pick(asked$series, series, "series")
+  chosen <- pick(series_asked, series, "series")
   from <- unique(surveys[series == chosen])
   if (length(from) > 1) {
     maplestats_abort(paste0(
@@ -167,16 +179,31 @@ cmhc_call <- function(query) {
   rows <- options[side == "row"]
   column_names <- purrr::map_chr(columns, "label")
   row_names <- purrr::map_chr(rows, "label")
-  dimension <- asked$dimension %||% column_names[[1]]
-  dimension <- pick(dimension, column_names, "dimension")
-  breakdown <- pick(asked$breakdown, row_names, "breakdown")
+  # The time series row is found by its field, whatever the language calls it.
+  history <- startsWith("historical time periods", spelling(asked$breakdown))
+  at <- if (history) {
+    which(purrr::map_chr(rows, "row_field") == "TIMESERIES")
+  }
+  breakdown <- if (length(at) == 1) {
+    row_names[[at]]
+  } else {
+    pick(asked$breakdown, row_names, "breakdown")
+  }
+  row <- rows[[match(breakdown, row_names)]]
+
+  # Some tables have no column breakdown of their own: the row's field is it.
+  if (length(columns) == 0 && is.null(asked$dimension)) {
+    dimension <- "Category"
+    column_field <- row$column_field
+  } else {
+    dimension <- asked$dimension %||% column_names[[1]]
+    dimension <- pick(dimension, column_names, "dimension")
+    column_field <- columns[[match(dimension, column_names)]]$column_field
+  }
 
   arguments <- c(
     category,
-    list(
-      column_field = columns[[match(dimension, column_names)]]$column_field,
-      row_field = rows[[match(breakdown, row_names)]]$row_field
-    ),
+    list(column_field = column_field, row_field = row$row_field),
     place,
     purrr::compact(list(
       year = asked$year, month = asked$month,
@@ -187,10 +214,19 @@ cmhc_call <- function(query) {
   list(arguments = arguments, dimension = dimension, breakdown = breakdown)
 }
 
-# "1990 October" or "1990 Oct" as the first day of that month; NA otherwise.
+french_months <- c(
+  "janvier", "fevrier", "mars", "avril", "mai", "juin", "juillet", "aout",
+  "septembre", "octobre", "novembre", "decembre"
+)
+
+# "1990 October", "1990 Oct" or "1990 octobre" as the first day of that month;
+# NA otherwise.
 period_date <- function(period) {
-  parts <- stringr::str_match(period, "^(\\d{4})\\s+([A-Za-z]{3})[a-z]*$")
-  month <- match(parts[, 3], month.abb)
+  parts <- stringr::str_match(spelling(period), "^(\\d{4}) ([a-z]{3,})$")
+  month <- dplyr::coalesce(
+    match(parts[, 3], french_months),
+    match(stringr::str_sub(parts[, 3], 1, 3), tolower(month.abb))
+  )
   as.character(as.Date(ifelse(
     is.na(month), NA, sprintf("%s-%02d-01", parts[, 2], month)
   )))
@@ -202,6 +238,14 @@ fetch_cmhc <- function(query) {
   payload <- call_server_tool(
     query$client, query$tool, call$arguments, "full"
   )
+  cut <- cut_text(payload)
+  if (!is.null(cut) || trimmed(payload, NULL)) {
+    limits <- paste(payload[["provenance"]][["limits"]], collapse = " ")
+    maplestats_abort(paste(
+      "The server could not return the whole CMHC table:", cut, limits,
+      "Ask for less (filters, or a smaller geography)."
+    ))
+  }
   rows <- payload[["rows"]]
   long <- purrr::map(rows, \(row) {
     tibble::tibble(
@@ -219,6 +263,12 @@ fetch_cmhc <- function(query) {
   if (nrow(long) == 0) {
     return(list(data = tibble::tibble(), payload = payload))
   }
+  long$geography <- payload[["geography_name"]] %||% NA_character_
+  if (!is.null(payload[["dwelling_type"]])) {
+    long$dwelling_type <- payload[["dwelling_type"]]
+  }
+  place <- intersect(c("geography", "dwelling_type"), names(long))
+  long <- long[c("period", place, "category", "value", "quality")]
   names(long)[names(long) == "category"] <- clean_name(call$dimension)
 
   dates <- period_date(long$period)
