@@ -266,7 +266,8 @@ test_that("a French Alberta page cut by the server is paged back", {
       page(c("2025-02-01", "2025-03-01"), 3)
     })(request)
   }
-  data <- dplyr::collect(maple_alberta("T", lang = "fr", client = test_client()))
+  query <- maple_alberta("T", lang = "fr", client = test_client())
+  data <- dplyr::collect(query)
   expect_equal(min(data$ref_date), as.Date("2025-01-01"))
 })
 

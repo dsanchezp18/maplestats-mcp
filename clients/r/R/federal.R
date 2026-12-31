@@ -221,7 +221,7 @@ whole_history <- function(query, arguments) {
   every_institution(arguments$institution) &&
     is.null(arguments$start) && is.null(arguments$end) &&
     (local_institution(query) ||
-      purrr::some(query$steps, \(step) step$type == "tail"))
+       purrr::some(query$steps, \(step) step$type == "tail"))
 }
 
 # Every institution's rows of one data point, a calendar year a request, from
@@ -407,8 +407,8 @@ fetch_osfi <- function(query, requests) {
   twice <- unique(as.character(keys$ref_date[duplicated(keys)]))
   if (length(twice) > 0) {
     rlang::warn(paste0(
-      length(twice), " period(s) have two or more rows for one institution and ",
-      "data point, under different labels, as OSFI publishes them (",
+      length(twice), " period(s) have two or more rows for one institution ",
+      "and data point, under different labels, as OSFI publishes them (",
       paste(utils::head(sort(twice), 3), collapse = ", "),
       "): pick by label before summing or plotting."
     ), class = "maplestats_warning")
