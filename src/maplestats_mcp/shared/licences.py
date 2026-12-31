@@ -499,6 +499,8 @@ SOURCE_LICENCES: dict[str, str] = {
     "nfd": OGL_CANADA,
     "nrcan-geo": OGL_CANADA,
     "phac-infobase": OGL_CANADA,
+    # The eight OSFI return datasets: license_id ca-ogl-lgo (package_search, 2026-12-30).
+    "osfi": OGL_CANADA,
     "pmra": OGL_CANADA,
     # Proactive Publication packages on open.canada.ca: licence_id ca-ogl-lgo
     # on all four (package_show, 2026-11-03).

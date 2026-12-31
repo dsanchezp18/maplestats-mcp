@@ -114,6 +114,7 @@ CLIENTS = (
     "jobbank",
     "nfd",
     "nrcan_energy_use",
+    "osfi",
     "phac_infobase",
     "pmprb",
     "research_awards",
@@ -881,6 +882,20 @@ async def pmprb(q: Query) -> list[Candidate]:
     return [_pmprb(t, q, result) for t in result.tables]
 
 
+def _osfi(r: Any, q: Query, _: Any) -> Candidate:
+    return Candidate(
+        r.return_id,
+        r.title,
+        "osfi_search_data_points",
+        {"return_id": r.return_id},
+        kind="table",
+        keywords=_text("osfi bsif financial return bank insurer releve financier", r.return_id),
+        period=_span(r.first_period, r.last_period or "present"),
+        url=r.url,
+        frozen=r.last_period is not None,
+    )
+
+
 def _awards(f: Any, q: Query, _: Any) -> Candidate:
     return Candidate(
         f.name,
@@ -1286,6 +1301,7 @@ def _national() -> list[Source]:
             "nrcan_energy_use_get_table",
             ("nrcan_energy_use",),
         ),
+        one("osfi", "osfi", "list_returns", "returns", _osfi, "osfi_get_data"),
         one("phac", "phac_infobase", "list_datasets", "datasets", _phac, "phac_infobase_query"),
         Source("pmprb", "federal", pmprb, "pmprb_get_report_table", ("pmprb",)),
         one(
