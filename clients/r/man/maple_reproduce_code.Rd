@@ -17,9 +17,9 @@ maple_reproduce_code(
 
 \item{arguments}{The tool's arguments, as a named list.}
 
-\item{language}{`"r"`, `"python"`, `"stata"`, `"julia"`, `"sas"`,
-`"excel"` or `"all"`. Not every tool has every language: `scripts` is then
-empty or shorter, and `notes` says why.}
+\item{language}{`"r"`, `"python"`, `"stata"`, `"julia"`, `"sas"`, `"spss"`, `"matlab"`,
+`"excel"` or `"all"`. Not every tool has every
+language: `scripts` is then empty or shorter, and `notes` says why.}
 
 \item{lang}{`"en"` or `"fr"` for the notes.}
 

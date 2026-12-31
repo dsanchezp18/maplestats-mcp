@@ -2223,7 +2223,7 @@ SHOW_MORE: dict[Lang, tuple[str, str]] = {
 def script_tabs(
     scripts: list[tuple[str, str]], prefix: str, more: tuple[str, str] | None = None
 ) -> str:
-    """R / Python / Stata / Julia tabs; `prefix` keeps ids unique on a page.
+    """One tab per language; `prefix` keeps ids unique on a page.
 
     With `more` (the expand and collapse labels), each script is shown cut
     to its first lines with a button for the rest; without it, it scrolls.
@@ -2234,6 +2234,8 @@ def script_tabs(
         "stata": "Stata",
         "julia": "Julia",
         "sas": "SAS",
+        "spss": "SPSS / PSPP",
+        "matlab": "MATLAB / Octave",
         "excel": "Excel (Power Query)",
     }
     tabs, panels = [], []

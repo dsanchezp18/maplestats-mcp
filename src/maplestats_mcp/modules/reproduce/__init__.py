@@ -1,9 +1,9 @@
-"""reproduce_code: turn a tool call into an R, Python, Stata, Julia or SAS script."""
+"""reproduce_code: turn a tool call into a script in one of the supported languages."""
 
 MODULE_NAME = "reproduce"
 MODULE_DESCRIPTION = (
-    "Reproduction code: for a tool call, returns an R, Python, Stata, Julia or SAS snippet "
-    "or an Excel Power Query that fetches the same data straight from the source, using "
+    "Reproduction code: for a tool call, returns an R, Python, Stata, Julia, SAS, SPSS or MATLAB "
+    "snippet or an Excel Power Query that fetches the same data from the source, using "
     "cansim, polars, TidierFiles, Stata's import commands or PROC HTTP, so analysis scripts "
     "stay reproducible; reproduce_workbook returns the rows as a formatted Excel workbook."
 )

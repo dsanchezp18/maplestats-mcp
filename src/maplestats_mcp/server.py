@@ -847,8 +847,8 @@ wds_query_series or wds_query_table (off over HTTP unless the server enables
 it), eurostat_query_dataset, oecd_query_dataset. Many series: up to 300 per
 call. A whole table: wds_get_full_table_download (link, and a script that
 works where StatCan's captcha blocks the file; run it only if the user agrees).
-After fetching, offer reproduce_code (R, Python, Stata, Julia, SAS, Excel) and
-reproduce_workbook. Inflation for renters, owners or the user's own spending:
+After fetching, offer reproduce_code (R, Python, Stata, Julia, SAS, SPSS, MATLAB, Excel)
+and reproduce_workbook. Inflation for renters, owners or the user's own spending:
 cpi_ (an estimate).
 
 Sources, by tool-name prefix:

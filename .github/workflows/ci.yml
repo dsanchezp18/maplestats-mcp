@@ -161,6 +161,26 @@ jobs:
         env:
           MAPLE_REQUIRE_OCR: "1"
 
+  # The tests marked free_engines (tests/test_reproduce_free_engines.py) run reproduce_code's
+  # SPSS syntax on GNU PSPP and its MATLAB script on GNU Octave, from Ubuntu's packages,
+  # against local files. They skip without the engine, so MAPLE_REQUIRE_FREE_ENGINES=1
+  # turns a skip into a failure (conftest.py).
+  free-engines:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.12"
+          version: "0.11.7" # same uv as both Dockerfiles; bump all three together
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          pspp octave curl unzip
+      - run: uv sync --locked
+      - run: uv run pytest -q -m free_engines
+        env:
+          MAPLE_REQUIRE_FREE_ENGINES: "1"
+
   # The chat demo (chat/) is its own project, with its own lock and tests.
   chat:
     runs-on: ubuntu-latest

@@ -1063,7 +1063,7 @@ end
 
 A script that fetches the same data straight from the publisher, without
 MapleStats, for a replication package. `language` is `"julia"`, `"r"`, `"python"`,
-`"stata"`, `"sas"` or `"excel"`; not every tool has every one. Conditions applied
+`"stata"`, `"sas"`, `"spss"`, `"matlab"` or `"excel"`; not every tool has every one. Conditions applied
 to the rows here are not in the script. Without a query, returns a function for
 `|>`.
 """
