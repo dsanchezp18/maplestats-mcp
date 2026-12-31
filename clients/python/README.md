@@ -23,7 +23,7 @@ it in a notebook or with `print`. It runs once and keeps the result.
 import maplestats as ms
 import polars as pl
 
-ms.search("consumer price index", limit=3)  # id, title, ...
+ms.search("consumer price index", limit=3)  # see "Find data" below
 
 cpi = ms.table("18-10-0004").filter(geo=["Canada", "Alberta"], products="All-items")
 latest = cpi.tail(3)
@@ -115,6 +115,45 @@ ms.download("18-10-0205").filter(pl.col("geography") == "Canada").collect()
 (`refresh=True` downloads it again). StatCan answers some networks with a bot
 check; the package does not try to get past it. Download the zip in a browser and
 pass it: `ms.download("18-10-0205", zip="18100205-eng.zip")`.
+
+## Find data
+
+`ms.search()` asks every source at once (the server's `data_search`) and returns
+a polars frame, best match first: `source`, `id`, `title`, `description`, `kind`,
+`tool`, `arguments` (JSON text), `needs`, `period`, `url`, `score`, `also_in`.
+A row carries what fetches it, so `ms.query()` takes it as it is.
+
+```python
+found = ms.search("policy rate")
+found.select("source", "id", "title", "tool")
+ms.query(found.row(0, named=True)).collect()  # or ms.query(found[0])
+
+# The id of a StatCan table or a Bank of Canada series starts a query too
+ms.series(found["id"][0]).tail(5).collect()
+ms.search("consumer price index", source="statcan", limit=5)
+ms.table("18-10-0004")
+
+# A place in the query brings its city or provincial portals
+ms.search("building permits Ottawa")
+
+cmhc = ms.search("vacancy rate", source="cmhc")
+ms.cmhc(cmhc["category"][0], cmhc["id"][0])
+```
+
+`source` takes one or more of a source (`"statcan"` tables, `"boc"`, `"cmhc"`,
+`"eurostat"`, `"ckan:on"`), a family (`"ckan"`, `"socrata"`, `"arcgis_hub"`,
+`"sdmx"`), a city or province name, or a group (`"statcan"`, `"federal"`,
+`"provincial"`, `"cities"`, `"international"`, `"tools"`). `"alberta"` is the
+Alberta Economic Dashboard and `"quebec"` the Institut de la statistique du
+Québec. Without it every source is asked (city portals only when the query
+names the city). `limit` (20, at most 100), `per_source` and `timeout_seconds`
+(2 to 40) bound the search; `lang="fr"` searches in French.
+
+A source that does not answer raises one warning and is listed in `found.failed`;
+those not asked are in `found.skipped` (a polars operation returns a frame without
+these). `needs` names the arguments the search could not fill: give them to
+`ms.query(row, name=value)`. A StatCan table row runs its metadata tool; use
+`ms.table()` for the data.
 
 ## The low-level layer
 

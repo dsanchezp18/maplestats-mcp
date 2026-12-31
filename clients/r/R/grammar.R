@@ -71,7 +71,7 @@ transforms <- c(
 #' their StatCan vector number (`41690973`, `"v41690973"`).
 #'
 #' @param table Table number (`"18-10-0004"`) or product id (`18100004`), as
-#'   [maple_search()] returns it in `id`.
+#'   [maple_search()] returns it in the `id` of a `"statcan"` table.
 #' @param series One or more series names or vector numbers.
 #' @param source `"boc"` or `"statcan"`. `NULL` (the default) reads numbers,
 #'   `"v41690973"` and `"V41690973"` as StatCan vectors and anything else as
@@ -189,13 +189,29 @@ maple_series <- function(series,
 #' `dplyr` verbs then apply to what it returns, after [dplyr::collect()]. Find
 #' tools and their arguments with [maple_search_tools()].
 #'
+#' A row of [maple_search()] carries its tool and arguments, so it can be given
+#' instead of a tool name; arguments in `...` are added to the row's, for those
+#' it lists in `needs`.
+#'
 #' @inheritParams maple_call_tool
+#' @param tool Tool name, or one row of [maple_search()].
 #' @return A query object (class `maplestats_query`).
 #' @examplesIf interactive()
 #' maple_query("boc_search_series", query = "policy rate", limit = 5)
+#' maple_query(maple_search("policy rate", source = "boc")[1, ])
 #' @export
 maple_query <- function(tool, ..., client = maple_default_client()) {
-  call <- split_call(tool, list(...))
+  # One row of maple_search(); anything else is a tool name.
+  call <- if (is.data.frame(tool) && nrow(tool) == 1) {
+    list(
+      tool = tool$tool,
+      arguments = utils::modifyList(tool$arguments[[1]], list(...))
+    )
+  } else if (is.data.frame(tool)) {
+    maplestats_abort("Give one row of maple_search(), such as found[1, ].")
+  } else {
+    split_call(tool, list(...))
+  }
   new_query("tool", call$tool, call$arguments, client)
 }
 
@@ -225,105 +241,6 @@ maple_members <- function(table, lang = c("en", "fr"),
     )
   }) |>
     dplyr::bind_rows()
-}
-
-#' Find data to start a query from
-#'
-#' The `id` column feeds [maple_table()] (`"statcan"`), [maple_series()]
-#' (`"boc"`), [maple_cmhc()] as `series` (`"cmhc"`, with `survey`),
-#' [maple_alberta()] or [maple_quebec()]. To search the server's tools instead,
-#' use [maple_search_tools()].
-#'
-#' @param query Words or a table number, in English or French.
-#' @param source Where to look: `"statcan"` tables, `"boc"` Bank of Canada
-#'   series, `"cmhc"` housing series, `"alberta"` Economic Dashboard tables or
-#'   `"quebec"` tables of the Institut de la statistique du Quebec.
-#' @param limit How many matches to return.
-#' @inheritParams maple_table
-#' @return A tibble: `id`, `title`, then the fields the server sends.
-#' @examplesIf interactive()
-#' maple_search("consumer price index", limit = 5)
-#' maple_search("vacancy", source = "cmhc")
-#' @export
-maple_search <- function(query,
-                         source = c(
-                           "statcan", "boc", "cmhc", "alberta", "quebec"
-                         ),
-                         limit = 20,
-                         lang = c("en", "fr"),
-                         client = maple_default_client()) {
-  source <- rlang::arg_match(source)
-  lang <- rlang::arg_match(lang)
-  call <- switch(source,
-    statcan = list("wds_search_cubes", query = query, limit = limit),
-    boc = list("boc_search_series", query = query, limit = limit),
-    cmhc = list("cmhc_list_categories"),
-    alberta = list("ab_economic_list_tables", query = query),
-    quebec = list("isq_search_tables", query = query, limit = limit)
-  )
-
-  # A search stops at `limit` by design, so that warning says nothing new.
-  found <- withCallingHandlers(
-    get_rows(call[[1]], c(call[-1], lang = lang), client),
-    maplestats_warning = function(warning) rlang::cnd_muffle(warning)
-  )
-
-  # CMHC has no search: its categories are matched on the words here.
-  if (source == "cmhc" && nrow(found) > 0) {
-    text <- spelling(paste(found$category_level_1, found$category_level_2))
-    words <- stringr::str_split_1(spelling(query), " ")
-    hit <- purrr::map(words, \(word) stringr::str_detect(text, word)) |>
-      purrr::reduce(`&`)
-    found <- found[hit, ]
-    found$survey <- found$category_level_1
-  }
-  column <- switch(source,
-    statcan = c("product_id", paste0("cube_title_", lang)),
-    boc = c("name", "label"),
-    cmhc = c("category_level_2", "category_level_2"),
-    alberta = c("table", "table"),
-    quebec = c("table", "title")
-  )
-  id <- found[[column[[1]]]]
-
-  # With no match the result has counts and no rows of data sets.
-  if (is.null(id) || length(id) == 0) {
-    return(tibble::tibble(id = character(), title = character()))
-  }
-  title <- found[[column[[2]]]]
-  found <- found[setdiff(names(found), c("id", "title", column[[1]]))]
-  found <- tibble::add_column(found, id = id, title = title, .before = 1)
-  if (source == "boc") {
-    found <- boc_order(found, query, lang, client)
-  }
-  utils::head(found, limit)
-}
-
-# Discontinued series go last, and the policy rate itself, which the server's
-# word search misses, goes first when that is what was asked.
-boc_order <- function(found, query, lang, client) {
-  if (!is.null(found[["status"]])) {
-    found <- found[order(found$status == "discontinued"), ]
-  }
-  asked <- stringr::str_detect(
-    spelling(query),
-    paste0(
-      "policy rate|overnight rate|target rate|",
-      "taux directeur|financement a un jour"
-    )
-  )
-  if (asked) {
-    target <- call_server_tool(
-      client, "boc_get_observations",
-      list(series_names = I("V39079"), recent = 1, lang = lang), "full"
-    )[["series"]][["V39079"]]
-    first <- tibble::tibble(
-      id = "V39079", title = target[["label"]], name = "V39079",
-      label = target[["label"]], status = target[["status"]]
-    )
-    found <- dplyr::bind_rows(first, found[found$id != "V39079", ])
-  }
-  found
 }
 
 #' The citation of a result

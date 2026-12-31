@@ -14,14 +14,14 @@ work the same way; ms.call_tool and ms.get_data are the low-level layer.
 
 from __future__ import annotations
 
+import json
 import os
-import warnings
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import polars as pl
 
-from maplestats import bulk, grammar
+from maplestats import _search, bulk, grammar
 from maplestats._version import __version__
 from maplestats.client import (
     DEFAULT_URL,
@@ -103,39 +103,44 @@ def reproduce_code(
 
 def search(
     words: str,
-    source: str = "statcan",
+    source: str | Iterable[str] | None = None,
     limit: int = 20,
     lang: str = "en",
     client: Client | None = None,
-) -> pl.DataFrame:
-    """Find StatCan tables (source="statcan") or Bank of Canada series ("boc").
+    per_source: int | None = None,
+    timeout_seconds: float | None = None,
+) -> _search.SearchResults:
+    """Find data across every source: tables, series, datasets, indicators.
 
-    Best match first. The `id` column feeds ms.table() or ms.series(). To search
-    the server's tools instead, use ms.search_tools().
+        found = ms.search("building permits Ottawa")
+        found.failed                      # sources that did not answer
+        ms.query(found.row(0, named=True)).collect()
+
+    Best match first, with columns source, id, title, description, kind, tool,
+    arguments (JSON text), needs (arguments the search could not fill), period,
+    url, score and also_in. source is one or more of a source key ("statcan"
+    tables, "boc", "cmhc", "eurostat", "ckan:on"), a family ("ckan", "socrata",
+    "arcgis_hub", "sdmx"), a city or province name, or a group ("statcan",
+    "federal", "provincial", "cities", "international", "tools"); "alberta" is
+    the Alberta Economic Dashboard and "quebec" the Institut de la statistique
+    du Québec. None searches all. With one source named, its own rows come first.
+
+    The id of a "statcan" table feeds ms.table(), of a "boc" series
+    ms.series(), and of a "cmhc" row ms.cmhc(category, id). Sources that did not
+    answer raise one warning and are listed in .failed. limit is at most 100;
+    per_source caps the rows of one source (5 over all sources, limit when
+    source is given); timeout_seconds (2 to 40) is each source's deadline. To
+    search the server's tools instead, use ms.search_tools().
     """
-    if source not in ("statcan", "boc"):
-        raise MapleStatsError(f'source is "statcan" or "boc", not {source!r}.')
-    statcan = source == "statcan"
-    # A search stops at `limit` by design, so that warning says nothing new.
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", UserWarning)
-        found = (
-            (client or default_client())
-            .get_data(
-                "wds_search_cubes" if statcan else "boc_search_series",
-                query=words,
-                limit=limit,
-                lang=lang,
-            )
-            .data
-        )
-    key = "product_id" if statcan else "name"
-    # With no match the result has counts and no rows of tables or series.
-    if key not in found.columns:
-        return pl.DataFrame(schema={"id": pl.String, "title": pl.String})
-    title = f"cube_title_{lang}" if statcan else "label"
-    first = [pl.col(key).alias("id"), pl.col(title).alias("title")]
-    return found.select(*first, pl.all())
+    return _search.search(
+        client or default_client(),
+        words,
+        source,
+        limit,
+        lang,
+        per_source,
+        timeout_seconds,
+    )
 
 
 def table(
@@ -182,9 +187,29 @@ def series(
     )
 
 
-def query(tool: str, /, *, client: Client | None = None, **arguments: Any) -> Query:
-    """Any tool of the server as a query; filter() applies to its rows."""
-    return grammar.ToolQuery(tool, arguments, client or default_client())
+def query(
+    tool: str | Mapping[str, Any] | pl.DataFrame,
+    /,
+    *,
+    client: Client | None = None,
+    **arguments: Any,
+) -> Query:
+    """Any tool of the server as a query; filter() applies to its rows.
+
+    A row of ms.search() (found.row(0, named=True) or found[0]) carries its tool
+    and arguments and can be given instead of a tool name; keyword arguments are
+    added, for those it lists in needs.
+    """
+    if isinstance(tool, pl.DataFrame):
+        if tool.height != 1:
+            raise MapleStatsError("Give one row of ms.search(), such as found[0].")
+        tool = tool.row(0, named=True)
+    if isinstance(tool, str):
+        name = tool
+    else:
+        name = str(tool["tool"])
+        arguments = json.loads(tool["arguments"]) | arguments
+    return grammar.ToolQuery(name, arguments, client or default_client())
 
 
 def download(

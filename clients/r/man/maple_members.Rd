@@ -8,7 +8,7 @@ maple_members(table, lang = c("en", "fr"), client = maple_default_client())
 }
 \arguments{
 \item{table}{Table number (`"18-10-0004"`) or product id (`18100004`), as
-[maple_search()] returns it in `id`.}
+[maple_search()] returns it in the `id` of a `"statcan"` table.}
 
 \item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
 

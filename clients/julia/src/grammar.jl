@@ -154,6 +154,19 @@ function maple_query(tool::AbstractString; client::Client=default_client(), kwar
     return new_query(:tool, String(tool), as_arguments(kwargs), client, "en")
 end
 
+"""
+    maple_query(row; client, arguments...)
+
+The query of a row of [`maple_search`](@ref), such as `found[1, :]`: its tool with
+its arguments, plus any given here (those it lists in `needs`).
+"""
+function maple_query(
+    row::DataFrames.DataFrameRow; client::Client=default_client(), kwargs...
+)
+    arguments = merge(row.arguments, as_arguments(kwargs))
+    return new_query(:tool, String(row.tool), arguments, client, "en")
+end
+
 function narrow(q::Query, added)
     conditions = [q.conditions; added]
     return Query(q.kind, q.tool, q.arguments, q.client, conditions)
@@ -769,34 +782,153 @@ function Base.show(io::IO, mime::MIME"text/plain", q::Query)
     return show(io, mime, frame)
 end
 
-"""
-    maple_search(words; source = "statcan", limit = 20, lang = "en", client) -> DataFrame
+# Source names this package takes for the server's: "Alberta" still asks every
+# source of the province, "alberta" the Economic Dashboard.
+const SOURCE_ALIASES = Dict("alberta" => "ab_economic", "quebec" => "isq")
 
-Find StatCan tables (`source = "statcan"`) or Bank of Canada series (`"boc"`).
-The `id` column feeds [`maple_table`](@ref) or [`maple_series`](@ref). To search the
-server's tools instead, use [`search_tools`](@ref).
+# data_search ranks text matches, and the label of the policy rate (V39079) does
+# not say "policy rate": it is put first when that is what was asked.
+const POLICY_RATE = r"policy rate|overnight rate|target rate|taux directeur|financement a un jour"
+const POLICY_TITLES = Dict(
+    "en" => "Target for the overnight rate (business daily)",
+    "fr" => "Taux cible du financement à un jour (quotidien ouvrable)",
+)
+
+"""
+    maple_search(words; source = nothing, limit = 20, lang = "en", client,
+                 per_source = nothing, timeout_seconds = nothing) -> DataFrame
+
+Find data across every source: tables, series, datasets and indicators, best match
+first. The columns are `source`, `id`, `title`, `description`, `kind`, `tool`,
+`arguments`, `needs` (arguments the search could not fill), `period`, `url`, `score`
+and `also_in`. `maple_query(found[1, :])` fetches a row.
+
+`source` is one or a vector of: a source key (`"statcan"` tables, `"boc"`,
+`"cmhc"`, `"eurostat"`, `"ckan:on"`), a family (`"ckan"`, `"socrata"`,
+`"arcgis_hub"`, `"sdmx"`), a city or province name, or a group (`"statcan"`,
+`"federal"`, `"provincial"`, `"cities"`, `"international"`, `"tools"`);
+`"alberta"` is the Alberta Economic Dashboard and `"quebec"` the Institut de la
+statistique du Québec. `nothing` searches all. With one source named, its own rows
+come first. `limit` is at most 100; `per_source` caps the rows of one source (5 over
+all sources, `limit` when `source` is given); `timeout_seconds` (2 to 40) is each
+source's deadline.
+
+The `id` of a `"statcan"` table feeds [`maple_table`](@ref), of a `"boc"` series
+[`maple_series`](@ref). Sources that did not answer are named in one warning and
+listed in `metadata(found, "failed")`; those not asked in
+`metadata(found, "skipped")`, and the matches before the limits are counted in
+`metadata(found, "total_matches")`. To search the server's tools instead, use
+[`search_tools`](@ref).
 """
 function maple_search(
     words::AbstractString;
-    source="statcan",
+    source=nothing,
     limit::Integer=20,
     lang="en",
     client::Client=default_client(),
+    per_source=nothing,
+    timeout_seconds=nothing,
 )
-    source in ("statcan", "boc") ||
-        throw(MapleStatsError("`source` is \"statcan\" or \"boc\", not \"$(source)\"."))
-    statcan = source == "statcan"
-    tool = statcan ? "wds_search_cubes" : "boc_search_series"
+    given = if source === nothing
+        nothing
+    else
+        string.(source isa AbstractString ? [source] : source)
+    end
+    asked = given === nothing ? nothing : [get(SOURCE_ALIASES, s, s) for s in given]
     arguments = Dict{String,Any}("query" => words, "limit" => limit, "lang" => lang)
+    asked === nothing || (arguments["source"] = asked)
+    # A named source may fill the whole result, as a search of it did before.
+    most = per_source === nothing && asked !== nothing ? limit : per_source
+    most === nothing || (arguments["per_source"] = most)
+    timeout_seconds === nothing || (arguments["timeout_seconds"] = timeout_seconds)
+    result = call_server_tool(client, "data_search", arguments)
 
-    # A search stops at `limit` by design, so its warning says nothing new.
-    found = fetch_frame(client, tool, arguments; warn=false)
-    id = statcan ? "product_id" : "name"
+    text(hit, name) = something(get(hit, Symbol(name), nothing), missing)
+    texts(hit, name) = String[string(v) for v in get(hit, Symbol(name), [])]
+    rows = map(result.results) do hit
+        return Dict{String,Any}(
+            "source" => String(hit.source),
+            "id" => String(hit.id),
+            "title" => String(hit.title),
+            "description" => text(hit, "description"),
+            "kind" => String(hit.kind),
+            "tool" => String(hit.tool),
+            "arguments" => Dict{String,Any}(string(k) => v for (k, v) in hit.arguments),
+            "needs" => texts(hit, "needs"),
+            "period" => text(hit, "period"),
+            "url" => text(hit, "url"),
+            "score" => Float64(hit.score),
+            "also_in" => texts(hit, "also_in"),
+        )
+    end
 
-    # With no match the result has counts and no rows of tables or series.
-    id in names(found) || return DataFrame(; id=String[], title=String[])
-    title = statcan ? "cube_title_$(lang)" : "label"
-    return insertcols!(found, 1, "id" => found[!, id], "title" => found[!, title])
+    # "statcan" is also a group: the rows whose id starts a query go first.
+    if asked !== nothing && length(asked) == 1
+        field, value = if only(asked) == "ab_economic"
+            ("kind", "table")
+        else
+            ("source", only(asked))
+        end
+        sort!(rows; by=row -> row[field] != value, alg=Base.Sort.MergeSort)
+    end
+
+    plain = lowercase(Unicode.normalize(words; stripmark=true))
+    if (asked === nothing || "boc" in asked) && occursin(POLICY_RATE, plain)
+        filter!(row -> (row["source"], row["id"]) != ("boc", "V39079"), rows)
+        target = Dict{String,Any}(
+            "source" => "boc",
+            "id" => "V39079",
+            "title" => POLICY_TITLES[lang],
+            "description" => missing,
+            "kind" => "series",
+            "tool" => "boc_get_observations",
+            "arguments" => Dict{String,Any}("series_names" => ["V39079"], "recent" => 12),
+            "needs" => String[],
+            "period" => missing,
+            "url" => missing,
+            "score" => missing,
+            "also_in" => String[],
+        )
+        pushfirst!(rows, target)
+    end
+    rows = first(rows, limit)
+
+    columns = [
+        "source",
+        "id",
+        "title",
+        "description",
+        "kind",
+        "tool",
+        "arguments",
+        "needs",
+        "period",
+        "url",
+        "score",
+        "also_in",
+    ]
+    found = DataFrame([name => [row[name] for row in rows] for name in columns])
+
+    # One entry per source that gave no answer, or was not asked.
+    function issues(entries)
+        return [
+            (
+                source=String(name),
+                reason=String(entry.reason),
+                detail=something(get(entry, :detail, nothing), missing),
+            ) for entry in entries for name in entry.sources
+        ]
+    end
+    failed = issues(get(result, :failed, []))
+    if !isempty(failed)
+        named = join(("$(f.source) ($(f.reason))" for f in failed), ", ")
+        @warn "data_search: no answer from $(named), so results may miss them. " *
+            "See metadata(found, \"failed\")."
+    end
+    metadata!(found, "failed", failed; style=:note)
+    metadata!(found, "skipped", issues(get(result, :skipped, [])); style=:note)
+    metadata!(found, "total_matches", result.total_matches; style=:note)
+    return found
 end
 
 """
