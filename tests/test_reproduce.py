@@ -19,7 +19,7 @@ import polars as pl
 import pytest
 
 from maplestats_mcp.modules.reproduce import client, probe
-from maplestats_mcp.modules.reproduce.render import RENDERERS
+from maplestats_mcp.modules.reproduce.render import RENDERERS, _r_column
 from maplestats_mcp.modules.reproduce.spec import Code, Filter, Spec
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.errors import InvalidInput
@@ -2032,3 +2032,8 @@ async def test_a_windows_1252_csv_is_read_with_that_encoding(httpx_mock):
     spec = await probe.spec_from_request(RecordedRequest("GET", url, b"", "", status=200), 1)
     assert spec.encoding == "windows-1252"
     assert 'locale(encoding = "windows-1252")' in RENDERERS["r"](spec, "cmhc_get_table_data")[0]
+
+
+def test_r_column_name_cannot_leave_its_identifier():
+    assert _r_column('a`); system("x") #') == '.data[["a`); system(\\"x\\") #"]]'
+    assert _r_column("a\\`b") == '.data[["a\\\\`b"]]'

@@ -1241,7 +1241,7 @@ public final class StataMain {
             if (Long.parseLong(vector) <= MOST_LABELLED) {
                 List<String> names = new ArrayList<>();
                 members.values().forEach(name -> names.add(Json.text(name)));
-                ValueLabel.setLabelValue("vector_id", Integer.parseInt(vector), inert(String.join("; ", names)));
+                ValueLabel.setLabelValue("vector_id", Integer.parseInt(vector), inert(Shape.seriesLabel(String.join("; ", names))));
             }
         });
         ValueLabel.setVarValueLabel(Data.getVarIndex("vector_id"), "vector_id");

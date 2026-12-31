@@ -1,0 +1,1813 @@
+[
+ {
+  "id": "contents-en-01",
+  "lang": "en",
+  "words": "unemployment by immigrant status",
+  "data_search": [
+   {
+    "source": "ckan:federal",
+    "id": "0d166120-5e19-41f2-bd3d-9dc64d5d88d6",
+    "title": "Labour force characteristics by immigrant status, annual, inactive"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "1033df7d-5530-4bbc-93c1-5040b3276f7d",
+    "title": "Labour force status by immigrant status and period of immigration, highest level of education, major field of study and location of study: Canada, provinces and territories"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "60459b47-af76-4b05-a0a5-38f706d5942a",
+    "title": "Labour force characteristics by immigrant status, three-month moving average, unadjusted for seasonality, inactive"
+   },
+   {
+    "source": "statcan",
+    "id": "13100381",
+    "title": "Immigrant status and period of immigration for persons with and without disabilities aged 15 years and over, by gender, Canada"
+   },
+   {
+    "source": "statcan",
+    "id": "98100300",
+    "title": "Immigrant status and period of immigration by mother tongue: Canada, provinces and territories, census metropolitan areas and census agglomerations with parts"
+   },
+   {
+    "source": "statcan",
+    "id": "98100307",
+    "title": "Immigrant status and period of immigration by place of birth: Canada, provinces and territories, census divisions and census subdivisions"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "7d6dfdd4-b7b1-4ff3-9a72-793c3738e62e",
+    "title": "Labour force status by visible minority, immigrant status and period of immigration, highest level of education, age and gender: Canada, provinces and territories, census metropolitan areas and census agglomerations with parts"
+   },
+   {
+    "source": "statcan",
+    "id": "98100302",
+    "title": "Immigrant status and period of immigration by place of birth and citizenship: Canada, provinces and territories and census metropolitan areas with parts"
+   },
+   {
+    "source": "statcan",
+    "id": "98100348",
+    "title": "Immigrant status and period of immigration by gender and age: Census divisions"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "42f608fc-49af-43e0-b48f-4f120a0e7d6a",
+    "title": "Apprentices' employment status by sex, aboriginal identity and immigrant status, Canada"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "13100381",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100300",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100302",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100307",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100309",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100311",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100312",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100313",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100315",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100347",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-en-02",
+  "lang": "en",
+  "words": "employment by Indigenous group",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "14100469",
+    "title": "Employment characteristics by Indigenous group living off reserve, annual"
+   },
+   {
+    "source": "statcan",
+    "id": "98100587",
+    "title": "Employment income statistics by occupation minor group, Indigenous identity, highest level of education, work activity during the reference year, age and gender: Canada, provinces and territories and census metropolitan areas with parts"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "ed62effd-dae7-4b1f-a883-ff0d321a209d",
+    "title": "Employment by Indigenous group and occupation, inactive"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "4e2a7b2f-1a2a-4f72-9755-03c206d66e1e",
+    "title": "Employment by Indigenous group and industry, inactive"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "4221e8b8-c597-4ed4-b30e-8703a5a54418",
+    "title": "Employment by geography, Indigenous group and industry, inactive"
+   },
+   {
+    "source": "statcan",
+    "id": "37100298",
+    "title": "Characteristics and median employment income of Canadian postsecondary graduates two years after graduation, by Indigenous identity, educational qualification and field of study (primary groupings)"
+   },
+   {
+    "source": "statcan",
+    "id": "37100299",
+    "title": "Characteristics and median employment income of Canadian postsecondary graduates two years after graduation, by Indigenous identity, educational qualification and field of study (STEM and BHASE groupings)"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "2508a6f3-5ad8-4e20-b763-cb18a0a9ce90",
+    "title": "Employment by Indigenous group and occupation, selected provinces and regions, inactive"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "f81f10d0-401d-42f1-bec4-c2fab96c8825",
+    "title": "Labour force characteristics by Indigenous group living off reserve, annual"
+   },
+   {
+    "source": "statcan_pumf",
+    "id": "doi:10.5683/SP3/WGUPXY",
+    "title": "Indigenous Peoples Survey, 2022"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "14100469",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100587",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "37100298",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "37100299",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100104",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100363",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100366",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100367",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-en-03",
+  "lang": "en",
+  "words": "consumer price index child care",
+  "data_search": [
+   {
+    "source": "statcan_surveys",
+    "id": "3848",
+    "title": "Child Care Survey, National"
+   },
+   {
+    "source": "statcan_surveys",
+    "id": "3807",
+    "title": "Child Care, Survey of"
+   },
+   {
+    "source": "statcan_surveys",
+    "id": "5434",
+    "title": "Canadian Child Care Worker, Survey (CCCWS)"
+   },
+   {
+    "source": "statcan",
+    "id": "18100005",
+    "title": "Consumer Price Index, annual average, not seasonally adjusted"
+   },
+   {
+    "source": "statcan_surveys",
+    "id": "5371",
+    "title": "Canadian Survey on Early Learning and Child Care (CSELCC)"
+   },
+   {
+    "source": "statcan_surveys",
+    "id": "5287",
+    "title": "Early Learning and Child Care Arrangements, Survey on (SELCCA)"
+   },
+   {
+    "source": "statcan",
+    "id": "10100106",
+    "title": "Consumer Price Index (CPI) statistics, alternative measures, unadjusted and seasonally adjusted, Bank of Canada"
+   },
+   {
+    "source": "statcan",
+    "id": "18100004",
+    "title": "Consumer Price Index, monthly, not seasonally adjusted"
+   },
+   {
+    "source": "boc",
+    "id": "CPI_MONTHLY",
+    "title": "Consumer Price Index"
+   },
+   {
+    "source": "boc",
+    "id": "SWP-PCPI",
+    "title": "Consumer Price Index"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "10100106",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "18100004",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "18100005",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "18100006",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "18100256",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "18100007",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "18100259",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "18100003",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "18100008",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "18100009",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-en-04",
+  "lang": "en",
+  "words": "police-reported crime by violation",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "35100062",
+    "title": "Police-reported organized crime, by most serious violation, Canada (selected police services)"
+   },
+   {
+    "source": "statcan",
+    "id": "35100067",
+    "title": "Police-reported hate crime, by most serious violation, selected regions and Canada (selected police services)"
+   },
+   {
+    "source": "statcan",
+    "id": "35100212",
+    "title": "Victims of police-reported violent crime, by gender of victim, type of violation, province or territory and census metropolitan area"
+   },
+   {
+    "source": "statcan",
+    "id": "35100213",
+    "title": "Victims of police-reported violent crime, by age group of victim, type of violation, province or territory and census metropolitan area"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "2d4b6fdf-d0ac-4da0-97fd-0482fec5c294",
+    "title": "Police-reported cybercrime, by cyber-related violation, Canada (selected police services)"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "606f8ef9-8fd5-4471-9e8f-4a46f9cd0ddf",
+    "title": "Incident-based crime statistics, by detailed violations, police services in Alberta"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "1bd04816-4a87-4963-b1f5-f6dba5bf26c9",
+    "title": "Incident-based crime statistics, by detailed violations, police services in Saskatchewan"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "0570f0be-f4a7-4537-859d-11f3fd5a1957",
+    "title": "Incident-based crime statistics, by detailed violations, police services in Manitoba"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "b4b05cc5-8668-4cce-862e-6d89eabec7e6",
+    "title": "Incident-based crime statistics, by detailed violations, police services in Ontario"
+   },
+   {
+    "source": "ckan:bc",
+    "id": "clearance-rate-by-violation",
+    "title": "Clearance Rate by Violation"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "35100062",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "35100067",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "35100212",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "35100213",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-en-05",
+  "lang": "en",
+  "words": "causes of death",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "13100141",
+    "title": "Deaths, by cause, Chapter I: Certain infectious and parasitic diseases (A00 to B99)"
+   },
+   {
+    "source": "statcan",
+    "id": "13100142",
+    "title": "Deaths, by cause, Chapter II: Neoplasms (C00 to D48)"
+   },
+   {
+    "source": "statcan",
+    "id": "13100143",
+    "title": "Deaths, by cause, Chapter V: Mental and behavioural disorders (F00 to F99)"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "e6543768-0c6e-4ad8-a77e-293eed891435",
+    "title": "Leading causes of death, infants"
+   },
+   {
+    "source": "statcan",
+    "id": "13100144",
+    "title": "Deaths, by cause, Chapter IV: Endocrine, nutritional and metabolic diseases (E00 to E90)"
+   },
+   {
+    "source": "statcan",
+    "id": "13100145",
+    "title": "Deaths, by cause, Chapter VI: Diseases of the nervous system (G00 to G99)"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "aed00edc-26ad-414c-8aa3-82212059ef8a",
+    "title": "Provisional weekly death counts, by selected grouped causes of death"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "cf3a9b06-63ae-4e04-9df5-0481fb68bddc",
+    "title": "Selected grouped causes of death, by month, inactive"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "99993095-becb-454b-9568-e36ae631824e",
+    "title": "Leading causes of death, total population, by age group"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "cf38b746-086b-4ae9-8bc8-98d1d046a8c0",
+    "title": "Mortality, by selected causes of death (ICD-9) and sex"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "13100141",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100142",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100143",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100144",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100145",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100146",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100147",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100148",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100149",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100150",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-en-06",
+  "lang": "en",
+  "words": "population estimates by age and sex",
+  "data_search": [
+   {
+    "source": "sdmx:stcshared",
+    "id": "CITH,DF_TRADE_17100005,1.0",
+    "title": "Population estimates on July 1st, by age and sex"
+   },
+   {
+    "source": "statcan",
+    "id": "17100060",
+    "title": "Estimates of population as of July 1st, by marital status or legal marital status, age and sex"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "c3726bec-f269-4c62-a3b4-3a1f9ddad267",
+    "title": "Historical statistics, estimates of undercoverage of population, by age and sex"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "04e5b2c5-219b-408c-b9ea-4da828ccab81",
+    "title": "Estimates of population, by age group and sex, Canada, provinces and territories"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "548b98fd-80b2-48c4-a861-4d820c67fd71",
+    "title": "Estimates of population, by marital status, age group and sex, Canada, provinces and territories"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "037cd8a8-5432-4403-b3cc-266337db9c4b",
+    "title": "Estimates of population, by economic region, sex and age group for July 1, 2001 Census boundaries"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "dac8a520-f80d-4bb4-ad07-9ce503de6cfe",
+    "title": "Estimates of population, by sex and age group, census divisions and census metropolitan areas, 2001 Census boundaries"
+   },
+   {
+    "source": "socrata:nb",
+    "id": "7waq-wndi",
+    "title": "Population Estimates by Sex and Age Groups, 2019, N.B. / Estimations de la population par sexe et groupes d'âge, 2019 N.-B."
+   },
+   {
+    "source": "statcan",
+    "id": "17100013",
+    "title": "Estimates of population, by marital status, age group and sex for July 1, Canada, provinces and territories"
+   },
+   {
+    "source": "statcan",
+    "id": "17100019",
+    "title": "Estimates of population, by sex and age group, census divisions and census metropolitan areas, 1996 census boundaries"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "17100060",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "17100013",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "17100019",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "17100029",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "17100030",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "17100035",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "17100039",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "17100041",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "17100046",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "17100049",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-en-07",
+  "lang": "en",
+  "words": "housing starts by dwelling type",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "34100137",
+    "title": "Canada Mortgage and Housing Corporation, housing starts, by type of dwelling unit and market type in all centres of 10,000 and over for Canada and provinces"
+   },
+   {
+    "source": "statcan",
+    "id": "34100148",
+    "title": "Canada Mortgage and Housing Corporation, housing starts, by type of dwelling and market type in centres 10,000 and over, Canada, provinces, census metropolitan areas and large census agglomerations"
+   },
+   {
+    "source": "statcan",
+    "id": "34100152",
+    "title": "Canada Mortgage and Housing Corporation, housing starts, by type of dwelling unit and market type in all centres of 50,000 and over for Canada and provinces"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "0ffdcda6-7b93-411d-b7a4-69209ca7c568",
+    "title": "Housing starts, by type of dwelling unit and market type in all centres of 10,000 and over for Canada and provinces"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "9c4db504-145a-4f6f-8606-ac4513819566",
+    "title": "Housing starts, by type of dwelling unit and market type in all centres of 50,000 and over for Canada and provinces"
+   },
+   {
+    "source": "socrata:nb",
+    "id": "n2w8-af4c",
+    "title": "New Brunswick Housing Starts by Dwelling Type / Mises en chantier de logements au Nouveau-Brunswick par type d'habitation"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "93b905a3-81ce-4514-bff4-379bd2e3fe61",
+    "title": "Housing starts, by type of dwelling and market type in centres 10,000 and over, Canada, provinces, census metropolitan areas and large census agglomerations"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "4cf57f91-e6bf-44fc-9c36-e3ed8db504e3",
+    "title": "Housing stock, dwelling units by type of dwelling and tenure"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "aeba432b-d9d0-43aa-8d6f-1e5cbad6fd7d",
+    "title": "Investment in new housing construction, by type of dwellings, inactive"
+   },
+   {
+    "source": "ckan:nt",
+    "id": "private-households-by-type-of-dwelling-size-and-community-2021",
+    "title": "Private Households by Type of Dwelling, Size and Community 2021"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "34100137",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "34100148",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "34100152",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-en-08",
+  "lang": "en",
+  "words": "income by family type",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "11100191",
+    "title": "Income statistics by economic family type and income source"
+   },
+   {
+    "source": "statcan",
+    "id": "11100009",
+    "title": "Selected income characteristics of census families by family type"
+   },
+   {
+    "source": "statcan",
+    "id": "11100014",
+    "title": "Sources of income by census family type"
+   },
+   {
+    "source": "statcan",
+    "id": "11100136",
+    "title": "Low income statistics by economic family type"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "96991604-3633-4cc4-ad88-e0edf87ba76e",
+    "title": "Income tax by economic family type"
+   },
+   {
+    "source": "statcan",
+    "id": "11100013",
+    "title": "Census families by total income, family type and number of children"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "b97d2b32-22dc-4355-b24e-920d46c981af",
+    "title": "Labour income profile of census families by family type"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "736fdcf5-bf06-450a-9653-7cf0cd4cc402",
+    "title": "Median total income by economic family type"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "93654db6-cb6c-447e-8e3e-3556919e64fd",
+    "title": "Average total income by economic family type"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "f2c8a64f-8f9c-4ddb-a3e0-eb89406a4f5e",
+    "title": "Average market income by economic family type"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "11100191",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100009",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100012",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100013",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100014",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100017",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100018",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100019",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100020",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100022",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-en-09",
+  "lang": "en",
+  "words": "low income seniors children",
+  "data_search": [
+   {
+    "source": "ckan:federal",
+    "id": "5b503686-d777-4da5-b14c-81206668dc9f",
+    "title": "Children aged 17 and under living in low-income families (1995 income) as a proportion of children aged 17 and under living in economic families, Canada, provinces, territories and health regions, 1996"
+   },
+   {
+    "source": "statcan",
+    "id": "11100039",
+    "title": "Tax filers and dependants, seniors with income by source of income and age"
+   },
+   {
+    "source": "statcan",
+    "id": "11100053",
+    "title": "Sources of income of senior census families by family type and age of older partner, parent or individual"
+   },
+   {
+    "source": "statcan",
+    "id": "98100251",
+    "title": "Family characteristics of seniors by total income statistics: Canada, provinces and territories, census metropolitan areas and census agglomerations"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "2dfb025e-2728-47a5-973c-a38038a31abd",
+    "title": "Household low-income status by household type: Canada, provinces and territories, census divisions and census subdivisions"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "e3934d45-565e-43e1-8b93-854c224fe774",
+    "title": "Household low-income status by household type: Census metropolitan areas, tracted census agglomerations and census tracts"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "68cda759-7db4-4511-af5a-490e7a096a47",
+    "title": "Low-income status by economic family characteristics: Canada, provinces and territories, census metropolitan areas and census agglomerations with parts"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "c20c1ecd-9cd4-4df1-9bb5-bd211b90531e",
+    "title": "Percentage of the population aged 0 to 24 living in low-income households, by age group and type of living arrangement"
+   },
+   {
+    "source": "socrata:ns",
+    "id": "2d4m-9e6x",
+    "title": "Public Housing Units - Nova Scotia Seniors"
+   },
+   {
+    "source": "ckan:bc",
+    "id": "census-semi-custom-profile-health-regions-of-british-columbia",
+    "title": "Census Semi-custom Profile - Health Regions of British Columbia"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "11100039",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100053",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100251",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100001",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-en-10",
+  "lang": "en",
+  "words": "wages by industry part-time",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "14100103",
+    "title": "Average full-time hourly wage paid and payroll employment by type of work, industry and occupation"
+   },
+   {
+    "source": "statcan",
+    "id": "98100465",
+    "title": "Main mode of commuting by commuting duration, time leaving for work, industry sectors, occupation broad category and gender: Canada, provinces and territories, census metropolitan areas and census agglomerations with parts"
+   },
+   {
+    "source": "bc_stats",
+    "id": "https://catalogue.data.gov.bc.ca/dataset/e91c33e7-9355-4a12-b5af-73ba7d83e257/resource/3d9c251b-4b22-4a9a-9035-ff3bb1fdae70/download/0124_03-table-2.xlsx",
+    "title": "Median Wages by Industry, Visible Minority Group, Full- or Part-Time Status, Gender, Canada and BC"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "a70fcb3b-9a57-4e10-8372-9016935fc5d9",
+    "title": "Labour statistics consistent with the System of Provincial and Territorial Economic Accounts, by industry, job category and work schedule (full-time or part-time), inactive"
+   },
+   {
+    "source": "ckan:nt",
+    "id": "employment-annually-2001-2021-nwt",
+    "title": "Employment by industry, occupation, class of worker, full time or part time; annually, 2001-2021, NWT"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "3ce6bb86-3bec-4a13-9e32-2d6aca90e4aa",
+    "title": "Wage and Salary Groups (22) in Constant (2000) Dollars, Sex (3) and Weeks Worked Full/Part Time (16) for Paid Workers 15 Years and Over Who Worked in the Reference Year, for Canada, Provinces and Territories, 1995 and 2000 - 20% Sample Data"
+   },
+   {
+    "source": "statcan_pumf",
+    "id": "doi:10.5683/SP3/9XMKZW",
+    "title": "Survey of Work History, 1981 [Canada]: Persons File"
+   },
+   {
+    "source": "bc_stats",
+    "id": "https://catalogue.data.gov.bc.ca/dataset/e91c33e7-9355-4a12-b5af-73ba7d83e257/resource/0a08eb05-fb67-4ceb-b691-d78bd969a52f/download/0124_03-table-1.xlsx",
+    "title": "Median Wages by Occupation, Visible Minority Group, Full- or Part-Time Status, Gender, Canada and BC"
+   },
+   {
+    "source": "statcan_surveys",
+    "id": "2935",
+    "title": "Construction Industry Wage Rate Survey, National"
+   },
+   {
+    "source": "ckan:bc",
+    "id": "labour-force-survey-lfs-median-wages-by-detailed-demographics",
+    "title": "Labour Force Survey (LFS) Median Wages by Detailed Demographics"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "14100103",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100465",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100001",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100080",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "36100676",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-en-11",
+  "lang": "en",
+  "words": "tuition fees by field of study",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "37100003",
+    "title": "Canadian undergraduate tuition fees by field of study (current dollars)"
+   },
+   {
+    "source": "statcan",
+    "id": "37100004",
+    "title": "Canadian graduate tuition fees by field of study (current dollars)"
+   },
+   {
+    "source": "statcan",
+    "id": "37100005",
+    "title": "International undergraduate tuition fees by field of study (current dollars)"
+   },
+   {
+    "source": "statcan",
+    "id": "37100006",
+    "title": "International graduate tuition fees by field of study (current dollars)"
+   },
+   {
+    "source": "statcan",
+    "id": "37100222",
+    "title": "Canadian undergraduate tuition fees by field of study (constant dollars)"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "0af1ea38-a7af-4992-b1ce-17bdbaa3ca61",
+    "title": "International graduate tuition fees by field of study (constant dollars)"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "a09cec52-7449-45bd-bbdb-d196aa62521b",
+    "title": "Canadian graduate tuition fees by field of study (constant dollars)"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "ba7c4b62-e6ec-47e4-adef-3f6db88beecb",
+    "title": "International undergraduate tuition fees by field of study (constant dollars)"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "b33e8cc8-aab0-4cc0-9a57-654f3889cec0",
+    "title": "Canadian undergraduate tuition fees by field of study, 1972/1973 to 2006/2007, inactive"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "931f6979-9dcb-4dd8-ab4e-d968a5ecc11f",
+    "title": "International undergraduate tuition fees by field of study, 1972/1973 to 2006/2007, inactive"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "37100003",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "37100004",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "37100005",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "37100006",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "37100120",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "37100222",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "37100223",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "37100224",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "37100225",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "37100150",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-en-12",
+  "lang": "en",
+  "words": "electricity generation by type",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "25100015",
+    "title": "Electric power generation, monthly generation by type of electricity"
+   },
+   {
+    "source": "statcan",
+    "id": "25100022",
+    "title": "Installed plants, annual generating capacity by type of electricity generation"
+   },
+   {
+    "source": "sdmx:ccei",
+    "id": "STC,DF_25100084,1.0",
+    "title": "Electric power generation, fuel consumed and cost of fuel by electricity generating thermal plants"
+   },
+   {
+    "source": "borealis",
+    "id": "doi:10.5683/SP3/T284S6",
+    "title": "IEA Electricity Information Statistics. OECD - Electricity and heat generation, 1981-2022"
+   },
+   {
+    "source": "socrata:nb",
+    "id": "5amg-6dnp",
+    "title": "Annual generating capacity by type of electricity generation in New Brunswick / Capacité de production annuelle par type de production d'électricité au Nouveau-Brunswick"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "55787375-dbaf-5deb-a56d-5d6af8bc72fc",
+    "title": "Electricity Generation and Transmission"
+   },
+   {
+    "source": "cer",
+    "id": "2cdf43fc-d4aa-4604-9f21-29777d955810",
+    "title": "Electricity generation and capacity in Canada"
+   },
+   {
+    "source": "sdmx:ccei",
+    "id": "STC,DF_25100020,1.0",
+    "title": "Electric power, annual generation by class of producer"
+   },
+   {
+    "source": "sdmx:ccei",
+    "id": "STC,DF_25100018,1.0",
+    "title": "Archived - Electric power generation, annual cost of fuel consumed by electric utility thermal plants, inactive"
+   },
+   {
+    "source": "sdmx:ccei",
+    "id": "STC,DF_25100023,1.0",
+    "title": "Conventional thermal, annual generating capacity by class of electricity producer and principal fuel"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "25100015",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "25100022",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-fr-01",
+  "lang": "fr",
+  "words": "chômage selon le statut d'immigrant",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "13100381",
+    "title": "Statut d'immigrant et période d'immigration pour les personnes avec et sans incapacité âgées de 15 ans et plus, selon le genre, Canada"
+   },
+   {
+    "source": "statcan",
+    "id": "98100348",
+    "title": "Statut d'immigrant et période d'immigration selon le genre et l'âge : Divisions de recensement"
+   },
+   {
+    "source": "statcan",
+    "id": "98100347",
+    "title": "Statut d'immigrant et période d'immigration selon le genre et l'âge : Canada, provinces et territoires"
+   },
+   {
+    "source": "statcan",
+    "id": "98100300",
+    "title": "Statut d'immigrant et période d'immigration selon la langue maternelle : Canada, provinces et territoires, régions métropolitaines de recensement et agglomérations de recensement y compris les parties"
+   },
+   {
+    "source": "statcan",
+    "id": "98100307",
+    "title": "Statut d'immigrant et période d'immigration selon le lieu de naissance : Canada, provinces et territoires, divisions de recensement et subdivisions de recensement"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "105cf44e-3af0-47f2-8f0d-a20bd66c5ae4",
+    "title": "Revenu des immigrants selon la période d'immigration, Canada, inactif"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "4e9ceb44-0cfd-427b-81ba-12e3e60e5ed0",
+    "title": "Revenu des immigrants selon la période d'immigration, Québec, inactif"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "5188f496-c3d2-4de3-81ce-7dab73c865de",
+    "title": "Revenu des immigrants selon la période d'immigration, Ontario, inactif"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "948245a7-cd29-4d19-847d-d5812ff478ec",
+    "title": "Revenu des immigrants selon la période d'immigration, Saskatchewan, inactif"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "2f84e1ec-cef8-44d7-a674-c2e87b5e03e6",
+    "title": "Revenu des immigrants selon la période d'immigration, Manitoba, inactif"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "13100381",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100300",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100302",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100307",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100309",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100311",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100312",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100313",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100315",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100347",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-fr-02",
+  "lang": "fr",
+  "words": "emploi selon le groupe autochtone",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "14100469",
+    "title": "Caractéristiques de l'emploi selon le groupe autochtone vivant hors réserve, données annuelles"
+   },
+   {
+    "source": "statcan",
+    "id": "41100051",
+    "title": "Compétences limitant possibilités d'emploi et situation d'activité selon l'identité autochtone, le groupe d'âge, et sexe"
+   },
+   {
+    "source": "statcan",
+    "id": "41100053",
+    "title": "Inadéquation des compétences pour emploi actuel et satisfaction emploi selon l'identité autochtone, le groupe d'âge, et sexe"
+   },
+   {
+    "source": "statcan",
+    "id": "41100052",
+    "title": "Permanence d'emploi, situation d’emploi à temps plein ou à temps partiel, et satisfaction emploi selon l'identité autochtone, le groupe d'âge, et sexe"
+   },
+   {
+    "source": "statcan",
+    "id": "98100587",
+    "title": "Statistiques du revenu d'emploi selon le sous-groupe des professions, l’identité autochtone, le plus haut niveau de scolarité, le travail pendant l’année de référence, l’âge et le genre : Canada, provinces et territoires et régions métropolitaines de recensement y compris les parties"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "ed62effd-dae7-4b1f-a883-ff0d321a209d",
+    "title": "Emploi selon le groupe autochtone et la profession, inactif"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "4e2a7b2f-1a2a-4f72-9755-03c206d66e1e",
+    "title": "Emploi selon le groupe autochtone et l'industrie, inactif"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "4221e8b8-c597-4ed4-b30e-8703a5a54418",
+    "title": "Emploi selon la géographie, le groupe autochtone et l'industrie, inactif"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "2508a6f3-5ad8-4e20-b763-cb18a0a9ce90",
+    "title": "Emploi selon le groupe autochtone et la profession, certaines provinces et régions, inactif"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "07deee9b-4275-40ab-a0d3-9cd913feed47",
+    "title": "Représentation de main-d'œuvre des groupes désignés selon la catégorie professionnelle de l'équité en matière d'emploi et le groupe de base"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "14100469",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "41100051",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "41100052",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "41100053",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "98100587",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100104",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100363",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100366",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100367",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100368",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-fr-03",
+  "lang": "fr",
+  "words": "crimes par type d'infraction",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "35100212",
+    "title": "Victimes de crimes violents, affaires déclarées par la police, selon le genre de la victime, le type d’infraction, la province ou le territoire et la région métropolitaine de recensement"
+   },
+   {
+    "source": "statcan",
+    "id": "35100213",
+    "title": "Victimes de crimes violents, affaires déclarées par la police, selon le groupe d’âge de la victime, le type d’infraction et la province ou le territoire et la région métropolitaine de recensement"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "3122edf0-4953-4dc8-8724-72eb4c4a170e",
+    "title": "Taux de nouvelles condamnations chez les adultes condamnés à une peine de placement sous garde dans un établissement provincial ou de surveillance dans la collectivité, selon le type d’infraction à l’origine de la peine"
+   },
+   {
+    "source": "statcan_surveys",
+    "id": "5037",
+    "title": "Crimes haineux déclarés par la police, Enquête pilote sur les"
+   },
+   {
+    "source": "borealis",
+    "id": "doi:10.5683/SP3/KGCVK5",
+    "title": "Enquête sociale générale, Cycle 8, 1993 [Canada] : Risques auxquels est exposée une personne"
+   },
+   {
+    "source": "eurostat",
+    "id": "crim_gen",
+    "title": "Infractions enregistrées par la police par type d'infraction (1993-2007)"
+   },
+   {
+    "source": "ckan:nt",
+    "id": "number-and-rates-of-s-by-detailed-type-of-offense-2009-2021",
+    "title": "Number and Rates of Incidents by Detailed Type of Offense, 2009 - 2021"
+   },
+   {
+    "source": "eurostat",
+    "id": "crim_off_cat",
+    "title": "Infractions enregistrées par la police par type d'infraction"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "1c6171cd-3a96-4333-b9a7-d1a6b7124c20",
+    "title": "Tribunaux de la jeunesse, causes avec condamnation selon le type de peine"
+   },
+   {
+    "source": "eurostat",
+    "id": "crim_pris_off",
+    "title": "Détenus par type d'infraction et sexe"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "35100212",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "35100213",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-fr-04",
+  "lang": "fr",
+  "words": "causes de décès",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "13100141",
+    "title": "Décès, selon la cause, Chapitre I : Certaines maladies infectieuses et parasitaires (A00 à B99)"
+   },
+   {
+    "source": "statcan",
+    "id": "13100142",
+    "title": "Décès, selon la cause, Chapitre II : Tumeurs (C00 à D48)"
+   },
+   {
+    "source": "statcan",
+    "id": "13100143",
+    "title": "Décès, selon la cause, Chapitre V : Troubles mentaux et du comportement (F00 à F99)"
+   },
+   {
+    "source": "statcan",
+    "id": "13100144",
+    "title": "Décès, selon la cause, Chapitre IV : Maladies endocriniennes, nutritionnelles et métaboliques (E00 à E90)"
+   },
+   {
+    "source": "statcan",
+    "id": "13100145",
+    "title": "Décès, selon la cause, Chapitre VI : Maladies du système nerveux (G00 à G99)"
+   },
+   {
+    "source": "socrata:nb",
+    "id": "tsxw-ccg7",
+    "title": "Leading causes of death, total population, by age, 2013-2017, Canada / Principales causes de décès, population totale, selon l'âge, 2013-2017, Canada"
+   },
+   {
+    "source": "borealis",
+    "id": "doi:10.5683/SP3/CUUXJ0",
+    "title": "Statistique de l'état civil - Base de données sur les décès [Canada][1950-2020][PDF]"
+   },
+   {
+    "source": "worldbank",
+    "id": "SP.REG.DTHS.ZS",
+    "title": "Actes de décès mentionnant la cause du décès (%)"
+   },
+   {
+    "source": "eurostat",
+    "id": "hlth_cd_aro",
+    "title": "Causes de décès - nombres absolus par pays de résidence et d'occurrence"
+   },
+   {
+    "source": "worldbank",
+    "id": "SH.DTH.INJR.ZS",
+    "title": "Cause de décès, par accidents et traumatismes (% du total)"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "13100141",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100142",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100143",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100144",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100145",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100146",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100147",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100148",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100149",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "13100150",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-fr-05",
+  "lang": "fr",
+  "words": "salaire horaire par industrie temps partiel",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "14100209",
+    "title": "Rémunération horaire moyenne (incluant le temps supplémentaire) des employés à salaire fixe, selon l'industrie, données mensuelles non désaisonnalisées"
+   },
+   {
+    "source": "statcan",
+    "id": "14100210",
+    "title": "Rémunération horaire moyenne (incluant le temps supplémentaire) des employés à salaire fixe, selon l'industrie, données annuelles"
+   },
+   {
+    "source": "statcan",
+    "id": "14100103",
+    "title": "Moyenne du salaire horaire versé aux employés à temps plein et emploi salarié selon le genre de travail, l'industrie et la profession"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "a70fcb3b-9a57-4e10-8372-9016935fc5d9",
+    "title": "Statistiques du travail conformes au Système des comptes économiques provinciaux et territoriaux, selon l’industrie, la catégorie d'emploi et l’horaire de travail (temps plein ou temps partiel), inactif"
+   },
+   {
+    "source": "statcan",
+    "id": "14100251",
+    "title": "Rémunération horaire moyenne des employés (payer à salaire fixe) (EERH), incluant le temps supplémentaire, pour une sélection d'industries selon le Système de classification des industries de l'Amérique du Nord (SCIAN)"
+   },
+   {
+    "source": "statcan",
+    "id": "14100250",
+    "title": "Rémunération horaire moyenne des employés (payer à salaire fixe) (EERH), incluant le temps supplémentaire, estimations non désaisonnalisées, pour une sélection d'industries selon le Système de classification des industries de l'Amérique du Nord (SCIAN)"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "11f2a186-f0fa-492f-9d33-61cf91083445",
+    "title": "Emploi, rémunération horaire et hebdomadaire moyenne (incluant le temps supplémentaire) et heures hebdomadaires moyennes pour l'ensemble des industries excluant les entreprises non classifiées, données mensuelles désaisonnalisées"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "643ea50e-9a11-4707-a7e2-967e5ac8f21a",
+    "title": "Rémunération horaire moyenne des salariés rémunérés à l'heure, selon l'industrie, données annuelles"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "2a4ece83-364c-4818-9096-be49c2da1589",
+    "title": "Rémunération horaire moyenne des salariés rémunérés à l'heure, selon l'industrie, données mensuelles non désaisonnalisées"
+   },
+   {
+    "source": "boc",
+    "id": "STATIC_ATABLE_BL800502",
+    "title": "Salaires horaires moyens (EERH)"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "14100209",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100210",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100103",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100001",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100080",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "36100676",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100250",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "14100251",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-fr-06",
+  "lang": "fr",
+  "words": "revenu selon le type de famille",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "11100013",
+    "title": "Familles de recensement selon le revenu total, le type de famille et le nombre d'enfants"
+   },
+   {
+    "source": "statcan",
+    "id": "11100014",
+    "title": "Sources de revenu selon le type de famille de recensement"
+   },
+   {
+    "source": "statcan",
+    "id": "11100009",
+    "title": "Certaines caractéristiques du revenu des familles de recensement selon le type de famille"
+   },
+   {
+    "source": "statcan",
+    "id": "11100017",
+    "title": "Familles de recensement selon le type de famille et la composition de la famille incluant le revenu médian avant et après impôt de la famille"
+   },
+   {
+    "source": "statcan",
+    "id": "11100022",
+    "title": "Profil de revenu du travail des familles de recensement selon le type de famille"
+   },
+   {
+    "source": "ckan:nt",
+    "id": "family-income-by-family-type-2001-2020",
+    "title": "Family Income by Family Type - 2001-2020"
+   },
+   {
+    "source": "statcan_pumf",
+    "id": "doi:10.5683/SP3/DNTAIW",
+    "title": "Enquête sur la dynamique du travail et du revenu, 2010 [Canada] : Fichier famille économique"
+   },
+   {
+    "source": "socrata:ns",
+    "id": "kbfa-jb3t",
+    "title": "[ARCHIVED] Taxfiler Data Sources of Income by Family Type"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "60a2d211-7966-437e-8dd1-dea18b20ec34",
+    "title": "Revenus et dépenses d'exploitation moyens des exploitations agricoles, selon la catégorie de revenu et le type d'exploitation agricole"
+   },
+   {
+    "source": "ckan:nt",
+    "id": "families-in-low-income-after-tax-by-family-type-2004-2020",
+    "title": "Families in Low Income (After Tax) by Family Type: 2004 - 2020"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "11100013",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100017",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100069",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100190",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100009",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100012",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100014",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100018",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100019",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "11100020",
+    "title": ""
+   }
+  ]
+ },
+ {
+  "id": "contents-fr-07",
+  "lang": "fr",
+  "words": "production d'électricité par type",
+  "data_search": [
+   {
+    "source": "statcan",
+    "id": "25100015",
+    "title": "Production de l'énergie électrique, production mensuelle selon le type d'électricité"
+   },
+   {
+    "source": "statcan",
+    "id": "25100022",
+    "title": "Centrales installée, puissance génératrice annuelle selon le type de production d'électricité"
+   },
+   {
+    "source": "socrata:nb",
+    "id": "5amg-6dnp",
+    "title": "Annual generating capacity by type of electricity generation in New Brunswick / Capacité de production annuelle par type de production d'électricité au Nouveau-Brunswick"
+   },
+   {
+    "source": "borealis",
+    "id": "doi:10.5683/SP3/0IGNZM",
+    "title": "IEA Electricity Information Statistics. OECD - Net electricity and heat production by autoproducers, 1974-2022"
+   },
+   {
+    "source": "ckan:federal",
+    "id": "3f157b6c-7f06-4d5a-ab78-f09b63e44f91",
+    "title": "Production cinématographique, télévisuelle et vidéo, revenus de production selon le type de production"
+   },
+   {
+    "source": "boc",
+    "id": "INFLATION_HM_ELECTRICITY",
+    "title": "Électricité"
+   },
+   {
+    "source": "nrcan_energy_use",
+    "id": "type=SH&sector=aaa&juris=ca&year=2019&rn=14&page=1",
+    "title": "Electricity consumption by households by dwelling type"
+   },
+   {
+    "source": "borealis",
+    "id": "doi:10.5683/SP3/T284S6",
+    "title": "IEA Electricity Information Statistics. OECD - Electricity and heat generation, 1981-2022"
+   },
+   {
+    "source": "nrcan_energy_use",
+    "id": "type=SH&sector=aaa&juris=ca&year=2019&rn=16&page=1",
+    "title": "Electricity intensity per household (excluding garage) by dwelling type"
+   },
+   {
+    "source": "eurostat",
+    "id": "nrg_cb_pem",
+    "title": "Production nette d'électricité par type de combustible - données mensuelles"
+   }
+  ],
+  "wds_search_cubes": [
+   {
+    "source": "statcan",
+    "id": "25100015",
+    "title": ""
+   },
+   {
+    "source": "statcan",
+    "id": "25100022",
+    "title": ""
+   }
+  ]
+ }
+]

@@ -381,6 +381,7 @@ def _geosuite(table: Any, q: Query, result: Any) -> Candidate:
 
 async def cmhc(q: Query) -> list[Candidate]:
     result = await client("cmhc").list_categories(lang=q.lang)
+    rental = "Logements locatifs" if q.lang == "fr" else "Rental housing"
     return [
         Candidate(
             f"{c.category_level_1}/{c.category_level_2}",
@@ -389,6 +390,11 @@ async def cmhc(q: Query) -> list[Candidate]:
             {"category_level_1": c.category_level_1, "category_level_2": c.category_level_2},
             kind="table",
             keywords="housing CMHC logement SCHL",
+            # CMHC's "Primary Rental Market" is the general rental stock; without this name
+            # a French question on "logements locatifs" ranked seniors' housing first.
+            aliases=(f"{rental}: {c.category_level_2}",)
+            if c.category_level_1 in ("Primary Rental Market", "Marché locatif primaire")
+            else (),
         )
         for c in result.categories
     ]

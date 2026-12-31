@@ -72,6 +72,11 @@ ERROR_KEYS: dict[str, str] = {
 }
 
 
+def error_key(exc_cls: type[BaseException]) -> str:
+    """The template key of `exc_cls` or of the nearest typed error it subclasses."""
+    return next(ERROR_KEYS[c.__name__] for c in exc_cls.__mro__ if c.__name__ in ERROR_KEYS)
+
+
 def normalize_lang(lang: str | None) -> str:
     """'fr' for any French tag ('fr', 'fr-CA', 'FR'), else 'en'."""
     return "fr" if (lang or "").strip().lower().startswith("fr") else "en"

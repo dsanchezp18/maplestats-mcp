@@ -89,7 +89,11 @@ tsline quebec ontario{/}</code></pre></div>
     long names(cpi) merge{fr}maplestats table 18-10-0004, geographie(_all) produits(Ensemble) ///
     long names(ipc) lang(fr) merge{/}</code></pre></div>
   <p>{en}<code>deflate</code> puts a variable in constant dollars with the Consumer Price Index, here with each province's own:{fr}<code>deflate</code> met une variable en dollars constants avec l'Indice des prix à la consommation, ici celui de chaque province :{/}</p>
-  <div class="st-code"><button type="button" class="copy" data-copy-target="st-deflate">{en}Copy{fr}Copier{/}</button><pre><code id="st-deflate">{en}maplestats deflate wage, base(2020) by(geography){fr}maplestats deflate salaire, base(2020) by(geographie) lang(fr){/}</code></pre></div>
+  <div class="st-code"><button type="button" class="copy" data-copy-target="st-deflate">{en}Copy{fr}Copier{/}</button><pre><code id="st-deflate">{en}maplestats table 14-10-0064, geography(_all) wages(Average hourly wage rate) type(Both full) naics(Total) ///
+    age(15 years and over) from(2010) long names(wage) clear
+maplestats deflate wage, base(2020) by(geography){fr}maplestats table 14-10-0064, geo(_all) salaires(Salaire horaire moyen) genre_de(Ensemble) scian(Total) ///
+    groupe(15 ans) from(2010) long names(salaire) lang(fr) clear
+maplestats deflate salaire, base(2020) by(geographie) lang(fr){/}</code></pre></div>
   <p>{en}If you already know the codes, <code>vector</code> and <code>boc</code> take them directly, with the name you want for each variable:{fr}Si vous connaissez déjà les codes, <code>vector</code> et <code>boc</code> les acceptent directement, avec le nom voulu pour chaque variable :{/}</p>
   <div class="st-code"><button type="button" class="copy" data-copy-target="st-vector">{en}Copy{fr}Copier{/}</button><pre><code id="st-vector">{en}maplestats vector unrate=v2062815, from(2020m1) clear{fr}maplestats vector chomage=v2062815, from(2020m1) lang(fr) clear{/}</code></pre></div>
 </section>

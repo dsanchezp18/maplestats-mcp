@@ -202,7 +202,7 @@ async def telecom_get_quarterly_trends(
     'Subscribers', 'Lines', 'Minutes' or 'GB'; `market` is 'all' (default),
     'combined', 'residential' or 'business': each row names its market,
     and Combined rows are totals, so do not add them to the other two.
-    Revenues are in dollars.
+    An unknown metric or measure is refused with the valid ones.
     Keywords: quarterly telecom revenues, mobile subscribers by quarter,
     wireless data traffic GB, Internet subscribers by speed, CRTC current
     trends, telecom industry quarterly results, cable TV subscribers,

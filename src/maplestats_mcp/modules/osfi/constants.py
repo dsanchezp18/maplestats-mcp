@@ -46,6 +46,12 @@ LABEL_COLUMN_FR = "Libelle de l'adresse du point de donnees"
 VALUE_COLUMN = "Measure Value/Valeur de mesure"
 
 
+# A newest month is incomplete when its filers fall below this share of the month before,
+# judged only for lines at least MIN_FILERS institutions reported then.
+FILER_SHARE = 0.9
+MIN_FILERS = 10
+
+
 @dataclass(frozen=True)
 class Industry:
     dataset_id: str

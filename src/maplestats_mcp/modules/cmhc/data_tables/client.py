@@ -94,7 +94,7 @@ from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, 
 from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.fr_typography import call_error
 from maplestats_mcp.shared.http import api_get, get_raw
-from maplestats_mcp.shared.i18n import ERROR_KEYS, french_spacing
+from maplestats_mcp.shared.i18n import error_key, french_spacing
 from maplestats_mcp.shared.i18n import t as i18n_text
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
@@ -116,7 +116,7 @@ def _text(en: str, fr: str, lang: str) -> str:
 
 def _error(exc_cls: type[ValueError], en: str, fr: str, lang: str) -> ValueError:
     """The error to raise with `from`: English as before, French in the typed template."""
-    return exc_cls(i18n_text(ERROR_KEYS[exc_cls.__name__], "fr", detail=fr) if lang == "fr" else en)
+    return exc_cls(i18n_text(error_key(exc_cls), "fr", detail=fr) if lang == "fr" else en)
 
 
 def _check_lang(lang: str) -> None:
