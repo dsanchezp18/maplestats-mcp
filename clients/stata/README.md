@@ -56,6 +56,8 @@ maplestats table 14-10-0287, geography(_all) labour(Unemployment rate) data(Seas
 maplestats table 18-10-0004, geography(_all) products(All-items) long names(cpi) merge
 
 * A variable in dollars, in the dollars of 2020, by each province's price index
+maplestats table 14-10-0064, geography(_all) wages(Average hourly wage rate) type(Both full) naics(Total) ///
+    age(15 years and over) from(2010) long names(wage) clear
 maplestats deflate wage, base(2020) by(geography)
 
 * Every row, when a tool returns only the first ones
