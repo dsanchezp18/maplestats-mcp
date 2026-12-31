@@ -331,8 +331,8 @@ fetch_alberta <- function(query, plan) {
   repeat {
     payload <- call_server_tool(query$client, query$tool, arguments, "full")
     page <- rows_to_tibble(payload[["rows"]])
-    limits <- paste(payload[["provenance"]][["limits"]], collapse = " ")
-    if (!stringr::str_detect(limits, trim_words)) {
+    # The counts say it: the note's wording differs between languages.
+    if (payload[["returned_count"]] >= payload[["total_rows"]]) {
       pages <- c(pages, list(page))
       break
     }
@@ -341,7 +341,7 @@ fetch_alberta <- function(query, plan) {
     if (nrow(page) == 0 || length(pages) >= max_pages) {
       maplestats_abort(paste0(
         "This is more than the dashboard sends. Narrow it with ",
-        "filter(ref_date >= ) or a column such as geo_name."
+        "filter(ref_date >= ) or one value, e.g. filter(geo_name == )."
       ))
     }
     pages <- c(pages, list(page))

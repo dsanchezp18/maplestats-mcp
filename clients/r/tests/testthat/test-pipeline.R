@@ -239,3 +239,50 @@ test_that("an IRCC query sends single values and an empty group_by", {
   expect_equal(request$group_by, I(character()))
   expect_equal(request$year_from, 2025L)
 })
+
+test_that("a French Alberta page cut by the server is paged back", {
+  server <- local_fake_server()
+  page <- function(dates, total) {
+    list(
+      rows = lapply(dates, \(d) list(Date = d, Value = 1)),
+      total_rows = total, returned_count = length(dates),
+      provenance = list(limits = "1 lignes renvoyées sur 2, les plus récentes")
+    )
+  }
+  server$override <- function(request) {
+    body <- sent_body(request)
+    if (identical(body$params$arguments$name, "ab_economic_get_table_fields") ||
+          identical(body$params$name, "ab_economic_get_table_fields")) {
+      return(answer_with(list(columns = list()))(request))
+    }
+    if (body$method != "tools/call") {
+      return(NULL)
+    }
+    older <- !is.null(body$params$arguments$end_date) ||
+      !is.null(body$params$arguments$arguments$end_date)
+    answer_with(if (older) {
+      page("2025-01-01", 1)
+    } else {
+      page(c("2025-02-01", "2025-03-01"), 3)
+    })(request)
+  }
+  query <- maple_alberta("T", lang = "fr", client = test_client())
+  data <- dplyr::collect(query)
+  expect_equal(min(data$ref_date), as.Date("2025-01-01"))
+})
+
+test_that("maple_code() of a federal query names the filters run here", {
+  query <- maple_ircc("T", client = test_client()) |>
+    dplyr::filter(value > 1, ref_date >= "2025-03")
+  left <- maplestats:::script_call(query)$local
+  expect_match(left, "value > 1, ref_date >= \"2025-03\"", fixed = TRUE)
+})
+
+test_that("a tail of every OSFI institution is not sent as latest_n", {
+  query <- maple_osfi(
+    "banks:M4",
+    data_point = "0488", institution = "all", client = test_client()
+  ) |>
+    dplyr::slice_tail(n = 1)
+  expect_null(maplestats:::federal_plan(query)$requests[[1]]$latest_n)
+})

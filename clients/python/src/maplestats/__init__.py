@@ -288,8 +288,13 @@ def osfi(
     lang: str = "en",
     client: Client | None = None,
 ) -> grammar.OsfiQuery:
-    """An OSFI financial return of banks or insurers, one row per period,
-    institution and data point.
+    """An OSFI financial return of banks or insurers: rows by period,
+    institution and data point. OSFI publishes some periods twice under
+    different labels (banks:M4 in late 2017); a query warns when it has them.
+
+    With institution="all", tail(n) keeps the n latest periods of each
+    institution, closed ones too; the history is read a year a request, which
+    takes about a minute.
 
         ms.osfi("banks:M4", data_point="0488").tail(12)
 
@@ -322,7 +327,7 @@ def ircc(
 ) -> grammar.IrccQuery:
     """An IRCC monthly immigration table, one row per period and group.
 
-        ms.ircc("ODP-PR-ProvImmCat", group_by=[], period="year").filter(
+        ms.ircc("ODP-PR-PT_IMMCAT", group_by=[], period="year").filter(
             province_territory="Alberta"
         ).between("2020")
 
@@ -333,6 +338,13 @@ def ircc(
     a dimension, and between(), are done by the server. IRCC suppresses counts
     from 1 to 4: value counts them as 0 and suppressed_cells says how many.
     ref_date is the first day of the month, quarter or year.
+
+    One reply holds a few hundred rows (about 600) and a query reads older ones
+    a whole year at a time, so a single year must fit in one reply. With a table
+    of many dimensions, give group_by, a filter() on a dimension or
+    period="year"; a year alone may still be too big. The year-end (December 31)
+    tables hold "Total" rows beside their parts: filter them out before summing,
+    or drop that dimension with group_by, so IRCC's own total is used.
     """
     arguments = {
         "table": table,

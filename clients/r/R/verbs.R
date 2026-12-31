@@ -315,6 +315,14 @@ dplyr::slice_tail
 #' @export
 dplyr::collect
 
+# A condition is a quosure, or once planned a list holding its expression.
+condition_label <- function(condition) {
+  if (rlang::is_quosure(condition)) {
+    return(rlang::as_label(condition))
+  }
+  rlang::as_label(condition$expr)
+}
+
 step_text <- function(steps) {
   purrr::map_chr(steps, \(step) {
     if (step$type == "tail") {
@@ -322,7 +330,7 @@ step_text <- function(steps) {
     }
     paste0(
       "filter(",
-      paste(purrr::map_chr(step$conditions, rlang::as_label), collapse = ", "),
+      paste(purrr::map_chr(step$conditions, condition_label), collapse = ", "),
       ")"
     )
   })

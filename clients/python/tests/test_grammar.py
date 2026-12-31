@@ -272,3 +272,63 @@ def test_ircc_sends_single_values_and_an_empty_group_by() -> None:
     query = ms.ircc("T", group_by=[], client=Replay(recorded))
     data = query.filter(province_territory="Alberta").between("2025").collect()
     assert data["ref_date"].to_list() == [dt.date(2025, 1, 1)]
+
+
+def _replay(tool: str, arguments: dict[str, Any], result: dict[str, Any]) -> Replay:
+    return Replay([{"tool": tool, "arguments": arguments, "result": result}])
+
+
+def test_code_notes_a_tail_applied_here() -> None:
+    arguments = {"table": "MB-F12", "sector": "mobile"}
+    result = {"observations": [{"year": 2025, "value": 1}], "provenance": {}}
+    query = ms.crtc(
+        "MB-F12", client=_replay("telecom_get_market_table", arguments, result)
+    ).tail(1)
+    query.collect()
+    assert query._unapplied == ["tail 1"]
+
+
+def test_ircc_refuses_part_of_a_year() -> None:
+    arguments = {
+        "table_id": "T",
+        "period": "year",
+        "year_from": 2025,
+        "year_to": 2025,
+        "sort": "period",
+        "limit": 5000,
+    }
+    result = {
+        "rows": [{"period": "2025", "dimensions": {}, "value": 5}],
+        "total_matched": 1,
+        "period": "year",
+        "provenance": {},
+    }
+    client = _replay("ircc_monthly_query", arguments, result)
+    query = ms.ircc("T", period="year", client=client)
+    with pytest.raises(ms.MapleStatsError, match="only part of a year"):
+        query.between("2025-01", "2025-06").collect()
+
+
+def test_osfi_tail_of_every_institution_reads_the_history() -> None:
+    def reply(*rows: tuple[str, str]) -> dict[str, Any]:
+        found = [{"ref_date": d, "institution": who, "value": 1} for d, who in rows]
+        return {"rows": found, "provenance": {}}
+
+    class History(Replay):
+        def call_tool(self, tool, /, *, detail=None, **arguments):
+            if arguments.get("latest_n") == 1:
+                return reply(("2026-01-31", "Open"))
+            if arguments["start"] == "2026-01":
+                return reply(("2026-01-31", "Open"))
+            if arguments["start"] == "2025-01":
+                return reply(("2025-12-31", "Open"), ("2025-03-31", "Closed"))
+            raise ms.MapleStatsError("banks:M4 has no periods in that range")
+
+    query = ms.osfi("banks:M4", "0488", "all", client=History()).tail(1)
+    with pytest.warns(UserWarning):
+        data = query.collect()
+    assert sorted(data["institution"]) == ["Closed", "Open"]
+
+
+def test_quebec_sends_english() -> None:
+    assert ms.quebec("t", lang="en", client=Replay())._arguments["lang"] == "en"

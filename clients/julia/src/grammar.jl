@@ -1092,6 +1092,12 @@ function maple_code(data::DataFrame; client::Client=default_client(), kwargs...)
             "drop what it needs.",
         ),
     )
+    "several_requests" in metadatakeys(data) && throw(
+        MapleStatsError(
+            "This frame took several requests; narrow the query to one data point " *
+            "and institution to get its script.",
+        ),
+    )
     tool, arguments = metadata(data, "tool"), metadata(data, "arguments")
     return script_of(tool, arguments; client, kwargs...)
 end
