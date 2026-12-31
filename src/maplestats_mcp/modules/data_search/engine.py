@@ -231,6 +231,20 @@ def _match(term: frozenset[str], words: frozenset[str]) -> float:
     return 0.0
 
 
+# A publisher's other name for a series, stated in its description: the Bank of
+# Canada's "Target for the overnight rate" is "also called the policy interest rate".
+_ALSO_CALLED = re.compile(
+    r"\balso (?:called|known as)(?: the)? ([^,.;(]{3,60})"
+    r"|\b(?:aussi|également) (?:appelée?|connue? sous le nom de)\s*«\s*([^»]{3,60}?)\s*»",
+    re.IGNORECASE,
+)
+
+
+def _other_name(description: str | None) -> frozenset[str]:
+    found = _ALSO_CALLED.search(description or "")
+    return _words(found[1] or found[2]) if found else frozenset()
+
+
 def _place_factor(source: Source, cities: set[str], provinces: set[str]) -> float:
     if not (source.province or source.city):
         return 1.0
@@ -241,6 +255,10 @@ def _place_factor(source: Source, cities: set[str], provinces: set[str]) -> floa
     return 0.5 if provinces else 0.85
 
 
+def _title_key(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", title.casefold())
+
+
 def rank(
     query: str, outcomes: list[Outcome], limit: int, per_source: int | None
 ) -> tuple[list[DataHit], int]:
@@ -248,28 +266,28 @@ def rank(
     terms = term_variants(query)
     cities, provinces = places_in(query)
     words = query_words(query)
-    pool: list[tuple[Source, int, Candidate, frozenset[str], frozenset[str]]] = []
+    pool: list[tuple[Source, int, Candidate, list[frozenset[str]], frozenset[str]]] = []
     for outcome in outcomes:
         for position, row in enumerate(outcome.rows):
             if not tool_enabled(row.tool):  # retired or switched off
                 continue
-            title = _words(row.title)
+            names = [_words(row.title), _other_name(row.description), *map(_words, row.aliases)]
             body = _words(f"{row.description or ''} {row.keywords}")
-            pool.append((outcome.source, position, row, title, body))
+            pool.append((outcome.source, position, row, names, body))
     if not pool:
         return [], 0
     # A word few rows hold tells more than one most rows hold.
     weights = []
     for term in terms:
-        holding = sum(1 for _, _, _, title, body in pool if term & (title | body))
+        holding = sum(1 for _, _, _, names, body in pool if term & body.union(*names))
         weights.append(math.log(1 + len(pool) / (1 + holding)))
     total = sum(weights) or 1.0
 
     scored: list[tuple[float, Source, Candidate]] = []
-    for source, position, row, title, body in pool:
+    for source, position, row, names, body in pool:
         matched = 0.0
         for term, weight in zip(terms, weights, strict=True):
-            in_title = _match(term, title)
+            in_title = max(_match(term, name) for name in names)
             matched += weight * (in_title or 0.45 * _match(term, body))
         coverage = matched / total
         if source.upstream:
@@ -277,7 +295,9 @@ def rank(
             coverage = max(coverage, 0.05)
         elif coverage < 0.3:
             continue
-        precision = sum(1 for w in title if any(w in t for t in terms)) / max(len(title), 1)
+        precision = max(
+            sum(1 for w in name if any(w in t for t in terms)) / max(len(name), 1) for name in names
+        )
         score = coverage + 0.25 * precision
         if source.upstream:
             # The order of a search means something; the order of a listing does not.
@@ -289,17 +309,30 @@ def rank(
             score *= 1.15
         if source.group == "tools":
             score *= 0.7
-        if row.description == "Archived table.":
+        if row.frozen:
             score *= 0.8
         scored.append((score, source, row))
-    scored.sort(key=lambda item: -item[0])
+    # A table listed by both StatCan's table search and its SDMX flows is shown as
+    # the table, which keeps the product id and the wds_ tools, at the better score.
+    copies: dict[str, float] = {}
+    for score, source, row in scored:
+        if source.key.startswith("sdmx:"):
+            key = _title_key(row.title)
+            copies[key] = max(score, copies.get(key, 0.0))
+    scored = [
+        (max(score, copies.get(_title_key(row.title), 0.0)), source, row)
+        if source.key == "statcan"
+        else (score, source, row)
+        for score, source, row in scored
+    ]
+    scored.sort(key=lambda item: (-item[0], item[1].key != "statcan"))
 
     hits: list[DataHit] = []
     by_title: dict[str, DataHit] = {}
     used: dict[str, int] = {}
     repeats: dict[tuple[str, str], int] = {}
     for score, source, row in scored:
-        title_key = re.sub(r"[^a-z0-9]+", "", row.title.casefold())
+        title_key = _title_key(row.title)
         earlier = by_title.get(title_key)
         if earlier is not None and earlier.source != source.key:
             if source.key not in earlier.also_in:

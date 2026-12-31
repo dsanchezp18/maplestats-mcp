@@ -154,7 +154,7 @@ server (for example `wds_query_series`, `wds_query_table`,
 - Report the reference period beside every number, and the release date.
 - Say when a figure is revised, estimated, or flagged.
 - For a definition or a method, read StatCan's own documentation
-  (`statcan_reference_*`, a survey's IMDB metadata through
+  (`statcan_concepts_*`, a survey's IMDB metadata through
   `statcan_surveys_*`, a PUMF user guide) instead of describing it from
   memory, and cite it.
 - When the user will reuse or publish the data, pass on

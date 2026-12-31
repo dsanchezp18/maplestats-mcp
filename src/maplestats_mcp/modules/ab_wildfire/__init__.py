@@ -29,7 +29,7 @@ Facts confirmed live 2026-10-02, not taken from the map's prose:
    the Canadian standard (A to 0.1 ha, B to 4, C to 40, D to 200, E above
    200), confirmed against the area ranges in the data. The cause is null
    for mutual-aid fires.
-5. The fire danger layer is 807 polygons covering the whole province, not
+5. The fire danger layer is rating polygons (their number changes) covering the whole province, not
    only the Forest Protection Area (Edmonton and Calgary are rated). A
    point outside Alberta intersects nothing.
 6. The dashboard statistics (`Wildfire_Statistics_Prod_View`, five values)

@@ -13,12 +13,13 @@ import asyncio
 import contextlib
 import importlib
 import inspect
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from maplestats_mcp.modules.data_search.terms import upstream_query
-from maplestats_mcp.shared.search_places import CITY_NAMES
+from maplestats_mcp.shared.search_places import CITY_NAMES, normalize
 
 # Rows asked of a source that searches upstream: enough to re-rank, small to send.
 UPSTREAM_ROWS = 10
@@ -41,8 +42,12 @@ class Candidate:
     kind: str = "dataset"
     description: str | None = None
     keywords: str = ""
+    # Other names people use for this row, matched like its title.
+    aliases: tuple[str, ...] = ()
     period: str | None = None
     url: str | None = None
+    # No longer updated (an archived table, a publication's chart): ranked below.
+    frozen: bool = False
 
 
 @dataclass(frozen=True)
@@ -181,15 +186,50 @@ def _cube(cube: Any, q: Query, _: Any) -> Candidate:
         {"product_id": cube.product_id},
         kind="table",
         description="Archived table." if cube.archived else None,
+        frozen=cube.archived,
         keywords=_text(other),
         period=_span(cube.cube_start_date, cube.cube_end_date),
     )
 
 
+# The Labour Force Survey's headline tables are titled "Labour force
+# characteristics": no word of "unemployment rate" is in the title that answers it.
+_LFS_QUESTION = re.compile(
+    r"unemployment(?! insurance)|(?<!assurance )(?<!assurance-)chomage"
+    r"|employment rate|participation rate|taux d emploi|taux d activite"
+)
+_LFS_TABLES = ("14-10-0287", "14-10-0017")
+_LFS_NAMES = (
+    "unemployment rate",
+    "employment rate",
+    "participation rate",
+    "taux de chômage",
+    "taux d'emploi",
+    "taux d'activité",
+)
+
+
 async def statcan_tables(q: Query) -> list[Candidate]:
     # Its own title search reads both languages and leaves place names to the table.
-    result = await client("statcan.wds").search_cubes(q.text, limit=15)
-    return [_cube(cube, q, result) for cube in result.cubes]
+    wds = client("statcan.wds")
+    rows: list[Candidate] = []
+    if _LFS_QUESTION.search(normalize(q.text)):
+        for number in _LFS_TABLES:
+            found = await wds.search_cubes(number, limit=1)
+            for cube in found.cubes:
+                row = _cube(cube, q, found)
+                row.aliases = _LFS_NAMES
+                rows.append(row)
+    result = await wds.search_cubes(q.text, limit=15)
+    listed_ids = {row.id for row in rows}
+    return rows + [
+        _cube(cube, q, result) for cube in result.cubes if str(cube.product_id) not in listed_ids
+    ]
+
+
+# The Bank publishes each chart of a report or speech as its own series, dated in
+# the name (SAN_FONT20250113_C4_S1, FSR_2022_C1A_S3, MPR_2026M10_ACM_DECOMP).
+_BOC_CHART = re.compile(r"20\d{6}|20\d\dM\d\d|_20\d\d_")
 
 
 def _series(item: Any, q: Query, _: Any) -> Candidate:
@@ -201,6 +241,7 @@ def _series(item: Any, q: Query, _: Any) -> Candidate:
         kind="series",
         description=item.description,
         period=f"to {item.last_observation}" if item.last_observation else None,
+        frozen=bool(_BOC_CHART.search(item.name)),
     )
 
 
@@ -212,6 +253,7 @@ def _group(item: Any, q: Query, _: Any) -> Candidate:
         {"group_name": item.name, "recent": 12},
         kind="table",
         description=item.description,
+        frozen=bool(_BOC_CHART.search(item.name)),
     )
 
 
