@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import date
 from urllib.parse import parse_qs, urlparse
 
+import httpx
 import pytest
+from pytest_httpx import IteratorStream
 
 from maplestats_mcp.modules.ab_economic import client, constants
 from maplestats_mcp.shared.errors import NotFound, UpstreamError, UpstreamUnavailable
@@ -71,6 +74,24 @@ async def test_get_data_passes_filters_and_trims_to_recent(httpx_mock):
     latest = await client.get_data("UnemploymentRates_14100287", {"Sex": "Both sexes"}, limit=1)
     assert latest.rows[0]["Value"] == 7.4
     assert latest.total_rows == 2
+
+
+async def test_get_data_reads_the_table_as_a_stream(httpx_mock, monkeypatch):
+    # An unfiltered table can outgrow the server's memory, so it is never read whole.
+    def whole_body(self):
+        raise AssertionError("the table was read whole")
+
+    httpx_mock.add_response(url=_TABLES_URL, json=_TABLES)
+    await client.list_tables()
+    monkeypatch.setattr(httpx.Response, "json", whole_body)
+    rows = [_row("2026-07-01", 1), _row("2026-08-01", 2), _row("2026-08-01", 3)]
+    body = json.dumps(rows).encode()
+    chunks = [body[i : i + 7] for i in range(0, len(body), 7)]
+    httpx_mock.add_response(stream=IteratorStream(chunks))
+    result = await client.get_data("AESO_PowerGen", limit=2)
+    assert [r["Value"] for r in result.rows] == [2, 3]
+    assert result.total_rows == 3
+    assert any("different values" in c for c in result.provenance.caveats)
 
 
 async def test_get_data_accepts_year_and_month_bounds(httpx_mock):
