@@ -493,7 +493,7 @@ async def _listing(lang: str) -> tuple[list[WorkbookRef], bool]:
         # ranges leaves the archive listed with the reason, not the listing broken.
         try:
             members = await _archive_members(archive.url)
-        except (UpstreamError, UpstreamUnavailable):
+        except (NotFound, UpstreamError, UpstreamUnavailable):
             continue
         inside = _member_refs(archive, members, taken, lang)
         if inside:

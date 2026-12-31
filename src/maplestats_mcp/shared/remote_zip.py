@@ -282,8 +282,9 @@ async def _size(url: str) -> int:
                 f"{url} does not exist (HTTP {status}). Check the address.",
                 f"{url} n'existe pas (HTTP {status}). Vérifiez l'adresse.",
             ) from exc
+        # 429 and 5xx are the source's trouble, worth retrying later.
         raise call_error(
-            UpstreamError,
+            UpstreamUnavailable if status == 429 or status >= 500 else UpstreamError,
             f"{url} returned HTTP {status}.",
             f"{url} a renvoyé HTTP {status}.",
         ) from exc
