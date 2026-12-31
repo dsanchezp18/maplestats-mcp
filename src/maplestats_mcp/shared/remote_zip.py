@@ -7,8 +7,10 @@ Content, so the central directory (at the end of the file) and one
 member can be fetched without downloading the archive: listing the
 Census zip took 12 KB.
 
-Only stored (0) and deflated (8) members are supported, which is what
-every StatCan PUMF zip sampled uses. ZIP64 is supported (end-of-directory
+Stored (0), deflated (8) and Deflate64 (9) members are supported. Most
+StatCan PUMF zips use 8; the CIS 2017 one (72M0003X) uses 9 for every member
+(confirmed live 2026-12-31), which zipfile cannot open, so it is inflated
+with inflate64 (LGPL-2.1-or-later, installed as its own package). ZIP64 is supported (end-of-directory
 locator and record, and the 0x0001 extra field of each directory entry):
 StatCan's Delta File of 2026-10-01 is a 3.87 GB zip whose CSV inflates to
 29 GB, so its directory entry carries 0xFFFFFFFF in the 32-bit size field.
@@ -17,15 +19,20 @@ StatCan's Delta File of 2026-10-01 is a 3.87 GB zip whose CSV inflates to
 from __future__ import annotations
 
 import asyncio
+import io
 import ipaddress
 import struct
+import zipfile
 import zlib
 from dataclasses import dataclass
+from pathlib import Path
+from typing import IO, cast
 
 import httpx
+import inflate64
 from tenacity import retry, retry_if_exception, stop_after_attempt
 
-from maplestats_mcp.shared.errors import UpstreamError, UpstreamUnavailable
+from maplestats_mcp.shared.errors import NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.fr_typography import call_error
 from maplestats_mcp.shared.http import (
     counted_once,
@@ -60,6 +67,11 @@ _TAIL_BYTES = 256 * 1024
 _MAX_DIRECTORY_BYTES = 64 * 1024 * 1024
 # Smallest central directory entry, before its name, extra field and comment.
 _CENTRAL_ENTRY_MIN = 46
+_DEFLATE64 = 9
+# Compressed bytes handed to the Deflate64 inflater at a time. It has no output
+# limit of its own and a match can be 64 KB long, so small slices are what bound
+# how far past a size cap one call can go.
+_DEFLATE64_SLICE = 1024
 
 # Object-storage hosts a publisher's link may hand off to (federal download
 # links answer 302 to an Azure blob, Montreal's to Google Cloud Storage,
@@ -260,6 +272,22 @@ async def _size(url: str) -> int:
         pass
     try:
         ranged = await _get_range(url, 0, 0)
+    except httpx.HTTPStatusError as exc:
+        # The host answered: a wrong address is not an outage, and saying it is
+        # sends the caller to retry something that cannot work (issue #559).
+        status = exc.response.status_code
+        if status in (404, 410):
+            raise call_error(
+                NotFound,
+                f"{url} does not exist (HTTP {status}). Check the address.",
+                f"{url} n'existe pas (HTTP {status}). Vérifiez l'adresse.",
+            ) from exc
+        # 429 and 5xx are the source's trouble, worth retrying later.
+        raise call_error(
+            UpstreamUnavailable if status == 429 or status >= 500 else UpstreamError,
+            f"{url} returned HTTP {status}.",
+            f"{url} a renvoyé HTTP {status}.",
+        ) from exc
     except httpx.HTTPError as exc:
         raise call_error(
             UpstreamUnavailable, f"{url} could not be reached.", f"{url} est injoignable."
@@ -418,7 +446,7 @@ async def read_member(url: str, member: ZipMember, *, max_bytes: int = 20_000_00
             f"{member.name} fait {fr_number(member.compressed_size)} octets compressés, au-delà "
             f"de la limite de {fr_number(max_bytes)} octets de ce lecteur.",
         )
-    if member.method not in (0, 8):
+    if member.method not in (0, 8, _DEFLATE64):
         raise call_error(
             UpstreamError,
             f"{member.name} uses ZIP compression method {member.method}.",
@@ -438,7 +466,100 @@ async def read_member(url: str, member: ZipMember, *, max_bytes: int = 20_000_00
         if member.compressed_size
         else b""
     )
-    return data if member.method == 0 else _inflate(data, member.name, max_bytes)
+    if member.method == 0:
+        return data
+    if member.method == _DEFLATE64:
+        return _inflate64(data, member, max_bytes)
+    return _inflate(data, member.name, max_bytes)
+
+
+class _Deflate64Reader(io.RawIOBase):
+    """A Deflate64 member as a binary stream, checked for length and CRC at its end."""
+
+    def __init__(
+        self, source: IO[bytes], name: str, compressed_size: int, size: int, crc: int | None
+    ) -> None:
+        self._source = source
+        self._name = name
+        self._left = compressed_size
+        self._size = size
+        self._crc = crc
+        self._inflater = inflate64.Inflater()
+        self._buffer = bytearray()
+        self._made = 0
+        self._running_crc = 0
+
+    def close(self) -> None:
+        self._source.close()
+        super().close()
+
+    def readable(self) -> bool:
+        return True
+
+    def read(self, size: int = -1) -> bytes:
+        while (size < 0 or len(self._buffer) < size) and not self._inflater.eof:
+            chunk = self._source.read(min(_DEFLATE64_SLICE, self._left))
+            self._left -= len(chunk)
+            if not chunk:
+                raise call_error(
+                    UpstreamError,
+                    f"{self._name}: Deflate64 stream is truncated.",
+                    f"{self._name} : le flux Deflate64 est tronqué.",
+                )
+            try:
+                out = self._inflater.inflate(chunk)
+            except ValueError as exc:
+                raise call_error(
+                    UpstreamError,
+                    f"{self._name} is not valid Deflate64 data: {exc}.",
+                    f"{self._name} n'est pas un flux Deflate64 valide : {exc}.",
+                ) from exc
+            self._made += len(out)
+            self._running_crc = zlib.crc32(out, self._running_crc)
+            self._buffer += out
+        if self._inflater.eof and (
+            self._made != self._size or (self._crc is not None and self._crc != self._running_crc)
+        ):
+            raise call_error(
+                UpstreamError,
+                f"{self._name} does not match the size and checksum the ZIP records.",
+                f"{self._name} ne correspond pas à la taille et à la somme de contrôle "
+                "inscrites dans le ZIP.",
+            )
+        cut = len(self._buffer) if size < 0 else size
+        out = bytes(self._buffer[:cut])
+        del self._buffer[:cut]
+        return out
+
+
+def _inflate64(data: bytes, member: ZipMember, max_bytes: int) -> bytes:
+    reader = _Deflate64Reader(io.BytesIO(data), member.name, len(data), member.size, None)
+    out = reader.read(max_bytes + 1)
+    if len(out) > max_bytes:
+        raise call_error(
+            UpstreamError,
+            f"{member.name} decompresses to over this reader's {max_bytes:,}-byte limit.",
+            f"{member.name} dépasse une fois décompressé la limite de {fr_number(max_bytes)} "
+            "octets de ce lecteur.",
+        )
+    return out
+
+
+def open_local_member(path: Path, archive: zipfile.ZipFile, name: str) -> IO[bytes]:
+    """`archive.open(name)` for a ZIP on disk, Deflate64 included (which zipfile refuses)."""
+    info = archive.getinfo(name)
+    if info.compress_type != _DEFLATE64:
+        return archive.open(info)
+    source = path.open("rb")
+    source.seek(info.header_offset)
+    header = source.read(30)
+    if header[:4] != _LOCAL:
+        source.close()
+        raise zipfile.BadZipFile(f"malformed local header for {name}")
+    name_len, extra_len = struct.unpack("<HH", header[26:30])
+    source.seek(name_len + extra_len, io.SEEK_CUR)
+    reader = _Deflate64Reader(source, name, info.compress_size, info.file_size, info.CRC)
+    return cast("IO[bytes]", reader)
 
 
 def _inflate(data: bytes, name: str, max_bytes: int) -> bytes:

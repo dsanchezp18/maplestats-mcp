@@ -1494,32 +1494,35 @@ def _whole_years(span: _Span) -> bool:
     return start.endswith("-01-01") and end.endswith("-12-31")
 
 
-def _refuse_partial(periods: list[str], months: int, steps: list[_Step]) -> None:
-    """Raise when a period bound keeps only some months of a summed row."""
-    firsts = [dt.date.fromisoformat(p) for p in periods]
-    lasts = [d.replace(month=d.month + months) for d in firsts]
-    pair = [pl.DataFrame({"ref_date": days}) for days in (firsts, lasts)]
+def _refuse_partial(
+    query: Query, data: pl.DataFrame, months: int, steps: list[_Step]
+) -> None:
+    """Raise when a condition holds for only some months of a summed row.
+
+    Every condition is tried with ref_date moved to each month of the period, so
+    between(), is_between, comparisons and functions are all caught.
+    """
+    if "ref_date" not in data.columns or not data.height:
+        return
+    numbered = data.with_row_index(".row")
+    name = "year" if months == 12 else "quarter"
+    refused = (
+        f"keeps only part of a {name}, and each row is the total of all of it. "
+        "Use period='month', or bounds on whole periods."
+    )
     for step in steps:
-        tests: list[pl.Expr] = []
-        if isinstance(step, _Span):
-            if step.start:
-                start = dt.date.fromisoformat(_day(step.start, False))
-                tests.append(pl.col("ref_date") >= start)
-            if step.end:
-                end = dt.date.fromisoformat(_day(step.end, True))
-                tests.append(pl.col("ref_date") <= end)
-        elif isinstance(step, _Where) and step.expr is not None:
-            op = _node(step.expr).get("BinaryExpr", {}).get("op")
-            if step.roots == ["ref_date"] and op in ("Lt", "LtEq", "Gt", "GtEq"):
-                tests.append(step.expr)
-        for test in tests:
-            first, last = (frame.select(test).to_series() for frame in pair)
-            if not first.equals(last):
-                raise MapleStatsError(
-                    f"{step} keeps only part of a {'year' if months > 2 else 'quarter'}, "
-                    "and each row is the total of all of it. Use period='month', or "
-                    "bounds on whole periods."
-                )
+        if isinstance(step, _Tail):
+            continue
+        kept = []
+        for by in range(months):
+            moved = numbered.with_columns(pl.col("ref_date").dt.offset_by(f"{by}mo"))
+            try:
+                kept.append(query._apply(moved, [step])[".row"].to_list())
+            except MapleStatsError as error:
+                # A period named by its first day is not there once moved.
+                raise MapleStatsError(f"{step} {refused}") from error
+        if any(rows != kept[0] for rows in kept):
+            raise MapleStatsError(f"{step} {refused}")
 
 
 class OsfiQuery(Query):
@@ -1726,10 +1729,6 @@ class IrccQuery(Query):
         )
         if partial:
             warnings.warn(partial[0], stacklevel=4)
-        months = {"year": 11, "quarter": 2}.get(str(raws[0].get("period")))
-        if months:
-            starts = {_period_start(r.get("period")) for r in rows}
-            _refuse_partial(sorted(s for s in starts if s), months, local)
         keys = dict.fromkeys(k for r in rows for k in r.get("dimensions") or {})
         data = _frame(
             [
@@ -1745,6 +1744,9 @@ class IrccQuery(Query):
         )
         if data.height and data["ref_date"].null_count() == data.height:
             data = data.drop("ref_date")
+        months = {"year": 12, "quarter": 3}.get(str(raws[0].get("period")))
+        if months:
+            _refuse_partial(self, data, months, local)
         return self._finish(self._apply(data, local), raws[:1])
 
 

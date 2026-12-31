@@ -6,13 +6,15 @@ import io
 import re
 import struct
 import zipfile
+import zlib
 from collections.abc import AsyncIterator
 
 import httpx
+import inflate64
 import pytest
 
 from maplestats_mcp.shared import remote_zip
-from maplestats_mcp.shared.errors import UpstreamError
+from maplestats_mcp.shared.errors import NotFound, UpstreamError
 
 URL = "https://www150.statcan.gc.ca/n1/pub/x/file.zip"
 
@@ -254,3 +256,36 @@ async def test_zip64_directory_over_the_cap_is_refused(httpx_mock):
     httpx_mock.add_callback(_serve(bytes(body)), url=URL, is_reusable=True)
     with pytest.raises(UpstreamError, match="central directory"):
         await remote_zip.list_members(URL)
+
+
+async def test_missing_file_is_not_found_rather_than_a_source_outage(httpx_mock):
+    httpx_mock.add_response(status_code=404, url=URL, is_reusable=True)
+    with pytest.raises(NotFound, match="404"):
+        await remote_zip.list_members(URL)
+
+
+async def test_deflate64_member_is_read_by_range_and_from_disk(httpx_mock, tmp_path):
+    # zipfile cannot write method 9, so the archive is stored raw and both of its
+    # headers are then relabelled with the method, CRC and size of the plain text.
+    plain = b"abc,123\n" * 20_000
+    deflater = inflate64.Deflater()
+    packed = deflater.deflate(plain) + deflater.flush()
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("data.txt", packed)
+    body = bytearray(buffer.getvalue())
+    for header, method_at in ((0, 8), (body.find(b"PK\x01\x02"), 10)):
+        at = header + method_at
+        body[at : at + 2] = struct.pack("<H", 9)
+        body[at + 6 : at + 10] = struct.pack("<I", zlib.crc32(plain))
+        body[at + 14 : at + 18] = struct.pack("<I", len(plain))
+    httpx_mock.add_callback(_serve(bytes(body)), url=URL, is_reusable=True)
+    members, _ = await remote_zip.list_members(URL)
+    assert await remote_zip.read_member(URL, members[0]) == plain
+    path = tmp_path / "file.zip"
+    path.write_bytes(body)
+    with (
+        zipfile.ZipFile(path) as archive,
+        remote_zip.open_local_member(path, archive, "data.txt") as source,
+    ):
+        assert source.read() == plain

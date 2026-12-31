@@ -183,6 +183,14 @@ public final class Shape {
         return label.length() <= MAX_LABEL ? label : label.substring(0, MAX_LABEL);
     }
 
+    /**
+     * A value label, which append writes to a do-file (label save) and runs: a line break would start a
+     * new command there and a double quote could end the label's own quotes.
+     */
+    public static String seriesLabel(String text) {
+        return text.replaceAll("[\\p{Cc}\\u2028\\u2029]+", " ").replace('"', '\'');
+    }
+
     private final Map<String, String> vectorTitles = new LinkedHashMap<>();
     private final Map<String, String> vectorUnits = new LinkedHashMap<>();
     private final Map<String, String> vectorFormulas = new LinkedHashMap<>();

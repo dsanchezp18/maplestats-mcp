@@ -13,12 +13,18 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from maplestats_mcp.modules.statcan.daily import client
+from maplestats_mcp.modules.statcan.daily import charts, client
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 
 async def main() -> int:
     ok = True
+
+    daily = await charts.get_chart_data(
+        "https://www150.statcan.gc.ca/n1/daily-quotidien/261009/dq261009a-eng.htm", table=1
+    )
+    print(f"OK: get_chart_data -> {daily.tables[0].title}: {daily.tables[0].row_count} rows")
+    ok &= (daily.tables[0].row_count or 0) > 24
 
     all_releases = await client.get_releases("all", limit=10)
     print(f"OK: get_releases(all) -> {all_releases.returned_count} releases")

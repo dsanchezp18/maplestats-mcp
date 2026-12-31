@@ -286,3 +286,56 @@ test_that("a tail of every OSFI institution is not sent as latest_n", {
     dplyr::slice_tail(n = 1)
   expect_null(maplestats:::federal_plan(query)$requests[[1]]$latest_n)
 })
+
+test_that("an IRCC year total is not passed off as part of the year", {
+  data <- tibble::tibble(ref_date = as.Date("2024-01-01"), value = 1)
+  step <- list(type = "filter", conditions = list(list(
+    expr = quote(dplyr::between(
+      ref_date, as.Date("2024-01-01"), as.Date("2024-06-30")
+    )),
+    env = environment(), columns = list()
+  )))
+  expect_error(
+    maplestats:::refuse_partial(data, "year", list(step)),
+    "keeps only part of a year"
+  )
+})
+
+test_that("a trade reply that was cut is asked again in shorter periods", {
+  server <- local_fake_server()
+  server$override <- function(request) {
+    params <- sent_body(request)$params
+    if (identical(params$arguments$name, "cimt_get_periods")) {
+      return(answer_with(list(
+        first_period = "2026-01", latest_period = "2026-04"
+      ))(request))
+    }
+    asked <- params$arguments$arguments
+    if (is.null(asked$from_period)) {
+      return(NULL)
+    }
+    whole <- asked$from_period == "2026-01" && asked$to_period == "2026-04"
+    answer_with(list(
+      rows = list(list(period = asked$from_period, value_cad = 1)),
+      truncated = whole, returned_count = 1, total_count = 2
+    ))(request)
+  }
+  query <- maple_trade("imports", "87", client = test_client())
+  data <- suppressMessages(dplyr::collect(query))
+  expect_equal(format(data$ref_date, "%m"), c("01", "03"))
+})
+
+test_that("census, climate and country queries ask what filter() says", {
+  plan <- function(query) maplestats:::federal_plan(query)$requests[[1]]
+  census <- maple_census(1, client = test_client()) |>
+    dplyr::filter(geography == "Calgary")
+  expect_equal(plan(census)$geography_codes, I("Calgary"))
+  climate <- maple_climate("3031092", client = test_client()) |>
+    dplyr::slice_tail(n = 5)
+  expect_equal(plan(climate)$sortby, "-LOCAL_DATE")
+  world <- maple_worldbank("X", compare = "G7", client = test_client()) |>
+    dplyr::slice_tail(n = 3)
+  expect_equal(plan(world)$most_recent, 3)
+  oecd <- maple_oecd("inflation", client = test_client())
+  expect_equal(plan(oecd)$start_period, "1950")
+})

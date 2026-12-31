@@ -1068,3 +1068,8 @@ def test_one_row_export_without_a_label_column_is_read():
     text = client._export_text(raw.encode("cp1252"), "en")
     _, rows, _ = client._parse_csv_export(text, total_label="British Columbia")
     assert (rows[0].period, rows[0].values["Total"].value) == ("British Columbia", 2369.0)
+
+
+def test_a_french_refusal_from_a_subclass_of_a_typed_error_is_not_a_key_error():
+    error = client._error(client._NoMatchingTable, "no table", "aucun tableau", "fr")
+    assert isinstance(error, client._NoMatchingTable) and "aucun tableau" in str(error)
