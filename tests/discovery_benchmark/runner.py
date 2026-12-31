@@ -69,6 +69,9 @@ CATEGORIES = (
     "ambiguity",
 )
 LANGUAGES = ("en", "fr")
+# Categories only the held-out set (heldout.json) uses.
+HELDOUT_CATEGORIES = ("contents", "other")
+HELDOUT_PATH = Path(__file__).parent / "heldout.json"
 # Tools server.py keeps visible, so BM25 never indexes or returns them.
 ALWAYS_VISIBLE = frozenset({"search_tools", "plan_query"})
 SEARCH_DEPTH = 10  # ranks scored for search_tools; the server itself returns 5
@@ -243,7 +246,7 @@ def validate_queries(queries: Sequence[Query], registry: Registry) -> list[str]:
             problems.append(f"{where}: id must be <category>-<lang>-NN")
         if q.lang not in LANGUAGES:
             problems.append(f"{where}: lang {q.lang!r} is not one of {LANGUAGES}")
-        if q.category not in CATEGORIES:
+        if q.category not in (*CATEGORIES, *HELDOUT_CATEGORIES):
             problems.append(f"{where}: category {q.category!r} is not one of {CATEGORIES}")
         if not q.query.strip():
             problems.append(f"{where}: empty query")
@@ -574,24 +577,29 @@ def _grouped(
             groups[key(row)].append(row)
         return {name: summarise(groups[name]) for name in order if name in groups}
 
-    combined = [f"{c}/{lang}" for c in CATEGORIES for lang in LANGUAGES]
+    categories = (*CATEGORIES, *HELDOUT_CATEGORIES)
+    combined = [f"{c}/{lang}" for c in categories for lang in LANGUAGES]
     return {
         "overall": {"all": summarise(rows)},
-        "by_category": by(lambda r: r.category, CATEGORIES),
+        "by_category": by(lambda r: r.category, categories),
         "by_lang": by(lambda r: r.lang, LANGUAGES),
         "by_category_lang": by(lambda r: f"{r.category}/{r.lang}", combined),
     }
 
 
 def build_report(
-    rows: list[QueryResult], queries: Sequence[Query], registry: Registry, meta: dict
+    rows: list[QueryResult],
+    queries: Sequence[Query],
+    registry: Registry,
+    meta: dict,
+    path: Path = QUERIES_PATH,
 ) -> dict[str, Any]:
     mismatches = [r.id for r in rows if r.search is not None and not r.search.parity_ok]
     return {
         "meta": {
             "generated": datetime.now(UTC).isoformat(timespec="seconds"),
             "fastmcp": fastmcp.__version__,
-            "fixture_hash": fixture_hash(),
+            "fixture_hash": fixture_hash(path),
             "queries": len(queries),
             "reviewed": sum(q.reviewed for q in queries),
             "registry_tools": len(registry.names),
@@ -771,7 +779,10 @@ class Benchmark:
 
 
 def run_benchmark(
-    strict: bool = True, server: FastMCP = mcp, hidden: frozenset[str] = frozenset()
+    strict: bool = True,
+    server: FastMCP = mcp,
+    hidden: frozenset[str] = frozenset(),
+    path: Path = QUERIES_PATH,
 ) -> Benchmark:
     """Load, validate and run the fixtures.
 
@@ -782,14 +793,16 @@ def run_benchmark(
     """
 
     async def go() -> Benchmark:
-        queries = load_queries()
+        queries = load_queries(path)
         problems = validate_queries(queries, await read_registry())
         if problems and strict:
             raise ValueError("invalid fixtures:\n" + "\n".join(problems))
         registry = await read_registry(server)
         queries = [without_tools(q, hidden) for q in queries]
         rows, meta = await run_all(queries, registry, server)
-        return Benchmark(build_report(rows, queries, registry, meta), queries, registry, problems)
+        return Benchmark(
+            build_report(rows, queries, registry, meta, path), queries, registry, problems
+        )
 
     return asyncio.run(go())
 
@@ -797,9 +810,10 @@ def run_benchmark(
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="folder for results.*")
+    parser.add_argument("--queries", type=Path, default=QUERIES_PATH, help="fixtures to run")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    benchmark = run_benchmark()
+    benchmark = run_benchmark(path=args.queries)
     write_outputs(benchmark.report, benchmark.queries, args.out)
     logger.info("wrote %s and %s", args.out / "results.json", args.out / "results.md")
     return 0
