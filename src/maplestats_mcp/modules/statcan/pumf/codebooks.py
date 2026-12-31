@@ -50,8 +50,10 @@ def parse_codebook_csv(text: str, lang: str) -> Variables:
 def parse_stata_dct(text: str) -> Variables:
     found: Variables = {}
     # Census: _column(12) byte attsch %1f "label"
+    # The 2016 individuals file writes no label after the format (issue #561);
+    # its labels are in the .do file.
     for start, name, width, label in re.findall(
-        r"_column\((\d+)\)\s+\w+\s+(\w+)\s+%(\d+)\w*\s+" + _QUOTED, text
+        r"_column\((\d+)\)\s+\w+\s+(\w+)\s+%(\d+)\w*(?:[ \t]+" + _QUOTED + ")?", text
     ):
         variable = _var(found, name)
         variable.position, variable.width = int(start), int(width)

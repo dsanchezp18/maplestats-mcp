@@ -68,6 +68,7 @@ dependencies = [
     # BSD-3-Clause, pure Python, no dependencies. Read 15-203-X's 277 pages in
     # 9 s, against 17 s for pdfminer.six (2026-11-10).
     "pypdf>=7.0.1",
+    "inflate64>=1.0",
 ]
 
 [project.optional-dependencies]

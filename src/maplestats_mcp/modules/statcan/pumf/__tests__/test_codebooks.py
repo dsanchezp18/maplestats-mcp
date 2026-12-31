@@ -109,3 +109,17 @@ def test_sas_command_files():
     assert found["GENDER"].label == "Gender of respondent"
     assert [v.label for v in found["GENDER"].values] == ["Male +", "Female +"]
     assert (found["REGION6"].width, found["REGION6"].values[0].code) == (2, "10")
+
+
+def test_stata_dct_without_labels_still_gives_positions():
+    # Census 2016 individuals (98M0001X): no quoted label after the format.
+    found = codebooks.parse_stata_dct(
+        "infile dictionary {\n"
+        "    _column(7)     double                             WEIGHT  %16f\n"
+        "   _column(23)     double                               WT1   %16f\n"
+        "}\n"
+    )
+    assert [(v.name, v.position, v.width) for v in found.values()] == [
+        ("WEIGHT", 7, 16),
+        ("WT1", 23, 16),
+    ]

@@ -187,7 +187,8 @@ async def _download(
                 for member, each in wanted:
                     part = each.with_suffix(each.suffix + ".part")
                     try:
-                        with archive.open(member.name) as source, part.open("wb") as sink:
+                        source = remote_zip.open_local_member(zip_path, archive, member.name)
+                        with source, part.open("wb") as sink:
                             copy_capped(
                                 source,
                                 sink,
