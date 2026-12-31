@@ -496,6 +496,7 @@ sont conservées.
 {phang}{cmd:. maplestats table 18-10-0004, geo(_all) produits(Ensemble) long names(ipc) lang(fr) merge}{p_end}
 
 {pstd}Mettre en dollars de 2020 une variable en dollars, ici {cmd:salaire}{p_end}
+{phang}{cmd:. maplestats table 14-10-0064, geo(_all) salaires(Salaire horaire moyen) genre_de(Ensemble) scian(Total) groupe(15 ans) from(2010) long names(salaire) lang(fr) clear}{p_end}
 {phang}{cmd:. maplestats deflate salaire, base(2020) by(geographie) lang(fr)}{p_end}
 
 {pstd}La même chose avec des codes : le chômage, puis à côté le taux mensuel moyen du dollar
