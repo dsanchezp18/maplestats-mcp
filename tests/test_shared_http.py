@@ -222,10 +222,10 @@ def test_retry_after_is_honoured_and_capped():
 
 def test_every_main_path_helper_uses_the_retry_after_wait():
     # conftest swaps each decorated function's wait for wait_none, so the
-    # wiring is checked on the source: api_get, get_raw, post_form_raw,
+    # wiring is checked on the source: api_get, api_get_array, get_raw, post_form_raw,
     # api_post and send_with_retry, with no plain exponential wait left.
     source = inspect.getsource(http_module)
-    assert source.count("wait=_wait_honouring_retry_after,") == 5
+    assert source.count("wait=_wait_honouring_retry_after,") == 6
     assert "wait=wait_exponential(" not in source
 
 
