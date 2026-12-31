@@ -50,3 +50,31 @@ def test_fetch_tools_exist():
     tools = {t["name"] for entry in catalogue.values() for t in entry["tools"]}
 
     assert {s.tool for s in all_sources() if s.key != "tools"} <= tools
+
+
+def test_a_series_is_found_by_the_other_name_its_publisher_states():
+    rows = [
+        Candidate("CHART_S1", "Policy rate", "boc_get_observations", {}, frozen=True),
+        Candidate(
+            "V39079",
+            "Target for the overnight rate",
+            "boc_get_observations",
+            {},
+            description="Also called the policy interest rate, the average rate wanted.",
+        ),
+    ]
+    source = _source("boc", None)
+    hits, _ = engine.rank("policy rate", [engine.Outcome(source, rows)], 5, None)
+    assert [h.id for h in hits] == ["V39079", "CHART_S1"]
+
+
+def test_a_table_also_listed_by_sdmx_is_shown_as_the_statcan_table():
+    title = "Consumer Price Index, annual average"
+    flow = Candidate("DF_18100005", title, "sdmx_space_get_structure", {})
+    table = Candidate("18100005", title, "wds_get_cube_metadata", {})
+    outcomes = [
+        engine.Outcome(_source("sdmx:ccei", None), [flow]),
+        engine.Outcome(_source("statcan", None), [Candidate("1", "Other", "x", {}), table]),
+    ]
+    hits, _ = engine.rank("consumer price index", outcomes, 5, None)
+    assert (hits[0].source, hits[0].id, hits[0].also_in) == ("statcan", "18100005", ["sdmx:ccei"])

@@ -66,6 +66,7 @@ from maplestats_mcp.catalogue import (
     read_catalogue,
     tool_enabled,
 )
+from maplestats_mcp.retired import is_retired, retirement_message
 from maplestats_mcp.shared import path_health, search, semantic
 from maplestats_mcp.shared.argument_aliases import apply_aliases
 from maplestats_mcp.shared.argument_forms import ArgumentFormMiddleware
@@ -672,6 +673,8 @@ def _unknown_tool(name: str, catalog: list[str]) -> NotFoundError:
     """ "Unknown tool", with the names it was likely meant to be."""
     # A name is echoed back, so a 100,000-character one is cut (live 2026-11-03).
     shown = name if len(name) <= 100 else name[:100] + "..."
+    if len(name) <= 200 and is_retired(normalized_tool_name(name)):
+        return NotFoundError(pick(call_lang(), *retirement_message(normalized_tool_name(name))))
     close = _close_tool_names(name, catalog)
     hint = f" Did you mean {', '.join(close)}?" if close else ""
     hint_fr = f" Vouliez-vous dire {', '.join(close)} ?" if close else ""

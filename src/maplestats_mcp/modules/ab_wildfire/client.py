@@ -1138,8 +1138,8 @@ async def summarize_fire_danger(
             freshness=_danger_freshness(lang),
             coverage=fr_or_en(
                 lang,
-                "Alberta only (807 polygons province-wide)",
-                "Alberta seulement (807 polygones dans la province)",
+                "Alberta only",
+                "Alberta seulement",
             ),
             limits=fr_or_en(
                 lang,
