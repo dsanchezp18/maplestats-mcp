@@ -427,7 +427,14 @@ class Query:
             raise MapleStatsError(f"No {language} script for {tool}. {notes}")
         script = scripts[0]["code"]
         if self._unapplied:
-            mark = {"stata": "*", "julia": "#", "sas": "*", "spss": "*", "matlab": "%", "excel": "//"}
+            mark = {
+                "stata": "*",
+                "julia": "#",
+                "sas": "*",
+                "spss": "*",
+                "matlab": "%",
+                "excel": "//",
+            }
             note = "; ".join(self._unapplied)
             script = (
                 f"{mark.get(language, '#')} Not in this script, apply after it: "
