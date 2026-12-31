@@ -164,7 +164,7 @@ from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.http import get_raw, post_form_raw
-from maplestats_mcp.shared.i18n import ERROR_KEYS, french_spacing
+from maplestats_mcp.shared.i18n import error_key, french_spacing
 from maplestats_mcp.shared.i18n import t as i18n_text
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
@@ -198,7 +198,7 @@ def _flag_legend(rows: list[TableDataRow], lang: str) -> dict[str, str]:
 
 def _error(exc_cls: type[ValueError], en: str, fr: str, lang: str) -> ValueError:
     """The error to raise with `from`: English as before, French in the typed template."""
-    return exc_cls(i18n_text(ERROR_KEYS[exc_cls.__name__], "fr", detail=fr) if lang == "fr" else en)
+    return exc_cls(i18n_text(error_key(exc_cls), "fr", detail=fr) if lang == "fr" else en)
 
 
 def _limiter():
@@ -994,16 +994,18 @@ async def _near_category(
     near = near or [
         c for c in listed if set(second.split()) & set(_loose(c.category_level_2).split())
     ]
-    pairs = (
-        "; ".join(f"({c.category_level_1!r}, {c.category_level_2!r})" for c in near[:8])
-        or "cmhc_list_categories lists them"
+    pairs = "; ".join(f"({c.category_level_1!r}, {c.category_level_2!r})" for c in near[:8])
+    # No shared word at all, as when English names are sent with lang='fr'.
+    pairs_fr = pairs or (
+        "voyez cmhc_list_categories(lang='fr') : les noms doivent être ceux du PIMH en français"
     )
+    pairs = pairs or "cmhc_list_categories lists them"
     _raise(
         NotFound,
         f"HMIP has no category ({category_level_1!r}, {category_level_2!r}) at this "
         f"geography. Closest (category_level_1, category_level_2): {pairs}.",
         f"le PIMH n'a pas de catégorie ({category_level_1!r}, {category_level_2!r}) à ce "
-        f"niveau géographique. Les plus proches (category_level_1, category_level_2) : {pairs}.",
+        f"niveau géographique. Les plus proches (category_level_1, category_level_2) : {pairs_fr}.",
         lang,
     )
 

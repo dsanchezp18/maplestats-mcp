@@ -33,3 +33,23 @@ async def test_refuses_rather_than_truncates(httpx_mock):
     )
     with pytest.raises(InvalidInput):
         await client.get_data("banks:BA", "1000", latest_n=1)
+
+
+async def test_a_newest_month_total_with_most_filers_missing_is_flagged(httpx_mock):
+    def row(month: str, bank: str, value: str = "1") -> dict[str, str]:
+        return {
+            "Calendar Month/Mois civil": month,
+            "Total All Banks/Total Industry Groups/FIs": bank,
+            "Data Point Address/Adresse de point de donnee": "0488",
+            "Data Point Address Label": "deposits",
+            "Measure Value/Valeur de mesure": value,
+        }
+
+    totals = [row(m, "Total All Banks") for m in ("2026-11-30", "2026-10-31")]
+    filers = [row("2026-10-31", f"Bank {i}") for i in range(20)] + [row("2026-11-30", "Bank 0")]
+    for records in (totals, filers):
+        httpx_mock.add_response(
+            json={"success": True, "result": {"total": len(records), "records": records}}
+        )
+    result = await client.get_data("banks:M4", "0488", latest_n=2)
+    assert [bool(r.flag) for r in result.rows] == [False, True]

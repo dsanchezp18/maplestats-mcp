@@ -529,7 +529,8 @@ async def get_plan_prices(
             year=r.year,
             plan=r.plan_fr if lang == "fr" else r.plan_en,
             geography=r.geography,
-            region=r.region,  # type: ignore[arg-type]
+            # The sheet's "National" on a province row means urban and rural together.
+            region="combined" if r.region == "national" and r.geography != "Canada" else r.region,  # type: ignore[arg-type]
             technology=r.technology,
             average_price=r.value,
             as_published=r.as_published,
@@ -544,6 +545,11 @@ async def get_plan_prices(
         dataset_url=_dataset_url(constants.PRICES, lang),
         version=version,
         released=released,
+        price_unit=_text(
+            "$ per month, before taxes (the sheet's 'Average ($)')",
+            "$ par mois, avant taxes (« Moyenne ($) » dans la feuille)",
+            lang,
+        ),
         points=points,
         returned_count=len(points),
         total_matched=len(matched),
@@ -1139,6 +1145,20 @@ async def get_market_table(
 # Quarterly trends -----------------------------------------------------------------
 
 
+# No sheet of the quarterly workbook writes a currency or a scale (checked 2026-12-31);
+# only the data columns name a unit (GB).
+_TREND_UNITS = (
+    "GB where the measure says so; subscribers, lines and minutes are counts. The CRTC "
+    "workbook states no currency or scale for revenues and capital expenditures; their size "
+    "reads as whole dollars (our reading, not the source's)."
+)
+_TREND_UNITS_FR = (
+    "Go lorsque l'unité de mesure l'indique; abonnés, lignes et minutes sont des nombres. Le "
+    "classeur du CRTC n'indique ni devise ni échelle pour les revenus et les dépenses en "
+    "immobilisations; leur ordre de grandeur correspond à des dollars entiers (notre "
+    "lecture, non celle de la source)."
+)
+
 _MARKETS = {"combined": "Combined", "residential": "Residential", "business": "Business"}
 
 
@@ -1200,6 +1220,36 @@ async def get_quarterly_trends(
         joined = " ".join(t or "" for t in texts).casefold()
         return all(w in joined for w in words)
 
+    fr = lang == "fr"
+    measures = sorted({(r.measure_fr if fr else r.measure_en) for r in rows})
+    # A word the sheet never holds is a wrong argument, not an empty result.
+    if not any(
+        has(metric_words, r.metric_en, r.metric_fr, r.subcategory_en, r.subcategory_fr)
+        for r in rows
+    ):
+        names = sorted(
+            {(r.metric_fr if fr else r.metric_en) for r in rows}
+            | {s for r in rows if (s := r.subcategory_fr if fr else r.subcategory_en)}
+        )
+        _raise(
+            InvalidInput,
+            f"telecom_prices: no {service} metric or subcategory matches {metric!r}. "
+            f"Metrics: {names}. Revenues, subscribers and the like are measures: pass them "
+            f"as `measure`, one of {measures}.",
+            f"telecom_prices : aucune mesure (metric) ni sous-catégorie ({service}) ne "
+            f"correspond à {metric!r}. Valeurs de metric : {names}. Les revenus, abonnés, "
+            f"etc. se passent par `measure`, parmi {measures}.",
+            lang,
+        )
+    if not any(has(measure_words, r.measure_en, r.measure_fr) for r in rows):
+        _raise(
+            InvalidInput,
+            f"telecom_prices: no {service} measure matches {measure!r}; use one of {measures}.",
+            f"telecom_prices : aucune unité de mesure ({service}) ne correspond à {measure!r} ; "
+            f"choisissez parmi {measures}.",
+            lang,
+        )
+
     matched = [
         r
         for r in rows
@@ -1231,6 +1281,7 @@ async def get_quarterly_trends(
         dataset_url=_dataset_url(constants.TRENDS, lang),
         version=version,
         released=released,
+        units=_text(_TREND_UNITS, _TREND_UNITS_FR, lang),
         observations=observations,
         returned_count=len(observations),
         total_matched=len(matched),
