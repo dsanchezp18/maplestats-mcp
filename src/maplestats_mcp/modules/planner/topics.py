@@ -635,14 +635,14 @@ TOPICS: tuple[Topic, ...] = (
             PlanStep(
                 "wds_get_data_from_cube_coord",
                 "average OFFERED hourly wage of job vacancies by minimum education required "
-                "(JVWS, quarterly from 2015, not wages people earn): 14-10-0443, coordinate="
+                "(JVWS, quarterly from 2015, not wages people earn): product_id=14-10-0443, coordinate="
                 "1.1.<id>.5 (id 6 high school diploma, 12 bachelor's degree)",
                 args=(("product_id", "14-10-0443"), ("coordinate", "1.1.12.5")),
             ),
             PlanStep(
                 "statcan_pumf_tabulate",
                 "hourly wages people earn, from the Labour Force Survey microdata (no StatCan "
-                "table has them by education): mean of HRLYEARN by EDUC; monthly ZIPs from "
+                "table has them by education): mean of HRLYEARN, rows=['EDUC']; url is a monthly ZIP from "
                 "statcan_pumf_list_files('71M0001X')",
                 args=(("statistic", "mean"), ("value_variable", "HRLYEARN")),
             ),
