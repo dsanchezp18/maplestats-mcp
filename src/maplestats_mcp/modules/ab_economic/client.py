@@ -7,6 +7,7 @@ name can never reach a URL path unvalidated.
 
 from __future__ import annotations
 
+import asyncio
 import heapq
 import re
 from calendar import monthrange
@@ -44,6 +45,8 @@ _LIMITER = get_limiter(
     rate=constants.RATE_LIMIT_PER_SECOND,
     capacity=constants.RATE_LIMIT_CAPACITY,
 )
+# A scan holds a key for every row it reads, so only a few run at once; the rest wait.
+_SCAN_SLOTS = asyncio.Semaphore(constants.SCAN_SLOTS)
 # A StatCan product id at the end of a table name, before an optional "_SQL" or
 # "_stage" suffix: JobVacanciesQuaterly_14100398_SQL is table 14-10-0398 (live
 # 2026-11-15). Seven-digit endings (MultipleJobHolders_1410004) are truncated upstream
@@ -361,7 +364,8 @@ class _Scan:
 
     An unfiltered table can be far larger than the server's memory: Unemployment_14100022
     was 1,652,376 rows and 367 MB of JSON (live 2026-12-31), and holding it all ended the
-    hosted container. Only the newest `limit` rows in range are kept, with the counts.
+    hosted container. Only the newest rows in range are kept (ROWS_MAX of them, so one
+    cached scan answers every `limit`), with the counts.
     """
 
     start: date | None
@@ -465,13 +469,17 @@ async def get_data(
         await _LIMITER.acquire()
         context = "ab_economic:data"
         try:
-            scan = await api_get_array(
-                f"{constants.BASE_URL}/data",
-                params=params,
-                start=lambda: _Scan(start, end, limit),
-                add=add,
-                timeout=60.0,
-            )
+            async with _SCAN_SLOTS:
+                scan = await api_get_array(
+                    f"{constants.BASE_URL}/data",
+                    params=params,
+                    start=lambda: _Scan(start, end, constants.ROWS_MAX),
+                    add=add,
+                    timeout=60.0,
+                )
+                # Only the counts are read from here on, and `seen` can hold millions
+                # of keys: freed before the slot goes to the next scan.
+                scan.seen.clear()
         except httpx.HTTPStatusError as exc:
             _raise_for(exc, context, lang)
         except NotJsonResponse as exc:
@@ -484,17 +492,16 @@ async def get_data(
                 f"{context} n'a pas répondu à temps. Réessayez sous peu.",
                 lang,
             )
-        # Only the counts are read from here on, and `seen` can hold millions of keys.
-        scan.seen.clear()
         return scan
 
     scan, cached = await cached_fetch(
-        f"ab-economic:data:{sorted(params.items())}:{start}:{end}:{limit}",
+        f"ab-economic:data:{sorted(params.items())}:{start}:{end}",
         constants.CACHE_TTL_DATA_SECONDS,
         fetch,
     )
     # Newest rows first into the byte budget, then back to oldest first.
-    kept = fit_to_budget([row for _, _, row in sorted(scan.newest, reverse=True)])[::-1]
+    newest = sorted(scan.newest, reverse=True)[:limit]
+    kept = fit_to_budget([row for _, _, row in newest])[::-1]
     dates = [d for r in kept if (d := _row_date(r))]
     # The upstream table is the whole series, so its newest row is known
     # without another request (see shared/newer_data).

@@ -75,6 +75,8 @@ public final class Driver {
                 return tidy;
             case "nothing":
                 throw Tidy.nothingFound("a_tool", request.get("payload"));
+            case "series_label":
+                return Shape.seriesLabel(text);
             case "names":
                 List<String> names = new ArrayList<>();
                 Json.array(request.get("names")).forEach(name -> names.add(Json.text(name)));

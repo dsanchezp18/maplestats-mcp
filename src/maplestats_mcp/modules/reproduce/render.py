@@ -206,8 +206,10 @@ def _quote(value: str) -> str:
 def _r_column(name: str) -> str:
     """A column in dplyr code: `name` in backticks, or .data[["G\\u00c9O"]] when the name
     is not ASCII (a symbol cannot hold an escape, and in a C locale a literal `GÉO`
-    named no column: "object 'G\\303\\211O' not found", 2026-11-20)."""
-    return f"`{name}`" if name.isascii() else f".data[[{_quote(name)}]]"
+    named no column: "object 'G\\303\\211O' not found", 2026-11-20). A backtick or a
+    backslash would end or change the backticked name, so those are quoted too."""
+    plain = name.isascii() and "`" not in name and "\\" not in name
+    return f"`{name}`" if plain else f".data[[{_quote(name)}]]"
 
 
 def _either(tests: list[str], operator: str) -> str:
