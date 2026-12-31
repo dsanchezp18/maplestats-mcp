@@ -336,9 +336,11 @@ function fetch_ircc(q::Query, requests)
     frame = DataFrame("ref_date" => identity.(period_start.(periods)))
     keys = unique([string(k) for row in rows for k in Base.keys(row.dimensions)])
     for key in keys
-        frame[!, key] = identity.([
-            something(get(row.dimensions, Symbol(key), nothing), missing) for row in rows
-        ])
+        frame[!, key] =
+            identity.([
+                something(get(row.dimensions, Symbol(key), nothing), missing) for
+                row in rows
+            ])
     end
     frame[!, "value"] = number(rows, "value")
     frame[!, "cells"] = identity.(field(rows, "cells"))
