@@ -888,7 +888,7 @@ Sources, by tool-name prefix:
   cra_tax_stats_, gc_infobase_ (spending, FTEs), disclosure_ (contracts,
   grants, travel), gac_aid_, gac_sanctions_, research_awards_ (NSERC, SSHRC,
   CIHR), irb_ (refugee outcomes), cihi_, cihi_workforce_, phac_infobase_,
-  nrcan_geo_ (geocoding, place names), nrcan_energy_use_, nrcan_fuel_prices_
+  osfi_ (bank and insurer financial returns), nrcan_geo_ (geocoding, place names), nrcan_energy_use_, nrcan_fuel_prices_
   (gas, diesel), nrcan_minerals_, cer_ (energy), cgc_ (grain), cdc_ (dairy),
   cfia_ (animal diseases), tc_recalls_ (vehicles), tc_cadors_ (aviation),
   recalls_, cbsa_ (border waits), cbsa_tariff_ (duty rates), gazette_,
@@ -916,10 +916,10 @@ Sources, by tool-name prefix:
   (transit_list_agencies, transit_list_national_agencies).
 
 Routing: many federal administrative series (IRCC permits beyond
-ircc_monthly_, CRA tax statistics and charities, OSFI bank returns, ISED
+ircc_monthly_, CRA tax statistics and charities, ISED
 insolvency, AAFC market prices, CFIA food testing) are open.canada.ca
 datasets: ckan_search_datasets with portal="federal" and
-fq="organization:<org>" (cic, cra-arc, osfi-bsif, ic, aafc-aac, cfia-acia).
+fq="organization:<org>" (cic, cra-arc, ic, aafc-aac, cfia-acia).
 
 Reading: docs://statcan/addressing and docs://statcan/gotchas before StatCan
 work, docs://boc/, docs://eccc/, docs://cmhc/, docs://catalogue (every

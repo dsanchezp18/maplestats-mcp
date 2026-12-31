@@ -1794,6 +1794,28 @@ TOPICS: tuple[Topic, ...] = (
         ),
     ),
     Topic(
+        "bank_returns",
+        "OSFI financial returns: banks, insurers and trust companies, by institution",
+        (
+            "osfi",
+            "bsif",
+            "bank assets",
+            "bank balance sheet",
+            "royal bank",
+            "insurer capital",
+            "leverage ratio",
+            "cet1",
+            "actif des banques",
+            "bilan des banques",
+            "ratio de levier",
+        ),
+        (
+            PlanStep("osfi_list_returns", "the return that holds the figure, e.g. banks:M4"),
+            PlanStep("osfi_search_data_points", "the line item's data point address"),
+            PlanStep("osfi_get_data", "values by institution or industry total"),
+        ),
+    ),
+    Topic(
         "drug_prices",
         "Prescription drug prices and pharmaceutical markets",
         (

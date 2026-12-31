@@ -1109,6 +1109,14 @@ actually publicly reachable.
 
 ## OSFI (Office of the Superintendent of Financial Institutions)
 
+**Update 2026-12-30: `modules/osfi/` shipped.** The eight industry datasets (70 returns)
+are all DataStore-active. Quarterly returns carry only fiscal year and quarter.
+`distinct=true` returns incomplete sets, so data points are listed from one period of an
+industry total. No data dictionary, manual or dataset description states a unit, and
+www.osfi-bsif.gc.ca answered the filing-instruction pages with HTTP 403. On that date the
+Total All Banks assets for 2026-11 were 0.5% of 2026-10, because most large banks had not
+reported. The notes below are the earlier investigation.
+
 **Status:** Shipped (via `ckan_*` + new `ckan_datastore_search`).
 
 Investigated 2026-09-20, then investigated again in more depth alongside

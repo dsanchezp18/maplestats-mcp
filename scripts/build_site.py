@@ -973,6 +973,14 @@ SOURCES: dict[str, Source] = {
         "CRTC prix des télécoms",
         domain="business",
     ),
+    "osfi": Source(
+        "Office of the Superintendent of Financial Institutions",
+        "Bureau du surintendant des institutions financières",
+        "national",
+        "OSFI",
+        "BSIF",
+        domain="money",
+    ),
     "pmprb": Source(
         "Patented Medicine Prices Review Board",
         "Conseil d'examen du prix des médicaments brevetés",
