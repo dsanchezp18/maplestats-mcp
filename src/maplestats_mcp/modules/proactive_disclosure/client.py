@@ -29,7 +29,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Any, NoReturn
+from typing import Any, NoReturn, cast
 
 from maplestats_mcp.modules.proactive_disclosure import constants
 from maplestats_mcp.modules.proactive_disclosure.constants import DatasetSpec
@@ -38,6 +38,7 @@ from maplestats_mcp.modules.proactive_disclosure.schemas import (
     ContractSearchResult,
     DatasetInfo,
     DatasetList,
+    DatasetName,
     Department,
     DisclosureSummary,
     GrantRecord,
@@ -1422,7 +1423,7 @@ async def summarize(
         f"groupes au-delà des {top} premiers sont regroupés dans other_*",
     )
     return DisclosureSummary(
-        dataset=spec.key,
+        dataset=cast(DatasetName, spec.key),  # only DATASETS specs reach here
         group_by=group_by,
         value_field=spec.value_field,
         value_mode=value_mode,
@@ -1463,7 +1464,7 @@ async def _dataset_info(spec: DatasetSpec, lang: str) -> tuple[DatasetInfo, bool
     licence = OGL_CANADA if lang == "en" else french_spacing(licence_in(OGL_CANADA, "fr"))
     return (
         DatasetInfo(
-            dataset=spec.key,
+            dataset=cast(DatasetName, spec.key),  # only DATASETS specs reach here
             title=pick(lang, spec.title_en, spec.title_fr),
             dataset_id=spec.dataset_id,
             resource_id=spec.resource_id,

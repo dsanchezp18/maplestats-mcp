@@ -939,7 +939,15 @@ RULES: tuple[FitnessRule, ...] = (
             "datastore_search: amendment rows share procurement_id (contracts) or ref_number "
             "(grants) with the original."
         ),
-        tool_prefixes=("disclosure_",),
+        # Not the access request and briefing note tools: their tables hold no amounts.
+        tool_prefixes=(
+            "disclosure_search_contracts",
+            "disclosure_search_grants",
+            "disclosure_search_travel",
+            "disclosure_search_hospitality",
+            "disclosure_summarize",
+            "disclosure_list_datasets",
+        ),
     ),
     FitnessRule(
         key="lfs-subprovincial-moving-averages",

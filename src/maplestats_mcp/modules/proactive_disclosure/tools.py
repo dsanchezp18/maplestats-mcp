@@ -6,14 +6,19 @@ from typing import Literal
 
 from fastmcp.tools import tool
 
-from maplestats_mcp.modules.proactive_disclosure import client, constants
+from maplestats_mcp.modules.proactive_disclosure import client, constants, records
 from maplestats_mcp.modules.proactive_disclosure.schemas import (
+    AccessRequestSearchResult,
+    ActionRequiredArg,
+    AddresseeArg,
     AgreementTypeArg,
+    BriefingNoteSearchResult,
     ContractSearchResult,
     DatasetList,
     DatasetName,
     DisclosureGroupArg,
     DisclosureSummary,
+    DispositionArg,
     GrantSearchResult,
     GroupBy,
     HospitalitySearchResult,
@@ -368,3 +373,98 @@ async def disclosure_list_datasets(lang: Lang = "en") -> DatasetList:
     licence du gouvernement ouvert.
     """
     return await client.list_datasets(lang)
+
+
+@tool
+async def disclosure_search_access_requests(
+    text: str | None = None,
+    department: str | None = None,
+    owner_org: str | None = None,
+    request_number: str | None = None,
+    disposition: DispositionArg | None = None,
+    year: int | None = None,
+    month: int | None = None,
+    limit: int = constants.SEARCH_LIMIT_DEFAULT,
+    offset: int = 0,
+    lang: Lang = "en",
+) -> AccessRequestSearchResult:
+    """Search summaries of completed federal access to information (ATI) requests since 2011.
+
+    Use for: what people asked federal institutions to release and how each
+    request ended: words of the summary (text), the institution (department
+    words or owner_org code), its file number (request_number, exact), the
+    disposition (all_disclosed, disclosed_in_part, all_excluded,
+    all_exempted, no_records), and the calendar year and month the request
+    was closed. Newest first; limit up to 100, page with offset;
+    total_matched counts every match. Each record gives the pages released.
+    The released documents are not online here: ask the institution for a
+    copy, quoting the request number. text matches the summary in the
+    language of lang.
+    Keywords: access to information, ATI, ATIP, freedom of information,
+    FOI, completed requests, released records, request summaries,
+    disposition, exempted, pages released, transparency.
+    Mots-clés : accès à l'information, AIPRP, demandes d'accès complétées,
+    sommaires de demandes, documents communiqués, communication partielle,
+    exception, exclusion, pages communiquées, transparence, numéro de
+    demande.
+    """
+    return await records.search_access_requests(
+        text=text,
+        department=department,
+        owner_org=owner_org,
+        request_number=request_number,
+        disposition=disposition,
+        year=year,
+        month=month,
+        limit=limit,
+        offset=offset,
+        lang=lang,
+    )
+
+
+@tool
+async def disclosure_search_briefing_notes(
+    title: str | None = None,
+    department: str | None = None,
+    owner_org: str | None = None,
+    tracking_number: str | None = None,
+    addressee: AddresseeArg | None = None,
+    action_required: ActionRequiredArg | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    limit: int = constants.SEARCH_LIMIT_DEFAULT,
+    offset: int = 0,
+    lang: Lang = "en",
+) -> BriefingNoteSearchResult:
+    """Search titles of briefing notes sent to federal ministers and deputy heads.
+
+    Use for: what a minister or deputy minister was briefed on and when:
+    words of the note's title, the institution (department words or owner_org
+    code), its reference number (tracking_number, exact), who received it
+    (addressee: minister or deputy_head), whether it was for decision,
+    information or signature (action_required), and a received date range
+    (date_from and date_to, YYYY-MM-DD, both). Newest first; limit up to
+    100, page with offset; total_matched counts every match. Titles only:
+    the note itself must be requested from the institution, quoting the
+    number. A few rows carry a mistyped future date: date_after_today marks
+    them, so do not call one the latest note.
+    Keywords: briefing notes, memoranda, memo to minister, ministerial
+    briefing, deputy minister, briefing titles, for decision, reference
+    number, proactive disclosure, transparency.
+    Mots-clés : notes d'information, notes de breffage, mémoire au ministre,
+    breffage ministériel, sous-ministre, titres de notes, pour décision,
+    numéro de référence, divulgation proactive, transparence.
+    """
+    return await records.search_briefing_notes(
+        title=title,
+        department=department,
+        owner_org=owner_org,
+        tracking_number=tracking_number,
+        addressee=addressee,
+        action_required=action_required,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+        lang=lang,
+    )

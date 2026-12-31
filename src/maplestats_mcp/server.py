@@ -886,7 +886,7 @@ Sources, by tool-name prefix:
   Entry), ircc_monthly_, ircc_processing_, ircc_backlog_, jobbank_ (wages),
   minimum_wage_, cra_digital_economy_registry_, cra_charities_,
   cra_tax_stats_, gc_infobase_ (spending, FTEs), disclosure_ (contracts,
-  grants, travel), gac_aid_, gac_sanctions_, research_awards_ (NSERC, SSHRC,
+  grants, travel, access requests), gac_aid_, gac_sanctions_, research_awards_ (NSERC, SSHRC,
   CIHR), irb_ (refugee outcomes), cihi_, cihi_workforce_, phac_infobase_,
   osfi_ (bank and insurer financial returns), nrcan_geo_ (geocoding, place names), nrcan_energy_use_, nrcan_fuel_prices_
   (gas, diesel), nrcan_minerals_, cer_ (energy), cgc_ (grain), cdc_ (dairy),

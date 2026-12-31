@@ -42,6 +42,8 @@ CASES = [
     ("Quebec electricity exports to New York", "electricity_quebec_get_trade"),
     ("Alberta general election winner electoral division", "elections_provincial_get_results"),
     ("minister travel expenses", "disclosure_search_travel"),
+    ("completed access to information requests", "disclosure_search_access_requests"),
+    ("briefing notes sent to a minister", "disclosure_search_briefing_notes"),
     ("how much does a two-bedroom apartment cost in Montreal", "cmhc_get_table_data"),
     ("patent search by keyword", "ised_ip_horizons_search_patents"),
     ("mining claims BC", "bcgw_get_mining_tenure"),

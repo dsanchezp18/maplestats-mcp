@@ -18,7 +18,7 @@ from typing import Any
 import httpx
 import pytest
 
-from maplestats_mcp.modules.proactive_disclosure import client, constants
+from maplestats_mcp.modules.proactive_disclosure import client, constants, records
 from maplestats_mcp.modules.proactive_disclosure.tools import (
     disclosure_search_contracts,
     disclosure_summarize,
@@ -548,4 +548,50 @@ def test_days_lists_every_day_inclusive():
         "2024-02-28",
         "2024-02-29",
         "2024-03-01",
+    ]
+
+
+# --------------------------------------------------------------------------
+# Access to information requests and briefing notes (records.py)
+
+
+async def test_access_requests_are_newest_first_although_months_are_unpadded_text(httpx_mock):
+    # Sorted as text, September ("9") would come before December ("12").
+    closed = [("2026", "9"), ("2026", "12"), ("2025", "10"), ("2026", "2"), ("2025", "9")]
+    rows = [
+        {
+            "_id": n,
+            "year": year,
+            "month": month,
+            "request_number": f"A-{n}",
+            "summary_en": "Housing",
+            "summary_fr": "Logement",
+            "disposition": "DP",
+            "pages": "12",
+            "owner_org": "dnd-mdn",
+            "owner_org_title": DND,
+        }
+        for n, (year, month) in enumerate(closed, start=1)
+    ]
+    _serve(httpx_mock, rows)
+    result = await records.search_access_requests(text="housing")
+    newest_first = [(2026, 12), (2026, 9), (2026, 2), (2025, 10), (2025, 9)]
+    assert [(r.year, r.month) for r in result.records] == newest_first
+    assert result.total_matched == 5 and result.records[0].pages == 12
+    # A page that starts inside one group and ends in another skips and repeats nothing.
+    page = await records.search_access_requests(limit=2, offset=2)
+    assert [(r.year, r.month) for r in page.records] == newest_first[2:4]
+
+
+async def test_a_briefing_note_dated_in_the_future_is_marked(httpx_mock):
+    rows = [
+        {"_id": 1, "date_received": "2999-11-09", "title_en": "Typo", "addressee": "M"},
+        {"_id": 2, "date_received": "2026-10-16", "title_en": "Housing", "addressee": "M"},
+        {"_id": 3, "date_received": "2026-10-17", "title_en": "Housing", "addressee": "D"},
+    ]
+    _serve(httpx_mock, rows)
+    result = await records.search_briefing_notes(addressee="minister")
+    assert [(r.source.record_id, r.date_after_today) for r in result.records] == [
+        (1, True),
+        (2, False),
     ]
