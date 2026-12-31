@@ -136,6 +136,35 @@ ms.ircc("ODP-PR-PT_IMMCAT", group_by=[], period="year").filter(
 ms.crtc("MB-F12").tail(5).collect()
 ```
 
+## Trade, Census, weather and other countries
+
+```python
+# Car imports from Mexico, the last 12 published months (customs basis,
+# current dollars, not seasonally adjusted)
+ms.trade("imports", "870323", partner="MX").tail(12).collect()
+
+# Crude oil exported to the United States by two provinces, whole years
+ms.trade("exports", "2709", partner="US", province=["AB", "SK"], period="year").between(
+    "2023"
+).collect()
+
+# 2021 Census: population and median household income
+ms.census([1, 229], ["Calgary", "Edmonton"]).collect()
+
+# Calgary International, July 2025
+ms.climate("3031092").between("2025-07", "2025-07").collect()
+
+# GDP per person in the G7, and unemployment in three countries
+ms.worldbank("NY.GDP.PCAP.PP.KD", compare="G7").between("2020").collect()
+ms.oecd("unemployment_rate", compare=["USA", "GBR"]).between("2022").collect()
+```
+
+Trade comes from a Statistics Canada web application, not a published API, and
+StatCan may block it or its code lists. Some commodity names and the units then
+come from stored lists or are missing (a warning says so), and `.code()` has no
+script for it. Census years before 2021 are not covered: StatCan blocks
+scripted downloads of them.
+
 ## Find data
 
 `ms.search()` asks every source at once (the server's `data_search`) and returns

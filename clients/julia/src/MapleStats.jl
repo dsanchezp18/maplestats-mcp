@@ -36,6 +36,7 @@ export metadata, DataFrame
 export maple_search, maple_table, maple_series, maple_query
 export maple_cmhc, maple_alberta, maple_quebec
 export maple_osfi, maple_ircc, maple_crtc
+export maple_trade, maple_census, maple_climate, maple_worldbank, maple_oecd
 export maple_citation, maple_code, maple_download, Query, MapleTable
 
 include("tidy.jl")
@@ -43,6 +44,7 @@ include("client.jl")
 include("grammar.jl")
 include("sources.jl")
 include("federal.jl")
+include("research.jl")
 include("download.jl")
 
 end

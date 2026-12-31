@@ -269,7 +269,8 @@ def _extract(url: str, zip_path: Path, wanted: list[tuple[remote_zip.ZipMember, 
                 # A name of its own: two calls may extract one member from a kept archive.
                 part = each.with_name(f"{each.name}.{uuid.uuid4().hex[:8]}.part")
                 try:
-                    with archive.open(member.name) as source, part.open("wb") as sink:
+                    source = remote_zip.open_local_member(zip_path, archive, member.name)
+                    with source, part.open("wb") as sink:
                         copy_capped(
                             source,
                             sink,
@@ -436,7 +437,10 @@ async def borealis_member(url: str, member: remote_zip.ZipMember) -> bytes:
     archive = await borealis_archive(url)
 
     def read() -> bytes:
-        with zipfile.ZipFile(archive) as opened, opened.open(member.name) as source:
+        with (
+            zipfile.ZipFile(archive) as opened,
+            remote_zip.open_local_member(archive, opened, member.name) as source,
+        ):
             data = source.read(20_000_001)
         check_size(len(data), 20_000_000, member.name)
         return data

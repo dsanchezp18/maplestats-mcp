@@ -9,7 +9,8 @@ cpi.citation      # what to cite
 cpi.code("r")     # a script that reads it from Statistics Canada
 
 ms.search, ms.series, ms.query, ms.download, ms.cmhc, ms.alberta, ms.quebec,
-ms.osfi, ms.ircc and ms.crtc work the same way; ms.call_tool and ms.get_data are the low-level layer.
+ms.osfi, ms.ircc, ms.crtc, ms.trade, ms.census, ms.climate, ms.worldbank and ms.oecd
+work the same way; ms.call_tool and ms.get_data are the low-level layer.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from typing import Any
 
 import polars as pl
 
-from maplestats import _search, bulk, grammar
+from maplestats import _search, bulk, grammar, research
 from maplestats._version import __version__
 from maplestats.client import (
     DEFAULT_URL,
@@ -42,6 +43,8 @@ __all__ = [
     "__version__",
     "alberta",
     "call_tool",
+    "census",
+    "climate",
     "cmhc",
     "crtc",
     "default_client",
@@ -49,6 +52,7 @@ __all__ = [
     "get_data",
     "ircc",
     "isq",
+    "oecd",
     "osfi",
     "plan_query",
     "quebec",
@@ -58,6 +62,8 @@ __all__ = [
     "search_tools",
     "series",
     "table",
+    "trade",
+    "worldbank",
 ]
 
 _default: Client | None = None
@@ -375,6 +381,142 @@ def crtc(
     arguments = {"table": table, "sector": sector, "series": series}
     arguments = {name: v for name, v in arguments.items() if v is not None}
     return grammar.CrtcQuery(arguments, client or default_client(), lang)
+
+
+def trade(
+    direction: str,
+    hs_code: str | Iterable[str] | None = None,
+    partner: str | None = None,
+    province: str | Iterable[str] | None = None,
+    hs_level: str = "hs6",
+    period: str = "month",
+    lang: str = "en",
+    client: Client | None = None,
+) -> research.TradeQuery:
+    """Canada's merchandise trade by HS code (Statistics Canada's CIMT database).
+
+        ms.trade("imports", "870323", partner="MX").tail(12)
+
+    direction is "imports" or "exports". Values are customs basis, not
+    seasonally adjusted, current Canadian dollars; for headline totals use
+    ms.table("12-10-0011"). hs_code is 2 (chapter), 4, 6, 8 or 10 digits and
+    matches by prefix. partner is a country name or two-letter code (None: all
+    countries together). province is the province of origin (exports) or of
+    clearance (imports), "provinces" for each one, None for Canada. period="year"
+    sums calendar years (months_covered says how many months are published). A
+    month with no trade has no row, and tail(n) keeps the latest n published
+    months or years. Long spans are read in several requests. CIMT is a web
+    application's service, not a published API: StatCan may block it or its code
+    lists, and the error or warning then says so. There is no .code() for it.
+    """
+    if direction not in ("imports", "exports"):
+        raise MapleStatsError(
+            f'direction is "imports" or "exports", not {direction!r}.'
+        )
+    if period not in ("month", "year"):
+        raise MapleStatsError(f'period is "month" or "year", not {period!r}.')
+    arguments = {
+        "direction": direction,
+        "hs_code": hs_code,
+        "partner": partner,
+        "province": province,
+        "hs_level": hs_level,
+        "period": period,
+    }
+    return research.TradeQuery(arguments, client or default_client(), lang)
+
+
+def census(
+    characteristic: str | int | Iterable[str | int] | None = None,
+    geography: str | Iterable[str] | None = None,
+    level: str | None = None,
+    gender: str = "total",
+    statistic: str = "counts",
+    lang: str = "en",
+    client: Client | None = None,
+) -> research.CensusQuery:
+    """2021 Census Profile values, one row per geography and characteristic.
+
+        ms.census([1, 243], ["Calgary", "Edmonton"])
+
+    characteristic numbers come from
+    ms.query("statcan_census_profile_search_characteristic", query=...).
+    geography is a place name such as "Calgary" (read as the city: give
+    level="census_metro_areas" for the metro area) or a DGUID. gender is
+    "total", "men" or "women" and statistic "counts" or "rate". StatCan rounds
+    values randomly; a pair the profile does not publish is missing, and a
+    warning says so. Censuses before 2021 are not covered here: StatCan blocks
+    scripted downloads of them.
+    """
+    arguments = {
+        "characteristic": characteristic,
+        "geography": geography,
+        "level": level,
+        "gender": gender,
+        "statistic": statistic,
+    }
+    return research.CensusQuery(arguments, client or default_client(), lang)
+
+
+def climate(
+    station: str | Iterable[str],
+    frequency: str = "daily",
+    lang: str = "en",
+    client: Client | None = None,
+) -> research.ClimateQuery:
+    """Weather station records from Environment and Climate Change Canada.
+
+        ms.climate("3031092").between("2026-01", "2026-03")
+
+    station is a climate identifier ("3031092" is Calgary International); find
+    one with ms.query("eccc_query_items", collection_id="climate-stations",
+    bbox=[-114.2, 50.9, -113.9, 51.2]). frequency is "daily" or "monthly".
+    Temperatures are in degrees Celsius, precip and rain in mm, snow in cm; the
+    _flag columns carry ECCC's marks.
+    """
+    if frequency not in ("daily", "monthly"):
+        raise MapleStatsError(f'frequency is "daily" or "monthly", not {frequency!r}.')
+    arguments = {
+        "station": [str(s) for s in grammar._as_list(station)],
+        "frequency": frequency,
+    }
+    return research.ClimateQuery(arguments, client or default_client(), lang)
+
+
+def worldbank(
+    indicator: str,
+    compare: str | Iterable[str] | None = None,
+    lang: str = "en",
+    client: Client | None = None,
+) -> research.WorldBankQuery:
+    """A World Development Indicators series, annual, for Canada and others.
+
+        ms.worldbank("NY.GDP.PCAP.PP.KD", compare="G7").between("2015")
+
+    compare holds ISO3 codes of OECD members, "G7" or "OECD" (the World Bank's
+    aggregate); filter(country_code=[...]) adds countries too.
+    """
+    arguments = {"indicator": indicator, "compare": compare}
+    return research.WorldBankQuery(arguments, client or default_client(), lang)
+
+
+def oecd(
+    indicator: str,
+    compare: str | Iterable[str] | None = None,
+    lang: str = "en",
+    client: Client | None = None,
+) -> research.OecdQuery:
+    """One OECD indicator for Canada and others.
+
+        ms.oecd("unemployment_rate", compare=["USA", "GBR"]).between("2015")
+
+    indicator is a name such as "unemployment_rate", "inflation",
+    "real_gdp_growth" or "gdp_per_capita" (see ms.search_tools("oecd compare")).
+    Economic Outlook indicators include projections for years not yet over; a
+    warning says so. The OECD limits downloads per hour.
+    """
+    arguments = {"indicator": indicator, "compare": compare}
+    return research.OecdQuery(arguments, client or default_client(), lang)
 
 
 def alberta(
