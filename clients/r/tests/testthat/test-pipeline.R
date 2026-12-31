@@ -187,3 +187,33 @@ test_that("maple_download() reads a zip of a table, and says when blocked", {
     class = "maplestats_blocked"
   )
 })
+
+test_that("a search row is fetchable and a failed source is reported", {
+  server <- local_fake_server()
+  server$override <- answer_with(list(
+    total_matches = 1,
+    results = list(list(
+      source = "cmhc", id = "Primary Rental Market/Vacancy Rate (%)",
+      title = "Vacancy Rate", kind = "table", tool = "cmhc_get_table_options",
+      arguments = list(
+        category_level_1 = "Primary Rental Market",
+        category_level_2 = "Vacancy Rate (%)"
+      ),
+      needs = list(), score = 1, also_in = list()
+    )),
+    failed = list(list(reason = "timeout", sources = list("abs", "ilo"))),
+    skipped = list()
+  ))
+
+  expect_warning(
+    found <- maple_search("vacancy", client = test_client()),
+    "abs \\(timeout\\)",
+    class = "maplestats_warning"
+  )
+  expect_equal(attr(found, "failed")$source, c("abs", "ilo"))
+  expect_equal(found$id, "Vacancy Rate (%)")
+  expect_equal(found$survey, "Primary Rental Market")
+  query <- maple_query(found[1, ], client = test_client())
+  expect_equal(query$tool, "cmhc_get_table_options")
+  expect_equal(query$arguments, found$arguments[[1]])
+})

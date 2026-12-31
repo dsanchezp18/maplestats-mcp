@@ -209,3 +209,39 @@ def test_download_reads_a_zip_and_reports_a_bot_check(tmp_path: Path) -> None:
     )
     with pytest.raises(ms.MapleStatsError, match="bot check"):
         bulk._fetch_zip("https://test.invalid/t.zip", tmp_path / "no.zip", challenge)
+
+
+def test_a_search_row_is_fetchable_and_a_failed_source_is_reported(client, server):
+    hit = {
+        "source": "cmhc",
+        "id": "Primary Rental Market/Vacancy Rate (%)",
+        "title": "Vacancy Rate",
+        "kind": "table",
+        "tool": "cmhc_get_table_options",
+        "arguments": {
+            "category_level_1": "Primary Rental Market",
+            "category_level_2": "Vacancy Rate (%)",
+        },
+        "needs": [],
+        "score": 1.0,
+        "also_in": [],
+    }
+    failed = [{"reason": "timeout", "sources": ["abs", "ilo"]}]
+    payload = {"results": [hit], "total_matches": 1, "failed": failed, "skipped": []}
+
+    def answer(request):
+        body = json.loads(request.content)
+        if body["method"] != "tools/call":
+            return None
+        reply = {"structuredContent": payload, "content": []}
+        message = {"jsonrpc": "2.0", "id": body["id"], "result": reply}
+        return httpx.Response(200, json=message)
+
+    server.override = answer
+    with pytest.warns(UserWarning, match=r"abs \(timeout\)"):
+        found = ms.search("vacancy", client=client)
+    assert [issue["source"] for issue in found.failed] == ["abs", "ilo"]
+    assert found.row(0)[1] == "Vacancy Rate (%)"
+    query = ms.query(found[0], client=client)
+    assert query._tool == "cmhc_get_table_options"
+    assert query._arguments == hit["arguments"]

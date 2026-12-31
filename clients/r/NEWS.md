@@ -11,7 +11,8 @@ First release.
   and `as_tibble()` take a query without `collect()`.
 * `maple_download()` keeps a whole StatCan table on disk as Parquet and reads it
   with `arrow`.
-* `maple_search()`, `maple_citation()` and `maple_code()`.
+* `maple_search()` searches every source at once; `maple_query()` takes one of
+  its rows. `maple_citation()` and `maple_code()`.
 * `maple_get_data()` warns when the server trimmed a result to its size budget.
 * A busy server (HTTP 503) is asked again after 2, 5 and 10 seconds.
 * Column names keep the digits of subscripts (`co2_t`), and lists joined into

@@ -1001,4 +1001,38 @@ end
             @test metadata(df, "provenance").source == "boc"
         end
     end
+
+    @testset "a search row is fetchable and a failed source is reported" begin
+        server = FakeServer()
+        client = fake_client(server)
+        arguments = Dict(
+            "category_level_1" => "Primary Rental Market",
+            "category_level_2" => "Vacancy Rate (%)",
+        )
+        hit = Dict(
+            "source" => "cmhc",
+            "id" => "Primary Rental Market/Vacancy Rate (%)",
+            "title" => "Vacancy Rate",
+            "kind" => "table",
+            "tool" => "cmhc_get_table_options",
+            "arguments" => arguments,
+            "needs" => [],
+            "score" => 1,
+            "also_in" => [],
+        )
+        failed = [Dict("reason" => "timeout", "sources" => ["abs", "ilo"])]
+        server.override = answer_with(
+            Dict(
+                "results" => [hit],
+                "total_matches" => 1,
+                "failed" => failed,
+                "skipped" => [],
+            ),
+        )
+        found = @test_logs (:warn, r"abs \(timeout\)") maple_search("vacancy"; client)
+        @test [f.source for f in metadata(found, "failed")] == ["abs", "ilo"]
+        query = maple_query(found[1, :]; client)
+        @test query.tool == "cmhc_get_table_options"
+        @test query.arguments == arguments
+    end
 end

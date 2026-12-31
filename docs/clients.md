@@ -76,19 +76,60 @@ Transport rules the clients follow:
   at a self-hosted or local server; `MAPLESTATS_TOKEN` adds a bearer token for
   one started with `MAPLE_AUTH_TOKEN`.
 
+## Grammar
+
+On top of the five operations below, each client has a small grammar: find data,
+start a query, narrow it, run it. Nothing is sent until the query is used.
+
+| Step | Python (`import maplestats as ms`) | R | Julia |
+|---|---|---|---|
+| Find data | `ms.search(words)` | `maple_search(words)` | `maple_search(words)` |
+| Query of a search row | `ms.query(found[0])` | `maple_query(found[1, ])` | `maple_query(found[1, :])` |
+| StatCan table | `ms.table(number)` | `maple_table(number)` | `maple_table(number)` |
+| Series | `ms.series(names)` | `maple_series(names)` | `maple_series(names)` |
+| Any tool | `ms.query(tool, ...)` | `maple_query(tool, ...)` | `maple_query(tool; ...)` |
+| Keep rows | `.filter()`, `.tail(n)`, `.between()` | `filter()`, `slice_tail(n =)` | `filter`, `subset`, `last(q, n)` |
+| Run | `.collect()` | `collect()` | `collect`, `DataFrame` |
+| Cite, script | `.citation`, `.code()` | `maple_citation()`, `maple_code()` | `maple_citation`, `maple_code` |
+
+Python and R also have CMHC, Alberta and Quebec queries (`ms.cmhc`,
+`ms.alberta`, `ms.isq`; `maple_cmhc`, `maple_alberta`, `maple_quebec`), and
+every client downloads a whole StatCan table (`download`, `maple_download`).
+Each client's README states what `filter` and the other steps take.
+
+**Find data** calls the server's `data_search`, one search over every source's
+catalogue, with `detail: "full"`, and takes its `source`, `lang`, `limit`,
+`per_source` and `timeout_seconds`. The result is one row per match: `source`,
+`id`, `title`, `description`, `kind`, `tool`, `arguments`, `needs`, `period`,
+`url`, `score`, `also_in` (`arguments` is a named list in R, a `Dict` in Julia,
+JSON text in Python). The clients add to what the server returns:
+
+- With a `source` given, `per_source` defaults to `limit`, and with one source
+  its own rows come first (`"statcan"` is a server group that also holds census,
+  microdata and SDMX rows).
+- `"alberta"` and `"quebec"`, names the R package had before, are sent as
+  `ab_economic` and `isq`. Other spellings go to the server as written.
+- A CMHC row's `id` is its table name, with `survey` (R) or `category`
+  (Python) beside it, as the CMHC query functions take them.
+- A question about the policy rate puts V39079 first, which the server's text
+  ranking does not.
+- Sources that failed or timed out raise a warning and are kept with the result
+  (`attr(x, "failed")`, `.failed`, `metadata(df, "failed")`), as are those not
+  asked (`skipped`).
+
 ## Minimal API
 
 The same five operations in each language, named in each language's style.
 
 | Operation | Python (`maplestats`) | R (`maplestats`) | Julia (`MapleStats`) |
 |---|---|---|---|
-| Find tools | `search_tools(query)` | `ms_search_tools(query)` | `search_tools(query)` |
-| Plan a multi-source question | `plan_query(question)` | `ms_plan_query(question)` | `plan_query(question)` |
-| Call a tool, raw result | `call_tool(tool, **args)` | `ms_call_tool(tool, ...)` | `call_tool(tool; args...)` |
-| Call a tool, tidy rows | `get_data(tool, **args)` | `ms_get_data(tool, ...)` | `get_data(tool; args...)` |
-| Script that re-fetches it | `reproduce_code(tool, args, language)` | `ms_reproduce_code(tool, args, language)` | `reproduce_code(tool, args; language)` |
+| Find tools | `search_tools(query)` | `maple_search_tools(query)` | `search_tools(query)` |
+| Plan a multi-source question | `plan_query(question)` | `maple_plan_query(question)` | `plan_query(question)` |
+| Call a tool, raw result | `call_tool(tool, **args)` | `maple_call_tool(tool, ...)` | `call_tool(tool; args...)` |
+| Call a tool, tidy rows | `get_data(tool, **args)` | `maple_get_data(tool, ...)` | `get_data(tool; args...)` |
+| Script that re-fetches it | `reproduce_code(tool, args, language)` | `maple_reproduce_code(tool, args, language)` | `reproduce_code(tool, args; language)` |
 
-Each language also has a client object (`Client`, `ms_client()`,
+Each language also has a client object (`Client`, `maple_client()`,
 `MapleStats.Client`) holding the URL, timeout and session; the functions above
 use a default one and take an optional client.
 
@@ -217,7 +258,7 @@ limit), and value typing.
 ## Names and where they live
 
 - Python: distribution `maplestats`, import `maplestats`. R: package
-  `maplestats`, functions prefixed `ms_` (as `cansim` uses `get_cansim_*`, a
+  `maplestats`, functions prefixed `maple_` (as `cansim` uses `get_cansim_*`, a
   prefix keeps tab completion useful). Julia: `MapleStats.jl`. Check each name
   is free on PyPI, CRAN and the General registry before the first release.
 - In this repository, under `clients/python/`, `clients/r/`,

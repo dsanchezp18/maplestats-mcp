@@ -50,13 +50,46 @@ Output on 2026-12-30:
 
 | Call | What it does |
 |---|---|
-| `maple_search(words; source="statcan")` | find tables (`"statcan"`) or series (`"boc"`) |
+| `maple_search(words; source=nothing)` | find data in every source (see Find data) |
+| `maple_query(found[1, :])` | the query of a search row |
 | `maple_table(id)`, `maple_series(names)`, `maple_query(tool; ...)` | start a query |
 | `maple_table(id; transform="yoy_pct_change", frequency="annual")` | ask the server to compute |
 | `filter(query; Geography="Canada")`, `filter("name" => condition, query)` | keep rows |
 | `last(query, n)` | the `n` latest periods of each series |
 | `collect(query)`, `DataFrame(query)` | run it |
 | `maple_citation`, `maple_code` | cite it, or get a script for the publisher's data |
+
+## Find data
+
+`maple_search` asks every source at once (the server's `data_search`) and returns
+a `DataFrame`, best match first, with the `tool` and `arguments` that fetch each
+row.
+
+```julia
+found = maple_search("policy rate")
+found[:, [:source, :id, :title, :tool]]
+maple_query(found[1, :]) |> DataFrame
+
+# The id of a StatCan table or a Bank of Canada series starts a query too
+maple_series(found.id[1]) |> q -> last(q, 5) |> DataFrame
+maple_search("consumer price index"; source="statcan", limit=5)
+maple_search("building permits Ottawa")
+```
+
+`source` takes one or a vector of a source (`"statcan"` tables, `"boc"`,
+`"cmhc"`, `"eurostat"`, `"ckan:on"`), a family (`"ckan"`, `"socrata"`,
+`"arcgis_hub"`, `"sdmx"`), a city or province name, or a group (`"statcan"`,
+`"federal"`, `"provincial"`, `"cities"`, `"international"`, `"tools"`).
+`"alberta"` is the Alberta Economic Dashboard and `"quebec"` the Institut de la
+statistique du Québec. Without it every source is asked (city portals only when
+the query names the city). `limit` (20, at most 100), `per_source` and
+`timeout_seconds` (2 to 40) bound the search; `lang="fr"` searches in French.
+
+A source that does not answer is named in a warning and listed in
+`metadata(found, "failed")`; those not asked are in `metadata(found, "skipped")`.
+`needs` names the arguments the search could not fill: give them to
+`maple_query(found[1, :]; name=value)`. A StatCan table row runs its metadata
+tool; use `maple_table` for the data.
 
 The result has `ref_date`, one column per dimension of a table, and `value`.
 

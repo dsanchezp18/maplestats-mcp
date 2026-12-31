@@ -30,7 +30,7 @@ maple_series(
 }
 \arguments{
 \item{table}{Table number (`"18-10-0004"`) or product id (`18100004`), as
-[maple_search()] returns it in `id`.}
+[maple_search()] returns it in the `id` of a `"statcan"` table.}
 
 \item{transform}{A computation the server does from the published levels:
 `"level"` (none), `"diff"`, `"pct_change"`, `"yoy_diff"`,

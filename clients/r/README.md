@@ -13,6 +13,45 @@ Install the development version from GitHub:
 pak::pak("dsanchezp18/maplestats-mcp/clients/r")
 ```
 
+## Find data
+
+`maple_search()` asks every source at once (the server's `data_search`) and
+returns a tibble, best match first. Each row has the `tool` and `arguments`
+that fetch it, so `maple_query(found[1, ])` runs it.
+
+```r
+found <- maple_search("policy rate")
+found[c("source", "id", "title", "tool")]
+maple_query(found[1, ]) |> collect()
+
+# The id of a StatCan table or a Bank of Canada series starts a query too
+maple_series(found$id[[1]]) |> slice_tail(n = 5)
+tables <- maple_search("consumer price index", source = "statcan", limit = 5)
+maple_table("18-10-0004")
+
+# A place in the query brings its city or provincial portals
+maple_search("building permits Ottawa")
+
+cmhc <- maple_search("vacancy rate", source = "cmhc")
+maple_cmhc(cmhc$id[[1]], survey = cmhc$survey[[1]])
+```
+
+`source` takes one or more of a source (`"statcan"` tables, `"boc"`, `"cmhc"`,
+`"eurostat"`, `"ckan:on"`), a family (`"ckan"`, `"socrata"`, `"arcgis_hub"`,
+`"sdmx"`), a city or province name, or a group (`"statcan"`, `"federal"`,
+`"provincial"`, `"cities"`, `"international"`, `"tools"`). `"alberta"` is the
+Alberta Economic Dashboard and `"quebec"` the Institut de la statistique du
+Québec. Without it every source is asked (city portals only when the query
+names the city). `limit` (20, at most 100), `per_source` and `timeout_seconds`
+(2 to 40) bound the search; `lang = "fr"` searches in French.
+
+A source that does not answer is named in a warning (class
+`maplestats_warning`) and listed in `attr(found, "failed")`; those not asked
+are in `attr(found, "skipped")`. `needs` names the arguments the search could
+not fill: give them to `maple_query()` by name, as in
+`maple_query(row, name = value)`. A StatCan table row runs its metadata
+tool; use `maple_table()` for the data.
+
 ## Pipelines
 
 Start a query and narrow it with `dplyr`. It runs when you print or use it, and
@@ -20,7 +59,7 @@ keeps what it fetched; build it again to fetch newer data.
 
 | Step | Functions |
 |---|---|
-| Find data | `maple_search(source = "statcan", "boc", "cmhc", "alberta" or "quebec")`; `id` feeds the next step |
+| Find data | `maple_search()`, over every source; see [Find data](#find-data) |
 | Start a query | `maple_table()`, `maple_series()`, `maple_cmhc()`, `maple_alberta()`, `maple_quebec()`, `maple_query()` (any other tool) |
 | Narrow it | `dplyr::filter()`, `dplyr::slice_tail(n = )` |
 | Run it | print it, plot it or use it; `dplyr::collect()` gives the tibble |

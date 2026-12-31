@@ -7,10 +7,7 @@
 maple_query(tool, ..., client = maple_default_client())
 }
 \arguments{
-\item{tool}{Tool name, as [maple_search_tools()] returns it.
-Give it first and
-unnamed when the tool has an argument called `tool` itself:
-`maple_call_tool("feedback_draft_issue", tool = "boc_get_observations")`.}
+\item{tool}{Tool name, or one row of [maple_search()].}
 
 \item{...}{The tool's arguments, by name.}
 
@@ -24,8 +21,14 @@ For sources without a function of their own. Give the tool's arguments here;
 `dplyr` verbs then apply to what it returns, after [dplyr::collect()]. Find
 tools and their arguments with [maple_search_tools()].
 }
+\details{
+A row of [maple_search()] carries its tool and arguments, so it can be given
+instead of a tool name; arguments in `...` are added to the row's, for those
+it lists in `needs`.
+}
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 maple_query("boc_search_series", query = "policy rate", limit = 5)
+maple_query(maple_search("policy rate", source = "boc")[1, ])
 \dontshow{\}) # examplesIf}
 }

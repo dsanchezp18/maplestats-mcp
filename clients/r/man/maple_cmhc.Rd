@@ -49,7 +49,7 @@ series, or for example `"Provinces"`.}
 \item{client}{A client from [maple_client()].}
 
 \item{table}{Table number (`"18-10-0004"`) or product id (`18100004`), as
-[maple_search()] returns it in `id`.}
+[maple_search()] returns it in the `id` of a `"statcan"` table.}
 }
 \value{
 A query object (class `maplestats_query`).
