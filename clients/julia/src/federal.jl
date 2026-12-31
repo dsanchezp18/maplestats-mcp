@@ -105,7 +105,7 @@ function maple_crtc(
     return new_query(:crtc, "telecom_get_market_table", arguments, client, lang)
 end
 
-const FEDERAL_KINDS = (:osfi, :ircc, :crtc)
+const FEDERAL_KINDS = (:osfi, :ircc, :crtc, :trade, :census, :climate, :worldbank, :oecd)
 
 # IRCC's columns that are not dimensions.
 const IRCC_MEASURES = ("ref_date", "value", "cells", "suppressed_cells")
@@ -130,6 +130,12 @@ end
 
 """Whether the server can select these rows itself."""
 function sendable(q::Query, column, values)
+    if q.kind == :trade
+        return column in ("hs_code", "partner", "province") && !haskey(q.arguments, column)
+    elseif q.kind == :census
+        column in ("geo", "geography") && return !haskey(q.arguments, "geography")
+        return column == "characteristic_code" && !haskey(q.arguments, "characteristic")
+    end
     if q.kind == :osfi
         column == "data_point" && return !haskey(q.arguments, "data_point")
         column == "institution" && return get(q.arguments, "institution", "all") == "all"
@@ -248,6 +254,8 @@ function federal_plan(q::Query)
                 "lang" => lang,
             )),
         ]
+    elseif q.kind in RESEARCH_KINDS
+        research_requests(q, plan)
     else
         internet = startswith(uppercase(asked["table"]), "N-")
         [
@@ -381,22 +389,26 @@ A quarter or year row is the total of all its months, so a bound on `ref_date` t
 keeps only some of them would pass a whole total off as part of it.
 """
 function refuse_partial(frame::DataFrame, period, steps)
-    months = get(Dict("year" => 11, "quarter" => 2), period, nothing)
-    (months === nothing || !("ref_date" in names(frame))) && return nothing
-    starts = unique(skipmissing(frame.ref_date))
-    ends = [string(Date(d) + Month(months)) for d in starts]
-    for (name, condition) in steps
-        is_period(clean_name(name)) || continue
-        condition isa Tuple ||
-            (condition isa Comparison && condition.f in (>=, >, <=, <)) ||
-            continue
-        any(
-            passes(condition, a, true) != passes(condition, b, true) for
-            (a, b) in zip(starts, ends)
-        ) && throw(
+    months = get(Dict("year" => 12, "quarter" => 3), period, nothing)
+    (months === nothing || !("ref_date" in names(frame)) || nrow(frame) == 0) &&
+        return nothing
+    numbered = copy(frame)
+    numbered[!, ".row"] = 1:nrow(frame)
+
+    # Every condition is tried with `ref_date` moved to each month of its period.
+    for step in steps
+        last(step) isa Latest && continue
+        kept = map(0:(months - 1)) do by
+            moved = copy(numbered)
+            moved[!, "ref_date"] = map(moved.ref_date) do day
+                ismissing(day) ? day : string(Date(day) + Month(by))
+            end
+            apply_steps(moved, [step])[!, ".row"]
+        end
+        allequal(kept) || throw(
             MapleStatsError(
-                "A bound on ref_date keeps only part of a $(period), and each row is " *
-                "the total of all of it. Use period=\"month\", or bounds on whole " *
+                "A condition keeps only part of a $(period), and each row is the " *
+                "total of all of it. Use period=\"month\", or bounds on whole " *
                 "periods.",
             ),
         )
@@ -486,15 +498,20 @@ end
 
 function run_federal(q::Query)
     requests, steps = federal_plan(q)
-    frame, payloads, note, totals = if q.kind == :osfi
-        fetch_osfi(q, requests)
-    elseif q.kind == :ircc
-        fetch_ircc(q, requests)
-    else
-        fetch_crtc(q, requests)
-    end
+    fetch = (;
+        osfi=fetch_osfi,
+        ircc=fetch_ircc,
+        crtc=fetch_crtc,
+        trade=fetch_trade,
+        census=fetch_census,
+        climate=fetch_climate,
+        worldbank=fetch_countries,
+        oecd=fetch_countries,
+    )[q.kind]
+    frame, payloads, note, totals = fetch(q, requests)
 
     q.kind == :ircc && refuse_partial(frame, get_key(first(payloads), "period"), steps)
+    q.kind == :trade && refuse_partial(frame, q.arguments["period"], steps)
 
     data = frame
     for step in steps
@@ -514,7 +531,8 @@ function run_federal(q::Query)
     metadata!(data, "provenance", result_provenance(first(payloads)); style=:note)
     metadata!(data, "tool", q.tool; style=:note)
     metadata!(data, "arguments", first(requests); style=:note)
-    several = length(requests) > 1 || whole_history(q, first(requests))
+    several =
+        length(requests) > 1 || length(payloads) > 1 || whole_history(q, first(requests))
     several && metadata!(data, "several_requests", true; style=:note)
     metadata!(data, "note", note; style=:note)
     totals === nothing || metadata!(data, "published_totals", totals; style=:note)
@@ -526,10 +544,11 @@ function federal_call(q::Query)
     requests, steps = federal_plan(q)
     length(requests) == 1 && !whole_history(q, only(requests)) || throw(
         MapleStatsError(
-            "This query takes several requests; narrow it to one data point and " *
-            "institution to get its script.",
+            "This query takes several requests; narrow it to one series to get its " *
+            "script.",
         ),
     )
+    q.kind == :climate && check_one_page(q, only(requests))
     # A lone `last` sent as latest_n is already in the script.
     sent = haskey(only(requests), "latest_n")
     left = filter(step -> !(sent && last(step) isa Latest), steps)

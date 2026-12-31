@@ -60,7 +60,7 @@ keeps what it fetched; build it again to fetch newer data.
 | Step | Functions |
 |---|---|
 | Find data | `maple_search()`, over every source; see [Find data](#find-data) |
-| Start a query | `maple_table()`, `maple_series()`, `maple_cmhc()`, `maple_alberta()`, `maple_quebec()`, `maple_osfi()`, `maple_ircc()`, `maple_crtc()`, `maple_query()` (any other tool) |
+| Start a query | `maple_table()`, `maple_series()`, `maple_cmhc()`, `maple_alberta()`, `maple_quebec()`, `maple_osfi()`, `maple_ircc()`, `maple_crtc()`, `maple_trade()`, `maple_census()`, `maple_climate()`, `maple_worldbank()`, `maple_oecd()`, `maple_query()` (any other tool) |
 | Narrow it | `dplyr::filter()`, `dplyr::slice_tail(n = )` |
 | Run it | print it, plot it or use it; `dplyr::collect()` gives the tibble |
 | Cite and reproduce | `maple_citation()`, `maple_code()` |
@@ -144,6 +144,46 @@ maple_crtc("MB-F12") |>
   slice_tail(n = 5) |>
   collect()
 ```
+
+### Trade, Census, weather and other countries
+
+```r
+# Car imports from Mexico, the last 12 published months (customs basis,
+# current dollars, not seasonally adjusted)
+maple_trade("imports", "870323", partner = "MX") |>
+  slice_tail(n = 12) |>
+  collect()
+
+# Crude oil exported to the United States by two provinces, whole years
+maple_trade("exports", "2709",
+  partner = "US", province = c("AB", "SK"), period = "year"
+) |>
+  filter(ref_date >= "2023") |>
+  collect()
+
+# 2021 Census: population and median household income
+maple_census(c(1, 229), c("Calgary", "Edmonton")) |>
+  collect()
+
+# Calgary International, July 2025
+maple_climate("3031092") |>
+  filter(ref_date >= "2025-07", ref_date <= "2025-07") |>
+  collect()
+
+# GDP per person in the G7, and unemployment in three countries
+maple_worldbank("NY.GDP.PCAP.PP.KD", compare = "G7") |>
+  filter(ref_date >= "2020") |>
+  collect()
+maple_oecd("unemployment_rate", compare = c("USA", "GBR")) |>
+  filter(ref_date >= "2022") |>
+  collect()
+```
+
+Trade comes from a Statistics Canada web application, not a published API, and
+StatCan may block it or its code lists. Some commodity names and the units then
+come from stored lists or are missing (a message says so), and `maple_code()`
+has no script for it. Census years before 2021 are not covered: StatCan blocks
+scripted downloads of them.
 
 ### Where downloads are kept
 

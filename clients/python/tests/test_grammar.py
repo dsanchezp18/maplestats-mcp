@@ -307,6 +307,11 @@ def test_ircc_refuses_part_of_a_year() -> None:
     query = ms.ircc("T", period="year", client=client)
     with pytest.raises(ms.MapleStatsError, match="only part of a year"):
         query.between("2025-01", "2025-06").collect()
+    inside = pl.col("ref_date").is_between(dt.date(2025, 1, 1), dt.date(2025, 6, 30))
+    whole = {k: v for k, v in arguments.items() if not k.startswith("year_")}
+    client = _replay("ircc_monthly_query", whole, result)
+    with pytest.raises(ms.MapleStatsError, match="only part of a year"):
+        ms.ircc("T", period="year", client=client).filter(inside).collect()
 
 
 def test_osfi_tail_of_every_institution_reads_the_history() -> None:

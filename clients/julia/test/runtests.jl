@@ -181,6 +181,50 @@ end
         @test requests[1]["group_by"] == String[]
     end
 
+    @testset "an IRCC year total is not passed off as part of the year" begin
+        frame = MapleStats.DataFrame(; ref_date=["2024-01-01"], value=[1])
+        steps = ["ref_date" => d -> d <= "2024-06-30"]
+        @test_throws MapleStatsError MapleStats.refuse_partial(frame, "year", steps)
+    end
+
+    @testset "a trade reply that was cut is asked again in shorter periods" begin
+        server = FakeServer()
+        server.override = function (message)
+            message.method == "tools/call" || return nothing
+            asked = message.params.arguments
+            asked.name == "cimt_get_periods" && return answer_with(
+                Dict("first_period" => "2026-01", "latest_period" => "2026-04")
+            )(
+                message
+            )
+            sent = asked.arguments
+            whole = sent.from_period == "2026-01" && sent.to_period == "2026-04"
+            return answer_with(
+                Dict(
+                    "rows" => [Dict("period" => sent.from_period, "value_cad" => 1)],
+                    "truncated" => whole,
+                    "returned_count" => 1,
+                    "total_count" => 2,
+                ),
+            )(
+                message
+            )
+        end
+        data = collect(maple_trade("imports", "87"; client=fake_client(server)))
+        @test string.(data.ref_date) == ["2026-01-01", "2026-03-01"]
+    end
+
+    @testset "census, climate and country queries ask what filter says" begin
+        client = fake_client(FakeServer())
+        plan(q) = first(MapleStats.federal_plan(q))[1]
+        census = filter(maple_census(1; client); geography="Calgary")
+        @test plan(census)["geography_codes"] == ["Calgary"]
+        @test plan(last(maple_climate("3031092"; client), 5))["sortby"] == "-LOCAL_DATE"
+        world = maple_worldbank("X"; compare="G7", client)
+        @test plan(last(world, 3))["most_recent"] == 3
+        @test plan(maple_oecd("inflation"; client))["start_period"] == "1950"
+    end
+
     @testset "one session; tools go through call_tool" begin
         server = FakeServer()
         client = fake_client(server)

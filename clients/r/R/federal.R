@@ -109,7 +109,9 @@ maple_crtc <- function(table,
   )
 }
 
-federal_kinds <- c("osfi", "ircc", "crtc")
+federal_kinds <- c(
+  "osfi", "ircc", "crtc", "trade", "census", "climate", "worldbank", "oecd"
+)
 
 # IRCC's columns that are not dimensions.
 ircc_measures <- c(
@@ -131,6 +133,24 @@ picked <- function(condition) {
 
 # Whether the server can select these rows itself.
 sendable <- function(kind, pick, asked) {
+  if (kind == "trade") {
+    open <- switch(pick$column,
+      hs_code = ,
+      partner = ,
+      province = is.null(asked[[pick$column]]),
+      FALSE
+    )
+    return(open)
+  }
+  if (kind == "census") {
+    open <- switch(pick$column,
+      geo = ,
+      geography = is.null(asked$geography),
+      characteristic_code = is.null(asked$characteristic),
+      FALSE
+    )
+    return(open)
+  }
   if (kind == "osfi") {
     open <- switch(pick$column,
       data_point = is.null(asked$data_point),
@@ -196,9 +216,14 @@ federal_plan <- function(query) {
   requests <- switch(query$kind,
     osfi = osfi_requests(query, chosen, start, end, tail_n),
     ircc = ircc_requests(query, chosen, start, end),
-    crtc = crtc_requests(query, start, end)
+    crtc = crtc_requests(query, start, end),
+    trade = trade_requests(query, chosen, start, end, tail_n),
+    census = census_requests(query, chosen),
+    climate = climate_requests(query, start, end, tail_n),
+    worldbank = worldbank_requests(query, start, end, tail_n),
+    oecd = oecd_requests(query, start, end, tail_n)
   )
-  list(requests = requests, local = local)
+  list(requests = requests, local = local, latest = tail_n)
 }
 
 every_institution <- function(institutions) {
@@ -428,30 +453,36 @@ period_start <- function(periods) {
   as.Date(text)
 }
 
-# A quarter or year row is the total of all its months, so a bound on ref_date
-# that keeps only some of them would pass a whole total off as part of it.
+# A quarter or year row is the total of all its months, so a condition that
+# holds for some of those months and not others would pass a whole total off as
+# part of it. Every condition is tried with ref_date moved to each month.
 refuse_partial <- function(data, period, local) {
-  months <- c(year = 11L, quarter = 2L)[period %||% ""]
-  if (is.na(months) || is.null(data$ref_date)) {
+  months <- c(year = 12L, quarter = 3L)[period %||% ""]
+  if (is.na(months) || is.null(data$ref_date) || nrow(data) == 0) {
     return(invisible())
   }
-  first <- unique(data$ref_date[!is.na(data$ref_date)])
-  last <- as.Date(sprintf(
-    "%s-%02d-01", format(first, "%Y"), as.integer(format(first, "%m")) + months
-  ))
-  for (step in local) {
-    for (condition in step$conditions) {
-      date <- date_comparison(condition$expr, condition$env)
-      if (is.null(date) || !date$op %in% order_ops) next
-      cut <- compare_period(first, date$op, date$value) !=
-        compare_period(last, date$op, date$value)
-      if (any(cut)) {
-        maplestats_abort(paste0(
-          rlang::as_label(condition$expr), " keeps only part of a ", period,
-          ", and each row is the total of all of it. Use period = \"month\", ",
-          "or bounds on whole periods."
-        ))
-      }
+  data$.row <- seq_len(nrow(data))
+  later <- function(dates, by) {
+    total <- as.integer(format(dates, "%Y")) * 12L +
+      as.integer(format(dates, "%m")) - 1L + by
+    as.Date(ifelse(
+      is.na(dates), NA_character_,
+      sprintf("%d-%02d-01", total %/% 12L, total %% 12L + 1L)
+    ))
+  }
+  conditions <- unlist(purrr::map(local, "conditions"), recursive = FALSE)
+  for (condition in conditions) {
+    kept <- purrr::map(seq_len(months) - 1L, \(by) {
+      data$ref_date <- later(data$ref_date, by)
+      step <- list(type = "filter", conditions = list(condition))
+      apply_step(data, step)$.row
+    })
+    if (length(unique(kept)) > 1) {
+      maplestats_abort(paste0(
+        rlang::as_label(condition$expr), " keeps only part of a ", period,
+        ", and each row is the total of all of it. Use period = \"month\", ",
+        "or bounds on whole periods."
+      ))
     }
   }
 }
@@ -542,11 +573,19 @@ run_federal <- function(query) {
   got <- switch(query$kind,
     osfi = fetch_osfi(query, plan$requests),
     ircc = fetch_ircc(query, plan$requests),
-    crtc = fetch_crtc(query, plan$requests)
+    crtc = fetch_crtc(query, plan$requests),
+    trade = fetch_trade(query, plan$requests),
+    census = fetch_census(query, plan$requests),
+    climate = fetch_climate(query, plan$requests, plan$latest),
+    worldbank = fetch_countries(query, plan$requests),
+    oecd = fetch_countries(query, plan$requests)
   )
   data <- got$data
   if (query$kind == "ircc") {
     refuse_partial(data, got$payloads[[1]][["period"]], plan$local)
+  }
+  if (query$kind == "trade") {
+    refuse_partial(data, query$arguments$period, plan$local)
   }
   for (step in plan$local) {
     data <- apply_step(data, step)
@@ -567,12 +606,15 @@ federal_script <- function(query) {
   if (length(plan$requests) != 1 ||
         (query$kind == "osfi" && whole_history(query, plan$requests[[1]]))) {
     maplestats_abort(paste0(
-      "This query takes several requests; narrow it to one data point and ",
-      "institution to get its script."
+      "This query takes several requests; narrow it to one series to get ",
+      "its script."
     ))
   }
   arguments <- plan$requests[[1]]
   local <- plan$local
+  if (query$kind == "climate") {
+    check_one_page(query, arguments, plan$latest)
+  }
 
   # A tail sent as latest_n is already in the script.
   if (!is.null(arguments$latest_n)) {

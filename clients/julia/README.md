@@ -56,6 +56,7 @@ Output on 2026-12-30:
 | `maple_table(id)`, `maple_series(names)`, `maple_query(tool; ...)` | start a query |
 | `maple_cmhc(series)`, `maple_alberta(table)`, `maple_quebec(table)` | CMHC and provincial tables |
 | `maple_osfi(return_id)`, `maple_ircc(table)`, `maple_crtc(table)` | OSFI returns, IRCC monthly and CRTC market tables |
+| `maple_trade(direction, hs_code)`, `maple_census(characteristic, geography)`, `maple_climate(station)`, `maple_worldbank(indicator)`, `maple_oecd(indicator)` | trade, 2021 Census, weather, other countries |
 | `maple_table(id; transform="yoy_pct_change", frequency="annual")` | ask the server to compute |
 | `filter(query; Geography="Canada")`, `filter("name" => condition, query)` | keep rows |
 | `last(query, n)` | the `n` latest periods of each series |
@@ -105,6 +106,38 @@ maple_ircc("ODP-PR-PT_IMMCAT"; group_by=String[], period="year") |>
 # Mobile average revenue per user
 maple_crtc("MB-F12") |> q -> last(q, 5) |> DataFrame
 ```
+
+## Trade, Census, weather and other countries
+
+```julia
+# Car imports from Mexico, the last 12 published months (customs basis,
+# current dollars, not seasonally adjusted)
+maple_trade("imports", "870323"; partner="MX") |> q -> last(q, 12) |> DataFrame
+
+# Crude oil exported to the United States by two provinces, whole years
+filter(
+    "ref_date" => >=("2023"),
+    maple_trade("exports", "2709"; partner="US", province=["AB", "SK"], period="year"),
+) |> DataFrame
+
+# 2021 Census: population and median household income
+maple_census([1, 229], ["Calgary", "Edmonton"]) |> DataFrame
+
+# Calgary International, July 2025
+filter("ref_date" => ("2025-07", "2025-07"), maple_climate("3031092")) |> DataFrame
+
+# GDP per person in the G7, and unemployment in three countries
+filter("ref_date" => >=("2020"), maple_worldbank("NY.GDP.PCAP.PP.KD"; compare="G7")) |>
+DataFrame
+filter("ref_date" => >=("2022"), maple_oecd("unemployment_rate"; compare=["USA", "GBR"])) |>
+DataFrame
+```
+
+Trade comes from a Statistics Canada web application, not a published API, and
+StatCan may block it or its code lists. Some commodity names and the units then
+come from stored lists or are missing (a warning says so), and `maple_code` has
+no script for it. Census years before 2021 are not covered: StatCan blocks
+scripted downloads of them.
 
 ## Find data
 
