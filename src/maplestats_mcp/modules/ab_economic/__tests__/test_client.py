@@ -370,3 +370,12 @@ async def test_other_error_statuses_stay_upstream_errors(httpx_mock):
     with pytest.raises(UpstreamError) as raised:
         await client.list_tables()
     assert not isinstance(raised.value, UpstreamUnavailable)
+
+
+async def test_calls_differing_only_in_limit_share_one_scan(httpx_mock):
+    httpx_mock.add_response(url=_TABLES_URL, json=_TABLES)
+    httpx_mock.add_response(json=[_row("2026-07-01", 1), _row("2026-08-01", 2)])
+    one = await client.get_data("AESO_PowerGen", limit=1)
+    two = await client.get_data("AESO_PowerGen", limit=2)
+    assert [r["Value"] for r in one.rows] == [2]
+    assert [r["Value"] for r in two.rows] == [1, 2]

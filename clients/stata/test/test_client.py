@@ -93,6 +93,10 @@ class ClientTest(unittest.TestCase):
         answers = self.ask(*[request | {"tool": "boc_get_observations"} | more] * times)
         return answers, list(replay_server.Handler.seen)
 
+    def test_a_series_label_cannot_break_out_of_its_do_file_line(self) -> None:
+        answer = self.ask({"do": "series_label", "text": "a\"'\r\ndisplay 1"})[0]
+        self.assertEqual(answer["value"], "a'' display 1")
+
     def test_rows_match_the_python_client(self) -> None:
         names = [name for name in FIXTURES if name not in ("initialize", "tool_error")]
         answers = self.ask(*[{"do": "tidy", "payload": payload(name)} for name in names])
