@@ -21,6 +21,7 @@ import math
 import re
 import unicodedata
 import warnings
+from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any, Self
@@ -317,6 +318,8 @@ class Query:
     _tool = ""
     _can_tail = True
     _can_span = True
+    # Whether tail() is asked of the server as a latest-n.
+    _sends_tail = True
 
     def __init__(
         self, arguments: dict[str, Any], client: Client, lang: str = "en"
@@ -513,14 +516,21 @@ class Query:
         combined = self._tool == "boc_get_observations"
         combined = combined and "frequency" in self._arguments
         pushed = isinstance(tail, _Tail) and not blocked and not combined
+        pushed = pushed and self._sends_tail
         latest = tail.n if isinstance(tail, _Tail) and pushed else None
         spans = [] if latest else [s for s in before if isinstance(s, _Span)]
         start = max((_day(s.start, False) for s in spans if s.start), default=None)
         end = min((_day(s.end, True) for s in spans if s.end), default=None)
         self._unapplied = [
-            str(s) for s in local if s not in spans and not (latest and s is tail)
+            str(s)
+            for s in local
+            if not (s in spans and self._sends_span(s)) and not (latest and s is tail)
         ]
         return local, latest, start, end
+
+    def _sends_span(self, span: _Span) -> bool:
+        """Whether the request holds exactly this between()."""
+        return True
 
     def _keys(self, data: pl.DataFrame) -> list[str]:
         """The columns that tell one series from another."""
@@ -1081,6 +1091,11 @@ class CmhcQuery(Query):
     """A CMHC Housing Market Information Portal table, one row per cell."""
 
     _tool = "cmhc_get_table_data"
+    _sends_tail = False
+
+    def _sends_span(self, span: _Span) -> bool:
+        return False
+
     # Filters the server applies itself.
     _SERVER = ("dwelling_type", "dwelling_type_desc_en", "season")
     _PLACES = ("geo", "geography", "province", "metro", "cma")
@@ -1291,6 +1306,7 @@ class AlbertaQuery(Query):
     """An Alberta Economic Dashboard table."""
 
     _tool = "ab_economic_get_data"
+    _sends_tail = False
 
     def _keys(self, data: pl.DataFrame) -> list[str]:
         return [c for c in data.columns if c not in ("ref_date", "value")]
@@ -1404,6 +1420,11 @@ class IsqQuery(Query):
     _can_tail = False
     _can_span = False
 
+    def __init__(
+        self, arguments: dict[str, Any], client: Client, lang: str = "fr"
+    ) -> None:
+        super().__init__(arguments | {"lang": lang}, client, lang)
+
     def _run(self) -> Result:
         local = self._plan(lambda where: False)[0]
         raws, rows, offset = [], [], 0
@@ -1466,6 +1487,40 @@ def _years(
     return {name: int(day[:4]) for name, day in bounds if day}
 
 
+def _whole_years(span: _Span) -> bool:
+    start = _day(span.start, False) if span.start else "-01-01"
+    end = _day(span.end, True) if span.end else "-12-31"
+    return start.endswith("-01-01") and end.endswith("-12-31")
+
+
+def _refuse_partial(periods: list[str], months: int, steps: list[_Step]) -> None:
+    """Raise when a period bound keeps only some months of a summed row."""
+    firsts = [dt.date.fromisoformat(p) for p in periods]
+    lasts = [d.replace(month=d.month + months) for d in firsts]
+    pair = [pl.DataFrame({"ref_date": days}) for days in (firsts, lasts)]
+    for step in steps:
+        tests: list[pl.Expr] = []
+        if isinstance(step, _Span):
+            if step.start:
+                start = dt.date.fromisoformat(_day(step.start, False))
+                tests.append(pl.col("ref_date") >= start)
+            if step.end:
+                end = dt.date.fromisoformat(_day(step.end, True))
+                tests.append(pl.col("ref_date") <= end)
+        elif isinstance(step, _Where) and step.expr is not None:
+            op = _node(step.expr).get("BinaryExpr", {}).get("op")
+            if step.roots == ["ref_date"] and op in ("Lt", "LtEq", "Gt", "GtEq"):
+                tests.append(step.expr)
+        for test in tests:
+            first, last = (frame.select(test).to_series() for frame in pair)
+            if not first.equals(last):
+                raise MapleStatsError(
+                    f"{step} keeps only part of a {'year' if months > 2 else 'quarter'}, "
+                    "and each row is the total of all of it. Use period='month', or "
+                    "bounds on whole periods."
+                )
+
+
 class OsfiQuery(Query):
     """An OSFI financial return: one row per period, institution and data point."""
 
@@ -1502,11 +1557,25 @@ class OsfiQuery(Query):
                 f'ms.query("osfi_search_data_points", return_id="{asked["return_id"]}",'
                 ' query="total assets").'
             )
-        institutions = chosen.get("institution") or [asked.get("institution")]
+        # A test run here, such as a function, needs every institution's rows.
+        tested = any(
+            isinstance(s, _Where) and "institution" in map(clean_name, s.roots)
+            for s in local
+        )
+        given = asked.get("institution") or ("all" if tested else None)
+        institutions = chosen.get("institution") or [given]
         if len(points) * len(institutions) > MAX_SERIES:
             raise MapleStatsError(
                 "That is more series than a query fetches; narrow it."
             )
+
+        # latest_n counts the periods of the whole request, so for every
+        # institution the history is read and the latest of each is cut here.
+        everyone = any(str(who).lower() == "all" for who in institutions)
+        tails = any(isinstance(s, _Tail) for s in local)
+        history = everyone and (tails or tested) and not (start or end)
+        if history:
+            latest = None
 
         # A quarterly return takes fiscal quarters, not days.
         if start or end:
@@ -1531,19 +1600,52 @@ class OsfiQuery(Query):
                 "lang": asked.get("lang"),
             }
             call |= {k: v for k, v in extra.items() if v is not None}
-            self._requests.append((self._tool, call))
-            raw = self._client.call_tool(self._tool, **call)
-            _refuse_trimmed(self._tool, raw)
-            raws.append(raw)
-            rows += raw["rows"]
+            found = self._history(call) if history else [self._one(call)]
+            raws += found
+            rows += [row for raw in found for row in raw["rows"]]
         # No unit, and the newest period of a total can be incomplete.
         notes = dict.fromkeys(
             f"{provenance(r).get('coverage')} ({r.get('period_basis')})" for r in raws
         )
         warnings.warn(" ".join(notes), stacklevel=4)
         names = ("ref_date", "institution", "data_point", "label", "value")
+        keys = Counter(
+            (row.get("ref_date"), row.get("institution"), row.get("data_point"))
+            for row in rows
+        )
+        if twice := sorted({str(k[0]) for k, n in keys.items() if n > 1}):
+            warnings.warn(
+                f"{len(twice)} period(s) have two or more rows for one institution and "
+                f"data point, under different labels, as OSFI publishes them "
+                f"({', '.join(twice[:3])}): pick by label before summing or plotting.",
+                stacklevel=4,
+            )
         data = _frame([{name: row.get(name) for name in names} for row in rows])
         return self._finish(self._apply(data, local), raws)
+
+    def _one(self, call: dict[str, Any]) -> dict[str, Any]:
+        self._requests.append((self._tool, call))
+        raw = self._client.call_tool(self._tool, **call)
+        _refuse_trimmed(self._tool, raw)
+        return raw
+
+    def _history(self, call: dict[str, Any]) -> list[dict[str, Any]]:
+        """Every row of a data point, a calendar year a request, newest year back."""
+        newest = self._one(call | {"latest_n": 1})["rows"][0]["ref_date"]
+        low, high = ("-Q1", "-Q4") if "Q" in newest else ("-01", "-12")
+        raws: list[dict[str, Any]] = []
+        for year in range(int(newest[:4]), 1900, -1):
+            try:
+                raw = self._one(
+                    call | {"start": f"{year}{low}", "end": f"{year}{high}"}
+                )
+            except MapleStatsError as error:
+                # The first year with no rows is before the data begins.
+                if re.search("no (rows|periods) in|aucune (ligne|période)", str(error)):
+                    break
+                raise
+            raws.insert(0, raw)
+        return raws
 
 
 def _period_start(period: str | None) -> str | None:
@@ -1558,6 +1660,10 @@ class IrccQuery(Query):
     """An IRCC monthly table: one row per period and group."""
 
     _tool = "ircc_monthly_query"
+    _sends_tail = False
+
+    def _sends_span(self, span: _Span) -> bool:
+        return _whole_years(span)
 
     def _keys(self, data: pl.DataFrame) -> list[str]:
         return [c for c in data.columns if c not in _IRCC_MEASURES]
@@ -1619,6 +1725,10 @@ class IrccQuery(Query):
         )
         if partial:
             warnings.warn(partial[0], stacklevel=4)
+        months = {"year": 11, "quarter": 2}.get(str(raws[0].get("period")))
+        if months:
+            starts = {_period_start(r.get("period")) for r in rows}
+            _refuse_partial(sorted(s for s in starts if s), months, local)
         keys = dict.fromkeys(k for r in rows for k in r.get("dimensions") or {})
         data = _frame(
             [
@@ -1641,6 +1751,10 @@ class CrtcQuery(Query):
     """A CRTC sector market table: one row per year and series."""
 
     _tool = "telecom_get_market_table"
+    _sends_tail = False
+
+    def _sends_span(self, span: _Span) -> bool:
+        return _whole_years(span)
 
     def _keys(self, data: pl.DataFrame) -> list[str]:
         return ["block", "series", "qualifier"]

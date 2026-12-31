@@ -1076,14 +1076,6 @@ script_call <- function(query) {
   } else {
     plan$local
   }
-  local <- purrr::map(local, \(step) {
-    if (step$type == "filter") {
-      step$conditions <- purrr::map(
-        step$conditions, \(c) rlang::new_quosure(c$expr, c$env)
-      )
-    }
-    step
-  })
   text <- step_text(local)
   if (query$kind == "alberta") {
     text <- c(text, "the API returns at most the 2000 latest rows a request")

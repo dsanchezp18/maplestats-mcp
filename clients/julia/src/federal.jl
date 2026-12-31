@@ -5,8 +5,11 @@
 """
     maple_osfi(return_id; data_point = nothing, institution = nothing, lang = "en", client)
 
-Start a query for an OSFI financial return of banks or insurers: one row per period,
-institution and data point. `return_id` is such as `"banks:M4"`, or the `id` of an
+Start a query for an OSFI financial return of banks or insurers: rows by period,
+institution and data point. OSFI publishes some periods twice under different labels
+(banks:M4 in late 2017); a query warns when it has them.
+With `institution="all"`, `last` keeps the latest periods of each institution, closed
+ones too; the history is read a year a request, which takes about a minute. `return_id` is such as `"banks:M4"`, or the `id` of an
 `"osfi"` row of [`maple_search`](@ref). Find a data point's address with
 `maple_query("osfi_search_data_points"; return_id="banks:M4", query="total assets")`.
 `institution` is a name or OSFI Id, or `"all"`; `nothing` is the industry total.
@@ -46,8 +49,15 @@ dimension and the years of a condition on `ref_date` are done by the server.
 IRCC suppresses counts from 1 to 4: `value` counts them as 0 and `suppressed_cells`
 says how many. `ref_date` is the first day of the month, quarter or year.
 
+One reply holds a few hundred rows (about 600) and a query reads older ones a whole
+year at a time, so a single year must fit in one reply. With a table of many
+dimensions, give `group_by`, a condition on a dimension or `period="year"`; a year
+alone may still be too big. The year-end (December 31) tables hold `"Total"` rows
+beside their parts: filter them out before summing, or drop that dimension with
+`group_by`, so IRCC's own total is used.
+
 ```julia
-maple_ircc("ODP-PR-ProvImmCat"; group_by=String[], period="year") |>
+maple_ircc("ODP-PR-PT_IMMCAT"; group_by=String[], period="year") |>
     filter("province_territory" => "Alberta") |>
     filter("ref_date" => >=("2020")) |>
     DataFrame
@@ -104,6 +114,8 @@ const IRCC_MEASURES = ("ref_date", "value", "cells", "suppressed_cells")
 function kept_values(condition)
     condition isa AbstractString && return [String(condition)]
     values = if condition isa Union{AbstractVector,AbstractSet}
+        collect(condition)
+    elseif condition isa Tuple
         collect(condition)
     elseif condition isa Base.Fix2{typeof(==)}
         [condition.x]
@@ -184,7 +196,8 @@ function federal_plan(q::Query)
                 "\"$(asked["return_id"])\", query=\"total assets\").",
             ),
         )
-        institutions = get(plan.chosen, "institution", [get(asked, "institution", nothing)])
+        given = local_institution(q) ? "all" : nothing
+        institutions = get(plan.chosen, "institution", [get(asked, "institution", given)])
         length(points) * length(institutions) > MAX_SERIES && throw(
             MapleStatsError("That is more series than a query fetches; narrow it.")
         )
@@ -202,13 +215,16 @@ function federal_plan(q::Query)
             end
         end
         bounded = start !== nothing || stop !== nothing
+        # latest_n counts the periods of the whole request, so for every institution
+        # the history is read and the latest of each is cut here.
+        latest = bounded || any(every_institution, institutions) ? nothing : plan.latest
         # One request per series, so that latest_n counts the periods of each.
         [
             compact((
                 "return_id" => asked["return_id"],
                 "data_point" => point,
                 "institution" => who,
-                "latest_n" => bounded ? nothing : plan.latest,
+                "latest_n" => latest,
                 "start" => start,
                 "end" => stop,
                 "lang" => lang,
@@ -271,12 +287,63 @@ function number(rows, name)
     ]
 end
 
-function fetch_osfi(q::Query, requests)
-    payloads = map(requests) do arguments
-        payload = call_server_tool(q.client, q.tool, arguments)
-        refuse_trimmed(payload, q.tool)
-        return payload
+every_institution(who) = who !== nothing && lowercase(who) == "all"
+
+"""Whether a condition tests the institution in some way the server cannot."""
+function local_institution(q::Query)
+    return any(q.conditions) do (name, condition)
+        return name != "" &&
+               clean_name(name) == "institution" &&
+               kept_values(condition) === nothing
     end
+end
+
+"""Whether a request needs the history of every institution."""
+function whole_history(q::Query, arguments)
+    return every_institution(get(arguments, "institution", nothing)) &&
+           !haskey(arguments, "start") &&
+           !haskey(arguments, "end") &&
+           (local_institution(q) || any(c -> last(c) isa Latest, q.conditions))
+end
+
+"""One OSFI reply, refused when it left rows out."""
+function osfi_reply(q::Query, arguments)
+    payload = call_server_tool(q.client, q.tool, arguments)
+    refuse_trimmed(payload, q.tool)
+    return payload
+end
+
+"""Every row of a data point, a calendar year a request, from the newest year back."""
+function osfi_history(q::Query, arguments)
+    probe = merge(arguments, Dict{String,Any}("latest_n" => 1))
+    newest = String(first(osfi_reply(q, probe).rows).ref_date)
+    low, high = occursin("Q", newest) ? ("-Q1", "-Q4") : ("-01", "-12")
+    payloads = Any[]
+    for year in parse(Int, newest[1:4]):-1:1900
+        bounds = Dict{String,Any}("start" => "$(year)$(low)", "end" => "$(year)$(high)")
+        payload = try
+            osfi_reply(q, merge(arguments, bounds))
+        catch error
+            # The first year with no rows is before the data begins.
+            error isa MapleStatsError && occursin(
+                r"no (rows|periods) in|aucune (ligne|période)",
+                sprint(showerror, error),
+            ) || rethrow()
+            break
+        end
+        pushfirst!(payloads, payload)
+    end
+    return payloads
+end
+
+function fetch_osfi(q::Query, requests)
+    payloads = reduce(
+        vcat,
+        [
+            whole_history(q, a) ? osfi_history(q, a) : Any[osfi_reply(q, a)] for
+            a in requests
+        ],
+    )
     rows = [row for payload in payloads for row in payload.rows]
     frame = DataFrame(
         "ref_date" => field(rows, "ref_date"),
@@ -286,6 +353,13 @@ function fetch_osfi(q::Query, requests)
         "value" => number(rows, "value"),
     )
     frame[!, ".series"] = string.(frame.institution, " ", frame.data_point)
+
+    keys = frame[!, ["ref_date", "institution", "data_point"]]
+    twice = sort(unique(string.(keys.ref_date[DataFrames.nonunique(keys)])))
+    isempty(twice) ||
+        @warn "$(length(twice)) period(s) have two or more rows for one institution " *
+            "and data point, under different labels, as OSFI publishes them " *
+            "($(join(first(twice, 3), ", "))): pick by label before summing or plotting."
 
     # No unit, and the newest period of a total can be incomplete.
     notes = unique([
@@ -300,6 +374,34 @@ function period_start(period)
     ismissing(period) && return missing
     day = as_day(String(period), false)
     return length(day) == 10 ? day : day * "-01-01"
+end
+
+"""
+A quarter or year row is the total of all its months, so a bound on `ref_date` that
+keeps only some of them would pass a whole total off as part of it.
+"""
+function refuse_partial(frame::DataFrame, period, steps)
+    months = get(Dict("year" => 11, "quarter" => 2), period, nothing)
+    (months === nothing || !("ref_date" in names(frame))) && return nothing
+    starts = unique(skipmissing(frame.ref_date))
+    ends = [string(Date(d) + Month(months)) for d in starts]
+    for (name, condition) in steps
+        is_period(clean_name(name)) || continue
+        condition isa Tuple ||
+            (condition isa Comparison && condition.f in (>=, >, <=, <)) ||
+            continue
+        any(
+            passes(condition, a, true) != passes(condition, b, true) for
+            (a, b) in zip(starts, ends)
+        ) && throw(
+            MapleStatsError(
+                "A bound on ref_date keeps only part of a $(period), and each row is " *
+                "the total of all of it. Use period=\"month\", or bounds on whole " *
+                "periods.",
+            ),
+        )
+    end
+    return nothing
 end
 
 # The server sends at most 5,000 rows, the newest ones: older years are asked for
@@ -392,6 +494,8 @@ function run_federal(q::Query)
         fetch_crtc(q, requests)
     end
 
+    q.kind == :ircc && refuse_partial(frame, get_key(first(payloads), "period"), steps)
+
     data = frame
     for step in steps
         nrow(data) == 0 && break
@@ -410,6 +514,8 @@ function run_federal(q::Query)
     metadata!(data, "provenance", result_provenance(first(payloads)); style=:note)
     metadata!(data, "tool", q.tool; style=:note)
     metadata!(data, "arguments", first(requests); style=:note)
+    several = length(requests) > 1 || whole_history(q, first(requests))
+    several && metadata!(data, "several_requests", true; style=:note)
     metadata!(data, "note", note; style=:note)
     totals === nothing || metadata!(data, "published_totals", totals; style=:note)
     return data
@@ -418,7 +524,7 @@ end
 """The one call `maple_code` asks a script for."""
 function federal_call(q::Query)
     requests, steps = federal_plan(q)
-    length(requests) == 1 || throw(
+    length(requests) == 1 && !whole_history(q, only(requests)) || throw(
         MapleStatsError(
             "This query takes several requests; narrow it to one data point and " *
             "institution to get its script.",

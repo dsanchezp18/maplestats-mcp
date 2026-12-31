@@ -45,7 +45,7 @@ the industry total, unless `filter(institution == )` names some.}
 
 \item{client}{A client from [maple_client()].}
 
-\item{table}{An IRCC table id, e.g. `"ODP-PR-ProvImmCat"`, or a CRTC tab,
+\item{table}{An IRCC table id, e.g. `"ODP-PR-PT_IMMCAT"`, or a CRTC tab,
 e.g. `"MB-F12"`: the `id` of an `"ircc_monthly"` or `"telecom"` row of
 [maple_search()].}
 
@@ -71,8 +71,12 @@ Like [maple_table()]: start a pipeline, use `filter()` and `slice_tail()`,
 and print or use the query.
 }
 \details{
-`maple_osfi()` reads one return that banks and insurers file with OSFI, one
-row per period, institution and data point. Find a data point's address with
+`maple_osfi()` reads one return that banks and insurers file with OSFI, with
+rows by period, institution and data point; OSFI publishes some periods twice
+under different labels (banks:M4 in late 2017), and a query warns of them.
+With `institution = "all"`, `slice_tail(n = )` keeps the n latest periods of
+each institution, closed ones too; the history is read a year a request,
+which takes about a minute. Find a data point's address with
 `maple_query("osfi_search_data_points", return_id = "banks:M4", query =
 "total assets")`. OSFI's files state no unit, and the newest month of an
 industry total can be badly incomplete: each query warns you of both.
@@ -86,6 +90,14 @@ Counts from 1 to 4 are suppressed by IRCC: `value` counts them as 0 and
 `suppressed_cells` says how many there are. `ref_date` is the first day of
 the month, quarter or year.
 
+One reply holds a few hundred rows (about 600) and a query reads older ones
+a whole year at a time, so a single year must fit in one reply. With a table
+of many dimensions, give `group_by`, a condition on a dimension or
+`period = "year"`; a year alone may still be too big. The year-end
+(December 31) tables hold `"Total"` rows beside their parts: filter them out
+before summing, or drop that dimension with `group_by`, so IRCC's own total
+is used.
+
 `maple_crtc()` reads one table of the CRTC's mobile or fixed Internet sector
 workbooks, one row per year and series; `ref_date` is 1 January of the year.
 }
@@ -94,7 +106,7 @@ workbooks, one row per year and series; `ref_date` is 1 January of the year.
 library(dplyr)
 maple_osfi("banks:M4", data_point = "0488") |>
   slice_tail(n = 12)
-maple_ircc("ODP-PR-ProvImmCat", group_by = character(), period = "year") |>
+maple_ircc("ODP-PR-PT_IMMCAT", group_by = character(), period = "year") |>
   filter(province_territory == "Alberta", ref_date >= "2020")
 maple_crtc("MB-F12") |>
   slice_tail(n = 5)

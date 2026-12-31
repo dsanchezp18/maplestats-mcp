@@ -7,8 +7,12 @@
 #' Like [maple_table()]: start a pipeline, use `filter()` and `slice_tail()`,
 #' and print or use the query.
 #'
-#' `maple_osfi()` reads one return that banks and insurers file with OSFI, one
-#' row per period, institution and data point. Find a data point's address with
+#' `maple_osfi()` reads one return that banks and insurers file with OSFI, with
+#' rows by period, institution and data point; OSFI publishes some periods twice
+#' under different labels (banks:M4 in late 2017), and a query warns of them.
+#' With `institution = "all"`, `slice_tail(n = )` keeps the n latest periods of
+#' each institution, closed ones too; the history is read a year a request,
+#' which takes about a minute. Find a data point's address with
 #' `maple_query("osfi_search_data_points", return_id = "banks:M4", query =
 #' "total assets")`. OSFI's files state no unit, and the newest month of an
 #' industry total can be badly incomplete: each query warns you of both.
@@ -22,6 +26,14 @@
 #' `suppressed_cells` says how many there are. `ref_date` is the first day of
 #' the month, quarter or year.
 #'
+#' One reply holds a few hundred rows (about 600) and a query reads older ones
+#' a whole year at a time, so a single year must fit in one reply. With a table
+#' of many dimensions, give `group_by`, a condition on a dimension or
+#' `period = "year"`; a year alone may still be too big. The year-end
+#' (December 31) tables hold `"Total"` rows beside their parts: filter them out
+#' before summing, or drop that dimension with `group_by`, so IRCC's own total
+#' is used.
+#'
 #' `maple_crtc()` reads one table of the CRTC's mobile or fixed Internet sector
 #' workbooks, one row per year and series; `ref_date` is 1 January of the year.
 #'
@@ -31,7 +43,7 @@
 #'   `filter(data_point == )`.
 #' @param institution An institution's name or OSFI Id, or `"all"`. `NULL` is
 #'   the industry total, unless `filter(institution == )` names some.
-#' @param table An IRCC table id, e.g. `"ODP-PR-ProvImmCat"`, or a CRTC tab,
+#' @param table An IRCC table id, e.g. `"ODP-PR-PT_IMMCAT"`, or a CRTC tab,
 #'   e.g. `"MB-F12"`: the `id` of an `"ircc_monthly"` or `"telecom"` row of
 #'   [maple_search()].
 #' @param group_by The dimensions to keep; the others are summed over.
@@ -49,7 +61,7 @@
 #' library(dplyr)
 #' maple_osfi("banks:M4", data_point = "0488") |>
 #'   slice_tail(n = 12)
-#' maple_ircc("ODP-PR-ProvImmCat", group_by = character(), period = "year") |>
+#' maple_ircc("ODP-PR-PT_IMMCAT", group_by = character(), period = "year") |>
 #'   filter(province_territory == "Alberta", ref_date >= "2020")
 #' maple_crtc("MB-F12") |>
 #'   slice_tail(n = 5)
@@ -189,6 +201,59 @@ federal_plan <- function(query) {
   list(requests = requests, local = local)
 }
 
+every_institution <- function(institutions) {
+  any(tolower(institutions) == "all")
+}
+
+local_institution <- function(query) {
+  purrr::some(query$steps, \(step) {
+    purrr::some(step$conditions, \(condition) {
+      expr <- rlang::quo_get_expr(condition)
+      "institution" %in% all.vars(expr) && is.null(picked(list(
+        expr = expr, env = rlang::quo_get_env(condition)
+      )))
+    })
+  })
+}
+
+# Whether a request needs the history of every institution.
+whole_history <- function(query, arguments) {
+  every_institution(arguments$institution) &&
+    is.null(arguments$start) && is.null(arguments$end) &&
+    (local_institution(query) ||
+      purrr::some(query$steps, \(step) step$type == "tail"))
+}
+
+# Every institution's rows of one data point, a calendar year a request, from
+# the newest year back to the first year with none.
+osfi_history <- function(query, arguments) {
+  ask <- function(extra) {
+    call_server_tool(query$client, query$tool, c(arguments, extra), "full")
+  }
+  newest <- ask(list(latest_n = 1))[["rows"]][[1]][["ref_date"]]
+  year <- as.integer(substr(newest, 1, 4))
+  quarterly <- grepl("Q", newest)
+  payloads <- list()
+  repeat {
+    bounds <- paste0(year, if (quarterly) c("-Q1", "-Q4") else c("-01", "-12"))
+    payload <- rlang::try_fetch(
+      ask(list(start = bounds[[1]], end = bounds[[2]])),
+      maplestats_error = \(error) {
+        missing <- "no (rows|periods) in|aucune (ligne|p\u00e9riode)"
+        if (!stringr::str_detect(conditionMessage(error), missing)) {
+          rlang::zap()
+        }
+        NULL
+      }
+    )
+    if (is.null(payload)) {
+      return(payloads)
+    }
+    payloads <- c(list(payload), payloads)
+    year <- year - 1L
+  }
+}
+
 # One request per data point and institution, so that latest_n counts the
 # periods of each series.
 osfi_requests <- function(query, chosen, start, end, tail_n) {
@@ -202,6 +267,11 @@ osfi_requests <- function(query, chosen, start, end, tail_n) {
     ))
   }
   institutions <- chosen$institution %||% asked$institution
+
+  # A test run here, such as str_detect(), needs every institution's rows.
+  if (is.null(institutions) && local_institution(query)) {
+    institutions <- "all"
+  }
 
   # A quarterly return takes fiscal quarters, not days.
   if (!is.null(start) || !is.null(end)) {
@@ -228,6 +298,12 @@ osfi_requests <- function(query, chosen, start, end, tail_n) {
       end = end,
       lang = if (query$lang == "fr") "fr"
     ))
+  }
+  # latest_n counts the periods of the whole request, so for every institution
+  # the history is read year by year and the latest of each is cut here.
+  if (!is.null(tail_n) && every_institution(institutions) &&
+        is.null(start) && is.null(end)) {
+    tail_n <- NULL
   }
   wanted <- expand.grid(
     point = points, institution = institutions %||% NA_character_,
@@ -296,10 +372,14 @@ field_number <- function(rows, name) {
 
 fetch_osfi <- function(query, requests) {
   payloads <- purrr::map(requests, \(arguments) {
+    if (whole_history(query, arguments)) {
+      return(osfi_history(query, arguments))
+    }
     payload <- call_server_tool(query$client, query$tool, arguments, "full")
     refuse_trimmed(payload, query$tool)
-    payload
-  })
+    list(payload)
+  }) |>
+    purrr::list_flatten()
   rows <- purrr::map(payloads, "rows") |>
     purrr::list_flatten()
   dates <- field_text(rows, "ref_date")
@@ -323,6 +403,16 @@ fetch_osfi <- function(query, requests) {
     )
   }))
   rlang::warn(paste(notes, collapse = " "), class = "maplestats_warning")
+  keys <- data[c("ref_date", "institution", "data_point")]
+  twice <- unique(as.character(keys$ref_date[duplicated(keys)]))
+  if (length(twice) > 0) {
+    rlang::warn(paste0(
+      length(twice), " period(s) have two or more rows for one institution and ",
+      "data point, under different labels, as OSFI publishes them (",
+      paste(utils::head(sort(twice), 3), collapse = ", "),
+      "): pick by label before summing or plotting."
+    ), class = "maplestats_warning")
+  }
   list(data = data, payloads = payloads, note = notes)
 }
 
@@ -336,6 +426,34 @@ period_start <- function(periods) {
     stringr::str_length(periods) == 7 ~ paste0(periods, "-01")
   )
   as.Date(text)
+}
+
+# A quarter or year row is the total of all its months, so a bound on ref_date
+# that keeps only some of them would pass a whole total off as part of it.
+refuse_partial <- function(data, period, local) {
+  months <- c(year = 11L, quarter = 2L)[period %||% ""]
+  if (is.na(months) || is.null(data$ref_date)) {
+    return(invisible())
+  }
+  first <- unique(data$ref_date[!is.na(data$ref_date)])
+  last <- as.Date(sprintf(
+    "%s-%02d-01", format(first, "%Y"), as.integer(format(first, "%m")) + months
+  ))
+  for (step in local) {
+    for (condition in step$conditions) {
+      date <- date_comparison(condition$expr, condition$env)
+      if (is.null(date) || !date$op %in% order_ops) next
+      cut <- compare_period(first, date$op, date$value) !=
+        compare_period(last, date$op, date$value)
+      if (any(cut)) {
+        maplestats_abort(paste0(
+          rlang::as_label(condition$expr), " keeps only part of a ", period,
+          ", and each row is the total of all of it. Use period = \"month\", ",
+          "or bounds on whole periods."
+        ))
+      }
+    }
+  }
 }
 
 # The server sends at most 5,000 rows, the newest ones: older years are asked
@@ -427,6 +545,9 @@ run_federal <- function(query) {
     crtc = fetch_crtc(query, plan$requests)
   )
   data <- got$data
+  if (query$kind == "ircc") {
+    refuse_partial(data, got$payloads[[1]][["period"]], plan$local)
+  }
   for (step in plan$local) {
     data <- apply_step(data, step)
   }
@@ -443,7 +564,8 @@ run_federal <- function(query) {
 # The call maple_code() asks a script for.
 federal_script <- function(query) {
   plan <- federal_plan(query)
-  if (length(plan$requests) != 1) {
+  if (length(plan$requests) != 1 ||
+        (query$kind == "osfi" && whole_history(query, plan$requests[[1]]))) {
     maplestats_abort(paste0(
       "This query takes several requests; narrow it to one data point and ",
       "institution to get its script."

@@ -24,7 +24,7 @@ using DataFrames:
     metadata,
     metadata!,
     metadatakeys
-using Dates: Date, Day, lastdayofmonth, today, unix2datetime
+using Dates: Date, Day, Month, lastdayofmonth, today, unix2datetime
 using HTTP: HTTP
 using JSON3: JSON3
 using p7zip_jll: p7zip

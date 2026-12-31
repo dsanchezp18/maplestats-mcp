@@ -1063,4 +1063,42 @@ end
         @test query.tool == "cmhc_get_table_options"
         @test query.arguments == arguments
     end
+
+    @testset "a French Alberta page cut by the server is paged back" begin
+        server = FakeServer()
+        page(dates, total) = Dict(
+            "rows" => [Dict("Date" => d, "Value" => 1) for d in dates],
+            "total_rows" => total,
+            "returned_count" => length(dates),
+            "provenance" => Dict("limits" => "lignes renvoyées sur 3"),
+        )
+        server.override = function (message)
+            message.method == "tools/call" || return nothing
+            sent = message.params
+            tool = sent.name == "call_tool" ? sent.arguments.name : sent.name
+            tool == "ab_economic_get_table_fields" &&
+                return answer_with(Dict("columns" => []))(message)
+            arguments =
+                sent.name == "call_tool" ? sent.arguments.arguments : sent.arguments
+            reply = if haskey(arguments, :end_date)
+                page(["2025-01-01"], 1)
+            else
+                page(["2025-02-01", "2025-03-01"], 3)
+            end
+            return answer_with(reply)(message)
+        end
+        data = DataFrame(maple_alberta("T"; lang="fr", client=fake_client(server)))
+        @test size(data, 1) == 2
+    end
+
+    @testset "last of every OSFI institution is not sent as latest_n" begin
+        query = maple_osfi(
+            "banks:M4";
+            data_point="0488",
+            institution="all",
+            client=fake_client(FakeServer()),
+        )
+        requests, _ = MapleStats.federal_plan(last(query, 1))
+        @test !haskey(only(requests), "latest_n")
+    end
 end

@@ -80,7 +80,9 @@ found = maple_search("vacancy rate"; source="cmhc")
 maple_cmhc(found.id[1]) |> q -> last(q, 1) |> DataFrame
 
 maple_alberta("UnemploymentRates_14100287") |>
-    filter(; geo_name="Alberta", sex="Both sexes", age="15 years and over") |>
+    filter("geo_name" => "Alberta") |>
+    filter("sex" => "Both sexes") |>
+    filter("age" => "15 years and over") |>
     q -> last(q, 3) |>
     DataFrame
 
@@ -179,7 +181,7 @@ end
 Dimensions and periods in `@filter` are asked of the server, as with `filter`; other
 columns are tested on the rows. Write a dimension as `geography` or
 `products_and_product_groups`. `@filter` compares text, so write whole dates
-(`"2026-01-01"`); `filter(; ref_date = >=("2026"))` also takes a year or a month.
+(`"2026-01-01"`); `filter(q; ref_date = >=("2026"))` also takes a year or a month.
 `@slice_tail(n=12)` is `last(query, 12)`, the 12 latest periods of each series.
 Other verbs (`@mutate`, `@select`, `@arrange`, `@group_by`) come after `collect`.
 

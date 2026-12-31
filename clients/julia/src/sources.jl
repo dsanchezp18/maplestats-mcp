@@ -59,7 +59,9 @@ equalities on a column (`"geo_name" => "Alberta"`) are sent to the dashboard.
 
 ```julia
 maple_alberta("UnemploymentRates_14100287") |>
-    filter(; geo_name="Alberta", sex="Both sexes", age="15 years and over") |>
+    filter("geo_name" => "Alberta") |>
+    filter("sex" => "Both sexes") |>
+    filter("age" => "15 years and over") |>
     q -> last(q, 3) |>
     DataFrame
 ```
@@ -374,8 +376,8 @@ function fetch_alberta(q::Query)
         payload = call_server_tool(q.client, q.tool, request)
         rows, _ = rows_and_left_out(payload)
         page = rows_to_frame(rows)
-        limits = string(something(get_key(result_provenance(payload), "limits"), ""))
-        if !occursin(CUT_WORDS, limits)
+        # The counts say it: the note's wording differs between languages.
+        if payload.returned_count >= payload.total_rows
             push!(pages, page)
             break
         end
@@ -385,7 +387,7 @@ function fetch_alberta(q::Query)
             throw(
                 MapleStatsError(
                     "This is more than the dashboard sends. Narrow it with a " *
-                    "condition on ref_date or a column such as geo_name.",
+                    "condition on ref_date or one value of a column such as geo_name.",
                 ),
             )
         end
