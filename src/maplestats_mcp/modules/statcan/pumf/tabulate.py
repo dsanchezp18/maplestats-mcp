@@ -55,6 +55,7 @@ from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.executor import run_in_pool, run_tabulation
 from maplestats_mcp.shared.http import new_client, request_headers
+from maplestats_mcp.shared.i18n import fr_number
 
 Statistic = Literal["total", "share", "mean", "median", "quantile"]
 _QUANTILES = ("median", "quantile")
@@ -133,7 +134,7 @@ def _pick_members(
             say(
                 f"The {len(picked)} files total {total / 1e6:,.0f} MB, more than this server "
                 "keeps; pool fewer.",
-                f"Les {len(picked)} fichiers totalisent {total / 1e6:,.0f} Mo, plus que ce que "
+                f"Les {len(picked)} fichiers totalisent {fr_number(total / 1e6)} Mo, plus que ce que "
                 "ce serveur conserve ; regroupez-en moins.",
             )
         )
@@ -1693,8 +1694,9 @@ async def tabulate(
                 f"{len(result_rows) - len(cells):,} of {len(result_rows):,} rows are not shown; "
                 f"they hold {missing_share:.1f}% of the weighted count. Page with row_offset "
                 f"(at most {constants.TABLE_ROWS_MAX} rows per call).",
-                f"{len(result_rows) - len(cells)} lignes sur {len(result_rows)} ne sont pas "
-                f"affichées ; elles représentent {missing_share:.1f} % de l'effectif pondéré. "
+                f"{fr_number(len(result_rows) - len(cells))} lignes sur "
+                f"{fr_number(len(result_rows))} ne sont pas "
+                f"affichées ; elles représentent {fr_number(missing_share, 1)} % de l'effectif pondéré. "
                 f"Paginez avec row_offset (au plus {constants.TABLE_ROWS_MAX} lignes par appel).",
             )
         )
