@@ -90,6 +90,9 @@ start a query, narrow it, run it. Nothing is sent until the query is used.
 | CMHC table | `ms.cmhc(series, survey)` | `maple_cmhc(series, survey)` | `maple_cmhc(series; survey)` |
 | Alberta Economic Dashboard | `ms.alberta(table)` | `maple_alberta(table)` | `maple_alberta(table)` |
 | Quebec (ISQ) table | `ms.quebec(table)` (or `ms.isq`) | `maple_quebec(table)` | `maple_quebec(table)` |
+| OSFI financial return | `ms.osfi(return_id, data_point, institution)` | `maple_osfi(return_id, data_point, institution)` | `maple_osfi(return_id; data_point, institution)` |
+| IRCC monthly table | `ms.ircc(table, group_by, period, filters)` | `maple_ircc(table, group_by, period, filters)` | `maple_ircc(table; group_by, period, filters)` |
+| CRTC market table | `ms.crtc(table, sector, series)` | `maple_crtc(table, sector, series)` | `maple_crtc(table; sector, series)` |
 | Any tool | `ms.query(tool, ...)` | `maple_query(tool, ...)` | `maple_query(tool; ...)` |
 | Keep rows | `.filter()`, `.tail(n)`, `.between()` | `filter()`, `slice_tail(n =)` | `filter`, `subset`, `last(q, n)` |
 | Run | `.collect()` | `collect()` | `collect`, `DataFrame` |
@@ -97,7 +100,24 @@ start a query, narrow it, run it. Nothing is sent until the query is used.
 
 The CMHC functions take the same arguments in the same order (`series`, `survey`,
 `dimension`, `breakdown`, `geography`, `year`, `month`, `filters`, `lang`), and
-`series` also takes the `id` of a CMHC search row. Every client downloads a whole
+`series` also takes the `id` of a CMHC search row.
+
+The OSFI, IRCC and CRTC functions take the `id` of an `"osfi"`,
+`"ircc_monthly"` or `"telecom"` search row. All three give `ref_date` as a date
+(a fiscal quarter such as `"2026-Q1"` for OSFI's quarterly returns) and refuse a
+reply the server cut:
+
+- OSFI: `filter()` also takes `data_point` and `institution`; `ref_date` and the
+  tail are sent as `start`, `end` and `latest_n`, one request per series. Each
+  query warns that no unit is stated and that the newest month of a total can be
+  badly incomplete.
+- IRCC: a one-value condition on a dimension and the years of `ref_date` are sent
+  to the server. Longer answers are read a few years at a time; if one year does
+  not fit, the query fails and asks for a narrower one. Suppressed counts stay,
+  counted in `suppressed_cells`.
+- CRTC: the years of `ref_date` are sent; `sector` follows the tab's name.
+
+Every client downloads a whole
 StatCan table (`download`, `maple_download`). Each client's README states what
 `filter` and the other steps take.
 

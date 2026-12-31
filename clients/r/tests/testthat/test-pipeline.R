@@ -230,3 +230,12 @@ test_that("slice_tail() after frequency is not sent as `recent`", {
   plan <- maplestats:::plan_query(dplyr::slice_tail(query, n = 12))
   expect_null(plan$latest)
 })
+
+test_that("an IRCC query sends single values and an empty group_by", {
+  query <- maple_ircc("T", group_by = character(), client = test_client()) |>
+    dplyr::filter(province_territory == "Alberta", ref_date >= "2025")
+  request <- maplestats:::federal_plan(query)$requests[[1]]
+  expect_equal(request$filters, list(province_territory = "Alberta"))
+  expect_equal(request$group_by, I(character()))
+  expect_equal(request$year_from, 2025L)
+})

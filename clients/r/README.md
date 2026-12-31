@@ -60,7 +60,7 @@ keeps what it fetched; build it again to fetch newer data.
 | Step | Functions |
 |---|---|
 | Find data | `maple_search()`, over every source; see [Find data](#find-data) |
-| Start a query | `maple_table()`, `maple_series()`, `maple_cmhc()`, `maple_alberta()`, `maple_quebec()`, `maple_query()` (any other tool) |
+| Start a query | `maple_table()`, `maple_series()`, `maple_cmhc()`, `maple_alberta()`, `maple_quebec()`, `maple_osfi()`, `maple_ircc()`, `maple_crtc()`, `maple_query()` (any other tool) |
 | Narrow it | `dplyr::filter()`, `dplyr::slice_tail(n = )` |
 | Run it | print it, plot it or use it; `dplyr::collect()` gives the tibble |
 | Cite and reproduce | `maple_citation()`, `maple_code()` |
@@ -124,6 +124,26 @@ maple_series("FXUSDCAD") |>
 `collect()` for functions that read the object's structure (`lm()`, `tidyr`
 verbs), for `slice()`, `slice_head()`, `relocate()`, `semi_join()`,
 `anti_join()` and `ungroup()`, and for `maple_download()`'s `arrow` dataset.
+
+### OSFI, IRCC and CRTC
+
+```r
+# Cash held at the Bank of Canada and other regulated institutions, all banks.
+# OSFI states no unit, and the newest month of a total can be far too small.
+maple_osfi("banks:M4", data_point = "0488") |>
+  slice_tail(n = 3) |>
+  collect()
+
+# Permanent residents admitted to Alberta, one total per year
+maple_ircc("ODP-PR-PT_IMMCAT", group_by = character(), period = "year") |>
+  filter(province_territory == "Alberta", ref_date >= "2022") |>
+  collect()
+
+# Mobile average revenue per user
+maple_crtc("MB-F12") |>
+  slice_tail(n = 5) |>
+  collect()
+```
 
 ### Where downloads are kept
 

@@ -328,12 +328,11 @@ Column equalities and the date range for the dashboard's API; every condition is
 applied again to the rows.
 """
 function alberta_request(q::Query)
-    fields =
-        call_server_tool(
-            q.client,
-            "ab_economic_get_table_fields",
-            Dict{String,Any}("table" => q.arguments["table"]),
-        ).columns
+    fields = call_server_tool(
+        q.client,
+        "ab_economic_get_table_fields",
+        Dict{String,Any}("table" => q.arguments["table"]),
+    ).columns
     columns = String[f.name for f in fields]
     cleaned = clean_names(columns)
     filters = Dict{String,Any}()

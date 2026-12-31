@@ -8,8 +8,8 @@ cpi               # in a notebook or print(), shows the data (runs it once)
 cpi.citation      # what to cite
 cpi.code("r")     # a script that reads it from Statistics Canada
 
-ms.search, ms.series, ms.query, ms.download, ms.cmhc, ms.alberta and ms.quebec
-work the same way; ms.call_tool and ms.get_data are the low-level layer.
+ms.search, ms.series, ms.query, ms.download, ms.cmhc, ms.alberta, ms.quebec,
+ms.osfi, ms.ircc and ms.crtc work the same way; ms.call_tool and ms.get_data are the low-level layer.
 """
 
 from __future__ import annotations
@@ -43,10 +43,13 @@ __all__ = [
     "alberta",
     "call_tool",
     "cmhc",
+    "crtc",
     "default_client",
     "download",
     "get_data",
+    "ircc",
     "isq",
+    "osfi",
     "plan_query",
     "quebec",
     "query",
@@ -127,8 +130,9 @@ def search(
     du Québec. None searches all. With one source named, its own rows come first.
 
     The id of a "statcan" table feeds ms.table(), of a "boc" series
-    ms.series(), of a "cmhc" row ms.cmhc(), and of an "ab_economic" or "isq"
-    table ms.alberta() or ms.quebec(). Sources that did not
+    ms.series(), of a "cmhc" row ms.cmhc(), of an "ab_economic" or "isq"
+    table ms.alberta() or ms.quebec(), and of an "osfi", "ircc_monthly" or
+    "telecom" row ms.osfi(), ms.ircc() or ms.crtc(). Sources that did not
     answer raise one warning and are listed in .failed. limit is at most 100;
     per_source caps the rows of one source (5 over all sources, limit when
     source is given); timeout_seconds (2 to 40) is each source's deadline. To
@@ -275,6 +279,90 @@ def cmhc(
     }
     asked = {name: value for name, value in asked.items() if value is not None}
     return grammar.CmhcQuery(asked, client or default_client(), lang)
+
+
+def osfi(
+    return_id: str,
+    data_point: str | Iterable[str] | None = None,
+    institution: str | None = None,
+    lang: str = "en",
+    client: Client | None = None,
+) -> grammar.OsfiQuery:
+    """An OSFI financial return of banks or insurers, one row per period,
+    institution and data point.
+
+        ms.osfi("banks:M4", data_point="0488").tail(12)
+
+    return_id is such as "banks:M4", or the id of an "osfi" row of ms.search().
+    Find a data point's address with ms.query("osfi_search_data_points",
+    return_id="banks:M4", query="total assets"). institution is a name or OSFI
+    Id, or "all"; None is the industry total. filter() also takes data_point and
+    institution. OSFI's files state no unit, and the newest month of a total can
+    be badly incomplete: each query warns of both. Monthly returns give ref_date
+    as a date; quarterly returns have fiscal quarters only ("2026-Q1").
+    """
+    arguments = {
+        "return_id": return_id,
+        "data_point": data_point
+        if data_point is None
+        else grammar._as_list(data_point),
+        "institution": institution,
+    }
+    arguments = {name: v for name, v in arguments.items() if v is not None}
+    return grammar.OsfiQuery(arguments, client or default_client(), lang)
+
+
+def ircc(
+    table: str,
+    group_by: str | Iterable[str] | None = None,
+    period: str | None = None,
+    filters: Mapping[str, str] | None = None,
+    lang: str = "en",
+    client: Client | None = None,
+) -> grammar.IrccQuery:
+    """An IRCC monthly immigration table, one row per period and group.
+
+        ms.ircc("ODP-PR-ProvImmCat", group_by=[], period="year").filter(
+            province_territory="Alberta"
+        ).between("2020")
+
+    table is an IRCC table id, or the id of an "ircc_monthly" row of
+    ms.search(). group_by are the dimensions to keep, the others being summed
+    over ([] gives one total per period, None keeps all); period is "month",
+    "quarter" or "year" (None: the table's finest). A filter() with one value on
+    a dimension, and between(), are done by the server. IRCC suppresses counts
+    from 1 to 4: value counts them as 0 and suppressed_cells says how many.
+    ref_date is the first day of the month, quarter or year.
+    """
+    arguments = {
+        "table": table,
+        "group_by": group_by if group_by is None else grammar._as_list(group_by),
+        "period": period,
+        "filters": dict(filters) if filters else None,
+    }
+    arguments = {name: v for name, v in arguments.items() if v is not None}
+    return grammar.IrccQuery(arguments, client or default_client(), lang)
+
+
+def crtc(
+    table: str,
+    sector: str | None = None,
+    series: str | None = None,
+    lang: str = "en",
+    client: Client | None = None,
+) -> grammar.CrtcQuery:
+    """A CRTC mobile or fixed Internet sector table, one row per year and series.
+
+        ms.crtc("MB-F12").tail(5)
+
+    table is a tab such as "MB-F12", or the id of a "telecom" row of
+    ms.search(). sector is "mobile" or "internet"; None reads it from the tab's
+    name (N- tabs are Internet). series keeps the rows whose label holds these
+    words. ref_date is 1 January of the year.
+    """
+    arguments = {"table": table, "sector": sector, "series": series}
+    arguments = {name: v for name, v in arguments.items() if v is not None}
+    return grammar.CrtcQuery(arguments, client or default_client(), lang)
 
 
 def alberta(

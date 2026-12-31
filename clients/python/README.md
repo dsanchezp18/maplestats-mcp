@@ -120,6 +120,22 @@ ms.download("18-10-0205").filter(pl.col("geography") == "Canada").collect()
 check; the package does not try to get past it. Download the zip in a browser and
 pass it: `ms.download("18-10-0205", zip="18100205-eng.zip")`.
 
+## OSFI, IRCC and CRTC
+
+```python
+# A bank return line, all banks. OSFI states no unit, and the newest month of a
+# total can be far too small: the query warns of both
+ms.osfi("banks:M4", data_point="0488").tail(3).collect()
+
+# Permanent residents admitted to Alberta, one total per year
+ms.ircc("ODP-PR-PT_IMMCAT", group_by=[], period="year").filter(
+    province_territory="Alberta"
+).between("2022").collect()
+
+# Mobile average revenue per user
+ms.crtc("MB-F12").tail(5).collect()
+```
+
 ## Find data
 
 `ms.search()` asks every source at once (the server's `data_search`) and returns

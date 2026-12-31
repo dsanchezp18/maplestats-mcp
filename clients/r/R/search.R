@@ -23,7 +23,9 @@ policy_rate_titles <- c(
 #' it. The `id` of a `"statcan"` table also feeds [maple_table()], a `"boc"`
 #' series [maple_series()], a `"cmhc"` row [maple_cmhc()], and an
 #' `"ab_economic"` or `"isq"` table [maple_alberta()] or
-#' [maple_quebec()]. To search the server's tools instead, use
+#' [maple_quebec()]; an `"osfi"` return feeds [maple_osfi()], an
+#' `"ircc_monthly"` table [maple_ircc()] and a `"telecom"` table
+#' [maple_crtc()]. To search the server's tools instead, use
 #' [maple_search_tools()].
 #'
 #' City and regional portals are asked when the query names the place, or with

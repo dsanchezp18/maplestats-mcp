@@ -253,3 +253,22 @@ def test_tail_after_frequency_is_not_sent_as_recent() -> None:
     query = ms.series("FXUSDCAD", frequency="monthly", client=Replay()).tail(12)
     local, latest, _, _ = query._plan(lambda where: False)
     assert latest is None and len(local) == 1
+
+
+def test_ircc_sends_single_values_and_an_empty_group_by() -> None:
+    arguments = {
+        "table_id": "T",
+        "filters": {"province_territory": "Alberta"},
+        "group_by": [],
+        "year_from": 2025,
+        "sort": "period",
+        "limit": 5000,
+    }
+    row = {"period": "2025", "dimensions": {}, "value": 5, "cells": 1}
+    result = {"rows": [row], "total_matched": 1, "note": "", "provenance": {}}
+    recorded = [
+        {"tool": "ircc_monthly_query", "arguments": arguments, "result": result}
+    ]
+    query = ms.ircc("T", group_by=[], client=Replay(recorded))
+    data = query.filter(province_territory="Alberta").between("2025").collect()
+    assert data["ref_date"].to_list() == [dt.date(2025, 1, 1)]

@@ -220,6 +220,11 @@ is_period(name) = clean_name(name) in ("ref_date", "ref_period", "periode_de_ref
 """A year or month written out as its first or last day."""
 function as_day(period::String, last_day::Bool)
     occursin(r"^\d{4}$", period) && return period * (last_day ? "-12-31" : "-01-01")
+    quarter = match(r"^(\d{4})-Q([1-4])$", period)
+    if quarter !== nothing
+        month = 3 * parse(Int, quarter[2]) - (last_day ? 0 : 2)
+        period = "$(quarter[1])-$(lpad(month, 2, '0'))"
+    end
     occursin(r"^\d{4}-\d{2}$", period) || return period
     first_day = Date(period * "-01")
     return string(last_day ? lastdayofmonth(first_day) : first_day)
@@ -228,6 +233,9 @@ end
 """Whether `value` passes; a comparison of periods looks no further than its bound."""
 function passes(condition, value, period::Bool)
     ismissing(value) && return false
+    period &&
+        occursin(r"^\d{4}-Q[1-4]$", string(value)) &&
+        return quarter_passes(condition, string(value))
     if condition isa Function
         if period && condition isa Comparison
             bound = string(condition.x)
@@ -245,6 +253,26 @@ function passes(condition, value, period::Bool)
         return any(w -> startswith(string(value), string(w)), wanted)
     end
     return value in wanted || string(value) in string.(wanted)
+end
+
+"""`passes` for a fiscal quarter such as OSFI's "2026-Q1", by its days."""
+function quarter_passes(condition, quarter::String)
+    day = as_day(quarter, false)
+    if condition isa Comparison
+        bound = string(condition.x)
+        condition.f == (>=) && return day >= as_day(bound, false)
+        condition.f == (>) && return day > as_day(bound, true)
+        condition.f == (<=) && return day <= as_day(bound, true)
+        condition.f == (<) && return day < as_day(bound, false)
+        return as_day(bound, false) <= day <= as_day(bound, true)
+    end
+    condition isa Function && return condition(quarter) === true
+    if condition isa Tuple
+        low, high = string.(condition)
+        return as_day(low, false) <= day <= as_day(high, true)
+    end
+    wanted = condition isa Union{AbstractVector,AbstractSet} ? condition : [condition]
+    return any(w -> as_day(string(w), false) <= day <= as_day(string(w), true), wanted)
 end
 
 passing(test, columns...) = Bool[x === true for x in test(columns...)]
@@ -602,7 +630,7 @@ function fetch_pages(q::Query, tool, arguments, latest)
         catch err
             # The server's answer to a range that holds no period.
             err isa MapleStatsError &&
-                occursin("latest_n must be 1 or more", err.message) || rethrow()
+            occursin("latest_n must be 1 or more", err.message) || rethrow()
             isempty(pages) ? (return DataFrame()) : break
         end
         push!(pages, frame)
@@ -767,6 +795,7 @@ end
 
 function run_query(q::Query)
     q.kind in SOURCE_KINDS && return run_source(q)
+    q.kind in FEDERAL_KINDS && return run_federal(q)
     plan = plan_steps(q)
     if q.kind == :tool
         frame = fetch_frame(q.client, q.tool, q.arguments; strict=true)
@@ -778,8 +807,8 @@ function run_query(q::Query)
             fetch_pages(q, tool, arguments, plan.latest)
         catch err
             q.kind == :table &&
-                err isa MapleStatsError &&
-                occursin("needs one member", err.message) || rethrow()
+            err isa MapleStatsError &&
+            occursin("needs one member", err.message) || rethrow()
             advice = "\nIn Julia, add them with filter(\"Dimension name\" => \"member\")."
             throw(MapleStatsError(err.message * advice, err.retry_after))
         end
@@ -891,7 +920,8 @@ all sources, `limit` when `source` is given); `timeout_seconds` (2 to 40) is eac
 source's deadline.
 
 The `id` of a `"statcan"` table feeds [`maple_table`](@ref), of a `"boc"` series
-[`maple_series`](@ref), of a `"cmhc"` row [`maple_cmhc`](@ref), and of an
+[`maple_series`](@ref), of an `"osfi"`, `"ircc_monthly"` or `"telecom"` row
+[`maple_osfi`](@ref), [`maple_ircc`](@ref) or [`maple_crtc`](@ref), of a `"cmhc"` row [`maple_cmhc`](@ref), and of an
 `"ab_economic"` or `"isq"` table [`maple_alberta`](@ref) or
 [`maple_quebec`](@ref). Sources that did not answer are named in one warning and
 listed in `metadata(found, "failed")`; those not asked in
@@ -1038,9 +1068,13 @@ to the rows here are not in the script. Without a query, returns a function for
 `|>`.
 """
 function maple_code(q::Query; kwargs...)
-    if q.kind in SOURCE_KINDS
-        tool, arguments = source_call(q)
-        isempty(q.conditions) || @warn "The script does not apply the query's steps."
+    if q.kind in SOURCE_KINDS || q.kind in FEDERAL_KINDS
+        tool, arguments, left = if q.kind in SOURCE_KINDS
+            (source_call(q)..., q.conditions)
+        else
+            federal_call(q)
+        end
+        isempty(left) || @warn "The script does not apply the query's steps."
         return script_of(tool, arguments; client=q.client, kwargs...)
     end
     plan = plan_steps(q)

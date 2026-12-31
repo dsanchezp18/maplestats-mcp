@@ -55,6 +55,7 @@ Output on 2026-12-30:
 | `maple_query(found[1, :])` | the query of a search row |
 | `maple_table(id)`, `maple_series(names)`, `maple_query(tool; ...)` | start a query |
 | `maple_cmhc(series)`, `maple_alberta(table)`, `maple_quebec(table)` | CMHC and provincial tables |
+| `maple_osfi(return_id)`, `maple_ircc(table)`, `maple_crtc(table)` | OSFI returns, IRCC monthly and CRTC market tables |
 | `maple_table(id; transform="yoy_pct_change", frequency="annual")` | ask the server to compute |
 | `filter(query; Geography="Canada")`, `filter("name" => condition, query)` | keep rows |
 | `last(query, n)` | the `n` latest periods of each series |
@@ -84,6 +85,23 @@ maple_alberta("UnemploymentRates_14100287") |>
     DataFrame
 
 maple_quebec("epa-emploi-et-taux-de-chomage-regions-administratives") |> DataFrame
+```
+
+## OSFI, IRCC and CRTC
+
+```julia
+# A bank return line, all banks. OSFI states no unit, and the newest month of a
+# total can be far too small: the query warns of both
+maple_osfi("banks:M4"; data_point="0488") |> q -> last(q, 3) |> DataFrame
+
+# Permanent residents admitted to Alberta, one total per year
+maple_ircc("ODP-PR-PT_IMMCAT"; group_by=String[], period="year") |>
+    filter("province_territory" => "Alberta") |>
+    filter("ref_date" => >=("2022")) |>
+    DataFrame
+
+# Mobile average revenue per user
+maple_crtc("MB-F12") |> q -> last(q, 5) |> DataFrame
 ```
 
 ## Find data
