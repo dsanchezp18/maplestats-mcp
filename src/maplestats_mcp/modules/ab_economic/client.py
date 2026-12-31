@@ -7,8 +7,10 @@ name can never reach a URL path unvalidated.
 
 from __future__ import annotations
 
+import heapq
 import re
 from calendar import monthrange
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, NoReturn
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
@@ -31,7 +33,7 @@ from maplestats_mcp.modules.ab_economic.schemas import (
 from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_localized
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
-from maplestats_mcp.shared.http import api_get, get_raw
+from maplestats_mcp.shared.http import NotJsonResponse, api_get, api_get_array, get_raw
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.limits import fit_to_budget, join_limits, truncation_note
 from maplestats_mcp.shared.newer_data import newer_data_note, today
@@ -298,7 +300,7 @@ def _parse_date(
         )
 
 
-def _duplicate_note(rows: list[dict[str, Any]], lang: str) -> str | None:
+def _duplicate_note(repeated: int, conflicting: int, lang: str) -> str | None:
     """Say when rows that share every column but Value repeat, or disagree.
 
     Live 2026-11-15 (issue #262): REACM_EdmRent and REACM_CgyRent hold two "Overall
@@ -306,14 +308,6 @@ def _duplicate_note(rows: list[dict[str, Any]], lang: str) -> str | None:
     and JobVacanciesQuaterly_14100398_SQL repeats rows exactly. Nothing is dropped:
     which row is right is the publisher's to say.
     """
-    values: dict[tuple[tuple[str, str], ...], list[str]] = {}
-    for row in rows:
-        if isinstance(row, dict) and "Value" in row:
-            key = tuple(sorted((k, str(v)) for k, v in row.items() if k != "Value"))
-            values.setdefault(key, []).append(repr(row["Value"]))
-    groups = [found for found in values.values() if len(found) > 1]
-    conflicting = sum(1 for found in groups if len(set(found)) > 1)
-    repeated = len(groups) - conflicting
     if not (repeated or conflicting):
         return None
     if conflicting:
@@ -359,6 +353,50 @@ def _row_date(row: dict[str, Any]) -> datetime | None:
         return datetime.fromisoformat(raw)
     except ValueError:
         return None
+
+
+@dataclass
+class _Scan:
+    """What get_data keeps of a table read row by row.
+
+    An unfiltered table can be far larger than the server's memory: Unemployment_14100022
+    was 1,652,376 rows and 367 MB of JSON (live 2026-12-31), and holding it all ended the
+    hosted container. Only the newest `limit` rows in range are kept, with the counts.
+    """
+
+    start: date | None
+    end: date | None
+    limit: int
+    # A heap of (Date text, position, row): the oldest kept row is the one dropped.
+    newest: list[tuple[str, int, dict[str, Any]]] = field(default_factory=list)
+    matching: int = 0
+    latest: date | None = None
+    # Hash of a row's other columns -> hash of its Value, then the keys seen twice.
+    seen: dict[int, int] = field(default_factory=dict)
+    groups: dict[int, bool] = field(default_factory=dict)
+
+    def add(self, row: dict[str, Any]) -> None:
+        when = _row_date(row)
+        day = when.date() if when else None
+        if day and (self.latest is None or day > self.latest):
+            self.latest = day
+        if day is None:
+            if self.start or self.end:
+                return
+        elif (self.start and day < self.start) or (self.end and day > self.end):
+            return
+        self.matching += 1
+        entry = (str(row.get("Date") or ""), self.matching, row)
+        if len(self.newest) < self.limit:
+            heapq.heappush(self.newest, entry)
+        else:
+            heapq.heappushpop(self.newest, entry)
+        if "Value" in row:
+            key = hash(frozenset((k, str(v)) for k, v in row.items() if k != "Value"))
+            value = hash(repr(row["Value"]))
+            first = self.seen.setdefault(key, value)
+            if first is not value:
+                self.groups[key] = self.groups.get(key, False) or first != value
 
 
 async def get_data(
@@ -419,41 +457,51 @@ async def get_data(
     name = await _resolve_table(table, lang)
     params = {"table": name, **filters}
 
-    async def fetch() -> list[dict[str, Any]]:
-        rows = await _get("data", params, lang)
-        # Checked here, not after cached_fetch, so an error object is not kept for the TTL.
-        if not isinstance(rows, list):
+    def add(scan: _Scan, row: Any) -> None:
+        if isinstance(row, dict):
+            scan.add(row)
+
+    async def fetch() -> _Scan:
+        await _LIMITER.acquire()
+        context = "ab_economic:data"
+        try:
+            scan = await api_get_array(
+                f"{constants.BASE_URL}/data",
+                params=params,
+                start=lambda: _Scan(start, end, limit),
+                add=add,
+                timeout=60.0,
+            )
+        except httpx.HTTPStatusError as exc:
+            _raise_for(exc, context, lang)
+        except NotJsonResponse as exc:
+            # Raised inside cached_fetch, so an error object is not kept for the TTL.
+            _unexpected("data", exc.body_start, ("a list", "une liste"), lang)
+        except httpx.HTTPError:
             raise_localized(
-                UpstreamError,
-                f"ab_economic:data returned {type(rows).__name__}, expected a list.",
-                f"ab_economic:data a renvoyé un objet {type(rows).__name__} au lieu d'une liste.",
+                UpstreamUnavailable,
+                f"{context} did not respond in time. Try again shortly.",
+                f"{context} n'a pas répondu à temps. Réessayez sous peu.",
                 lang,
             )
-        return rows
+        # Only the counts are read from here on, and `seen` can hold millions of keys.
+        scan.seen.clear()
+        return scan
 
-    rows, cached = await cached_fetch(
-        f"ab-economic:data:{sorted(params.items())}", constants.CACHE_TTL_DATA_SECONDS, fetch
+    scan, cached = await cached_fetch(
+        f"ab-economic:data:{sorted(params.items())}:{start}:{end}:{limit}",
+        constants.CACHE_TTL_DATA_SECONDS,
+        fetch,
     )
-
-    def in_range(row: dict[str, Any]) -> bool:
-        when = _row_date(row)
-        if when is None:
-            return not (start or end)
-        return (not start or when.date() >= start) and (not end or when.date() <= end)
-
-    matching = sorted((r for r in rows if in_range(r)), key=lambda r: str(r.get("Date") or ""))
     # Newest rows first into the byte budget, then back to oldest first.
-    kept = fit_to_budget(matching[-limit:][::-1])[::-1]
+    kept = fit_to_budget([row for _, _, row in sorted(scan.newest, reverse=True)])[::-1]
     dates = [d for r in kept if (d := _row_date(r))]
     # The upstream table is the whole series, so its newest row is known
     # without another request (see shared/newer_data).
-    all_dates = [d for r in rows if isinstance(r, dict) and (d := _row_date(r))]
-    latest = max(all_dates).date() if all_dates else None
-    caveats = [
-        note
-        for note in (_stale_note(latest, lang), _duplicate_note(matching, lang))
-        if note is not None
-    ]
+    latest = scan.latest
+    conflicting = sum(scan.groups.values())
+    duplicates = _duplicate_note(len(scan.groups) - conflicting, conflicting, lang)
+    caveats = [note for note in (_stale_note(latest, lang), duplicates) if note is not None]
     newer = newer_data_note(
         requested_end=end,
         latest=latest,
@@ -464,7 +512,7 @@ async def get_data(
         table=name,
         filters=filters,
         rows=kept,
-        total_rows=len(matching),
+        total_rows=scan.matching,
         returned_count=len(kept),
         first_date=min(dates) if dates else None,
         last_date=max(dates) if dates else None,
@@ -475,15 +523,15 @@ async def get_data(
             schema_name="ab_economic.TableData",
             coverage=pick(
                 lang,
-                f"{len(kept)} most recent of {len(matching)} matching rows",
-                f"les {len(kept)} lignes les plus récentes sur {len(matching)} correspondantes ; "
+                f"{len(kept)} most recent of {scan.matching} matching rows",
+                f"les {len(kept)} lignes les plus récentes sur {scan.matching} correspondantes ; "
                 "noms de colonnes et valeurs textuelles en anglais, comme à la source",
             ),
             limits=join_limits(
                 newer,
                 truncation_note(
                     returned=len(kept),
-                    total=len(matching),
+                    total=scan.matching,
                     unit="matching rows",
                     order="latest",
                     how_to_get_more="filter to one series, set start_date/end_date, or raise "
@@ -491,11 +539,11 @@ async def get_data(
                 )
                 if lang != "fr"
                 else (
-                    f"{len(kept)} lignes renvoyées sur {len(matching)}, les plus récentes ; "
+                    f"{len(kept)} lignes renvoyées sur {scan.matching}, les plus récentes ; "
                     "pour en obtenir d'autres, filtrez sur une seule série, indiquez "
                     f"start_date/end_date ou augmentez limit (max. {constants.ROWS_MAX} ; "
                     "réponses plafonnées vers 200 Ko)"
-                    if len(kept) < len(matching)
+                    if len(kept) < scan.matching
                     else None
                 ),
                 pick(

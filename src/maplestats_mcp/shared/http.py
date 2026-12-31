@@ -30,7 +30,9 @@ as one failure.
 
 from __future__ import annotations
 
+import codecs
 import functools
+import json
 import re
 import ssl
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
@@ -459,6 +461,86 @@ def _wait_honouring_retry_after(state: RetryCallState) -> float:
 
 
 wait_honouring_retry_after = _wait_honouring_retry_after
+
+
+async def _array_items(response: httpx.Response, add: Callable[[Any], None], url: str) -> None:
+    """Parse a top-level JSON array chunk by chunk, handing each element to `add`."""
+    decoder = json.JSONDecoder()
+    text = codecs.getincrementaldecoder("utf-8-sig")()
+    buffer = ""
+    opened = False
+    async for chunk in response.aiter_bytes():
+        buffer += text.decode(chunk)
+        at = 0
+        while True:
+            while at < len(buffer) and buffer[at] in " \t\r\n,":
+                at += 1
+            if at == len(buffer):
+                break
+            if not opened:
+                if buffer[at] != "[":
+                    raise NotJsonResponse(f"Response from {url} was not a JSON array", buffer)
+                opened = True
+                at += 1
+                continue
+            if buffer[at] == "]":
+                return
+            try:
+                item, end = decoder.raw_decode(buffer, at)
+            except ValueError:
+                break
+            # A number cut by the chunk boundary parses too: wait for what follows.
+            if end == len(buffer):
+                break
+            add(item)
+            at = end
+        buffer = buffer[at:]
+    raise NotJsonResponse(f"Response from {url} was not a complete JSON array", buffer)
+
+
+@counted_once
+@retry(
+    retry=retry_if_exception(is_retryable),
+    stop=stop_after_attempt(3),
+    wait=_wait_honouring_retry_after,
+    before=_note_attempt,
+    reraise=True,
+)
+async def api_get_array[S](
+    url: str,
+    *,
+    start: Callable[[], S],
+    add: Callable[[S, Any], None],
+    params: dict[str, Any] | None = None,
+    timeout: float = 30.0,
+) -> S:
+    """`api_get` for a JSON array too large to hold: each element goes to `add` as it arrives.
+
+    `start` makes the state `add` fills, anew on each retry, and that state is returned.
+    A body that is not an array raises NotJsonResponse.
+    """
+    async with (
+        _client_for(url) as client,
+        client.stream(
+            "GET",
+            url,
+            params=params,
+            headers=_request_headers(url, None, reuse=True),
+            timeout=timeout,
+        ) as live,
+    ):
+        if live.status_code >= 300:
+            body = bytearray()
+            async for chunk in live.aiter_bytes():
+                body.extend(chunk)
+                if len(body) >= _ERROR_BODY_MAX_BYTES:
+                    break
+            answer = _copy_answer(live, bytes(body[:_ERROR_BODY_MAX_BYTES]))
+            raise_if_cloudflare_challenge(answer)
+            answer.raise_for_status()
+        state = start()
+        await _array_items(live, lambda item: add(state, item), url)
+        return state
 
 
 @counted_once
