@@ -8,6 +8,258 @@ each; `scripts/build_changelog.py` writes them in here at release time.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-30
+
+A search across every source's catalogue (`data_search`), fixes from a live audit of the
+whole tool surface, and pipeable interfaces in the R, Python, Julia and Stata clients.
+Tools whose publisher closed or blocks the source are retired, a breaking change.
+
+### Added
+
+- `cmhc_get_table_data` takes `year` (and `month`) for a past edition of a breakdown
+  table. Before, only the latest edition could be read.
+- `data_search`: one search for tables, series, datasets and indicators across
+  Statistics Canada, the Bank of Canada, CMHC, provincial and federal
+  catalogues, the CKAN, ArcGIS Hub and Socrata portals and the international
+  publishers, in English or French. Each result names the tool and arguments
+  that fetch it, and the answer lists the sources that failed, were blocked,
+  timed out or were not asked.
+- `wds_get_data_from_cube_coord` takes `members` (dimension and member names, in
+  English or French) and `start_period` / `end_period`, so a known table is read
+  in one call. A dimension left out is filled only when its total is unambiguous;
+  otherwise the call is refused with every missing dimension and its choices.
+- `wds_get_cube_metadata` gives each dimension's `sql_column` in `wds_query_table`.
+- `cmhc_get_table_data` gives `dwelling_type`, and the citation names it, so rows
+  with apartments are not read as apartments only.
+- `cmhc_dt_read_table` reads the figures in a CMHC data table's Excel file, for
+  any geography (city Rental Market Report files included) and past edition.
+- `ckan_read_resource` and `ckan_describe_resource` open ZIP files of CSV and
+  Excel tables (`member`), and `ckan_datastore_aggregate` now counts and totals
+  the rows of a file that has no DataStore table (`member`, `sheet`).
+- `opendatasoft_vancouver_query_records` takes `group_by`; a grouped query, or a `select` of
+  aggregate functions only, returns one row per group (it repeated the same total once per record).
+- `detail="table"` on `call_tool`: every field and the whole provenance, as
+  `"full"` gives them, with long row lists as CSV text and shared fields stated
+  once. `"full"` is unchanged.
+- `calc_summary`: the average, change, minimum and maximum of up to 60 StatCan or
+  Bank of Canada series over a period, computed on the server.
+- Stata 0.6.8: `maplestats download <table>` gets a whole Statistics Canada table once, keeps it
+  and loads only the members, periods and variables asked for, without holding the other rows in
+  memory. A zip downloaded in a browser is read with `using`, for when StatCan answers with its
+  captcha. `maplestats download <tool>` keeps every page of a tool's result.
+- Stata 0.6.8: `maplestats series` for vectors and Bank of Canada series, and `latest()` as a
+  synonym of `last()`.
+- While StatCan's Web Data Service is down or paused, the `wds_` data tools answer from StatCan's full-table file where they can, and say so in the provenance. Where they cannot, the error names the file to download.
+- `ckan_search_pdf` also reads a PDF linked from a dataset, when the file is on the portal's own government host and that host's robots.txt allows it.
+- `statcan_census_profile_get_data` accepts place names (`Toronto`, `Kingston, ON`) as well as DGUIDs. An ambiguous name is refused with the candidates.
+
+### Changed
+
+- Shorter server instructions (essentials in the first 2,000 characters),
+  `search_tools`, `call_tool` and `plan_query` descriptions and plan guidance;
+  `plan_query` uses the short form of the fitness notes.
+- Fewer input tokens per answer: the server instructions are about a third
+  shorter, with the same tool prefixes and rules; brief catalogue results carry
+  shorter notes, leave out the usual "current" archive status and give a table's
+  release as a date.
+- `search_tools` shows the shape of object arguments (a filter's `column`, `op`
+  and `value`; a member map) and four tools say how to call them in their one-line
+  description, so fewer first calls fail.
+- `reproduce_code`: a SAS program for a CSV or zipped CSV download has an
+  `opensas` switch, so it also runs on OpenSAS (free, without PROC HTTP or ZIP
+  support) once the file is saved by hand. Stata do-files fall back to
+  `import delimited` without `maxquotedrows()` and no longer stop when a log is
+  already open, so a plain CSV do-file runs on OpenDTA.
+- Brief results (the default) write ECCC and other GeoJSON point features as CSV
+  rows, with a point as `lon` and `lat`.
+- Stata client 0.6.7: the help files give the author's email address.
+- Stata 0.6.8: the command's own messages are in French with `lang(fr)` or `MAPLESTATS_LANG fr`.
+- `wds_get_data_from_cube_coord` with `members` also fills a dimension left out when
+  the table's own member names leave one headline choice: "All ages" or the widest
+  "N years and over" age group, "Estimate" beside standard errors, "Seasonally
+  adjusted" on a monthly table, "Total, all industries" and "Both sexes". A Labour
+  Force Survey figure now takes one call. Each filled choice is listed in the new
+  `filled_dimensions` field and in `provenance.limits`; a member you name wins.
+
+### Removed
+
+- The eight `cwfis_*` tools. Natural Resources Canada closed the Canadian Wildland Fire
+  Information System's site as a cyber safety measure (it answers HTTP 403 and 502), so these
+  calls could not succeed; retired 2026-12-30. The module code is kept and returns by removing
+  one line in `src/maplestats_mcp/retired.py`. Alberta fires still answer through
+  `ab_wildfire_`, BC fires through `bcgw_get_active_wildfires`, and national fire statistics
+  since 1970 through `nfd_`.
+- The `yukon_stats_*` tools and the Yukon portal of the `ckan_*` tools (`portal="yt"`). open.yukon.ca
+  has answered automated requests with a Cloudflare challenge since at least 2026-11-10, so none of
+  these calls could succeed. StatCan tables with a Yukon member still answer through `wds_`: for
+  example 17-10-0009-01 (population), 18-10-0004-01 (Consumer Price Index), 14-10-0292-01 (labour
+  force) and 36-10-0402-01 (GDP by industry).
+- `statcan_reference_search_documents`, `statcan_reference_search_analysis`,
+  `statcan_reference_search_data`, `statcan_reference_get_publication` and
+  `statcan_reference_get_section_text` are retired (2026-12-30): StatCan's Cloudflare
+  check blocks the pages and PDFs they read for every automated client. Use
+  `statcan_concepts_search` for definitions, `statcan_surveys_get_survey_metadata` for
+  survey methods and `wds_search_cubes` for tables. `MAPLE_STATCAN_REFERENCE=1` brings
+  them back once the pages answer again.
+
+### Fixed
+
+- Alberta Economic Dashboard table queries accept years and months as inclusive date bounds.
+- Invalid date bounds are rejected instead of silently ignored.
+- `pmra_*` tools say that pest-control.canada.ca is refusing connections, without advising a
+  retry in a minute.
+- `elections_results_get_historical_candidates` keeps the candidate file (CC0) on disk
+  (`MAPLE_ELECTIONS_CACHE_DIR`) and says plainly when Harvard Dataverse is rate limiting.
+- `eccc_search_collections` ignores punctuation and requires each word, so "climate daily"
+  finds the daily climate collection.
+- `hc_vigilance_search_reactions` describes a partial read as an incomplete subset of an
+  unordered file, not as missing only newer reports.
+- `tc_cadors_*` say recent months are essentially missing from the files;
+  `ircc_backlog_get_backlog` leads with the age of its data; an empty `pmprb_` medicines search
+  says the lists end with 2021.
+- A truncated `telecom_get_*` result keeps the newest rows instead of the oldest.
+- `draw_number`, `election_id` and `province_id` accept whole numbers.
+- `reproduce_code`: scripts for `eurostat_get_data`, `eurostat_compare` and
+  `eurostat_query_dataset` read JSON-stat metadata instead of the values; they
+  now download the same query as SDMX-CSV.
+- `reproduce_code`: `ons_get_series` and `ons_get_indicator` scripts read the
+  monthly list for quarterly and annual series; `who_compare_countries` fetched
+  Canada only; `gleif_get_entity` and `gleif_get_ownership` returned
+  relationship links; `worldbank_get_canada_profile` returned one nested row.
+  Where one script cannot return what the tool did (GLEIF parents, some WHO
+  breakdowns), no script is written and the note says why. The World Bank
+  profile has R and Python scripts only.
+- `reproduce_code`: a tool refused as `upstream_paused` was reported as
+  `invalid_input`.
+- `ilo_*`: an HTTP 500 counts as an outage, so the second route is tried.
+- `ecb_search_series`: a key with no code is refused with the reason, instead of
+  being redirected to the ECB's block page.
+- `abs_*`: data and structure calls still work while the ABS dataflow list is down.
+- `plan_query`: comparisons with another country (and "UK", "British") reach the
+  international tools, and WHO for life expectancy and health spending.
+- Website and README: removed the MCPLookup badge, whose links answer 404.
+- `ab_wildfire_get_fire_danger` and `ab_wildfire_summarize_fire_danger`: a rating more
+  than three days old is now said to be old, and `provenance.as_of` is the rating's own
+  time instead of the layer's last edit (ratings from 1 November read as current on 30
+  December).
+- Transit: a feed whose agency name is published as `NA` is named from its feed id.
+- `ab_opendata_get_population_projection`: `areas` is empty for Alberta instead of
+  listing the scenario sheets.
+- `arcgis_hub_query_feature_layer`: date fields are ISO 8601 UTC text instead of epoch
+  milliseconds.
+- `petrinex_search_wells`: `query` with `jurisdiction="SK"` is refused with the fields
+  to use instead, since Saskatchewan's file has no well names.
+- `bc_env_list_streamflow_gauges`: the station list is cached for 6 hours instead of 15
+  minutes, so the 66 to 70 second read is rarer.
+- `nwt_stats_search_files`: a search of every topic reads three pages at a time and
+  stops after two outages, so it no longer opens the breaker for the other NWT tools.
+- ISQ outage errors point to Statistics Canada's population tables only for population
+  and migration questions.
+- The 200,000-byte response budget is now measured on what a `brief` or `table`
+  result actually sends (long row lists as CSV), so series are no longer cut
+  when the sent form would fit. `detail='full'` and direct calls are cut as before.
+- `transit_get_route_summary` and `transit_get_stop_departures`: a route number
+  shared by several route ids now reads the one with trips on the date, and says
+  so in `provenance.limits`; a route given by name or as "route 10" gets the
+  close route ids in the error.
+- `calc_*`: the "each series needs exactly one of" error says what the refused
+  series held.
+- Reject Calgary permit address filters containing only wildcard characters instead of returning unfiltered permits.
+- Accept year and month date bounds for Bank of Canada observations, common provincial names for CKAN portals, and suggest the vector data tool for `wds_get_series_data`.
+- CKAN aggregation now rejects incomplete DataStore pages instead of returning partial totals.
+- CKAN column errors suggest a close match when one is available.
+- CKAN aggregation reads the file when a resource still marks a removed DataStore table as active.
+- CMHC tables of a single total row with no row-label column (British Columbia's starts
+  by dwelling type) were refused as not being the CSV export.
+- When CMHC's default combines row houses and apartments, the filter note now says so
+  and names the apartments-only filter.
+- An unknown tool name is now answered with tools of the same source.
+- Reject non-numeric NAICS filters in merger searches instead of reporting no matches.
+- `wds_query_table`: SQL that names a missing column is refused before the table
+  is read, with the table's columns and a working query; `sex`, `industry` and
+  other unambiguous words name their dimension; the row-limit error names what to
+  narrow; a small slice of a large table is read by coordinate instead of
+  downloading the whole file.
+- Reject missing or invalid Edmonton police occurrence counts instead of reporting zero matches.
+- `cmhc_dt_get_download_url` gives a Rental Market Report's city or province file,
+  which CMHC's resolver answers with no link.
+- When statistique.quebec.ca does not answer, the Institut de la statistique du
+  Québec tools name the Statistics Canada tables that cover its administrative
+  regions.
+- Limit waits for ISQ and BC Data Catalogue requests during outages and clarify where to retry or find available regional figures.
+- Recognize valid Ontario Energy Board filter columns when other filters match no rows.
+- Reject impossible dates in PBO information-request filters and fiscal years with an incorrect four-digit end year in proactive-disclosure filters.
+- Accept English and French province names, regardless of case or accents, in CRA tax-statistics area and province filters.
+- `cmhc_` tools accept a province's postal code (`ON`) for `geography_id`, and `cwfis_get_hotspots` accepts a province name (`Alberta`) for `agency`. Both were refused before.
+- Accept English and French province names in provincial election queries and suggest a close match for misspellings.
+- Reject CER queries whose start date is after their end date.
+- `statcan_pumf_search` answers from ODESI on Borealis while StatCan's search
+  refuses automated clients, and `statcan_pumf_list_files` lists the recent
+  monthly Labour Force Survey ZIPs, each checked, when the product page does.
+- A French question about unemployment in Quebec now finds the Statistics Canada indicators tool through `search_tools`.
+- Reject blank Eurostat filters instead of silently broadening the request.
+- Reject reversed date ranges in Canadian Dairy Commission market data queries.
+- `reproduce_code`: the SAS program joins a quoted cell that holds a line break,
+  which it used to split into extra rows.
+- `reproduce_code`: the R script for StatCan vectors no longer keeps cansim's `val_norm`, which
+  divides percentages by 100; it writes `value_normalized` as the other languages do.
+- `reproduce_code`: scripts read numbers with thousands separators ("1,006" or a no-break
+  space) and decimal commas ("12,5") as numbers; R read "12,5" as 125.
+- `reproduce_code`: a CSV that is not UTF-8 (CMHC's French export) is read as Windows-1252; the
+  R script failed on it.
+- `reproduce_code`: Opendatasoft scripts return the fields, not the record wrapper.
+- `reproduce_code`: totals a tool asks for beside its rows are no longer described as pages, and a
+  grouping word or an inclusive end date is no longer reported as unfiltered.
+- `reproduce_code`: date-range StatCan vector scripts have the derived columns of latest-N ones.
+- `reproduce_code`: the Stata Bank of Canada script is long, one row per date and series.
+- SDG data requests with filters now report when an indicator has no published observations, instead of treating every filter column as unknown.
+- Normalize the session returned by `senate_list_votes` when the supplied session has surrounding spaces.
+- Stata client: a search that matched nothing loaded its counts as one observation
+  in place of the data in memory; it now stops with return code 2000.
+- Stata client: after `get ..., all` loaded every row, the result could still say
+  that it showed only the first ones ("showing 3 of 253 tables from offset 0").
+- Stata client: `maplestats code` now says why the server returned no script.
+- Stata client: a wrong `base()` of `maplestats deflate` was reported as an error in
+  `from()`, and two quoted places in `geography()` as one unknown member.
+- Stata client, security: text from the server or from a `cache()` file could run
+  as a Stata command. A backtick or `$name` in it is now made inert, and names that
+  go into commands and links are checked.
+- Stata client: the message for a server that cannot be reached now suggests
+  checking the connection and `help netio`.
+- `statcan_lode_list_databases` returns the database list with a note when StatCan's
+  bot check blocks a product page, and `statcan_lode_list_files`, `_describe` and
+  `_query` read ODHF, ODEF and the National Address Register from ZIP addresses verified
+  on 2026-12-30 when it does. The other databases' files stay blocked.
+- `cimt_` tools name commodities from CBSA's Customs Tariff when StatCan's code lists are
+  blocked (headings, HS6, 10-digit import codes and their units), and say so.
+- `wds_get_changed_cube_list` with no date gives the last release day when today has none
+  and reports it in the new `release_date` field; `wds_get_changed_series_list` says there
+  is no release today.
+- `rdaas_get_classification_exclusions` takes `query`, `limit` (default 100) and `offset`
+  and reports `total_count`, instead of returning every entry at once.
+- `statcan_concepts_search` retries on word stems when a query matches nothing
+  ("employment" finds "Employed").
+- `check_answer` no longer counts figures it could not re-read in `checked`.
+- `statcan_delta_read_table` says how many more calls a deep table may need.
+- A misspelled tool name called directly is answered with the closest tool name.
+- Reject zero as a vehicle recall model year instead of silently ignoring the filter.
+- Reject mobile technology filters on Internet plan prices instead of silently ignoring them.
+- Calls that were refused for a near miss now run: `wds_query_table` takes `latest_n`,
+  periods written `2026-1` or `2026-Q1`, the columns `ref_date`, `geo` and a quoted
+  dimension name, and near spellings of dimension and member names (also in the full-table
+  download script); cube coordinates may use commas, and a list may go in `coordinate`;
+  other spellings of the latest-periods argument (`recent`, `last_n`, `periods`) are read;
+  CMHC categories, fields and filters are matched when only case, a unit in parentheses or
+  a plural differs; `ckan_datastore_aggregate` takes `sum(column)`, `count(*)` and column
+  names in another case; the census profile takes province names; `calc_` series may be a
+  bare vector id or Bank of Canada name.
+- A condition of `ckan_datastore_aggregate` written with `operator` was read as `=`, giving
+  a wrong total. It is now read as `op`, and unknown keys are refused.
+- Refusals name the closest members or categories, the missing coordinate dimensions, or
+  the tool that finds the identifier.
+- Reject empty wildfire bounding boxes and unknown tide station series filters instead of silently returning misleading results.
+- Avoid reporting a World Bank Data360 breakdown as a country total when another breakdown for the same year has a missing value.
+
 ## [0.10.0] - 2026-12-27
 
 New sources (Legal Entity Identifiers, the US Federal Register, Canada's
