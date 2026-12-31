@@ -1,4 +1,5 @@
-"""reproduce_code: the same data as an R, Python, Stata, Julia or SAS script or an
+"""reproduce_code: the same data as an R, Python, Stata, Julia, SAS, SPSS or MATLAB
+script or an
 Excel Power Query; reproduce_workbook: the data as a formatted Excel workbook."""
 
 from __future__ import annotations
