@@ -22,7 +22,13 @@ from openpyxl import Workbook
 from maplestats_mcp.modules.cihi import constants as cihi_constants
 from maplestats_mcp.modules.cihi.workforce import client, constants, ranged, sheet_tables
 from maplestats_mcp.shared import file_download, remote_zip
-from maplestats_mcp.shared.errors import InvalidInput, NotFound, TooLarge, UpstreamError
+from maplestats_mcp.shared.errors import (
+    InvalidInput,
+    NotFound,
+    PublisherBlock,
+    TooLarge,
+    UpstreamError,
+)
 
 BASE = "https://www.cihi.ca"
 FILES = f"{BASE}/sites/default/files/document"
@@ -373,6 +379,15 @@ async def test_list_workbooks_hides_earlier_releases_and_filters_by_query(httpx_
     assert [w.id for w in nurses.workbooks] == ["nursing-in-canada-2016-2025-data-tables"]
     french_words = await client.list_workbooks(query="pharmaciens")
     assert [w.id for w in french_words.workbooks] == [PHARMACISTS_ID]
+
+
+async def test_a_load_balancer_refusal_is_an_outage_and_other_403s_are_not(httpx_mock):
+    httpx_mock.add_response(status_code=403, headers={"server": "awselb/2.0"})
+    with pytest.raises(PublisherBlock):
+        await client.list_workbooks()
+    httpx_mock.add_response(status_code=403)
+    with pytest.raises(UpstreamError):
+        await client.list_workbooks()
 
 
 async def test_listing_with_no_workbooks_is_an_error_not_an_empty_list(httpx_mock):
