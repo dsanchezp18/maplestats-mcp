@@ -1,3 +1,11 @@
+# maplestats (development)
+
+* `maple_trade()`, `maple_census()`, `maple_climate()`, `maple_worldbank()` and
+  `maple_oecd()` query Canada's trade by HS code, 2021 Census Profile values,
+  weather station records, World Bank indicators and OECD comparisons.
+* A condition on `ref_date` that keeps part of a yearly or quarterly IRCC total,
+  such as `between()`, is refused like a comparison.
+
 # maplestats 0.1.1
 
 First release.
