@@ -54,3 +54,6 @@ CACHE_TTL_DATA_SECONDS = 60 * 60
 ROWS_DEFAULT = 120
 ROWS_MAX = 2000
 FIELD_VALUES_MAX = 100
+# Table scans run at once. A scan of Unemployment_14100022 (1.65 million rows) peaked
+# about 240 MB above an idle process and two together about 420 MB (2026-12-31).
+SCAN_SLOTS = 2

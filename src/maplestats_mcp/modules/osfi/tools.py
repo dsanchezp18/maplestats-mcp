@@ -77,7 +77,7 @@ async def osfi_get_data(
     the industry total (e.g. Total All Banks). Use latest_n for the newest periods, or
     start and end (2024, 2024-03 monthly, 2024-Q3 fiscal quarter). Refuses more than
     1,000 rows. OSFI's files state no unit: say so with the figures. The newest month of
-    a total can be incomplete.
+    a total can be incomplete: see flag.
 
     Use for: bank assets, loans, mortgages, deposits, capital and leverage ratios,
     income; insurer premiums, claims and capital tests.

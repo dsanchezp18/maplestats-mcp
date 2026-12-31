@@ -28,6 +28,9 @@ list on 8), dropped 2 portals and changed the flag terms of 4 ambiguous question
 Offline and deterministic: both systems read the registry and bundled maps, no
 network, no model, no new dependency.
 
+A second set, [`heldout.json`](heldout.json) (183 questions, 2026-12-31, not reviewed by a
+second person), is never tuned on: results and method in [`heldout.md`](heldout.md).
+
 ## Run it
 
 ```bash

@@ -4,7 +4,7 @@ Source coverage plan for MapleStats MCP. This is the authoritative list of
 what the package will cover — scoped by Daniel on 2026-09-14, superseding
 any narrower or broader source list implied elsewhere.
 
-**State at 2026-12-30:** 553 tools in 111 modules. Every source in the tables below is
+**State at 2026-12-30:** 554 tools in 111 modules. Every source in the tables below is
 `Shipped`, `Covered`, or has a recorded reason it is not built (`Blocked`, `Out of scope`,
 `Not built`). Local coverage is 88 ArcGIS Hub portals, 5 Socrata, 10 CKAN and one
 Opendatasoft. What is left is launch work (blog post, client releases to CRAN, PyPI and the Julia
@@ -514,6 +514,8 @@ Phase 1 is built (2026-10-19) in `tests/discovery_benchmark/`: 129 English and F
 Phase 2 was measured on 2026-10-27 ([`phase2.md`](../tests/discovery_benchmark/phase2.md)). Exact-identifier boosts (tool names, family prefixes, StatCan table numbers, vector ids) are in the default `search_tools`: they change no reviewed score and lift identifier probes from Recall@1 0.59 to 0.76. A hybrid ranker (BM25 fused with multilingual-e5-small, MIT, run in-process with onnxruntime) ships off by default behind `MAPLE_SEARCH=hybrid` and the `[semantic]` extra. **The Phase 2 gate is not met:** it raises Recall@1 (0.56 to 0.61; French 0.51 to 0.66) but lowers Recall@5 (0.88 to 0.84), losing questions that name a place or portal, and costs about 223 MB of memory and 2.5 s of cold start, too much for a 512 MB host. EmbeddingGemma scored best (Recall@5 0.88, MRR 0.76) but needs about 1 GB and is under Google's Gemma terms, not an open licence. Next: weight fusion by question type once more reviewed questions exist; port the identifier boosts to the website's search (`site/assets/site.js`), which ranks like `search_tools` except for identifier queries.
 
 Re-measured on 2026-11-07 ([`phase2.md`](../tests/discovery_benchmark/phase2.md#re-measured-on-2026-11-07)), with 398 tools and the hosted server on Azure at 1 vCPU and 2 GiB. Baseline `search_tools`: R@1 0.58, R@5 0.84 (0.87 on Oct. 27: four questions pushed out of the top five by the 24 tools added since), R@10 0.91, MRR 0.69; `plan_query` unchanged (R@5 0.85, anywhere 0.90). The hybrid now ranks identifier queries by BM25 and the boosts alone, which returns the identifier probes to R@1 0.79 (0.69 fused) and changes no reviewed question. It gives R@1 0.62, R@5 0.84, MRR 0.73, French R@1 0.70 against 0.53, but the rank-one gain (15 questions won, 10 lost) has p = 0.42 on a sign test and the top five trades five named-place and portal questions for five vague or French ones. Cost now fits: +206 MB working set, +285 MB peak at the first search, +2.5 s on that search, +9 to 18 ms per search, which with a PUMF tabulation and two `wds_query_series` workers comes to about 1.3 GB of the 2 GiB. **Still not met**, on retrieval alone. Needed: 150 to 200 new questions written and reviewed without sight of any ranker, then a fusion rule (BM25 order when the query names a place or portal the catalogue knows is the candidate) chosen on the 129 and judged on the new set only.
+
+A held-out set of 183 questions (2026-12-31, [`heldout.md`](../tests/discovery_benchmark/heldout.md), one AI author, not reviewed by a second person) gives `search_tools` R@5 0.74 against 0.91 on the 129. It recommends not building Phase 3 as scoped: `data_search` now covers most of it, and the larger loss is tool routing on everyday StatCan questions.
 
 ### Architecture comparison with OpenMCP
 

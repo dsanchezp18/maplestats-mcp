@@ -31,7 +31,7 @@ from maplestats_mcp.shared.cache import cached_fetch
 from maplestats_mcp.shared.envelope import make_provenance, raise_typed
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.http import get_raw
-from maplestats_mcp.shared.i18n import ERROR_KEYS, french_spacing, t
+from maplestats_mcp.shared.i18n import error_key, french_spacing, t
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
 _LIMITER = get_limiter(
@@ -53,7 +53,7 @@ _down_until = 0.0
 def _error(exc_cls: type[ValueError], en: str, fr: str, lang: str) -> ValueError:
     """The error to raise: English as before, French in the typed template."""
     if lang == "fr":
-        return exc_cls(t(ERROR_KEYS[exc_cls.__name__], "fr", detail=fr))
+        return exc_cls(t(error_key(exc_cls), "fr", detail=fr))
     return exc_cls(en)
 
 

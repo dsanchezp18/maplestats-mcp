@@ -20,6 +20,8 @@ returns a tibble, best match first. Each row has the `tool` and `arguments`
 that fetch it, so `maple_query(found[1, ])` runs it.
 
 ```r
+library(maplestats)
+
 found <- maple_search("policy rate")
 found[c("source", "id", "title", "tool")]
 maple_query(found[1, ]) |> collect()

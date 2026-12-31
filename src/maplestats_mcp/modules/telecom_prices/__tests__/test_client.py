@@ -582,3 +582,14 @@ async def test_internet_does_not_silently_ignore_mobile_technology(httpx_mock):
 def test_a_cut_keeps_the_newest_rows_in_their_order():
     years = [2020, 2025, 2021, 2024]
     assert client._newest(years, 2, lambda y: y) == [2025, 2024]
+
+
+async def test_an_unknown_trend_metric_is_refused_not_empty(httpx_mock):
+    _mock(
+        httpx_mock,
+        constants.TRENDS,
+        {"en": "trends"},
+        {"trends": _xlsx({"Version": _VERSION, "Mobile": _TRENDS})},
+    )
+    with pytest.raises(InvalidInput, match="measure"):
+        await client.get_quarterly_trends("mobile", metric="xyz")

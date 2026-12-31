@@ -173,9 +173,25 @@ async def _search_odesi(query: str, *, lang: str, limit: int) -> PumfSearchResul
         "borealis_odesi_get_dataset pour les fichiers et la licence ; pour l'Enquête sur la "
         "population active, statcan_pumf_list_files('71M0001X') donne les liens de StatCan.",
     )
+    verified = [
+        PumfProduct(
+            catalogue_number=number,
+            title=say(title_en, title_fr),
+            url=constants.CATALOGUE_URL.format(lang=lang, number=number),
+            description=say(
+                "StatCan ZIP links, checked: statcan_pumf_list_files with this number; "
+                "statcan_pumf_tabulate reads them (it does not read Borealis links).",
+                "Liens ZIP de Statistique Canada vérifiés : statcan_pumf_list_files avec ce "
+                "numéro ; statcan_pumf_tabulate les lit (pas les liens de Borealis).",
+            ),
+        )
+        for number, (title_en, title_fr, words) in constants.REGISTRY_TOPICS.items()
+        if re.search(words, query.lower())
+    ]
     return PumfSearchResult(
         query=query,
-        products=[
+        products=verified
+        + [
             PumfProduct(
                 catalogue_number=None,
                 title=d.title,
@@ -184,8 +200,8 @@ async def _search_odesi(query: str, *, lang: str, limit: int) -> PumfSearchResul
                 description=d.description,
             )
             for d in found.datasets
-        ],
-        total_matched=found.total_matched,
+        ][: max(limit - len(verified), 0)],
+        total_matched=found.total_matched + len(verified),
         provenance=found.provenance.model_copy(update={"limits": note}),
     )
 
@@ -242,6 +258,51 @@ async def _lfs_files(*, lang: str) -> PumfFileList:
     )
 
 
+async def _registry_files(number: str, *, lang: str) -> PumfFileList:
+    """The verified links for a PUMF whose product page is blocked, each checked again."""
+    page_url = constants.CATALOGUE_URL.format(lang=lang, number=number)
+
+    async def check(label: str, url: str) -> PumfFile | None:
+        try:
+            await _members(url)
+        except (UpstreamError, UpstreamUnavailable, NotFound):
+            return None
+        return PumfFile(label=label, url=url, page_url=page_url)
+
+    checked = await asyncio.gather(*(check(*link) for link in constants.VERIFIED_LINKS[number]))
+    files = [f for f in checked if f]
+    if not files:
+        raise UpstreamUnavailable(
+            say(
+                f"statcan_pumf: none of the known ZIP links for {number} could be read. Use "
+                "borealis_odesi_search_datasets instead.",
+                f"statcan_pumf : aucun des liens ZIP connus pour {number} n'a pu être lu. "
+                "Utilisez borealis_odesi_search_datasets.",
+            )
+        )
+    return PumfFileList(
+        catalogue_number=number,
+        files=files,
+        pages_read=[],
+        provenance=make_provenance(
+            source=constants.RATE_LIMIT_SOURCE,
+            url=files[0].url,
+            cached=False,
+            schema_name="statcan_pumf.PumfFileList",
+            limits=say(
+                "StatCan's product page is closed to automated clients: these links come from "
+                f"a list checked on {constants.REGISTRY_CHECKED}, and each was opened again. "
+                "Other years or files may exist; find them with borealis_odesi_search_datasets.",
+                "La page du produit est fermée aux clients automatisés : ces liens viennent "
+                f"d'une liste vérifiée le {constants.REGISTRY_CHECKED}, et chacun a été rouvert. "
+                "D'autres années ou fichiers peuvent exister ; voir "
+                "borealis_odesi_search_datasets.",
+            ),
+            lang=lang,
+        ),
+    )
+
+
 async def list_files(catalogue_number: str, *, lang: str = "en") -> PumfFileList:
     use_lang(lang)
     number = catalogue_number.strip().replace("-", "")
@@ -258,6 +319,8 @@ async def list_files(catalogue_number: str, *, lang: str = "en") -> PumfFileList
     except CloudflareChallenge:
         if number.upper() == "71M0001X":
             return await _lfs_files(lang=lang)
+        if number.upper() in constants.VERIFIED_LINKS:
+            return await _registry_files(number.upper(), lang=lang)
         raise
     suffix = "-eng.htm" if lang == "en" else "-fra.htm"
     pubs = sorted(
