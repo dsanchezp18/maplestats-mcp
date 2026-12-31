@@ -46,3 +46,40 @@ LFS_IMPLIED_DECIMALS = {
 
 # The monthly Labour Force Survey ZIPs; only recent months are published this way.
 LFS_ZIP_URL = f"https://{ALLOWED_HOST}/n1/pub/71m0001x/2021001/{{month}}-CSV.zip"
+
+# Used when StatCan's product pages are behind its bot check, so statcan_pumf_list_files
+# cannot read them (#562). Each link was opened on 2026-12-31 (its ZIP directory read by
+# range request) and is checked again before it is returned. The Canadian Income Survey
+# 2023 PUMF was not found; only the 2021 Census individuals file is listed for the Census.
+_PUB = f"https://{ALLOWED_HOST}/n1"
+REGISTRY_CHECKED = "2026-12-31"
+VERIFIED_LINKS: dict[str, tuple[tuple[str, str], ...]] = {
+    "72M0003X": (
+        ("Canadian Income Survey PUMF, 2022", f"{_PUB}/pub/72m0003x/2024001/2022.zip"),
+        ("Canadian Income Survey PUMF, 2021", f"{_PUB}/pub/72m0003x/2024001/2021.zip"),
+        ("Canadian Income Survey PUMF, 2020", f"{_PUB}/pub/72m0003x/2023002/2020.zip"),
+        ("Canadian Income Survey PUMF, 2019", f"{_PUB}/en/pub/72m0003x/2021001/2019.zip"),
+        ("Canadian Income Survey PUMF, 2018", f"{_PUB}/en/pub/72m0003x/2021001/2018-eng.zip"),
+        ("Canadian Income Survey PUMF, 2017", f"{_PUB}/en/pub/72m0003x/2019001/2017-eng.zip"),
+    ),
+    "98M0001X": (
+        (
+            "2021 Census PUMF, individuals file",
+            f"{_PUB}/pub/98m0001x/2023001/cen21_ind_98m0001x_part_rec21.zip",
+        ),
+    ),
+}
+# Words (matched against the search query) that bring a registry entry into
+# statcan_pumf_search when StatCan's own search is blocked.
+REGISTRY_TOPICS: dict[str, tuple[str, str, str]] = {
+    "72M0003X": (
+        "Canadian Income Survey PUMF",
+        "Enquête canadienne sur le revenu, FMGD",
+        r"72m0003x|\bcis\b|\becr\b|income|wage|earning|poverty|revenu|salaire|pauvret",
+    ),
+    "98M0001X": (
+        "Census of Population PUMF, individuals file, 2021",
+        "Recensement de la population, FMGD des particuliers, 2021",
+        r"98m0001x|census|recensement",
+    ),
+}

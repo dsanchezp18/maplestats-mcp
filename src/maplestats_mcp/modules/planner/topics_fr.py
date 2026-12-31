@@ -274,6 +274,14 @@ FR: dict[str, str] = {
         "L'IPC n'est pas désaisonnalisé, sauf mention contraire dans la série; comparez "
         "d'une année à l'autre."
     ),
+    # Wages by education
+    "Wages by education level": "Salaires selon le niveau de scolarité",
+    "average OFFERED hourly wage of job vacancies by minimum education required (JVWS, quarterly from 2015, not wages people earn): 14-10-0443, coordinate=1.1.<id>.5 (id 6 high school diploma, 12 bachelor's degree)": "salaire horaire moyen OFFERT des postes vacants selon le niveau de scolarité minimal exigé (EPVS, trimestriel depuis 2015, et non les salaires gagnés) : 14-10-0443, coordinate=1.1.<id>.5 (id 6 diplôme d'études secondaires, 12 baccalauréat)",
+    "hourly wages people earn, from the Labour Force Survey microdata (no StatCan table has them by education): mean of HRLYEARN by EDUC; monthly ZIPs from statcan_pumf_list_files('71M0001X')": "salaires horaires gagnés, d'après les microdonnées de l'Enquête sur la population active (aucun tableau de Statistique Canada ne les donne selon la scolarité) : moyenne de HRLYEARN selon EDUC ; zips mensuels par statcan_pumf_list_files('71M0001X')",
+    "published LFS hourly wages by education, ages 25 to 34, 1996 to 2025: Chart 2 of this article (StatCan's bot check may require a browser)": "salaires horaires publiés de l'EPA selon la scolarité, 25 à 34 ans, 1996 à 2025 : graphique 2 de cet article (le contrôle anti-robots de Statistique Canada peut exiger un navigateur)",
+    "annual wages and salaries, not hourly: Canadian Income Survey microdata, variables HLEV2G (education) and WGSAL": "salaires et traitements annuels, et non horaires : microdonnées de l'Enquête canadienne sur le revenu, variables HLEV2G (scolarité) et WGSAL",
+    "census employment income by highest certificate or degree: 98-10-0410 (2021 Census) and 37-10-0152 (2016 Census)": "revenu d'emploi au recensement selon le plus haut certificat ou grade : 98-10-0410 (Recensement de 2021) et 37-10-0152 (Recensement de 2016)",
+    "Offered wages of vacancies, hourly wages of employees and annual census income are different measures; do not join them into one series.": "Les salaires offerts des postes vacants, les salaires horaires des employés et le revenu annuel du recensement sont des mesures différentes ; ne les réunissez pas en une seule série.",
     # Labour
     "Jobs, unemployment and wages": "Emploi, chômage et salaires",
     "Job Bank wages for an occupation: query (job title or NOC code) gives the NOC 2021 code": (

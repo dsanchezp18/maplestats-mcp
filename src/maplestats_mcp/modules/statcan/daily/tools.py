@@ -6,8 +6,9 @@ from typing import Literal
 
 from fastmcp.tools import tool
 
-from maplestats_mcp.modules.statcan.daily import client, constants
+from maplestats_mcp.modules.statcan.daily import charts, client, constants
 from maplestats_mcp.modules.statcan.daily.schemas import (
+    ChartTables,
     DailyArchiveSearchResult,
     DailyArticle,
     DailyReleaseList,
@@ -309,3 +310,27 @@ async def statcan_daily_get_release_tables(
     return await client.get_release_tables(
         article, lang=lang, tables=tables, search=search, limit=limit
     )
+
+
+@tool
+async def statcan_daily_get_chart_data(
+    url: str, table: int | None = None, lang: Literal["en", "fr"] = "en"
+) -> ChartTables:
+    """Read the data tables behind the charts of a Daily release or StatCan article.
+
+    Use for: series shown only as the "Data table for Chart N", with their
+    title, columns, rows, footnotes, sources and citation. url is a
+    /n1/daily-quotidien/ page or a /n1/pub/ article. With several charts
+    the answer lists them without rows: call again with table=<number>.
+    Article pages behind StatCan's bot check return the citation in the
+    error and need a web browser. The release's own numbered tables are
+    statcan_daily_get_release_tables.
+    Keywords: chart data, data table for chart, article table, infographic
+    figures, The Daily chart, figures behind a graph, StatCan article,
+    Insights on Canadian Society.
+    Mots-clés : données du graphique, tableau de données du graphique,
+    graphique du Quotidien, figure, article analytique, Regards sur la
+    société canadienne, chiffres d'un graphique.
+    """
+    use_lang(lang)
+    return await charts.get_chart_data(url, table=table, lang=lang)

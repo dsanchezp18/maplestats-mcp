@@ -45,6 +45,7 @@ from maplestats_mcp.modules.planner.topics import (
     UK_PLACES,
     US_COVERED_TERMS,
     US_PLACES,
+    WAGES_BY_EDUCATION_COVERS,
     PlanStep,
     Topic,
 )
@@ -588,12 +589,20 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
             # MAPLE_GIS=0) would answer the question with nothing and hide the fallback.
             if hits and _ordered(topic, topic_text, labels):
                 scored.append((len(hits), topic, hits, topic_text))
+    if any(topic.key == "wages_by_education" for _, topic, _, _ in scored):
+        # A topic whose every hit is a word of that question adds nothing to it.
+        scored = [
+            item
+            for item in scored
+            if item[1].key == "wages_by_education" or not set(item[2]) <= WAGES_BY_EDUCATION_COVERS
+        ]
     if scored:
         # Once a topic matched, a place's side sources the question does not touch (Edmonton
         # Transit for a rent question) stay out; a question that names only a place keeps them.
         places = _places(question, text, foreign, topical=True)
     scored.sort(
         key=lambda item: (
+            item[1].key == "wages_by_education",
             (uk_question and item[1].key == "united_kingdom")
             or (us_question and item[1].key == "united_states"),
             item[0],

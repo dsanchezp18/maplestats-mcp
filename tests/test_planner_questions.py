@@ -20,6 +20,11 @@ from tests.gis_profiles import hides, server_for
 
 # (question, expected topic, expected first tool of that topic)
 QUESTIONS: list[tuple[str, str, str]] = [
+    (
+        "Average hourly wages by education level in Canada",
+        "wages_by_education",
+        "wds_get_data_from_cube_coord",
+    ),
     ("What is the vacancy rate for apartments in Calgary?", "housing", "cmhc_list_categories"),
     ("Taux de chômage au Royaume-Uni", "united_kingdom", "ons_get_indicator"),
     ("Bank of Canada policy rate history", "rates", "boc_search_series"),
