@@ -48,6 +48,16 @@ class CloudflareChallenge(UpstreamUnavailable):
     host: str = ""
 
 
+class PublisherBlock(UpstreamUnavailable):
+    """The publisher's own front end refuses this server's requests.
+
+    Not a Cloudflare challenge, but the same kind of thing: an outage from here, which
+    MapleStats never tries to get around. `host` is the host that refused.
+    """
+
+    host: str = ""
+
+
 class ModuleUnavailable(RuntimeError):
     """A tool's module failed to import on this server: a fault of the deployment.
 

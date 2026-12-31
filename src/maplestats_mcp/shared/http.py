@@ -56,7 +56,7 @@ from maplestats_mcp import __version__
 from maplestats_mcp.shared import challenge_notes, path_health, upstream_wait
 from maplestats_mcp.shared.blocked_hosts import challenge_fix
 from maplestats_mcp.shared.breaker import BREAKER, is_failure_status, one_call
-from maplestats_mcp.shared.errors import CloudflareChallenge, TooLarge
+from maplestats_mcp.shared.errors import CloudflareChallenge, PublisherBlock, TooLarge
 from maplestats_mcp.shared.fr_typography import call_error
 from maplestats_mcp.shared.i18n import fr_number
 
@@ -377,7 +377,38 @@ def is_cloudflare_challenge(response: httpx.Response) -> bool:
     return b"Just a moment" in start or _CHALLENGE_TITLE.search(start) is not None
 
 
+# Hosts whose AWS load balancer has turned whole networks away. Confirmed live 2026-12-31:
+# www.cihi.ca answered 403 (`Server: awselb/2.0`, a 118-byte page) on every path,
+# robots.txt included, to this project's User-Agent from a GitHub runner and a home
+# connection, while the hosted server still got its files.
+_LOAD_BALANCER_REFUSERS = frozenset({"www.cihi.ca"})
+
+
+def _raise_if_load_balancer_refusal(response: httpx.Response) -> None:
+    host = response.request.url.host
+    if (
+        response.status_code != 403
+        or host not in _LOAD_BALANCER_REFUSERS
+        or not response.headers.get("server", "").startswith("awselb")
+    ):
+        return
+    error = call_error(
+        PublisherBlock,
+        f"{host} refused this server's request (HTTP 403 from its load balancer), so this "
+        "source is unavailable from here. MapleStats does not try to get around the refusal. "
+        "Fix: do not retry now; open the page in a web browser, or try again another day.",
+        f"{host} a refusé la requête de ce serveur (HTTP 403 de son répartiteur de charge) ; "
+        "cette source est donc indisponible d'ici. MapleStats n'essaie pas de contourner ce "
+        "refus. Solution : ne réessayez pas maintenant ; ouvrez la page dans un navigateur ou "
+        "réessayez un autre jour.",
+    )
+    error.host = host
+    raise error
+
+
 def raise_if_cloudflare_challenge(response: httpx.Response) -> None:
+    """Raise for a Cloudflare challenge, or a load balancer's refusal of this server."""
+    _raise_if_load_balancer_refusal(response)
     if is_cloudflare_challenge(response):
         host = response.request.url.host
         # BreakerClient counted the challenges that carry Cf-Mitigated already.
