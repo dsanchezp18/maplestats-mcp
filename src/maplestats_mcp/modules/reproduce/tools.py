@@ -23,7 +23,7 @@ async def reproduce_code(
     lang: Literal["en", "fr"] = "en",
     summary: bool = False,
 ) -> ReproductionCode:
-    """Get R, Python, Stata, Julia, SAS or Excel Power Query code that refetches the same data.
+    """Get R, Python, Stata, Julia, SAS, SPSS, MATLAB or Power Query code that refetches the data.
 
     Use for: moving any data tool's result into an analysis script
     reproducibly. Pass the tool name and the arguments you called it
@@ -41,7 +41,10 @@ async def reproduce_code(
     Python uses polars, Julia CSV.jl and TidierData, Stata import delimited (JSON
     and filtered files go through Stata's built-in Python), SAS PROC HTTP with
     a DATA step (delimited text, ZIP and Excel downloads only; the prepared
-    table is work.maple_data). language
+    table is work.maple_data). "spss" is
+    syntax for SPSS or the free GNU PSPP (curl downloads; delimited text and
+    ZIP, Excel on SPSS only); "matlab" is one script for MATLAB or GNU Octave
+    (delimited text, ZIP and simple JSON). language
     "excel" is a Power Query M query to paste into Excel (Get Data > Blank
     Query > Advanced Editor): it calls the same URL, filters and cleans the
     same way, and refreshes inside Excel, with nothing to install. notes
@@ -53,11 +56,13 @@ async def reproduce_code(
     the script and read that rather than passing the rows through the
     conversation.
     Keywords: reproducible, R code, Python code, Stata do-file, Julia, SAS,
-    SAS program,    Excel, Power Query, M query, script, cansim, download data,
-    replication, code generation, large table, summary.
-    Mots-clés : reproductible, code R, code Python, Stata, Julia, SAS, programme SAS, Excel,
-    Power Query, requête M, script, télécharger les données, réplication,
-    génération de code, grand tableau, résumé.
+    SAS program, SPSS syntax, PSPP, MATLAB, Octave, Excel, Power Query,
+    M query, script, cansim, download data, replication, code generation,
+    large table, summary.
+    Mots-clés : reproductible, code R, code Python, Stata, Julia, SAS,
+    programme SAS, syntaxe SPSS, PSPP, MATLAB, Octave, Excel, Power Query,
+    requête M, script, télécharger les données, réplication, génération de
+    code, grand tableau, résumé.
     """
     return await client.reproduce(tool_name, arguments, language, lang, summary)
 

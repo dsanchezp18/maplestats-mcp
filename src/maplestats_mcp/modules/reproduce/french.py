@@ -94,14 +94,14 @@ _NOTES: list[tuple[str, Template]] = [
             r"StatCan serves this file to most scripts, but answers some networks with a "
             r"captcha \(since November 2026\)\. There the R, Python and Stata scripts rebuild "
             r"the same rows through StatCan's Web Data Service \(WDS\), slower but with the "
-            r"same columns and values; the Julia, SAS and Power Query versions stop at the captcha\."
+            r"same columns and values; the other versions read the zip alone and stop at the captcha\."
         ),
         (
             "StatCan sert ce fichier à la plupart des scripts, mais répond à certains réseaux "
             "par une vérification anti-robot (depuis novembre 2026). Là, les scripts R, Python "
             "et Stata reconstruisent les mêmes lignes par le Service de données Web (WDS) de "
             "StatCan, plus lentement mais avec les mêmes colonnes et valeurs ; les versions "
-            "Julia, SAS et Power Query s'arrêtent à la vérification."
+            "les autres versions lisent le seul zip et s'arrêtent à la vérification."
         ),
     ),
     (
@@ -404,6 +404,27 @@ _NOTES: list[tuple[str, Template]] = [
         (
             "Pas de script sas : SAS ne lit que les téléchargements en texte délimité, ZIP et "
             "Excel, et ne peut pas répéter les étapes écrites pour d'autres langages."
+        ),
+    ),
+    (
+        (
+            r"No spss script: SPSS and PSPP syntax reads comma, semicolon or tab files in "
+            r"UTF-8, ZIP downloads and Excel \(SPSS only\), with no request body or headers\."
+        ),
+        (
+            "Pas de script spss : la syntaxe SPSS et PSPP lit les fichiers délimités par des "
+            "virgules, des points-virgules ou des tabulations en UTF-8, les téléchargements "
+            "ZIP et Excel (SPSS seulement), sans corps de requête ni en-têtes."
+        ),
+    ),
+    (
+        (
+            r"No matlab script: the MATLAB and Octave script reads delimited text, ZIP and "
+            r"simple JSON downloads, with no request body or headers\."
+        ),
+        (
+            "Pas de script matlab : le script MATLAB et Octave lit le texte délimité, les ZIP "
+            "et le JSON simple, sans corps de requête ni en-têtes."
         ),
     ),
     (

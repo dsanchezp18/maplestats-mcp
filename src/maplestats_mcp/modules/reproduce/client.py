@@ -29,6 +29,7 @@ from typing import Any
 
 from maplestats_mcp.modules.reproduce import builders, french, ip_horizons, probe
 from maplestats_mcp.modules.reproduce.excel import render_excel
+from maplestats_mcp.modules.reproduce.matlab import render_matlab
 from maplestats_mcp.modules.reproduce.render import RENDERERS as SCRIPT_RENDERERS
 from maplestats_mcp.modules.reproduce.sas import render_sas
 from maplestats_mcp.modules.reproduce.schemas import (
@@ -38,6 +39,7 @@ from maplestats_mcp.modules.reproduce.schemas import (
     Script,
 )
 from maplestats_mcp.modules.reproduce.spec import Spec
+from maplestats_mcp.modules.reproduce.spss import render_spss
 from maplestats_mcp.modules.statcan.lang import use_lang
 from maplestats_mcp.shared import challenge_notes
 from maplestats_mcp.shared.argument_aliases import Mapped, apply_aliases
@@ -106,8 +108,14 @@ _BULK_FILE_PREFIXES = ("petrinex_", "tc_cadors_", "gac_aid_", "research_awards_"
 # would only be reported as refused.
 _MATCHED_FILE_PREFIXES = ("gac_sanctions_",)
 # excel is a Power Query M query (excel.py), rendered from the same Spec.
-RENDERERS = {**SCRIPT_RENDERERS, "sas": render_sas, "excel": render_excel}
-ALL_LANGUAGES: list[Language] = ["r", "python", "stata", "julia", "sas", "excel"]
+RENDERERS = {
+    **SCRIPT_RENDERERS,
+    "sas": render_sas,
+    "spss": render_spss,
+    "matlab": render_matlab,
+    "excel": render_excel,
+}
+ALL_LANGUAGES: list[Language] = ["r", "python", "stata", "julia", "sas", "spss", "matlab", "excel"]
 # Spec.summary's printout exists in these only: they are what an assistant can
 # run and read back, and an analyst using the others reads the frame directly.
 SUMMARY_LANGUAGES: tuple[Language, ...] = ("python", "r")
@@ -433,6 +441,25 @@ async def reproduce(
                 "No sas script: SAS reads delimited text, ZIP and Excel downloads only, and "
                 "cannot repeat steps written for other languages."
             )
+        for name, why in (
+            (
+                "spss",
+                (
+                    "SPSS and PSPP syntax reads comma, semicolon or tab files in UTF-8, ZIP "
+                    "downloads and Excel (SPSS only), with no request body or headers"
+                ),
+            ),
+            (
+                "matlab",
+                (
+                    "the MATLAB and Octave script reads delimited text, ZIP and simple JSON "
+                    "downloads, with no request body or headers"
+                ),
+            ),
+        ):
+            if name in skipped:
+                skipped.remove(name)
+                notes.append(f"No {name} script: {why}.")
         reason = {
             "html_table": "Julia has no maintained HTML table reader",
             "feed": "Julia has no maintained RSS/Atom reader",

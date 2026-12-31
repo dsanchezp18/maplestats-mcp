@@ -137,6 +137,7 @@ python_files = ["test_*.py"]
 markers = [
     "r_julia: runs R or Julia; CI's r-julia job runs these and fails one that skips",
     "ocr: runs Tesseract and pypdfium2; CI's ocr job runs these and fails one that skips",
+    "free_engines: runs GNU PSPP and GNU Octave; CI's free-engines job runs these and fails one that skips",
 ]
 
 [tool.ruff]

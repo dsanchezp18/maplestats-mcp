@@ -9,7 +9,7 @@ maple_code(x, language = "r", lang = c("en", "fr"), client = NULL)
 \arguments{
 \item{x}{A query, or a tibble from [dplyr::collect()] or [maple_get_data()].}
 
-\item{language}{`"r"`, `"python"`, `"stata"`, `"julia"`, `"sas"`,
+\item{language}{`"r"`, `"python"`, `"stata"`, `"julia"`, `"sas"`, `"spss"`, `"matlab"`,
 `"excel"` or `"all"`. Not every tool has every language.}
 
 \item{lang}{`"en"` or `"fr"` for the notes.}
