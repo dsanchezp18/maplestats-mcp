@@ -412,6 +412,61 @@ async def search_data_points(
     )
 
 
+def _is_total(row: Observation) -> bool:
+    return row.institution.casefold().startswith("total")
+
+
+async def _flag_incomplete(r: Return, rows: list[Observation], lang: str) -> None:
+    """Flag the newest month's totals when many of the month before's filers are missing.
+
+    Seen live 2026-12-31: banks:M4 had 7 filers of 52 for 2026-11-30, and the total for
+    cash deposits was 3.3 million against 435 million a month earlier. The test is per data
+    point, and only where at least constants.MIN_FILERS reported it the month before, so a line few
+    institutions use is not flagged when one of them has nothing to report.
+    """
+    totals = [row for row in rows if _is_total(row)]
+    if not totals:
+        return
+    newest = max(row.ref_date for row in totals)
+    year, month = int(newest[:4]), int(newest[5:7])
+    year, month = (year, month - 1) if month > 1 else (year - 1, 12)
+    previous = f"{year}-{month:02d}-{calendar.monthrange(year, month)[1]:02d}"
+    points = sorted({row.data_point for row in totals if row.ref_date == newest})
+    column = _period_column(r)
+    name_column = INDUSTRIES[r.industry].institution_column
+    result, _ = await _datastore(
+        r,
+        {
+            "filters": {constants.ADDRESS_COLUMN: points, column: [newest, previous]},
+            "fields": [column, constants.ADDRESS_COLUMN, name_column],
+            "limit": constants.MAX_ROWS,
+        },
+        lang,
+    )
+    # Too many rows to count in one call: the rows go unflagged, the general note stays.
+    if int(result.get("total") or 0) > len(result["records"]):
+        return
+    filers: dict[tuple[str, str], int] = {}
+    for record in result["records"]:
+        if not record[name_column].casefold().startswith("total"):
+            key = (record[column], record[constants.ADDRESS_COLUMN])
+            filers[key] = filers.get(key, 0) + 1
+    for row in totals:
+        now = filers.get((newest, row.data_point), 0)
+        before = filers.get((previous, row.data_point), 0)
+        if (
+            row.ref_date == newest
+            and before >= constants.MIN_FILERS
+            and now < before * constants.FILER_SHARE
+        ):
+            row.flag = (
+                f"incomplete: {now} institutions reported this line, {before} the month before"
+                if lang == "en"
+                else f"incomplet : {now} institutions ont déclaré ce poste, contre {before} "
+                "le mois précédent"
+            )
+
+
 async def get_data(
     return_id: str,
     data_point: str | list[str],
@@ -504,6 +559,8 @@ async def get_data(
         for row in records
     ]
     rows.sort(key=lambda o: (o.ref_date, o.institution, o.data_point))
+    if r.monthly:
+        await _flag_incomplete(r, rows, lang)
     notes = [_PARTIAL[lang]] if r.monthly else []
     notes.append(_UNIT[lang])
     if r.industry in _TOTALS:

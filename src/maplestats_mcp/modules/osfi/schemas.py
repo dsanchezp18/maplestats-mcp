@@ -59,6 +59,11 @@ class Observation(BaseModel):
     data_point: str
     label: str
     value: float | None = Field(description="As published; OSFI states no unit.")
+    flag: str | None = Field(
+        default=None,
+        description="Set on a monthly total whose month has far fewer filers than the month "
+        "before: the total is incomplete and must not be compared or cited as final.",
+    )
 
 
 class ReturnData(BaseModel):

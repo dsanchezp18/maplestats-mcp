@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from maplestats_mcp.shared.models import Provenance
 
 Service = Literal["mobile", "internet"]
-Region = Literal["national", "urban", "rural"]
+Region = Literal["national", "combined", "urban", "rural"]
 
 
 class PlanPricePoint(BaseModel):
@@ -23,7 +23,10 @@ class PlanPricePoint(BaseModel):
         description="Province or territory code, 'Canada', 'Provinces', 'Territories', or "
         "(2022 on) 'North' and 'South'."
     )
-    region: Region
+    region: Region = Field(
+        description="'national' for Canada; 'combined' for a province or group of places with "
+        "urban and rural communities together; 'urban' or 'rural'."
+    )
     technology: str | None = Field(
         default=None,
         description="Mobile only: '3G', 'LTE', '5G', or 'lowest' (the average of the lowest "
@@ -43,6 +46,7 @@ class PlanPrices(BaseModel):
     dataset_url: str
     version: str | None = Field(default=None, description="The workbook's version number.")
     released: date | None = Field(default=None, description="The workbook's release date.")
+    price_unit: str = Field(description="Unit of average_price, as the sheet states it.")
     points: list[PlanPricePoint] = Field(default_factory=list)
     returned_count: int
     total_matched: int
@@ -204,7 +208,7 @@ class TrendObservation(BaseModel):
     metric: str
     subcategory: str | None = None
     measure: str = Field(description="Revenues, Subscribers, Lines, Minutes, data (GB)...")
-    value: float = Field(description="Dollars for revenues; counts or GB otherwise.")
+    value: float = Field(description="As stored in the workbook; see `units`.")
 
 
 class QuarterlyTrends(BaseModel):
@@ -213,6 +217,7 @@ class QuarterlyTrends(BaseModel):
     dataset_url: str
     version: str | None = None
     released: date | None = None
+    units: str = Field(description="What the source says, and does not, about units.")
     observations: list[TrendObservation] = Field(default_factory=list)
     returned_count: int
     total_matched: int
