@@ -117,7 +117,7 @@ transforms <- c(
 #' rates <- maple_series("FXUSDCAD") |>
 #'   slice_tail(n = 5) |>
 #'   collect()
-#' rates$values_fxusdcad
+#' rates$value
 #' @export
 maple_table <- function(table,
                         transform = "level",

@@ -708,7 +708,7 @@ end
         end
         client = fake_client(server)
         @test collect(maple_series("FXUSDCAD"; client)).ref_date ==
-            ["2024-01-01", "2024-02-01"]
+            [MapleStats.Date(2024, 1, 1), MapleStats.Date(2024, 2, 1)]
 
         server.override = answer_with(
             Dict("rows" => [Dict("value" => 1)], "truncated" => true)
@@ -735,6 +735,26 @@ end
         @test MapleStats.plan_steps(kept).start == "2024-03-01"
     end
 
+    @testset "two upper bounds on ref_date keep the tighter one" begin
+        client = fake_client(FakeServer())
+        query = filter(
+            "ref_date" => <=("2024"),
+            filter("ref_date" => <=("2024-06"), maple_series("FXUSDCAD"; client)),
+        )
+        @test MapleStats.plan_steps(query).stop == "2024-06-30"
+    end
+
+    @testset "last on combined or several series counts published periods" begin
+        client = fake_client(FakeServer())
+        query = last(maple_series("FXUSDCAD"; frequency="monthly", client), 3)
+        @test !haskey(
+            MapleStats.whole_call(query, MapleStats.plan_steps(query))[2], "recent"
+        )
+        days = ["2024-02-01", "2024-02-01", "2024-01-01"]
+        frame = DataFrame("ref_date" => days, ".series" => [1, 2, 2])
+        @test MapleStats.latest_rows(frame, 1) == [true, true, false]
+    end
+
     @testset "a downloaded table is filtered on disk" begin
         mktempdir() do dir
             csv = joinpath(dir, "14100287.csv")
@@ -749,7 +769,7 @@ end
             run(pipeline(`$(p7zip()) a -tzip $(zip) $(csv)`; stdout=devnull))
             table = maple_download("14-10-0287-01"; zip, dir=joinpath(dir, "cache"))
             data = collect(last(filter("Geography" => "Canada", table), 1))
-            @test (data.ref_date, data.value) == (["2024-02"], [5.9])
+            @test (data.ref_date, data.value) == ([MapleStats.Date(2024, 2, 1)], [5.9])
             @test occursin("14-10-0287-01", only(maple_citation(data)))
             # Cached: no zip and no server call the second time.
             again = maple_download(14100287; dir=joinpath(dir, "cache"))

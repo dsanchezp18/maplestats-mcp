@@ -34,11 +34,13 @@ export Client, MapleStatsError
 export search_tools, plan_query, call_tool, get_data, reproduce_code, default_client
 export metadata, DataFrame
 export maple_search, maple_table, maple_series, maple_query
+export maple_cmhc, maple_alberta, maple_quebec
 export maple_citation, maple_code, maple_download, Query, MapleTable
 
 include("tidy.jl")
 include("client.jl")
 include("grammar.jl")
+include("sources.jl")
 include("download.jl")
 
 end

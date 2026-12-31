@@ -78,6 +78,7 @@ _ROW_LEVEL = {
     "decimals",
     "release_time",
     "flag",
+    "quality",
 }
 
 _PROVINCES = (
@@ -92,6 +93,14 @@ _PROVINCES = (
     ("Alberta", "Alberta"),
     ("British Columbia", "Colombie-Britannique"),
 )
+
+# The survey names the cmhc package uses, and the portal's.
+_CMHC_SURVEYS = {
+    "rms": "Primary Rental Market",
+    "srms": "Secondary Rental Market",
+    "scss": "New Housing Construction",
+    "seniors": "Seniors' Rental Housing",
+}
 
 _TRANSFORMS = ("transform", "frequency", "aggregation", "window", "index_base")
 
@@ -183,6 +192,28 @@ def _unknown(what: str, missing: list[str], known: list[Any]) -> MapleStatsError
         f"No {what} called {', '.join(map(repr, missing))}. "
         f"{'Close' if close else 'It has'}: {', '.join(map(repr, hint))}."
     )
+
+
+def _spelling(text: Any) -> str:
+    """A name with case, accents and punctuation set aside, as the server compares."""
+    return " ".join(re.sub(r"[^0-9a-z]+", " ", _fold(text)).split())
+
+
+def _pick(asked: str, choices: list[str], what: str) -> str:
+    """The one of `choices` that `asked` means: the same name, or the only one that
+    starts with it ("Starts" is the actual count, not the annual rate)."""
+    wanted = _spelling(asked)
+    spelled = [_spelling(c) for c in choices]
+    hit = [i for i, s in enumerate(spelled) if s == wanted]
+    hit = hit or [i for i, s in enumerate(spelled) if s.startswith(wanted)]
+    actual = [i for i in hit if spelled[i].endswith(" actual")]
+    if len(hit) > 1 and len(actual) == 1:
+        hit = actual
+    found = list(dict.fromkeys(choices[i] for i in hit))
+    if len(found) != 1:
+        listed = ", ".join(f'"{c}"' for c in dict.fromkeys(choices))
+        raise MapleStatsError(f'{what} = "{asked}" is not one of: {listed}.')
+    return found[0]
 
 
 # Reading a polars expression -----------------------------------------------------
@@ -472,7 +503,12 @@ class Query:
             if not isinstance(s, _Tail)
         )
         tail = local[first] if first is not None else None
-        latest = tail.n if isinstance(tail, _Tail) and not blocked else None
+        # The Bank of Canada's `recent` counts published observations, before
+        # they are combined: with `frequency` the periods are cut here.
+        combined = self._tool == "boc_get_observations"
+        combined = combined and "frequency" in self._arguments
+        pushed = isinstance(tail, _Tail) and not blocked and not combined
+        latest = tail.n if isinstance(tail, _Tail) and pushed else None
         spans = [] if latest else [s for s in before if isinstance(s, _Span)]
         start = max((_day(s.start, False) for s in spans if s.start), default=None)
         end = min((_day(s.end, True) for s in spans if s.end), default=None)
@@ -1041,18 +1077,16 @@ class CmhcQuery(Query):
     _PLACES = ("geo", "geography", "province", "metro", "cma")
 
     def __init__(
-        self,
-        arguments: dict[str, Any],
-        by: str,
-        over: str,
-        client: Client,
-        lang: str = "en",
+        self, arguments: dict[str, Any], client: Client, lang: str = "en"
     ) -> None:
         super().__init__(arguments, client, lang)
-        self._by = clean_name(by)
-        self._series = clean_name(over) in ("historical_time_periods", "timeseries")
-        self._over = "ref_date" if self._series else clean_name(over)
+        over = _spelling(arguments["breakdown"])
+        self._history = "historical time periods".startswith(over)
+        self._series = self._history or over == "series chronologiques"
         self._can_tail = self._can_span = self._series
+        # Known once the table's options are read.
+        self._by = ""
+        self._over = "ref_date"
 
     def _keys(self, data: pl.DataFrame) -> list[str]:
         keys = ("geography", "dwelling_type", self._by)
@@ -1060,18 +1094,21 @@ class CmhcQuery(Query):
 
     def _geography(self, kind: str, name: str) -> dict[str, str]:
         """The server's geography for a name; `geo` must be one kind only."""
-        if kind == "geo" and _fold(name) == "canada":
-            return {}
+        if kind in ("geo", "geography") and _fold(name) == "canada":
+            return {"geography_type": "Country", "geography_id": "1"}
         if kind == "province":
             return {"geography_type": "Province", "geography_id": name}
-        if kind == "geo":
-            raw = self._client.call_tool("cmhc_list_provinces")
+        if kind in ("geo", "geography"):
+            raw = self._ask("cmhc_list_provinces")
             province = [p for p in raw["provinces"] if _fold(p["name"]) == _fold(name)]
             if province:
-                found = self._client.call_tool(
-                    "cmhc_list_metropolitan_areas", name=name
+                # The geography argument means the province, as in R and Julia.
+                areas = (
+                    self._ask("cmhc_list_metropolitan_areas", name=name)["areas"]
+                    if kind == "geo"
+                    else []
                 )
-                if any(_fold(a["name"]) == _fold(name) for a in found["areas"]):
+                if any(_fold(a["name"]) == _fold(name) for a in areas):
                     raise MapleStatsError(
                         f'"{name}" is a province and a city: use province= or metro=.'
                     )
@@ -1081,8 +1118,73 @@ class CmhcQuery(Query):
                 }
         return {"geography_type": "MetropolitanMajorArea", "geography_id": name}
 
+    def _ask(self, tool: str, **arguments: Any) -> Any:
+        if self._lang == "fr":
+            arguments["lang"] = "fr"
+        return self._client.call_tool(tool, **arguments)
+
+    def _table(self, place: dict[str, str]) -> dict[str, Any]:
+        """The arguments of cmhc_get_table_data, found from the names given."""
+        asked = self._arguments
+        categories = self._ask("cmhc_list_categories", **place)["categories"]
+        surveys = [c["category_level_1"] for c in categories]
+        series, survey = str(asked["series"]), asked.get("survey")
+        # The id of a ms.search() row is "survey/series". A series name may hold a
+        # slash itself, so only a survey's name before the first one splits it.
+        prefix, slash, rest = series.partition("/")
+        if slash and _spelling(prefix) in map(_spelling, surveys):
+            survey, series = survey or prefix, rest
+        if survey is not None:
+            wanted = _CMHC_SURVEYS.get(str(survey).lower(), str(survey))
+            found = _pick(wanted, surveys, "survey")
+            categories = [c for c in categories if c["category_level_1"] == found]
+        names = [c["category_level_2"] for c in categories]
+        chosen = _pick(series, names, "series")
+        source = list(
+            dict.fromkeys(
+                c["category_level_1"]
+                for c in categories
+                if c["category_level_2"] == chosen
+            )
+        )
+        if len(source) > 1:
+            listed = ", ".join(f'"{s}"' for s in source)
+            raise MapleStatsError(
+                f'"{chosen}" is in several surveys; give survey: {listed}.'
+            )
+        category = {"category_level_1": source[0], "category_level_2": chosen}
+        options = self._ask("cmhc_get_table_options", **category, **place)
+        columns, rows = (
+            {
+                o["label"]: o
+                for o in options["field_options"]
+                if o.get("breakdown") == side
+            }
+            for side in ("column", "row")
+        )
+        # The time series row is found by its field, whatever the language calls it.
+        series_rows = [n for n, o in rows.items() if o["row_field"] == "TIMESERIES"]
+        if self._history and len(series_rows) == 1:
+            over = series_rows[0]
+        else:
+            over = _pick(asked["breakdown"], list(rows), "breakdown")
+        # Some tables have no column breakdown of their own: the row's field is it.
+        if not columns and "dimension" not in asked:
+            by, column_field = "Category", rows[over]["column_field"]
+        else:
+            by = asked.get("dimension") or next(iter(columns), "")
+            by = _pick(by, list(columns), "dimension")
+            column_field = columns[by]["column_field"]
+        self._by = clean_name(by)
+        self._over = "ref_date" if self._series else clean_name(over)
+        arguments = category | {
+            "column_field": column_field,
+            "row_field": rows[over]["row_field"],
+        }
+        arguments |= {k: asked[k] for k in ("year", "month", "lang") if k in asked}
+        return arguments
+
     def _run(self) -> Result:
-        arguments = dict(self._arguments)
         asked: dict[str, list[str]] = {}
 
         def server(where: _Where) -> bool:
@@ -1111,7 +1213,7 @@ class CmhcQuery(Query):
             return True
 
         local = self._plan(server)[0]
-        filters: dict[str, str] = {}
+        filters: dict[str, str] = dict(self._arguments.get("filters") or {})
         places: list[tuple[str, str]] = []
         for key, values in asked.items():
             if key in self._SERVER:
@@ -1127,13 +1229,18 @@ class CmhcQuery(Query):
                 ]
             else:
                 places += [(key, v) for v in values]
-        if filters:
-            arguments["filters"] = filters
+        geography = str(self._arguments["geography"])
+        if places and _fold(geography) != "canada":
+            raise MapleStatsError("Give geography= or filter(geo=), not both.")
         if len(places) > MAX_PLACES:
             raise MapleStatsError(f"Ask for at most {MAX_PLACES} places.")
+        where = [self._geography(*p) for p in places or [("geography", geography)]]
+        arguments = self._table(where[0])
+        if filters:
+            arguments["filters"] = filters
         raws, rows = [], []
-        for kind, place in places or [("geo", "Canada")]:
-            call = arguments | self._geography(kind, place)
+        for place in where:
+            call = arguments | place
             self._requests.append((self._tool, call))
             raw = self._client.call_tool(self._tool, **call)
             _refuse_cut(self._tool, raw, "Ask for less.")
@@ -1148,13 +1255,18 @@ class CmhcQuery(Query):
                         row["dwelling_type"] = raw["dwelling_type"]
                     row[self._by] = column
                     row["value"] = cell.get("value")
-                    row["flag"] = cell.get("flag")
+                    row["quality"] = cell.get("flag")
                     rows.append(row)
         return self._finish(self._apply(_frame(rows), local), raws)
 
 
 _MONTHS = {name.casefold(): i for i, name in enumerate(calendar.month_name) if name}
 _MONTHS |= {name.casefold(): i for i, name in enumerate(calendar.month_abbr) if name}
+_FRENCH_MONTHS = (
+    "janvier fevrier mars avril mai juin juillet aout septembre octobre "
+    "novembre decembre"
+)
+_MONTHS |= {name: i for i, name in enumerate(_FRENCH_MONTHS.split(), 1)}
 
 
 def _cmhc_date(period: str) -> str | None:

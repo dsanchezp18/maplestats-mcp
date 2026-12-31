@@ -1,6 +1,24 @@
 # A whole StatCan table: the publisher's CSV file, kept once on disk as Parquet
 # and read lazily with arrow, so it never has to fit in memory.
 
+# MAPLESTATS_CACHE, as in the Python and Julia clients, else R's own user cache.
+download_cache <- function() {
+  set_by_user <- Sys.getenv("MAPLESTATS_CACHE")
+  if (nzchar(set_by_user)) {
+    set_by_user
+  } else {
+    tools::R_user_dir("maplestats", "cache")
+  }
+}
+
+# Only the folders maple_download() writes: the folder may hold other files.
+cached_folders <- function(cache_dir) {
+  folders <- list.dirs(cache_dir, recursive = FALSE)
+  ours <- stringr::str_detect(basename(folders), "^\\d{8}-(en|fr)$") &
+    file.exists(file.path(folders, "_title.txt"))
+  folders[ours]
+}
+
 table_id <- function(table) {
   digits <- stringr::str_remove_all(as.character(table), "-")
 
@@ -149,9 +167,11 @@ zip_to_parquet <- function(zip, id, lang, folder) {
 #' `unit`, `scale` and `vector_id`; the rest of StatCan's columns keep their
 #' names in snake_case, as text. `status` holds the file's symbols.
 #'
-#' Needs the `arrow` package. The files stay in the user cache folder
-#' ([tools::R_user_dir()]) until you delete them or pass `refresh = TRUE`; a
-#' large table takes hundreds of megabytes while it is converted. StatCan
+#' Needs the `arrow` package. The files stay in the folder named by the
+#' `MAPLESTATS_CACHE` environment variable, else in the user cache folder
+#' (`tools::R_user_dir("maplestats", "cache")`), until you remove them with
+#' [maple_cache_clear()] or pass `refresh = TRUE`; a large table takes hundreds
+#' of megabytes while it is converted. StatCan
 #' sometimes answers scripts with a check that only a person in a browser can
 #' pass. The package does not try to get past it: the error gives the link, and
 #' `zip` takes the file you saved.
@@ -177,7 +197,7 @@ maple_download <- function(table,
                            zip = NULL,
                            refresh = FALSE,
                            lang = c("en", "fr"),
-                           cache_dir = tools::R_user_dir("maplestats", "cache"),
+                           cache_dir = download_cache(),
                            client = maple_default_client()) {
   rlang::check_installed("arrow", reason = "to use maple_download()")
   lang <- rlang::arg_match(lang)
@@ -208,4 +228,48 @@ maple_download <- function(table,
     title, ". Downloaded ", format(file.mtime(folder), "%Y-%m-%d"), "."
   )
   data
+}
+
+#' List or remove the tables maple_download() keeps on disk
+#'
+#' The copies stay until you remove them. They are in the folder named by the
+#' `MAPLESTATS_CACHE` environment variable, else in
+#' `tools::R_user_dir("maplestats", "cache")`.
+#'
+#' @param cache_dir Where the Parquet copies are kept.
+#' @return `maple_cache_list()` gives a tibble with one row per copy: `table`,
+#'   `lang`, `title`, `size_mb`, `downloaded` and `path`.
+#'   `maple_cache_clear()` returns the removed paths, invisibly.
+#' @examples
+#' maple_cache_list()
+#' @export
+maple_cache_list <- function(cache_dir = download_cache()) {
+  folders <- cached_folders(cache_dir)
+  tibble::tibble(
+    table = stringr::str_sub(basename(folders), 1, 8),
+    lang = stringr::str_sub(basename(folders), 10, 11),
+    title = purrr::map_chr(folders, \(folder) {
+      readLines(file.path(folder, "_title.txt"), n = 1, encoding = "UTF-8")
+    }),
+    size_mb = purrr::map_dbl(folders, \(folder) {
+      files <- list.files(folder, recursive = TRUE, full.names = TRUE)
+      sum(file.size(files)) / 1e6
+    }),
+    downloaded = as.Date(file.mtime(folders)),
+    path = folders
+  )
+}
+
+#' @rdname maple_cache_list
+#' @param table A table number such as `"18-10-0004"` to remove only that
+#'   table, or `NULL` for every copy.
+#' @export
+maple_cache_clear <- function(table = NULL, cache_dir = download_cache()) {
+  folders <- cached_folders(cache_dir)
+  if (!is.null(table)) {
+    id <- table_id(table)
+    folders <- folders[stringr::str_starts(basename(folders), id)]
+  }
+  unlink(folders, recursive = TRUE)
+  invisible(folders)
 }

@@ -979,3 +979,12 @@ test_that("a tool can have an argument called tool", {
   expect_equal(attr(data, "tool"), "docs_find_data_documentation")
   expect_equal(attr(data, "arguments"), list(tool = "boc_get_observations"))
 })
+
+test_that("a malformed reply is a maplestats_error", {
+  server <- local_fake_server()
+  server$override <- function(request) sse_response("data: {broken\n\n")
+  expect_error(
+    maple_search_tools("cpi", client = test_client()),
+    class = "maplestats_error"
+  )
+})

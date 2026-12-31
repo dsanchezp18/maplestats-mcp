@@ -87,15 +87,19 @@ start a query, narrow it, run it. Nothing is sent until the query is used.
 | Query of a search row | `ms.query(found[0])` | `maple_query(found[1, ])` | `maple_query(found[1, :])` |
 | StatCan table | `ms.table(number)` | `maple_table(number)` | `maple_table(number)` |
 | Series | `ms.series(names)` | `maple_series(names)` | `maple_series(names)` |
+| CMHC table | `ms.cmhc(series, survey)` | `maple_cmhc(series, survey)` | `maple_cmhc(series; survey)` |
+| Alberta Economic Dashboard | `ms.alberta(table)` | `maple_alberta(table)` | `maple_alberta(table)` |
+| Quebec (ISQ) table | `ms.quebec(table)` (or `ms.isq`) | `maple_quebec(table)` | `maple_quebec(table)` |
 | Any tool | `ms.query(tool, ...)` | `maple_query(tool, ...)` | `maple_query(tool; ...)` |
 | Keep rows | `.filter()`, `.tail(n)`, `.between()` | `filter()`, `slice_tail(n =)` | `filter`, `subset`, `last(q, n)` |
 | Run | `.collect()` | `collect()` | `collect`, `DataFrame` |
 | Cite, script | `.citation`, `.code()` | `maple_citation()`, `maple_code()` | `maple_citation`, `maple_code` |
 
-Python and R also have CMHC, Alberta and Quebec queries (`ms.cmhc`,
-`ms.alberta`, `ms.isq`; `maple_cmhc`, `maple_alberta`, `maple_quebec`), and
-every client downloads a whole StatCan table (`download`, `maple_download`).
-Each client's README states what `filter` and the other steps take.
+The CMHC functions take the same arguments in the same order (`series`, `survey`,
+`dimension`, `breakdown`, `geography`, `year`, `month`, `filters`, `lang`), and
+`series` also takes the `id` of a CMHC search row. Every client downloads a whole
+StatCan table (`download`, `maple_download`). Each client's README states what
+`filter` and the other steps take.
 
 **Find data** calls the server's `data_search`, one search over every source's
 catalogue, with `detail: "full"`, and takes its `source`, `lang`, `limit`,
@@ -109,8 +113,7 @@ JSON text in Python). The clients add to what the server returns:
   microdata and SDMX rows).
 - `"alberta"` and `"quebec"`, names the R package had before, are sent as
   `ab_economic` and `isq`. Other spellings go to the server as written.
-- A CMHC row's `id` is its table name, with `survey` (R) or `category`
-  (Python) beside it, as the CMHC query functions take them.
+- A CMHC row's `id` is `"survey/series"`, which the CMHC query functions take.
 - A question about the policy rate puts V39079 first, which the server's text
   ranking does not.
 - Sources that failed or timed out raise a warning and are kept with the result

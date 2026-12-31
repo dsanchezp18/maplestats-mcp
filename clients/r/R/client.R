@@ -144,8 +144,27 @@ check_status <- function(client, response) {
   invisible(response)
 }
 
-# The JSON-RPC response in a JSON or server-sent-events body.
+# A reply that is not the JSON-RPC message expected is this package's error.
 parse_message <- function(response, request_id) {
+  malformed <- function(error = NULL) {
+    maplestats_abort(
+      "The server's reply is not a valid JSON-RPC message.",
+      parent = error
+    )
+  }
+  message <- rlang::try_fetch(
+    read_message(response, request_id),
+    maplestats_error = \(error) rlang::zap(),
+    error = \(error) malformed(error)
+  )
+  if (!is.list(message) || is.null(names(message))) {
+    malformed()
+  }
+  message
+}
+
+# The JSON-RPC response in a JSON or server-sent-events body.
+read_message <- function(response, request_id) {
   type <- httr2::resp_content_type(response)
   text <- httr2::resp_body_string(response)
   if (identical(type, "application/json")) {

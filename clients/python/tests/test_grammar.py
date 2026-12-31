@@ -84,11 +84,12 @@ def test_series_cmhc_and_alberta() -> None:
     rates = ms.series(["FXUSDCAD", "V39079"], client=client).tail(3).collect()
     assert rates.group_by("series").len()["len"].to_list() == [3, 3]
 
-    rents = ms.cmhc("Primary Rental Market", "Vacancy Rate (%)", client=client)
+    rents = ms.cmhc("Primary Rental Market/Vacancy Rate (%)", client=client)
     vacancy = rents.filter(geo="Toronto", dwelling_type="Apartment").tail(3)
     total = vacancy.collect().filter(pl.col("bedroom_type") == "Total")
     assert total["ref_date"].to_list()[-1] == dt.date(2026, 10, 1)
     assert "Toronto" in vacancy.citation[0]
+    assert ms.isq is ms.quebec
 
     alberta = ms.alberta("UnemploymentRates_14100287", client=client)
     jobs = alberta.filter(geo="Alberta", sex="Both sexes", age="15 years and over")
@@ -103,7 +104,7 @@ def test_isq_reads_every_page_and_keeps_flags() -> None:
         return {"tool": "isq_get_table", "arguments": arguments, "result": result}
 
     pages = [page(0, "Montréal", {}), page(1, "Laval", {"2025": "p"})]
-    query = ms.isq("t", client=Replay(pages))
+    query = ms.quebec("t", client=Replay(pages))
     data = query.filter(region="laval").collect()
     assert data.to_dicts() == [{"Région": "Laval", "2025": 1.0, "2025 flag": "p"}]
 
@@ -241,7 +242,14 @@ def test_a_search_row_is_fetchable_and_a_failed_source_is_reported(client, serve
     with pytest.warns(UserWarning, match=r"abs \(timeout\)"):
         found = ms.search("vacancy", client=client)
     assert [issue["source"] for issue in found.failed] == ["abs", "ilo"]
-    assert found.row(0)[1] == "Vacancy Rate (%)"
+    assert found["id"][0] == "Primary Rental Market/Vacancy Rate (%)"
     query = ms.query(found[0], client=client)
     assert query._tool == "cmhc_get_table_options"
     assert query._arguments == hit["arguments"]
+
+
+def test_tail_after_frequency_is_not_sent_as_recent() -> None:
+    # `recent` counts published observations: one month of days, not 12 months.
+    query = ms.series("FXUSDCAD", frequency="monthly", client=Replay()).tail(12)
+    local, latest, _, _ = query._plan(lambda where: False)
+    assert latest is None and len(local) == 1
