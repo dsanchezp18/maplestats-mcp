@@ -409,7 +409,8 @@ class Query:
     def code(self, language: str = "python", lang: str = "en") -> str:
         """A script that fetches the same data straight from the publisher.
 
-        language is "python", "r", "stata", "julia", "sas" or "excel"; not every
+        language is "python", "r", "stata", "julia", "sas", "spss", "matlab" or
+        "excel"; not every
         source has every one. Steps done on your machine are listed at its top.
         """
         self.result  # noqa: B018 - the requests made are what the script repeats
@@ -426,7 +427,14 @@ class Query:
             raise MapleStatsError(f"No {language} script for {tool}. {notes}")
         script = scripts[0]["code"]
         if self._unapplied:
-            mark = {"stata": "*", "julia": "#", "sas": "*", "excel": "//"}
+            mark = {
+                "stata": "*",
+                "julia": "#",
+                "sas": "*",
+                "spss": "*",
+                "matlab": "%",
+                "excel": "//",
+            }
             note = "; ".join(self._unapplied)
             script = (
                 f"{mark.get(language, '#')} Not in this script, apply after it: "

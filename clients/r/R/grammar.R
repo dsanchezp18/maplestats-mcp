@@ -278,7 +278,8 @@ maple_citation <- function(x) {
 #'
 #' @param x A query, or a tibble from [dplyr::collect()] or [maple_get_data()].
 #' @param language `"r"`, `"python"`, `"stata"`, `"julia"`, `"sas"`,
-#'   `"excel"` or `"all"`. Not every tool has every language.
+#'   `"spss"`, `"matlab"`, `"excel"` or `"all"`. Not every tool has every
+#'   language.
 #' @param lang `"en"` or `"fr"` for the notes.
 #' @param client A client from [maple_client()]. Defaults to the query's.
 #' @return The script as one string, ready for [writeLines()]; with `"all"`, a

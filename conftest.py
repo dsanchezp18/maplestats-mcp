@@ -33,7 +33,11 @@ from maplestats_mcp.shared.rate_limiter import TokenBucket
 config.mark_serving_http = lambda: None
 
 # Marker, and the variable that turns its skip into a failure.
-_REQUIRED_WHEN_SKIPPED = (("r_julia", "MAPLE_REQUIRE_R_JULIA"), ("ocr", "MAPLE_REQUIRE_OCR"))
+_REQUIRED_WHEN_SKIPPED = (
+    ("r_julia", "MAPLE_REQUIRE_R_JULIA"),
+    ("ocr", "MAPLE_REQUIRE_OCR"),
+    ("free_engines", "MAPLE_REQUIRE_FREE_ENGINES"),
+)
 # A package, and the variable that turns a skip for want of it into a failure. The tests
 # that need it call pytest.importorskip(package) in their body, so no marker marks them.
 _REQUIRED_PACKAGES = (("polars", "MAPLE_REQUIRE_POLARS"),)

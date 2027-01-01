@@ -521,8 +521,8 @@ get_rows <- function(tool, arguments, client) {
 #' @param tool Tool name.
 #' @param arguments The tool's arguments, as a named list.
 #' @param language `"r"`, `"python"`, `"stata"`, `"julia"`, `"sas"`,
-#'   `"excel"` or `"all"`. Not every tool has every language: `scripts` is then
-#'   empty or shorter, and `notes` says why.
+#'   `"spss"`, `"matlab"`, `"excel"` or `"all"`. Not every tool has every
+#'   language: `scripts` is then empty or shorter, and `notes` says why.
 #' @param lang `"en"` or `"fr"` for the notes.
 #' @param client A client from [maple_client()].
 #' @return The server's result: `scripts` (language, code, packages),
