@@ -266,3 +266,42 @@ class SummaryResult(BaseModel):
     formula: str
     notes: list[str] = Field(default_factory=list)
     provenance: Provenance
+
+
+class DeflatedPoint(BaseModel):
+    period: str
+    value: float | None = Field(description="As published, in full units.")
+    price_index: float | None = Field(
+        description="Average of the price index over the whole period; null if not all published."
+    )
+    real_value: float | None = Field(
+        description="value × base_index ÷ price_index; null when either is missing."
+    )
+    status: str | None = Field(
+        default=None, description="StatCan's quality flag on `value`; null when unflagged."
+    )
+
+
+class DeflatedSeries(BaseModel):
+    series: InputSeries
+    basis: Literal["current_dollars", "real", "percent", "index", "not_money", "unknown"] = Field(
+        description="What the unit and titles say the published values are. Anything but "
+        "current_dollars has a sentence in `warnings`."
+    )
+    unit: str = Field(description="Unit of `real_value`.")
+    points: list[DeflatedPoint]
+
+
+class DeflateResult(BaseModel):
+    warnings: list[str] = Field(
+        default_factory=list,
+        description="Why a deflated series may be wrong to use (already real, not money, unit "
+        "unknown, fiscal years). Tell the user.",
+    )
+    base: str = Field(description="The period whose prices the real values are in.")
+    base_index: float = Field(description="Average of the price index over the base.")
+    price_index: InputSeries
+    deflated: list[DeflatedSeries]
+    formula: str
+    notes: list[str] = Field(default_factory=list)
+    provenance: Provenance

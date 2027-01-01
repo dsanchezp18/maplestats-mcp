@@ -83,6 +83,9 @@ class Loaded:
     # StatCan's own status text ("use with caution") for each flagged observation,
     # by the observation's date. Only StatCan series have any.
     flags: dict[date, str] = field(default_factory=dict)
+    table_title: str | None = None
+    # Periods with two ends (a fiscal or school year), dated by StatCan at the first one.
+    two_ends: bool = False
 
 
 def error(lang: str, en: str, fr: str) -> InvalidInput:

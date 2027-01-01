@@ -16,7 +16,9 @@ import pytest
 from maplestats_mcp.modules.boc import client as boc
 from maplestats_mcp.modules.boc.schemas import Observation, ObservationsResult, SeriesInfoBrief
 from maplestats_mcp.modules.calc import client
-from maplestats_mcp.modules.calc.schemas import SeriesRef
+from maplestats_mcp.modules.calc.compute import Loaded
+from maplestats_mcp.modules.calc.deflate import basis
+from maplestats_mcp.modules.calc.schemas import InputSeries, SeriesRef
 from maplestats_mcp.modules.statcan.wds import client as wds
 from maplestats_mcp.modules.statcan.wds import context
 from maplestats_mcp.modules.statcan.wds.schemas import (
@@ -617,3 +619,48 @@ async def test_summary_names_the_unfinished_year_it_leaves_out(fake_sources, mon
     )  # fmt: skip
     assert result.summaries[0].last.period == "2025"
     assert "2026" in result.notes[-1]
+
+
+async def test_deflate_averages_the_index_over_each_period_and_warns_without_refusing(
+    fake_sources, monkeypatch
+):
+    def months(year: int, level: float) -> dict[str, float]:
+        # Twelve months averaging `level`, so one month's index gives a wrong figure.
+        return {f"{year}-{m:02d}-01": level + (m - 6.5) for m in range(1, 13)}
+
+    cpi = {**months(2020, 100.0), **months(2024, 125.0), "2025-01-01": 130.0}
+    monkeypatch.setitem(SERIES, 41690973, ("2.2", "All-items", "Canada", "2002=100", 0, cpi))
+    amounts = {"2020-01-01": 50.0, "2024-01-01": 50.0, "2025-01-01": 50.0}
+    for vector, unit in ((1, "Dollars"), (2, "2020 constant dollars"), (3, "Persons")):
+        monkeypatch.setitem(SERIES, vector, (str(vector), "Sales", "Canada", unit, 3, amounts))
+
+    async def series_info(ids):
+        return {v: {"frequencyCode": 6 if v == 41690973 else 12} for v in ids}
+
+    monkeypatch.setattr(context, "series_info_raw", series_info)
+    result = await client.deflate(
+        [SeriesRef(vector_id=v) for v in (1, 2, 3)],
+        base="2020", price_index=None, start="2020", end="2025", latest_n=None, lang="en",
+    )  # fmt: skip
+    for one in result.deflated:
+        real = [p.real_value for p in one.points]
+        assert real[:2] == [pytest.approx(50_000), pytest.approx(40_000)]
+        assert real[2] is None  # 2025 has one month of CPI
+    assert [d.basis for d in result.deflated] == ["current_dollars", "real", "not_money"]
+    assert [w.split()[0] for w in result.warnings] == ["v2", "v3"]
+
+
+def test_deflate_reads_the_basis_as_the_stata_client_does():
+    # clients/stata/test/test_client.py's cases; a title with both bases is unknown here.
+    both = "Spending in current and constant dollars"
+    for unit, label, title, expected in (
+        ("Dollars", "Canada;Sales", "Real sales, 2017 dollars", "real"),
+        ("Dollars", "Canada;Current prices", "Tourism demand, constant prices", "current_dollars"),
+        ("Dollars", "Saint-Constant, Quebec;Income", both, "unknown"),
+        ("Canadian dollars per US dollar", "USD/CAD", "", "not_money"),
+        ("US dollars", "Exports", "", "current_dollars"),
+    ):
+        info = InputSeries(
+            source="statcan", id="v1", label=label, unit=unit, citation="c", url="u", frequency="f"
+        )
+        assert basis(Loaded(info=info, points=[], table_title=title)) == expected
