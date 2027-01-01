@@ -3,6 +3,7 @@ package io.danielstats.maplestats;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 
 /**
@@ -147,9 +149,12 @@ public final class Shape {
      */
     private String seen() {
         String time = first(TIME, fields());
+        return steps(rows.stream().map(row -> Json.text(row.get(time))).collect(Collectors.toList()));
+    }
+
+    static String steps(Collection<String> dates) {
         Set<Integer> months = new TreeSet<>();
-        for (Map<String, Object> row : rows) {
-            String date = Json.text(row.get(time));
+        for (String date : dates) {
             if (date.matches("\\d{4}-\\d{2}-01")) {
                 months.add(Integer.parseInt(date.substring(0, 4)) * 12 + Integer.parseInt(date.substring(5, 7)) - 1);
             } else if (!date.isEmpty()) {

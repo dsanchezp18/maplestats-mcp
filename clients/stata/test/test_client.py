@@ -285,6 +285,12 @@ class ClientTest(unittest.TestCase):
                 self.assertEqual(columns["ref_period"][::2], expected)
                 self.assertEqual(columns["release"][0], "%td")
 
+    def test_a_quarter_written_as_a_month_is_a_quarter(self) -> None:
+        # The file of a quarterly StatCan table says "2026-04" for the second quarter.
+        rows = [{"ref_period": f"2026-{m}", "frequency": "Quarterly"} for m in ("01", "04")]
+        columns = self.ask({"do": "shape", "payload": rows})[0]["value"]["columns"]
+        self.assertEqual(columns["ref_period"][::2], ["%tq", [264.0, 265.0]])
+
     def test_dates_give_the_frequency_a_source_leaves_out(self) -> None:
         for months, frequency, unit in [
             (("01", "02", "04"), None, "%tm"),

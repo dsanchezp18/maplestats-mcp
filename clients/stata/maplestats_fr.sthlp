@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.9}{...}
+{* *! maplestats 0.6.10}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -36,7 +36,7 @@
 {phang}{cmd:. maplestats cite, lang(fr)}{p_end}
 
 {pstd}Ou prendre un tableau entier de Statistique Canada et ne charger que les lignes voulues{p_end}
-{phang}{cmd:. maplestats download 18-10-0004, geographie(Québec) latest(24) lang(fr) clear}{p_end}
+{phang}{cmd:. maplestats download 18-10-0004, geographie(Québec) produits(Ensemble) latest(24) lang(fr) clear}{p_end}
 
 
 {marker syntax}{...}
@@ -216,7 +216,10 @@ Les membres se choisissent comme avec {cmd:maplestats table}. Une dimension non 
 périodes. Les variables sont {cmd:date}, une par dimension, {cmd:vector_id}, {cmd:value},
 {cmd:unit}, {cmd:scale} et {cmd:status}; {opt allvars} ajoute les autres colonnes du fichier et
 {opt keep(noms)} ne garde que les variables nommées. Les valeurs sont telles que publiées :
-{cmd:scale} dit si elles sont en milliers, etc. {cmd:status} contient les indicateurs de qualité.
+{cmd:scale} dit si elles sont en milliers, etc. {cmd:status} contient les indicateurs de qualité
+({cmd:E} à utiliser avec prudence, {cmd:F} trop peu fiable, {cmd:x} confidentiel, {cmd:..}
+indisponible). {opt tsset} déclare le panel; il lui faut des dates, de sorte qu'il s'arrête sur un
+tableau dont les périodes restent du texte, comme les exercices financiers.
 
 {pstd}
 Statistique Canada répond à certains réseaux par un captcha, qu'une personne avec un navigateur peut
@@ -227,7 +230,9 @@ Téléchargez-le avec votre navigateur, puis tapez {cmd:maplestats download} {it
 {pstd}
 Avec le nom d'un outil, comme {cmd:cmhc_get_table_data} ou {cmd:ckan_read_resource},
 {cmd:download} équivaut à {cmd:maplestats get} avec {opt all} et {opt cache()} : toutes les pages de
-l'outil (au plus 60 appels) sont lues puis conservées.
+l'outil sont lues puis conservées (au plus 60 appels : un très grand fichier n'est donc pas complet,
+et la commande dit combien de lignes manquent), pour que la prochaine exécution n'appelle pas le
+serveur.
 
 
 {marker options}{...}
@@ -470,9 +475,9 @@ nouvelles sources de données n'exigent pas de mise à jour : la commande les l
 serveur.
 
 {pstd}
-{bf:Codes de retour.} 4 : données non enregistrées en mémoire, sans {cmd:clear}. 110
-: le cadre existe, sans {cmd:replace}. 111 : {opt merge} ne trouve en mémoire aucune variable
-de temps qui compte les mêmes périodes. 198 : une option est erronée ou manquante. 459 :
+{bf:Codes de retour.} 4 : données non enregistrées en mémoire, sans {cmd:clear}. 109 : {opt tsset} a trouvé des périodes en texte, comme des
+exercices financiers. 110 : le cadre existe, sans {cmd:replace}. 111 : {opt merge} ne trouve en
+mémoire aucune variable de temps qui compte les mêmes périodes. 198 : une option est erronée ou manquante. 459 :
 plusieurs lignes ont la même date. 498
 : l'outil a signalé une erreur, et le message dit comment corriger l'appel. 602 : le
 fichier existe, sans {cmd:replace}. 603 : le fichier n'a pas pu être lu ou écrit. 677 : le
@@ -512,6 +517,14 @@ américain{p_end}
 
 {pstd}Des taux dans leur propre cadre, gardés dans un dossier pour la prochaine exécution{p_end}
 {phang}{cmd:. maplestats boc FXUSDCAD, last(250) frame(rates) cache(data)}{p_end}
+
+{pstd}Un tableau entier de Statistique Canada, limité à deux provinces, à partir de 2024{p_end}
+{phang}{cmd:. maplestats download 18-10-0004, geographie("Alberta" "Ontario") produits(Ensemble) from(2024) lang(fr) clear}{p_end}
+
+{pstd}Les lignes d'un tableau de la SCHL, gardées pour la prochaine exécution, et les fichiers d'une
+province{p_end}
+{phang}{cmd:. maplestats download cmhc_get_table_data, category_level_1(Marché locatif primaire) category_level_2(Taux d'inoccupation (%)) column_field(2) row_field(TIMESERIES) lang(fr) clear}{p_end}
+{phang}{stata `"maplestats search Saskatchewan statistics files, lang(fr)"':. maplestats search Saskatchewan statistics files, lang(fr)}{p_end}
 
 {pstd}Un fichier do qui télécharge les mêmes taux auprès de la Banque du Canada{p_end}
 {phang}{cmd:. maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) saving(download_boc.do)}{p_end}

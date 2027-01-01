@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -758,13 +759,18 @@ public final class StataMain {
         List<Kept> columns = new ArrayList<>();
         TreeMap<String, Long> periods = new TreeMap<>();
         Set<String> units = new LinkedHashSet<>();
+        Set<String> every = new HashSet<>();
         Map<String, Boolean> coordinates = new HashMap<>();
         Download.read(zip, product, (layout, rows) -> {
             columns.addAll(columns(table, layout, !local("allvars").isEmpty() || !keep.isEmpty(), keep));
             List<String> row;
             for (long read = 1; (row = rows.next()) != null; read++) {
                 stopped(read);
-                if (row.size() < layout.header.size() || !wanted(layout, row, wanted, coordinates, from, to)) {
+                if (row.size() < layout.header.size()) {
+                    continue;
+                }
+                every.add(row.get(layout.date));
+                if (!wanted(layout, row, wanted, coordinates, from, to)) {
                     continue;
                 }
                 periods.merge(row.get(layout.date), 1L, Long::sum);
@@ -797,7 +803,12 @@ public final class StataMain {
 
         // Each period as a Stata date, worked out once.
         List<Object> texts = new ArrayList<>(periods.keySet());
-        Dates dates = Dates.of("ref_date", texts, FREQUENCIES.getOrDefault(frequency, ""));
+        // A code such as "occasional" (quarterly population) says nothing: all the file's periods do.
+        String step = FREQUENCIES.get(frequency);
+        if (step == null) {
+            step = Shape.steps(every.stream().map(Download::day).collect(Collectors.toList()));
+        }
+        Dates dates = Dates.of("ref_date", texts, step == null ? "" : step);
         Map<String, Double> dated = new HashMap<>();
         if (dates != null) {
             for (int i = 0; i < texts.size(); i++) {
@@ -929,7 +940,7 @@ public final class StataMain {
         columns.add(new Kept("value", Text.of("Value", "Valeur"), layout.value, true));
         columns.add(new Kept("unit", Text.of("Unit of measure", "Unité de mesure"), layout.uom, false));
         columns.add(new Kept("scale", Text.of("Scalar factor", "Facteur scalaire"), layout.scale, false));
-        columns.add(new Kept("status", "Status", layout.status, false));
+        columns.add(new Kept("status", Text.of("Status", "Statut"), layout.status, false));
         if (all) {
             columns.add(new Kept("symbol", Text.of("Symbol", "Symbole"), layout.symbol, false));
             columns.add(new Kept("dguid", "DGUID", layout.dguid, false));
