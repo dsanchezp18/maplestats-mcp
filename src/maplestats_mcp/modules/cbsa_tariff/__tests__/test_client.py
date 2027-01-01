@@ -346,3 +346,26 @@ async def test_an_oversized_zip_is_refused_before_it_is_read(httpx_mock, monkeyp
     with pytest.raises(UpstreamError, match="much larger than expected"):
         await client.lookup("8703", edition="2026-2")
     assert body.pulled <= 8
+
+
+async def test_an_edition_without_an_access_zip_is_read_from_excel(httpx_mock):
+    # T2026-3 and T2027 offer only PDF and Excel; skipping them served older rates as current.
+    from openpyxl import Workbook
+
+    book = Workbook()
+    assert book.active is not None
+    book.active.append(["TARIFF", "EFF_DATE_DESC", "CHANGE_DESC", "EFF_DATE_RATE",
+                        "CHANGE_RATE", "DESC1", "MFN", "GT", "IDT"])  # fmt: skip
+    book.active.append(["8703.80.00", OLD, "0", D, "1", "Electric", "5 %", "35%", "Free"])
+    buffer = io.BytesIO()
+    book.save(buffer)
+    menu = _panel("T2026-3", "2026-12-01", "01-99-2026-3-eng").replace(".zip", ".xlsx")
+    httpx_mock.add_response(url=MENU_2026, text=f"<html><body>{menu}</body></html>")
+    xlsx = ZIP_2026_2.replace("2026-2-eng.zip", "2026-3-eng.xlsx")
+    httpx_mock.add_response(url=xlsx, content=buffer.getvalue())
+
+    result = await client.lookup("8703.80.00")
+
+    assert result.edition.edition == "2026-3" and result.edition.excel_url == xlsx
+    assert result.item is not None and result.item.mfn == "5 %"
+    assert result.item.effective_date == date(2026, 9, 1) and result.item.changed_in_edition

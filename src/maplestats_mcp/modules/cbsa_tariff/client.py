@@ -26,12 +26,16 @@ Checked live 2026-10-26:
    Descriptions longer than 30,000 characters continue in DESC2 (9913.00.00,
    a list of pharmaceutical ingredients); lists inside a description are
    separated by CRLF or a vertical tab (\\x0b).
-5. The General Tariff column (GT) of the first 2018 edition is empty on
+5. T2026-3 (2026-12-01) and T2027 offer no Access zip, only PDF and Excel
+   (3.8-4.3 MB, checked 2027-01-01). The Excel "Data" sheet has the TPHS
+   columns with the date and change flag split into description and rate,
+   and an IDT (TID) Indonesia column; it is read when there is no zip.
+6. The General Tariff column (GT) of the first 2018 edition is empty on
    every row (checked in the English file); lines without a rate omit it.
-6. 5206.41.00.00 appears twice with identical values in 2026-2, so
+7. 5206.41.00.00 appears twice with identical values in 2026-2, so
    identical rows are dropped.
 
-Each edition is read once (accdb.py, about 6 s and 70 MB of memory for
+Each edition is read once (accdb.py or openpyxl; accdb about 6 s and 70 MB of memory for
 2026-2) into a Parquet file under MAPLE_CBSA_TARIFF_CACHE_DIR; lookups and
 searches are DuckDB queries on that file.
 """
@@ -46,6 +50,7 @@ import re
 import tempfile
 import unicodedata
 import zipfile
+from collections.abc import Iterable, Sequence
 from datetime import date, datetime, time
 from pathlib import Path
 from typing import Any
@@ -82,6 +87,7 @@ from maplestats_mcp.shared.executor import run_in_pool
 from maplestats_mcp.shared.http import get_raw
 from maplestats_mcp.shared.i18n import french_spacing
 from maplestats_mcp.shared.rate_limiter import get_limiter
+from maplestats_mcp.shared.xlsx_sheets import open_workbook
 
 _LIMITER = get_limiter(
     constants.RATE_LIMIT_SOURCE,
@@ -151,7 +157,14 @@ def parse_menu(html: str, year: int, lang: str) -> list[TariffEdition]:
         # The zip is downloaded, so only a link on CBSA's own host is taken: the page's
         # href may be absolute, and get_raw would fetch whatever host it names.
         zips = [h for h in links if h.lower().endswith(".zip") and _on_cbsa_site(_absolute(h))]
-        if not label or not when or not zips:
+        # T2026-3 (2026-12-01) and T2027 have no Access zip, only PDF and Excel
+        # (checked 2027-01-01); skipping them returned the older rates as current.
+        sheets = [
+            h
+            for h in links
+            if h.lower().endswith(".xlsx") and "/01-99/" in h and _on_cbsa_site(_absolute(h))
+        ]
+        if not label or not when or not (zips or sheets):
             continue
         edition = label.group(1) + (f"-{label.group(2)}" if label.group(2) else "")
         pdf = next((h for h in links if h.lower().endswith(".pdf")), None)
@@ -161,7 +174,8 @@ def parse_menu(html: str, year: int, lang: str) -> list[TariffEdition]:
                 edition=edition,
                 effective_date=date.fromisoformat(when.group(1)),
                 year=year,
-                access_zip_url=_absolute(zips[0]),
+                access_zip_url=_absolute(zips[0]) if zips else None,
+                excel_url=_absolute(sheets[0]) if sheets else None,
                 pdf_url=_absolute(pdf) if pdf else None,
                 html_url=_absolute(page) if page else None,
             )
@@ -376,14 +390,19 @@ def _column_index(names: list[str]) -> tuple[dict[str, int], dict[str, int]]:
 def database_rows(path: Path) -> list[dict[str, Any]]:
     """The schedule's rows from one Access file, normalized for the Parquet copy."""
     table = AccessTable(path, constants.TABLE)
-    names = [c.name for c in table.columns]
+    return _schedule_rows([c.name for c in table.columns], table.rows(), path.name)
+
+
+def _schedule_rows(
+    names: list[str], source_rows: Iterable[Sequence[Any]], source: str
+) -> list[dict[str, Any]]:
     fields, rates = _column_index(names)
     if "tariff" not in fields or "MFN" not in rates:
-        raise AccessFormatError(f"{path.name}: no TARIFF or MFN column among {names}.")
+        raise AccessFormatError(f"{source}: no TARIFF or MFN column among {names}.")
     out: list[dict[str, Any]] = []
-    for row in table.rows():
+    for row in source_rows:
 
-        def field(key: str, row: list[Any] = row) -> Any:
+        def field(key: str, row: Sequence[Any] = row) -> Any:
             return row[fields[key]] if key in fields else None
 
         tariff = _clean(field("tariff"))
@@ -393,7 +412,14 @@ def database_rows(path: Path) -> list[dict[str, Any]]:
         description = "".join(
             str(field(k)) for k in ("desc1", "desc2", "desc3") if field(k) not in (None, "")
         )
-        effective = field("effective_date")
+        effective = max(
+            (
+                d
+                for key in ("effective_date", "effective_date_rate")
+                if isinstance(d := field(key), datetime)
+            ),
+            default=None,
+        )
         uom = _clean(field("uom"))
         out.append(
             {
@@ -403,10 +429,12 @@ def database_rows(path: Path) -> list[dict[str, Any]]:
                 "sub_chapter": _clean(field("sub_chapter")),
                 "uom": None if uom in (None, "-") else uom,
                 "footnote": _clean(field("footnote")),
-                "effective_date": effective.date().isoformat()
-                if isinstance(effective, datetime)
-                else None,
-                "changed": bool(field("change")),
+                "effective_date": effective.date().isoformat() if effective else None,
+                # 0.0 or 1.0 in Access, "0" or "1" as text in Excel.
+                "changed": any(
+                    str(field(key) or "0") not in ("0", "0.0", "False")
+                    for key in ("change", "change_rate")
+                ),
                 "rates": json.dumps(
                     {
                         code: text
@@ -481,8 +509,30 @@ def convert_zip(body: bytes, target: Path, url: str) -> None:
     _enforce_cache_cap(target.parent, target)
 
 
+def convert_xlsx(body: bytes, target: Path, url: str) -> None:
+    """Write the schedule in an Excel file's first sheet to `target` as Parquet."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        workbook = open_workbook(body)
+        try:
+            cells = workbook.worksheets[0].iter_rows(values_only=True)
+            names = [str(name or "") for name in next(cells, ())]
+            rows = _schedule_rows(names, cells, url)
+        finally:
+            workbook.close()
+    except (zipfile.BadZipFile, KeyError) as exc:
+        raise UpstreamError(f"cbsa_tariff: {url} is not a readable Excel file: {exc}") from exc
+    except AccessFormatError as exc:
+        raise UpstreamError(f"cbsa_tariff: {exc}") from exc
+    if not rows:
+        raise UpstreamError(f"cbsa_tariff: {url} has no tariff lines.")
+    write_parquet(rows, target)
+    _enforce_cache_cap(target.parent, target)
+
+
 async def _download_and_convert(edition: TariffEdition, target: Path, lang: str) -> Path:
-    url = edition.access_zip_url
+    url = edition.source_url
+    convert = convert_zip if edition.access_zip_url else convert_xlsx
     await _LIMITER.acquire()
     try:
         response = await get_raw(url, timeout=120.0, max_bytes=constants.MAX_ZIP_BYTES)
@@ -516,7 +566,7 @@ async def _download_and_convert(edition: TariffEdition, target: Path, lang: str)
             lang,
         )
     try:
-        await run_in_pool(convert_zip, response.content, target, url)
+        await run_in_pool(convert, response.content, target, url)
     except FileTooLarge:
         raise
     except UpstreamError as exc:
@@ -526,8 +576,8 @@ async def _download_and_convert(edition: TariffEdition, target: Path, lang: str)
 
 async def local_table(edition: TariffEdition, lang: str) -> tuple[Path, bool]:
     """(the edition's Parquet copy, whether it was already on disk)."""
-    # The zip URL names the edition and language, so a new edition is a new key.
-    key = hashlib.sha1(edition.access_zip_url.encode()).hexdigest()[:12]
+    # The file URL names the edition and language, so a new edition is a new key.
+    key = hashlib.sha1(edition.source_url.encode()).hexdigest()[:12]
     target = config.get_cbsa_tariff_cache_dir() / f"{edition.edition}-{lang}-{key}.parquet"
     if target.exists():
         target.touch()
@@ -585,9 +635,20 @@ def _query(path: Path, sql: str, params: list[Any]) -> list[dict[str, Any]]:
 def _provenance(
     edition: TariffEdition, cached: bool, schema: str, lang: str, limits: str | None = None
 ) -> Any:
+    if not edition.access_zip_url:
+        # 9913.00.00 has 6,229 characters from Excel and 32,764 from Access.
+        cut = _fr(
+            "Read from CBSA's Excel file, which cuts each description cell at about 2,080 "
+            "characters: very long descriptions are incomplete; see pdf_url.",
+            "Lu dans le fichier Excel de l'ASFC, qui coupe chaque cellule de description à "
+            "environ 2 080 caractères : les très longues descriptions sont incomplètes ; voir "
+            "pdf_url.",
+            lang,
+        )
+        limits = f"{limits} {cut}" if limits else cut
     return make_provenance(
         source=constants.RATE_LIMIT_SOURCE,
-        url=edition.access_zip_url,
+        url=edition.source_url,
         cached=cached,
         schema_name=schema,
         as_of=datetime.combine(edition.effective_date, time()),

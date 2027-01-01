@@ -32,6 +32,7 @@ Confirmed live 2026-09-29:
 from __future__ import annotations
 
 import csv
+import re
 import statistics
 import xml.etree.ElementTree as ET
 from collections.abc import Awaitable, Callable, Sequence
@@ -119,6 +120,18 @@ async def _get_text(path: str, context: str, lang: str = "en") -> str:
         response = await get_raw(f"{constants.BASE_URL}/{path}")
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
+        # A whole-year file ("PUB_Demand_2027.csv") is not one of the dated copies.
+        if status == 404 and re.search(r"_\d{4}\.(?:csv|xml)$", path):
+            raise _error(
+                NotFound,
+                f"electricity:{context} has no published file at {path}: IESO has not posted "
+                "that year's file. Early in January the new year has none; omit year for the "
+                "latest.",
+                f"electricity:{context} : aucun fichier publié à {path} : la SIERE n'a pas mis "
+                "en ligne le fichier de cette année. Au début de janvier, la nouvelle année "
+                "n'en a pas encore ; omettez year pour les données les plus récentes.",
+                lang,
+            ) from exc
         if status == 404:
             raise _error(
                 NotFound,

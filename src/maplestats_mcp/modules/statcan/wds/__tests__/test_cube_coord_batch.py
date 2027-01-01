@@ -16,7 +16,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from maplestats_mcp.modules.statcan.wds import client, constants, tools
+from maplestats_mcp.modules.statcan.wds import client, constants, tools, transforms
 from maplestats_mcp.shared.errors import InvalidInput, NotFound
 
 FIXTURE = json.loads(
@@ -274,3 +274,15 @@ async def test_search_parses_and_folds_the_inventory_once(httpx_mock, monkeypatc
     assert first.total_count == 50 and second.total_count == 1
     assert [c.product_id for c in third.cubes] == [18100005]
     assert len(httpx_mock.get_requests()) == 1
+
+
+async def test_a_start_period_after_the_last_period_still_asks_for_one(monkeypatch):
+    # start_period="2027" on 2027-01-01 was refused as "latest_n must be 1 or more".
+    async def metadata(pid):
+        cube = {"cubeStartDate": "1914-01-01", "cubeEndDate": "2026-11-01", "frequencyCode": 6}
+        return cube, True
+
+    monkeypatch.setattr(client, "cube_metadata_raw", metadata)
+    request = transforms.TransformRequest()
+    _, latest_n = await tools._period_window(18100004, "2027", None, 12, request, "en")
+    assert latest_n == 1

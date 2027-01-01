@@ -96,6 +96,7 @@ TREATMENTS: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
         "United Kingdom Tariff (CUKTCA)",
         "Tarif du Royaume-Uni (ACCRU)",
     ),
+    ("IDT", ("IDT", "TID"), "Indonesia Tariff", "Tarif de l'Indonésie"),
     (
         "CPUKT",
         ("CPUKT", "TUKGP"),
@@ -107,9 +108,12 @@ TREATMENTS: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
 # The other columns, English and French names.
 FIELDS: dict[str, tuple[str, ...]] = {
     "tariff": ("TARIFF", "TARIF"),
-    "effective_date": ("EFF_DATE", "DATE_EFF"),
-    "change": ("CHANGE", "CHANGEMENT"),
-    "sub_chapter": ("SUB_CHAP", "SOUS_CHAP"),
+    # The Excel files split the date and the change flag into description and rate.
+    "effective_date": ("EFF_DATE", "DATE_EFF", "EFF_DATE_DESC", "DATE_EFF_DESC"),
+    "effective_date_rate": ("EFF_DATE_RATE", "DATE_EFF_TAUX"),
+    "change": ("CHANGE", "CHANGEMENT", "CHANGE_DESC", "CHANGEMENT_DESC"),
+    "change_rate": ("CHANGE_RATE", "CHANGEMENT_TAUX"),
+    "sub_chapter": ("SUB_CHAP", "SOUS_CHAP", "SOUS_CHAPITRE"),
     "desc1": ("DESC1",),
     "desc2": ("DESC2",),
     "desc3": ("DESC3",),

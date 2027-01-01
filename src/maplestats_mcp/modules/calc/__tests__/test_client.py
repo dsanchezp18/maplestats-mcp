@@ -604,3 +604,16 @@ async def test_summary_averages_every_value_and_gives_a_rates_change_in_points(f
     assert only.mean == pytest.approx((5.0 + 4.75 + 3.25) / 3)
     assert (only.change, only.change_percent) == (-1.75, None)
     assert only.maximum.value == 5.0
+
+
+async def test_summary_names_the_unfinished_year_it_leaves_out(fake_sources, monkeypatch):
+    # In early January the year just ended lacks December and was dropped without a word.
+    monkeypatch.setattr(
+        client.compute, "periods", lambda *_: (1, {date(2025, 1, 1): 1.0, date(2026, 1, 1): None})
+    )
+    result = await client.summary(
+        [SeriesRef(boc_series="V39079")], start=None, end=None, latest_n=3,
+        frequency=None, aggregation="average", lang="en",
+    )  # fmt: skip
+    assert result.summaries[0].last.period == "2025"
+    assert "2026" in result.notes[-1]

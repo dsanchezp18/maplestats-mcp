@@ -308,3 +308,13 @@ async def test_the_current_month_is_not_over(httpx_mock, monkeypatch, today, unf
     result = await client.get_prices("regular", ["Canada"], "monthly", year=2026)
     assert [r.period for r in result.rows] == ["2026-11", "2026-12"]
     assert ("(2026-12) is not over" in (result.note or "")) is unfinished
+
+
+async def test_a_year_nrcan_answers_with_an_earlier_table_is_labelled_as_that_year(httpx_mock):
+    # priceYear=2027 monthly returned the 2026 table, reported as year=2027.
+    this_year = datetime.now(client._EASTERN).year
+    _listing(httpx_mock)
+    _year_page(httpx_mock, this_year, _weekly(this_year - 1, [f"{this_year - 1}-12-30"]))
+    result = await client.get_prices("diesel", ["Canada"], year=this_year)
+    assert result.year == this_year - 1
+    assert result.note and str(this_year) in result.note

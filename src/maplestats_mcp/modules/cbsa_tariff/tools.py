@@ -18,7 +18,7 @@ async def cbsa_tariff_list_editions(year: int | None = None, lang: Lang = "en") 
 
     Use for: which version of the Customs Tariff schedule is in force and
     since when, the amendments of a year (T2026, T2026-1, T2026-2 ...) and
-    links to each edition's Access database, PDF and web chapters. Without
+    links to each edition's Access or Excel file, PDF and web chapters. Without
     `year`, this year's and last year's editions; `year` reaches back to
     2018. Pass an edition label or a date as `edition` to
     cbsa_tariff_lookup and cbsa_tariff_search to read an earlier one.

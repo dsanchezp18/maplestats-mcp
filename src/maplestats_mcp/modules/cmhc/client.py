@@ -996,16 +996,24 @@ async def _near_category(
     ]
     pairs = "; ".join(f"({c.category_level_1!r}, {c.category_level_2!r})" for c in near[:8])
     # No shared word at all, as when English names are sent with lang='fr'.
-    pairs_fr = pairs or (
-        "voyez cmhc_list_categories(lang='fr') : les noms doivent être ceux du PIMH en français"
+    # Two whole sentences: the advice spliced in after "Les plus proches (...) :" read as garble.
+    closest_en = (
+        f"Closest (category_level_1, category_level_2): {pairs}."
+        if pairs
+        else "cmhc_list_categories lists the categories."
     )
-    pairs = pairs or "cmhc_list_categories lists them"
+    closest_fr = (
+        f"Les plus proches (category_level_1, category_level_2) : {pairs}."
+        if pairs
+        else "Voyez cmhc_list_categories(lang='fr') : les noms doivent être ceux du PIMH en "
+        "français."
+    )
     _raise(
         NotFound,
         f"HMIP has no category ({category_level_1!r}, {category_level_2!r}) at this "
-        f"geography. Closest (category_level_1, category_level_2): {pairs}.",
+        f"geography. {closest_en}",
         f"le PIMH n'a pas de catégorie ({category_level_1!r}, {category_level_2!r}) à ce "
-        f"niveau géographique. Les plus proches (category_level_1, category_level_2) : {pairs_fr}.",
+        f"niveau géographique. {closest_fr}",
         lang,
     )
 
