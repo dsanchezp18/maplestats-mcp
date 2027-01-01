@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.14}{...}
+{* *! maplestats 0.6.15}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -340,7 +340,9 @@ the command stops; {opt timevar(name)} puts the new dates in a variable of their
 With no data in memory, it loads them as {opt clear} does, so a loop can start with it.
 Periods that the same series already has in memory are left out, and the values in memory
 stay: the command says how many, and how many of them the publisher has since changed. A
-period that has no value of the series in memory takes the new one. In a
+period that has no value of the series in memory takes the new one, if the data are a plain
+time series: no panel, no repeated period and no variable of your own. Otherwise it is added
+as a new row. In a
 variable that holds several series, or with rows of other sources, nothing is left out, and
 the command says when rows or dates repeat. Nor is anything left out of a variable per series
 whose values changed since {cmd:maplestats} loaded them, for example with Stata's own

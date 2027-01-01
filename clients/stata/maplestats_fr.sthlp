@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.14}{...}
+{* *! maplestats 0.6.15}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -355,7 +355,9 @@ nouvelles dates dans leur propre variable. Sans données en mémoire, elle les c
 fait {opt clear} : une boucle peut donc commencer par elle.
 Les périodes que la même série a déjà en mémoire sont laissées de côté, et les valeurs en
 mémoire restent : la commande dit combien, et combien l'éditeur a modifiées depuis. Une
-période qui n'a pas de valeur de la série en mémoire prend la nouvelle. Dans une
+période qui n'a pas de valeur de la série en mémoire prend la nouvelle, si les données sont une
+simple série chronologique : ni panel, ni période répétée, ni variable de votre cru. Sinon,
+elle est ajoutée dans une nouvelle ligne. Dans une
 variable qui contient plusieurs séries, ou avec les lignes d'autres sources, rien n'est laissé
 de côté, et la commande dit quand des lignes ou des dates se répètent. Rien n'est laissé de
 côté non plus dans une variable par série dont les valeurs ont changé depuis que

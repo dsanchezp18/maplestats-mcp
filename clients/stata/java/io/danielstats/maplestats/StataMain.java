@@ -950,7 +950,7 @@ public final class StataMain {
         Macro.setLocal("ms_panel", Data.getVarIndex("vector_id") > 0 ? "vector_id" : "");
         Macro.setLocal("ms_n", String.valueOf(total));
         Macro.setLocal("ms_k", String.valueOf(columns.size()));
-        SFIToolkit.displayln("(" + total + " observations, " + columns.size() + Text.of(" variables, ", " variables, ")
+        SFIToolkit.displayln("(" + counted(total, "observation") + ", " + counted(columns.size(), "variable") + ", "
                 + plain(periods.firstKey()) + Text.of(" to ", " à ") + plain(periods.lastKey()) + ")");
         paragraph(0, "(" + Text.of(fresh ? "saved to " : "read from ", fresh ? "enregistré dans " : "lu dans ")
                 + plain(zip) + Text.of(", dated ", ", daté du ") + plain(fetched.split("T")[0])
@@ -1212,8 +1212,8 @@ public final class StataMain {
             Macro.setLocal("ms_matched", String.valueOf(matched == 0 ? frame.rows : matched));
             Macro.setLocal("ms_n_failed", String.valueOf(failed.size()));
             Macro.setLocal("ms_n_empty", String.valueOf(empty.size()));
-            SFIToolkit.displayln("(" + frame.rows + " observations, " + frame.columns.size()
-                    + Text.of(" variables from ", " variables de ") + plain(tool) + ")");
+            SFIToolkit.displayln("(" + counted(frame.rows, "observation") + ", " + counted(frame.columns.size(), "variable")
+                    + Text.of(" from ", " de ") + plain(tool) + ")");
             if (cache != null) {
                 paragraph(0, saved == null
                         ? "(" + Text.of("saved to ", "enregistré dans ") + plain(cache.file) + ")"
@@ -1602,9 +1602,14 @@ public final class StataMain {
         }
     }
 
+    /** "1 observation", "2 observations": both words are the same in French. */
+    private static String counted(long count, String noun) {
+        return count + " " + noun + (count == 1 ? "" : "s");
+    }
+
     private static void load(Frame frame, Shape shape) {
         failOn(Data.setObsTotal(frame.rows), Text.of("could not make room for ", "impossible de réserver l'espace pour ")
-                + frame.rows + " observations");
+                + counted(frame.rows, "observation"));
         for (Frame.Column column : frame.columns) {
             int width = 1;
             for (Object value : column.values) {
