@@ -1696,7 +1696,8 @@ program define maplestats_deflate, rclass
         exit 111
     }
 
-    * The months each value covers, and a stop on what is not in current dollars.
+    * The months each value covers, and warnings on what is known not to be in current
+    * dollars: the user decides what to deflate.
 
     javacall io.danielstats.maplestats.StataMain basis, jars(maplestats_0_6_13.jar)
     local dated = cond("`letter'" == "y", 12, cond("`letter'" == "h", 6, cond("`letter'" == "q", 3, 1)))
@@ -1861,6 +1862,9 @@ program define maplestats_deflate, rclass
         label variable `new' `"`macval(label)'`macval(tail)'`suffix'"'
         quietly count if !missing(`variable') & `touse'
         local known = r(N)
+        if `"`macval(ms_warning`i')'"' != "" {
+            display as error `"`=cond(`french', "Attention :", "Warning:")' `macval(ms_warning`i')'"'
+        }
         quietly count if !missing(`new')
         local shown = cond(r(N) < `known', "error", "text")
         if `french' {
@@ -1873,6 +1877,9 @@ program define maplestats_deflate, rclass
                 notes `new': `warning'
                 display as error "`warning'"
             }
+            if `"`macval(ms_warning`i')'"' != "" {
+                notes `new': Attention : `ms_warning`i''
+            }
             display as `shown' "(`new' : `variable' en dollars de `base', selon l'IPC " ///
                 "d'ensemble, `lieu', d'après `time'; " r(N) " valeurs sur `known')"
         }
@@ -1884,6 +1891,9 @@ program define maplestats_deflate, rclass
                 local warning "`new': the periods of `variable' have two ends (a fiscal or academic year); the CPI used is that of the calendar year of the date."
                 notes `new': `warning'
                 display as error "`warning'"
+            }
+            if `"`macval(ms_warning`i')'"' != "" {
+                notes `new': Warning: `ms_warning`i''
             }
             display as `shown' "(`new': `variable' in `base' dollars, by the all-items CPI, " ///
                 "`where', matched on `time'; " r(N) " of `known' values)"

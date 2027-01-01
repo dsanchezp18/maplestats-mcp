@@ -28,6 +28,10 @@ final class Publisher {
             "Just a moment|<title[^>]*>[^<]{0,120}?(Security Check|V(é|&eacute;|e)rification de s(é|&eacute;|e)curit(é|&eacute;|e))",
             Pattern.CASE_INSENSITIVE);
 
+    // The same in the title of a page that comes with another status, even 200.
+    private static final Pattern CHALLENGE_TITLE = Pattern.compile("<title[^>]*>[^<]{0,120}?(Just a moment|Attention Required|captcha"
+            + "|Security Check|V(é|&eacute;|e)rification de s(é|&eacute;|e)curit(é|&eacute;|e))", Pattern.CASE_INSENSITIVE);
+
     private final Client client;
     private final String name;
     private final String nameFr;
@@ -141,16 +145,12 @@ final class Publisher {
     }
 
     private static boolean challenge(HttpResponse<byte[]> response) {
-        int status = response.statusCode();
-        if (status != 403 && status != 429 && status != 503) {
-            return false;
-        }
         if (response.headers().firstValue("cf-mitigated").orElse("").equalsIgnoreCase("challenge")) {
             return true;
         }
         byte[] body = response.body();
-        return status == 403 && CHALLENGE.matcher(
-                new String(body, 0, Math.min(body.length, 4096), StandardCharsets.UTF_8)).find();
+        String start = new String(body, 0, Math.min(body.length, 4096), StandardCharsets.UTF_8);
+        return (response.statusCode() == 403 ? CHALLENGE : CHALLENGE_TITLE).matcher(start).find();
     }
 
     private MapleStatsException refused(String host, String address, Words w) {

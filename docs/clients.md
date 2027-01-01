@@ -412,7 +412,9 @@ What differs from the other clients:
   number, with the members' names as its value labels.
 - **`deflate`** puts variables in constant dollars with the all-items CPI (18-10-0004), for
   Canada, one place, or the place of each row. It averages the months of a quarter or year
-  itself, uses only whole periods, and adds the index to the data's sources.
+  itself, uses only whole periods, and adds the index to the data's sources. The user decides
+  what to deflate: a series already in constant dollars, one that is not money or one without
+  a known unit gets a warning, never a refusal.
 - **Shape and place are options**: `wide` (one variable per series), `tsset`,
   `append`, `merge()`, `frame()`. Rows load in a frame of
   their own first, so a failed call changes nothing. `append` and `merge()` stop when

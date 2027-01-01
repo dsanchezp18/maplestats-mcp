@@ -369,14 +369,15 @@ all-items Consumer Price Index of the base (table 18-10-0004, not seasonally adj
 divided by the average of its own period: the month, quarter, half-year or year that the
 value covers, as the source says, even when the dates count days; a day or a week takes the
 index of its month, and the value of a series published every few years that of its year.
-{cmd:deflate} stops on a variable that is not in current dollars (constant or chained
-dollars, percentages, indexes, counts) or that holds series of different frequencies; use
-{cmd:if} to keep to the rows it can take. It reads this in the unit, then in the names of
-the members, then in the table's title. It does not detect series in foreign currency:
-table 10-10-0127, for one, is in US dollars. These checks cover only the variables that
-maplestats loaded, as it loaded them, not copies, series added with {helpb append} or
-values changed since. A variable added by {cmd:merge}, or whose {cmd:unit}
-or {cmd:vector_id} was dropped, is judged as a whole, whatever {cmd:if} says. The values of a fiscal or academic year are
+You decide what to deflate: {cmd:deflate} never refuses a variable for what it
+measures, and it is up to you to name amounts in current Canadian dollars. It prints a
+warning, kept in the notes of the new variable, when the source's unit, members or table
+title say that the series is already in constant dollars or a volume, or is not an amount
+of money (a percentage, an index, a count, a ratio), when the variable's name ends in
+{cmd:_real}, and when the unit is unknown, as for variables that maplestats did not load
+from Statistics Canada or the Bank of Canada. These warnings are not exhaustive: amounts in
+US dollars, as in table 10-10-0127, get none. {cmd:deflate} stops on a variable that holds
+series of different frequencies; use {cmd:if} to keep to one. The values of a fiscal or academic year are
 divided by the index of the calendar year of their date, with a warning. The new
 variables are called {it:varname}{cmd:_real}, or what {opt generate()} says. The index is
 Canada's, unless {opt geography()} names another place of the table or {opt by()} gives a

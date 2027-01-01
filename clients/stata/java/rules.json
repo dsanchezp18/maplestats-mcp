@@ -1182,18 +1182,6 @@
    "reproduce": "Pour obtenir des scripts, appelez reproduce_code avec le nom de cet outil et ses arguments."
   }
  },
- "hints": {
-  "invalid_input en": "Fix: correct the argument named above. search_tools with detail='full' returns this tool's input schema with the accepted values, and plan_query suggests the arguments for a question.",
-  "invalid_input fr": "Solution : corrigez l'argument nommé ci-dessus. search_tools avec detail='full' renvoie le schéma d'entrée de cet outil avec les valeurs acceptées, et plan_query propose les arguments d'une question.",
-  "not_found en": "Fix: check the identifier with the source's search or list tool (search_tools finds it), or widen the query. If the data do not exist, say so; do not estimate them.",
-  "not_found fr": "Solution : vérifiez l'identifiant avec l'outil de recherche ou de liste de la source (search_tools le trouve), ou élargissez la requête. Si les données n'existent pas, dites-le ; ne les estimez pas.",
-  "upstream_error en": "Fix: retry once. If it fails again, find another tool for the same data with search_tools, or say the source answered with an error.",
-  "upstream_error fr": "Solution : réessayez une fois. En cas de nouvel échec, cherchez un autre outil pour les mêmes données avec search_tools, ou dites que la source a renvoyé une erreur.",
-  "upstream_unavailable en": "Fix: the source is down or slow. Retry once in a minute; if it still fails, say the source is unavailable. Do not answer from memory.",
-  "upstream_unavailable fr": "Solution : la source est hors service ou lente. Réessayez une fois dans une minute ; si l'échec persiste, dites que la source est indisponible. Ne répondez pas de mémoire.",
-  "data_locked en": "Fix: retry after 8:30 a.m. Eastern, when StatCan's daily update ends; until then say the data are temporarily locked rather than answering from memory.",
-  "data_locked fr": "Solution : réessayez après 8 h 30 (heure de l'Est), à la fin de la mise à jour quotidienne de Statistique Canada ; d'ici là, dites que les données sont verrouillées plutôt que de répondre de mémoire."
- },
  "flags": {
   "a": {
    "en": "Excellent reliability",

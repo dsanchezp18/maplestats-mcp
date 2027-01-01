@@ -3,7 +3,7 @@
 # Author: Daniel Sanchez
 # Purpose: Copy from src/maplestats_mcp into the jar what the package needs to read a
 #          publisher without the server: the tools' listings, the fitness-for-use notes,
-#          the licences, the advice after an error and CMHC's fixed texts
+#          the licences and CMHC's fixed texts
 # Inputs:  src/maplestats_mcp (run it with the server's environment)
 # Outputs: java/rules.json; with --check, only whether it is up to date
 # ============================================================
@@ -23,9 +23,8 @@ from maplestats_mcp.modules.cmhc import constants as cmhc
 from maplestats_mcp.modules.cmhc.client import get_methodology
 from maplestats_mcp.modules.cmhc.methodology import FLAG_MEANINGS
 from maplestats_mcp.modules.statcan.wds import constants as wds
-from maplestats_mcp.shared import errors, fitness, fitness_rules
+from maplestats_mcp.shared import fitness, fitness_rules
 from maplestats_mcp.shared.envelope import make_provenance
-from maplestats_mcp.shared.error_hints import hint_for
 from maplestats_mcp.shared.i18n import french_spacing, french_text
 
 TOOLS = [
@@ -48,13 +47,6 @@ SOURCES = {
     "cmhc": f"{cmhc.BASE_URL}/",
 }
 SURVEYS = ["rental_market", "starts_completions_absorption"]
-ERRORS = {
-    "invalid_input": errors.InvalidInput,
-    "not_found": errors.NotFound,
-    "upstream_error": errors.UpstreamError,
-    "upstream_unavailable": errors.UpstreamUnavailable,
-    "data_locked": errors.DataLocked,
-}
 
 # %% 1. Read the tools' listings
 listed = {
@@ -93,11 +85,6 @@ rules = {
             source=source, url=url, cached=False, schema_name="", lang=lang
         ).model_dump(include={"licence", "commercial_use", "reproduce"})
         for source, url in SOURCES.items()
-        for lang in ("en", "fr")
-    },
-    "hints": {
-        f"{code} {lang}": hint_for(error("x"), lang)
-        for code, error in ERRORS.items()
         for lang in ("en", "fr")
     },
     "flags": {

@@ -208,9 +208,9 @@ final class Wds {
         if (asked.size() > MOST_LISTED) {
             throw w.fail(Words.INVALID,
                     "WDS takes at most " + MOST_LISTED + " vectors per call, got " + asked.size() + "; split them into several"
-                            + " calls, or use wds_get_full_table_download for a whole table.",
+                            + " calls, or use maplestats download for a whole table.",
                     "le WDS accepte au plus " + MOST_LISTED + " vecteurs par appel, reçu " + asked.size() + " ; répartissez-les"
-                            + " sur plusieurs appels, ou utilisez wds_get_full_table_download pour un tableau entier.");
+                            + " sur plusieurs appels, ou utilisez maplestats download pour un tableau entier.");
         }
         List<Long> bad = asked.stream().filter(id -> id <= 0 || id > LAST_VECTOR).limit(5).collect(Collectors.toList());
         if (!bad.isEmpty()) {
@@ -234,10 +234,10 @@ final class Wds {
             throw w.fail(Words.INVALID,
                     "latest_n=" + latest + " for " + series + " " + en + " is too much to return inline (at most "
                             + MOST_PERIODS + " periods and " + w.count(MOST_OBSERVATIONS) + " observations per call); ask for"
-                            + " fewer periods or " + en + ", or use wds_get_full_table_download.",
+                            + " fewer periods or " + en + ", or use maplestats download.",
                     "latest_n=" + latest + " pour " + series + " " + fr + " dépasse ce qui peut être renvoyé directement (au"
                             + " plus " + MOST_PERIODS + " périodes et " + w.count(MOST_OBSERVATIONS) + " observations par"
-                            + " appel) ; demandez moins de périodes ou de " + fr + ", ou utilisez wds_get_full_table_download.");
+                            + " appel) ; demandez moins de périodes ou de " + fr + ", ou utilisez maplestats download.");
         }
     }
 
@@ -282,9 +282,9 @@ final class Wds {
         if (out.size() > MOST_LISTED) {
             throw w.fail(Words.INVALID,
                     "WDS takes at most " + MOST_LISTED + " coordinates per call, got " + out.size() + "; split them into several"
-                            + " calls, or use wds_get_full_table_download for a whole table.",
+                            + " calls, or use maplestats download for a whole table.",
                     "le WDS accepte au plus " + MOST_LISTED + " coordonnées par appel, reçu " + out.size()
-                            + " ; répartissez-les sur plusieurs appels, ou utilisez wds_get_full_table_download pour un"
+                            + " ; répartissez-les sur plusieurs appels, ou utilisez maplestats download pour un"
                             + " tableau entier.");
         }
         checkCoordinates(latest, out);
@@ -439,6 +439,7 @@ final class Wds {
         Map<String, String> legend = legend();
         List<Object> served = new ArrayList<>();
         List<Object> failed = new ArrayList<>();
+        List<String> unnamed = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
             try {
                 served.add(series(unwrap(items.get(i), method), legend));
@@ -449,10 +450,24 @@ final class Wds {
                 Map<String, Object> detail = Json.object(Json.object(items.get(i)).get("object"));
                 Object echoed = detail.get("vectorId");
                 Object code = detail.get("responseStatusCode");
-                failed.add(Client.map(
-                        "vector_id", echoed instanceof Long && (long) echoed > 0 ? echoed : i < vectors.size() ? vectors.get(i) : 0L,
-                        "reason", code == null ? error.getMessage()
-                                : "no data for this vector (WDS responseStatusCode " + code + ")"));
+                String reason = code == null ? error.getMessage()
+                        : "no data for this vector (WDS responseStatusCode " + code + ")";
+                if (echoed instanceof Long && (long) echoed > 0) {
+                    failed.add(Client.map("vector_id", echoed, "reason", reason));
+                } else {
+                    unnamed.add(reason);
+                }
+            }
+        }
+
+        // Every vector asked for is served or listed, also one that the answer does not mention.
+        Set<Object> answered = new HashSet<>();
+        served.forEach(series -> answered.add(id(Json.object(series))));
+        failed.forEach(item -> answered.add(Json.object(item).get("vector_id")));
+        for (Long vector : vectors) {
+            if (answered.add(vector)) {
+                failed.add(Client.map("vector_id", vector, "reason", !unnamed.isEmpty() ? unnamed.remove(0)
+                        : w.say("Statistics Canada's answer left this vector out", "la réponse de Statistique Canada omet ce vecteur")));
             }
         }
         served.sort((a, b) -> Integer.compare(place(vectors, a), place(vectors, b)));
@@ -563,19 +578,19 @@ final class Wds {
             if (error.code.equals(Words.NOT_FOUND)) {
                 return w.fail(Words.NOT_FOUND,
                         method + ": table " + table + " does not exist in WDS. Fix: find the table with"
-                                + " wds_search_cubes(query='<topic words>') and use its product_id.",
+                                + " maplestats find and words of its subject.",
                         method + " : le tableau " + table + " n'existe pas dans le SDW. Solution : trouvez le tableau avec"
-                                + " wds_search_cubes(query='<mots du sujet>') et utilisez son product_id.");
+                                + " maplestats find et des mots de son sujet.");
             }
             if (!Words.soft(error)) {
                 throw error;
             }
             return w.fail(Words.NOT_FOUND,
                     method + ": table " + table + " has no series at coordinate " + coordinate + ". Fix: list the members with"
-                            + " wds_get_cube_metadata(product_id=" + table + ") and build the coordinate from their member"
+                            + " maplestats table " + table + " and build the coordinate from their member"
                             + " ids, one per dimension in order.",
                     method + " : le tableau " + table + " n'a pas de série à la coordonnée " + coordinate + ". Solution :"
-                            + " listez les membres avec wds_get_cube_metadata(product_id=" + table + ") et formez la"
+                            + " listez les membres avec maplestats table " + table + " et formez la"
                             + " coordonnée avec leurs identifiants, une dimension à la fois.");
         }
         String key = w.french ? "dimensionNameFr" : "dimensionNameEn";
@@ -615,26 +630,23 @@ final class Wds {
             }
             return w.fail(Words.INVALID,
                     method + ": dimension " + position + " (" + name + ") of table " + table + " has no member " + raw
-                            + "; it has " + members.size() + " members: " + someMembers(dimension) + ". Fix: call"
-                            + " wds_get_cube_metadata(product_id=" + table + ", dimension=" + position
-                            + ", member_query='<words>') and use a member_id it returns.",
+                            + "; it has " + members.size() + " members: " + someMembers(dimension) + ". Fix: maplestats"
+                            + " table " + table + " lists them.",
                     method + " : la dimension " + position + " (" + name + ") du tableau " + table + " n'a pas de membre " + raw
-                            + " ; elle en compte " + members.size() + " : " + someMembers(dimension) + ". Solution : appelez"
-                            + " wds_get_cube_metadata(product_id=" + table + ", dimension=" + position
-                            + ", member_query='<mots>') et utilisez un member_id renvoyé.");
+                            + " ; elle en compte " + members.size() + " : " + someMembers(dimension) + ". Solution : maplestats"
+                            + " table " + table + " les énumère.");
         }
         return w.fail(Words.NOT_FOUND,
                 method + ": Statistics Canada does not publish a series for this combination in table " + table + ": "
                         + String.join("; ", labels) + ". Every member exists, but not every combination of members is published"
-                        + " (city CPI, for one, has only a few components). Do not estimate it. Fix: report that this series is"
-                        + " not published, and offer the nearest published one, such as a broader geography (the province or"
-                        + " Canada) or a parent member, found with wds_get_cube_metadata(product_id=" + table + ").",
+                        + " (city CPI, for one, has only a few components). Fix: try the"
+                        + " nearest published one, such as a broader geography (the province or Canada) or a parent member;"
+                        + " maplestats table " + table + " lists them.",
                 method + " : Statistique Canada ne publie pas de série pour cette combinaison dans le tableau " + table + " : "
                         + String.join(" ; ", labels) + ". Chaque membre existe, mais toutes les combinaisons ne sont pas"
-                        + " publiées (l'IPC des villes, par exemple, n'a que quelques composantes). N'en estimez pas la"
-                        + " valeur. Solution : indiquez que cette série n'est pas publiée et proposez la plus proche qui"
-                        + " l'est, par exemple une géographie plus large (la province ou le Canada) ou un membre parent,"
-                        + " trouvé avec wds_get_cube_metadata(product_id=" + table + ").");
+                        + " publiées (l'IPC des villes, par exemple, n'a que quelques composantes). Solution : essayez"
+                        + " la plus proche qui l'est, par exemple une géographie plus large (la province ou le Canada) ou un"
+                        + " membre parent ; maplestats table " + table + " les énumère.");
     }
 
     // What each series measures --------------------------------------------------------------

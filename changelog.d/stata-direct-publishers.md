@@ -5,8 +5,13 @@
   `deflate` and the `cmhc_` tools work when the MapleStats server is down. Search, `plan`,
   `code`, CMHC's Excel files (`cmhc_dt_`) and every other source still use the server; the
   help files say which command needs it.
+- Stata client: `deflate` leaves to the user what to deflate. It no longer refuses a variable
+  for its unit, members or table title; it deflates it and warns, on screen and in the new
+  variable's notes, when the series is already in constant dollars or a volume, is not an
+  amount of money, or has no known unit. The warnings are not exhaustive, as the help says.
 
 ### Fixed
 
-- Stata client: `deflate` refuses chained volume series named only in a member, such as
-  retail sales volumes in table 20-10-0067, which it used to divide by prices again.
+- Stata client: errors say what to type in Stata, an outage or a captcha of CMHC's portal is no
+  longer reported as a missing table, and a vector left out of Statistics Canada's answer is
+  listed as not returned.

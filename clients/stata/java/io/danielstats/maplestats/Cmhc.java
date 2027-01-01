@@ -54,6 +54,10 @@ final class Cmhc {
     private static final Pattern MODEL = Pattern.compile("data-table-model=\"([^\"]*)\"");
     private static final Pattern TITLE = Pattern.compile("<title>(.*?)</title>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
+    // What its error 500 says when it knows no such table, category or place; any other is an outage.
+    private static final Pattern NO_TABLE = Pattern.compile("Sequence contains no |geography id|GeographyType"
+            + "|Object reference not set to an instance", Pattern.CASE_INSENSITIVE);
+
     // "October 2025", "1990 to 2025", "T1 1990 à T3 2026", at the start of the line under the title.
     private static final Pattern PERIOD = Pattern.compile(
             "^\\s*(?:(?<month1>\\p{L}+|[QT][1-4])\\s+)?(?<year1>\\d{4})"
@@ -181,15 +185,18 @@ final class Cmhc {
         if (status == 500) {
             Matcher title = TITLE.matcher(text(response));
             String said = title.find() ? Html.unescape(title.group(1)).replaceAll("<[^>]+>", " ").trim().replaceAll("\\s+", " ") : "";
-            said = said.isEmpty() ? "no further detail available" : said;
+            if (!NO_TABLE.matcher(said).find()) {
+                throw w.fail(Words.UNAVAILABLE, "CMHC's housing portal answered with an error (HTTP 500" + (said.isEmpty() ? "" : ": " + said)
+                                + ").",
+                        "Le portail de la SCHL a répondu par une erreur (HTTP 500" + (said.isEmpty() ? "" : " : " + said) + ").");
+            }
             MapleStatsException none = w.typed(Words.NOT_FOUND,
                     what + ": HMIP has no matching table for this combination (" + said + ")." + (categories
-                            ? " Category names must be HMIP's English ones when lang='en': cmhc_list_categories(lang='en') lists"
-                                    + " them." : ""),
+                            ? " Category names must be HMIP's English ones: maplestats get cmhc_list_categories lists them." : ""),
                     what + " : le PIMH n'a aucun tableau pour cette combinaison (message de la source : " + said + ")."
                             + (categories ? " Avec lang='fr', les noms de catégories doivent être ceux du PIMH en français"
                                     + " (« Marché locatif primaire », et non « Primary Rental Market ») :"
-                                    + " cmhc_list_categories(lang='fr') les énumère." : ""));
+                                    + " maplestats get cmhc_list_categories, lang(fr) les énumère." : ""));
             none.initCause(new IllegalStateException(said));
             throw none;
         }
@@ -320,9 +327,9 @@ final class Cmhc {
         if (found.isEmpty()) {
             throw w.typed(Words.INVALID,
                     "No " + kind + " named " + shown + ". Pass a numeric geography_id, or list the names with"
-                            + " cmhc_list_metropolitan_areas (cmhc_list_provinces for provinces).",
+                            + " maplestats get cmhc_list_metropolitan_areas (cmhc_list_provinces for provinces).",
                     "aucune " + kindFr + " nommée " + shown + ". Passez un geography_id numérique, ou voyez les noms avec"
-                            + " cmhc_list_metropolitan_areas (cmhc_list_provinces pour les provinces).");
+                            + " maplestats get cmhc_list_metropolitan_areas (cmhc_list_provinces pour les provinces).");
         }
         String all = found.entrySet().stream().sorted(Map.Entry.comparingByValue())
                 .map(place -> place.getKey() + " (" + place.getValue() + ")").collect(Collectors.joining("; "));
@@ -381,9 +388,9 @@ final class Cmhc {
             }
         }
         throw w.typed(Words.INVALID,
-                "No metropolitan area with id " + shown + ". cmhc_list_metropolitan_areas lists them (with name='Toronto' to"
+                "No metropolitan area with id " + shown + ". maplestats get cmhc_list_metropolitan_areas lists them (with name='Toronto' to"
                         + " find one).",
-                "aucune zone métropolitaine avec l'identifiant " + shown + ". cmhc_list_metropolitan_areas les énumère (avec"
+                "aucune zone métropolitaine avec l'identifiant " + shown + ". maplestats get cmhc_list_metropolitan_areas les énumère (avec"
                         + " name='Toronto' pour en trouver une).");
     }
 
@@ -486,10 +493,10 @@ final class Cmhc {
         String asked = "(" + Words.quote(first) + ", " + Words.quote(second) + ")";
         throw w.typed(Words.NOT_FOUND,
                 "HMIP has no category " + asked + " at this geography. " + (pairs.isEmpty()
-                        ? "cmhc_list_categories lists the categories."
+                        ? "maplestats get cmhc_list_categories lists the categories."
                         : "Closest (category_level_1, category_level_2): " + pairs + "."),
                 "le PIMH n'a pas de catégorie " + asked + " à ce niveau géographique. " + (pairs.isEmpty()
-                        ? "Voyez cmhc_list_categories(lang='fr') : les noms doivent être ceux du PIMH en français."
+                        ? "Voyez maplestats get cmhc_list_categories, lang(fr) : les noms doivent être ceux du PIMH en français."
                         : "Les plus proches (category_level_1, category_level_2) : " + pairs + "."));
     }
 
@@ -545,11 +552,11 @@ final class Cmhc {
                 throw w.typed(Words.BAD_ANSWER,
                         "HMIP's page for category " + asked + " at " + where + " held no breakdown links"
                                 + " (TableMatchingCriteria); the category may not exist at this geography, the page layout may"
-                                + " have changed or the site is down. cmhc_list_categories lists the categories of a geography.",
+                                + " have changed or the site is down. maplestats get cmhc_list_categories lists the categories of a geography.",
                         "la page du PIMH pour la catégorie " + asked + " au niveau " + where + " ne contenait aucun lien de"
                                 + " répartition (TableMatchingCriteria) ; la catégorie n'existe peut-être pas pour cette"
                                 + " géographie, la mise en page a peut-être changé ou le site est en panne."
-                                + " cmhc_list_categories énumère les catégories d'une géographie.");
+                                + " maplestats get cmhc_list_categories énumère les catégories d'une géographie.");
             }
             return new ArrayList<>(out.values());
         });
@@ -605,10 +612,10 @@ final class Cmhc {
         String rows = labels(options, "row");
         throw w.typed(Words.INVALID,
                 Words.quote(value) + " is not a " + attribute + " code or label of this table. column_field accepts: " + columns
-                        + ". row_field accepts: " + rows + ". Labels and codes come from cmhc_get_table_options.",
+                        + ". row_field accepts: " + rows + ". Labels and codes come from maplestats get cmhc_get_table_options.",
                 Words.quote(value) + " n'est ni un code ni un libellé de " + attribute + " pour ce tableau. column_field"
                         + " accepte : " + columns + ". row_field accepte : " + rows + ". Libellés et codes viennent de"
-                        + " cmhc_get_table_options.");
+                        + " maplestats get cmhc_get_table_options.");
     }
 
     /** The codes of the column and the row, and a column label still to find in the table's name, or null. */

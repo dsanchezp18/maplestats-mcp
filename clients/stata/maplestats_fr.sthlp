@@ -385,15 +385,17 @@ l'Indice des prix à la consommation d'ensemble moyen de la base (tableau 18-10-
 désaisonnalisé) et divisée par la moyenne de sa propre période : le mois, le trimestre, le
 semestre ou l'année que la valeur couvre, selon la source, même quand les dates comptent des
 jours; un jour ou une semaine prend l'indice de son mois, et la valeur d'une série publiée
-tous les quelques ans celui de son année. {cmd:deflate} s'arrête sur une variable qui n'est
-pas en dollars courants (dollars constants ou enchaînés, pourcentages, indices, dénombrements)
-ou qui contient des séries de fréquences différentes; {cmd:if} permet de s'en tenir aux
-lignes qu'il accepte. Il le lit dans l'unité, puis dans les noms des membres, puis dans le
-titre du tableau. Il ne détecte pas les séries en devises : le tableau 10-10-0127, par
-exemple, est en dollars américains. Ces vérifications ne portent que sur les variables
-chargées par maplestats, telles qu'il les a chargées, et non sur des copies, des séries
-ajoutées avec {helpb append} ou des valeurs modifiées depuis. Une variable ajoutée par {cmd:merge}, ou dont {cmd:unit} ou
-{cmd:vector_id} a été supprimée, est jugée en entier, quoi que dise {cmd:if}. Les valeurs d'un exercice financier ou d'une année scolaire sont
+tous les quelques ans celui de son année. C'est vous qui décidez quoi
+déflater : {cmd:deflate} ne refuse jamais une variable pour ce qu'elle mesure, et c'est à
+vous de nommer des montants en dollars canadiens courants. Il affiche un avertissement,
+gardé dans les notes de la nouvelle variable, quand l'unité, les membres ou le titre du
+tableau disent que la série est déjà en dollars constants ou un volume, ou n'est pas un
+montant d'argent (un pourcentage, un indice, un dénombrement, un ratio), quand le nom de la
+variable finit par {cmd:_real}, et quand l'unité est inconnue, comme pour les variables que
+maplestats n'a pas chargées de Statistique Canada ou de la Banque du Canada. Ces
+avertissements ne sont pas exhaustifs : les montants en dollars américains, comme ceux du
+tableau 10-10-0127, n'en ont pas. {cmd:deflate} s'arrête sur une variable qui contient des
+séries de fréquences différentes ; {cmd:if} permet de s'en tenir à une seule. Les valeurs d'un exercice financier ou d'une année scolaire sont
 divisées par l'indice de l'année civile de leur date, avec un avertissement. Les nouvelles variables s'appellent {it:var}{cmd:_real}, ou ce que dit
 {opt generate()}. L'indice est celui du Canada, à moins que {opt geography()} ne nomme un
 autre lieu du tableau ou que {opt by()} ne donne une variable texte avec le lieu de chaque

@@ -79,7 +79,7 @@ public final class Shape {
     /** What deflate needs to know of each variable of values (see Basis). */
     public final Map<String, String> basis = new LinkedHashMap<>();
 
-    /** The vectors in constant dollars, of a result with one variable for all; null when rows cannot say. */
+    /** "vector=problem" for series that only their members or table tell apart from current dollars; null when rows cannot say. */
     public List<String> real;
 
     public Shape(Object payload, List<Map<String, Object>> records, boolean all, boolean wide) {
@@ -100,6 +100,12 @@ public final class Shape {
                     row.put("status", row.getOrDefault("security_level", "suppressed"));
                 }
             }
+        } else if (fields.containsAll(Arrays.asList("vector_id", "ref_period", "value"))) {
+
+            // Statistics Canada did not say what the series are.
+            String unsaid = Basis.write(0, "unit", false, false, "");
+            basis.put("value", unsaid);
+            rows.forEach(row -> basis.put("v" + Json.text(row.get("vector_id")), unsaid));
         }
         describeNamedSeries(payload);
         namedBasis(payload);
@@ -324,8 +330,8 @@ public final class Shape {
                 basis.put("v" + id, Basis.write(months, problem, span, false, unit));
                 return;
             }
-            if (problem.equals("real")) {
-                constant.add(id);
+            if (!problem.isEmpty() && !problem.equals(Basis.problem(unit, "", ""))) {
+                constant.add(id + "=" + problem);
             }
 
             // A change in percent keeps the unit of its level in its rows.

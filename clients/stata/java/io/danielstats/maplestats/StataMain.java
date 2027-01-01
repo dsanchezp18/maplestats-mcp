@@ -1319,23 +1319,30 @@ public final class StataMain {
 
     /**
      * For deflate: the months each value of each variable covers (0: as the date says) and whether
-     * its periods have two ends; stops on a variable that is not in current dollars.
+     * its periods have two ends, and a warning on what is known not to be in current dollars. The
+     * user decides what to deflate: it stops only when it cannot tell the periods.
      */
     public static int basis(String[] args) {
         return guarded(() -> {
             List<String> spans = new ArrayList<>();
             List<String> twoEnds = new ArrayList<>();
             int touse = Data.getVarIndex(local("touse"));
+            int place = 0;
             for (String variable : Options.words(local("varlist"))) {
+                String warning = "ms_warning" + ++place;
+                boolean named = variable.endsWith("_real");
                 String[] known = Json.text(Characteristic.getVariableChar(variable, "maplestats_basis")).split("\\|", 5);
                 if (known.length < 5) {
                     spans.add("0");
                     twoEnds.add("0");
+                    Macro.setLocal(warning, inert(Basis.warning(variable, named ? "real" : "unit", "", false)));
                     continue;
                 }
                 int months = Integer.parseInt(known[0]);
-                String problem = known[1];
-                String unit = known[4];
+
+                // Each kind of problem, with a unit that has it; "" when some values are money.
+                Map<String, String> problems = new LinkedHashMap<>();
+                problems.put(known[1], known[4]);
 
                 // A variable of several series: its rows in use say which ones they are, when the
                 // variables that say it came with it. After a merge they are those of other values.
@@ -1356,11 +1363,15 @@ public final class StataMain {
                     // Without one of them, a row may not say that it is in constant dollars.
                     boolean byRow = units.size() + vectors.size() + members.size() == Integer.parseInt(bound[1]);
                     String title = Json.text(Characteristic.getVariableChar(variable, "maplestats_title"));
-                    List<String> real = Options.words(Json.text(Characteristic.getVariableChar(variable, "maplestats_real")));
+                    Map<String, String> real = new HashMap<>();
+                    for (String word : Options.words(Json.text(Characteristic.getVariableChar(variable, "maplestats_real")))) {
+                        String[] pair = word.split("=", 2);
+                        real.put(pair[0], pair.length == 2 ? pair[1] : "real");
+                    }
                     Set<Integer> lengths = new LinkedHashSet<>();
                     Set<String> seen = new HashSet<>();
                     if (byRow) {
-                        problem = "";
+                        problems.clear();
                     }
                     for (long row = 1; row <= Data.getObsTotal(); row++) {
                         if (touse > 0 && Data.getNum(touse, row) != 1) {
@@ -1372,7 +1383,7 @@ public final class StataMain {
                                 lengths.add(Math.max(1, length));
                             }
                         }
-                        if (!byRow || !problem.isEmpty()) {
+                        if (!byRow) {
                             continue;
                         }
                         String own = Data.getStr(units.get(0), row);
@@ -1382,23 +1393,31 @@ public final class StataMain {
                         }
                         String vector = vectors.isEmpty() ? "" : String.format("%.0f", Data.getNum(vectors.get(0), row));
                         if (seen.add(own + '\n' + about + '\n' + vector)) {
-                            problem = real.contains(vector) ? "real" : Basis.problem(own, about.toString(), title);
-                            unit = own;
+                            problems.putIfAbsent(real.containsKey(vector) ? real.get(vector)
+                                    : Basis.problem(own, about.toString(), title), own);
                         }
                     }
                     if (!lengths.isEmpty()) {
                         months = lengths.size() == 1 ? lengths.iterator().next() : Basis.MIXED;
                     }
                 }
-                if (problem.isEmpty() && months == Basis.MIXED) {
-                    problem = "mixed";
+                if (months == Basis.MIXED) {
+                    throw new MapleStatsException(459, Text.of(
+                            variable + " holds series of different frequencies: load each frequency by itself, or use if",
+                            variable + " contient des séries de fréquences différentes : chargez chaque fréquence à part, ou utilisez if"));
                 }
-                if (problem.isEmpty() && months == Basis.UNKNOWN && local("letter").equals("d")) {
-                    problem = "unknown";
+                if (months == Basis.UNKNOWN && local("letter").equals("d")) {
+                    throw new MapleStatsException(459, Text.of(
+                            variable + ": how long a period each value covers is not known; load more periods",
+                            variable + " : la durée de la période de chaque valeur est inconnue ; chargez plus de périodes"));
                 }
-                if (!problem.isEmpty()) {
-                    throw new MapleStatsException(459, Basis.refusal(variable, problem, unit));
+                boolean some = problems.size() > 1;
+                if (named) {
+                    problems.putIfAbsent("real", "");
                 }
+                Macro.setLocal(warning, inert(problems.entrySet().stream().filter(problem -> !problem.getKey().isEmpty())
+                        .map(problem -> Basis.warning(variable, problem.getKey(), problem.getValue(), some))
+                        .collect(Collectors.joining("; "))));
                 spans.add(String.valueOf(Math.max(0, months)));
                 twoEnds.add(known[2]);
             }
