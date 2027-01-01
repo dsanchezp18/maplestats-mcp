@@ -34,7 +34,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import pairwise
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -355,7 +355,13 @@ def source_periods_needed(
     return (latest_n + lag) * ratio + ratio - 1
 
 
-def is_rate_unit(text: str | None) -> bool:
+# "Rate per 100,000 population", "Taux pour 100 000 habitants": a count per head.
+_PER_POPULATION = re.compile(
+    r"\b(?:per|pour)\s+(?:10{0,2}[,\s]?000(?:[,\s]?000)?|million)\b", re.IGNORECASE
+)
+
+
+def is_rate_unit(text: str | None, title: str | None = None) -> bool:
     """Whether a unit names a percentage or a rate in percent.
 
     Matched against StatCan's uom descriptions (getCodeSets, checked
@@ -363,20 +369,30 @@ def is_rate_unit(text: str | None) -> bool:
     396 Percentage point, 431 Average percentage, 257 Rate, 358 Basis
     points) and Valet's metadata.unit ("Percent", "Pourcentage"). Rates per
     1,000 or 100,000 people are counts per head, not percentages, and keep
-    their percent change.
+    their percent change. StatCan also gives them the bare unit "Rate" (crime
+    rates, 35-10-0177): only the series' `title` says what they are per.
     """
     if not text:
         return False
     folded = text.strip().lower()
     return bool(
         re.search(r"percent|pourcent|\bbasis points?\b|points de base|^%$", folded)
-        or folded in ("rate", "taux")
+        or (folded in ("rate", "taux") and not _PER_POPULATION.search(title or ""))
     )
 
 
 # StatCan's uom codes for the units above, for when the code sets that name them cannot be
 # read (same check, 2026-10-27).
 RATE_UOM_CODES = frozenset({"239", "242", "243", "244", "245", "246", "257", "358", "396", "431"})
+_BARE_RATE_CODE = "257"
+
+
+def is_rate_series(unit: str | None, uom_code: Any, title: str | None) -> bool:
+    """is_rate_unit for a StatCan series, by its unit's code when the unit has no name."""
+    if unit is None and str(uom_code) in RATE_UOM_CODES:
+        unit = "Rate" if str(uom_code) == _BARE_RATE_CODE else "Percent"
+    return is_rate_unit(unit, title)
+
 
 _INDEX_UNIT = re.compile(r"=\s*100\b|\bindex\b|\bindice\b", re.IGNORECASE)
 _ANNUAL_RATE = re.compile(r"\bat annual rates?\b|\btaux annuels?\b|\bsaar\b", re.IGNORECASE)
@@ -389,21 +405,31 @@ def is_annual_rate(unit: str | None, title: str | None) -> bool:
     return bool(_ANNUAL_RATE.search(f"{unit or ''} {title or ''}"))
 
 
+def adds_up(rate_unit: bool, unit: str | None, title: str | None) -> bool:
+    """Whether the values of several periods can be summed into a total."""
+    return not (
+        rate_unit
+        or is_annual_rate(unit, title)
+        or _INDEX_UNIT.search(unit or "")
+        or (unit or "").strip().lower() in ("rate", "taux")
+    )
+
+
 def check_sum(rate_unit: bool, unit: str | None, title: str | None, lang: str) -> None:
     """Refuse aggregation='sum' for values that do not add up over time.
 
     Twelve unemployment rates of 6.5 made "78 Percent", and four quarters of GDP at annual
     rates four times the year's GDP, with nothing said (review of 2026-12-24).
     """
+    if adds_up(rate_unit, unit, title):
+        return
     if is_annual_rate(unit, title):
         what = "is at annual rates (each value is already a year's worth)"
         what_fr = "est au taux annuel (chaque valeur représente déjà une année)"
-    elif rate_unit:
-        what, what_fr = "is a rate or a percentage", "est un taux ou un pourcentage"
     elif _INDEX_UNIT.search(unit or ""):
         what, what_fr = "is an index", "est un indice"
     else:
-        return
+        what, what_fr = "is a rate or a percentage", "est un taux ou un pourcentage"
     raise _error(
         lang,
         f"aggregation='sum' would give a wrong figure: this series {what}. Fix: use "

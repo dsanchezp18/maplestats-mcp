@@ -763,6 +763,28 @@ async def test_a_year_cited_for_a_monthly_series_is_the_year():
     assert "2026-09 (170)" in result.problems[0].problem
 
 
+async def test_the_sum_of_twelve_rates_is_not_the_years_rate():
+    # Twelve months at 6.0 (vector 12): 72 is their sum, not a rate.
+    problems, _ = await _check(
+        "Unemployment rate in 2024?",
+        {"value": 72, "unit": "percent", "period": "2024", "vector_id": 12},
+    )
+    assert (0, "value") in problems
+
+
+@pytest.mark.parametrize(
+    ("unit", "series_unit", "title", "mode"),
+    [
+        ("percent change", "Rate", "Canada;Rate per 100,000 population", "unit"),
+        ("taux", "Rate per 1,000 population", None, None),
+        ("percent", "Rate", "Canada;Unemployment rate", None),
+    ],
+)
+def test_a_rate_per_population_has_a_percent_change(unit, series_unit, title, mode):
+    figure = CitedFigure(value=-2.0, unit=unit)
+    assert client._percent_mode(figure, series_unit, "How did it change?", title) == mode
+
+
 def _months(year: int, values: list[float]) -> list[ObservationRow]:
     return [
         ObservationRow(

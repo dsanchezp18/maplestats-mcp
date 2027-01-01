@@ -58,7 +58,9 @@ from maplestats_mcp.shared.fitness_rules import RULES
 from maplestats_mcp.shared.i18n import normalize_lang, pick
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.transform import (
+    adds_up,
     infer_periods_per_year,
+    is_rate_unit,
     parse_period,
     period_end,
     period_label,
@@ -136,7 +138,6 @@ _CHANGE_QUESTION = re.compile(
     r"croissance|augment|diminu|glissement|sur un an|pourcentage|pour ?cent",
     re.IGNORECASE,
 )
-_PERCENT_SERIES = re.compile(r"percent|pourcent|%|\brate\b|\btaux\b", re.IGNORECASE)
 
 # Public use microdata files known, from their codebooks, to lack what a
 # question needs: survey code -> (question words, file, what is missing).
@@ -962,9 +963,11 @@ def _coarse_value(
     *,
     published: Sequence[date] | None = None,
     latest_day: date | None = None,
+    total_ok: bool = True,
 ) -> list[AnswerProblem]:
     """A value cited for a year (or quarter) of a finer series: its average or total
-    matches; one period's value is named as that period; else the average is given.
+    matches (only the average when the values do not add up, `total_ok` False); one
+    period's value is named as that period; else the average is given.
 
     When the period is not fully published (`published`: every reference period with a
     row, nulls included), that is said first; a figure that matches what is published
@@ -987,7 +990,7 @@ def _coarse_value(
     def matches(published: float) -> bool:
         return not _value_problems(index, figure, published, multiplier, None, label, None, lang)
 
-    if matches(average) or matches(total):
+    if matches(average) or (total_ok and matches(total)):
         return first_problems
     # Half up, as StatCan rounds: 1930.2 / 12 = 160.85 is shown 160.9.
     shown_average = float(
@@ -1193,14 +1196,19 @@ async def _resolve(ctxs: list[_Ctx], lang: str, notes: list[str]) -> list[Answer
     return problems
 
 
-def _percent_mode(figure: CitedFigure, series_unit: str | None, question: str) -> str | None:
+def _percent_mode(
+    figure: CitedFigure, series_unit: str | None, question: str, title: str | None = None
+) -> str | None:
     """'unit' when the figure is written as a percent or a change, 'question' when
     it has no unit and the question asks for a change; None when the figure is
     a level, or the series itself is in percent (an unemployment rate)."""
-    if figure.value is None or (series_unit and _PERCENT_SERIES.search(series_unit)):
+    if figure.value is None or is_rate_unit(series_unit, title):
         return None
     said = (figure.unit or "").strip()
     if said:
+        if re.search(r"\b(?:rate|taux)\b", series_unit or "", re.IGNORECASE):
+            # A rate per 100,000 people: "taux" names its level, not a change.
+            said = re.sub(r"(?i)\btaux\b", "", said)
         return "unit" if _PERCENT_UNIT.search(said) and not _LEVEL_UNIT.search(said) else None
     return "question" if _CHANGE_QUESTION.search(question) else None
 
@@ -1402,7 +1410,8 @@ async def _check_statcan(
         problems.extend(_check_adjustment(ctx, question, lang))
         series_unit = series_ctx.unit if series_ctx else None
         problems.extend(_check_unit(ctx, series_unit, lang))
-        percent = _percent_mode(figure, series_unit, question)
+        series_title = series_ctx.series_title if series_ctx else None
+        percent = _percent_mode(figure, series_unit, question, series_title)
         level_ok = percent == "question" or not series_unit
         if percent and latest is not None:
             # A percent is a change: a newer period is named without its level.
@@ -1540,6 +1549,9 @@ async def _check_statcan(
                             if r.status_code != auto_notes.STATUS_NOT_AVAILABLE
                         ],
                         latest_day=latest_row.ref_period if latest_row else None,
+                        total_ok=adds_up(
+                            is_rate_unit(series_unit, series_title), series_unit, series_title
+                        ),
                     )
                 )
             elif not any(
@@ -1763,6 +1775,7 @@ async def _check_boc(
     cited_ppy = parse_period(figure.period)[1]
     days = [day for day, v in published if v is not None]
     code = _valet_frequency_code(window, name, days)
+    brief = (getattr(window, "series", None) or {}).get(name)
     source_ppy = FREQUENCY_PPY.get(code) if code is not None else None
     if (
         values
@@ -1796,6 +1809,7 @@ async def _check_boc(
                 None,
                 lang,
                 latest_day=latest_obs.ref_date if latest_obs else None,
+                total_ok=not is_rate_unit(getattr(brief, "unit", None)),
             )
         )
     elif not values:

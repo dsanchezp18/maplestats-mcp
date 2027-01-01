@@ -33,19 +33,28 @@ from maplestats_mcp.modules.calc.schemas import (
 from maplestats_mcp.modules.statcan.wds import auto_notes, context
 from maplestats_mcp.modules.statcan.wds import client as wds
 from maplestats_mcp.modules.statcan.wds.schemas import ObservationRow, VectorSeries
-from maplestats_mcp.modules.statcan.wds.transforms import FREQUENCY_PPY
+from maplestats_mcp.modules.statcan.wds.transforms import (
+    FREQUENCY_PPY,
+    OCCASIONAL_CODES,
+    title_ppy,
+)
 from maplestats_mcp.shared.envelope import make_provenance
-from maplestats_mcp.shared.errors import NotFound
+from maplestats_mcp.shared.errors import (
+    DataLocked,
+    NotFound,
+    UpstreamError,
+    UpstreamUnavailable,
+)
 from maplestats_mcp.shared.i18n import normalize_lang, pick
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.models import Provenance
 from maplestats_mcp.shared.transform import (
     PERIODS_PER_YEAR,
-    RATE_UOM_CODES,
     Aggregation,
     Frequency,
     frequency_name,
     infer_periods_per_year,
+    is_rate_series,
     is_rate_unit,
     period_label,
     period_start,
@@ -139,12 +148,37 @@ def _quality_flag(row: ObservationRow, lang: str) -> str | None:
     return row.status or pick(lang, *_QUALITY_FLAGS[row.status_code])
 
 
-def _statcan_loaded(series: VectorSeries, info: dict[str, Any] | None, lang: str = "en") -> Loaded:
+async def _title_ppys(
+    described: list[VectorSeries], infos: dict[int, dict[str, Any]]
+) -> dict[int, int | None]:
+    """Periods per year by table, from its title, for tables whose frequency code gives none.
+
+    One quarter of quarterly population (17-10-0009) has no spacing to read from its dates.
+    """
+    found: dict[int, int | None] = {}
+    for series in described:
+        code = int((infos.get(series.vector_id) or {}).get("frequencyCode") or 0)
+        if code not in OCCASIONAL_CODES or series.product_id in found:
+            continue
+        try:
+            cube, _ = await wds.cube_metadata_raw(series.product_id)
+        except (NotFound, UpstreamError, UpstreamUnavailable, DataLocked):
+            continue  # the dates may still give it
+        found[series.product_id] = title_ppy(cube.get("cubeTitleEn"))
+    return found
+
+
+def _statcan_loaded(
+    series: VectorSeries,
+    info: dict[str, Any] | None,
+    lang: str = "en",
+    titled_ppy: int | None = None,
+) -> Loaded:
     ctx = series.context
     multiplier = series.observations[0].scale_multiplier if series.observations else 1
     ppy = FREQUENCY_PPY.get(int(info.get("frequencyCode") or 0)) if info else None
     if ppy is None:  # "Occasional" tables, such as quarterly population
-        ppy = infer_periods_per_year([o.ref_period for o in series.observations])
+        ppy = titled_ppy or infer_periods_per_year([o.ref_period for o in series.observations])
     releases = [o.release_time for o in series.observations if o.release_time is not None]
     release = max(releases).date().isoformat() if releases else None
     if release is None and ctx is not None and ctx.table_release_time:
@@ -171,9 +205,9 @@ def _statcan_loaded(series: VectorSeries, info: dict[str, Any] | None, lang: str
     )
     points = [(o.ref_period, _full_units(o.value, o.scale_multiplier)) for o in series.observations]
     flags = {o.ref_period: text for o in series.observations if (text := _quality_flag(o, lang))}
-    # Without the code sets the unit has no name; its code still says it is a rate.
-    uom_code = str((info or {}).get("memberUomCode"))
-    rate = is_rate_unit(unit) or (unit is None and uom_code in RATE_UOM_CODES)
+    rate = is_rate_series(
+        unit, (info or {}).get("memberUomCode"), ctx.series_title if ctx else None
+    )
     return Loaded(info=input_series, points=points, rate=rate, flags=flags)
 
 
@@ -196,7 +230,11 @@ async def load_statcan(
     infos, (described, _) = await asyncio.gather(
         context.series_info_raw(ids), context.describe(data.series)
     )
-    loaded = {s.vector_id: _statcan_loaded(s, infos.get(s.vector_id), lang) for s in described}
+    titled = await _title_ppys(described, infos)
+    loaded = {
+        s.vector_id: _statcan_loaded(s, infos.get(s.vector_id), lang, titled.get(s.product_id))
+        for s in described
+    }
     return loaded, [f.vector_id for f in data.failed]
 
 
