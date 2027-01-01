@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.13}{...}
+{* *! maplestats 0.6.14}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -340,7 +340,9 @@ With no data in memory, it loads them as {opt clear} does, so a loop can start w
 Periods that the same series already has in memory are left out, and the values in memory
 stay: the command says how many, and how many of them the publisher has since changed. In a
 variable that holds several series, or with rows of other sources, nothing is left out, and
-the command says when rows or dates repeat.
+the command says when rows or dates repeat. Nor is anything left out of a variable per series
+whose values changed since {cmd:maplestats} loaded them, for example with Stata's own
+{helpb append} or {helpb drop}: it may hold another series.
 
 {phang}
 {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)} puts the rows in a new

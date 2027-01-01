@@ -349,6 +349,26 @@ class ClientTest(unittest.TestCase):
             with self.subTest(months=months, frequency=frequency):
                 self.assertEqual(columns["date"][0], unit)
 
+    def test_each_bank_series_keeps_its_own_frequency(self) -> None:
+        # A yearly series beside a monthly one: deflate read 0, "as the date says".
+        months = [f"2026-{month:02d}-01" for month in range(1, 13)]
+        for yearly in ("annual", None):
+            bank = {
+                "series": {
+                    "A": {"label": "A", "frequency": yearly},
+                    "M": {"label": "M", "frequency": "monthly"},
+                },
+                "observations": [
+                    {"date": day, "values": {"A": 1, "M": 1} if day.endswith("01-01") else {"M": 1}}
+                    for day in ["2025-01-01", *months]
+                ],
+            }
+            shaped = self.ask({"do": "shape", "payload": bank})[0]["value"]
+            with self.subTest(yearly=yearly):
+                self.assertEqual(shaped["columns"]["date"][0], "%tm")
+                self.assertEqual(shaped["basis"]["A"].split("|")[0], "12")
+                self.assertEqual(shaped["basis"]["M"].split("|")[0], "1")
+
     def test_wide_has_one_variable_per_series(self) -> None:
         shaped = self.ask({"do": "shape", "payload": payload("wds_two"), "wide": True})[0]["value"]
         self.assertEqual(list(shaped["columns"]), ["ref_period", "v2062810", "v2062811"])

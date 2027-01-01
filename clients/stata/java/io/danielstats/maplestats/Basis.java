@@ -50,7 +50,7 @@ public final class Basis {
     /** The months of a frequency's periods: 0 for days and weeks, UNKNOWN for anything else. */
     static int months(String frequency) {
         String word = frequency.trim().toLowerCase(Locale.ROOT);
-        return word.matches("daily|quotidienne|weekly|hebdomadaire|biweekly|aux 2 semaines") ? 0
+        return word.matches("(business )?daily|quotidienne?|weekly|hebdomadaire|biweekly|aux 2 semaines") ? 0
                 : word.matches("monthly|mensuel(le)?|occasional monthly|occasionnelle mensuelle") ? 1
                 : word.matches("bimonthly|aux 2 mois") ? 2
                 : word.matches("quarterly|trimestriel(le)?|occasional quarterly|occasionnelle trimestrielle") ? 3

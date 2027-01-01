@@ -41,7 +41,8 @@ _REAL = re.compile(
 _REAL_NAME = re.compile(
     r"(?<!of )\breal (gross|net|gdp|domestic product|manufacturing)\b|real \(volume\)"
     r"|termes réels|valeur réelle|produit intérieur (brut )?(\(pib\) )?réel"
-    r"|(^|; ?| - )constante?s?(?= ?(;|$))",
+    r"|(^|; ?| - )constante?s?(?= ?(;|$))"
+    r"|chained [^;]{0,20}volume|volume [^;]{0,20}en cha[iî]ne",
     re.IGNORECASE,
 )
 _CURRENT = re.compile(
@@ -53,6 +54,8 @@ _BOTH = re.compile(r"\b(current|courants)\b", re.IGNORECASE)
 _PERCENT = re.compile(r"percent|pourcent|%", re.IGNORECASE)
 # Valet gives the commodity price index no unit, only its name (BCPI, IPPB in French).
 _INDEX = re.compile(r"index|indice|= ?100|\b(bcpi|ippb)\b", re.IGNORECASE)
+# 20-10-0005 gives its price index the unit "Dollars".
+_PRICE_INDEX = re.compile(r"chained price index|indice fisher en cha[iî]ne des prix", re.IGNORECASE)
 _VOLUME = re.compile(r"\bvolume\b", re.IGNORECASE)
 _PRICE = re.compile(r"\b(price|prix)\b", re.IGNORECASE)
 _MONEY = re.compile(r"dollar|\bcents?\b|\$|\bcad\b|\busd\b", re.IGNORECASE)
@@ -85,6 +88,8 @@ def basis(series: Loaded) -> Basis:
         return "not_money"
     if _REAL.search(unit) or _constant(members):
         return "real"
+    if _PRICE_INDEX.search(members):
+        return "index"
     if _INDEX.search(unit) or (not unit and _INDEX.search(members)):
         about = members if _VOLUME.search(members) else title
         return "real" if _VOLUME.search(about) and not _PRICE.search(about) else "index"

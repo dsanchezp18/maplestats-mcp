@@ -481,10 +481,20 @@ maplestats table 99-10-0001, geo(Ontario) products(Food) merge
 * append never doubles the periods of a series, and keeps the values in memory
 
 maplestats vector p=v1211, from(2022) to(2022m3) clear
-quietly replace p = 0 in 3
 maplestats vector p=v1211, from(2022) to(2022m5) append
+maplestats vector p=v1211, from(2022) to(2022m6) append
 quietly tsset
-assert _N == 5 & p[3] == 0 & p[5] != 0 & !missing(p)
+assert _N == 6 & !missing(p)
+
+* Nor does it leave out periods that Stata's own append filled with another series
+
+tempfile other
+maplestats vector p=v1311, from(2022m4) to(2022m6) clear
+quietly save "`other'"
+maplestats vector p=v1211, from(2022) to(2022m3) clear
+append using "`other'"
+maplestats vector p=v1211, from(2022m4) to(2022m6) append
+assert _N == 9 & !missing(p)
 maplestats vector v1211, from(2022) to(2022m2) long clear
 maplestats vector v1211 v1311, from(2022) to(2022m3) append
 quietly isid vector_id date

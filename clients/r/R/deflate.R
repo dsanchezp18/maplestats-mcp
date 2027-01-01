@@ -39,6 +39,11 @@ not_money_words <- paste0(
   "exchange rate|taux de change"
 )
 
+# 20-10-0005 gives its price index the unit "Dollars".
+price_index_words <- paste0(
+  "(?i)chained price index|indice fisher en cha[i\u00ee]ne des prix"
+)
+
 # Why a unit should not be deflated: "real", "other" (not money) or "unknown";
 # NA for current money. The title counts only when neither the unit
 # nor a member says, and not when it names both kinds of dollars.
@@ -51,7 +56,8 @@ unit_problem <- function(unit, members, title) {
   dplyr::case_when(
     says(unit, "(?i)percent|pourcent|%") ~ "other",
     says(unit, real_words) | constant(members) ~ "real",
-    says(unit, "(?i)index|indice|= ?100") ~ "other",
+    says(unit, "(?i)index|indice|= ?100") |
+      says(members, price_index_words) ~ "other",
     unit != "" & (!says(unit, money_words) | says(unit, not_money_words)) ~
       "other",
     in_title ~ "real",

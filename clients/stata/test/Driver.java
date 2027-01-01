@@ -112,6 +112,7 @@ public final class Driver {
                 outcome.put("computed", computed);
                 outcome.put("flags", shape.flags);
                 outcome.put("dropped", shape.dropped);
+                outcome.put("basis", shape.basis);
                 outcome.put("time", shaped.time());
                 outcome.put("panel", shaped.panel());
                 return outcome;

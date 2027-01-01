@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.13}{...}
+{* *! maplestats 0.6.14}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -355,7 +355,10 @@ fait {opt clear} : une boucle peut donc commencer par elle.
 Les périodes que la même série a déjà en mémoire sont laissées de côté, et les valeurs en
 mémoire restent : la commande dit combien, et combien l'éditeur a modifiées depuis. Dans une
 variable qui contient plusieurs séries, ou avec les lignes d'autres sources, rien n'est laissé
-de côté, et la commande dit quand des lignes ou des dates se répètent.
+de côté, et la commande dit quand des lignes ou des dates se répètent. Rien n'est laissé de
+côté non plus dans une variable par série dont les valeurs ont changé depuis que
+{cmd:maplestats} les a chargées, par exemple avec {helpb append} ou {helpb drop} de Stata :
+elle peut contenir une autre série.
 
 {phang}
 {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} met les lignes dans un nouveau
