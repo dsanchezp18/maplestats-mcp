@@ -2103,6 +2103,45 @@ STEPS: list[Step] = [
         },
         lambda data: round(data["cells"][0]["estimate"], 2) == 26.81,
     ),
+    # Median hourly wage, March 2017 (14-10-0063): $23.00; annual 2025 (14-10-0064): $30.77.
+    Step(
+        "statcan/pumf",
+        "statcan_pumf_tabulate",
+        {
+            "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2017-CSV.zip",
+            "data_file": "pub0317.csv",
+            "rows": [],
+            "statistic": "median",
+            "value_variable": "HRLYEARN",
+        },
+        lambda data: data["cells"][0]["estimate"] == 23.0,
+    ),
+    Step(
+        "statcan/pumf",
+        "statcan_pumf_tabulate",
+        {
+            "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2025-CSV.zip",
+            "data_file": "all",
+            "rows": [],
+            "statistic": "median",
+            "value_variable": "HRLYEARN",
+        },
+        lambda data: data["cells"][0]["estimate"] == 30.77,
+    ),
+    # A public Borealis CSV ZIP with no codebook of its own (CIS 2015).
+    Step(
+        "statcan/pumf",
+        "statcan_pumf_tabulate",
+        {
+            "url": "https://borealisdata.ca/api/access/datafile/1024232",
+            "rows": ["HLEV2G"],
+            "statistic": "median",
+            "value_variable": "WGSAL",
+        },
+        lambda data: (
+            [c["estimate"] for c in data["cells"]] == [0.0, 8000.0, 25000.0, 31000.0, 2600.0]
+        ),
+    ),
     # Census income: the Census Profile gives 46,560 (women+) and 62,650 (men+) among
     # recipients; with the unlabelled 99999999 in the mean it was near 20 million.
     Step(

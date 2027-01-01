@@ -93,7 +93,7 @@ class TableGroup(BaseModel):
 class TableCell(BaseModel):
     groups: list[TableGroup]
     estimate: float | None = Field(
-        description="Weighted total, weighted mean, or percent share, per `statistic`."
+        description="Weighted total, mean, percent share, median or quantile, per `statistic`."
     )
     standard_error: float | None = Field(
         default=None,
@@ -107,6 +107,11 @@ class TableCell(BaseModel):
         default=None,
         description="The user guide's release band for this cell, from its respondents and CV "
         "(LFS: Table 5); null where the guide's rule has not been verified.",
+    )
+    weighted_count: float | None = Field(
+        default=None,
+        description="Weighted number of people (or households) behind the estimate; with a "
+        "value variable, those with a value.",
     )
     unweighted_n: int = Field(description="Respondents in the cell (sample, not population).")
     low_count: bool
