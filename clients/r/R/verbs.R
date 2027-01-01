@@ -1,5 +1,5 @@
 # What a query accepts. filter() and slice_tail() are recorded and run with it,
-# so what the server can do is asked of it. Printing, collect() and the other
+# so what the source can do is asked of it. Printing, collect() and the other
 # verbs and conversions below run the query and then apply to the tibble.
 
 add_step <- function(query, step) {

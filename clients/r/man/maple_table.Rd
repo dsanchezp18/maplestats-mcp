@@ -32,7 +32,7 @@ maple_series(
 \item{table}{Table number (`"18-10-0004"`) or product id (`18100004`), as
 [maple_search()] returns it in the `id` of a `"statcan"` table.}
 
-\item{transform}{A computation the server does from the published levels:
+\item{transform}{A computation from the published levels:
 `"level"` (none), `"diff"`, `"pct_change"`, `"yoy_diff"`,
 `"yoy_pct_change"`, `"annualized_pct_change"`, `"index"` or
 `"moving_average"`. It comes back in `transformed_value` (Bank of Canada:
@@ -41,7 +41,7 @@ maple_series(
 \item{frequency}{`"monthly"`, `"quarterly"` or `"annual"`, to combine
 periods.}
 
-\item{aggregation}{How periods combine: `"average"` (the server's default),
+\item{aggregation}{How periods combine: `"average"` (the default),
 `"sum"` or `"end_of_period"`.}
 
 \item{window}{Periods in a moving average.}
@@ -50,7 +50,9 @@ periods.}
 
 \item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from [maple_client()], for what needs the MapleStats
+server. StatCan, Bank of Canada and CMHC data are read from the publisher,
+without it; only [maple_code()] uses it for them.}
 
 \item{series}{One or more series names or vector numbers.}
 

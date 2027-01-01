@@ -43,7 +43,9 @@ the industry total, unless `filter(institution == )` names some.}
 
 \item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from [maple_client()], for what needs the MapleStats
+server. StatCan, Bank of Canada and CMHC data are read from the publisher,
+without it; only [maple_code()] uses it for them.}
 
 \item{table}{An IRCC table id, e.g. `"ODP-PR-PT_IMMCAT"`, or a CRTC tab,
 e.g. `"MB-F12"`: the `id` of an `"ircc_monthly"` or `"telecom"` row of
