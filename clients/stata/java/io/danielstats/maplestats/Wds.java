@@ -90,9 +90,9 @@ final class Wds {
         String said = reason.isEmpty() ? "" : " (" + reason + ")";
         if (status == 409) {
             throw w.fail(Words.LOCKED,
-                    method + " answered HTTP 409" + said + ". StatCan locks it during the 12am-8:30am ET update window and"
+                    method + " answered HTTP 409" + said + ". StatCan locks its data during the 12am-8:30am ET update window and"
                             + " until a release is out. Retry after 8:30am ET on a release day.",
-                    method + " a répondu HTTP 409" + said + ". Statistique Canada la verrouille pendant la mise à jour"
+                    method + " a répondu HTTP 409" + said + ". Statistique Canada verrouille ses données pendant la mise à jour"
                             + " quotidienne (0 h - 8 h 30 HE) et tant qu'aucune diffusion n'est parue. Réessayez après"
                             + " 8 h 30 HE un jour de diffusion.");
         }
@@ -146,8 +146,16 @@ final class Wds {
 
     /** Everything the service says of a table, every member of every dimension. */
     private Map<String, Object> cube(long table) {
-        return publisher.kept("cube " + table,
-                () -> unwrap(first("getCubeMetadata", Client.map("productId", table)), "getCubeMetadata"));
+        try {
+            return publisher.kept("cube " + table,
+                    () -> unwrap(first("getCubeMetadata", Client.map("productId", table)), "getCubeMetadata"));
+        } catch (MapleStatsException error) {
+            if (!error.code.equals(Words.NOT_FOUND)) {
+                throw error;
+            }
+            throw w.fail(Words.NOT_FOUND, "Statistics Canada has no table " + table + ".",
+                    "Statistique Canada n'a pas de tableau " + table + ".");
+        }
     }
 
     /** What the codes of units, scales, frequencies, symbols and statuses mean. */
@@ -359,10 +367,8 @@ final class Wds {
 
     private String legendNote(Map<String, String> legend) {
         return legend != null ? null : w.say(
-                "symbol, status and security-level codes are not decoded: getCodeSets did not answer (wds_get_code_sets"
-                        + " decodes them)",
-                "les codes de symbole, de statut et de niveau de sécurité ne sont pas décodés : getCodeSets n'a pas répondu"
-                        + " (wds_get_code_sets les décode)");
+                "symbol, status and security-level codes are not decoded: getCodeSets did not answer",
+                "les codes de symbole, de statut et de niveau de sécurité ne sont pas décodés : getCodeSets n'a pas répondu");
     }
 
     private static String described(Map<String, String> legend, String family, int code) {
@@ -451,7 +457,7 @@ final class Wds {
                 Object echoed = detail.get("vectorId");
                 Object code = detail.get("responseStatusCode");
                 String reason = code == null ? error.getMessage()
-                        : "no data for this vector (WDS responseStatusCode " + code + ")";
+                        : w.say("no data for this vector (code " + code + ")", "aucune donnée pour ce vecteur (code " + code + ")");
                 if (echoed instanceof Long && (long) echoed > 0) {
                     failed.add(Client.map("vector_id", echoed, "reason", reason));
                 } else {
@@ -725,12 +731,10 @@ final class Wds {
         }
         if (days.isEmpty()) {
             return w.say(
-                    "No observations in the requested window. Call wds_get_data_from_vectors with vector_ids=[" + vector
-                            + "] and a large latest_n to see the periods this series covers. Do not estimate a value for a"
-                            + " period it does not cover.",
-                    "Aucune observation dans la période demandée. Appelez wds_get_data_from_vectors avec vector_ids=[" + vector
-                            + "] et un grand latest_n pour voir les périodes que couvre cette série. N'estimez pas de valeur"
-                            + " hors de cette période.");
+                    "No observations in the requested window. To see the periods this series covers, type maplestats vector v"
+                            + vector + ", from(.)",
+                    "Aucune observation dans la période demandée. Pour voir les périodes que couvre cette série, tapez"
+                            + " maplestats vector v" + vector + ", from(.)");
         }
         days.sort(null);
         String first = days.get(0);

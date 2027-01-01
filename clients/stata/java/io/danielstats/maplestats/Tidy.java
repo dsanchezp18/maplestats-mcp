@@ -173,7 +173,7 @@ public final class Tidy {
         String limits = Client.forPeople(Json.text(provenance(payload).get("limits")));
         return new MapleStatsException(2000, Text.of("no observations: " + tool + " found nothing for these options",
                 "aucune observation : " + tool + " n'a rien trouvé pour ces options")
-                + (limits.isEmpty() ? "" : Text.of(". Limits: ", ". Limites : ") + limits));
+                + (limits.isEmpty() ? "" : ". " + Client.capital(limits)));
     }
 
     /** Marks a result as whole, once the rows it left out have been read. */

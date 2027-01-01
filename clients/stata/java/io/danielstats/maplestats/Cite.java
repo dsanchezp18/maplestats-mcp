@@ -83,7 +83,10 @@ public final class Cite {
         for (String citation : citations) {
             Map<String, Object> source = new LinkedHashMap<>();
             source.put("citation", citation);
-            source.put("url", pages.getOrDefault(citation, Json.text(provenance.get("url"))));
+
+            // CMHC's export address only answers a form: a reader needs the portal's page.
+            source.put("url", pages.getOrDefault(citation,
+                    Json.text(provenance.get("url")).replaceFirst("TableMapChart/ExportTable$", "")));
             source.put("source", Json.text(provenance.get("source")));
             source.put("tool", tool);
             source.put("read", day);

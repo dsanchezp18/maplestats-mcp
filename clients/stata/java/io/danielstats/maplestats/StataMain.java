@@ -340,7 +340,18 @@ public final class StataMain {
             arguments.put("dimension", (long) dimension.position);
             arguments.put("member_offset", (long) dimension.members.size());
         }
-        return Json.object(cached("wds_get_cube_metadata", arguments));
+        try {
+            return Json.object(cached("wds_get_cube_metadata", arguments));
+        } catch (MapleStatsException error) {
+            if (!error.code.equals(Words.NOT_FOUND) || dimension != null) {
+                throw error;
+            }
+            throw new MapleStatsException(error.rc, Text.of(
+                    "Statistics Canada has no table " + number + ". To look for one by its subject, type maplestats find and"
+                            + " words of it.",
+                    "Statistique Canada n'a pas de tableau " + number + ". Pour en chercher un par son sujet, tapez maplestats"
+                            + " find et des mots de ce sujet."), error.code);
+        }
     }
 
     /** The rest of a dimension's members, when the first page did not hold them all. */
@@ -907,7 +918,7 @@ public final class StataMain {
         String pid = table.number.replaceAll("[^0-9]", "");
         String language = Text.french ? "fr" : "en";
         String fetched = Files.getLastModifiedTime(zip).toInstant().toString();
-        String citation = Text.of("Statistics Canada. Table ", "Statistique Canada. Tableau ") + table.number + "  "
+        String citation = Text.of("Statistics Canada. Table ", "Statistique Canada. Tableau ") + table.number + " "
                 + table.title + ". https://doi.org/10.25318/" + pid + (Text.french ? "-fra" : "-eng");
         Map<String, Object> arguments = new LinkedHashMap<>();
         arguments.put("product_id", pid.substring(0, 8));
@@ -1132,7 +1143,8 @@ public final class StataMain {
             List<String> seriesNotes = Tidy.contextNotes(payload);
             String repeated = Tidy.repeated(payload);
             Tidy.Rows result = Tidy.rows(oneSeries(payload));
-            List<String> citations = Cite.named(payload, Tidy.citations(payload));
+            List<String> citations = Cite.named(payload, Tidy.citations(payload)).stream()
+                    .map(text -> text.replaceFirst("(T\\d\\d:\\d\\d:\\d\\d)\\.\\d+Z\\)$", "$1Z)")).collect(Collectors.toList());
 
             Shape shape = new Shape(payload, result.rows, !local("allvars").isEmpty(), !local("wide").isEmpty());
             addMembers(shape);
@@ -1162,6 +1174,9 @@ public final class StataMain {
             load(frame, shape);
             labelSeries(frame);
             Map<String, Object> provenance = Tidy.provenance(payload);
+            splitLimits(provenance, matched == 0 && (!failed.isEmpty() || Tidy.cut(payload) || Tidy.unread(payload) != null));
+            String rowsOf = matched == 0 ? "" : listed + Text.of(" of the ", " des ") + matched
+                    + Text.of(" rows that match", " lignes qui correspondent");
 
             // With long the flags are variables, but merge brings only the values.
             List<String> flags = local("wide").isEmpty() && local("merge").isEmpty() ? List.of() : shape.flags;
@@ -1189,7 +1204,7 @@ public final class StataMain {
             result("ms_arguments", Json.write(arguments));
             result("ms_left_out", Json.write(result.leftOut));
             result("ms_licence", Json.text(provenance.get("licence")));
-            result("ms_limits", Json.text(provenance.get("limits")));
+            result("ms_limits", (rowsOf + " " + Json.text(provenance.get("limits"))).trim());
             Macro.setLocal("ms_matched", String.valueOf(matched == 0 ? frame.rows : matched));
             Macro.setLocal("ms_n_failed", String.valueOf(failed.size()));
             Macro.setLocal("ms_n_empty", String.valueOf(empty.size()));
@@ -1261,15 +1276,21 @@ public final class StataMain {
                 paragraph(0, "{err:" + Text.of("Not returned: ", "Série non obtenue : ") + plain(refused) + "}");
             }
             if (matched > 0) {
-                paragraph(0, "{err:(" + listed + Text.of(" of the ", " des ") + matched + Text.of(" rows that match",
-                        " lignes qui correspondent") + (local("all").isEmpty()
+                paragraph(0, "{err:(" + rowsOf + (local("all").isEmpty()
                         ? Text.of(": add the option all to load every row", " : ajoutez l'option all pour toutes les charger")
                         : Text.of(": the tool gives no more in one call; narrow its options, such as the dates",
                                 " : l'outil n'en donne pas plus en un appel; précisez ses options, comme les dates")) + ")}");
             }
             if (provenance.get("limits") != null) {
-                String limits = Text.of("Limits: ", "Limites : ") + plain(Client.forPeople(Json.text(provenance.get("limits"))));
-                paragraph(0, isCut(provenance.get("limits")) ? "{err:" + limits + "}" : limits);
+                paragraph(0, "{err:" + Text.of("Limits: ", "Limites : ") + plain(provenance.get("limits")) + "}");
+            }
+            if (provenance.get("remark") != null) {
+                String remark = Json.text(provenance.get("remark"));
+
+                // The web requests behind a CMHC table stay in the notes.
+                if (!remark.matches("(?s)(Request|Requête)[ \\u00a0]?: GET .*")) {
+                    paragraph(0, Text.of("Note: ", "Note : ") + plain(remark));
+                }
             }
             if (!Json.array(provenance.get("caveats")).isEmpty()) {
                 SFIToolkit.displayln(Text.of("(cautions on using these data: type {stata notes})",
@@ -1460,6 +1481,25 @@ public final class StataMain {
         return CUT.matcher(Json.text(limits)).find();
     }
 
+    private static final Pattern NEWER = Pattern.compile("(?:Newer data exist|Des données plus récentes existent)[^.]*\\.");
+
+    /** Keeps in `limits` only what the result left out; the rest of it goes to `remark`. */
+    private static void splitLimits(Map<String, Object> provenance, boolean incomplete) {
+        String said = Client.forPeople(Json.text(provenance.get("limits")));
+        StringBuilder remark = new StringBuilder();
+        Matcher newer = NEWER.matcher(said);
+        if (newer.find()) {
+            remark.append(newer.group());
+            said = newer.replaceFirst("").replaceFirst("^[; ]+", "").trim();
+        }
+        boolean cut = incomplete || isCut(said) || CAPPED.matcher(said).find();
+        if (!cut && !said.isEmpty()) {
+            remark.append(remark.length() == 0 ? "" : " ").append(said);
+        }
+        provenance.put("limits", cut && !said.isEmpty() ? said : null);
+        provenance.put("remark", remark.length() == 0 ? null : remark.toString());
+    }
+
     /** A result that is one series, as the list of one that several come in. */
     static Object oneSeries(Object payload) {
         Map<String, Object> fields = Json.object(payload);
@@ -1559,6 +1599,9 @@ public final class StataMain {
                     : Data.addVarStr(column.name, width), Text.of("could not add the variable ", "impossible d'ajouter la variable ") + column.name);
             int index = Data.getVarIndex(column.name);
             Data.setVarLabel(index, inert(shape.labels.getOrDefault(column.source, column.source)));
+            if (shape.identities.containsKey(column.source)) {
+                Characteristic.setVariableChar(column.name, "maplestats_series", inert(shape.identities.get(column.source)));
+            }
             if (column.numeric && shape.basis.containsKey(column.source)) {
                 Characteristic.setVariableChar(column.name, "maplestats_basis", inert(shape.basis.get(column.source)));
             }
@@ -1954,6 +1997,9 @@ public final class StataMain {
         if (provenance.get("limits") != null) {
             notes.add("Limits: " + provenance.get("limits"));
         }
+        if (provenance.get("remark") != null) {
+            notes.add("Note: " + provenance.get("remark"));
+        }
         Json.array(provenance.get("caveats")).forEach(caveat -> notes.add(Text.of("Caution: ", "Mise en garde : ") + Json.text(caveat)));
         Characteristic.setDtaChar("note0", String.valueOf(notes.size()));
         for (int i = 0; i < notes.size(); i++) {
@@ -2058,7 +2104,7 @@ public final class StataMain {
                 StringBuilder why = new StringBuilder();
                 Json.array(result.get("notes")).forEach(note -> why.append(' ').append(Json.text(note)));
                 throw new MapleStatsException(MapleStatsException.TOOL,
-                        Text.of("the server returned no script", "le serveur n'a renvoyé aucun script") + why);
+                        Text.of("there is no such script for this call.", "il n'y a pas de tel script pour cet appel.") + why);
             }
             output(Json.text(Json.object(scripts.get(0)).get("code")));
             if (!Json.text(result.get("method")).isEmpty()) {

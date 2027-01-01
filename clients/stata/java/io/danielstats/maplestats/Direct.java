@@ -73,7 +73,7 @@ final class Direct {
             if (error.rc != MapleStatsException.TOOL) {
                 throw error;
             }
-            throw advised(tool, error, w);
+            throw advised(tool, arguments, error, w);
         }
     }
 
@@ -125,7 +125,8 @@ final class Direct {
     }
 
     /** The error with what to do about it, unless it says so itself. */
-    private static MapleStatsException advised(String tool, MapleStatsException error, Words w) {
+    private static MapleStatsException advised(
+            String tool, Map<String, Object> arguments, MapleStatsException error, Words w) {
         String text = error.getMessage();
         String code = error.code.equals(Words.BAD_ANSWER) && text.matches("(?s).*HTTP 5\\d\\d.*") ? Words.UNAVAILABLE : error.code;
         boolean says = text.contains("Fix:") || text.replace('\u00a0', ' ').contains("Solution :");
@@ -134,6 +135,12 @@ final class Direct {
         // An argument as Stata takes it: year=2024 and lang='fr' are year(2024) and lang(fr).
         said = said.replaceAll("(?<![\\w?&/.])(?!status=)([a-z]+(?:_[a-z]+)*)=(?:'([^']*)'|([\\w-]+))", "$1($2$3)");
         String hint = says || said.contains("maplestats find") ? "" : hint(code, tool, w);
+        String vectors = Json.array(arguments.get("series_names")).stream().map(Json::text)
+                .filter(name -> name.matches("[vV]?\\d+")).collect(Collectors.joining(" "));
+        if (code.equals(Words.NOT_FOUND) && !vectors.isEmpty()) {
+            hint = w.say("For a Statistics Canada vector, type maplestats vector " + vectors + ".",
+                    "Pour un vecteur de Statistique Canada, tapez maplestats vector " + vectors + ".");
+        }
         return Words.error(code, hint.isEmpty() ? said : said + "\n" + hint);
     }
 

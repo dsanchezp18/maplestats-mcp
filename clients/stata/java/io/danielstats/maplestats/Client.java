@@ -330,18 +330,78 @@ public final class Client {
     private static String withoutSchema(String error) {
         String[] parts = error.split(" (Full input schema of|Schéma d'entrée complet de) ", 2);
         return parts.length == 1 ? error
-                : parts[0] + Text.of("\nSee: maplestats describe ", "\nVoir : maplestats describe ") + parts[1].split("[: ]", 2)[0];
+                : advised(parts[0]) + Text.of("\nSee: maplestats describe ", "\nVoir : maplestats describe ") + parts[1].split("[: ]", 2)[0];
     }
+
+    // How the server's advice to AI agents starts, in both languages, and what to tell a person instead.
+    private static final String[][] ADVICE = {
+        {"retry after 8:30", "réessayez après 8 h 30",
+            "Try again after 8:30 a.m. Eastern, when Statistics Canada's daily update ends.",
+            "Réessayez après 8 h 30 (heure de l'Est), à la fin de la mise à jour quotidienne de Statistique Canada."},
+        {"do not retry; the publisher", "ne réessayez pas ; l'hôte",
+            "The source refuses automated requests, so trying again will not help.",
+            "La source refuse les requêtes automatisées : un nouvel essai n'y changera rien."},
+        {"MapleStats itself is up", "MapleStats fonctionne",
+            "MapleStats has paused this source after repeated failures: try again once that time has passed.",
+            "MapleStats a suspendu cette source après des échecs répétés : réessayez une fois cette heure passée."},
+        {"the source is down", "la source est hors service",
+            "The source is down or slow: try again in a minute.",
+            "La source est hors service ou lente : réessayez dans une minute."},
+        {"correct the argument named above", "corrigez l'argument nommé", "", ""},
+        {"check the identifier", "vérifiez l'identifiant",
+            "To look for data by name, type maplestats find, or maplestats search for other sources, and its words.",
+            "Pour chercher des données par leur nom, tapez maplestats find, ou maplestats search pour les autres sources,"
+                + " et vos mots."},
+        {"do not retry; the file", "ne réessayez pas ; le fichier",
+            "The file is too large for this tool, so trying again will not help.",
+            "Le fichier est trop volumineux pour cet outil : un nouvel essai n'y changera rien."},
+        {"retry once", "réessayez une fois",
+            "Try again; if it still fails, look for another tool with maplestats search.",
+            "Réessayez ; si l'échec persiste, cherchez un autre outil avec maplestats search."},
+        {"call search_tools", "appelez search_tools",
+            "To look for a tool, type maplestats search and what you need.",
+            "Pour chercher un outil, tapez maplestats search et ce qu'il vous faut."},
+    };
+
+    private static final Pattern FIX = Pattern.compile("\\s*(?:Fix|Solution)[\\s\u00a0\u202f]*: ");
+
+    /** The server's general advice to AI agents, which ends an error, in words for a person typing in Stata. */
+    private static String advised(String error) {
+        Matcher fix = FIX.matcher(error);
+        while (fix.find()) {
+            String advice = error.substring(fix.end()).replaceAll("[\u00a0\u202f]", " ");
+            for (String[] known : ADVICE) {
+                if (advice.startsWith(known[0]) || advice.startsWith(known[1])) {
+                    String said = Text.of(known[2], known[3]);
+                    return error.substring(0, fix.start()) + (said.isEmpty() ? "" : "\n" + said);
+                }
+            }
+        }
+        return error;
+    }
+
+    // Names of methods of Statistics Canada's service, which mean nothing to who types a table number.
+    private static final String METHOD = "\\b(?:getCubeMetadata|getCodeSets|getSeriesInfo\\w*|getData\\w*|getBulkVector\\w*"
+            + "|getFullTable\\w*|getChanged\\w*|getAllCubesList\\w*)";
 
     /** The server also speaks to AI agents: leaves out its codes and what only they need to be told. */
     static String forPeople(String text) {
-        String find = text.matches("(?s)\\[not_found\\].*'boc_get_observations'.*") ? Text.of(
+        String find = text.matches("(?s)\\[not_found\\].*'boc_get_observations'.*") && !text.contains("maplestats find") ? Text.of(
                 "\nTo look for a Bank of Canada series by its name, type maplestats find and its words.",
                 "\nPour chercher une série de la Banque du Canada par son nom, tapez maplestats find et ses mots.") : "";
-        return text.replaceFirst("^\\[[a-z_]+\\] ", "").replaceFirst("^Error calling tool '[^']*': ", "")
+        String said = advised(text).replaceFirst("^\\[[a-z_]+\\] ", "").replaceFirst("^Error calling tool '[^']*': ", "")
+                .replaceFirst("^(Invalid input|Entrée invalide)([\\s\u00a0]?): [a-z0-9]+_[a-z0-9_]+[\\s\u00a0]?: ", "$1$2: ")
+                .replaceAll(METHOD + "[\\s\u00a0]?: ", "")
+                .replaceAll(METHOD, Text.of("Statistics Canada's service", "le service de Statistique Canada"))
                 .replaceAll(" search_tools (with|avec) detail='full'[^.]*\\.", "")
                 .replaceAll(" (If the data do not exist, say so; do not estimate them|Do not estimate it)\\.", "")
                 .replaceAll(" (Today is|Nous sommes le) [0-9-]+ ?; [^.]*(date range|plage de dates)\\.", "").trim() + find;
+        boolean began = text.replaceFirst("^\\[[a-z_]+\\] ", "").matches("(?s)" + METHOD + ".*");
+        return began ? capital(said) : said;
+    }
+
+    static String capital(String text) {
+        return text.isEmpty() ? text : text.substring(0, 1).toUpperCase(Locale.ROOT) + text.substring(1);
     }
 
     private static final Pattern CODE = Pattern.compile("^(?:Error calling tool '[^']*': )?\\[([a-z_]+)\\]");

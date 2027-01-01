@@ -66,7 +66,7 @@ maplestats table 99-10-0001, geo(_all) products(1) from(2020m1) to(2023m12) long
 assert _N == 144 & "`r(limits)'" == "" & geography[1] == "Canada"
 bysort geography: assert _N == 48
 maplestats vector whole=v1901, from(2020) to(2023) clear
-assert _N == 48 & whole[1] == 20200101 & whole[48] == 20231201 & r(limits) == "Newer data exist."
+assert _N == 48 & whole[1] == 20200101 & whole[48] == 20231201 & "`r(limits)'" == ""
 maplestats get wds_get_data_by_reference_period_range, vector_ids(1901) ///
     start_ref_period(2020-01) end_ref_period(2023-12-31) clear
 assert _N == 48
@@ -475,6 +475,22 @@ foreach order in "1 2" "2 1" {
     maplestats deflate p1, base(2020) by(geography)
     assert strpos("`: char p1_real[note2]'", "Warning: p1 is not an amount of money") == 1
 }
+maplestats vector unit=v1111, clear
+maplestats table 99-10-0001, geo(Ontario) products(Food) merge
+
+* append never doubles the periods of a series, and keeps the values in memory
+
+maplestats vector p=v1211, from(2022) to(2022m3) clear
+quietly replace p = 0 in 3
+maplestats vector p=v1211, from(2022) to(2022m5) append
+quietly tsset
+assert _N == 5 & p[3] == 0 & p[5] != 0 & !missing(p)
+maplestats vector v1211, from(2022) to(2022m2) long clear
+maplestats vector v1211 v1311, from(2022) to(2022m3) append
+quietly isid vector_id date
+assert _N == 6
+capture noisily maplestats download 99-10-0001, append
+assert _rc == 198 & _N == 6
 maplestats vector unit=v1111, clear
 maplestats table 99-10-0001, geo(Ontario) products(Food) merge
 

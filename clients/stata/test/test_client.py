@@ -174,7 +174,7 @@ class ClientTest(unittest.TestCase):
         sheets = {"sheets": [{"name": "2024"}, {"name": "2025"}], "rows": []}
         found = "no observations: a_tool found nothing for these options"
         for provenance, expected in [
-            ({"limits": limits}, f"{found}. Limits: {limits}"),
+            ({"limits": limits}, f"{found}. {limits.capitalize()}"),
             ({"limits": None}, found),
         ]:
             answer = self.ask({"do": "nothing", "payload": sheets | {"provenance": provenance}})[0]

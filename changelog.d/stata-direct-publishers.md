@@ -15,3 +15,6 @@
 - Stata client: errors say what to type in Stata, an outage or a captcha of CMHC's portal is no
   longer reported as a missing table, and a vector left out of Statistics Canada's answer is
   listed as not returned.
+- Stata client: `append` leaves out the periods that the same series already has in memory,
+  and says so, instead of adding them twice. `r(limits)` is set only when a result was cut.
+  `download` with a table number refuses `append` and `merge` at once.

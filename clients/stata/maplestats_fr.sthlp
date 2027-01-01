@@ -229,7 +229,9 @@ Les membres se choisissent comme avec {cmd:maplestats table}. Une dimension non 
 {it:tous} ses membres (alors que {cmd:table} prend le total). {opt latest(#)} garde les # dernières
 périodes. Les variables sont {cmd:date}, une par dimension, {cmd:vector_id}, {cmd:value},
 {cmd:unit}, {cmd:scale} et {cmd:status}; {opt allvars} ajoute les autres colonnes du fichier et
-{opt keep(noms)} ne garde que les variables nommées. Les valeurs sont telles que publiées :
+{opt keep(noms)} ne garde que les variables nommées. Avec un numéro de tableau, {cmd:download}
+accepte {opt clear} ou {opt frame()}, mais pas {opt append} ni {opt merge} : {cmd:maplestats table}
+les accepte. Les valeurs sont telles que publiées :
 {cmd:scale} dit si elles sont en milliers, etc. {cmd:status} contient les indicateurs de qualité
 ({cmd:E} à utiliser avec prudence, {cmd:F} trop peu fiable, {cmd:x} confidentiel, {cmd:..}
 indisponible). {opt tsset} déclare le panel; il lui faut des dates, de sorte qu'il s'arrête sur un
@@ -337,7 +339,9 @@ prend le nom que vous y indiquez. Une variable numérique {cmd:year} n'a pas bes
 format de date. Les deux formes s'arrêtent quand un côté compte des mois
 et l'autre des trimestres ou des jours : chargez les deux à la même fréquence, par exemple
 avec {cmd:frequency(monthly)}. Elles gardent les valeurs en mémoire d'une variable commune
-aux deux. Si {cmd:assert()} échoue, les données fusionnées restent en mémoire, comme avec
+aux deux. Sans {opt last()} ni {opt from()}, {cmd:merge()} charge la série entière, et les
+périodes absentes des données en mémoire deviennent de nouvelles observations, sauf avec
+{cmd:keep(master match)}; {opt merge} sans parenthèses ne demande que les périodes en mémoire. Si {cmd:assert()} échoue, les données fusionnées restent en mémoire, comme avec
 {helpb merge}.
 
 {phang}
@@ -348,6 +352,10 @@ continuer. Si les données en mémoire sont datées et que les nouvelles lignes 
 périodes, comme des trimestres sous des mois, la commande s'arrête; {opt timevar(nom)} met les
 nouvelles dates dans leur propre variable. Sans données en mémoire, elle les charge comme le
 fait {opt clear} : une boucle peut donc commencer par elle.
+Les périodes que la même série a déjà en mémoire sont laissées de côté, et les valeurs en
+mémoire restent : la commande dit combien, et combien l'éditeur a modifiées depuis. Dans une
+variable qui contient plusieurs séries, ou avec les lignes d'autres sources, rien n'est laissé
+de côté, et la commande dit quand des lignes ou des dates se répètent.
 
 {phang}
 {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} met les lignes dans un nouveau
@@ -475,6 +483,8 @@ noms de variables diffèrent de ceux de {cmd:maplestats get}.
 {bf:Limites.} Les outils renvoient un nombre limité de lignes ou de périodes, à moins que
 vous n'en demandiez plus. Quand un résultat est tronqué, la commande le dit en rouge et
 l'enregistre dans {cmd:r(limits)}; ce sont les périodes les plus anciennes qui manquent.
+Une ligne qui commence par Note, par exemple sur des périodes après celles demandées, ne
+signale pas de lignes manquantes.
 {cmd:maplestats table} et {cmd:maplestats vector} demandent un long résultat en plusieurs
 parties : leur résultat arrive en entier; avec {cmd:transform()} ou {cmd:frequency()}, une seule série
 très longue peut encore être tronquée. Le serveur refuse un client qui envoie trop de requêtes en
@@ -588,9 +598,13 @@ premières){p_end}
 {synopt:{cmd:r(panelvar)}}la variable qui nomme les séries, s'il y en a plusieurs{p_end}
 {synopt:{cmd:r(dropped)}}les champs laissés de côté sans {opt allvars}{p_end}
 {synopt:{cmd:r(cache_file)}}le fichier qu'utilise {opt cache()}{p_end}
-{synopt:{cmd:r(limits)}}comment le résultat a été tronqué, s'il l'a été{p_end}
+{synopt:{cmd:r(limits)}}comment le résultat a été tronqué; vide s'il est entier{p_end}
 {synopt:{cmd:r(licence)}}la licence des données, quand la source en indique une{p_end}
 {synopt:{cmd:r(left_out)}}les champs du résultat hors des lignes, en JSON{p_end}
+
+{pstd}
+{cmd:maplestats download} avec un numéro de tableau enregistre {cmd:r(N)}, {cmd:r(k)}, {cmd:r(table)},
+{cmd:r(citation)}, {cmd:r(timevar)}, {cmd:r(panelvar)} et {cmd:r(file)}, le fichier lu.
 
 {pstd}
 {cmd:maplestats table} y ajoute {cmd:r(table)}, {cmd:r(title)}, {cmd:r(dimensions)},

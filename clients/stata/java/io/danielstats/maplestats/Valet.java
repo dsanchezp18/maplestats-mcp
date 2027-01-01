@@ -501,7 +501,11 @@ final class Valet {
                     last(newest.stream().map(Valet::date).collect(Collectors.toList())),
                     w.french ? "recent, recent_months ou recent_years" : "recent, recent_months or recent_years", "", w);
         }
-        Map<String, Object> out = direct.provenance("boc", address(path, parameters), schema, null, coverage,
+
+        // from() without to() asks up to 2199: the address to cite gives the same rows without it.
+        Map<String, Object> cited = new LinkedHashMap<>(parameters);
+        cited.remove("end_date", "2199-12-31");
+        Map<String, Object> out = direct.provenance("boc", address(path, cited), schema, null, coverage,
                 Words.join(newer, cutNote(kept.size(), rows.size())), w);
         LocalDate latest = last(rows.stream().map(Valet::date).collect(Collectors.toList()));
         out.put("as_of", latest == null ? null : latest + "T00:00:00Z");

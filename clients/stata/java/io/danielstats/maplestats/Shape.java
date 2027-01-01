@@ -61,6 +61,9 @@ public final class Shape {
     /** Full series titles by field, for the ones a label cuts. */
     public final Map<String, String> titles = new LinkedHashMap<>();
 
+    /** Which series each field holds, and how it was computed: the same in both languages when published. */
+    public final Map<String, String> identities = new LinkedHashMap<>();
+
     /** Fields left out because they are not among the main ones. */
     public final List<String> dropped = new ArrayList<>();
 
@@ -272,7 +275,7 @@ public final class Shape {
             row.remove("context.transform");
         }
         Set<String> formulas = new LinkedHashSet<>(vectorFormulas.values());
-        computed = formulas.size() == 1 ? formulas.iterator().next() : "";
+        computed = String.join("; ", formulas);
         Set<String> units = new LinkedHashSet<>();
         vectorUnits.forEach((id, unit) -> units.add(measure(unit, vectorTransforms.get(id))));
         String shared = units.size() == 1 ? units.iterator().next() : "";
@@ -291,6 +294,7 @@ public final class Shape {
                 labels.put("values." + name, label(title, measure(unit, Json.text(series.get("transform")))));
                 titles.put("values." + name, title(title, unit, Json.text(series.get("computed"))));
             }
+            identities.put("values." + name, (name + " " + Json.text(series.get("computed"))).trim());
         });
     }
 
@@ -509,6 +513,7 @@ public final class Shape {
             labels.put("v" + id, label(distinct.isEmpty() ? title : String.join("; ", distinct),
                     measure(unit, vectorTransforms.get(id))));
             titles.put("v" + id, title(title, unit, vectorFormulas.get(id)));
+            identities.put("v" + id, ("v" + id + " " + Json.text(vectorFormulas.get(id))).trim());
         });
     }
 
@@ -539,6 +544,10 @@ public final class Shape {
                 String known = basis.remove(field);
                 if (known != null) {
                     basis.put(name, known);
+                }
+                String identity = identities.remove(field);
+                if (identity != null) {
+                    identities.put(name, identity);
                 }
                 String title = titles.remove(field);
                 if (title != null) {

@@ -223,8 +223,8 @@ Choose members with the same options as {cmd:maplestats table}, such as
 {cmd:geography("Alberta" "Ontario")}. A dimension you do not name keeps {it:every} member (unlike
 {cmd:table}, which takes the total). {opt latest(#)} keeps the latest # periods among the rows chosen.
 The variables are {cmd:date}, one per dimension, {cmd:vector_id}, {cmd:value}, {cmd:unit}, {cmd:scale}
-and {cmd:status}; {opt allvars} adds the other columns of the file, and {opt keep(names)} keeps only
-those named, which saves memory. Values are as published: {cmd:scale} says if they are in thousands,
+and {cmd:status}; {opt allvars} adds the other columns of the file, and {opt keep(names)} keeps only those named, which saves memory. {cmd:download} with a table number takes {opt clear} or
+{opt frame()}, not {opt append} or {opt merge}: {cmd:maplestats table} takes those. Values are as published: {cmd:scale} says if they are in thousands,
 and so on. {cmd:status} holds the quality flags ({cmd:E} use with caution, {cmd:F} too unreliable,
 {cmd:x} confidential, {cmd:..} not available). {opt tsset} declares the panel; it needs dates, so it
 stops on a table whose periods stay text, such as fiscal years.
@@ -324,7 +324,10 @@ after the member typed.
 {cmd:merge(1:1 month, keep(match) nogenerate)}. The new rows' time variable takes the
 name you type there. A numeric {cmd:year} need not have a date format. Both forms stop when one side counts months and the other quarters
 or days: load both with the same frequency, for example with {cmd:frequency(monthly)}.
-They keep the values in memory for a variable both have. If {cmd:assert()} fails, the
+They keep the values in memory for a variable both have. Without {opt last()} or {opt from()},
+{cmd:merge()} loads the whole series, and the periods that the data in memory lack come as new
+observations, unless you type {cmd:keep(master match)}; {opt merge} without parentheses asks only
+for the periods in memory. If {cmd:assert()} fails, the
 merged data stay in memory, as with {helpb merge}.
 
 {phang}
@@ -334,6 +337,10 @@ period; {opt wide} and {opt long} choose. Give a series the same name to continu
 data in memory are dated and the new rows count other periods, such as quarters under months,
 the command stops; {opt timevar(name)} puts the new dates in a variable of their own.
 With no data in memory, it loads them as {opt clear} does, so a loop can start with it.
+Periods that the same series already has in memory are left out, and the values in memory
+stay: the command says how many, and how many of them the publisher has since changed. In a
+variable that holds several series, or with rows of other sources, nothing is left out, and
+the command says when rows or dates repeat.
 
 {phang}
 {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)} puts the rows in a new
@@ -453,7 +460,8 @@ variable names differ from those of {cmd:maplestats get}.
 {pstd}
 {bf:Limits.} Tools return a limited number of rows or periods unless you ask for more.
 When a result was cut, the command says so in red and stores it in {cmd:r(limits)}; the
-oldest periods are the ones left out. {cmd:maplestats table} and {cmd:maplestats vector}
+oldest periods are the ones left out. A line that starts with Note, such as one on periods
+after the ones you asked for, is not about missing rows. {cmd:maplestats table} and {cmd:maplestats vector}
 ask for a long result in parts, so theirs come whole; with {cmd:transform()} or
 {cmd:frequency()}, one very long series can still be cut. The server refuses a caller that
 sends too many requests in a minute: ask for many series in one call instead of looping
@@ -558,9 +566,13 @@ publisher could not be reached, or the server refused the request. 900: the resu
 {synopt:{cmd:r(panelvar)}}the variable that names the series, when there are several{p_end}
 {synopt:{cmd:r(dropped)}}fields left out without {opt allvars}{p_end}
 {synopt:{cmd:r(cache_file)}}the file {opt cache()} uses{p_end}
-{synopt:{cmd:r(limits)}}how the result was cut, when it was{p_end}
+{synopt:{cmd:r(limits)}}how the result was cut; empty when it is whole{p_end}
 {synopt:{cmd:r(licence)}}the data licence, when the source states one{p_end}
 {synopt:{cmd:r(left_out)}}fields of the result beside the rows, as JSON{p_end}
+
+{pstd}
+{cmd:maplestats download} with a table number stores {cmd:r(N)}, {cmd:r(k)}, {cmd:r(table)},
+{cmd:r(citation)}, {cmd:r(timevar)}, {cmd:r(panelvar)} and {cmd:r(file)}, the file it read.
 
 {pstd}
 {cmd:maplestats table} adds {cmd:r(table)}, {cmd:r(title)}, {cmd:r(dimensions)},
