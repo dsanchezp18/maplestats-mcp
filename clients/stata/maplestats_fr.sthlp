@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.10}{...}
+{* *! maplestats 0.6.11}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -368,8 +368,14 @@ la commande la redemande la fois suivante.
 {opt base(date)} est l'année, le trimestre ou le mois dont {cmd:maplestats deflate} donne
 les dollars : {cmd:2020}, {cmd:2020q1} ou {cmd:2020m1}. Chaque valeur est multipliée par
 l'Indice des prix à la consommation d'ensemble moyen de la base (tableau 18-10-0004, non
-désaisonnalisé) et divisée par la moyenne de sa propre période; un jour prend l'indice de
-son mois. Les nouvelles variables s'appellent {it:var}{cmd:_real}, ou ce que dit
+désaisonnalisé) et divisée par la moyenne de sa propre période : le mois, le trimestre, le
+semestre ou l'année que la valeur couvre, selon la source, même quand les dates comptent des
+jours; un jour ou une semaine prend l'indice de son mois, et la valeur d'une série publiée
+tous les quelques ans celui de son année. {cmd:deflate} s'arrête sur une variable qui n'est
+pas en dollars courants (dollars constants ou enchaînés, pourcentages, indices, dénombrements)
+ou qui contient des séries de fréquences différentes; {cmd:if} permet de s'en tenir aux
+lignes qu'il accepte. Les valeurs d'un exercice financier ou d'une année scolaire sont
+divisées par l'indice de l'année civile de leur date, avec un avertissement. Les nouvelles variables s'appellent {it:var}{cmd:_real}, ou ce que dit
 {opt generate()}. L'indice est celui du Canada, à moins que {opt geography()} ne nomme un
 autre lieu du tableau ou que {opt by()} ne donne une variable texte avec le lieu de chaque
 observation. Une période sans indice complet, comme l'année en cours, est manquante. La date est la variable déclarée par {helpb tsset},
@@ -422,7 +428,7 @@ précise comment : {cmd:average}, {cmd:sum} ou {cmd:end_of_period}. Ces options 
 {pstd}
 {bf:Types.} Les nombres sont numériques, vrai et faux deviennent 1 et 0, et tout le reste
 est une chaîne de caractères. Les jours, mois, trimestres et années deviennent des dates
-Stata ({cmd:%td}, {cmd:%tm}, {cmd:%tq}, {cmd:%ty}) quand toutes les valeurs d'une variable
+Stata ({cmd:%td}, {cmd:%tm}, {cmd:%tq}, {cmd:%th}, {cmd:%ty}) quand toutes les valeurs d'une variable
 en sont. Les exercices financiers comme 2025-26 et les heures restent des chaînes.
 {cmd:maplestats vector} et {cmd:maplestats boc} appellent la variable de temps {cmd:date},
 quoi qu'elle compte, sauf si {opt timevar()} la nomme. Une variable sans

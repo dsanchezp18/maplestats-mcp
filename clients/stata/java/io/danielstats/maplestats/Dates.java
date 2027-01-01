@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Text periods as Stata dates: days, months, quarters or years since 1960. */
+/** Text periods as Stata dates: days, months, quarters, half-years or years since 1960. */
 final class Dates {
     private static final Pattern DAY = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})");
     private static final Pattern MONTH = Pattern.compile("(\\d{4})-M?(\\d{2})");
@@ -61,7 +61,7 @@ final class Dates {
             String unit = unit(frequency);
 
             // "2009-10" is October in a monthly or quarterly series, and a fiscal year elsewhere.
-            boolean months = "%tm".equals(unit) || "%tq".equals(unit);
+            boolean months = unit != null && !unit.equals("%ty");
             if (format.equals("%ty") && !period || format.equals("%tm") && !months && fiscalYears(texts)) {
                 return null;
             }
@@ -107,10 +107,18 @@ final class Dates {
 
     /** The format of a frequency's periods, or null for days and anything else. */
     static String unit(String frequency) {
-        String word = frequency.toLowerCase(Locale.ROOT);
-        return word.matches("monthly|mensuel(le)?") ? "%tm"
-                : word.matches("quarterly|trimestriel(le)?") ? "%tq"
-                : word.matches("annual(ly)?|yearly|annuel(le)?") ? "%ty" : null;
+        switch (Basis.months(frequency)) {
+            case 1:
+                return "%tm";
+            case 3:
+                return "%tq";
+            case 6:
+                return "%th";
+            case 12:
+                return "%ty";
+            default:
+                return null;
+        }
     }
 
     private static Double convert(String format, LocalDate date) {
@@ -120,6 +128,8 @@ final class Dates {
                 return (double) (years * 12 + date.getMonthValue() - 1);
             case "%tq":
                 return (double) (years * 4 + (date.getMonthValue() - 1) / 3);
+            case "%th":
+                return (double) (years * 2 + (date.getMonthValue() - 1) / 6);
             case "%ty":
                 return (double) date.getYear();
             default:

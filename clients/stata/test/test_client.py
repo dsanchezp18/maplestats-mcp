@@ -291,6 +291,26 @@ class ClientTest(unittest.TestCase):
         columns = self.ask({"do": "shape", "payload": rows})[0]["value"]["columns"]
         self.assertEqual(columns["ref_period"][::2], ["%tq", [264.0, 265.0]])
 
+    def test_each_period_keeps_its_length(self) -> None:
+        # One month's CPI stood for a half-year or a year.
+        for frequency, months, unit in [
+            ("Semi-annual", ("01", "07"), ["%th", [132.0, 133.0]]),
+            (None, ("01", "07"), ["%th", [132.0, 133.0]]),
+            ("Occasional", ("01",), ["%ty", [2026.0]]),
+        ]:
+            rows = [
+                {
+                    "vector_id": 1,
+                    "value": 1,
+                    "ref_period": f"2026-{m}-01",
+                    "context.frequency": frequency,
+                }
+                for m in months
+            ]
+            columns = self.ask({"do": "shape", "payload": rows})[0]["value"]["columns"]
+            with self.subTest(frequency):
+                self.assertEqual(columns["ref_period"][::2], unit)
+
     def test_dates_give_the_frequency_a_source_leaves_out(self) -> None:
         for months, frequency, unit in [
             (("01", "02", "04"), None, "%tm"),

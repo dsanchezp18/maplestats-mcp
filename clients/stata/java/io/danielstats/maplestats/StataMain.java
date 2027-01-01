@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -650,8 +651,12 @@ public final class StataMain {
         }
     }
 
-    // The frequency codes of Statistics Canada's tables, as Dates reads them.
-    private static final Map<Long, String> FREQUENCIES = Map.of(6L, "monthly", 9L, "quarterly", 12L, "annual");
+    // The frequency codes of Statistics Canada's tables that say how long a period is.
+    private static final Map<Long, String> FREQUENCIES = Map.ofEntries(Map.entry(1L, "daily"), Map.entry(2L, "weekly"),
+            Map.entry(4L, "biweekly"), Map.entry(6L, "monthly"), Map.entry(7L, "bimonthly"), Map.entry(9L, "quarterly"),
+            Map.entry(11L, "semi-annual"), Map.entry(12L, "annual"), Map.entry(13L, "annual"), Map.entry(14L, "annual"),
+            Map.entry(15L, "annual"), Map.entry(16L, "annual"), Map.entry(17L, "annual"),
+            Map.entry(19L, "occasional quarterly"), Map.entry(20L, "occasional monthly"));
 
     /** A variable of the table's file: what it is called, and which column of the file fills it. */
     private static final class Kept {
@@ -760,6 +765,8 @@ public final class StataMain {
         TreeMap<String, Long> periods = new TreeMap<>();
         Set<String> units = new LinkedHashSet<>();
         Set<String> every = new HashSet<>();
+        Map<String, String[]> problems = new HashMap<>();
+        String[] problem = {"", ""};
         Map<String, Boolean> coordinates = new HashMap<>();
         Download.read(zip, product, (layout, rows) -> {
             columns.addAll(columns(table, layout, !local("allvars").isEmpty() || !keep.isEmpty(), keep));
@@ -774,6 +781,15 @@ public final class StataMain {
                     continue;
                 }
                 periods.merge(row.get(layout.date), 1L, Long::sum);
+                List<String> line = row;
+                String[] own = problems.computeIfAbsent(row.get(layout.uom) + '\n' + row.get(layout.coordinate), key -> {
+                    String members2 = layout.dimensions.stream().map(line::get).collect(Collectors.joining("; "));
+                    return new String[] {Basis.problem(line.get(layout.uom), members2), line.get(layout.uom)};
+                });
+                if (problem[0].isEmpty()) {
+                    problem[0] = own[0];
+                    problem[1] = own[1];
+                }
                 if (units.size() < 2) {
                     String scale = layout.scale < 0 ? "" : row.get(layout.scale).trim();
                     units.add(row.get(layout.uom) + (scale.isEmpty() || scale.startsWith("unit") ? "" : ", " + scale));
@@ -820,6 +836,7 @@ public final class StataMain {
                 "not enough memory for " + total + " observations: choose fewer members or periods, or keep()",
                 "mémoire insuffisante pour " + total + " observations : choisissez moins de membres ou de périodes, ou keep()"));
         String unit = units.size() == 1 ? units.iterator().next() : "";
+        int months = Basis.months(step == null ? "" : step);
         for (Kept column : columns) {
             boolean date = column.column == 0;
             boolean strL = column.width > MAX_STR;
@@ -866,6 +883,12 @@ public final class StataMain {
                 }
             }
         });
+        for (Kept column : columns) {
+            if (column.name.equals("value")) {
+                Characteristic.setVariableChar("value", "maplestats_basis",
+                        inert(Basis.write(months, problem[0], false, true, problem[1])));
+            }
+        }
         Data.updateModified();
         record(table, members, zip, periods, from, to, latest, columns, total, fresh, flagged[0]);
     }
@@ -1135,7 +1158,9 @@ public final class StataMain {
 
             // With long the flags are variables, but merge brings only the values.
             List<String> flags = local("wide").isEmpty() && local("merge").isEmpty() ? List.of() : shape.flags;
+            List<String> beside = beside(result.leftOut);
             document(tool, arguments, citations, computed, seriesNotes, flags, empty, failed, provenance);
+            beside.forEach(StataMain::addNote);
             if (local("wide").isEmpty() && !shape.computed.isEmpty() && Data.getVarIndex("value") > 0) {
                 Characteristic.setVariableChar("value", "maplestats_computed", inert(shape.computed));
             }
@@ -1179,6 +1204,7 @@ public final class StataMain {
             if (brief.size() > 3) {
                 SFIToolkit.displayln("(" + (brief.size() - 3) + Text.of(" more citations: type {stata notes})", " autres citations : tapez {stata notes})"));
             }
+            beside.forEach(line -> paragraph(0, plain(line)));
             if (shape.mixed) {
                 paragraph(0, "{err:" + Text.of(
                         "The series have different frequencies, so the time variable counts days."
@@ -1193,7 +1219,7 @@ public final class StataMain {
                 SFIToolkit.displayln("(" + (flags.size() - 5) + Text.of(" more quality flags: type {stata notes})",
                         " autres indicateurs de qualité : tapez {stata notes})"));
             }
-            seriesNotes.stream().filter(note -> TWO_ENDS.matcher(note).find()).limit(3)
+            seriesNotes.stream().filter(note -> Shape.TWO_ENDS.matcher(note).find()).limit(3)
                     .forEach(note -> paragraph(0, "{err:" + plain(note) + "}"));
             if (repeated != null) {
                 paragraph(0, "{err:" + plain(repeated) + "}");
@@ -1238,6 +1264,111 @@ public final class StataMain {
                 SFIToolkit.displayln(Text.of("(cautions on using these data: type {stata notes})",
                         "(mises en garde sur ces données : tapez {stata notes})"));
             }
+        });
+    }
+
+    /** What a result says of all its rows outside them, such as the unit or an unfinished week. */
+    static List<String> beside(Map<String, Object> leftOut) {
+        List<String> out = new ArrayList<>();
+        for (String key : List.of("unit", "year", "frequency", "note", "notes")) {
+            Object value = leftOut.get(key);
+            for (Object item : value instanceof List ? Json.array(value) : Collections.singletonList(value)) {
+                if (item instanceof String && !((String) item).isEmpty() || item instanceof Number) {
+                    out.add(key + ": " + Json.text(item));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static void addNote(String note) {
+        int count = Integer.parseInt(Json.text(Characteristic.getDtaChar("note0")));
+        Characteristic.setDtaChar("note" + (count + 1), inert(note));
+        Characteristic.setDtaChar("note0", String.valueOf(count + 1));
+    }
+
+    /**
+     * For deflate: the months each value of each variable covers (0: as the date says) and whether
+     * its periods have two ends; stops on a variable that is not in current dollars.
+     */
+    public static int basis(String[] args) {
+        return guarded(() -> {
+            List<String> spans = new ArrayList<>();
+            List<String> twoEnds = new ArrayList<>();
+            int touse = Data.getVarIndex(local("touse"));
+            for (String variable : Options.words(local("varlist"))) {
+                String[] known = Json.text(Characteristic.getVariableChar(variable, "maplestats_basis")).split("\\|", 5);
+                if (known.length < 5) {
+                    spans.add("0");
+                    twoEnds.add("0");
+                    continue;
+                }
+                int months = Integer.parseInt(known[0]);
+                String problem = known[1];
+                String unit = known[4];
+
+                // A variable of several series: its rows in use say which ones they are.
+                if (known[3].equals("1")) {
+                    List<Integer> texts = new ArrayList<>();
+                    for (int i = 1; i <= Data.getVarCount(); i++) {
+                        if (Data.isVarTypeStr(i)) {
+                            texts.add(i);
+                        }
+                    }
+                    int units = Data.getVarIndex("unit");
+                    int frequencies = Data.getVarIndex("frequency");
+                    int ids = Data.getVarIndex("vector_id");
+                    String labels = ids < 1 ? "" : Json.text(ValueLabel.getVarValueLabel(ids));
+                    boolean byRow = units > 0 && Data.isVarTypeStr(units);
+                    Set<Integer> lengths = new LinkedHashSet<>();
+                    Set<String> seen = new HashSet<>();
+                    if (byRow) {
+                        problem = "";
+                    }
+                    for (long row = 1; row <= Data.getObsTotal(); row++) {
+                        if (touse > 0 && Data.getNum(touse, row) != 1) {
+                            continue;
+                        }
+                        if (frequencies > 0 && Data.isVarTypeStr(frequencies)) {
+                            int length = Basis.months(Data.getStr(frequencies, row));
+                            if (length != Basis.UNKNOWN) {
+                                lengths.add(Math.max(1, length));
+                            }
+                        }
+                        if (!byRow || !problem.isEmpty()) {
+                            continue;
+                        }
+                        StringBuilder about = new StringBuilder();
+                        for (int text : texts) {
+                            about.append(Data.getStr(text, row)).append("; ");
+                        }
+                        if (!labels.isEmpty()) {
+                            about.append(Json.text(ValueLabel.getLabel(labels, Data.getNum(ids, row))));
+                        }
+                        String own = Data.getStr(units, row);
+                        if (seen.add(own + about)) {
+                            problem = Basis.problem(own, about.toString());
+                            unit = own;
+                        }
+                    }
+                    if (!lengths.isEmpty()) {
+                        months = lengths.size() == 1 ? lengths.iterator().next() : Basis.MIXED;
+                    }
+                }
+                if (problem.isEmpty() && months == Basis.MIXED) {
+                    problem = "mixed";
+                }
+                if (problem.isEmpty() && months == Basis.UNKNOWN && local("letter").equals("d")) {
+                    problem = "unknown";
+                }
+                if (!problem.isEmpty()) {
+                    throw new MapleStatsException(459, Basis.refusal(variable, problem, unit));
+                }
+                spans.add(String.valueOf(Math.max(0, months)));
+                twoEnds.add(known[2]);
+            }
+            Macro.setLocal("ms_spans", String.join(" ", spans));
+            Macro.setLocal("ms_two_ends", String.join(" ", twoEnds));
         });
     }
 
@@ -1374,6 +1505,9 @@ public final class StataMain {
                     : Data.addVarStr(column.name, width), Text.of("could not add the variable ", "impossible d'ajouter la variable ") + column.name);
             int index = Data.getVarIndex(column.name);
             Data.setVarLabel(index, inert(shape.labels.getOrDefault(column.source, column.source)));
+            if (column.numeric && shape.basis.containsKey(column.source)) {
+                Characteristic.setVariableChar(column.name, "maplestats_basis", inert(shape.basis.get(column.source)));
+            }
             if (shape.titles.containsKey(column.source)) {
                 Characteristic.setVariableChar(column.name, "note0", "1");
                 Characteristic.setVariableChar(column.name, "note1", inert(shape.titles.get(column.source)));
@@ -1746,9 +1880,6 @@ public final class StataMain {
             Macro.setLocal("ms_n", String.valueOf(sources.size()));
         });
     }
-
-    /** The server's note on a period with two ends, such as July 2025 to June 2026. */
-    private static final Pattern TWO_ENDS = Pattern.compile("^(Each period has two ends|Chaque période a deux bornes)");
 
     /** The source, as dataset notes and characteristics that `save` keeps. */
     private static void document(
