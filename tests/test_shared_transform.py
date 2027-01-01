@@ -17,6 +17,7 @@ from maplestats_mcp.shared.transform import (
     aggregate,
     extra_months,
     infer_periods_per_year,
+    is_rate_series,
     is_rate_unit,
     parse_period,
     period_label,
@@ -368,6 +369,12 @@ def test_periods_units_and_frequency():
         "",
     ):
         assert not is_rate_unit(unit), unit
+    # StatCan gives the unit "Rate" to crime rates per 100,000 people too (35-10-0177).
+    assert is_rate_unit("Rate", "Canada;Participation rate")
+    assert not is_rate_unit("Rate", "Canada;Total, all violations;Rate per 100,000 population")
+    assert not is_rate_unit("Taux", "Canada;Taux pour 100\u00a0000 habitants")
+    assert not is_rate_series(None, 257, "Canada;Crude birth rate per 1,000 population")
+    assert is_rate_series(None, 239, None)
     assert infer_periods_per_year([date(2026, m, 1) for m in range(1, 7)]) == 12
     assert infer_periods_per_year([date(2025, 1, 1), date(2025, 4, 1), date(2025, 7, 1)]) == 4
     assert infer_periods_per_year([date(2026, 9, d) for d in (1, 2, 3)]) is None

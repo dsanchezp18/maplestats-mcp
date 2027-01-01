@@ -276,6 +276,25 @@ async def test_rank_expands_a_starred_coordinate(fake_sources):
     assert result.entries[0].series.id == "v2063004"
 
 
+async def test_one_quarter_of_a_table_with_an_occasional_code_is_read(fake_sources, monkeypatch):
+    # 17-10-0009's frequency code (21) gives no spacing, and one quarter has none to read.
+    async def series_info(ids):
+        return {v: {"frequencyCode": 21, "productId": "17100009"} for v in ids}
+
+    async def cube(pid):
+        return {"cubeTitleEn": "Population estimates, quarterly"}, True
+
+    monkeypatch.setattr(context, "series_info_raw", series_info)
+    monkeypatch.setattr(wds, "cube_metadata_raw", cube)
+    monkeypatch.setitem(
+        SERIES, 15, ("10", "Alberta", "Alberta", "Persons", 0, {"2026-07-01": 5_060_000.0})
+    )
+    loaded, _ = await client.load_statcan(
+        [15], first=date(2026, 7, 1), last=date(2026, 9, 30), latest_n=None, lang="en"
+    )
+    assert loaded[15].info.periods_per_year == 4
+
+
 async def test_rank_gives_the_total_apart(fake_sources, monkeypatch):
     # Canada used to take a rank among the provinces unless the caller excluded it.
     canada = ("1.7.1.1.1.1", "Canada;Unemployment rate", "Canada", "Percent", 0)

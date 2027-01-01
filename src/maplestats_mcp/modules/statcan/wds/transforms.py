@@ -24,12 +24,11 @@ from maplestats_mcp.shared.errors import DataLocked, NotFound, UpstreamError, Up
 from maplestats_mcp.shared.json_utils import list_or_empty
 from maplestats_mcp.shared.transform import (
     PERIODS_PER_YEAR,
-    RATE_UOM_CODES,
     TransformedSeries,
     TransformRequest,
     extra_months,
     infer_periods_per_year,
-    is_rate_unit,
+    is_rate_series,
     lag_periods,
     parse_period,
     period_start,
@@ -269,7 +268,7 @@ async def compute(
         window=request.window,
         # The code decides when the code sets could not be read: without it a rate's percent
         # change was computed as a level's (5.0 to 7.0 gave 40 percent, not 2.0 points).
-        rate_unit=is_rate_unit(uom) or (uom is None and str(uom_code) in RATE_UOM_CODES),
+        rate_unit=is_rate_series(uom, uom_code, title),
         units=units,
         title=title,
         window_start=window_start,
