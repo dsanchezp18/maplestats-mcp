@@ -86,7 +86,7 @@ test_that("maple_deflate() averages the index over each whole period", {
   expect_equal(real$value_real, c(65, NA))
 })
 
-test_that("an occasional table's periods are those of its title, or not known", {
+test_that("an occasional table's periods are those of its title or unknown", {
   expect_equal(code_months(21, "Population estimates, quarterly"), 3)
   expect_true(is.na(code_months(21, "Population estimates")))
   expect_equal(code_months(6, NULL), 1)
