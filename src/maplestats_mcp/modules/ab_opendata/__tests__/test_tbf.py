@@ -184,6 +184,16 @@ def projections(httpx_mock):
         json=_projection_package(),
         is_reusable=True,
     )
+    # From 2027 the client asks for the year's own edition first, and there is none yet.
+    httpx_mock.add_response(
+        url=re.compile(
+            r".*package_show\?id=alberta-population-projections-20(2[7-9]|[3-9]\d)-2051$"
+        ),
+        status_code=404,
+        json={"success": False, "error": {"message": "Not found", "__type": "Not Found Error"}},
+        is_reusable=True,
+        is_optional=True,
+    )
 
 
 async def test_activity_index_defaults_to_the_latest_24_months(aax):

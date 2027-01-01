@@ -252,6 +252,9 @@ period, without returning the observations) and `calc_count_changes` (how many
 times a series moved, such as policy rate decisions). Mismatched frequencies or units are refused, not guessed.
 `cpi_personal_index` estimates inflation for renters, for owners with or without
 a mortgage, or for the user's own spending, beside the official CPI.
+`city_profile` puts up to six cities side by side: population, income, rent,
+unemployment and crime, each labelled as the municipality, the metropolitan area
+or the police service it covers.
 Every tool accepts `lang: "en"|"fr"`;
 some sources only publish English content (for example
 the World Bank's indicator definitions and the PMPRB), so there `lang`
@@ -303,7 +306,7 @@ by a person
 
 ## What it covers
 
-554 tools in 111 modules. Read `docs://catalogue` (or `docs_read_resource` through `call_tool`) for the full, bilingual list.
+555 tools in 112 modules. Read `docs://catalogue` (or `docs_read_resource` through `call_tool`) for the full, bilingual list.
 
 | Area | Tool prefixes | Covers |
 |---|---|---|
