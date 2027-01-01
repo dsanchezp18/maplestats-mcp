@@ -360,6 +360,10 @@ What differs from the other clients:
   one. A StatCan series keeps its 10 main fields of about 30, `context.` and
   `values.` are dropped from names, and labels hold the title and unit. `rawdates`
   and `allvars` undo the first two.
+- **Statistics Canada, the Bank of Canada and CMHC's housing portal need no server.** The
+  jar calls the publisher itself, by the rules of the server's own modules, and gives the
+  same result as the server's tool. `find`, `search`, `plan`, `code` and every other source
+  go through the server. A captcha or refusal stops the command.
 - **Computed values are the rows.** With `transform` or `frequency` the server
   returns the published levels and the computed values; `get` loads the computed ones
   and puts the formula in the notes.

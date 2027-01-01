@@ -82,6 +82,7 @@ class ClientTest(unittest.TestCase):
             [java("java"), "-cp", os.pathsep.join([str(JAR), self.classes]), "Driver"],
             input=json.dumps(requests).encode(),
             stdout=subprocess.PIPE,
+            env=os.environ | {"MAPLESTATS_DIRECT": "off"},
             check=True,
             timeout=60,
         )

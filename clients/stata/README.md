@@ -1,10 +1,9 @@
 # maplestats (Stata)
 
-A Stata command for the hosted [MapleStats MCP](https://maplestats.danielstats.io/)
-server: Canadian open data from Statistics Canada, the Bank of Canada, CMHC,
-provincial agencies and city portals, loaded as the dataset in memory with the
-citation in its notes. It needs Stata 17 or newer and nothing else: it calls the
-server through the Java that Stata ships. Design:
+A Stata command for Canadian open data from Statistics Canada, the Bank of Canada,
+CMHC, provincial agencies and city portals, loaded as the dataset in memory with the
+citation in its notes. It needs Stata 17 or newer and nothing else: it works through
+the Java that Stata ships. Design:
 [`docs/clients.md`](../../docs/clients.md#stata).
 
 Not on SSC yet. Install from GitHub:
@@ -12,6 +11,13 @@ Not on SSC yet. Install from GitHub:
 ```stata
 net install maplestats, from("https://raw.githubusercontent.com/dsanchezp18/maplestats-mcp/main/clients/stata")
 ```
+
+## What needs the server
+
+| Straight from the publisher | Through the hosted [MapleStats](https://maplestats.danielstats.io/) server |
+|---|---|
+| `table`, `download` with a table number, `vector`, `boc`, `series`, `merge`, `deflate`, `cite` | `find`, `search`, `plan`, `code` |
+| `get`, `download`, `describe` and `raw` with the `cmhc_` tools of CMHC's housing portal | the same commands with any other tool, `cmhc_dt_` (CMHC's Excel files) included |
 
 ## Use
 
@@ -92,7 +98,7 @@ looping over them.
 ado update maplestats, update
 ```
 
-New tools and sources need no update: the command reads them from the server.
+New tools and sources on the server need no update.
 
 ## Settings
 
@@ -111,14 +117,22 @@ Stata's own proxy settings (`help netio`) apply.
 `maplestats_<version>.jar`. Rebuild and commit the jar after a change to `java/`; CI
 fails when it is stale. Set `STATA_DIR` to the folder Stata is installed in.
 
+`Direct.java` answers the tools that need no server, with the same result as the server's
+tool of that name: `Wds.java`, `Valet.java` and `Cmhc.java` follow `modules/statcan/wds`,
+`modules/boc` and `modules/cmhc` in `src/maplestats_mcp`, and a change to those rules goes in
+both. The texts they share (listings, fitness-for-use notes, licences, CMHC's methodology)
+are copied into the jar by `rules.py`, whose output a test of the server compares.
+
 ```bash
+PYTHONPATH=src python clients/stata/rules.py       # needs the server's environment
 python clients/stata/build.py                      # needs Stata, for its JDK and sfi-api.jar
 python -m unittest discover clients/stata/test     # needs a JDK (JAVA_HOME), not Stata
 python clients/stata/test/run_stata.py             # runs the command in Stata; --log prints it
 ```
 
 No test reaches the network: `test/replay_server.py` answers with the responses
-recorded for the Python client (`clients/python/tests/fixtures`). CI has no Stata, so
+recorded for the Python client (`clients/python/tests/fixtures`), and the tests set the
+environment variable `MAPLESTATS_DIRECT=off` so that it also answers for the publishers. CI has no Stata, so
 run the last one by hand before merging a change here. Its last lines are the verdict on
 each test file: read both.
 

@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.12}{...}
+{* *! maplestats 0.6.13}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -14,7 +14,7 @@
 {title:Title}
 
 {phang}
-{bf:maplestats} {hline 2} Canadian open data from the MapleStats server
+{bf:maplestats} {hline 2} Canadian open data with their citation
 
 
 {marker quick}{...}
@@ -176,8 +176,21 @@
 {pstd}
 {cmd:maplestats} loads Canadian open data into Stata with its citation attached.
 The data come from Statistics Canada, the Bank of Canada, CMHC, provincial
-agencies and city portals, through the public MapleStats server
-({browse "https://maplestats.danielstats.io/"}).
+agencies and city portals.
+
+{marker server}{...}
+{pstd}
+{bf:Which commands need the MapleStats server.} Statistics Canada, Bank of Canada and CMHC
+housing data come straight from the publisher, so these work when the server is down:
+{cmd:table}, {cmd:download} with a table number, {cmd:vector}, {cmd:boc}, {cmd:series},
+{opt merge}, {cmd:deflate} and {cmd:cite}, and {cmd:get}, {cmd:download}, {cmd:describe} and {cmd:raw}
+with the tools that {cmd:table}, {cmd:vector} and {cmd:boc} use, and with {cmd:cmhc_get_table_data},
+{cmd:cmhc_get_table_options}, {cmd:cmhc_list_categories},
+{cmd:cmhc_list_provinces}, {cmd:cmhc_list_metropolitan_areas} or {cmd:cmhc_get_methodology}.
+These need the public MapleStats server ({browse "https://maplestats.danielstats.io/"}):
+{cmd:find}, {cmd:search}, {cmd:plan}, {cmd:code}, and {cmd:get}, {cmd:download}, {cmd:describe} and
+{cmd:raw} with any other tool, including those of CMHC's Excel files ({cmd:cmhc_dt_} tools)
+and of every other source.
 
 {pstd}
 For Statistics Canada and the Bank of Canada, {cmd:maplestats find} looks for data by
@@ -226,7 +239,7 @@ Put {it:file.zip} in quotes if its path has blanks.
 With a tool's name instead, such as {cmd:cmhc_get_table_data} or {cmd:ckan_read_resource},
 {cmd:download} is {cmd:maplestats get} with {opt all} and {opt cache()}: it reads every page the tool
 gives (at most 60 calls, so a very large file is not complete, and the command says how many rows are
-missing) and keeps them, so the next run does not call the server.
+missing) and keeps them, so the next run does not fetch them again.
 
 
 {marker options}{...}
@@ -399,10 +412,10 @@ default.
 A message in red says when an amount is repeated on several rows. When a tool
 returns several series, each observation of each series is one row and carries
 the series' own fields. For Statistics Canada series, only the main ones are kept;
-{cmd:r(dropped)} names the others and {opt allvars} keeps them. A series the server could not return is named in red and
+{cmd:r(dropped)} names the others and {opt allvars} keeps them. A series that could not be read is named in red and
 in the {help notes}; {cmd:r(n_failed)} counts them. Variable names are cleaned to lower case with
-underscores. Labels give the series' title and unit where the server has them, and
-otherwise the server's name for the field.
+underscores. Labels give the series' title and unit where the source has them, and
+otherwise the name of the field.
 
 {pstd}
 {bf:Computed values.} With {cmd:transform()} or {cmd:frequency()}, {cmd:value} holds
@@ -429,8 +442,8 @@ numeric missing.
 rows you appended or merged.
 
 {pstd}
-{bf:Replication packages.} {cmd:maplestats get} needs the MapleStats server to be
-up. For a replication package, either include the folder of {cmd:cache()}, or use
+{bf:Replication packages.} Some commands need the MapleStats server to be up
+(see {help maplestats##server:which ones}), and publishers revise their data. For a replication package, either include the folder of {cmd:cache()}, or use
 {cmd:maplestats code}, which writes a do-file that goes straight to the publisher. Many of these do-files read the data with
 Stata's Python integration, and need Python with the packages the command lists
 ({cmd:r(packages)}); see {helpb python}. They start with {cmd:clear all}, and some
@@ -443,7 +456,8 @@ oldest periods are the ones left out. {cmd:maplestats table} and {cmd:maplestats
 ask for a long result in parts, so theirs come whole; with {cmd:transform()} or
 {cmd:frequency()}, one very long series can still be cut. The server refuses a caller that
 sends too many requests in a minute: ask for many series in one call instead of looping
-over them.
+over them. Requests to the publishers keep to a set pace, so many calls in a row can wait a
+few seconds.
 
 {pstd}
 {bf:Settings.} To use your own MapleStats server, set {cmd:global MAPLESTATS_URL}
@@ -453,8 +467,10 @@ logs. Your Stata proxy settings ({helpb netio}) apply; a proxy password and a to
 cannot be used together.
 
 {pstd}
-{bf:Privacy.} Your search text, tool names and options go to the MapleStats server,
-which passes what it needs to the publisher. The values and rows of the data in memory
+{bf:Privacy.} For Statistics Canada, Bank of Canada and CMHC housing data, the command sends the
+publisher the table, series, place and period you ask for, and nothing to MapleStats. With the commands
+that {help maplestats##server:need the server}, your search text, tool names and options go to the
+MapleStats server, which passes what it needs to the publisher. The values and rows of the data in memory
 are never sent; when {cmd:merge} has no period, or with {cmd:deflate}, their first and
 last dates are sent as the period to fetch. The options are also saved in the dataset's notes and characteristics, so check
 {cmd:notes} before you share a file. See
@@ -462,7 +478,7 @@ last dates are sent as the period to fetch. The options are also saved in the da
 
 {pstd}
 {bf:Updating.} Type {cmd:ado update maplestats, update}. New tools and data sources
-need no update: the command reads them from the server.
+on the server need no update.
 
 {pstd}
 {bf:Return codes.} 4: unsaved data in memory, and no {cmd:clear}. 109: {opt tsset} found
@@ -470,8 +486,8 @@ periods that are text, such as fiscal years. 110: the frame exists, and no {cmd:
 {opt merge} found no time variable in memory that counts the same periods. 198: an option is
 wrong or missing. 459: several rows share a date. 498: the tool
 reported an error, and the message says how to fix the call. 602: the file exists,
-and no {cmd:replace}. 603: the file could not be read or written. 677: the server
-could not be reached or refused the request. 900: the result has more variables than
+and no {cmd:replace}. 603: the file could not be read or written. 677: the server or the
+publisher could not be reached, or the server refused the request. 900: the result has more variables than
 {helpb maxvar} allows. 2000: the tool found nothing, and the data in memory are kept.
 
 
@@ -530,7 +546,7 @@ could not be reached or refused the request. 900: the result has more variables 
 {synopt:{cmd:r(n_available)}}number of rows the source has for the call; more than were loaded when some are missing{p_end}
 {synopt:{cmd:r(n_merged)}}with {opt merge}, observations that found their period{p_end}
 {synopt:{cmd:r(n_unmatched)}}with {opt merge}, observations that did not{p_end}
-{synopt:{cmd:r(n_failed)}}number of series the server could not return{p_end}
+{synopt:{cmd:r(n_failed)}}number of series that could not be read{p_end}
 {synopt:{cmd:r(n_empty)}}number of series without a value for the periods asked for{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}

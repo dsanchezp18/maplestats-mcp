@@ -29,12 +29,14 @@ import java.util.regex.Pattern;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.6.12";
+    public static final String VERSION = "0.6.13";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 
     // The hosted server lets a tool call run 230 s; this leaves room for the reply.
     private static final Duration TIMEOUT = Duration.ofSeconds(240);
+
+    private static final Duration DOWNLOAD = Duration.ofHours(6);
 
     // Java reads this once, before the first request, and by default never sends a proxy's password
     // to reach an https address. Set here, it holds for a password that is typed later.
@@ -46,6 +48,7 @@ public final class Client {
     public final String token;
     private final BooleanSupplier stop;
     private final HttpClient http;
+    private final Direct direct;
     private final Map<String, Map<String, Object>> tools = new LinkedHashMap<>();
     private String session = null;
     private long lastId = 0;
@@ -55,6 +58,11 @@ public final class Client {
         this.url = url;
         this.token = token;
         this.stop = stop;
+        this.http = connect(url);
+        this.direct = new Direct(this);
+    }
+
+    static HttpClient connect(String url) {
         HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30));
 
         // On plain http, Java offers an HTTP/2 upgrade, and uvicorn with httptools then drops
@@ -67,7 +75,7 @@ public final class Client {
         if (proxyPassword()) {
             builder.authenticator(Authenticator.getDefault());
         }
-        this.http = builder.build();
+        return builder.build();
     }
 
     /** Stata sets an empty user for a proxy without one; an authenticator would then only drop the token. */
@@ -82,6 +90,15 @@ public final class Client {
 
     private static MapleStatsException connection(String message) {
         return new MapleStatsException(MapleStatsException.CONNECTION, message);
+    }
+
+    private static MapleStatsException unreachable(String message) {
+        return new MapleStatsException(MapleStatsException.CONNECTION, message, Words.UNAVAILABLE);
+    }
+
+    static MapleStatsException proxy() {
+        return connection(Text.of("The proxy asks for a user and a password: see help netio.",
+                "Le mandataire (proxy) demande un nom d'utilisateur et un mot de passe : voir help netio."));
     }
 
     private static String checkConnection() {
@@ -113,8 +130,8 @@ public final class Client {
         // A busy server refuses the call before it starts, so asking again is safe.
         for (int wait : new int[] {2, 5, 10, 0}) {
             response = await(
-                    http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                            .orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS));
+                    http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)),
+                    url, TIMEOUT);
             if (response.statusCode() != 503 || wait == 0) {
                 break;
             }
@@ -128,13 +145,13 @@ public final class Client {
         return response;
     }
 
-    private void pause(int seconds) {
-        for (int i = 0; i < seconds * 5; i++) {
+    void pause(double seconds) {
+        for (long left = (long) (seconds * 1000); left > 0; left -= 200) {
             if (stop.getAsBoolean()) {
                 throw new MapleStatsException(MapleStatsException.BREAK, "--Break--");
             }
             try {
-                Thread.sleep(200);
+                Thread.sleep(Math.min(200, left));
             } catch (InterruptedException error) {
                 Thread.currentThread().interrupt();
                 throw new MapleStatsException(MapleStatsException.BREAK, "--Break--");
@@ -142,7 +159,9 @@ public final class Client {
         }
     }
 
-    private <T> HttpResponse<T> await(CompletableFuture<HttpResponse<T>> reply) {
+    /** The reply of `address`, which an error names; asks meanwhile whether the user pressed Break. */
+    <T> HttpResponse<T> await(CompletableFuture<HttpResponse<T>> reply, String address, Duration timeout) {
+        reply.orTimeout(timeout.toSeconds(), TimeUnit.SECONDS);
         while (true) {
             try {
                 return reply.get(200, TimeUnit.MILLISECONDS);
@@ -157,14 +176,14 @@ public final class Client {
             } catch (ExecutionException error) {
                 Throwable cause = error.getCause();
                 if (cause instanceof TimeoutException) {
-                    throw connection(Text.of(
-                            "No answer from " + url + " within " + TIMEOUT.toSeconds() + " seconds.",
-                            "Aucune réponse de " + url + " après " + TIMEOUT.toSeconds() + " secondes.") + checkConnection());
+                    throw unreachable(Text.of(
+                            "No answer from " + address + " within " + timeout.toSeconds() + " seconds.",
+                            "Aucune réponse de " + address + " après " + timeout.toSeconds() + " secondes.") + checkConnection());
                 }
                 String reason = cause instanceof IOException && cause.getMessage() != null
                         ? cause.getMessage()
                         : cause.getClass().getSimpleName();
-                throw connection(Text.of("Could not reach ", "Impossible de joindre ") + url + ": " + reason + "."
+                throw unreachable(Text.of("Could not reach ", "Impossible de joindre ") + address + ": " + reason + "."
                         + checkConnection());
             }
         }
@@ -182,7 +201,7 @@ public final class Client {
             HttpRequest request = HttpRequest.newBuilder(URI.create(address))
                     .header("user-agent", "maplestats-stata/" + VERSION).GET().build();
             HttpResponse<Path> response = await(http.sendAsync(request, HttpResponse.BodyHandlers.ofFile(part,
-                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)));
+                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)), address, DOWNLOAD);
             byte[] start;
             try (InputStream in = Files.newInputStream(part)) {
                 start = in.readNBytes(2);
@@ -211,8 +230,7 @@ public final class Client {
 
     private void check(HttpResponse<String> response) {
         if (response.statusCode() == 407) {
-            throw connection(Text.of("The proxy asks for a user and a password: see help netio.",
-                    "Le mandataire (proxy) demande un nom d'utilisateur et un mot de passe : voir help netio."));
+            throw proxy();
         }
         if (response.statusCode() >= 300 && response.statusCode() < 400) {
             String to = response.headers().firstValue("location").orElse("");
@@ -269,7 +287,7 @@ public final class Client {
         throw connection("No response to the request in the reply from " + url + ".");
     }
 
-    private static Map<String, Object> map(Object... pairs) {
+    static Map<String, Object> map(Object... pairs) {
         Map<String, Object> out = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) {
             out.put((String) pairs[i], pairs[i + 1]);
@@ -368,6 +386,10 @@ public final class Client {
                     "\"" + tool + "\" is not a tool's name; type a comma between the tool and its options",
                     "\"" + tool + "\" n'est pas le nom d'un outil; mettez une virgule entre l'outil et ses options"));
         }
+        Map<String, Object> listing = direct.listing(tool);
+        if (listing != null) {
+            return listing;
+        }
         if (!tools.containsKey(tool)) {
             for (Object found : search(tool, "full")) {
                 if (tool.equals(Json.object(found).get("name"))) {
@@ -399,6 +421,10 @@ public final class Client {
 
     /** A tool's full result: rows as objects and the whole provenance. */
     public Object run(String tool, Map<String, Object> arguments) {
+        if (direct.handles(tool, arguments)) {
+            return direct.run(tool, arguments);
+        }
+
         // The server's default detail, "brief", writes six or more rows as one CSV text block.
         return call("call_tool", map("name", tool, "arguments", arguments, "detail", "full"));
     }

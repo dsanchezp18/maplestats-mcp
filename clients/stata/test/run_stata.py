@@ -36,7 +36,8 @@ for test, folder in zip(TESTS, folders, strict=True):
     # Batch Stata names its log after the command line, so keep that to one bare name.
     arguments = f'"{package}" "{url}" "{plus.as_posix()}"'
     (here / "run.do").write_text(f'do "{path.as_posix()}" {arguments}\n', encoding="utf-8")
-    runs.append(subprocess.Popen([str(stata), batch, "do", "run.do"], cwd=here))
+    command = [str(stata), batch, "do", "run.do"]
+    runs.append(subprocess.Popen(command, cwd=here, env=os.environ | {"MAPLESTATS_DIRECT": "off"}))
 
 # %% 2. Report
 verdicts = []

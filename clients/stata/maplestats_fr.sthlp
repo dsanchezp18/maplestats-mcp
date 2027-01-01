@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.12}{...}
+{* *! maplestats 0.6.13}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -14,7 +14,7 @@
 {title:Titre}
 
 {phang}
-{bf:maplestats} {hline 2} Données ouvertes canadiennes tirées du serveur MapleStats
+{bf:maplestats} {hline 2} Données ouvertes canadiennes avec leur citation
 
 
 {marker quick}{...}
@@ -179,8 +179,22 @@ réutiliser{p_end}
 {pstd}
 {cmd:maplestats} charge des données ouvertes canadiennes dans Stata, accompagnées de
 leur citation. Les données viennent de Statistique Canada, de la Banque du Canada, de
-la SCHL, d'organismes provinciaux et de portails municipaux, par l'intermédiaire du
-serveur public MapleStats ({browse "https://maplestats.danielstats.io/fr/"}).
+la SCHL, d'organismes provinciaux et de portails municipaux.
+
+{marker serveur}{...}
+{pstd}
+{bf:Commandes qui ont besoin du serveur MapleStats.} Les données de Statistique Canada, de la
+Banque du Canada et du portail sur le logement de la SCHL viennent directement de l'éditeur. Ces
+commandes fonctionnent donc même si le serveur est en panne : {cmd:table}, {cmd:download} avec un
+numéro de tableau, {cmd:vector}, {cmd:boc}, {cmd:series}, {opt merge}, {cmd:deflate} et {cmd:cite},
+ainsi que {cmd:get}, {cmd:download}, {cmd:describe} et {cmd:raw} avec les outils
+que {cmd:table}, {cmd:vector} et {cmd:boc} utilisent, et avec {cmd:cmhc_get_table_data},
+{cmd:cmhc_get_table_options}, {cmd:cmhc_list_categories}, {cmd:cmhc_list_provinces},
+{cmd:cmhc_list_metropolitan_areas} ou {cmd:cmhc_get_methodology}. Celles-ci ont besoin du serveur
+public MapleStats ({browse "https://maplestats.danielstats.io/fr/"}) : {cmd:find}, {cmd:search},
+{cmd:plan}, {cmd:code}, ainsi que {cmd:get}, {cmd:download}, {cmd:describe} et {cmd:raw} avec
+tout autre outil, dont ceux des fichiers Excel de la SCHL (outils {cmd:cmhc_dt_}) et de toutes les
+autres sources.
 
 {pstd}
 Pour Statistique Canada et la Banque du Canada, {cmd:maplestats find} cherche des données
@@ -231,8 +245,8 @@ Téléchargez-le avec votre navigateur, puis tapez {cmd:maplestats download} {it
 Avec le nom d'un outil, comme {cmd:cmhc_get_table_data} ou {cmd:ckan_read_resource},
 {cmd:download} équivaut à {cmd:maplestats get} avec {opt all} et {opt cache()} : toutes les pages de
 l'outil sont lues puis conservées (au plus 60 appels : un très grand fichier n'est donc pas complet,
-et la commande dit combien de lignes manquent), pour que la prochaine exécution n'appelle pas le
-serveur.
+et la commande dit combien de lignes manquent), pour que la prochaine exécution ne les télécharge pas
+de nouveau.
 
 
 {marker options}{...}
@@ -416,10 +430,10 @@ observations. Un message en rouge signale un montant répété sur plusieurs lig
 renvoie plusieurs séries, chaque observation de chaque série forme une ligne et porte les
 champs propres à sa série. Pour les séries de Statistique Canada, seuls les principaux
 champs sont gardés; {cmd:r(dropped)} nomme les autres et {opt allvars} les conserve. Une
-série que le serveur n'a pas pu renvoyer est signalée en rouge et dans les {help notes};
+série qui n'a pas pu être lue est signalée en rouge et dans les {help notes};
 {cmd:r(n_failed)} en donne le nombre. Les noms de variables sont mis en minuscules, avec
 des traits de soulignement. Les étiquettes donnent le titre et l'unité de la série quand
-le serveur les fournit, et sinon le nom que le serveur donne au champ.
+la source les fournit, et sinon le nom du champ.
 
 {pstd}
 {bf:Valeurs calculées.} Avec {cmd:transform()} ou {cmd:frequency()}, {cmd:value} contient la
@@ -446,8 +460,9 @@ de données, que {cmd:save} conserve dans le fichier {cmd:.dta}. Lisez-les avec
 aussi les lignes ajoutées ou fusionnées.
 
 {pstd}
-{bf:Dossiers de reproduction.} {cmd:maplestats get} a besoin que le serveur MapleStats
-soit en service. Pour un dossier de reproduction, joignez le dossier de {cmd:cache()} ou
+{bf:Dossiers de reproduction.} Certaines commandes ont besoin que le serveur
+MapleStats soit en service (voir {help maplestats_fr##serveur:lesquelles}), et les éditeurs
+révisent leurs données. Pour un dossier de reproduction, joignez le dossier de {cmd:cache()} ou
 utilisez {cmd:maplestats code}, qui écrit un fichier do s'adressant directement à
 l'éditeur. Beaucoup de ces fichiers do lisent les données au moyen de l'intégration de
 Python à Stata et exigent Python avec les modules que la commande énumère
@@ -461,7 +476,9 @@ l'enregistre dans {cmd:r(limits)}; ce sont les périodes les plus anciennes qui 
 {cmd:maplestats table} et {cmd:maplestats vector} demandent un long résultat en plusieurs
 parties : leur résultat arrive en entier; avec {cmd:transform()} ou {cmd:frequency()}, une seule série
 très longue peut encore être tronquée. Le serveur refuse un client qui envoie trop de requêtes en
-une minute : demandez plusieurs séries en un seul appel plutôt que de faire une boucle.
+une minute : demandez plusieurs séries en un seul appel plutôt que de faire une boucle. Les
+requêtes aux éditeurs suivent un rythme fixe : beaucoup d'appels de suite peuvent attendre quelques
+secondes.
 
 {pstd}
 {bf:Réglages.} Pour utiliser votre propre serveur MapleStats, donnez son adresse à
@@ -472,8 +489,11 @@ Stata ({helpb netio}) s'appliquent; un mot de passe de mandataire et un jeton ne
 pas servir ensemble.
 
 {pstd}
-{bf:Confidentialité.} Votre texte de recherche, les noms d'outils et les options sont
-envoyés au serveur MapleStats, qui transmet à l'éditeur ce dont il a besoin. Les valeurs
+{bf:Confidentialité.} Pour les données de Statistique Canada, de la Banque du Canada et du
+portail sur le logement de la SCHL, la commande envoie à l'éditeur le tableau, la série, le lieu et la
+période demandés, et rien à MapleStats. Avec les commandes qui
+{help maplestats_fr##serveur:ont besoin du serveur}, votre texte de recherche, les noms d'outils et les
+options sont envoyés au serveur MapleStats, qui transmet à l'éditeur ce dont il a besoin. Les valeurs
 et les observations en mémoire ne sont jamais envoyées; avec {cmd:merge} sans période, ou
 avec {cmd:deflate}, leurs première et dernière dates sont envoyées comme période à obtenir.
 Les options sont aussi enregistrées dans les notes et
@@ -482,8 +502,7 @@ fichier. Voir {browse "https://maplestats.danielstats.io/fr/privacy.html"}.
 
 {pstd}
 {bf:Mise à jour.} Tapez {cmd:ado update maplestats, update}. Les nouveaux outils et les
-nouvelles sources de données n'exigent pas de mise à jour : la commande les lit sur le
-serveur.
+nouvelles sources de données du serveur n'exigent pas de mise à jour.
 
 {pstd}
 {bf:Codes de retour.} 4 : données non enregistrées en mémoire, sans {cmd:clear}. 109 : {opt tsset} a trouvé des périodes en texte, comme des
@@ -492,7 +511,7 @@ mémoire aucune variable de temps qui compte les mêmes périodes. 198 : une op
 plusieurs lignes ont la même date. 498
 : l'outil a signalé une erreur, et le message dit comment corriger l'appel. 602 : le
 fichier existe, sans {cmd:replace}. 603 : le fichier n'a pas pu être lu ou écrit. 677 : le
-serveur est injoignable ou a refusé la requête. 900 : le résultat a plus de variables que
+serveur ou l'éditeur est injoignable, ou le serveur a refusé la requête. 900 : le résultat a plus de variables que
 {helpb maxvar} ne le permet. 2000 : l'outil n'a rien trouvé, et les données en mémoire
 sont conservées.
 
@@ -555,7 +574,7 @@ dans {cmd:r()} :
 {synopt:{cmd:r(n_available)}}nombre de lignes que la source a pour l'appel; plus que de lignes chargées quand il en manque{p_end}
 {synopt:{cmd:r(n_merged)}}avec {opt merge}, observations qui ont trouvé leur période{p_end}
 {synopt:{cmd:r(n_unmatched)}}avec {opt merge}, observations qui ne l'ont pas trouvée{p_end}
-{synopt:{cmd:r(n_failed)}}nombre de séries que le serveur n'a pas pu renvoyer{p_end}
+{synopt:{cmd:r(n_failed)}}nombre de séries qui n'ont pas pu être lues{p_end}
 {synopt:{cmd:r(n_empty)}}nombre de séries sans valeur pour les périodes demandées{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}
