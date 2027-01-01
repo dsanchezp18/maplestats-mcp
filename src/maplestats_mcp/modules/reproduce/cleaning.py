@@ -330,7 +330,8 @@ SPECIFIC: dict[str, dict[str, Code]] = {
                 "# VALUE is in the unit named by SCALAR_FACTOR; SCALAR_ID is its power of ten.\n\n"
                 "# Columns are read as text (codes keep their form), so numbers are parsed.\n\n"
                 "data.VALUE_NORMALIZED = [\n"
-                "    ismissing(v) || ismissing(s) ? missing : parse(Float64, v) * 10.0^parse(Int, s)\n"
+                '    something(tryparse(Float64, coalesce(v, "")), missing) *\n'
+                '    10.0^something(tryparse(Int, coalesce(s, "")), missing)\n'
                 "    for (v, s) in zip(data.VALUE, data.SCALAR_ID)\n"
                 "]\n"
             ),
@@ -402,7 +403,8 @@ SPECIFIC: dict[str, dict[str, Code]] = {
                 "    value = as.numeric(value),\n"
                 "    date = ymd(d)\n"
                 "  ) |>\n"
-                "  select(date, series, value)\n"
+                "  select(date, series, value) |>\n"
+                "  arrange(series, date)\n"
             ),
         ),
         "python": Code(
@@ -414,7 +416,7 @@ SPECIFIC: dict[str, dict[str, Code]] = {
                 '    pl.col("d").str.to_date().alias("date"),\n'
                 '    pl.col("series").str.replace(r"\\.v$", ""),\n'
                 '    pl.col("value").cast(pl.Float64, strict=False),\n'
-                ').select("date", "series", "value")\n'
+                ').select("date", "series", "value").sort("series", "date")\n'
             ),
         ),
         # The Python block has already made one row per date and series.
@@ -427,6 +429,7 @@ SPECIFIC: dict[str, dict[str, Code]] = {
                 "drop date\n"
                 "rename day date\n"
                 "order date series value\n"
+                "sort series date\n"
             ),
         ),
         "julia": Code(
@@ -441,6 +444,7 @@ SPECIFIC: dict[str, dict[str, Code]] = {
                 "]\n"
                 "data.date = Date.(data.d)\n"
                 'data = select(data, "date", "series", "value")\n'
+                'sort!(data, ["series", "date"])\n'
             ),
         ),
     },
@@ -481,7 +485,8 @@ SPECIFIC["statcan_table_fr"] = {
             "# VALEUR est dans l'unité de FACTEUR SCALAIRE; IDENTIFICATEUR SCALAIRE en est\n"
             "# la puissance de dix.\n\n"
             "data.VALEUR_NORMALISEE = [\n"
-            "    ismissing(v) || ismissing(s) ? missing : parse(Float64, v) * 10.0^parse(Int, s)\n"
+            '    something(tryparse(Float64, coalesce(v, "")), missing) *\n'
+            '    10.0^something(tryparse(Int, coalesce(s, "")), missing)\n'
             '    for (v, s) in zip(data.VALEUR, data[!, "IDENTIFICATEUR SCALAIRE"])\n'
             "]\n"
         ),

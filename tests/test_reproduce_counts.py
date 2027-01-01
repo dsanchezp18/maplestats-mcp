@@ -173,7 +173,8 @@ def test_statcan_scaling_reads_text_values():
     code = _render(spec)
     assert 'pl.col("VALUE").cast(pl.Float64, strict=False)' in code["python"]
     assert "real(value) * 10^real(scalar_id)" in code["stata"]
-    assert "parse(Float64, v) * 10.0^parse(Int, s)" in code["julia"]
+    # A suppressed cell is "" in Julia's text columns, which parse() rejects.
+    assert 'tryparse(Float64, coalesce(v, ""))' in code["julia"]
 
 
 # H4: the tool's default limits ------------------------------------------------------
