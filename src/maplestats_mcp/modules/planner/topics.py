@@ -2498,6 +2498,27 @@ TOPICS: tuple[Topic, ...] = (
                 ),
             ),
             PlanStep(
+                "disclosure_search_question_period_notes",
+                "answers prepared for ministers on an issue: question, suggested response",
+                (
+                    "question period",
+                    "talking points",
+                    "periode des questions",
+                    "periode de questions",
+                ),
+            ),
+            PlanStep(
+                "public_accounts_search_transfer_payments",
+                "what was actually paid to a recipient in one fiscal year: recipient=<words>",
+                (
+                    "transfer payment*",
+                    "public accounts",
+                    "paid to",
+                    "paiements de transfert",
+                    "comptes publics",
+                ),
+            ),
+            PlanStep(
                 "disclosure_summarize",
                 "totals by department, vendor, recipient or fiscal year: dataset='contracts', "
                 "'grants', 'travel' or 'hospitality'",
@@ -4103,6 +4124,8 @@ CORPORATE_OWNERSHIP = Topic(
         "ultimate parent",
         "subsidiar*",
         "corporate ownership",
+        "foreign controlled",
+        "sous controle etranger",
         "who owns",
         "a qui appartient",
         "legal entity identifier",
@@ -4117,10 +4140,18 @@ CORPORATE_OWNERSHIP = Topic(
             "gleif_get_ownership",
             "its parents (direction='parents') or its subsidiaries (direction='children')",
         ),
+        PlanStep(
+            "statcan_ownership_search_corporations",
+            "StatCan's ownership file: the controlling parent and country, by name",
+        ),
+        PlanStep(
+            "statcan_ownership_get_structure",
+            "its owners and holdings with percentages: corporation_id from the search",
+        ),
     ),
     caveats=(
         (
-            "Only companies that hold an LEI appear, and a parent is the company that "
+            "In gleif_ only companies that hold an LEI appear, and a parent is the company that "
             "consolidates the accounts, not a shareholder. When no parent is named, report the "
             "reason given, never 'no owner'."
         ),

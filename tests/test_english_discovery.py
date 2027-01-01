@@ -44,6 +44,12 @@ CASES = [
     ("minister travel expenses", "disclosure_search_travel"),
     ("completed access to information requests", "disclosure_search_access_requests"),
     ("briefing notes sent to a minister", "disclosure_search_briefing_notes"),
+    ("question period notes on housing", "disclosure_search_question_period_notes"),
+    (
+        "federal transfer payments received by a recipient",
+        "public_accounts_search_transfer_payments",
+    ),
+    ("foreign controlled corporations ultimate parent", "statcan_ownership_search_corporations"),
     ("how much does a two-bedroom apartment cost in Montreal", "cmhc_get_table_data"),
     ("patent search by keyword", "ised_ip_horizons_search_patents"),
     ("mining claims BC", "bcgw_get_mining_tenure"),

@@ -899,8 +899,8 @@ statistics, Canada …
 ## Proactive Disclosure (government-wide)
 
 **Status:** Shipped (`disclosure_*` for contracts, grants and contributions,
-travel, hospitality, completed access to information requests and briefing note
-titles; the other tables via `ckan_datastore_search`).
+travel, hospitality, completed access to information requests, briefing note
+titles and Question Period notes; the other tables via `ckan_datastore_search`).
 
 **Access requests and briefing notes, added 2026-12-31.** Two more tables
 (`records.py`), both OGL - Canada, already readable through
@@ -917,6 +917,14 @@ packages' recombinant schemas. Read live that day:
 - Four briefing notes are dated after that day (up to 2029-11-09) and one
   1900-01-02. They are kept as published, and `date_after_today` marks the former.
 - `umd_number` in the access table is not in its schema, so it is left out.
+
+**Question Period notes, added 2027-01-01.** Package
+`ecd1a913-47da-47fc-8f96-2432be420986`, resource
+`c55a2862-7ec4-462c-a844-22acab664812`: 7,686 rows, 92 MB, because every row holds the
+whole note in both languages (question, suggested response, background). A search
+returns the start of each response; `reference_number` returns the whole note. The
+minister is a code (about 130 in the schema), returned as published. The newest row was
+dated 2026-12-14, and one 2026 note is dated 2016.
 
 **Dedicated module, 2026-11-03.** `modules/proactive_disclosure/` (6 tools,
 prefix `disclosure_`) reads the four government-wide DataStore tables that
@@ -3399,3 +3407,38 @@ open-data page return the same 403 from here, so it is the host (or this
 network's address) that is blocked, not the votes path. No recorded fixture
 exists in the repository, and the field names were not verified, so no code was
 written. Retry from another network before building.
+
+## Public Accounts transfer payments by recipient
+
+**Status:** Shipped 2027-01-01 (`modules/public_accounts/`, 2 tools).
+
+Package `69bdc3eb-e919-4854-bc52-a435a3e19092` on open.canada.ca (Public Services and
+Procurement Canada, Open Government Licence - Canada): one CSV a fiscal year from 2002-2003
+to 2025-2026 on donnees-data.tpsgc-pwgsc.gc.ca. All 43 files were read that day.
+
+- The year in a file name is the one the fiscal year ends in.
+- From 2009-2010 on, each program has a row without a recipient holding its total in one
+  column, and recipient rows hold payments in another. Adding every row of both counts the
+  money twice, so the module keeps them apart: payments in one tool, program totals in the
+  other.
+- Payments under $100,000 are one line per program ("Payments under $100,000 (382)").
+- City, province and country are columns from 2018-2019; before, the place is in the name.
+- CanadaBuys copies on the same host stay excluded.
+
+These are payments made in a year; `disclosure_search_grants` has the value of agreements.
+
+## StatCan Inter-corporate Ownership (61-517-X)
+
+**Status:** Shipped 2027-01-01 (`modules/statcan/ownership/`, 2 tools).
+
+One CSV a year (`/n1/pub/61-517-x/2026001/ICOCD_ICOE.CSV`, 34 MB, 57,734 rows, 49,668
+corporations, released 2026-06-16; Statistics Canada Open Licence). StatCan served the file
+to a script on 2027-01-01 while it answered the publication's French page with HTTP 403.
+
+- The file gives the top of each structure and a level, not the direct owner. The module takes
+  the nearest row above with the level one lower; StatCan documents neither the row order
+  nor the investor rows (level 0). `scripts/smoke_test_statcan_ownership.py` checks both on
+  the whole file.
+- A row marked D belongs to a group that does not control the corporation, though its parent
+  column still names that group. Such a row never gives the controlling parent.
+- The edition is pinned. From July 2027 the results say that a newer one may exist.

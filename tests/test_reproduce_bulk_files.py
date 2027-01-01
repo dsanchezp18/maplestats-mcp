@@ -12,6 +12,8 @@ from maplestats_mcp.shared.errors import InvalidInput
         "petrinex_get_volumes",
         "gac_aid_summarize",
         "research_awards_search",
+        "public_accounts_search_transfer_payments",
+        "statcan_ownership_get_structure",
     ],
 )
 async def test_bulk_file_tools_are_refused_before_anything_runs(tool, monkeypatch):

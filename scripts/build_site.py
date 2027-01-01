@@ -671,8 +671,8 @@ SOURCES: dict[str, Source] = {
     "gazette": Source("Canada Gazette", "Gazette du Canada", "national", domain="government"),
     "gc_infobase": Source("GC InfoBase", "InfoBase du GC", "national", domain="money"),
     "proactive_disclosure": Source(
-        "Proactive disclosure: contracts, grants, travel, access requests and briefing notes",
-        "Divulgation proactive : contrats, subventions, voyages, demandes d'accès et notes d'information",
+        "Proactive disclosure: contracts, grants, travel, access requests and ministers' notes",
+        "Divulgation proactive : contrats, subventions, voyages, demandes d'accès et notes aux ministres",
         "national",
         "Proactive disclosure",
         "Divulgation proactive",
@@ -1057,6 +1057,14 @@ SOURCES: dict[str, Source] = {
         places=("AB", "ON", "NS"),
         row="municipal_feed",
     ),
+    "public_accounts": Source(
+        "Public Accounts of Canada: transfer payments by recipient",
+        "Comptes publics du Canada : paiements de transfert par bénéficiaire",
+        "national",
+        "Public Accounts",
+        "Comptes publics",
+        domain="money",
+    ),
     "gac_aid": Source(
         "Global Affairs Canada: international assistance (IATI)",
         "Affaires mondiales Canada : aide internationale (IITA)",
@@ -1207,6 +1215,10 @@ FAMILIES: dict[str, tuple[str, str]] = {
     "statcan/lode": (
         "Open databases (LODE): facilities, buildings, addresses",
         "Bases de données ouvertes (ECDO) : installations, immeubles, adresses",
+    ),
+    "statcan/ownership": (
+        "Inter-corporate ownership: parents, subsidiaries and foreign control",
+        "Liens de parenté entre sociétés : sociétés mères, filiales et contrôle étranger",
     ),
     "statcan/pumf": (
         "Public use microdata files (PUMF)",
@@ -3811,6 +3823,7 @@ STATCAN_GROUPS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Géographie et bases de données ouvertes",
         ("geo", "geosuite", "lode"),
     ),
+    ("Businesses", "Entreprises", ("ownership",)),
     ("Classifications", "Classifications", ("rdaas",)),
     ("Indicators", "Indicateurs", ("indicators", "sdg")),
     (

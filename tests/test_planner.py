@@ -346,11 +346,16 @@ def test_a_question_about_statcans_block_plans_the_access_check(question):
         ("Quelle est la société mère de Loblaws?", "fr"),
     ],
 )
-def test_parents_and_subsidiaries_route_to_the_lei_tools(question, lang):
+def test_parents_and_subsidiaries_route_to_the_lei_and_ownership_tools(question, lang):
     match = next(
         t for t in client.plan(question, lang=lang).topics if t.topic == "corporate_ownership"
     )
-    assert [step.tool for step in match.steps] == ["gleif_search_entities", "gleif_get_ownership"]
+    assert [step.tool for step in match.steps] == [
+        "gleif_search_entities",
+        "gleif_get_ownership",
+        "statcan_ownership_search_corporations",
+        "statcan_ownership_get_structure",
+    ]
     assert match.caveats
 
 

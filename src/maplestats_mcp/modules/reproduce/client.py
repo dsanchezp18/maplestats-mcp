@@ -100,7 +100,14 @@ _IP_HORIZONS = ("ised_ip_horizons_get_patent", "ised_ip_horizons_search_patents"
 # one call, and a script would have to download and re-implement the matching the module
 # does over them; so these are refused before anything runs, pointing to the file links
 # each result's provenance gives.
-_BULK_FILE_PREFIXES = ("petrinex_", "tc_cadors_", "gac_aid_", "research_awards_")
+_BULK_FILE_PREFIXES = (
+    "petrinex_",
+    "tc_cadors_",
+    "gac_aid_",
+    "research_awards_",
+    "public_accounts_",
+    "statcan_ownership_",
+)
 # One small file, but the answer is the module's own comparison of names in it, and the
 # host resets the HTTP/2 handshake the replay offers (2026-12-23), so a recorded request
 # would only be reported as refused.
