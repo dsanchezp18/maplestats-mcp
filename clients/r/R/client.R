@@ -3,7 +3,7 @@
 
 default_url <- "https://mcp.maplestats.danielstats.io/mcp"
 protocol_version <- "2025-06-18"
-package_version <- "0.1.2"
+package_version <- "0.1.3"
 
 # The server's own tools, called by name; every other tool goes through
 # call_tool.

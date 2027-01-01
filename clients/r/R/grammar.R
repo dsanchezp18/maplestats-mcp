@@ -353,10 +353,11 @@ maple_code <- function(x, language = "r", lang = c("en", "fr"),
       paste(unlist(result[["notes"]]), collapse = " ")
     ))
   }
-  note <- if (length(call$local) > 0) {
+  local <- c(call$local, attr(x, "deflated"))
+  note <- if (length(local) > 0) {
     paste0(
       "# Not in this script, apply after it: ",
-      paste(call$local, collapse = "; "), "\n"
+      paste(local, collapse = "; "), "\n"
     )
   }
   code <- purrr::map_chr(scripts, \(script) paste0(note, script[["code"]]))

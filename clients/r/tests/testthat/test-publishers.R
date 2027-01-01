@@ -67,3 +67,33 @@ test_that("a CMHC page is kept only once it is the page expected", {
   expect_equal(found[[1]]$name, "Qu\u00e9bec \u00e9t\u00e9 &lt;")
   expect_equal(cmhc_provinces(list(lang = "en"))$provinces, found)
 })
+
+test_that("maple_deflate() averages the index over each whole period", {
+  months <- seq(as.Date("2020-01-01"), by = "month", length.out = 24)
+  prices <- tibble::tibble(ref_date = months, value = c(1:12, 13:24))
+  wages <- tibble::tibble(
+    ref_date = as.Date(c("2020-01-01", "2021-01-01")), value = c(65, 185),
+    unit = "Current dollars"
+  )
+  # The means are 6.5 in 2020, 18.5 in 2021 and 2 in the first quarter of 2020.
+  expect_no_warning(real <- maple_deflate(wages, value, 2020, prices))
+  expect_equal(real$value_real, c(65, 65))
+  real <- maple_deflate(wages, value, "2020-Q1", prices)
+  expect_equal(real$value_real, c(20, 20))
+  expect_warning(
+    real <- maple_deflate(wages, value, 2020, prices[-24, ]), "2021-01-01"
+  )
+  expect_equal(real$value_real, c(65, NA))
+})
+
+test_that("maple_deflate() warns of a real or unknown unit and goes on", {
+  days <- seq(as.Date("2020-01-01"), by = "month", length.out = 12)
+  prices <- tibble::tibble(ref_date = days, value = 2)
+  data <- tibble::tibble(ref_date = days, value = 1, unit = "Dollars")
+  attr(data, "citation") <- "Table 1, Output at 2017 prices."
+  expect_warning(
+    real <- maple_deflate(data, value, 2020, prices), "constant dollars"
+  )
+  expect_equal(real$value_real, data$value)
+  expect_warning(maple_deflate(prices, value, 2020, prices), "unknown")
+})
