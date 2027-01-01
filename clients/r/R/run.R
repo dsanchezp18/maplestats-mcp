@@ -894,6 +894,7 @@ about_series <- function(payload, query) {
       unit = context[["unit"]] %||% NA_character_,
       members = paste(members, collapse = "; "),
       title = context[["table_title"]] %||% "",
+      place = context[["geography"]] %||% "",
       months = as.numeric(months %||% context[["months"]] %||% NA),
       two_ends = isTRUE(context[["two_ends"]])
     )

@@ -86,6 +86,24 @@ test_that("maple_deflate() averages the index over each whole period", {
   expect_equal(real$value_real, c(65, NA))
 })
 
+test_that("an occasional table's periods are those of its title or unknown", {
+  expect_equal(code_months(21, "Population estimates, quarterly"), 3)
+  expect_true(is.na(code_months(21, "Population estimates")))
+  expect_equal(code_months(6, NULL), 1)
+  expect_equal(
+    unit_problem("Dollars", "Canada; Fisher Chained Price Index (2012)", ""),
+    "other"
+  )
+  expect_equal(
+    unit_problem(
+      c("Index, 2012=100", "", "Poids de cent livres", "Dollars"),
+      c("Import; Volume index", "Monthly BCPI Total", "Bl\u00e9", "Canada"),
+      c("", "", "", "GDP in current and constant prices")
+    ),
+    c("real", "other", "other", "unknown")
+  )
+})
+
 test_that("maple_deflate() warns of a real or unknown unit and goes on", {
   days <- seq(as.Date("2020-01-01"), by = "month", length.out = 12)
   prices <- tibble::tibble(ref_date = days, value = 2)

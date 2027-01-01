@@ -1183,6 +1183,10 @@ public final class StataMain {
             if (shape.basis.containsKey("value") && shape.real != null) {
                 bindRows(tool + Json.write(arguments), Map.of("unit", "unit", "vector_id", "vector", "frequency", "frequency"),
                         String.join(" ", shape.real));
+                if (Data.getVarIndex("geography") > 0) {
+                    Characteristic.setVariableChar("geography", "maplestats_rows",
+                            Json.text(Characteristic.getVariableChar("unit", "maplestats_rows")).replaceFirst("\\|.*", "|place"));
+                }
             }
             List<String> beside = beside(result.leftOut, payload);
             document(tool, arguments, citations, computed, seriesNotes, flags, empty, failed, provenance);
@@ -1204,7 +1208,7 @@ public final class StataMain {
             result("ms_arguments", Json.write(arguments));
             result("ms_left_out", Json.write(result.leftOut));
             result("ms_licence", Json.text(provenance.get("licence")));
-            result("ms_limits", (rowsOf + " " + Json.text(provenance.get("limits"))).trim());
+            result("ms_limits", sentences(rowsOf, Json.text(provenance.get("limits"))));
             Macro.setLocal("ms_matched", String.valueOf(matched == 0 ? frame.rows : matched));
             Macro.setLocal("ms_n_failed", String.valueOf(failed.size()));
             Macro.setLocal("ms_n_empty", String.valueOf(empty.size()));
@@ -1261,7 +1265,7 @@ public final class StataMain {
             if (Tidy.unread(payload) != null) {
                 paragraph(0, "{err:" + plain(Tidy.unread(payload)) + "}");
             }
-            if (!local("all").isEmpty() && matched == 0 && !Tidy.complete(payload)) {
+            if (!local("all").isEmpty() && matched == 0 && !Tidy.complete(payload) && mayHaveMore(tool, arguments, payload)) {
                 paragraph(0, "{err:" + Text.of(
                         "This tool does not say how many rows match: there may be more than the ones loaded.",
                         "Cet outil ne dit pas combien de lignes correspondent : il peut y en avoir plus que celles chargées.")
@@ -1368,11 +1372,17 @@ public final class StataMain {
                 // A variable of several series: its rows in use say which ones they are, when the
                 // variables that say it came with it. After a merge they are those of other values.
                 String[] bound = Json.text(Characteristic.getVariableChar(variable, "maplestats_rows")).split("\\|", 2);
+                Set<String> places = new LinkedHashSet<>();
+                places.add(Json.text(Characteristic.getVariableChar(variable, "maplestats_place")));
+                int where = 0;
                 Map<String, List<Integer>> roles = new HashMap<>();
                 for (int i = 1; bound.length == 2 && i <= Data.getVarCount(); i++) {
                     String[] own = Json.text(Characteristic.getVariableChar(Data.getVarName(i), "maplestats_rows")).split("\\|", 2);
                     if (own.length == 2 && own[0].equals(bound[0]) && !own[1].matches("\\d+")) {
                         roles.computeIfAbsent(own[1], role -> new ArrayList<>()).add(i);
+                        if (own[1].equals("place") || own[1].equals("member") && Data.getVarName(i).matches("(?i)geogra(phy|phie)|géographie")) {
+                            where = i;
+                        }
                     }
                 }
                 List<Integer> units = roles.getOrDefault("unit", List.of());
@@ -1422,6 +1432,15 @@ public final class StataMain {
                         months = lengths.size() == 1 ? lengths.iterator().next() : Basis.MIXED;
                     }
                 }
+                int values = Data.getVarIndex(variable);
+                for (long row = 1; where > 0 && Data.isVarTypeStr(where) && row <= Data.getObsTotal(); row++) {
+                    if (!Missing.isMissing(Data.getNum(values, row)) && (touse < 1 || Data.getNum(touse, row) == 1)) {
+                        places.add(Data.getStr(where, row));
+                    }
+                }
+                places.removeAll(Set.of("", "Canada"));
+                Macro.setLocal("ms_place" + place, inert(places.stream().limit(3).collect(Collectors.joining("; "))
+                        + (places.size() > 3 ? "; ..." : "")));
                 if (months == Basis.MIXED) {
                     throw new MapleStatsException(459, Text.of(
                             variable + " holds series of different frequencies: load each frequency by itself, or use if",
@@ -1602,6 +1621,9 @@ public final class StataMain {
             if (shape.identities.containsKey(column.source)) {
                 Characteristic.setVariableChar(column.name, "maplestats_series", inert(shape.identities.get(column.source)));
             }
+            if (shape.places.containsKey(column.source)) {
+                Characteristic.setVariableChar(column.name, "maplestats_place", inert(shape.places.get(column.source)));
+            }
             if (column.numeric && shape.basis.containsKey(column.source)) {
                 Characteristic.setVariableChar(column.name, "maplestats_basis", inert(shape.basis.get(column.source)));
             }
@@ -1661,6 +1683,35 @@ public final class StataMain {
     private static final List<Long> SIZES = List.of(5000L, 1000L, 500L, 200L, 100L);
     private static final int MOST_PAGES = 60;
 
+    /** The option of a tool that limits how many rows it gives, or null when it has none. */
+    private static String countOption(Map<String, Object> options) {
+        return Stream.of("limit", "max_rows", "rows", "result_record_count").filter(name -> name.equals("limit")
+                ? options.containsKey(name) : "integer".equals(Json.object(options.get(name)).get("type"))).findFirst().orElse(null);
+    }
+
+    /** Whether a result that does not say if it is whole came back as long as the tool's own limit. */
+    private static boolean mayHaveMore(String tool, Map<String, Object> arguments, Object payload) {
+        List<Object> rows = Tidy.listed(payload);
+        Map<String, Object> options;
+        try {
+            options = Json.object(Json.object(client().describe(tool).get("inputSchema")).get("properties"));
+        } catch (MapleStatsException error) {
+            return true;
+        }
+        String count = countOption(options);
+        if (count == null) {
+            return false;
+        }
+        Object asked = arguments.containsKey(count) ? arguments.get(count) : Json.object(options.get(count)).get("default");
+        return rows == null || !(asked instanceof Long) || rows.size() >= (Long) asked;
+    }
+
+    /** Two texts as one, with a period between them when the first has no end mark. */
+    static String sentences(String first, String second) {
+        String mark = first.isEmpty() || second.isEmpty() ? "" : first.matches("(?s).*[.!?]") ? " " : ". ";
+        return first + mark + (mark.equals(". ") ? Client.capital(second) : second);
+    }
+
     /** The result with all the rows that match: from larger answers, then page by page. */
     private static Object everyRow(String tool, Map<String, Object> arguments, Object first) {
         long total = Tidy.matched(first);
@@ -1674,8 +1725,7 @@ public final class StataMain {
             return first;
         }
         Map<String, Object> options = Json.object(Json.object(client().describe(tool).get("inputSchema")).get("properties"));
-        String count = Stream.of("limit", "max_rows", "rows", "result_record_count").filter(name -> name.equals("limit")
-                ? options.containsKey(name) : "integer".equals(Json.object(options.get(name)).get("type"))).findFirst().orElse(null);
+        String count = countOption(options);
         if (count == null) {
             return first;
         }
@@ -1879,7 +1929,7 @@ public final class StataMain {
         }
         Map<String, Object> provenance = new LinkedHashMap<>(Json.object(Json.object(first).get("provenance")));
         if (!limits(second).isEmpty() && !limits(second).equals(limits(first))) {
-            provenance.put("limits", (limits(first) + " " + limits(second)).trim());
+            provenance.put("limits", sentences(limits(first), limits(second)));
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("series", series);

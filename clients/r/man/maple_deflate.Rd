@@ -64,14 +64,17 @@ calendar year of their date.
 }
 
 It reads this in the unit, then in the names of the members, then in the
-table's title, in English or French. The column is deflated all the same.
+table's title, in English or French. The column is deflated all the same. A
+message says when the values are for another place than Canada and you gave
+no \code{index}, and a warning when the index you give does not look like one.
 }
 
 \section{Periods without an index}{
 A value whose whole period the index does not cover, such as the current year
 or a month whose index is not out yet, is \code{NA} in the new column, and a
 warning gives the dates. It is an error when the index does not cover the
-base, covers no value, or has longer periods than the data.
+base, covers no value, or has longer periods than the data, or when the
+column has no values.
 }
 
 \examples{

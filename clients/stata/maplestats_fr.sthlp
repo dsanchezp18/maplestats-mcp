@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.13}{...}
+{* *! maplestats 0.6.14}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -88,7 +88,8 @@ dimension
 {cmd:cache(}{it:dossier}[{cmd:, replace}]{cmd:)} {opt refresh} {cmd:lang(en}|{cmd:fr)}]
 
 {p 8 16 2}
-{cmd:maplestats download} {it:outil} [{cmd:,} {opt clear} {cmd:cache(}{it:dossier}{cmd:)} {opt refresh} {it:options_outil}]
+{cmd:maplestats download} {it:outil} [{cmd:,} {opt clear} {opt append} {opt merge}[{cmd:(}{it:...}{cmd:)}] {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)}
+{cmd:cache(}{it:dossier}[{cmd:, replace}]{cmd:)} {opt refresh} {it:options_outil}]
 
 {pstd}{bf:Charger des données de toute autre source}
 
@@ -353,9 +354,13 @@ périodes, comme des trimestres sous des mois, la commande s'arrête; {opt timev
 nouvelles dates dans leur propre variable. Sans données en mémoire, elle les charge comme le
 fait {opt clear} : une boucle peut donc commencer par elle.
 Les périodes que la même série a déjà en mémoire sont laissées de côté, et les valeurs en
-mémoire restent : la commande dit combien, et combien l'éditeur a modifiées depuis. Dans une
+mémoire restent : la commande dit combien, et combien l'éditeur a modifiées depuis. Une
+période qui n'a pas de valeur de la série en mémoire prend la nouvelle. Dans une
 variable qui contient plusieurs séries, ou avec les lignes d'autres sources, rien n'est laissé
-de côté, et la commande dit quand des lignes ou des dates se répètent.
+de côté, et la commande dit quand des lignes ou des dates se répètent. Rien n'est laissé de
+côté non plus dans une variable par série dont les valeurs ont changé depuis que
+{cmd:maplestats} les a chargées, par exemple avec {helpb append} ou {helpb drop} de Stata :
+elle peut contenir une autre série.
 
 {phang}
 {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} met les lignes dans un nouveau
@@ -388,7 +393,7 @@ la commande la redemande la fois suivante.
 
 {phang}
 {opt base(date)} est l'année, le trimestre ou le mois dont {cmd:maplestats deflate} donne
-les dollars : {cmd:2020}, {cmd:2020q1} ou {cmd:2020m1}. Chaque valeur est multipliée par
+les dollars : {cmd:2020}, {cmd:2020q1} ou {cmd:2020m1}; {cmd:2020h1} est un semestre. Chaque valeur est multipliée par
 l'Indice des prix à la consommation d'ensemble moyen de la base (tableau 18-10-0004, non
 désaisonnalisé) et divisée par la moyenne de sa propre période : le mois, le trimestre, le
 semestre ou l'année que la valeur couvre, selon la source, même quand les dates comptent des
@@ -407,7 +412,9 @@ séries de fréquences différentes ; {cmd:if} permet de s'en tenir à une seul
 divisées par l'indice de l'année civile de leur date, avec un avertissement. Les nouvelles variables s'appellent {it:var}{cmd:_real}, ou ce que dit
 {opt generate()}. L'indice est celui du Canada, à moins que {opt geography()} ne nomme un
 autre lieu du tableau ou que {opt by()} ne donne une variable texte avec le lieu de chaque
-observation. Une période sans indice complet, comme l'année en cours, est manquante. La date est la variable déclarée par {helpb tsset},
+observation; la commande dit quand les valeurs portent sur un autre lieu que le Canada.
+Une période sans indice complet, comme l'année en cours, est manquante, et la commande la
+nomme. Elle s'arrête s'il ne reste ainsi aucune valeur. La date est la variable déclarée par {helpb tsset},
 sinon la première de {cmd:date}, {cmd:day}, {cmd:month}, {cmd:quarter} et {cmd:year} qui a
 un format de date; {opt timevar(nom)} en choisit une autre, et la commande dit laquelle elle
 a utilisée.

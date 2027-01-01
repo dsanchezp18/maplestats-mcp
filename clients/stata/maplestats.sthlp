@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.13}{...}
+{* *! maplestats 0.6.14}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -87,7 +87,8 @@
 {cmd:cache(}{it:folder}[{cmd:, replace}]{cmd:)} {opt refresh} {cmd:lang(en}|{cmd:fr)}]
 
 {p 8 16 2}
-{cmd:maplestats download} {it:tool} [{cmd:,} {opt clear} {cmd:cache(}{it:folder}{cmd:)} {opt refresh} {it:tool_options}]
+{cmd:maplestats download} {it:tool} [{cmd:,} {opt clear} {opt append} {opt merge}[{cmd:(}{it:...}{cmd:)}] {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)}
+{cmd:cache(}{it:folder}[{cmd:, replace}]{cmd:)} {opt refresh} {it:tool_options}]
 
 {pstd}{bf:Load from any other source}
 
@@ -338,9 +339,12 @@ data in memory are dated and the new rows count other periods, such as quarters 
 the command stops; {opt timevar(name)} puts the new dates in a variable of their own.
 With no data in memory, it loads them as {opt clear} does, so a loop can start with it.
 Periods that the same series already has in memory are left out, and the values in memory
-stay: the command says how many, and how many of them the publisher has since changed. In a
+stay: the command says how many, and how many of them the publisher has since changed. A
+period that has no value of the series in memory takes the new one. In a
 variable that holds several series, or with rows of other sources, nothing is left out, and
-the command says when rows or dates repeat.
+the command says when rows or dates repeat. Nor is anything left out of a variable per series
+whose values changed since {cmd:maplestats} loaded them, for example with Stata's own
+{helpb append} or {helpb drop}: it may hold another series.
 
 {phang}
 {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)} puts the rows in a new
@@ -371,7 +375,7 @@ A result with a series missing is not saved, so the next run asks for it again.
 
 {phang}
 {opt base(date)} is the year, quarter or month whose dollars {cmd:maplestats deflate}
-gives: {cmd:2020}, {cmd:2020q1} or {cmd:2020m1}. Each value is multiplied by the average
+gives: {cmd:2020}, {cmd:2020q1} or {cmd:2020m1}; {cmd:2020h1} is a half-year. Each value is multiplied by the average
 all-items Consumer Price Index of the base (table 18-10-0004, not seasonally adjusted) and
 divided by the average of its own period: the month, quarter, half-year or year that the
 value covers, as the source says, even when the dates count days; a day or a week takes the
@@ -388,8 +392,9 @@ series of different frequencies; use {cmd:if} to keep to one. The values of a fi
 divided by the index of the calendar year of their date, with a warning. The new
 variables are called {it:varname}{cmd:_real}, or what {opt generate()} says. The index is
 Canada's, unless {opt geography()} names another place of the table or {opt by()} gives a
-text variable with the place of each observation. A period without a whole index, such as
-the current year, is missing. The date is the variable {helpb tsset} declared, else the
+text variable with the place of each observation; the command says when the values are for
+another place than Canada. A period without a whole index, such as the current year, is
+missing, and the command names them. It stops when that leaves no value at all. The date is the variable {helpb tsset} declared, else the
 first of {cmd:date}, {cmd:day}, {cmd:month}, {cmd:quarter} and {cmd:year} with a date
 format; {opt timevar(name)} chooses another, and the command says which one it used.
 

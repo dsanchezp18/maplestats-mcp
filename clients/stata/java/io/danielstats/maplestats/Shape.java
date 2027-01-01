@@ -4,6 +4,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.regex.Pattern;
 
 /**
@@ -60,6 +62,9 @@ public final class Shape {
 
     /** Full series titles by field, for the ones a label cuts. */
     public final Map<String, String> titles = new LinkedHashMap<>();
+
+    /** The place each series is for, when the source says it. */
+    public final Map<String, String> places = new LinkedHashMap<>();
 
     /** Which series each field holds, and how it was computed: the same in both languages when published. */
     public final Map<String, String> identities = new LinkedHashMap<>();
@@ -145,6 +150,17 @@ public final class Shape {
             named.values().forEach(series -> found.add(canonical(Json.text(Json.object(series).get("frequency")), occasional)));
         }
         mixed = found.size() > 1;
+
+        // A yearly and a monthly series of the Bank: the dates count months.
+        List<String> units = Arrays.asList("%tm", "%tq", "%th", "%ty");
+        if (!named.isEmpty() && mixed && found.stream().allMatch(word -> units.contains(Dates.unit(word)))) {
+            String step = seen();
+            if (step != null) {
+                mixed = false;
+                return Stream.concat(found.stream(), Stream.of(step).filter(word -> !word.isEmpty()))
+                        .min(Comparator.comparingInt(word -> units.indexOf(Dates.unit(word)))).get();
+            }
+        }
         String only = found.size() == 1 ? found.iterator().next() : "";
         if (!vectors && named.isEmpty() || !found.contains("") && !(vectors && found.isEmpty())) {
             return only;
@@ -157,7 +173,6 @@ public final class Shape {
         }
         String said = found.isEmpty() ? "" : found.iterator().next();
         String seen = seen();
-        List<String> units = Arrays.asList("%tm", "%tq", "%th", "%ty");
         int coarse = units.indexOf(Dates.unit(said));
         mixed = coarse >= 0 && (seen == null || !seen.isEmpty() && units.indexOf(Dates.unit(seen)) < coarse);
 
@@ -182,6 +197,8 @@ public final class Shape {
                 return "semi-annual";
             case 12:
                 return "annual";
+            case 0:
+                return word.toLowerCase(Locale.ROOT).matches("business daily|quotidienne?") ? "daily" : word;
             default:
                 if (word.toLowerCase(Locale.ROOT).startsWith("occasion")) {
                     occasional[0] = true;
@@ -332,6 +349,7 @@ public final class Shape {
             boolean span = TWO_ENDS.matcher(note).find();
             if (wide) {
                 basis.put("v" + id, Basis.write(months, problem, span, false, unit));
+                places.put("v" + id, Json.text(row.get("context.geography")));
                 return;
             }
             if (!problem.isEmpty() && !problem.equals(Basis.problem(unit, "", ""))) {
@@ -362,9 +380,19 @@ public final class Shape {
             String transform = Json.text(series.get("transform"));
             String problem = transform.contains("pct_change") ? "percent" : transform.equals("index") ? "index"
                     : Basis.problem(unit, Json.text(series.get("label")), "");
-            basis.put("values." + name, Basis.write(Math.max(0, Basis.months(Json.text(series.get("frequency")))),
+            String word = Json.text(series.get("frequency"));
+            basis.put("values." + name, Basis.write(word.isEmpty() ? spacing("values." + name) : Math.max(0, Basis.months(word)),
                     problem, false, false, unit));
         });
+    }
+
+    /** The months between the dates that have a value of this field, for a result that gives no frequency. */
+    private int spacing(String field) {
+        String time = first(TIME, fields());
+        List<String> dates = rows.stream().filter(row -> row.get(field) != null)
+                .map(row -> Json.text(row.get(time))).collect(Collectors.toList());
+        String step = dates.isEmpty() ? null : steps(dates);
+        return step == null ? 0 : Basis.months(step);
     }
 
     /** One line for each Statistics Canada series: its vector, title and unit. */

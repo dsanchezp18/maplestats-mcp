@@ -359,7 +359,7 @@ final class Valet {
                 note = endedNote(noon, day, frequency, successor);
             }
             out.put(code, Client.map("name", code, "label", label, "description", description,
-                    "unit", nullable(metadata.get("unit")), "frequency", nullable(metadata.get("frequency")),
+                    "unit", nullable(metadata.get("unit")), "frequency", nullable(frequency(detail)),
                     "status", stale == null ? null : stale ? "discontinued" : "active",
                     "last_observation", day == null ? null : day.toString(), "successor", successor, "note", note));
         });

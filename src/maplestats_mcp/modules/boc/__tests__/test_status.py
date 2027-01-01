@@ -240,3 +240,9 @@ async def test_observations_ended_before_today_reuse_the_newer_data_request(http
     assert result.series["FXUSDCAD"].last_observation == date(2026, 11, 6)
     assert result.series["FXUSDCAD"].status == "active"
     assert len(httpx_mock.get_requests()) == 2  # one recent=1 serves both checks
+
+
+def test_a_series_without_metadata_has_the_frequency_of_its_dates():
+    # M.BCPI: calc_deflate took its single value of January for a year.
+    brief = client._series_info_from_json({"M.BCPI": {"dateFormat": "monthly"}})["M.BCPI"]
+    assert brief.frequency == "monthly"
