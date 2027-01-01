@@ -41,7 +41,8 @@
 #' `maple_worldbank()` reads one World Development Indicators series, annual,
 #' for Canada and the OECD members named in `compare` or in
 #' `filter(country_code %in% )`; `"G7"` and `"OECD"` (the World Bank's
-#' aggregate) work too.
+#' aggregate) work too. `indicator` holds the series' name, which states its
+#' unit.
 #'
 #' `maple_oecd()` compares Canada with other countries on one named OECD
 #' indicator, e.g. `"unemployment_rate"`, `"inflation"`, `"real_gdp_growth"`
@@ -213,7 +214,10 @@ trade_requests <- function(query, chosen, start, end, tail_n) {
   }
   from <- max(from, first)
   if (from > to) {
-    return(list())
+    maplestats_abort(paste0(
+      "StatCan publishes this trade from ", published[["first_period"]],
+      " to ", published[["latest_period"]], "."
+    ))
   }
 
   one <- expand.grid(
@@ -559,6 +563,9 @@ country_rows <- function(payload) {
       country = country[["country_name"]] %||% country[["area_name"]],
       value = field_number(points, "value")
     )
+    if (!is.null(payload[["indicator_name"]])) {
+      rows$indicator <- payload[["indicator_name"]]
+    }
     if (!is.null(country[["unit"]])) {
       rows$unit <- country[["unit"]]
       rows$status <- field_text(points, "status")

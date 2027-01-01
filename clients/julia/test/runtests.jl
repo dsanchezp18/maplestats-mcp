@@ -219,10 +219,27 @@ end
         plan(q) = first(MapleStats.federal_plan(q))[1]
         census = filter(maple_census(1; client); geography="Calgary")
         @test plan(census)["geography_codes"] == ["Calgary"]
+        numbered = filter("characteristic_code" => 1, maple_census(; client))
+        numbered = filter("geography" => "Calgary", numbered)
+        @test plan(numbered)["characteristic_codes"] == ["1"]
         @test plan(last(maple_climate("3031092"; client), 5))["sortby"] == "-LOCAL_DATE"
         world = maple_worldbank("X"; compare="G7", client)
         @test plan(last(world, 3))["most_recent"] == 3
         @test plan(maple_oecd("inflation"; client))["start_period"] == "1950"
+    end
+
+    @testset "World Bank rows name the indicator, which states the unit" begin
+        server = FakeServer()
+        country = Dict(
+            "country_code" => "CAN",
+            "country_name" => "Canada",
+            "observations" => [Dict("year" => 2025, "value" => 1)],
+        )
+        server.override = answer_with(
+            Dict("indicator_name" => "Population, total", "countries" => [country])
+        )
+        data = collect(maple_worldbank("SP.POP.TOTL"; client=fake_client(server)))
+        @test data.indicator == ["Population, total"]
     end
 
     @testset "one session; tools go through call_tool" begin

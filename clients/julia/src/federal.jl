@@ -147,6 +147,10 @@ function sendable(q::Query, column, values)
            !haskey(get(q.arguments, "filters", Dict()), column)
 end
 
+as_text(value::Integer) = string(value)
+as_text(values::Union{AbstractVector,AbstractSet,Tuple}) = map(as_text, collect(values))
+as_text(other) = other
+
 """What the server is asked to select, the period range, `last`, and the steps left."""
 function federal_steps(q::Query)
     chosen = Dict{String,Vector{String}}()
@@ -159,6 +163,10 @@ function federal_steps(q::Query)
             tailed = true
         elseif name != "" && !(condition isa Columnwise)
             column = clean_name(name)
+            # Characteristic numbers are text in the rows.
+            if q.kind == :census && column == "characteristic_code"
+                condition = as_text(condition)
+            end
             values = kept_values(condition)
             if values !== nothing && !haskey(chosen, column) && sendable(q, column, values)
                 chosen[column] = values

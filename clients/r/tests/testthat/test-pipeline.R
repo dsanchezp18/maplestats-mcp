@@ -339,3 +339,26 @@ test_that("census, climate and country queries ask what filter() says", {
   oecd <- maple_oecd("inflation", client = test_client())
   expect_equal(plan(oecd)$start_period, "1950")
 })
+
+test_that("trade dates with nothing published are an error, not a crash", {
+  server <- local_fake_server()
+  server$override <- answer_with(list(
+    first_period = "2026-01", latest_period = "2026-04"
+  ))
+  query <- maple_trade("imports", "87", client = test_client()) |>
+    dplyr::filter(ref_date >= "2030")
+  expect_error(dplyr::collect(query), "from 2026-01 to 2026-04")
+})
+
+test_that("World Bank rows name the indicator, which states the unit", {
+  server <- local_fake_server()
+  server$override <- answer_with(list(
+    indicator_name = "Population, total",
+    countries = list(list(
+      country_code = "CAN", country_name = "Canada",
+      observations = list(list(year = 2025, value = 1))
+    ))
+  ))
+  query <- maple_worldbank("SP.POP.TOTL", client = test_client())
+  expect_equal(dplyr::collect(query)$indicator, "Population, total")
+})
