@@ -582,6 +582,27 @@ public final class StataMain {
      * when the data in memory have it among others: Alberta's values are not Ontario's. With
      * append, also those the data in memory hold.
      */
+    /** The text variable in memory that has this member among others, under a name that is not a dimension's. */
+    private static String holder(Table table, String member) {
+        for (int variable = 1; variable <= Data.getVarCount(); variable++) {
+            String name = Data.getVarName(variable);
+            if (!Data.isVarTypeStr(variable) || table.dimensions.stream().anyMatch(d -> d.option.equals(name))) {
+                continue;
+            }
+            boolean held = false;
+            boolean others = false;
+            for (long row = 1; row <= Data.getObsTotal(); row++) {
+                boolean same = member.equals(Data.getStr(variable, row));
+                held |= same;
+                others |= !same;
+                if (held && others) {
+                    return name;
+                }
+            }
+        }
+        return null;
+    }
+
     private static List<Integer> keys(Table table, List<Table.Member> first, List<Integer> varying,
             List<Integer> named, boolean rows) {
         List<Integer> out = new ArrayList<>(varying);
@@ -602,10 +623,23 @@ public final class StataMain {
         for (int i : named) {
             String option = table.dimensions.get(i).option;
             int variable = varying.contains(i) ? 0 : Data.getVarIndex(option);
+            String member = first.get(i).name;
             if (variable < 1) {
+                String renamed = rows && !varying.contains(i) ? holder(table, member) : null;
+                if (renamed != null) {
+                    throw new MapleStatsException(111, Text.of("option merge: " + renamed + " in memory has " + member
+                                    + ", but long matches on a variable called " + option + ": rename " + renamed + " " + option
+                                    + ", or leave out long to give every row the same values",
+                            "option merge : " + renamed + " en mémoire contient " + member
+                                    + ", mais long apparie selon une variable appelée " + option + " : tapez rename " + renamed + " "
+                                    + option + ", ou retirez long pour donner les mêmes valeurs à toutes les lignes"));
+                }
+                if (rows && i == 0 && !varying.contains(i)) {
+                    paragraph(0, "(" + Text.of("no variable " + option + " in memory, so every row gets the values of ",
+                            "aucune variable " + option + " en mémoire : chaque ligne reçoit les valeurs de ") + plain(member) + ")");
+                }
                 continue;
             }
-            String member = first.get(i).name;
             if (!Data.isVarTypeStr(variable)) {
 
                 // A number with value labels, as encode makes: its places cannot be compared here.

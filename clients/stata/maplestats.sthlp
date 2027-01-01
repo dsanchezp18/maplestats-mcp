@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.15}{...}
+{* *! maplestats 0.6.16}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -204,7 +204,8 @@ Find a tool with {cmd:maplestats search}, see its options with
 {cmd:maplestats describe}, and load its rows with {cmd:maplestats get}.
 
 {pstd}
-{cmd:maplestats} needs Stata 17 or newer and an internet connection. It uses the
+{cmd:maplestats} needs Stata 17 or newer and an internet connection. It was tested on
+Stata 18 for Windows. It uses the
 Java that comes with Stata, so there is nothing else to install.
 
 
@@ -316,7 +317,8 @@ already have a variable of the new one's name, it stops: name the new series.
 date and on the dimensions with several members, such as {cmd:geography}, or with one that
 the data in memory have among others. The data in
 memory need a text variable of the same name, with the names the table uses; the command
-lists the ones it has no rows for. The new variable is called what {opt names()} says, or
+lists the ones it has no rows for, and stops when your variable with the member typed has
+another name. The new variable is called what {opt names()} says, or
 after the member typed.
 
 {phang}
@@ -346,7 +348,7 @@ as a new row. In a
 variable that holds several series, or with rows of other sources, nothing is left out, and
 the command says when rows or dates repeat. Nor is anything left out of a variable per series
 whose values changed since {cmd:maplestats} loaded them, for example with Stata's own
-{helpb append} or {helpb drop}: it may hold another series.
+{helpb append} or {helpb drop}: it may hold another series, and the command says so.
 
 {phang}
 {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)} puts the rows in a new
@@ -560,6 +562,7 @@ publisher could not be reached, or the server refused the request. 900: the resu
 {synopt:{cmd:r(k)}}number of variables{p_end}
 {synopt:{cmd:r(n_citations)}}number of citations{p_end}
 {synopt:{cmd:r(n_available)}}number of rows the source has for the call; more than were loaded when some are missing{p_end}
+{synopt:{cmd:r(n_matched)}}the same number, under its name in version 0.5.0{p_end}
 {synopt:{cmd:r(n_merged)}}with {opt merge}, observations that found their period{p_end}
 {synopt:{cmd:r(n_unmatched)}}with {opt merge}, observations that did not{p_end}
 {synopt:{cmd:r(n_failed)}}number of series that could not be read{p_end}
@@ -584,7 +587,8 @@ publisher could not be reached, or the server refused the request. 900: the resu
 {pstd}
 {cmd:maplestats table} adds {cmd:r(table)}, {cmd:r(title)}, {cmd:r(dimensions)},
 {cmd:r(vectors)} and {cmd:r(n_missing)}, the number of member combinations the table has
-no series for. {cmd:maplestats find} stores {cmd:r(N)}, {cmd:r(tables)} and
+no series for, and {cmd:r(place)}, the member of the table's first dimension, most often the
+geography, of the first series. {cmd:maplestats find} stores {cmd:r(N)}, {cmd:r(tables)} and
 {cmd:r(series)}. {cmd:maplestats deflate} stores {cmd:r(varlist)}, {cmd:r(base)},
 {cmd:r(geography)} and {cmd:r(timevar)}.
 
