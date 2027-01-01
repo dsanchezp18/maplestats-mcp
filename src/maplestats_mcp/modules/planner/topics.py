@@ -3503,6 +3503,43 @@ STATCAN_DAILY = Topic(
 )
 TOPICS = (*TOPICS, STATCAN_DAILY)
 
+# "When is the next CPI release?" matched only the inflation topic, whose steps read the
+# latest figures; none named the release calendar. EN and FR, normalized text.
+_NEXT_RELEASE = (
+    r"\bnext\b[^.?!]{0,60}\b(?:release|publication|cpi|lfs|gdp|labour force survey"
+    r"|(?:inflation|jobs?) (?:figures?|data|numbers?|report))\b"
+)
+_WHEN_OUT = (
+    r"\bwhen (?:will|is|are|does|do)\b[^.?!]{0,60}\b(?:released?|published?|publish"
+    r"|comes? out|due out)\b"
+)
+_PROCHAINE_DIFFUSION = (
+    r"\bprochaine?s?\b[^.?!]{0,60}\b(?:diffusion|publication|ipc|epa|pib"
+    r"|enquete sur la population active)\b"
+    r"|\bquand\b[^.?!]{0,60}\b(?:sort|sortira|sortiront|paraitra|parait|seront? publie\w*)\b"
+)
+
+RELEASE_DATES = Topic(
+    "release_dates",
+    "When StatCan releases come out next",
+    (
+        "release date",
+        "release calendar",
+        "release schedule",
+        "calendrier de diffusion",
+        "date de diffusion",
+    ),
+    (
+        PlanStep("statcan_daily_get_release_calendar", "when the next release comes out"),
+        PlanStep(
+            "statcan_daily_get_upcoming_releases",
+            "everything scheduled in the next two weeks, and the year's release-dates PDF",
+        ),
+    ),
+    patterns=(_NEXT_RELEASE, _WHEN_OUT, _PROCHAINE_DIFFUSION),
+)
+TOPICS = (*TOPICS, RELEASE_DATES)
+
 # Since November 2026 StatCan answers some automated requests with a Cloudflare
 # check scripts cannot pass; which services it blocks has changed day to day.
 STATCAN_ACCESS = Topic(

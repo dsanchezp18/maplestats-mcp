@@ -53,7 +53,7 @@ async def main() -> bool:
     older = await client.list_editions(year=2018, lang="fr")
     ok &= _check(
         "list_editions 2018 (fr)",
-        len(older.editions) == 4 and older.editions[0].access_zip_url.endswith("-fra.zip"),
+        len(older.editions) == 4 and older.editions[0].source_url.endswith("-fra.zip"),
         [(e.edition, str(e.effective_date)) for e in older.editions],
     )
     commented = await client.list_editions(year=2023)
@@ -85,7 +85,9 @@ async def main() -> bool:
     rates = {r.code: r.text for r in dairy.item.rates} if dairy.item else {}
     ok &= _check(
         "lookup 0401.10.10 (latest): supply-managed, no CUSMA Mexico rate",
-        dairy.item is not None and dairy.item.mfn == "7.5 %" and "MXT" not in rates,
+        dairy.item is not None
+        and (dairy.item.mfn or "").replace(" ", "") == "7.5%"
+        and "MXT" not in rates,
         rates,
     )
 
@@ -96,7 +98,8 @@ async def main() -> bool:
         f"{heading.total_children} children, first {[c.tariff for c in heading.children[:4]]}",
     )
 
-    long_text = await client.lookup("9913.00.00")
+    # An Access edition: CBSA's Excel files cut long description cells.
+    long_text = await client.lookup("9913.00.00", edition="2026-2")
     description = long_text.item.description if long_text.item else ""
     ok &= _check(
         "lookup 9913.00.00 joins DESC1 and DESC2",

@@ -581,6 +581,7 @@ async def summary(
 
     summaries: list[SeriesSummary] = []
     flagged: list[str] = []
+    unfinished: list[str] = []
     for one in loaded:
         ppy, by_period = compute.periods(one, freq, aggregation, lang)
         keys = sorted(k for k in by_period if (not first or k >= first) and (not last or k <= last))
@@ -588,7 +589,7 @@ async def summary(
             # A year still in progress has no value: the latest periods are the latest
             # with one.
             while keys and by_period[keys[-1]] is None:
-                keys.pop()
+                unfinished.append(f"{one.info.id} {period_label(keys.pop(), ppy)}")
             keys = keys[-latest_n:]
         points: list[tuple[date, float]] = [(k, v) for k in keys if (v := by_period[k]) is not None]
         if not points:
@@ -650,7 +651,21 @@ async def summary(
             "variation = dernière − première ; change_percent = (dernière ÷ première − 1) × 100. "
             "Valeurs en unités complètes.",
         ),
-        notes=compute.flag_note(flagged, lang),
+        # Named: in January the year just ended lacks December, and the summary stops a year short.
+        notes=compute.flag_note(flagged, lang)
+        + (
+            [
+                pick(
+                    lang,
+                    f"Left out, with no value yet (periods not all published): "
+                    f"{'; '.join(unfinished)}.",
+                    f"Périodes laissées de côté, encore sans valeur (pas toutes publiées) : "
+                    f"{'; '.join(unfinished)}.",
+                )
+            ]
+            if unfinished
+            else []
+        ),
         provenance=_provenance(loaded, "calc.SummaryResult", lang),
     )
 

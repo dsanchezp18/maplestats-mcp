@@ -603,6 +603,8 @@ def plan(question: str, lang: str = "en") -> QueryPlan:
     scored.sort(
         key=lambda item: (
             item[1].key == "wages_by_education",
+            # A question about a release date wants the calendar before the figures.
+            item[1].key == "release_dates",
             (uk_question and item[1].key == "united_kingdom")
             or (us_question and item[1].key == "united_states"),
             item[0],

@@ -16,9 +16,21 @@ class TariffEdition(BaseModel):
     edition: str = Field(description="CBSA's label without the T, e.g. '2026-2' or '2026'.")
     effective_date: date
     year: int
-    access_zip_url: str = Field(description="The Microsoft Access file this module reads.")
+    access_zip_url: str | None = Field(
+        default=None,
+        description="The Microsoft Access zip this module reads; null from T2026-3, when "
+        "CBSA stopped posting it (see excel_url).",
+    )
+    excel_url: str | None = Field(
+        default=None, description="The Excel file, read when there is no Access zip."
+    )
     pdf_url: str | None = None
     html_url: str | None = Field(default=None, description="The tariff by chapter, as web pages.")
+
+    @property
+    def source_url(self) -> str:
+        """The file the lines are read from."""
+        return self.access_zip_url or self.excel_url or ""
 
 
 class TariffEditions(BaseModel):

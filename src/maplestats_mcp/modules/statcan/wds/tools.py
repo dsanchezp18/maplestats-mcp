@@ -604,7 +604,10 @@ async def _period_window(
     if since is not None and request.active:
         code = int(cube.get("frequencyCode") or 0)
         since = transforms.start_to_fetch(since, request, [transforms.FREQUENCY_PPY.get(code)])
-    return (first, last), wds_table.periods_to_ask(cube, since.isoformat() if since else None)
+    # At least one: a start after the table's last period counted zero or fewer periods back,
+    # and the caller was told "latest_n must be 1 or more" instead of "no observation".
+    periods = wds_table.periods_to_ask(cube, since.isoformat() if since else None)
+    return (first, last), max(1, periods)
 
 
 def _within(

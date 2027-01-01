@@ -384,3 +384,12 @@ def test_a_country_comparison_gets_the_international_tools():
     assert plan.topics[0].steps[0].tool == "who_compare_countries"
     assert not client.plan("House prices in British Columbia").out_of_scope
     assert "united_kingdom" in {t.topic for t in client.plan("British inflation").topics}
+
+
+def test_a_next_release_question_starts_with_the_release_calendar():
+    for question, lang in (
+        ("When is the next CPI release?", "en"),
+        ("Quand sort le prochain IPC ?", "fr"),
+    ):
+        first = client.plan(question, lang).topics[0]
+        assert first.steps[0].tool == "statcan_daily_get_release_calendar"

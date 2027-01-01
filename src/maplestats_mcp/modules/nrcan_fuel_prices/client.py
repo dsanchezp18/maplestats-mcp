@@ -363,6 +363,13 @@ async def get_prices(
     # The year the latest rows come from: the one asked for, or last year when this
     # year's page is still empty and the reach-back below supplies every row.
     rows_year = asked_year
+    # A year NRCan has no monthly table for is answered with the latest one: priceYear=2027
+    # and 2030 both gave the 2026 table on 2027-01-01. The rows' own year is reported.
+    answered = max((int(row["period"][:4]) for row in parsed), default=None)
+    substituted: int | None = None
+    if asked_year is not None and answered is not None and answered < asked_year:
+        substituted, first_year, rows_year = asked_year, answered, answered
+        fetched = [(answered, url)]
     # The year in progress holds few periods early on (none until the first Tuesday of
     # January), so the latest periods of a call with no year also come from the year
     # before. One extra year only: a longer reach needs `year`.
@@ -422,6 +429,16 @@ async def get_prices(
     # monthly comes back weekly, checked 2026-11-24): the caption says which it is.
     served = _caption_frequency(caption) or frequency
     notes: list[str] = []
+    if substituted is not None:
+        notes.append(
+            fr_or_en(
+                lang,
+                f"NRCan publishes no {substituted} {served} prices yet: its page answered "
+                f"with {rows_year}, and these are {rows_year} figures.",
+                f"RNCan ne publie pas encore de prix ({served}) pour {substituted} : sa page "
+                f"a répondu avec {rows_year} ; ce sont les chiffres de {rows_year}.",
+            )
+        )
     if served != frequency:
         notes.append(
             fr_or_en(

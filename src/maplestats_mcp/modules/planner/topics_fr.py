@@ -1423,6 +1423,9 @@ FR: dict[str, str] = {
         "toujours aux scripts, et chaque erreur nomme l'accès le plus proche qui fonctionne "
         "encore."
     ),
+    "When StatCan releases come out next": (
+        "La date des prochaines diffusions de Statistique Canada"
+    ),
     # The Daily
     "The Daily: StatCan's release articles, their text and PDFs": (
         "Le Quotidien : les communiqués de Statistique Canada, leur texte et leurs PDF"
