@@ -82,6 +82,7 @@ _NOT_DATA = (
     "calc_count_changes",
     "calc_summary",
     "cpi_personal_index",
+    "city_profile",
 )
 # Tools that return documents or text (articles, release notices,
 # regulations), not data: no script is written for them.

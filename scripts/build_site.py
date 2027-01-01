@@ -390,6 +390,7 @@ SOURCES: dict[str, Source] = {
     "cpi": Source(
         "Household inflation estimates", "Estimations d'inflation des ménages", "utility"
     ),
+    "city": Source("City profiles and comparisons", "Profils et comparaisons de villes", "utility"),
     "calc": Source("Calculations across series", "Calculs entre séries", "utility"),
     "calgary": Source(
         "City of Calgary: building permits and community populations",
