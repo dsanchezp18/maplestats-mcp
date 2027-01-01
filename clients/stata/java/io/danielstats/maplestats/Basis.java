@@ -22,8 +22,13 @@ public final class Basis {
     // What a title or a member says and a unit does not: "Real GDP", "Unadjusted - constant".
     private static final Pattern REAL_NAME = Pattern.compile(
             "(?<!of )\\breal (gross|net|gdp|domestic product|manufacturing)\\b|real \\(volume\\)|termes réels|valeur réelle"
-                    + "|produit intérieur (brut )?(\\(pib\\) )?réel|(^|; ?| - )constante?s?(?= ?(;|$))",
+                    + "|produit intérieur (brut )?(\\(pib\\) )?réel|(^|; ?| - )constante?s?(?= ?(;|$))"
+                    + "|chained [^;]{0,20}volume|volume [^;]{0,20}en cha[iî]ne",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    // 20-10-0005 gives its price index the unit "Dollars".
+    private static final Pattern PRICE_INDEX = Pattern.compile(
+            "chained price index|indice fisher en cha[iî]ne des prix", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern CURRENT = Pattern.compile(
             "\\bcurrent (\\w+ )?(dollars?|prices?)\\b|\\b(dollars|prix)\\b[^;]{0,40}\\bcourants\\b"
                     + "|(^|; ?| - )(current|courante?s?)(?= ?(;|$))",
@@ -61,7 +66,7 @@ public final class Basis {
         if (REAL.matcher(unit).find() || constant(members)) {
             return "real";
         }
-        if (INDEX.matcher(unit).find()) {
+        if (INDEX.matcher(unit).find() || PRICE_INDEX.matcher(members).find()) {
             return "index";
         }
         if (!unit.isEmpty() && !MONEY.matcher(unit).find()) {

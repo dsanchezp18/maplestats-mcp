@@ -359,7 +359,10 @@ index of its month, and the value of a series published every few years that of 
 {cmd:deflate} stops on a variable that is not in current dollars (constant or chained
 dollars, percentages, indexes, counts) or that holds series of different frequencies; use
 {cmd:if} to keep to the rows it can take. It reads this in the unit, then in the names of
-the members, then in the table's title. A variable added by {cmd:merge}, or whose {cmd:unit}
+the members, then in the table's title. It does not detect series in foreign currency:
+table 10-10-0127, for one, is in US dollars. These checks cover only the variables that
+maplestats loaded, as it loaded them, not copies, series added with {helpb append} or
+values changed since. A variable added by {cmd:merge}, or whose {cmd:unit}
 or {cmd:vector_id} was dropped, is judged as a whole, whatever {cmd:if} says. The values of a fiscal or academic year are
 divided by the index of the calendar year of their date, with a warning. The new
 variables are called {it:varname}{cmd:_real}, or what {opt generate()} says. The index is

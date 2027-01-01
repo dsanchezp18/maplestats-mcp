@@ -106,6 +106,9 @@ class ClientTest(unittest.TestCase):
             ("Dollars", "Aux prix de marché constants de 2017", both, "real"),
             ("Dollars", "Saint-Constant, Quebec;Income", both, ""),
             ("Dollars, 1992", "", "", "real"),
+            ("Dollars", "Canada;Retail sales Chained Fisher volume index (2017)", "", "real"),
+            ("Dollars", "Ventes, l'indice de volume Fisher en chaîne (2017)", "", "real"),
+            ("Dollars", "Canada;Total, all chain stores;Retail sales", "Volume", ""),
         ]
         requests = [{"do": "basis", "unit": u, "text": m, "title": t} for u, m, t, _ in cases]
         answers = [answer["value"] for answer in self.ask(*requests)]

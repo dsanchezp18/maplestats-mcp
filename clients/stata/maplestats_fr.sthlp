@@ -375,7 +375,10 @@ tous les quelques ans celui de son année. {cmd:deflate} s'arrête sur une varia
 pas en dollars courants (dollars constants ou enchaînés, pourcentages, indices, dénombrements)
 ou qui contient des séries de fréquences différentes; {cmd:if} permet de s'en tenir aux
 lignes qu'il accepte. Il le lit dans l'unité, puis dans les noms des membres, puis dans le
-titre du tableau. Une variable ajoutée par {cmd:merge}, ou dont {cmd:unit} ou
+titre du tableau. Il ne détecte pas les séries en devises : le tableau 10-10-0127, par
+exemple, est en dollars américains. Ces vérifications ne portent que sur les variables
+chargées par maplestats, telles qu'il les a chargées, et non sur des copies, des séries
+ajoutées avec {helpb append} ou des valeurs modifiées depuis. Une variable ajoutée par {cmd:merge}, ou dont {cmd:unit} ou
 {cmd:vector_id} a été supprimée, est jugée en entier, quoi que dise {cmd:if}. Les valeurs d'un exercice financier ou d'une année scolaire sont
 divisées par l'indice de l'année civile de leur date, avec un avertissement. Les nouvelles variables s'appellent {it:var}{cmd:_real}, ou ce que dit
 {opt generate()}. L'indice est celui du Canada, à moins que {opt geography()} ne nomme un
