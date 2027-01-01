@@ -72,27 +72,38 @@ ask_hmip <- function(path, lang, query = NULL, form = NULL) {
   response
 }
 
-hmip_page <- function(path, lang, query = NULL) {
+# What `read` finds in a page, kept for an hour. `read` stops at a page without
+# what it looks for, such as a maintenance notice, so that one is never kept.
+read_hmip <- function(path, lang, query, read) {
   remembered(paste(c("cmhc", lang, path, unlist(query)), collapse = "|"), \() {
     ask_hmip(path, lang, query) |>
-      httr2::resp_body_string(encoding = "UTF-8")
+      httr2::resp_body_string(encoding = "UTF-8") |>
+      read()
   })
 }
 
 html_text <- function(text) {
   text |>
     stringr::str_remove_all("<[^>]*>") |>
-    stringr::str_replace_all("&#x?[0-9a-fA-F]+;", \(entity) {
-      hex <- stringr::str_detect(entity, "x")
-      digits <- stringr::str_remove_all(entity, "[&#x;]")
-      code <- strtoi(digits, base = ifelse(hex, 16L, 10L))
-      purrr::map_chr(code, intToUtf8)
+    stringr::str_replace_all("&(#[xX]?[0-9a-fA-F]+|[a-z]+);", \(entities) {
+      purrr::map_chr(entities, entity_text)
     }) |>
-    stringr::str_replace_all(c(
-      "&nbsp;" = "\u00a0", "&quot;" = "\"", "&apos;" = "'",
-      "&lt;" = "<", "&gt;" = ">", "&amp;" = "&"
-    )) |>
     stringr::str_trim()
+}
+
+# The character of one entity: "&#233;", "&#xE9;" or "&amp;". An unknown name
+# stays as it is.
+entity_text <- function(entity) {
+  number <- stringr::str_match(entity, "^&#([xX]?)([0-9a-fA-F]+);$")
+  if (!is.na(number[[1]])) {
+    base <- if (nzchar(number[[2]])) 16L else 10L
+    return(intToUtf8(strtoi(number[[3]], base = base)))
+  }
+  named <- c(
+    "&nbsp;" = "\u00a0", "&quot;" = "\"", "&apos;" = "'",
+    "&lt;" = "<", "&gt;" = ">", "&amp;" = "&"
+  )
+  dplyr::coalesce(unname(named[entity]), entity)
 }
 
 # The links of a page that match `pattern`: one row each, with the tag's
@@ -138,33 +149,38 @@ records <- function(table) {
 # ---- Places ------------------------------------------------------------------
 
 cmhc_provinces <- function(arguments) {
-  page <- hmip_page(
-    "Navigation/ProvincesByCountry", arguments$lang, list(countryId = "1")
+  provinces <- read_hmip(
+    "Navigation/ProvincesByCountry", arguments$lang, list(countryId = "1"),
+    \(page) {
+      links <- page_links(page, "data-type=\"Province\"")
+      if (nrow(links) == 0) {
+        page_changed("list of provinces")
+      }
+      records(tibble::tibble(
+        name = links$label, id = link_attribute(links$tag, "data-id")
+      ))
+    }
   )
-  links <- page_links(page, "data-type=\"Province\"")
-  if (nrow(links) == 0) {
-    page_changed("list of provinces")
-  }
-  list(provinces = records(tibble::tibble(
-    name = links$label, id = link_attribute(links$tag, "data-id")
-  )))
+  list(provinces = provinces)
 }
 
 # Every metropolitan area the portal lists, by province.
 metro_areas <- function(lang) {
   provinces <- cmhc_provinces(list(lang = lang))$provinces
   purrr::map(provinces, \(province) {
-    page <- hmip_page(paste0("Navigation/MetsByProvince/", province$id), lang)
-    links <- page_links(page, "data-type=\"MetropolitanMajorArea\"")
+    path <- paste0("Navigation/MetsByProvince/", province$id)
+    read_hmip(path, lang, NULL, \(page) {
+      links <- page_links(page, "data-type=\"MetropolitanMajorArea\"")
 
-    # A territory may have none: its list is there, and empty.
-    listed <- stringr::str_detect(page, "MetropolitanMajorAreaContainer")
-    if (nrow(links) == 0 && !listed) {
-      page_changed("list of metropolitan areas")
-    }
-    tibble::tibble(
-      id = link_attribute(links$tag, "data-id"), name = links$label
-    )
+      # A territory may have none: its list is there, and empty.
+      listed <- stringr::str_detect(page, "MetropolitanMajorAreaContainer")
+      if (nrow(links) == 0 && !listed) {
+        page_changed("list of metropolitan areas")
+      }
+      tibble::tibble(
+        id = link_attribute(links$tag, "data-id"), name = links$label
+      )
+    })
   }) |>
     dplyr::bind_rows() |>
     dplyr::distinct(.data$id, .keep_all = TRUE)
@@ -215,7 +231,14 @@ hmip_place <- function(arguments) {
 # ---- Tables on offer ---------------------------------------------------------
 
 cmhc_categories <- function(arguments) {
-  page <- hmip_page("TableMapChart", arguments$lang, hmip_place(arguments))
+  place <- hmip_place(arguments)
+  categories <- read_hmip(
+    "TableMapChart", arguments$lang, place, read_categories
+  )
+  list(categories = categories)
+}
+
+read_categories <- function(page) {
   links <- page_links(page, "data-category-link=\"true\"")
   categories <- tibble::tibble(
     category_level_1 = link_parameter(links$tag, "categoryLevel1"),
@@ -226,19 +249,24 @@ cmhc_categories <- function(arguments) {
   if (nrow(categories) == 0) {
     page_changed("list of series")
   }
-  list(categories = records(categories))
+  records(categories)
 }
 
 # The breakdowns of a table. The portal lists those of its columns under "By:"
 # and those of its rows under "Display Options:".
 cmhc_options <- function(arguments) {
-  page <- hmip_page(
+  options <- read_hmip(
     "TableMapChart/TableCategory", arguments$lang,
     c(hmip_place(arguments), list(
       CategoryLevel1 = arguments$category_level_1,
       CategoryLevel2 = arguments$category_level_2
-    ))
+    )),
+    read_options
   )
+  list(field_options = options)
+}
+
+read_options <- function(page) {
   lists <- stringr::str_match_all(
     page, "<h4[^>]*>([^<]*)</h4>\\s*<ol\\b([^>]*)>([\\s\\S]*?)</ol>"
   )[[1]]
@@ -259,36 +287,41 @@ cmhc_options <- function(arguments) {
   if (nrow(options) == 0) {
     page_changed("breakdowns for this table")
   }
-  options <- options |>
+  options |>
     dplyr::filter(!is.na(.data$breakdown)) |>
     dplyr::distinct(
       .data$column_field, .data$row_field, .data$breakdown,
       .keep_all = TRUE
-    )
-  list(field_options = records(options))
+    ) |>
+    records()
 }
 
 # ---- A table -----------------------------------------------------------------
 
 # The table the portal finds for these names: its number, filters and editions.
 hmip_table <- function(arguments, lang) {
-  page <- hmip_page(
+  read_hmip(
     "TableMapChart/TableMatchingCriteria", lang,
     c(hmip_place(arguments), list(
       CategoryLevel1 = arguments$category_level_1,
       CategoryLevel2 = arguments$category_level_2,
       ColumnField = arguments$column_field,
       RowField = arguments$row_field
-    ))
+    )),
+    read_model
   )
+}
+
+read_model <- function(page) {
   model <- stringr::str_match(page, "data-table-model=\"([^\"]*)\"")[[2]]
   table <- if (!is.na(model)) {
     jsonlite::fromJSON(html_text(model), simplifyVector = FALSE)
   }
   if (is.null(table[["TableId"]]) || is.null(table[["GeographyTypeId"]])) {
-    maplestats_abort(
-      "CMHC's portal has no table for this combination of names and place."
-    )
+    maplestats_abort(paste(
+      "CMHC's portal gave no table for this combination of names and place.",
+      "It may also be down: try again later if the names are right."
+    ))
   }
   table
 }
@@ -429,15 +462,79 @@ cmhc_table <- function(arguments) {
   typed <- stringr::str_subset(names(filters), "^dwelling_type")
   dwelling <- if (length(typed) > 0) filters[[typed[[1]]]]
 
+  coverage <- cmhc_coverage(table, arguments, lang)
+  if (!is.null(coverage)) {
+    rlang::inform(coverage, class = "maplestats_message")
+  }
   list(
     rows = rows,
     geography_name = geography,
     dwelling_type = dwelling,
     citation = cmhc_citation(table, geography, period, dwelling, lang),
     provenance = publisher_provenance(
-      "cmhc", paste0(cmhc_url, lang, "/", path), lang, cmhc_licence
+      "cmhc", paste0(cmhc_url, lang, "/", path), lang, cmhc_licence,
+      coverage = coverage
     )
   )
+}
+
+# Which places a national or provincial construction table covers, from its own
+# title, or NULL. For starts over time the portal picks its table by language:
+# monthly and larger centres only in English, quarterly and all areas in French.
+cmhc_coverage <- function(table, arguments, lang) {
+  if (!arguments$geography_type %in% c("Country", "Province")) {
+    return(NULL)
+  }
+  title <- spelling(table[["TableName"]] %||% "")
+  series <- spelling(arguments$category_level_2)
+  actual <- series %in%
+    c("starts actual", "mises en chantier d habitations donnees reelles")
+  starts <- actual ||
+    series %in% c("starts saar", "mises en chantier d habitations dda")
+  centres <- stringr::str_detect(
+    title, "at least 10 000 people|au moins 10 000 habitants"
+  )
+  everywhere <- stringr::str_detect(
+    title, "urbaines et regions rurales confondues"
+  )
+  other_table <- actual && arguments$column_field == "1" &&
+    arguments$row_field == "TIMESERIES"
+  words <- if (lang == "fr") {
+    c(
+      paste(
+        "Ne couvre que les centres de 10 000 habitants ou plus, et non toutes",
+        "les r\u00e9gions."
+      ),
+      paste(
+        "Mises en chantier dans toutes les r\u00e9gions\u00a0: tableaux",
+        "34-10-0158 (mensuel, d\u00e9saisonnalis\u00e9 au taux annuel) et",
+        "34-10-0135 (trimestriel) de Statistique Canada."
+      ),
+      "Couvre toutes les r\u00e9gions, urbaines et rurales.",
+      paste(
+        "Le portail anglais de la SCHL (lang='en') r\u00e9pond \u00e0 cette",
+        "demande par un autre tableau\u00a0: mensuel, centres de 10 000",
+        "habitants ou plus."
+      )
+    )
+  } else {
+    c(
+      "Covers centres of 10,000 people or more only, not all areas.",
+      paste(
+        "Starts in all areas: StatCan tables 34-10-0158 (monthly, seasonally",
+        "adjusted at annual rates) and 34-10-0135 (quarterly)."
+      ),
+      "Covers all areas, urban and rural.",
+      paste(
+        "CMHC's French portal (lang='fr') answers this request with another",
+        "table: quarterly, all areas."
+      )
+    )
+  }
+  said <- words[c(
+    centres, centres && starts, !centres && everywhere, other_table
+  )]
+  if (length(said) > 0) paste(said, collapse = " ")
 }
 
 cmhc_citation <- function(table, geography, period, dwelling, lang) {

@@ -270,7 +270,7 @@ Nothing else from your session or files is sent.
 The data belong to their publishers. Read `attr(x, "provenance")$licence` and
 `$commercial_use` for the terms that apply to a result, and `$caveats` for what
 to know before you use a figure. Data read straight from a publisher carry the
-licence but not the server's notes on each series.
+licence, and for CMHC which places a table covers, but not the server's other notes.
 
 ## Every tool
 

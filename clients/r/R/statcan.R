@@ -104,7 +104,11 @@ table_metadata <- function(pid) {
 # What each code means, by code, in the language asked (English where French is
 # empty).
 code_texts <- function(lang) {
-  sets <- remembered("codes", \() wds_object(ask_wds("getCodeSets")))
+  sets <- remembered("codes", \() {
+    wds_object(ask_wds("getCodeSets")) %||% maplestats_abort(
+      "Statistics Canada gave no list of its codes. Try again later."
+    )
+  })
   texts <- function(set, code, text) {
     entries <- sets[[set]]
     found <- purrr::map_chr(entries, \(entry) {

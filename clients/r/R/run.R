@@ -729,7 +729,12 @@ statcan_rows <- function(payload, query) {
     if (query$kind == "vector") {
       rows$series_title <- context[["series_title"]] %||% NA_character_
     }
-    id <- series[["vector_id"]] %||% series[["coordinate"]]
+
+    # Census tables (98-10) have no vectors: each series is numbered 0.
+    id <- series[["vector_id"]] %||% 0
+    if (id == 0) {
+      id <- series[["coordinate"]] %||% id
+    }
     rows$.series <- as.character(id)
     rows
   }) |>

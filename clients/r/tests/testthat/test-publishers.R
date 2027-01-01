@@ -37,3 +37,33 @@ test_that("a publisher's browser check stops the call", {
   expect_error(ask_wds("getCodeSets"), class = "maplestats_blocked")
   expect_equal(asked, 1)
 })
+
+test_that("slice_tail() keeps each series of a table without vectors", {
+  series <- purrr::map(c("1.1", "2.1"), \(at) {
+    list(
+      vector_id = 0L, coordinate = at, context = list(),
+      observations = list(list(ref_period = "2021-01-01", value = 1))
+    )
+  })
+  rows <- statcan_rows(list(series = series), list(kind = "table"))
+  expect_equal(rows$.series, c("1.1", "2.1"))
+})
+
+test_that("a CMHC page is kept only once it is the page expected", {
+  the$read <- list()
+  withr::defer(the$read <- list())
+  page <- paste0(
+    "<a data-type=\"Province\" data-id=\"24\">",
+    "Qu&#xE9;bec &#233;t&#xe9; &amp;lt;</a>"
+  )
+  bodies <- c("<html>Maintenance</html>", page)
+  httr2::local_mocked_responses(\(req) {
+    body <- bodies[[1]]
+    bodies <<- bodies[-1]
+    httr2::response(200, body = charToRaw(body))
+  })
+  expect_error(cmhc_provinces(list(lang = "en")), "gave no list of provinces")
+  found <- cmhc_provinces(list(lang = "en"))$provinces
+  expect_equal(found[[1]]$name, "Qu\u00e9bec \u00e9t\u00e9 &lt;")
+  expect_equal(cmhc_provinces(list(lang = "en"))$provinces, found)
+})

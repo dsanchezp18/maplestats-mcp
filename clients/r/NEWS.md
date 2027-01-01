@@ -4,8 +4,12 @@
   `maple_cmhc()` read Statistics Canada, the Bank of Canada and CMHC directly, and
   work when the MapleStats server is down. Arguments, columns, values and citations
   are the same. `attr(x, "provenance")` holds fewer fields for them: the source, URL,
-  time and licence, without the server's notes. The other sources, `maple_search()`
+  time and licence, and for CMHC the coverage. The other sources, `maple_search()`
   and `maple_code()` still need the server.
+* `slice_tail()` on a 2021 Census table (98-10) keeps the latest periods of each
+  series; it kept one series in all.
+* `maple_cmhc()` says which places a national or provincial construction table
+  covers, and when the French and English portals give different tables.
 * A long daily StatCan series, such as a rate since 1960, comes back whole; it was
   refused as too large.
 * `maple_trade()`, `maple_census()`, `maple_climate()`, `maple_worldbank()` and
