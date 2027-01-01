@@ -86,7 +86,7 @@ SHAPES = {
         "total_rows": 2,
     },
     "counted": {"items": [{"n": 1}, {"n": 2}], "number_matched": 43, "number_returned": 2},
-    "uncounted": {"items": [{"n": 1}, {"n": 2}]},
+    "uncounted": {"items": [{"n": 1}, {"n": 2}], "notes": ["a: poor"]},
     "latest": {
         "series": [{"series_id": "A", "dimensions": [{"id": "x"}, {"id": "y"}]}],
         "rows": [{"series_id": "A", "date": "2026-12-22", "value": 5.02}],
@@ -205,7 +205,8 @@ def made_up(tool: str, arguments: dict) -> dict:
             str(vector)[0]
         ]
         periods = [f"{y}-{m:02d}-01" for y in range(2020, 2024) for m in range(1, 13, step)]
-        context = {"series_title": f"T{vector}", "unit": "Percent", "frequency": frequency}
+        unit = "Dollars" if str(vector)[2] == "2" else "Percent"
+        context = {"series_title": f"T{vector}", "unit": unit, "frequency": frequency}
         rows = [
             {"ref_period": day, "value": int(day.replace("-", ""))}
             for day in periods

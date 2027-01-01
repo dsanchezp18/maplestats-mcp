@@ -1,3 +1,4 @@
+import io.danielstats.maplestats.Basis;
 import io.danielstats.maplestats.Cache;
 import io.danielstats.maplestats.Cite;
 import io.danielstats.maplestats.Client;
@@ -75,6 +76,8 @@ public final class Driver {
                 return tidy;
             case "nothing":
                 throw Tidy.nothingFound("a_tool", request.get("payload"));
+            case "basis":
+                return Basis.problem(Json.text(request.get("unit")), text, Json.text(request.get("title")));
             case "series_label":
                 return Shape.seriesLabel(text);
             case "names":

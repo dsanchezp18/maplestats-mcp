@@ -79,6 +79,9 @@ public final class Shape {
     /** What deflate needs to know of each variable of values (see Basis). */
     public final Map<String, String> basis = new LinkedHashMap<>();
 
+    /** The vectors in constant dollars, of a result with one variable for all; null when rows cannot say. */
+    public List<String> real;
+
     public Shape(Object payload, List<Map<String, Object>> records, boolean all, boolean wide) {
         rows = records;
         Set<String> fields = fields();
@@ -299,6 +302,8 @@ public final class Shape {
         Set<Integer> lengths = new LinkedHashSet<>();
         String[] found = {"", ""};
         boolean[] twoEnds = {false};
+        List<String> constant = new ArrayList<>();
+        real = constant;
         vectors.forEach((id, own) -> {
             Map<String, Object> row = own.get(0);
             String word = Json.text(row.get("context.frequency"));
@@ -313,11 +318,19 @@ public final class Shape {
             String note = notes.getOrDefault(id, "");
             String transform = Json.text(row.get("context.transform"));
             String problem = transform.contains("pct_change") ? "percent" : transform.equals("index") ? "index"
-                    : Basis.problem(unit, Json.text(row.get("context.series_title")));
+                    : Basis.problem(unit, Json.text(row.get("context.series_title")), Json.text(row.get("context.table_title")));
             boolean span = TWO_ENDS.matcher(note).find();
             if (wide) {
                 basis.put("v" + id, Basis.write(months, problem, span, false, unit));
                 return;
+            }
+            if (problem.equals("real")) {
+                constant.add(id);
+            }
+
+            // A change in percent keeps the unit of its level in its rows.
+            if (transform.contains("pct_change") || transform.equals("index")) {
+                real = null;
             }
             lengths.add(months);
             twoEnds[0] |= span;
@@ -338,7 +351,7 @@ public final class Shape {
             String unit = Json.text(series.get("unit"));
             String transform = Json.text(series.get("transform"));
             String problem = transform.contains("pct_change") ? "percent" : transform.equals("index") ? "index"
-                    : Basis.problem(unit, Json.text(series.get("label")));
+                    : Basis.problem(unit, Json.text(series.get("label")), "");
             basis.put("values." + name, Basis.write(Math.max(0, Basis.months(Json.text(series.get("frequency")))),
                     problem, false, false, unit));
         });
