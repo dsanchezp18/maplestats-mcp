@@ -179,6 +179,23 @@ test_that("maple_download() reads a zip of a table, and says when blocked", {
   expect_equal(rows$ref_date, as.Date(c("2025-01-01", "2025-02-01")))
   expect_match(maple_citation(data), "99-10-0001, A test table")
 
+  # arrow's own slice_tail() returned the oldest periods.
+  store <- file.path(folder, "two-series")
+  arrow::write_dataset(
+    tibble::tibble(
+      ref_date = as.Date("2025-01-01") + c(59, 31, 0, 31, 0),
+      vector_id = c(1L, 1L, 1L, 2L, 2L), value = 1:5
+    ),
+    store
+  )
+  newest <- still_download(arrow::open_dataset(store)) |>
+    dplyr::filter(value > 0) |>
+    slice_tail(n = 1)
+  expect_equal(dplyr::collect(newest)$value, c(1, 4))
+  by_date <- still_download(arrow::open_dataset(store)) |>
+    dplyr::summarise(value = sum(value), .by = "ref_date")
+  expect_error(slice_tail(by_date, n = 1), class = "maplestats_error")
+
   httr2::local_mocked_responses(list(httr2::response(
     status_code = 200, body = charToRaw("<html>captcha</html>")
   )))
@@ -361,4 +378,25 @@ test_that("World Bank rows name the indicator, which states the unit", {
   ))
   query <- maple_worldbank("SP.POP.TOTL", client = test_client())
   expect_equal(dplyr::collect(query)$indicator, "Population, total")
+})
+
+test_that("CMHC periods are dated in every form it writes", {
+  written <- c(
+    "2026/Q3", "2026/T3", "2026 October", "Oct 2026", "f\u00e9vr. 1990",
+    "2009", "2026/Q5", "2026 jui", "Before 1960"
+  )
+  expect_equal(period_date(written), c(
+    "2026-07-01", "2026-07-01", "2026-10-01", "2026-10-01", "1990-02-01",
+    "2009-01-01", NA, NA, NA
+  ))
+})
+
+test_that("a value withheld for confidentiality says so in `status`", {
+  points <- list(
+    list(status = "use with caution", security_level_code = 0L),
+    list(
+      status = "normal", security_level_code = 1L, security_level = "withheld"
+    )
+  )
+  expect_equal(point_status(points), c("use with caution", "withheld"))
 })

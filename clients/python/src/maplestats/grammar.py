@@ -693,6 +693,10 @@ def _refuse_cut(tool: str, raw: Any, advice: str) -> None:
         )
 
 
+# The statuses that say nothing of a value, in both languages.
+_PLAIN = {"", "normal", "normale", "none", "aucun"}
+
+
 def _series_rows(raw: dict[str, Any]) -> list[dict[str, Any]]:
     """Tidy rows: the period, one column per dimension, the value and its codes."""
     payload = resolve_shared_notes(raw)
@@ -705,6 +709,11 @@ def _series_rows(raw: dict[str, Any]) -> list[dict[str, Any]]:
             for m in context.get("members") or []
         }
         for point in series.get("observations") or []:
+            # A value withheld for confidentiality (x) has the status "normal": the
+            # reason is its security level.
+            status = point.get("status")
+            if point.get("security_level_code") and _fold(status or "") in _PLAIN:
+                status = point.get("security_level") or "suppressed"
             row = {"ref_date": point.get("ref_period") or point.get("ref_date")}
             row |= dimensions
             row["value"] = point.get("value")
@@ -715,7 +724,7 @@ def _series_rows(raw: dict[str, Any]) -> list[dict[str, Any]]:
                 "unit": context.get("unit"),
                 "scale": context.get("scale"),
                 "scale_multiplier": point.get("scale_multiplier"),
-                "status": point.get("status"),
+                "status": status,
                 "symbol": point.get("symbol"),
                 "vector_id": series.get("vector_id"),
                 "coordinate": series.get("coordinate"),
@@ -1279,9 +1288,8 @@ class CmhcQuery(Query):
             raws.append(raw)
             for line in raw["rows"]:
                 period = line["period"]
-                day = _cmhc_date(period) if self._series else period
                 for column, cell in line["values"].items():
-                    row: dict[str, Any] = {self._over: day}
+                    row: dict[str, Any] = {self._over: period}
                     row["geography"] = raw.get("geography_name")
                     if raw.get("dwelling_type"):
                         row["dwelling_type"] = raw["dwelling_type"]
@@ -1289,25 +1297,65 @@ class CmhcQuery(Query):
                     row["value"] = cell.get("value")
                     row["quality"] = cell.get("flag")
                     rows.append(row)
+        if self._series:
+            rows = self._dated(rows, local)
         return self._finish(self._apply(_frame(rows), local), raws)
 
+    def _dated(
+        self, rows: list[dict[str, Any]], local: list[_Step]
+    ) -> list[dict[str, Any]]:
+        """The rows with ref_date as a day, or the periods as CMHC's text.
 
-_MONTHS = {name.casefold(): i for i, name in enumerate(calendar.month_name) if name}
-_MONTHS |= {name.casefold(): i for i, name in enumerate(calendar.month_abbr) if name}
+        A period in a form not known is never given a date: the column is then named
+        after the breakdown, as in the R and Julia clients.
+        """
+        days = {row["ref_date"]: _cmhc_date(row["ref_date"]) for row in rows}
+        unknown = [period for period, day in days.items() if day is None]
+        if not unknown:
+            return [row | {"ref_date": days[row["ref_date"]]} for row in rows]
+        if any(isinstance(step, _Tail | _Span) for step in local):
+            raise MapleStatsError(
+                f'CMHC writes a period as "{unknown[0]}", which is not read as a '
+                "date: collect() without tail() or between()."
+            )
+        name = clean_name(str(self._arguments["breakdown"]))
+        return [
+            {name if key == "ref_date" else key: value for key, value in row.items()}
+            for row in rows
+        ]
+
+
+_ENGLISH_MONTHS = (
+    "january february march april may june july august september october "
+    "november december"
+)
 _FRENCH_MONTHS = (
     "janvier fevrier mars avril mai juin juillet aout septembre octobre "
     "novembre decembre"
 )
-_MONTHS |= {name: i for i, name in enumerate(_FRENCH_MONTHS.split(), 1)}
+_MONTHS = [
+    *enumerate(_ENGLISH_MONTHS.split(), 1),
+    *enumerate(_FRENCH_MONTHS.split(), 1),
+]
 
 
 def _cmhc_date(period: str) -> str | None:
-    """The first day of a period CMHC writes as "2026 October" or "2026"."""
-    year = re.search(r"\b(19|20)\d{2}\b", period)
-    if not year:
+    """The first day of a period as CMHC writes them, or None for any other text.
+
+    Seen live on 2027-01-01: "2026 October", "Oct 2026", "2026/Q3" and "2009"; in
+    French "2026 octobre", "oct. 2026" and "2026/T3".
+    """
+    text = _spelling(period)
+    found = re.fullmatch(r"(\d{4})(?: ([a-z]\w+))?|([a-z]{3,}) (\d{4})", text)
+    if not found:
         return None
-    month = next((_MONTHS[w] for w in _fold(period).split() if w in _MONTHS), 1)
-    return f"{year[0]}-{month:02d}-01"
+    year, word = found[1] or found[4], found[2] or found[3]
+    if word is None:
+        return f"{year}-01-01"
+    if quarter := re.fullmatch(r"[qt]([1-4])", word):
+        return f"{year}-{3 * int(quarter[1]) - 2:02d}-01"
+    months = {n for n, name in _MONTHS if len(word) > 2 and name.startswith(word)}
+    return f"{year}-{months.pop():02d}-01" if len(months) == 1 else None
 
 
 class AlbertaQuery(Query):

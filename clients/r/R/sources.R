@@ -219,17 +219,34 @@ french_months <- c(
   "septembre", "octobre", "novembre", "decembre"
 )
 
-# "1990 October", "1990 Oct" or "1990 octobre" as the first day of that month;
-# NA otherwise.
-period_date <- function(period) {
-  parts <- stringr::str_match(spelling(period), "^(\\d{4}) ([a-z]{3,})$")
-  month <- dplyr::coalesce(
-    match(parts[, 3], french_months),
-    match(stringr::str_sub(parts[, 3], 1, 3), tolower(month.abb))
+# The number of the one month that starts with `word`, in English or French:
+# "october", "oct", "fevr"; NA for anything else.
+month_named <- function(word) {
+  starts <- stringr::str_starts(
+    c(tolower(month.name), french_months), stringr::fixed(word)
   )
-  as.character(as.Date(ifelse(
-    is.na(month), NA, sprintf("%s-%02d-01", parts[, 2], month)
-  )))
+  found <- unique(rep(1:12, 2)[starts %in% TRUE])
+  if (length(found) == 1) found else NA_integer_
+}
+
+# The first day of a period as CMHC writes them: "1990 October", "Oct 1990",
+# "1990/Q4" or "1990"; in French "1990 octobre", "oct. 1990" or "1990/T4". NA
+# for any other text.
+period_date <- function(period) {
+  text <- spelling(period)
+  year <- stringr::str_extract(text, "^\\d{4}\\b|\\b\\d{4}$")
+  rest <- stringr::str_match(
+    text,
+    "^(?:\\d{4} ([a-z]{3,})|([a-z]{3,}) \\d{4}|\\d{4} [qt]([1-4])|\\d{4})$"
+  )
+  word <- dplyr::coalesce(rest[, 2], rest[, 3])
+  month <- dplyr::case_when(
+    is.na(rest[, 1]) ~ NA_integer_,
+    !is.na(rest[, 4]) ~ 3L * as.integer(rest[, 4]) - 2L,
+    !is.na(word) ~ purrr::map_int(word, month_named),
+    TRUE ~ 1L
+  )
+  dplyr::if_else(is.na(month), NA, sprintf("%s-%02d-01", year, month))
 }
 
 # The CMHC table with one row per period (or place) and category.

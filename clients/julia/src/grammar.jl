@@ -230,49 +230,68 @@ function as_day(period::String, last_day::Bool)
     return string(last_day ? lastdayofmonth(first_day) : first_day)
 end
 
-"""Whether `value` passes; a comparison of periods looks no further than its bound."""
+"""
+The first or last day of a period: a year, month, day, quarter ("2024-Q1") or fiscal
+year ("2024/2025", dated by its first year as in `first_day`); `nothing` for other text.
+"""
+function period_day(period, last_day::Bool)
+    text = string(period)
+    fiscal = match(r"^(\d{4})/\d{2,4}$", text)
+    day = first(as_day(fiscal === nothing ? text : String(fiscal[1]), last_day), 10)
+    return occursin(r"^\d{4}-\d{2}-\d{2}$", day) ? day : nothing
+end
+
+"""The first and last day of a period written in a condition."""
+function bound_days(bound)
+    low, high = period_day(bound, false), period_day(bound, true)
+    low === nothing && throw(
+        MapleStatsError(
+            "$(repr(string(bound))) is not a period: write \"2024\", \"2024-03\", " *
+            "\"2024-Q1\" or \"2024-03-15\".",
+        ),
+    )
+    return low, high
+end
+
+"""Whether `value` passes; a year, quarter or month in a condition is the whole of it."""
 function passes(condition, value, period::Bool)
     ismissing(value) && return false
-    period &&
-        occursin(r"^\d{4}-Q[1-4]$", string(value)) &&
-        return quarter_passes(condition, string(value))
-    if condition isa Function
-        if period && condition isa Comparison
-            bound = string(condition.x)
-            return condition.f(first(string(value), length(bound)), bound) === true
-        end
-        return condition(value) === true
+    day = period ? period_day(value, false) : nothing
+    day === nothing || return period_passes(condition, value, day)
+    # A period that is not a date, such as "2024 October", is compared by how it starts.
+    if period && condition isa Comparison
+        bound = string(condition.x)
+        return condition.f(first(string(value), length(bound)), bound) === true
     end
+    condition isa Function && return condition(value) === true
     wanted = condition isa Union{AbstractVector,AbstractSet} ? condition : [condition]
-    if period
-        if condition isa Tuple
-            low, high = string.(condition)
-            text = string(value)
-            return text >= low && first(text, length(high)) <= high
-        end
-        return any(w -> startswith(string(value), string(w)), wanted)
-    end
+    period && return any(w -> startswith(string(value), string(w)), wanted)
     return value in wanted || string(value) in string.(wanted)
 end
 
-"""`passes` for a fiscal quarter such as OSFI's "2026-Q1", by its days."""
-function quarter_passes(condition, quarter::String)
-    day = as_day(quarter, false)
+"""`passes` for a period, by its first `day`."""
+function period_passes(condition, value, day::String)
+    within(bound) = ((low, high) = bound_days(bound); low <= day <= high)
     if condition isa Comparison
-        bound = string(condition.x)
-        condition.f == (>=) && return day >= as_day(bound, false)
-        condition.f == (>) && return day > as_day(bound, true)
-        condition.f == (<=) && return day <= as_day(bound, true)
-        condition.f == (<) && return day < as_day(bound, false)
-        return as_day(bound, false) <= day <= as_day(bound, true)
+        low, high = bound_days(condition.x)
+        condition.f == (>=) && return day >= low
+        condition.f == (>) && return day > high
+        condition.f == (<=) && return day <= high
+        condition.f == (<) && return day < low
+        return low <= day <= high
     end
-    condition isa Function && return condition(quarter) === true
+    condition isa Base.Fix2{typeof(!=)} && return !within(condition.x)
+    condition isa Base.Fix2{typeof(in)} && return any(within, condition.x)
+    condition isa ComposedFunction{typeof(!)} &&
+        return !period_passes(condition.inner, value, day)
+    condition isa Function && return condition(value) === true
     if condition isa Tuple
-        low, high = string.(condition)
-        return as_day(low, false) <= day <= as_day(high, true)
+        return first(bound_days(first(condition))) <=
+               day <=
+               last(bound_days(last(condition)))
     end
     wanted = condition isa Union{AbstractVector,AbstractSet} ? condition : [condition]
-    return any(w -> as_day(string(w), false) <= day <= as_day(string(w), true), wanted)
+    return any(within, wanted)
 end
 
 passing(test, columns...) = Bool[x === true for x in test(columns...)]

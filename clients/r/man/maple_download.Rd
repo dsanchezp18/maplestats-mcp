@@ -42,6 +42,10 @@ them: `ref_date` (a Date), `geography`, the other dimensions, `value`,
 names in snake_case, as text. `status` holds the file's symbols.
 }
 \details{
+`slice_tail(n = )` and `tail()` keep the latest `n` periods of each series,
+as on a [maple_table()] query, so they need the `ref_date` and `vector_id`
+columns. After `arrange()` they keep the last rows in that order.
+
 Needs the `arrow` package. The files stay in the folder named by the
 `MAPLESTATS_CACHE` environment variable, else in the user cache folder
 (`tools::R_user_dir("maplestats", "cache")`), until you remove them with
