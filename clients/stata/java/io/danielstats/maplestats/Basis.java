@@ -16,22 +16,34 @@ public final class Basis {
                     + "|\\b(dollars|prix)\\b[^;]{0,40}\\b(constants|encha[iî]n)"
                     + "|chained[ -]\\(?\\d{4}|chained dollars|inflation-adjusted \\(real\\)"
                     + "|\\b(19|20)\\d\\d dollars(?! (and|or|to)\\b)|dollars (de|du) (19|20)\\d\\d"
-                    + "|dollars, (19|20)\\d\\d\\b(?! ?=)",
+                    + "|dollars, (19|20)\\d\\d\\b(?! ?=)"
+                    + "|(?<!\\d)(19|20)\\d\\d prices\\b|\\bprix (constants )?(de|du) (l'année )?(19|20)\\d\\d\\b",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     // What a title or a member says and a unit does not: "Real GDP", "Unadjusted - constant".
     private static final Pattern REAL_NAME = Pattern.compile(
             "(?<!of )\\breal (gross|net|gdp|domestic product|manufacturing)\\b|real \\(volume\\)|termes réels|valeur réelle"
-                    + "|produit intérieur (brut )?(\\(pib\\) )?réel|(^|; ?| - )constante?s?(?= ?(;|$))",
+                    + "|produit intérieur (brut )?(\\(pib\\) )?réel|(^|; ?| - )constante?s?(?= ?(;|$))"
+                    + "|chained [^;]{0,20}volume|volume [^;]{0,20}en cha[iî]ne",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    // 20-10-0005 gives its price index the unit "Dollars".
+    private static final Pattern PRICE_INDEX = Pattern.compile(
+            "chained price index|indice fisher en cha[iî]ne des prix", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern CURRENT = Pattern.compile(
             "\\bcurrent (\\w+ )?(dollars?|prices?)\\b|\\b(dollars|prix)\\b[^;]{0,40}\\bcourants\\b"
                     + "|(^|; ?| - )(current|courante?s?)(?= ?(;|$))",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    private static final Pattern BOTH = Pattern.compile("\\b(current|courants)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern BOTH = Pattern.compile("\\b(current|courants?)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern PERCENT = Pattern.compile("percent|pourcent|%", Pattern.CASE_INSENSITIVE);
     private static final Pattern INDEX = Pattern.compile("index|indice|= ?100", Pattern.CASE_INSENSITIVE);
-    private static final Pattern MONEY = Pattern.compile("dollar|\\bcents?\\b|\\$|\\bcad\\b|\\busd\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MONEY = Pattern.compile("dollar|\\bcents?\\b(?! (douze )?livres)|\\$|\\bcad\\b|\\busd\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    // Units that name dollars and are not an amount of them: a quantity per dollar, an exchange rate.
+    private static final Pattern RATIO = Pattern.compile(
+            "\\b(per|par)\\b.*\\bdollars?\\b|^(canadian dollars per|dollars canadiens par) (?!hundredweight|quintal|poids)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     private Basis() {}
 
@@ -48,29 +60,33 @@ public final class Basis {
     }
 
     /**
-     * Why values in this unit cannot be deflated: "real", "percent", "index" or "other"; "" when
-     * they are current money, or nothing says.
+     * What to warn of when values in this unit are deflated: "real", "percent", "index", "other"
+     * (a count, a ratio) or "unit", when the source gives none; "" for an amount of money.
      *
      * @param members the names of the series' members, which say constant dollars when the unit does not
      * @param title the table's title, which counts only when neither the unit nor a member says
      */
     public static String problem(String unit, String members, String title) {
-        if (PERCENT.matcher(unit).find()) {
+        String said = unit.replaceAll("[\\s\\u00a0\\u202f]+", " ").trim();
+        if (PERCENT.matcher(said).find()) {
             return "percent";
         }
-        if (REAL.matcher(unit).find() || constant(members)) {
+        if (REAL.matcher(said).find() || constant(members)) {
             return "real";
         }
-        if (INDEX.matcher(unit).find()) {
+        if (INDEX.matcher(said).find() || PRICE_INDEX.matcher(members).find()) {
             return "index";
         }
-        if (!unit.isEmpty() && !MONEY.matcher(unit).find()) {
+        if (said.isEmpty()) {
+            return "unit";
+        }
+        if (!MONEY.matcher(said).find() || RATIO.matcher(said).find()) {
             return "other";
         }
 
         // A title such as "in current and constant dollars" does not say which one a series is in.
-        boolean said = CURRENT.matcher(unit).find() || CURRENT.matcher(members).find();
-        return !said && constant(title) && !BOTH.matcher(title).find() ? "real" : "";
+        boolean current = CURRENT.matcher(said).find() || CURRENT.matcher(members).find();
+        return !current && constant(title) && !BOTH.matcher(title).find() ? "real" : "";
     }
 
     private static boolean constant(String text) {
@@ -82,28 +98,19 @@ public final class Basis {
         return months + "|" + problem + "|" + (twoEnds ? 1 : 0) + "|" + (rows ? 1 : 0) + "|" + unit;
     }
 
-    /** Why deflate stops on a variable. */
-    static String refusal(String variable, String problem, String unit) {
-        String said = unit.isEmpty() ? "" : " (" + unit + ")";
+    /** What deflate says of a variable that it deflates all the same. */
+    static String warning(String variable, String problem, String unit, boolean some) {
+        String who = variable + (some ? Text.of(" (some of its series)", " (certaines de ses séries)") : "");
+        String said = unit.isEmpty() ? "" : Text.of(" (unit: " + unit + ")", " (unité : " + unit + ")");
         switch (problem) {
             case "real":
-                return Text.of(variable + " is already in constant or chained dollars: deflating it would count inflation twice",
-                        variable + " est déjà en dollars constants ou enchaînés : le déflater compterait l'inflation deux fois");
-            case "percent":
-                return Text.of(variable + " is a percentage" + said + ", not an amount in current dollars",
-                        variable + " est un pourcentage" + said + ", pas un montant en dollars courants");
-            case "index":
-                return Text.of(variable + " is an index" + said + ", not an amount in current dollars",
-                        variable + " est un indice" + said + ", pas un montant en dollars courants");
-            case "mixed":
-                return Text.of(variable + " holds series of different frequencies: load each frequency by itself, or use if",
-                        variable + " contient des séries de fréquences différentes : chargez chaque fréquence à part, ou utilisez if");
-            case "unknown":
-                return Text.of(variable + ": how long a period each value covers is not known; load more periods",
-                        variable + " : la durée de la période de chaque valeur est inconnue ; chargez plus de périodes");
+                return Text.of(who + " is already in constant dollars or a volume: this takes out inflation twice",
+                        who + " est déjà en dollars constants ou un volume : ceci retire l'inflation deux fois");
+            case "unit":
+                return Text.of("the unit of " + who + " is unknown: check that it is in current dollars",
+                        "l'unité de " + who + " est inconnue : vérifiez qu'elle est en dollars courants");
             default:
-                return Text.of(variable + " is not an amount of money" + said + ": deflate takes amounts in current dollars",
-                        variable + " n'est pas un montant d'argent" + said + " : deflate prend des montants en dollars courants");
+                return Text.of(who + " is not an amount of money" + said, who + " n'est pas un montant d'argent" + said);
         }
     }
 }

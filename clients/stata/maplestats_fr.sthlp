@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.12}{...}
+{* *! maplestats 0.6.13}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -14,7 +14,7 @@
 {title:Titre}
 
 {phang}
-{bf:maplestats} {hline 2} Données ouvertes canadiennes tirées du serveur MapleStats
+{bf:maplestats} {hline 2} Données ouvertes canadiennes avec leur citation
 
 
 {marker quick}{...}
@@ -179,8 +179,22 @@ réutiliser{p_end}
 {pstd}
 {cmd:maplestats} charge des données ouvertes canadiennes dans Stata, accompagnées de
 leur citation. Les données viennent de Statistique Canada, de la Banque du Canada, de
-la SCHL, d'organismes provinciaux et de portails municipaux, par l'intermédiaire du
-serveur public MapleStats ({browse "https://maplestats.danielstats.io/fr/"}).
+la SCHL, d'organismes provinciaux et de portails municipaux.
+
+{marker serveur}{...}
+{pstd}
+{bf:Commandes qui ont besoin du serveur MapleStats.} Les données de Statistique Canada, de la
+Banque du Canada et du portail sur le logement de la SCHL viennent directement de l'éditeur. Ces
+commandes fonctionnent donc même si le serveur est en panne : {cmd:table}, {cmd:download} avec un
+numéro de tableau, {cmd:vector}, {cmd:boc}, {cmd:series}, {opt merge}, {cmd:deflate} et {cmd:cite},
+ainsi que {cmd:get}, {cmd:download}, {cmd:describe} et {cmd:raw} avec les outils
+que {cmd:table}, {cmd:vector} et {cmd:boc} utilisent, et avec {cmd:cmhc_get_table_data},
+{cmd:cmhc_get_table_options}, {cmd:cmhc_list_categories}, {cmd:cmhc_list_provinces},
+{cmd:cmhc_list_metropolitan_areas} ou {cmd:cmhc_get_methodology}. Celles-ci ont besoin du serveur
+public MapleStats ({browse "https://maplestats.danielstats.io/fr/"}) : {cmd:find}, {cmd:search},
+{cmd:plan}, {cmd:code}, ainsi que {cmd:get}, {cmd:download}, {cmd:describe} et {cmd:raw} avec
+tout autre outil, dont ceux des fichiers Excel de la SCHL (outils {cmd:cmhc_dt_}) et de toutes les
+autres sources.
 
 {pstd}
 Pour Statistique Canada et la Banque du Canada, {cmd:maplestats find} cherche des données
@@ -215,7 +229,9 @@ Les membres se choisissent comme avec {cmd:maplestats table}. Une dimension non 
 {it:tous} ses membres (alors que {cmd:table} prend le total). {opt latest(#)} garde les # dernières
 périodes. Les variables sont {cmd:date}, une par dimension, {cmd:vector_id}, {cmd:value},
 {cmd:unit}, {cmd:scale} et {cmd:status}; {opt allvars} ajoute les autres colonnes du fichier et
-{opt keep(noms)} ne garde que les variables nommées. Les valeurs sont telles que publiées :
+{opt keep(noms)} ne garde que les variables nommées. Avec un numéro de tableau, {cmd:download}
+accepte {opt clear} ou {opt frame()}, mais pas {opt append} ni {opt merge} : {cmd:maplestats table}
+les accepte. Les valeurs sont telles que publiées :
 {cmd:scale} dit si elles sont en milliers, etc. {cmd:status} contient les indicateurs de qualité
 ({cmd:E} à utiliser avec prudence, {cmd:F} trop peu fiable, {cmd:x} confidentiel, {cmd:..}
 indisponible). {opt tsset} déclare le panel; il lui faut des dates, de sorte qu'il s'arrête sur un
@@ -231,8 +247,8 @@ Téléchargez-le avec votre navigateur, puis tapez {cmd:maplestats download} {it
 Avec le nom d'un outil, comme {cmd:cmhc_get_table_data} ou {cmd:ckan_read_resource},
 {cmd:download} équivaut à {cmd:maplestats get} avec {opt all} et {opt cache()} : toutes les pages de
 l'outil sont lues puis conservées (au plus 60 appels : un très grand fichier n'est donc pas complet,
-et la commande dit combien de lignes manquent), pour que la prochaine exécution n'appelle pas le
-serveur.
+et la commande dit combien de lignes manquent), pour que la prochaine exécution ne les télécharge pas
+de nouveau.
 
 
 {marker options}{...}
@@ -323,7 +339,9 @@ prend le nom que vous y indiquez. Une variable numérique {cmd:year} n'a pas bes
 format de date. Les deux formes s'arrêtent quand un côté compte des mois
 et l'autre des trimestres ou des jours : chargez les deux à la même fréquence, par exemple
 avec {cmd:frequency(monthly)}. Elles gardent les valeurs en mémoire d'une variable commune
-aux deux. Si {cmd:assert()} échoue, les données fusionnées restent en mémoire, comme avec
+aux deux. Sans {opt last()} ni {opt from()}, {cmd:merge()} charge la série entière, et les
+périodes absentes des données en mémoire deviennent de nouvelles observations, sauf avec
+{cmd:keep(master match)}; {opt merge} sans parenthèses ne demande que les périodes en mémoire. Si {cmd:assert()} échoue, les données fusionnées restent en mémoire, comme avec
 {helpb merge}.
 
 {phang}
@@ -334,6 +352,10 @@ continuer. Si les données en mémoire sont datées et que les nouvelles lignes 
 périodes, comme des trimestres sous des mois, la commande s'arrête; {opt timevar(nom)} met les
 nouvelles dates dans leur propre variable. Sans données en mémoire, elle les charge comme le
 fait {opt clear} : une boucle peut donc commencer par elle.
+Les périodes que la même série a déjà en mémoire sont laissées de côté, et les valeurs en
+mémoire restent : la commande dit combien, et combien l'éditeur a modifiées depuis. Dans une
+variable qui contient plusieurs séries, ou avec les lignes d'autres sources, rien n'est laissé
+de côté, et la commande dit quand des lignes ou des dates se répètent.
 
 {phang}
 {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} met les lignes dans un nouveau
@@ -371,12 +393,17 @@ l'Indice des prix à la consommation d'ensemble moyen de la base (tableau 18-10-
 désaisonnalisé) et divisée par la moyenne de sa propre période : le mois, le trimestre, le
 semestre ou l'année que la valeur couvre, selon la source, même quand les dates comptent des
 jours; un jour ou une semaine prend l'indice de son mois, et la valeur d'une série publiée
-tous les quelques ans celui de son année. {cmd:deflate} s'arrête sur une variable qui n'est
-pas en dollars courants (dollars constants ou enchaînés, pourcentages, indices, dénombrements)
-ou qui contient des séries de fréquences différentes; {cmd:if} permet de s'en tenir aux
-lignes qu'il accepte. Il le lit dans l'unité, puis dans les noms des membres, puis dans le
-titre du tableau. Une variable ajoutée par {cmd:merge}, ou dont {cmd:unit} ou
-{cmd:vector_id} a été supprimée, est jugée en entier, quoi que dise {cmd:if}. Les valeurs d'un exercice financier ou d'une année scolaire sont
+tous les quelques ans celui de son année. C'est vous qui décidez quoi
+déflater : {cmd:deflate} ne refuse jamais une variable pour ce qu'elle mesure, et c'est à
+vous de nommer des montants en dollars canadiens courants. Il affiche un avertissement,
+gardé dans les notes de la nouvelle variable, quand l'unité, les membres ou le titre du
+tableau disent que la série est déjà en dollars constants ou un volume, ou n'est pas un
+montant d'argent (un pourcentage, un indice, un dénombrement, un ratio), quand le nom de la
+variable finit par {cmd:_real}, et quand l'unité est inconnue, comme pour les variables que
+maplestats n'a pas chargées de Statistique Canada ou de la Banque du Canada. Ces
+avertissements ne sont pas exhaustifs : les montants en dollars américains, comme ceux du
+tableau 10-10-0127, n'en ont pas. {cmd:deflate} s'arrête sur une variable qui contient des
+séries de fréquences différentes ; {cmd:if} permet de s'en tenir à une seule. Les valeurs d'un exercice financier ou d'une année scolaire sont
 divisées par l'indice de l'année civile de leur date, avec un avertissement. Les nouvelles variables s'appellent {it:var}{cmd:_real}, ou ce que dit
 {opt generate()}. L'indice est celui du Canada, à moins que {opt geography()} ne nomme un
 autre lieu du tableau ou que {opt by()} ne donne une variable texte avec le lieu de chaque
@@ -413,10 +440,10 @@ observations. Un message en rouge signale un montant répété sur plusieurs lig
 renvoie plusieurs séries, chaque observation de chaque série forme une ligne et porte les
 champs propres à sa série. Pour les séries de Statistique Canada, seuls les principaux
 champs sont gardés; {cmd:r(dropped)} nomme les autres et {opt allvars} les conserve. Une
-série que le serveur n'a pas pu renvoyer est signalée en rouge et dans les {help notes};
+série qui n'a pas pu être lue est signalée en rouge et dans les {help notes};
 {cmd:r(n_failed)} en donne le nombre. Les noms de variables sont mis en minuscules, avec
 des traits de soulignement. Les étiquettes donnent le titre et l'unité de la série quand
-le serveur les fournit, et sinon le nom que le serveur donne au champ.
+la source les fournit, et sinon le nom du champ.
 
 {pstd}
 {bf:Valeurs calculées.} Avec {cmd:transform()} ou {cmd:frequency()}, {cmd:value} contient la
@@ -443,8 +470,9 @@ de données, que {cmd:save} conserve dans le fichier {cmd:.dta}. Lisez-les avec
 aussi les lignes ajoutées ou fusionnées.
 
 {pstd}
-{bf:Dossiers de reproduction.} {cmd:maplestats get} a besoin que le serveur MapleStats
-soit en service. Pour un dossier de reproduction, joignez le dossier de {cmd:cache()} ou
+{bf:Dossiers de reproduction.} Certaines commandes ont besoin que le serveur
+MapleStats soit en service (voir {help maplestats_fr##serveur:lesquelles}), et les éditeurs
+révisent leurs données. Pour un dossier de reproduction, joignez le dossier de {cmd:cache()} ou
 utilisez {cmd:maplestats code}, qui écrit un fichier do s'adressant directement à
 l'éditeur. Beaucoup de ces fichiers do lisent les données au moyen de l'intégration de
 Python à Stata et exigent Python avec les modules que la commande énumère
@@ -455,10 +483,14 @@ noms de variables diffèrent de ceux de {cmd:maplestats get}.
 {bf:Limites.} Les outils renvoient un nombre limité de lignes ou de périodes, à moins que
 vous n'en demandiez plus. Quand un résultat est tronqué, la commande le dit en rouge et
 l'enregistre dans {cmd:r(limits)}; ce sont les périodes les plus anciennes qui manquent.
+Une ligne qui commence par Note, par exemple sur des périodes après celles demandées, ne
+signale pas de lignes manquantes.
 {cmd:maplestats table} et {cmd:maplestats vector} demandent un long résultat en plusieurs
 parties : leur résultat arrive en entier; avec {cmd:transform()} ou {cmd:frequency()}, une seule série
 très longue peut encore être tronquée. Le serveur refuse un client qui envoie trop de requêtes en
-une minute : demandez plusieurs séries en un seul appel plutôt que de faire une boucle.
+une minute : demandez plusieurs séries en un seul appel plutôt que de faire une boucle. Les
+requêtes aux éditeurs suivent un rythme fixe : beaucoup d'appels de suite peuvent attendre quelques
+secondes.
 
 {pstd}
 {bf:Réglages.} Pour utiliser votre propre serveur MapleStats, donnez son adresse à
@@ -469,8 +501,11 @@ Stata ({helpb netio}) s'appliquent; un mot de passe de mandataire et un jeton ne
 pas servir ensemble.
 
 {pstd}
-{bf:Confidentialité.} Votre texte de recherche, les noms d'outils et les options sont
-envoyés au serveur MapleStats, qui transmet à l'éditeur ce dont il a besoin. Les valeurs
+{bf:Confidentialité.} Pour les données de Statistique Canada, de la Banque du Canada et du
+portail sur le logement de la SCHL, la commande envoie à l'éditeur le tableau, la série, le lieu et la
+période demandés, et rien à MapleStats. Avec les commandes qui
+{help maplestats_fr##serveur:ont besoin du serveur}, votre texte de recherche, les noms d'outils et les
+options sont envoyés au serveur MapleStats, qui transmet à l'éditeur ce dont il a besoin. Les valeurs
 et les observations en mémoire ne sont jamais envoyées; avec {cmd:merge} sans période, ou
 avec {cmd:deflate}, leurs première et dernière dates sont envoyées comme période à obtenir.
 Les options sont aussi enregistrées dans les notes et
@@ -479,8 +514,7 @@ fichier. Voir {browse "https://maplestats.danielstats.io/fr/privacy.html"}.
 
 {pstd}
 {bf:Mise à jour.} Tapez {cmd:ado update maplestats, update}. Les nouveaux outils et les
-nouvelles sources de données n'exigent pas de mise à jour : la commande les lit sur le
-serveur.
+nouvelles sources de données du serveur n'exigent pas de mise à jour.
 
 {pstd}
 {bf:Codes de retour.} 4 : données non enregistrées en mémoire, sans {cmd:clear}. 109 : {opt tsset} a trouvé des périodes en texte, comme des
@@ -489,7 +523,7 @@ mémoire aucune variable de temps qui compte les mêmes périodes. 198 : une op
 plusieurs lignes ont la même date. 498
 : l'outil a signalé une erreur, et le message dit comment corriger l'appel. 602 : le
 fichier existe, sans {cmd:replace}. 603 : le fichier n'a pas pu être lu ou écrit. 677 : le
-serveur est injoignable ou a refusé la requête. 900 : le résultat a plus de variables que
+serveur ou l'éditeur est injoignable, ou le serveur a refusé la requête. 900 : le résultat a plus de variables que
 {helpb maxvar} ne le permet. 2000 : l'outil n'a rien trouvé, et les données en mémoire
 sont conservées.
 
@@ -552,7 +586,7 @@ dans {cmd:r()} :
 {synopt:{cmd:r(n_available)}}nombre de lignes que la source a pour l'appel; plus que de lignes chargées quand il en manque{p_end}
 {synopt:{cmd:r(n_merged)}}avec {opt merge}, observations qui ont trouvé leur période{p_end}
 {synopt:{cmd:r(n_unmatched)}}avec {opt merge}, observations qui ne l'ont pas trouvée{p_end}
-{synopt:{cmd:r(n_failed)}}nombre de séries que le serveur n'a pas pu renvoyer{p_end}
+{synopt:{cmd:r(n_failed)}}nombre de séries qui n'ont pas pu être lues{p_end}
 {synopt:{cmd:r(n_empty)}}nombre de séries sans valeur pour les périodes demandées{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}
@@ -564,9 +598,13 @@ premières){p_end}
 {synopt:{cmd:r(panelvar)}}la variable qui nomme les séries, s'il y en a plusieurs{p_end}
 {synopt:{cmd:r(dropped)}}les champs laissés de côté sans {opt allvars}{p_end}
 {synopt:{cmd:r(cache_file)}}le fichier qu'utilise {opt cache()}{p_end}
-{synopt:{cmd:r(limits)}}comment le résultat a été tronqué, s'il l'a été{p_end}
+{synopt:{cmd:r(limits)}}comment le résultat a été tronqué; vide s'il est entier{p_end}
 {synopt:{cmd:r(licence)}}la licence des données, quand la source en indique une{p_end}
 {synopt:{cmd:r(left_out)}}les champs du résultat hors des lignes, en JSON{p_end}
+
+{pstd}
+{cmd:maplestats download} avec un numéro de tableau enregistre {cmd:r(N)}, {cmd:r(k)}, {cmd:r(table)},
+{cmd:r(citation)}, {cmd:r(timevar)}, {cmd:r(panelvar)} et {cmd:r(file)}, le fichier lu.
 
 {pstd}
 {cmd:maplestats table} y ajoute {cmd:r(table)}, {cmd:r(title)}, {cmd:r(dimensions)},

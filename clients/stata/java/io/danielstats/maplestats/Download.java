@@ -3,6 +3,8 @@ package io.danielstats.maplestats;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.io.StringReader;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -97,6 +99,21 @@ final class Download {
 
         Csv(Reader in) {
             this.in = in;
+        }
+
+        /** All the rows of a text that is separated by commas. */
+        static List<List<String>> rows(String text) {
+            Csv csv = new Csv(new StringReader(text));
+            csv.first = false;
+            List<List<String>> out = new ArrayList<>();
+            try {
+                for (List<String> row = csv.next(); row != null; row = csv.next()) {
+                    out.add(row);
+                }
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+            return out;
         }
 
         /** The next row, or null at the end. */

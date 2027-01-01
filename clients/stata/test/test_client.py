@@ -82,6 +82,7 @@ class ClientTest(unittest.TestCase):
             [java("java"), "-cp", os.pathsep.join([str(JAR), self.classes]), "Driver"],
             input=json.dumps(requests).encode(),
             stdout=subprocess.PIPE,
+            env=os.environ | {"MAPLESTATS_DIRECT": "off"},
             check=True,
             timeout=60,
         )
@@ -106,6 +107,15 @@ class ClientTest(unittest.TestCase):
             ("Dollars", "Aux prix de marché constants de 2017", both, "real"),
             ("Dollars", "Saint-Constant, Quebec;Income", both, ""),
             ("Dollars, 1992", "", "", "real"),
+            ("Dollars", "Canada;Retail sales Chained Fisher volume index (2017)", "", "real"),
+            ("Dollars", "Ventes, l'indice de volume Fisher en chaîne (2017)", "", "real"),
+            ("Dollars", "Canada;Total, all chain stores;Retail sales", "Volume", ""),
+            ("Dollars", "Canada;Exports", "Exportations, aux prix de 1986", "real"),
+            ("Dollars", "Canada;At current prices", "Exports, at 1986 prices", ""),
+            ("Poids de cent livres", "", "", "other"),
+            ("Gigajoules per thousand current dollars of production", "", "", "other"),
+            ("Canadian dollars per euro", "", "", "other"),
+            ("", "Canada;Sales", "Sales", "unit"),
         ]
         requests = [{"do": "basis", "unit": u, "text": m, "title": t} for u, m, t, _ in cases]
         answers = [answer["value"] for answer in self.ask(*requests)]
@@ -164,7 +174,7 @@ class ClientTest(unittest.TestCase):
         sheets = {"sheets": [{"name": "2024"}, {"name": "2025"}], "rows": []}
         found = "no observations: a_tool found nothing for these options"
         for provenance, expected in [
-            ({"limits": limits}, f"{found}. Limits: {limits}"),
+            ({"limits": limits}, f"{found}. {limits.capitalize()}"),
             ({"limits": None}, found),
         ]:
             answer = self.ask({"do": "nothing", "payload": sheets | {"provenance": provenance}})[0]
