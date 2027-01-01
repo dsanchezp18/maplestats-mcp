@@ -25,15 +25,24 @@ import hashlib
 import logging
 import math
 import re
+import uuid
 import zipfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
+import httpx
+
 from maplestats_mcp import config
 from maplestats_mcp.modules.statcan.lang import say, use_lang
-from maplestats_mcp.modules.statcan.pumf import client, codebooks, constants, statfiles
+from maplestats_mcp.modules.statcan.pumf import (
+    borealis_files,
+    client,
+    codebooks,
+    constants,
+    statfiles,
+)
 from maplestats_mcp.modules.statcan.pumf.schemas import (
     PumfVariable,
     TableCell,
@@ -46,8 +55,10 @@ from maplestats_mcp.shared.envelope import make_provenance
 from maplestats_mcp.shared.errors import InvalidInput, NotFound, UpstreamError, UpstreamUnavailable
 from maplestats_mcp.shared.executor import run_in_pool, run_tabulation
 from maplestats_mcp.shared.http import new_client, request_headers
+from maplestats_mcp.shared.i18n import fr_number
 
-Statistic = Literal["total", "share", "mean"]
+Statistic = Literal["total", "share", "mean", "median", "quantile"]
+_QUANTILES = ("median", "quantile")
 
 _NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 _DATA_EXT = (".csv", ".dat", ".txt", *statfiles.EXTENSIONS)
@@ -56,6 +67,9 @@ _downloads: dict[str, asyncio.Task[Path]] = {}
 # Each download takes up to the cache cap on disk and outlives its call, so
 # without a limit a caller that lists many ZIPs could fill the disk.
 _MAX_DOWNLOADS = 3
+# Share of the tool time limit a call waits for one of those slots before saying the server
+# is busy: what is left is for its own download, which in any case outlives the call.
+_SLOT_WAIT_SHARE = 0.75
 _client = new_client(timeout=600.0, follow_redirects=True)
 # Every redirect hop is checked like shared/remote_zip.py's range reads of the
 # same ZIPs: following any Location let a link hand the download to any host.
@@ -64,6 +78,67 @@ _client.event_hooks = {
     "response": [*_client.event_hooks["response"], remote_zip.check_redirect_response],
 }
 _log = logging.getLogger(__name__)
+
+
+async def _check_borealis_redirect(response: httpx.Response) -> None:
+    """Borealis hands each download to its own storage host, a sister domain."""
+    if response.is_redirect:
+        target = response.request.url.join(response.headers.get("location", ""))
+        if target.scheme == "https" and (target.host or "").endswith(".scholarsportal.info"):
+            return
+    await remote_zip.check_redirect_response(response)
+
+
+_borealis_client = new_client(timeout=600.0, follow_redirects=True)
+_borealis_client.event_hooks = {
+    "request": _borealis_client.event_hooks["request"],
+    "response": [*_borealis_client.event_hooks["response"], _check_borealis_redirect],
+}
+
+
+def _data_members(members: list[remote_zip.ZipMember]) -> list[remote_zip.ZipMember]:
+    """The ZIP's microdata files, in the one format to read them in."""
+    candidates = [
+        m
+        for m in members
+        if m.name.lower().endswith(_DATA_EXT)
+        and not any(marker in m.name.lower() for marker in _NOT_DATA)
+        and m.size > 100_000
+    ]
+    # CSV first, then fixed-width text; a SAS, SPSS or Stata file only when the
+    # ZIP has neither (CCPI 34-25-0001), since it must be converted first.
+    csvs = [m for m in candidates if m.name.lower().endswith(".csv")]
+    text = [m for m in candidates if not statfiles.is_stat_file(m.name)]
+    return csvs or text or candidates
+
+
+def _pick_members(
+    members: list[remote_zip.ZipMember], data_file: str | list[str] | None
+) -> list[remote_zip.ZipMember]:
+    """One file, or several to pool: a list of names, or "all" of the ZIP's CSV files."""
+    if isinstance(data_file, list):
+        picked = list(dict.fromkeys(_pick_member(members, name) for name in data_file))
+        if not picked:
+            return [_pick_member(members, None)]
+    elif data_file and data_file.strip().lower() == "all":
+        picked = sorted(_data_members(members), key=lambda m: m.name)
+    else:
+        return [_pick_member(members, data_file)]
+    if len(picked) > 1 and not all(m.name.lower().endswith(".csv") for m in picked):
+        raise InvalidInput(
+            say("Only CSV files can be pooled.", "Seuls des fichiers CSV peuvent être regroupés.")
+        )
+    total = sum(m.size for m in picked)
+    if total > config.get_pumf_cache_max_bytes():
+        raise InvalidInput(
+            say(
+                f"The {len(picked)} files total {total / 1e6:,.0f} MB, more than this server "
+                "keeps; pool fewer.",
+                f"Les {len(picked)} fichiers totalisent {fr_number(total / 1e6)} Mo, plus que ce que "
+                "ce serveur conserve ; regroupez-en moins.",
+            )
+        )
+    return picked
 
 
 def _pick_member(
@@ -81,18 +156,7 @@ def _pick_member(
                 f"Aucun fichier {data_file!r} dans le ZIP ; voir statcan_pumf_list_zip.",
             )
         )
-    candidates = [
-        m
-        for m in files
-        if m.name.lower().endswith(_DATA_EXT)
-        and not any(marker in m.name.lower() for marker in _NOT_DATA)
-        and m.size > 100_000
-    ]
-    # CSV first, then fixed-width text; a SAS, SPSS or Stata file only when the
-    # ZIP has neither (CCPI 34-25-0001), since it must be converted first.
-    csvs = [m for m in candidates if m.name.lower().endswith(".csv")]
-    text = [m for m in candidates if not statfiles.is_stat_file(m.name)]
-    pool = csvs or text or candidates
+    pool = _data_members(members)
     if len(pool) == 1:
         return pool[0]
     if not pool:
@@ -159,8 +223,24 @@ async def _download(
     for _, each in wanted:
         each.parent.mkdir(parents=True, exist_ok=True)
     zip_path = target.parent / "archive.zip.part"
+    await _fetch(_client, url, zip_path)
+
+    def extract() -> None:
+        try:
+            _extract(url, zip_path, wanted)
+        finally:
+            zip_path.unlink(missing_ok=True)
+        _enforce_cache_cap(
+            config.get_pumf_cache_dir(), target, *(each for _, each in wanted[1:]), *also_keep
+        )
+
+    await run_in_pool(extract)
+    return target
+
+
+async def _fetch(http: httpx.AsyncClient, url: str, zip_path: Path) -> None:
     try:
-        async with _client.stream("GET", url, headers=request_headers(url, None)) as response:
+        async with http.stream("GET", url, headers=request_headers(url, None)) as response:
             response.raise_for_status()
             written = 0
             with zip_path.open("wb") as handle:
@@ -181,40 +261,34 @@ async def _download(
             )
         ) from exc
 
-    def extract() -> None:
-        try:
-            with zipfile.ZipFile(zip_path) as archive:
-                for member, each in wanted:
-                    part = each.with_suffix(each.suffix + ".part")
-                    try:
-                        source = remote_zip.open_local_member(zip_path, archive, member.name)
-                        with source, part.open("wb") as sink:
-                            copy_capped(
-                                source,
-                                sink,
-                                config.get_pumf_cache_max_bytes(),
-                                f"{member.name} in {url}",
-                            )
-                        part.replace(each)
-                    finally:
-                        part.unlink(missing_ok=True)
-        except FileTooLarge:
-            raise
-        except (zipfile.BadZipFile, KeyError, OSError) as exc:
-            raise UpstreamError(
-                say(
-                    f"statcan_pumf: {url} could not be unpacked: {exc}",
-                    f"statcan_pumf : {url} n'a pas pu être décompressé : {exc}",
-                )
-            ) from exc
-        finally:
-            zip_path.unlink(missing_ok=True)
-        _enforce_cache_cap(
-            config.get_pumf_cache_dir(), target, *(each for _, each in wanted[1:]), *also_keep
-        )
 
-    await run_in_pool(extract)
-    return target
+def _extract(url: str, zip_path: Path, wanted: list[tuple[remote_zip.ZipMember, Path]]) -> None:
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            for member, each in wanted:
+                # A name of its own: two calls may extract one member from a kept archive.
+                part = each.with_name(f"{each.name}.{uuid.uuid4().hex[:8]}.part")
+                try:
+                    source = remote_zip.open_local_member(zip_path, archive, member.name)
+                    with source, part.open("wb") as sink:
+                        copy_capped(
+                            source,
+                            sink,
+                            config.get_pumf_cache_max_bytes(),
+                            f"{member.name} in {url}",
+                        )
+                    part.replace(each)
+                finally:
+                    part.unlink(missing_ok=True)
+    except FileTooLarge:
+        raise
+    except (zipfile.BadZipFile, KeyError, OSError) as exc:
+        raise UpstreamError(
+            say(
+                f"statcan_pumf: {url} could not be unpacked: {exc}",
+                f"statcan_pumf : {url} n'a pas pu être décompressé : {exc}",
+            )
+        ) from exc
 
 
 def _cache_slot(url: str, member: remote_zip.ZipMember) -> tuple[str, Path]:
@@ -242,18 +316,17 @@ async def local_data_file(
     if target.exists():
         target.touch()
         return target
-    task = _downloads.get(key)
-    if task is None or task.done():
-        running_now = {each for each in _downloads.values() if not each.done()}
-        if len(running_now) >= _MAX_DOWNLOADS:
-            raise UpstreamUnavailable(
-                say(
-                    f"statcan_pumf: {len(running_now)} microdata files are being downloaded "
-                    "already. Try again in a minute.",
-                    f"statcan_pumf : {len(running_now)} fichiers de microdonnées sont déjà en "
-                    "téléchargement. Réessayez dans une minute.",
-                )
-            )
+    if borealis_files.canonical_url(url):
+        archive = await borealis_archive(url)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        await run_in_pool(_extract, url, archive, [(member, target)])
+        _enforce_cache_cap(config.get_pumf_cache_dir(), target, archive, *also_keep)
+        return target
+    task = await _download_slot(key)
+    # Another call may have finished this very file while this one waited.
+    if target.exists():
+        return target
+    if task is None:
         wanted = [(member, target)]
         extra_keys = []
         for extra in also_extract:
@@ -275,6 +348,104 @@ async def local_data_file(
     # member it writes wants its own target.
     await upstream_wait.shared(task)
     return target
+
+
+async def _download_slot(key: str) -> asyncio.Task[Path] | None:
+    """The running download of `key`, or None once there is room to start one.
+
+    Waits for a slot rather than failing: a year of monthly files sent in parallel gave 21
+    errors in one turn (issue #563).
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _SLOT_WAIT_SHARE * config.get_tool_timeout_seconds()
+    while True:
+        task = _downloads.get(key)
+        if task is not None and not task.done():
+            return task
+        running = {each for each in _downloads.values() if not each.done()}
+        if len(running) < _MAX_DOWNLOADS:
+            return None
+        left = deadline - loop.time()
+        if left <= 0:
+            raise UpstreamUnavailable(
+                say(
+                    f"statcan_pumf: server busy: {len(running)} other microdata files are still "
+                    "downloading (the source is not down). Fix: make the same call again in "
+                    'about a minute, or pool files in one call with data_file="all".',
+                    f"statcan_pumf : serveur occupé : {len(running)} autres fichiers de "
+                    "microdonnées sont en cours de téléchargement (la source n'est pas en "
+                    "panne). Solution : refaites le même appel dans environ une minute, ou "
+                    'regroupez les fichiers en un seul appel avec data_file="all".',
+                )
+            )
+        waiting = asyncio.ensure_future(
+            asyncio.wait(running, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+        )
+        await upstream_wait.shared(waiting)
+
+
+async def borealis_archive(url: str) -> Path:
+    """A Borealis ZIP, downloaded once and kept, after its terms are checked."""
+    await borealis_files.check(url)
+    key = hashlib.sha1(url.encode()).hexdigest()[:16]
+    target = config.get_pumf_cache_dir() / key / "archive.zip"
+    if target.exists():
+        target.touch()
+        return target
+
+    async def download() -> Path:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        part = target.with_name("archive.zip.part")
+        await _fetch(_borealis_client, url, part)
+        part.replace(target)
+        _enforce_cache_cap(config.get_pumf_cache_dir(), target)
+        return target
+
+    task = await _download_slot(key)
+    if target.exists():
+        return target
+    if task is None:
+        task = _downloads[key] = asyncio.create_task(download())
+    return await upstream_wait.shared(task)
+
+
+async def borealis_members(url: str) -> tuple[list[remote_zip.ZipMember], int, bool]:
+    archive = await borealis_archive(url)
+
+    def read() -> list[remote_zip.ZipMember]:
+        try:
+            with zipfile.ZipFile(archive) as opened:
+                return [
+                    remote_zip.ZipMember(
+                        i.filename, i.compress_size, i.file_size, i.compress_type, i.header_offset
+                    )
+                    for i in opened.infolist()
+                ]
+        except (zipfile.BadZipFile, OSError) as exc:
+            raise UpstreamError(
+                say(
+                    f"statcan_pumf: {url} is not a readable ZIP: {exc}",
+                    f"statcan_pumf : {url} n'est pas un ZIP lisible : {exc}",
+                )
+            ) from exc
+
+    return await run_in_pool(read), archive.stat().st_size, False
+
+
+async def borealis_member(url: str, member: remote_zip.ZipMember) -> bytes:
+    """A codebook file out of a kept Borealis ZIP, under remote_zip.read_member's 20 MB."""
+    archive = await borealis_archive(url)
+
+    def read() -> bytes:
+        with (
+            zipfile.ZipFile(archive) as opened,
+            remote_zip.open_local_member(archive, opened, member.name) as source,
+        ):
+            data = source.read(20_000_001)
+        check_size(len(data), 20_000_000, member.name)
+        return data
+
+    return await run_in_pool(read)
 
 
 # Labels StatCan codebooks give the reserve codes of a numeric variable
@@ -347,9 +518,21 @@ class DataSource:
     path: Path
     fixed_width: bool
     columns: dict[str, PumfVariable]
+    # Further CSV files with the same header, pooled with `path`.
+    extra: tuple[Path, ...] = ()
+
+    @property
+    def files(self) -> int:
+        return 1 + len(self.extra)
+
+    def weight(self, name: str) -> str:
+        """A weight column as a number; over pooled files, its share of their average."""
+        cast = f"TRY_CAST({name} AS DOUBLE)"
+        return f"{cast} / {self.files}" if self.extra else cast
 
     def relation(self) -> str:
-        literal = "'" + str(self.path).replace("'", "''") + "'"
+        literals = ["'" + str(p).replace("'", "''") + "'" for p in (self.path, *self.extra)]
+        literal = f"[{', '.join(literals)}]" if self.extra else literals[0]
         if self.fixed_width:
             # One VARCHAR column per line: \x01 never occurs in StatCan's text files.
             return (
@@ -501,6 +684,22 @@ def _execute[T](run: Callable[[Any], T]) -> T:
         ) from exc
 
 
+def _quantile_sql(source: str, groups: list[str], weight: str, q: float) -> str:
+    """Per group, the smallest x whose cumulative weight reaches q of the group's total.
+
+    `source` has one row per group and value. DuckDB's quantile functions take no weights.
+    """
+    by = f"PARTITION BY {', '.join(groups)} " if groups else ""
+    listed = "".join(f"{g}, " for g in groups)
+    over_total = f"PARTITION BY {', '.join(groups)}" if groups else ""
+    return (
+        f"SELECT {listed}MIN(x) FILTER (WHERE cum >= {q!r} * total * (1 - 1e-12)), MAX(total) "
+        f"FROM (SELECT {listed}x, SUM({weight}) OVER ({by}ORDER BY x) AS cum, "
+        f"SUM({weight}) OVER ({over_total}) AS total FROM {source}) AS ordered "
+        f"WHERE total > 0" + (f" GROUP BY {', '.join(groups)}" if groups else "")
+    )
+
+
 def _run_query(
     main: DataSource,
     group_by: list[str],
@@ -511,8 +710,11 @@ def _run_query(
     replicates: DataSource | None = None,
     id_variable: str | None = None,
     exclude_values: list[float] | None = None,
+    quantile: float | None = None,
 ) -> tuple[list[tuple[Any, ...]], int, float]:
     """Rows of (group codes..., n, then numerator and denominator per weight).
+
+    With `quantile`, the numerator is that weighted quantile of the value variable.
 
     The numerator is SUM(w * x) with a value variable (means, and totals of an
     amount), else SUM(w);
@@ -545,16 +747,45 @@ def _run_query(
     groups = [f"{col(name)} AS g{i}" for i, name in enumerate(group_by)]
     sums: list[str] = []
     for weight in weights:
-        weight_expr = f"TRY_CAST({col(weight)} AS DOUBLE)"
+        weight_expr = main.weight(col(weight))
         sums.append(f"SUM({weight_expr} * {value_expr})" if value_expr else f"SUM({weight_expr})")
         sums.append(f"SUM({weight_expr})")
-    weight_expr = f"TRY_CAST({col(weights[0])} AS DOUBLE)"
+    weight_expr = main.weight(col(weights[0]))
     group_list = ", ".join(f"g{i}" for i in range(len(group_by)))
     condition = f"WHERE {' AND '.join(where)} " if where else ""
     sql = f"SELECT {', '.join([*groups, 'COUNT(*) AS n', *sums])} FROM {relation} {condition}" + (
         f"GROUP BY {group_list} ORDER BY {group_list}" if group_by else ""
     )
     totals_sql = f"SELECT COUNT(*), SUM({weight_expr}) FROM {relation} {condition}"
+
+    def quantiles(connection: Any) -> list[tuple[Any, ...]]:
+        names = [f"g{i}" for i in range(len(group_by))]
+        by_value = "".join(f"{g}, " for g in names)
+        # One row per group and value, so each weight's window runs over a small table.
+        weighted = ", ".join(f"SUM({main.weight(col(w))}) AS w{i}" for i, w in enumerate(weights))
+        connection.execute(
+            f"CREATE TEMP TABLE vals AS SELECT {''.join(g + ', ' for g in groups)}"
+            f"{value_expr} AS x, COUNT(*) AS n, {weighted} FROM {relation} {condition}"
+            f"GROUP BY {by_value}x",
+            params,
+        )
+        counts = connection.execute(
+            f"SELECT {by_value}SUM(n) FROM vals"
+            + (f" GROUP BY {group_list} ORDER BY {group_list}" if group_by else "")
+        ).fetchall()
+        width = len(group_by)
+        found: list[dict[tuple[Any, ...], tuple[Any, Any]]] = []
+        for i in range(len(weights)):
+            answer = connection.execute(_quantile_sql("vals", names, f"w{i}", quantile or 0.0))
+            found.append({tuple(r[:width]): (r[width], r[width + 1]) for r in answer.fetchall()})
+        return [
+            (
+                *row[:width],
+                row[width] or 0,
+                *(v for each in found for v in each.get(tuple(row[:width]), (None, None))),
+            )
+            for row in counts
+        ]
 
     def run(connection: Any) -> tuple[list[tuple[Any, ...]], int, float]:
         if bootstrap_scan:
@@ -563,7 +794,10 @@ def _run_query(
             connection.execute(
                 f"CREATE TEMP TABLE bootstrap_lines AS SELECT * FROM {bootstrap_scan}"
             )
-        rows = connection.execute(sql, params).fetchall()
+        if quantile is None:
+            rows = connection.execute(sql, params).fetchall()
+        else:
+            rows = quantiles(connection)
         total_n, total_weight = connection.execute(totals_sql, params).fetchone() or (0, 0.0)
         return rows, int(total_n or 0), float(total_weight or 0.0)
 
@@ -615,6 +849,7 @@ def _run_poisson_query(
     filters: dict[str, list[str]],
     method: VarianceMethod,
     exclude_values: list[float] | None = None,
+    quantile: float | None = None,
 ) -> tuple[list[tuple[Any, ...]], int, float]:
     """Like _run_query, with replicate weights generated per the LFS PUMF guide.
 
@@ -684,16 +919,50 @@ def _run_poisson_query(
         f"GROUP BY {', '.join([*(f'base.{g}' for g in group_cols), 'r.b'])}"
     )
     totals_sql = "SELECT COUNT(*), SUM(w) FROM base WHERE keep"
+    width = len(group_by)
+
+    def replicate_quantiles(connection: Any) -> list[tuple[Any, ...]]:
+        # 100 replicates at a time: all 1,000 by group and value would not fit in memory.
+        columns = [f"base.{g}" for g in group_cols]
+        out: list[tuple[Any, ...]] = []
+        for low in range(1, replicates + 1, 100):
+            batch = (
+                f"(SELECT {''.join(c + ', ' for c in columns)}r.b AS b, base.x AS x, "
+                f"SUM({calibrated}) AS wt "
+                f"FROM base, range({low}, {min(low + 100, replicates + 1)}) AS r(b), factor "
+                "WHERE base.keep AND factor.dom = base.dom AND factor.b = r.b "
+                f"GROUP BY {''.join(c + ', ' for c in columns)}r.b, base.x) AS cells"
+            )
+            sql = _quantile_sql(batch, [*group_cols, "b"], "wt", quantile or 0.0)
+            out += connection.execute(sql).fetchall()
+        return out
 
     def run(connection: Any) -> tuple[list[tuple[Any, ...]], int, float]:
         connection.execute(base_sql, params)
         connection.execute(factor_sql)
         rows = connection.execute(main_sql).fetchall()
+        if quantile is not None:
+            cells = (
+                f"(SELECT {''.join(g + ', ' for g in group_cols)}x, SUM(w) AS wt FROM base "
+                f"WHERE keep GROUP BY {''.join(g + ', ' for g in group_cols)}x) AS cells"
+            )
+            answer = connection.execute(_quantile_sql(cells, group_cols, "wt", quantile))
+            found = {tuple(r[:width]): (r[width], r[width + 1]) for r in answer.fetchall()}
+            rows = [(*r[: width + 1], *found.get(tuple(r[:width]), (None, None))) for r in rows]
         by_group: dict[tuple[Any, ...], list[Any]] = {}
-        width = len(group_by)
         for row in rows:
             by_group[tuple(row[:width])] = [None, None] * replicates
-        for *codes, b, numerator_b, denominator_b in connection.execute(replicate_sql).fetchall():
+
+        def answers() -> Iterator[tuple[Any, ...]]:
+            if quantile is not None:
+                yield from replicate_quantiles(connection)
+                return
+            # In batches: 2,000 wage values x 1,000 replicates is millions of rows.
+            cursor = connection.execute(replicate_sql)
+            while batch := cursor.fetchmany(50_000):
+                yield from batch
+
+        for *codes, b, numerator_b, denominator_b in answers():
             slots = by_group.get(tuple(codes))
             if slots is not None:
                 slots[2 * (b - 1)] = numerator_b
@@ -914,6 +1183,25 @@ async def _replicate_source(
     return DataSource(path, fixed_width=True, columns=columns)
 
 
+def _check_same_columns(paths: list[Path], members: list[remote_zip.ZipMember]) -> None:
+    """Pooled files must have one layout: the same header line."""
+    headers = []
+    for path in paths:
+        with path.open("rb") as handle:
+            headers.append(handle.readline().strip().upper())
+    different = [m.name for m, h in zip(members, headers, strict=True) if h != headers[0]]
+    if different:
+        raise InvalidInput(
+            say(
+                f"These files do not have the columns of {members[0].name}, so they are not "
+                f"pooled: {', '.join(different[:10])}. Pass data_file as a list of files that do.",
+                f"Ces fichiers n'ont pas les colonnes de {members[0].name} et ne sont pas "
+                f"regroupés : {', '.join(different[:10])}. Passez dans data_file une liste de "
+                "fichiers qui les ont.",
+            )
+        )
+
+
 def variance_method(url: str) -> VarianceMethod | None:
     return next((m for m in VARIANCE_METHODS if m.url_marker in url), None)
 
@@ -974,6 +1262,35 @@ def _to_shares(
     return shares
 
 
+def _code_order(rows: list[tuple[Any, ...]], width: int) -> list[int]:
+    """Row indices sorted by the group codes, as numbers where a column's codes all are.
+
+    SQL sorts the text codes (1000, 10000, 1013), so the 500-row cut kept the wrong wages
+    (issue #566). Blank codes go last.
+    """
+
+    def number(code: Any) -> float | None:
+        try:
+            return float(code)
+        except (TypeError, ValueError):
+            return None
+
+    numeric = [
+        all(number(row[i]) is not None for row in rows if row[i] not in (None, ""))
+        for i in range(width)
+    ]
+
+    def key(index: int) -> list[tuple[bool, float, str]]:
+        return [
+            (False, number(code) or 0.0, "")
+            if numeric[i] and code not in (None, "")
+            else (code in (None, ""), 0.0, str(code or ""))
+            for i, code in enumerate(rows[index][:width])
+        ]
+
+    return sorted(range(len(rows)), key=key)
+
+
 def _release_notes(release: ReleaseRule | None, statistic: Statistic) -> list[str]:
     if release is None:
         return []
@@ -1010,6 +1327,15 @@ def _release_notes(release: ReleaseRule | None, statistic: Statistic) -> list[st
     return notes
 
 
+_STATISTIC_FR = {
+    "total": "le total",
+    "share": "la part",
+    "mean": "la moyenne",
+    "median": "la médiane",
+    "quantile": "le quantile",
+}
+
+
 def _value_notes(
     name: str, decimals: int, unlabelled: list[float] | None, statistic: Statistic = "mean"
 ) -> list[str]:
@@ -1028,8 +1354,8 @@ def _value_notes(
                 "valeur.",
             )
         )
-    the_en = "total" if total else "mean"
-    the_fr = "le total" if total else "la moyenne"
+    the_en = statistic
+    the_fr = _STATISTIC_FR[statistic]
     if unlabelled:
         codes = _fmt_code(unlabelled[0]), _fmt_code(unlabelled[1])
         notes.append(
@@ -1103,22 +1429,36 @@ async def tabulate(
     value_variable: str | None = None,
     filters: dict[str, list[str]] | None = None,
     weight: str | None = None,
-    data_file: str | None = None,
+    data_file: str | list[str] | None = None,
     min_count: int = 30,
     lang: str = "en",
+    quantile: float | None = None,
+    row_offset: int = 0,
 ) -> WeightedTable:
     use_lang(lang)
     if len(rows) > 3:
         raise InvalidInput(
             say("Group by at most 3 variables.", "Regroupez selon au plus 3 variables.")
         )
-    if statistic == "mean" and not value_variable:
+    if statistic in ("mean", *_QUANTILES) and not value_variable:
         raise InvalidInput(
             say(
-                "statistic 'mean' needs value_variable.",
-                "La statistique « mean » exige value_variable.",
+                f"statistic {statistic!r} needs value_variable.",
+                f"La statistique « {statistic} » exige value_variable.",
             )
         )
+    if (statistic == "quantile") != (quantile is not None) or (
+        quantile is not None and not 0 < quantile < 1
+    ):
+        raise InvalidInput(
+            say(
+                "quantile goes with statistic 'quantile' only, as a number between 0 and 1.",
+                "quantile ne va qu'avec la statistique « quantile », entre 0 et 1.",
+            )
+        )
+    if row_offset < 0:
+        raise InvalidInput(say("row_offset must be 0 or more.", "row_offset doit être 0 ou plus."))
+    q = 0.5 if statistic == "median" else quantile
     if statistic == "share" and value_variable:
         raise InvalidInput(
             say(
@@ -1130,13 +1470,15 @@ async def tabulate(
                 "avec value_variable et divisez.",
             )
         )
-    url = client._check_url(url)
+    url = client.zip_url(url)
     members, _, _ = await client._members(url)
-    member = _pick_member(members, data_file)
+    picked = _pick_members(members, data_file)
+    member = picked[0]
+    pooled = len(picked) > 1
     stat_file = statfiles.is_stat_file(member.name)
     # A SAS, SPSS or Stata file names its own variables when the ZIP has no
     # codebook the parsers read (CCPI); load_codebook then downloads it.
-    variables, _, _ = await client.load_codebook(
+    variables, codebook_files, _ = await client.load_codebook(
         url, lang, data_member=member.name if stat_file else None
     )
     by_name = {v.name: v for v in variables}
@@ -1183,6 +1525,15 @@ async def tabulate(
             f"non {chosen_weight}",
         )
         method = None
+    if method and pooled:
+        no_method = say(
+            "several files are pooled, and the user guide's method is for one file (LFS months "
+            "also share households, which it would not count)",
+            "plusieurs fichiers sont regroupés, et la méthode du guide vaut pour un seul "
+            "fichier (les mois de l'EPA ont aussi des ménages en commun, qu'elle ne compterait "
+            "pas)",
+        )
+        method = None
     if method and method.generated_replicates:
         # Generated replicates need the record id and the calibration variables,
         # by name (CSV) or by position (fixed width).
@@ -1207,9 +1558,13 @@ async def tabulate(
         if method and method.replicate_file
         else None
     )
-    path = await local_data_file(
-        url, member, also_extract=(replicate_member,) if replicate_member else ()
-    )
+    others = (*picked[1:], *((replicate_member,) if replicate_member else ()))
+    path = await local_data_file(url, member, also_extract=others)
+    extra_paths: list[Path] = []
+    for other in picked[1:]:
+        extra_paths.append(await local_data_file(url, other, also_keep=(path, *extra_paths)))
+    if pooled:
+        _check_same_columns([path, *extra_paths], picked)
     if stat_file:
         path = await run_tabulation(statfiles.to_csv, path)
 
@@ -1263,7 +1618,7 @@ async def tabulate(
     unlabelled = unlabelled_reserve_codes(averaged) if averaged else []
     reserved += unlabelled
     decimals = averaged.implied_decimals if averaged else 0
-    source = DataSource(path, fixed_width, by_name)
+    source = DataSource(path, fixed_width, by_name, tuple(extra_paths))
     filter_notes = await _unmatched_codes(source, upper_filters, by_name)
     if method and method.generated_replicates:
         result_rows, total_n, total_weight = await run_tabulation(
@@ -1276,6 +1631,7 @@ async def tabulate(
             upper_filters,
             method,
             reserved,
+            q,
         )
     else:
         result_rows, total_n, total_weight = await run_tabulation(
@@ -1289,6 +1645,7 @@ async def tabulate(
             replicate_source,
             method.id_variable if method else None,
             reserved,
+            q,
         )
     weight_count = 1 + (method.replicate_count if method else 0)
     width = len(upper_rows)
@@ -1303,9 +1660,9 @@ async def tabulate(
         estimates = _to_shares(result_rows, estimates, width)
     release = method.release if method else None
     cells: list[TableCell] = []
-    for row, per_weight in list(zip(result_rows, estimates, strict=True))[
-        : constants.TABLE_ROWS_MAX
-    ]:
+    order = _code_order(result_rows, width)
+    for index in order[row_offset : row_offset + constants.TABLE_ROWS_MAX]:
+        row, per_weight = result_rows[index], estimates[index]
         codes = [str(c) if c is not None else "" for c in row[:width]]
         estimate = per_weight[0]
         standard_error = method.standard_error(estimate, per_weight[1:]) if method else None
@@ -1327,8 +1684,62 @@ async def tabulate(
                 standard_error=standard_error,
                 cv=cv,
                 quality=release.quality(respondents, cv) if release else None,
+                weighted_count=None if row[width + 2] is None else float(row[width + 2]),
                 unweighted_n=respondents,
                 low_count=respondents < min_count,
+            )
+        )
+    table_notes: list[str] = []
+    if len(cells) < len(result_rows):
+        shown = sum(c.weighted_count or 0.0 for c in cells)
+        missing_share = 100 * max(0.0, 1 - shown / total_weight) if total_weight else 0.0
+        table_notes.append(
+            say(
+                f"{len(result_rows) - len(cells):,} of {len(result_rows):,} rows are not shown; "
+                f"they hold {missing_share:.1f}% of the weighted count. Page with row_offset "
+                f"(at most {constants.TABLE_ROWS_MAX} rows per call).",
+                f"{fr_number(len(result_rows) - len(cells))} lignes sur "
+                f"{fr_number(len(result_rows))} ne sont pas "
+                f"affichées ; elles représentent {fr_number(missing_share, 1)} % de l'effectif pondéré. "
+                f"Paginez avec row_offset (au plus {constants.TABLE_ROWS_MAX} lignes par appel).",
+            )
+        )
+    if pooled:
+        table_notes.append(
+            say(
+                f"{len(picked)} files are pooled and each weight is divided by {len(picked)}: "
+                "totals and weighted counts are averages over the files (for a year of monthly "
+                "LFS files, the annual average). unweighted_n counts records, and the same "
+                "person can be in several files.",
+                f"{len(picked)} fichiers sont regroupés et chaque poids est divisé par "
+                f"{len(picked)} : les totaux et effectifs pondérés sont des moyennes sur les "
+                "fichiers (pour un an de fichiers mensuels de l'EPA, la moyenne annuelle). "
+                "unweighted_n compte des enregistrements ; une même personne peut être dans "
+                "plusieurs fichiers.",
+            )
+        )
+    if q is not None:
+        table_notes.append(
+            say(
+                f"Weighted quantile {q:g}: the smallest value at which the cumulative weight "
+                f"reaches {q:g} of the cell's total (no interpolation). Reported amounts bunch "
+                "at round values, so it can jump, or not move, between periods.",
+                f"Quantile pondéré {q:g} : la plus petite valeur à laquelle le poids cumulé "
+                f"atteint {q:g} du total de la cellule (sans interpolation). Les montants "
+                "déclarés se concentrent sur des valeurs rondes : il peut donc sauter, ou ne "
+                "pas bouger, d'une période à l'autre.",
+            )
+        )
+    licence = None
+    if borealis_files.canonical_url(url):
+        deposit = await borealis_files.check(url)
+        licence = f"{deposit.licence} (https://doi.org/{deposit.doi.removeprefix('doi:')})"
+        table_notes.append(
+            say(
+                f"Read from Borealis: {deposit.name}, {deposit.title}, under the {licence}. "
+                f"Codebook: {', '.join(codebook_files)}.",
+                f"Lu sur Borealis : {deposit.name}, {deposit.title}, sous {licence}. "
+                f"Dictionnaire : {', '.join(codebook_files)}.",
             )
         )
     replicates = [w for w in weights if w != chosen_weight]
@@ -1382,18 +1793,19 @@ async def tabulate(
         )
     return WeightedTable(
         url=url,
-        data_file=member.name,
+        data_file=", ".join(m.name for m in picked),
         statistic=statistic,
         weight=chosen_weight,
         value_variable=value_variable.upper() if value_variable else None,
         filters=upper_filters,
         cells=cells,
-        truncated=len(result_rows) > constants.TABLE_ROWS_MAX,
+        truncated=len(result_rows) > row_offset + len(cells),
         unweighted_n=total_n,
         weighted_total=total_weight,
         variance_method=variance,
         notes=[
             *filter_notes,
+            *table_notes,
             *_household_notes(value_name, by_name, upper_filters),
             variance_note,
             *_release_notes(release, statistic),
@@ -1429,7 +1841,7 @@ async def tabulate(
                 "Les codes spéciaux (enchaînement valide, ne sait pas, non déclaré) sont inclus "
                 "sauf s'ils sont filtrés"
                 + (
-                    f" ; {'la moyenne' if statistic == 'mean' else 'le total'} exclut les codes "
+                    f" ; {_STATISTIC_FR[statistic]} exclut les codes "
                     f"réservés de {value_name} "
                     f"{', '.join(_fmt_code(c) for c in reserved)}."
                     if reserved
@@ -1447,6 +1859,7 @@ async def tabulate(
                 "computed from the PUMF microdata by this server with DuckDB",
                 "calculé par ce serveur avec DuckDB à partir des microdonnées du FMGD",
             ),
+            licence=licence,
             lang=lang,
         ),
     )

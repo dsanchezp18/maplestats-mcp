@@ -11,7 +11,7 @@ import httpx
 
 from maplestats_mcp.modules.borealis import client as borealis
 from maplestats_mcp.modules.statcan.lang import current_lang, say, use_lang
-from maplestats_mcp.modules.statcan.pumf import codebooks, constants, statfiles
+from maplestats_mcp.modules.statcan.pumf import borealis_files, codebooks, constants, statfiles
 from maplestats_mcp.modules.statcan.pumf.schemas import (
     Codebook,
     PumfFile,
@@ -87,6 +87,15 @@ def _check_url(url: str) -> str:
             )
         )
     return f"https://{constants.ALLOWED_HOST}{quote(unquote(parsed.path))}"
+
+
+def zip_url(url: str) -> str:
+    """A ZIP this server can read: StatCan's own link, or a Borealis datafile link.
+
+    _check_url stays StatCan-only, for reproduce_code: a script it wrote for a Borealis
+    link would download without the terms check.
+    """
+    return borealis_files.canonical_url(url) or _check_url(url)
 
 
 async def _page(url: str) -> str:
@@ -356,8 +365,15 @@ async def list_files(catalogue_number: str, *, lang: str = "en") -> PumfFileList
 
 async def _members(url: str) -> tuple[list[remote_zip.ZipMember], int, bool]:
     # Checked here, at the one place a ZIP is first requested, so no caller
-    # (statcan_pumf_tabulate once did) can fetch a host other than StatCan's.
-    url = _check_url(url)
+    # (statcan_pumf_tabulate once did) can fetch a host other than StatCan's or Borealis.
+    url = zip_url(url)
+    if borealis_files.canonical_url(url):
+        # Imported here: tabulate imports this module.
+        from maplestats_mcp.modules.statcan.pumf import tabulate
+
+        # Borealis redirects to a signed storage link, so the whole (small) archive is
+        # downloaded and listed locally; tabulate.borealis_archive checks the terms first.
+        return await tabulate.borealis_members(url)
 
     async def fetch() -> tuple[list[remote_zip.ZipMember], int]:
         await _LIMITER.acquire()
@@ -375,6 +391,15 @@ def _decode(raw: bytes) -> str:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
         return raw.decode("cp1252", errors="replace")
+
+
+async def read_member(url: str, member: remote_zip.ZipMember) -> bytes:
+    if borealis_files.canonical_url(url):
+        from maplestats_mcp.modules.statcan.pumf import tabulate
+
+        return await tabulate.borealis_member(url, member)
+    await _LIMITER.acquire()
+    return await remote_zip.read_member(url, member)
 
 
 def _is_codebook(name: str) -> bool:
@@ -395,7 +420,7 @@ def _for_language(names: list[str], lang: str) -> list[str]:
 
 
 async def list_zip(url: str) -> ZipContents:
-    url = _check_url(url)
+    url = zip_url(url)
     members, total, cached = await _members(url)
     files = [m for m in members if not m.name.endswith("/")]
     return ZipContents(
@@ -443,7 +468,7 @@ async def load_codebook(
     Excel data dictionary).
     """
     use_lang(lang)
-    url = _check_url(url)
+    url = zip_url(url)
     members, _, cached = await _members(url)
     by_name = {m.name: m for m in members}
     chosen = _for_language([m.name for m in members if _is_codebook(m.name)], lang)
@@ -474,6 +499,8 @@ async def load_codebook(
 
             path = await tabulate.local_data_file(url, stat)
             return await run_in_pool(statfiles.read_variables, path), [stat.name], cached
+        if borealis_files.canonical_url(url):
+            return await _sibling_codebook(url, members, cached)
         raise NotFound(
             say(
                 "No codebook this tool can read in the ZIP.",
@@ -485,8 +512,7 @@ async def load_codebook(
     for name in chosen:
 
         async def fetch(member: remote_zip.ZipMember = by_name[name]) -> str:
-            await _LIMITER.acquire()
-            return _decode(await remote_zip.read_member(url, member))
+            return _decode(await read_member(url, member))
 
         texts[name], _ = await cached_fetch(
             f"statcan_pumf:member:{url}:{name}", constants.CACHE_TTL_SECONDS, fetch
@@ -511,7 +537,11 @@ async def load_codebook(
             variables, codebooks.parse_sas({role: texts[name] for name, role in sas_roles.items()})
         )
 
-    if constants.LFS_URL_MARKER in url:
+    lfs = constants.LFS_URL_MARKER in url
+    if borealis_files.canonical_url(url):
+        title = (await borealis_files.check(url)).title
+        lfs = title.startswith("Labour Force Survey") and "[Canada]" in title
+    if lfs:
         for name, decimals in constants.LFS_IMPLIED_DECIMALS.items():
             if name in variables:
                 variables[name].implied_decimals = decimals
@@ -520,6 +550,42 @@ async def load_codebook(
         variables.values(), key=lambda v: (v.position is None, v.position or 0, v.name)
     )
     return everything, chosen, cached
+
+
+async def _sibling_codebook(
+    url: str, members: list[remote_zip.ZipMember], cached: bool
+) -> tuple[list[PumfVariable], list[str], bool]:
+    """Variables from the SPSS or Stata twin of a Borealis CSV ZIP that ships no codebook.
+
+    Without them no code has a label and no reserve code is known: a sum of CIS 2015 WGSAL
+    would add 99999996 for each of 11,003 "Valid skip" records (checked 2026-12-31). Only a
+    data file with the same name as the CSV is accepted, from the same dataset.
+    """
+    from maplestats_mcp.modules.statcan.pumf import tabulate
+
+    def stem(name: str) -> str:
+        return name.rsplit("/", 1)[-1].rsplit(".", 1)[0].lower()
+
+    wanted = {stem(m.name) for m in members if m.name.lower().endswith(".csv")}
+    siblings = (await borealis_files.check(url)).siblings
+    likely = [(n, u) for n, u in siblings if re.search(r"(?i)spss|stata|sav|dta", n)]
+    # SPSS first. CIS 2015 has a Stata ZIP named "_SPSS" too, told apart by its folder.
+    for _, other in sorted(likely, key=lambda pair: "stata" in pair[0].lower()):
+        others, _, _ = await _members(other)
+        for member in others:
+            if statfiles.is_stat_file(member.name) and stem(member.name) in wanted:
+                path = await tabulate.local_data_file(other, member)
+                variables = await run_in_pool(statfiles.read_variables, path)
+                return variables, [f"{member.name} ({other})"], cached
+    raise NotFound(
+        say(
+            "No codebook in this Borealis ZIP, and no SPSS or Stata file of the same name in "
+            "its dataset. Without labels the reserve codes are unknown, so it is not read.",
+            "Aucun dictionnaire de données dans ce ZIP de Borealis, ni fichier SPSS ou Stata de "
+            "même nom dans son jeu de données. Sans étiquettes, les codes réservés sont "
+            "inconnus : il n'est donc pas lu.",
+        )
+    )
 
 
 def weight_names(variables: list[PumfVariable]) -> list[str]:

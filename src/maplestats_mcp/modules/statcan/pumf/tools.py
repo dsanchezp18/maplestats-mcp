@@ -107,32 +107,34 @@ if config.get_pumf_tabulate_enabled():
     async def statcan_pumf_tabulate(
         url: str,
         rows: list[str],
-        statistic: Literal["total", "share", "mean"] = "total",
+        statistic: Literal["total", "share", "mean", "median", "quantile"] = "total",
         value_variable: str | None = None,
         filters: dict[str, list[str]] | None = None,
         weight: str | None = None,
-        data_file: str | None = None,
+        data_file: str | list[str] | None = None,
         min_count: int = 30,
         lang: Literal["en", "fr"] = "en",
+        quantile: float | None = None,
+        row_offset: int = 0,
     ) -> WeightedTable:
-        """Compute a weighted table from PUMF microdata (totals, shares or means).
+        """Compute a weighted table from PUMF microdata (totals, shares, means or medians).
 
         Use for: population estimates from survey microdata, e.g. labour
-        force status by province from the LFS, or mean hourly earnings. rows
+        force status by province or median hourly wage from the LFS. rows
         are up to 3 codebook variables to group by; filters keep only the
         listed codes (e.g. {"PROV": ["48"]}). total counts people, or sums
-        value_variable (an amount, hours) when it is given; share gives
-        percentages within each group of all but the last row variable; mean
-        needs value_variable. Sums and means leave out records with a special
-        code (not applicable, not stated). Uses the survey weight
-        (default: the codebook's main weight) and returns unweighted counts,
-        flagging small cells. Standard errors and CVs follow the survey's user
-        guide where verified: replicate weights (2021 Census individuals, EICS,
-        CSWC) or, for the LFS, the guide's calibrated Poisson bootstrap, with
-        each cell's quality band (acceptable, marginal, unacceptable). Reads
-        CSV and fixed-width files, and SAS, SPSS or Stata files when the ZIP
-        has nothing else. The first call downloads the file (may take a minute
-        or two; retry if it times out).
+        value_variable; share gives percentages within each group of all but
+        the last row variable; mean, median and quantile (set quantile, e.g.
+        0.25) need value_variable. Records with a special code (not
+        applicable, not stated) are left out of value statistics. data_file
+        "all" or a list pools files of one ZIP (a year of LFS months gives
+        annual averages). Uses the survey weight and returns weighted and
+        unweighted counts, flagging small cells; past 500 rows, page with
+        row_offset. Standard errors follow the survey's user guide where
+        verified (2021 Census individuals, EICS, CSWC, LFS single month).
+        url is a StatCan ZIP, or a borealisdata.ca datafile link to a public
+        ZIP under an open licence. The first call downloads the file (retry
+        if it times out).
         Keywords: weighted estimate, tabulation, crosstab, microdata analysis,
         survey weight, weighted total, PUMF, LFS.
         Mots-clés : estimation pondérée, totalisation, tableau croisé,
@@ -149,4 +151,6 @@ if config.get_pumf_tabulate_enabled():
             data_file=data_file,
             min_count=min_count,
             lang=lang,
+            quantile=quantile,
+            row_offset=row_offset,
         )
