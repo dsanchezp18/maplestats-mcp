@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.11}{...}
+{* *! maplestats 0.6.12}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -358,7 +358,9 @@ value covers, as the source says, even when the dates count days; a day or a wee
 index of its month, and the value of a series published every few years that of its year.
 {cmd:deflate} stops on a variable that is not in current dollars (constant or chained
 dollars, percentages, indexes, counts) or that holds series of different frequencies; use
-{cmd:if} to keep to the rows it can take. The values of a fiscal or academic year are
+{cmd:if} to keep to the rows it can take. It reads this in the unit, then in the names of
+the members, then in the table's title. A variable added by {cmd:merge}, or whose {cmd:unit}
+or {cmd:vector_id} was dropped, is judged as a whole, whatever {cmd:if} says. The values of a fiscal or academic year are
 divided by the index of the calendar year of their date, with a warning. The new
 variables are called {it:varname}{cmd:_real}, or what {opt generate()} says. The index is
 Canada's, unless {opt geography()} names another place of the table or {opt by()} gives a

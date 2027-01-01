@@ -464,6 +464,19 @@ assert wordcount("`r(frames)'") == 1
 maplestats vector unit=v1111, clear
 maplestats table 99-10-0001, geo(Ontario) products(Food) merge
 
+* After a merge, each variable keeps its own unit: Food is in dollars, All-items in percent
+
+foreach order in "1 2" "2 1" {
+    gettoken first second : order
+    maplestats table 99-10-0001, geo(_all) products(`first') long names(p`first') clear
+    maplestats table 99-10-0001, geo(_all) products(`second') long names(p`=strtrim("`second'")') merge
+    maplestats deflate p2, base(2020) by(geography)
+    capture noisily maplestats deflate p1, base(2020) by(geography)
+    assert _rc == 459
+}
+maplestats vector unit=v1111, clear
+maplestats table 99-10-0001, geo(Ontario) products(Food) merge
+
 * Data are kept when an option is wrong
 
 capture noisily maplestats table 99-10-0001, geography(Alberta) clear

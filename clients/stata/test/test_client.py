@@ -97,6 +97,20 @@ class ClientTest(unittest.TestCase):
         answer = self.ask({"do": "series_label", "text": "a\"'\r\ndisplay 1"})[0]
         self.assertEqual(answer["value"], "a'' display 1")
 
+    def test_deflate_knows_constant_dollars(self) -> None:
+        both = "Spending in current and constant dollars"
+        cases = [
+            ("Dollars", "Canada;Sales", "Real sales, 2017 dollars", "real"),
+            ("Dollars", "Canada;Current prices", "Tourism demand, constant prices", ""),
+            ("Dollars", "Canada;Unadjusted - constant", "Investment", "real"),
+            ("Dollars", "Aux prix de marché constants de 2017", both, "real"),
+            ("Dollars", "Saint-Constant, Quebec;Income", both, ""),
+            ("Dollars, 1992", "", "", "real"),
+        ]
+        requests = [{"do": "basis", "unit": u, "text": m, "title": t} for u, m, t, _ in cases]
+        answers = [answer["value"] for answer in self.ask(*requests)]
+        self.assertEqual(answers, [case[3] for case in cases])
+
     def test_rows_match_the_python_client(self) -> None:
         names = [name for name in FIXTURES if name not in ("initialize", "tool_error")]
         answers = self.ask(*[{"do": "tidy", "payload": payload(name)} for name in names])

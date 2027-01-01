@@ -7,15 +7,28 @@ import java.util.regex.Pattern;
  * What deflate needs to know of a variable's values: the months each one covers and whether they
  * are amounts of current money. Kept in the variable's characteristic maplestats_basis.
  */
-final class Basis {
+public final class Basis {
     static final int MIXED = -2;
     static final int UNKNOWN = -1;
 
     private static final Pattern REAL = Pattern.compile(
-            "constant (\\(?\\d{4}\\)? )?(dollars|prices)|\\d{4}\\)? constant|dollars (canadiens )?(constants|encha[iî]n)"
-                    + "|prix (constants|encha[iî]n)|chained[ -]\\(?\\d{4}|chained dollars|inflation-adjusted \\(real\\)"
-                    + "|\\b(19|20)\\d\\d dollars(?! (and|or|to)\\b)|dollars (de|du) (19|20)\\d\\d",
+            "constant (\\(?\\d{4}\\)? )?(dollars|prices)|\\d{4}\\)? constant"
+                    + "|\\b(dollars|prix)\\b[^;]{0,40}\\b(constants|encha[iî]n)"
+                    + "|chained[ -]\\(?\\d{4}|chained dollars|inflation-adjusted \\(real\\)"
+                    + "|\\b(19|20)\\d\\d dollars(?! (and|or|to)\\b)|dollars (de|du) (19|20)\\d\\d"
+                    + "|dollars, (19|20)\\d\\d\\b(?! ?=)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    // What a title or a member says and a unit does not: "Real GDP", "Unadjusted - constant".
+    private static final Pattern REAL_NAME = Pattern.compile(
+            "(?<!of )\\breal (gross|net|gdp|domestic product|manufacturing)\\b|real \\(volume\\)|termes réels|valeur réelle"
+                    + "|produit intérieur (brut )?(\\(pib\\) )?réel|(^|; ?| - )constante?s?(?= ?(;|$))",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern CURRENT = Pattern.compile(
+            "\\bcurrent (\\w+ )?(dollars?|prices?)\\b|\\b(dollars|prix)\\b[^;]{0,40}\\bcourants\\b"
+                    + "|(^|; ?| - )(current|courante?s?)(?= ?(;|$))",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern BOTH = Pattern.compile("\\b(current|courants)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern PERCENT = Pattern.compile("percent|pourcent|%", Pattern.CASE_INSENSITIVE);
     private static final Pattern INDEX = Pattern.compile("index|indice|= ?100", Pattern.CASE_INSENSITIVE);
     private static final Pattern MONEY = Pattern.compile("dollar|\\bcents?\\b|\\$|\\bcad\\b|\\busd\\b", Pattern.CASE_INSENSITIVE);
@@ -36,18 +49,35 @@ final class Basis {
 
     /**
      * Why values in this unit cannot be deflated: "real", "percent", "index" or "other"; "" when
-     * they are current money, or the unit does not say.
+     * they are current money, or nothing says.
      *
-     * @param about titles and member names, which say constant dollars when the unit does not
+     * @param members the names of the series' members, which say constant dollars when the unit does not
+     * @param title the table's title, which counts only when neither the unit nor a member says
      */
-    static String problem(String unit, String about) {
-        return PERCENT.matcher(unit).find() ? "percent"
-                : REAL.matcher(unit + "; " + about).find() ? "real"
-                : INDEX.matcher(unit).find() ? "index"
-                : unit.isEmpty() || MONEY.matcher(unit).find() ? "" : "other";
+    public static String problem(String unit, String members, String title) {
+        if (PERCENT.matcher(unit).find()) {
+            return "percent";
+        }
+        if (REAL.matcher(unit).find() || constant(members)) {
+            return "real";
+        }
+        if (INDEX.matcher(unit).find()) {
+            return "index";
+        }
+        if (!unit.isEmpty() && !MONEY.matcher(unit).find()) {
+            return "other";
+        }
+
+        // A title such as "in current and constant dollars" does not say which one a series is in.
+        boolean said = CURRENT.matcher(unit).find() || CURRENT.matcher(members).find();
+        return !said && constant(title) && !BOTH.matcher(title).find() ? "real" : "";
     }
 
-    /** The characteristic: months, problem, two-ended periods, several series in one variable, unit. */
+    private static boolean constant(String text) {
+        return REAL.matcher(text).find() || REAL_NAME.matcher(text).find();
+    }
+
+    /** The characteristic: months, problem, two-ended periods, one variable for all the series, unit. */
     static String write(int months, String problem, boolean twoEnds, boolean rows, String unit) {
         return months + "|" + problem + "|" + (twoEnds ? 1 : 0) + "|" + (rows ? 1 : 0) + "|" + unit;
     }

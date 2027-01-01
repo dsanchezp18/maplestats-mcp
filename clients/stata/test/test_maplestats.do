@@ -413,7 +413,7 @@ maplestats get eccc_query_items, collection_id(x) clear
 assert _N == 2 & r(n_available) == 43
 global MAPLESTATS_URL "`base'/uncounted"
 maplestats get eccc_query_items, collection_id(x) all clear
-assert _N == 2
+assert _N == 2 & "`: char _dta[note`: char _dta[note0]']'" == "notes: a: poor"
 global MAPLESTATS_URL "`url'"
 
 * A result with some of the rows says so, and all loads the rest ----

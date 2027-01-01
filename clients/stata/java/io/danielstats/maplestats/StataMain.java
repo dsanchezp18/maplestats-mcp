@@ -784,7 +784,7 @@ public final class StataMain {
                 List<String> line = row;
                 String[] own = problems.computeIfAbsent(row.get(layout.uom) + '\n' + row.get(layout.coordinate), key -> {
                     String members2 = layout.dimensions.stream().map(line::get).collect(Collectors.joining("; "));
-                    return new String[] {Basis.problem(line.get(layout.uom), members2), line.get(layout.uom)};
+                    return new String[] {Basis.problem(line.get(layout.uom), members2, table.title), line.get(layout.uom)};
                 });
                 if (problem[0].isEmpty()) {
                     problem[0] = own[0];
@@ -888,6 +888,13 @@ public final class StataMain {
                 Characteristic.setVariableChar("value", "maplestats_basis",
                         inert(Basis.write(months, problem[0], false, true, problem[1])));
             }
+        }
+        Map<String, String> roles = new LinkedHashMap<>();
+        table.dimensions.forEach(dimension -> roles.put(dimension.option, "member"));
+        roles.put("unit", "unit");
+        bindRows(table.number + local("options") + from + to + latest, roles, "");
+        if (columns.stream().anyMatch(column -> column.name.equals("value"))) {
+            Characteristic.setVariableChar("value", "maplestats_title", inert(table.title));
         }
         Data.updateModified();
         record(table, members, zip, periods, from, to, latest, columns, total, fresh, flagged[0]);
@@ -1158,7 +1165,11 @@ public final class StataMain {
 
             // With long the flags are variables, but merge brings only the values.
             List<String> flags = local("wide").isEmpty() && local("merge").isEmpty() ? List.of() : shape.flags;
-            List<String> beside = beside(result.leftOut);
+            if (shape.basis.containsKey("value") && shape.real != null) {
+                bindRows(tool + Json.write(arguments), Map.of("unit", "unit", "vector_id", "vector", "frequency", "frequency"),
+                        String.join(" ", shape.real));
+            }
+            List<String> beside = beside(result.leftOut, payload);
             document(tool, arguments, citations, computed, seriesNotes, flags, empty, failed, provenance);
             beside.forEach(StataMain::addNote);
             if (local("wide").isEmpty() && !shape.computed.isEmpty() && Data.getVarIndex("value") > 0) {
@@ -1268,10 +1279,12 @@ public final class StataMain {
     }
 
     /** What a result says of all its rows outside them, such as the unit or an unfinished week. */
-    static List<String> beside(Map<String, Object> leftOut) {
+    static List<String> beside(Map<String, Object> leftOut, Object payload) {
         List<String> out = new ArrayList<>();
         for (String key : List.of("unit", "year", "frequency", "note", "notes")) {
-            Object value = leftOut.get(key);
+
+            // leftOut has only "[list]" for a list.
+            Object value = leftOut.containsKey(key) ? Json.object(payload).get(key) : null;
             for (Object item : value instanceof List ? Json.array(value) : Collections.singletonList(value)) {
                 if (item instanceof String && !((String) item).isEmpty() || item instanceof Number) {
                     out.add(key + ": " + Json.text(item));
@@ -1279,6 +1292,23 @@ public final class StataMain {
             }
         }
         return out;
+    }
+
+    /**
+     * Marks the variables that say what each row of value is, so that deflate does not take
+     * those of another result after a merge, whoever makes it.
+     */
+    private static void bindRows(String call, Map<String, String> roles, String real) {
+        if (real.length() > MAX_CHAR || Data.getVarIndex("value") < 1
+                || roles.keySet().stream().anyMatch(name -> Data.getVarIndex(name) < 1)
+                || !Data.isVarTypeStr(Data.getVarIndex("unit"))) {
+            return;
+        }
+        String token = Integer.toHexString(call.hashCode());
+        roles.forEach((name, role) -> Characteristic.setVariableChar(name, "maplestats_rows", token + "|" + role));
+        long needed = roles.values().stream().filter(role -> !role.equals("frequency")).count();
+        Characteristic.setVariableChar("value", "maplestats_rows", token + "|" + needed);
+        Characteristic.setVariableChar("value", "maplestats_real", real);
     }
 
     private static void addNote(String note) {
@@ -1307,19 +1337,26 @@ public final class StataMain {
                 String problem = known[1];
                 String unit = known[4];
 
-                // A variable of several series: its rows in use say which ones they are.
-                if (known[3].equals("1")) {
-                    List<Integer> texts = new ArrayList<>();
-                    for (int i = 1; i <= Data.getVarCount(); i++) {
-                        if (Data.isVarTypeStr(i)) {
-                            texts.add(i);
-                        }
+                // A variable of several series: its rows in use say which ones they are, when the
+                // variables that say it came with it. After a merge they are those of other values.
+                String[] bound = Json.text(Characteristic.getVariableChar(variable, "maplestats_rows")).split("\\|", 2);
+                Map<String, List<Integer>> roles = new HashMap<>();
+                for (int i = 1; bound.length == 2 && i <= Data.getVarCount(); i++) {
+                    String[] own = Json.text(Characteristic.getVariableChar(Data.getVarName(i), "maplestats_rows")).split("\\|", 2);
+                    if (own.length == 2 && own[0].equals(bound[0]) && !own[1].matches("\\d+")) {
+                        roles.computeIfAbsent(own[1], role -> new ArrayList<>()).add(i);
                     }
-                    int units = Data.getVarIndex("unit");
-                    int frequencies = Data.getVarIndex("frequency");
-                    int ids = Data.getVarIndex("vector_id");
-                    String labels = ids < 1 ? "" : Json.text(ValueLabel.getVarValueLabel(ids));
-                    boolean byRow = units > 0 && Data.isVarTypeStr(units);
+                }
+                List<Integer> units = roles.getOrDefault("unit", List.of());
+                List<Integer> vectors = roles.getOrDefault("vector", List.of());
+                List<Integer> members = roles.getOrDefault("member", List.of());
+                List<Integer> frequencies = roles.getOrDefault("frequency", List.of());
+                if (known[3].equals("1") && !roles.isEmpty()) {
+
+                    // Without one of them, a row may not say that it is in constant dollars.
+                    boolean byRow = units.size() + vectors.size() + members.size() == Integer.parseInt(bound[1]);
+                    String title = Json.text(Characteristic.getVariableChar(variable, "maplestats_title"));
+                    List<String> real = Options.words(Json.text(Characteristic.getVariableChar(variable, "maplestats_real")));
                     Set<Integer> lengths = new LinkedHashSet<>();
                     Set<String> seen = new HashSet<>();
                     if (byRow) {
@@ -1329,8 +1366,8 @@ public final class StataMain {
                         if (touse > 0 && Data.getNum(touse, row) != 1) {
                             continue;
                         }
-                        if (frequencies > 0 && Data.isVarTypeStr(frequencies)) {
-                            int length = Basis.months(Data.getStr(frequencies, row));
+                        for (int frequency : frequencies) {
+                            int length = Basis.months(Data.getStr(frequency, row));
                             if (length != Basis.UNKNOWN) {
                                 lengths.add(Math.max(1, length));
                             }
@@ -1338,16 +1375,14 @@ public final class StataMain {
                         if (!byRow || !problem.isEmpty()) {
                             continue;
                         }
+                        String own = Data.getStr(units.get(0), row);
                         StringBuilder about = new StringBuilder();
-                        for (int text : texts) {
-                            about.append(Data.getStr(text, row)).append("; ");
+                        for (int member : members) {
+                            about.append(Data.getStr(member, row)).append("; ");
                         }
-                        if (!labels.isEmpty()) {
-                            about.append(Json.text(ValueLabel.getLabel(labels, Data.getNum(ids, row))));
-                        }
-                        String own = Data.getStr(units, row);
-                        if (seen.add(own + about)) {
-                            problem = Basis.problem(own, about.toString());
+                        String vector = vectors.isEmpty() ? "" : String.format("%.0f", Data.getNum(vectors.get(0), row));
+                        if (seen.add(own + '\n' + about + '\n' + vector)) {
+                            problem = real.contains(vector) ? "real" : Basis.problem(own, about.toString(), title);
                             unit = own;
                         }
                     }
