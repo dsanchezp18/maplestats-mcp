@@ -28,6 +28,7 @@ from urllib.parse import urljoin, urlparse
 import httpx
 from tenacity import retry, retry_if_exception, stop_after_attempt
 
+from maplestats_mcp import config
 from maplestats_mcp.modules.statcan.lang import say
 from maplestats_mcp.modules.statcan.lode import constants
 from maplestats_mcp.shared import remote_zip, upstream_wait
@@ -55,6 +56,9 @@ _client = new_client(timeout=600.0, follow_redirects=False)
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _MAX_REDIRECTS = 4
 _downloads: dict[str, asyncio.Task[Path]] = {}
+# The same limit and wait as pumf/tabulate.py: a download outlives its call.
+_MAX_DOWNLOADS = 3
+_SLOT_WAIT_SHARE = 0.75
 _log = logging.getLogger(__name__)
 
 
@@ -231,6 +235,35 @@ async def _download(url: str, member: str, target: Path) -> Path:
     return target
 
 
+async def _download_slot(key: str) -> asyncio.Task[Path] | None:
+    """The running download of `key`, or None once there is room to start one."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _SLOT_WAIT_SHARE * config.get_tool_timeout_seconds()
+    while True:
+        task = _downloads.get(key)
+        if task is not None and not task.done():
+            return task
+        running = {each for each in _downloads.values() if not each.done()}
+        if len(running) < _MAX_DOWNLOADS:
+            return None
+        left = deadline - loop.time()
+        if left <= 0:
+            raise UpstreamUnavailable(
+                say(
+                    f"statcan_lode: server busy: {len(running)} other open-database files are "
+                    "still downloading (the source is not down). Fix: make the same call again "
+                    "in about a minute.",
+                    f"statcan_lode : serveur occupé : {len(running)} autres fichiers des bases "
+                    "de données ouvertes sont en cours de téléchargement (la source n'est pas "
+                    "en panne). Solution : refaites le même appel dans environ une minute.",
+                )
+            )
+        waiting = asyncio.ensure_future(
+            asyncio.wait(running, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+        )
+        await upstream_wait.shared(waiting)
+
+
 async def local_member(url: str, member: str, stamp: str = "") -> tuple[Path, bool]:
     """The unpacked member's path and whether this call had to download it."""
     target = cache_path(url, member, stamp)
@@ -238,8 +271,10 @@ async def local_member(url: str, member: str, stamp: str = "") -> tuple[Path, bo
         target.touch()
         return target, False
     key = str(target)
-    task = _downloads.get(key)
-    if task is None or task.done():
+    task = await _download_slot(key)
+    if target.exists():
+        return target, False
+    if task is None:
         task = asyncio.create_task(_download(url, member, target))
         _downloads[key] = task
     return await upstream_wait.shared(task), True

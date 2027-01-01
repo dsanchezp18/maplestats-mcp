@@ -87,6 +87,7 @@ from maplestats_mcp.shared.usage import STATS, UsageMiddleware, normalized_tool_
 from maplestats_mcp.shared.validation import (
     CallLanguageMiddleware,
     InvalidArguments,
+    TextLengthMiddleware,
     ValidationErrorMiddleware,
 )
 
@@ -1106,6 +1107,7 @@ def add_middleware(mcp: FastMCP, *profile: Middleware) -> None:
     mcp.add_middleware(ErrorHintMiddleware())
     mcp.add_middleware(ValidationErrorMiddleware())
     mcp.add_middleware(CallLanguageMiddleware())
+    mcp.add_middleware(TextLengthMiddleware())
     mcp.add_middleware(ArgumentFormMiddleware())
     for middleware in profile:
         mcp.add_middleware(middleware)

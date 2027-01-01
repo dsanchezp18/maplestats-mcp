@@ -251,7 +251,7 @@ def _table(product_id: int) -> str:
 
 def _tokens(text: str) -> list[str]:
     """Whole words of a place name, accents, case and punctuation dropped."""
-    return re.findall(r"[a-z0-9]+", normalize(re.sub(r"\([^)]*\)", " ", text)))
+    return re.findall(r"[a-z0-9]+", normalize(re.sub(r"\([^()]*\)", " ", text)))
 
 
 def _place_tokens(place: str) -> list[str]:

@@ -175,6 +175,11 @@ async def test_scan_comparisons_on_text_numbers_and_dates(httpx_mock, monkeypatc
     assert result.rows_matched == 1
 
 
+def test_a_metric_written_as_a_call_keeps_the_column_as_named():
+    parsed = aggregate._parse_metrics(["SUM ( Amount ($) )", "count(*)"], "en")
+    assert [(m.fn, m.column) for m in parsed] == [("sum", "Amount ($)"), ("count", None)]
+
+
 def test_sql_quotes_every_identifier_and_value():
     metrics = aggregate._parse_metrics(['sum:a"b'], "en")
     kinds = {'a"b': "text", "name": "text", "n": "numeric"}

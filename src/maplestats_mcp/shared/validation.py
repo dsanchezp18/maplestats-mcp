@@ -20,7 +20,7 @@ from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
 from pydantic import ValidationError
 
 from maplestats_mcp.shared.errors import InvalidInput, UpstreamError
-from maplestats_mcp.shared.i18n import pick, reset_call_lang, set_call_lang, t
+from maplestats_mcp.shared.i18n import fr_number, pick, reset_call_lang, set_call_lang, t
 
 _TEMPLATES: dict[str, dict[str, str]] = {
     "literal": {
@@ -265,6 +265,48 @@ def call_arguments(context: MiddlewareContext) -> tuple[str, dict[str, Any]]:
         inner = arguments.get("arguments")
         arguments = inner if isinstance(inner, dict) else {}
     return name, arguments if isinstance(arguments, dict) else {}
+
+
+# The longest text one argument may hold: room for long SQL or a list of ids as text.
+MAX_TEXT_CHARS = 10_000
+
+
+def _long_text(value: Any, name: str) -> tuple[str, int] | None:
+    """(argument, length) of the first text longer than MAX_TEXT_CHARS, at any depth."""
+    stack: list[tuple[str, Any]] = [(name, value)]
+    while stack:
+        field, item = stack.pop()
+        if isinstance(item, str):
+            if len(item) > MAX_TEXT_CHARS:
+                return field, len(item)
+        elif isinstance(item, dict):
+            for key, inner in item.items():
+                if len(str(key)) > MAX_TEXT_CHARS:
+                    return field, len(str(key))
+                stack.append((f"{field}.{key}" if field else str(key), inner))
+        elif isinstance(item, list):
+            stack.extend((field, inner) for inner in item)
+    return None
+
+
+class TextLengthMiddleware(Middleware):
+    """Refuse a call whose arguments hold a text longer than MAX_TEXT_CHARS."""
+
+    async def on_call_tool(self, context: MiddlewareContext, call_next: CallNext) -> Any:
+        name, arguments = call_arguments(context)
+        if found := _long_text(arguments, ""):
+            lang = str(arguments.get("lang", "en"))
+            field, length = found[0][:80] or "arguments", found[1]
+            detail = pick(
+                lang,
+                f"{name[:80]}: {field} holds {length:,} characters; the limit is "
+                f"{MAX_TEXT_CHARS:,}. Send a shorter text, or split it over several calls.",
+                f"{name[:80]} : {field} contient {fr_number(length)} caractères ; la limite est "
+                f"de {fr_number(MAX_TEXT_CHARS)}. Envoyez un texte plus court ou répartissez-le "
+                "sur plusieurs appels.",
+            )
+            raise InvalidArguments(t("error.invalid_input", lang, detail=detail))
+        return await call_next(context)
 
 
 class CallLanguageMiddleware(Middleware):
