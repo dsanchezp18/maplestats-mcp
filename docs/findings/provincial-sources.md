@@ -182,6 +182,11 @@ All three shipped tools confirmed live end-to-end 2026-09-22 (a real ST1
 Tuesday report parsed to 2026-09-15, a real 2023 archive link resolving to
 the pre-"prd" path, and a real ST3 Oil link with a live last-modified date).
 
+Read 2027-01-01 (UTC): a year's monthly ZIPs are gone once its yearly ZIP is up (2025's was
+posted on January 26, 2026, and 2024's on January 17, 2025), and a month can take weeks
+(2026-10 came on November 30; 2026-11 was not there on December 31). When a ZIP is missing,
+the archive tool reads the ST1 page and names the months posted.
+
 ### Alberta Wildfire live status
 
 Shipped 2026-10-02 as `modules/ab_wildfire/` (7 tools), the provincial

@@ -292,8 +292,21 @@ STEPS: list[Step] = [
     Step(
         "aer",
         "aer_get_well_licence_archive_link",
-        {"year": _TODAY.year - 1},
+        {"year": 2025},
         lambda data: data["exists"] and (data["size_bytes"] or 0) > 0,
+    ),
+    # Last year's single ZIP comes during January (2025's on Jan 26, 2026). Until then AER's
+    # page lists the year's monthly files, and the note must name them: without that list a
+    # missing file still fails, as a moved address would.
+    Step(
+        "aer",
+        "aer_get_well_licence_archive_link",
+        {"year": _TODAY.year - 1},
+        lambda data: (
+            (data["size_bytes"] or 0) > 0
+            if data["exists"]
+            else "Months posted now: 1" in data["note"]
+        ),
     ),
     Step("aer", "aer_get_well_licence_archive_link", {"year": 1850}, expect_error="2017"),
     Step(

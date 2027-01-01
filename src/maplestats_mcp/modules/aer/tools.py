@@ -57,10 +57,10 @@ async def aer_get_well_licence_archive_link(
     given year (or one month of the current year), confirming it exists.
 
     year runs from 2017 (the archive's first year) to the current year.
-    Pass month (1-12) only for the current year in progress -- AER
-    publishes monthly ZIPs for that year and one combined yearly ZIP
-    for every prior year; a month not yet posted comes back with
-    exists false and a note. Discovery-only: returns the URL and size, not
+    Pass month (1-12) only for the current year, or for the year just
+    ended until AER posts its yearly ZIP (during January); every earlier
+    year is one yearly ZIP. A file not yet posted comes back with exists
+    false and a note naming the months posted. Discovery-only: returns the URL and size, not
     parsed contents (these are large fixed-width archives).
     Use for: finding the download for historical Alberta well licences
     by year or month, for bulk analysis outside this server.
