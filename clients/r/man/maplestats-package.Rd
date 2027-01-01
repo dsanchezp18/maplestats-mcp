@@ -6,31 +6,31 @@
 \alias{maplestats-package}
 \title{maplestats: Canadian open data as tibbles}
 \description{
-Find data with [maple_search()] and [maple_members()], start a query with
-[maple_table()],
-[maple_series()], [maple_cmhc()], [maple_alberta()], [maple_quebec()] or
-[maple_query()], narrow it with `dplyr`'s `filter()` and `slice_tail()`, and
-run it with `collect()`. [maple_download()] gets a whole StatCan table.
-[maple_citation()] and [maple_code()] cite and reproduce a result.
+Find data with \code{\link[=maple_search]{maple_search()}} and \code{\link[=maple_members]{maple_members()}}, start a query with
+\code{\link[=maple_table]{maple_table()}},
+\code{\link[=maple_series]{maple_series()}}, \code{\link[=maple_cmhc]{maple_cmhc()}}, \code{\link[=maple_alberta]{maple_alberta()}}, \code{\link[=maple_quebec]{maple_quebec()}} or
+\code{\link[=maple_query]{maple_query()}}, narrow it with \code{dplyr}'s \code{filter()} and \code{slice_tail()}, and
+run it with \code{collect()}. \code{\link[=maple_download]{maple_download()}} gets a whole StatCan table.
+\code{\link[=maple_citation]{maple_citation()}} and \code{\link[=maple_code]{maple_code()}} cite and reproduce a result.
 }
-\details{
-# Where the data come from
-
+\section{Where the data come from}{
 These go straight to the publisher and work when the MapleStats server is
-down: [maple_table()] and [maple_members()] (Statistics Canada's Web Data
-Service), [maple_series()] (the same, or the Bank of Canada's Valet API),
-[maple_download()] (Statistics Canada's file of the whole table) and
-[maple_cmhc()] (CMHC's Housing Market Information Portal).
+down: \code{\link[=maple_table]{maple_table()}} and \code{\link[=maple_members]{maple_members()}} (Statistics Canada's Web Data
+Service), \code{\link[=maple_series]{maple_series()}} (the same, or the Bank of Canada's Valet API),
+\code{\link[=maple_download]{maple_download()}} (Statistics Canada's file of the whole table) and
+\code{\link[=maple_cmhc]{maple_cmhc()}} (CMHC's Housing Market Information Portal).
 
 Every other function that fetches something needs the server:
-[maple_search()], [maple_query()], [maple_code()], [maple_alberta()],
-[maple_quebec()], [maple_osfi()], [maple_ircc()], [maple_crtc()],
-[maple_trade()], [maple_census()], [maple_climate()], [maple_worldbank()]
-and [maple_oecd()].
+\code{\link[=maple_search]{maple_search()}}, \code{\link[=maple_query]{maple_query()}}, \code{\link[=maple_code]{maple_code()}}, \code{\link[=maple_alberta]{maple_alberta()}},
+\code{\link[=maple_quebec]{maple_quebec()}}, \code{\link[=maple_osfi]{maple_osfi()}}, \code{\link[=maple_ircc]{maple_ircc()}}, \code{\link[=maple_crtc]{maple_crtc()}},
+\code{\link[=maple_trade]{maple_trade()}}, \code{\link[=maple_census]{maple_census()}}, \code{\link[=maple_climate]{maple_climate()}}, \code{\link[=maple_worldbank]{maple_worldbank()}}
+and \code{\link[=maple_oecd]{maple_oecd()}}.
 
-Underneath, [maple_search_tools()], [maple_get_data()], [maple_call_tool()]
-and [maple_reproduce_code()] reach every tool of the server.
+Underneath, \code{\link[=maple_search_tools]{maple_search_tools()}}, \code{\link[=maple_plan_query]{maple_plan_query()}}, \code{\link[=maple_get_data]{maple_get_data()}},
+\code{\link[=maple_call_tool]{maple_call_tool()}} and \code{\link[=maple_reproduce_code]{maple_reproduce_code()}} reach every tool of the
+server, and need it too.
 }
+
 \seealso{
 Useful links:
 \itemize{

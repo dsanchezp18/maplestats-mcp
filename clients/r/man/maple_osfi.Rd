@@ -32,76 +32,73 @@ maple_crtc(
 )
 }
 \arguments{
-\item{return_id}{An OSFI return, e.g. `"banks:M4"`, or the `id` of an
-`"osfi"` row of [maple_search()].}
+\item{return_id}{An OSFI return, e.g. \code{"banks:M4"}, or the \code{id} of an
+\code{"osfi"} row of \code{\link[=maple_search]{maple_search()}}.}
 
-\item{data_point}{One or more data point addresses. `NULL` takes them from
-`filter(data_point == )`.}
+\item{data_point}{One or more data point addresses. \code{NULL} takes them from
+\verb{filter(data_point == )}.}
 
-\item{institution}{An institution's name or OSFI Id, or `"all"`. `NULL` is
-the industry total, unless `filter(institution == )` names some.}
+\item{institution}{An institution's name or OSFI Id, or \code{"all"}. \code{NULL} is
+the industry total, unless \verb{filter(institution == )} names some.}
 
-\item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
+\item{lang}{\code{"en"} or \code{"fr"}: the language of names and labels.}
 
-\item{client}{A client from [maple_client()], for what needs the MapleStats
-server. StatCan, Bank of Canada and CMHC data are read from the publisher,
-without it; only [maple_code()] uses it for them.}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}, the MapleStats server to ask.}
 
-\item{table}{An IRCC table id, e.g. `"ODP-PR-PT_IMMCAT"`, or a CRTC tab,
-e.g. `"MB-F12"`: the `id` of an `"ircc_monthly"` or `"telecom"` row of
-[maple_search()].}
+\item{table}{An IRCC table id, e.g. \code{"ODP-PR-PT_IMMCAT"}, or a CRTC tab,
+e.g. \code{"MB-F12"}: the \code{id} of an \code{"ircc_monthly"} or \code{"telecom"} row of
+\code{\link[=maple_search]{maple_search()}}.}
 
 \item{group_by}{The dimensions to keep; the others are summed over.
-`character()` gives one total per period and `NULL` keeps them all.}
+\code{character()} gives one total per period and \code{NULL} keeps them all.}
 
-\item{period}{`"month"`, `"quarter"` or `"year"`; `NULL` is the table's
+\item{period}{\code{"month"}, \code{"quarter"} or \code{"year"}; \code{NULL} is the table's
 finest.}
 
 \item{filters}{A named list of dimension values, one each, e.g.
-`list(province_territory = "Alberta")`.}
+\code{list(province_territory = "Alberta")}.}
 
-\item{sector}{`"mobile"` or `"internet"`; `NULL` reads it from the tab's
-name (`N-` tabs are Internet).}
+\item{sector}{\code{"mobile"} or \code{"internet"}; \code{NULL} reads it from the tab's
+name (\verb{N-} tabs are Internet).}
 
 \item{series}{Keep the rows whose label holds these words.}
 }
 \value{
-A query object (class `maplestats_query`).
+A query object (class \code{maplestats_query}).
 }
 \description{
-Like [maple_table()]: start a pipeline, use `filter()` and `slice_tail()`,
-and print or use the query.
+Like \code{\link[=maple_table]{maple_table()}}: start a pipeline, use \code{filter()} and \code{slice_tail()},
+and print or use the query. All three need the MapleStats server.
 }
 \details{
-`maple_osfi()` reads one return that banks and insurers file with OSFI, with
+\code{maple_osfi()} reads one return that banks and insurers file with OSFI, with
 rows by period, institution and data point; OSFI publishes some periods twice
 under different labels (banks:M4 in late 2017), and a query warns of them.
-With `institution = "all"`, `slice_tail(n = )` keeps the n latest periods of
+With \code{institution = "all"}, \code{slice_tail(n = )} keeps the n latest periods of
 each institution, closed ones too; the history is read a year a request,
 which takes about a minute. Find a data point's address with
-`maple_query("osfi_search_data_points", return_id = "banks:M4", query =
-"total assets")`. OSFI's files state no unit, and the newest month of an
+\code{maple_query("osfi_search_data_points", return_id = "banks:M4", query = "total assets")}. OSFI's files state no unit, and the newest month of an
 industry total can be badly incomplete: each query warns you of both.
-Monthly returns give `ref_date` as a `Date`; quarterly returns have fiscal
-quarters only, so `ref_date` is text such as `"2026-Q1"`.
+Monthly returns give \code{ref_date} as a \code{Date}; quarterly returns have fiscal
+quarters only, so \code{ref_date} is text such as \code{"2026-Q1"}.
 
-`maple_ircc()` reads an IRCC monthly table. A condition with one value on a
-dimension, such as `province_territory == "Alberta"`, and the years of a
-condition on `ref_date` are sent to the server, which sums what is left.
-Counts from 1 to 4 are suppressed by IRCC: `value` counts them as 0 and
-`suppressed_cells` says how many there are. `ref_date` is the first day of
+\code{maple_ircc()} reads an IRCC monthly table. A condition with one value on a
+dimension, such as \code{province_territory == "Alberta"}, and the years of a
+condition on \code{ref_date} are sent to the server, which sums what is left.
+Counts from 1 to 4 are suppressed by IRCC: \code{value} counts them as 0 and
+\code{suppressed_cells} says how many there are. \code{ref_date} is the first day of
 the month, quarter or year.
 
 One reply holds a few hundred rows (about 600) and a query reads older ones
 a whole year at a time, so a single year must fit in one reply. With a table
-of many dimensions, give `group_by`, a condition on a dimension or
-`period = "year"`; a year alone may still be too big. The year-end
-(December 31) tables hold `"Total"` rows beside their parts: filter them out
-before summing, or drop that dimension with `group_by`, so IRCC's own total
+of many dimensions, give \code{group_by}, a condition on a dimension or
+\code{period = "year"}; a year alone may still be too big. The year-end
+(December 31) tables hold \code{"Total"} rows beside their parts: filter them out
+before summing, or drop that dimension with \code{group_by}, so IRCC's own total
 is used.
 
-`maple_crtc()` reads one table of the CRTC's mobile or fixed Internet sector
-workbooks, one row per year and series; `ref_date` is 1 January of the year.
+\code{maple_crtc()} reads one table of the CRTC's mobile or fixed Internet sector
+workbooks, one row per year and series; \code{ref_date} is 1 January of the year.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

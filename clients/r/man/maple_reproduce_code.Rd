@@ -17,20 +17,20 @@ maple_reproduce_code(
 
 \item{arguments}{The tool's arguments, as a named list.}
 
-\item{language}{`"r"`, `"python"`, `"stata"`, `"julia"`, `"sas"`,
-`"spss"`, `"matlab"`, `"excel"` or `"all"`. Not every tool has every
-language: `scripts` is then empty or shorter, and `notes` says why.}
+\item{language}{\code{"r"}, \code{"python"}, \code{"stata"}, \code{"julia"}, \code{"sas"},
+\code{"spss"}, \code{"matlab"}, \code{"excel"} or \code{"all"}. Not every tool has every
+language: \code{scripts} is then empty or shorter, and \code{notes} says why.}
 
-\item{lang}{`"en"` or `"fr"` for the notes.}
+\item{lang}{\code{"en"} or \code{"fr"} for the notes.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}.}
 }
 \value{
-The server's result: `scripts` (language, code, packages),
-  `source_url`, `method` and `notes`.
+The server's result: \code{scripts} (language, code, packages),
+\code{source_url}, \code{method} and \code{notes}.
 }
 \description{
-Get a script that fetches the same data straight from the publisher
+Needs the MapleStats server, which writes the script.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

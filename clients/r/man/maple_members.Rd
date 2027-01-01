@@ -7,21 +7,21 @@
 maple_members(table, lang = c("en", "fr"), client = maple_default_client())
 }
 \arguments{
-\item{table}{Table number (`"18-10-0004"`) or product id (`18100004`), as
-[maple_search()] returns it in the `id` of a `"statcan"` table.}
+\item{table}{Table number (\code{"18-10-0004"}) or product id (\code{18100004}), as
+\code{\link[=maple_search]{maple_search()}} returns it in the \code{id} of a \code{"statcan"} table.}
 
-\item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
+\item{lang}{\code{"en"} or \code{"fr"}: the language of member names and labels.}
 
-\item{client}{A client from [maple_client()], for what needs the MapleStats
-server. StatCan, Bank of Canada and CMHC data are read from the publisher,
-without it; only [maple_code()] uses it for them.}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}. These data are read from the
+publisher, without the MapleStats server; only \code{\link[=maple_code]{maple_code()}} uses the
+client for them.}
 }
 \value{
-A tibble: `dimension` (the column name in results), `member`,
-  `member_id` and `parent_member_id`.
+A tibble: \code{dimension} (the column name in results), \code{member},
+\code{member_id} and \code{parent_member_id}.
 }
 \description{
-Every dimension and member name, to use in `filter()`.
+Every dimension and member name, to use in \code{filter()}.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

@@ -10,17 +10,19 @@
 #' `maple_cmhc()` follows the argument names of the `cmhc` package (`survey`,
 #' `series`, `dimension`, `breakdown`) with the names the CMHC portal uses, and
 #' returns one row per period and category, with `value` and CMHC's `quality`
-#' letter. CMHC's default dwelling type is rows with apartments. BC data are
+#' letter. It reads CMHC's portal and works without the MapleStats server;
+#' `maple_alberta()` and `maple_quebec()` need the server. CMHC's default
+#' dwelling type is rows with apartments. BC data are
 #' best read with the `bcdata` package, which this package does not repeat.
 #'
 #' For `maple_alberta()`, conditions such as `geo_name == "Alberta"` and on
 #' `ref_date` are sent to the dashboard's API; the columns keep the dashboard's
 #' names in snake_case. `maple_quebec()` reads a whole table in the publisher's
-#' layout.
+#' layout, and in French unless you give `lang = "en"`.
 #'
 #' @param series A CMHC series, e.g. `"Vacancy Rate"`, `"Average Rent"` or
 #'   `"Starts"`, or the `id` of a `"cmhc"` row of [maple_search()]
-#'   (`"Primary Rental Market/Vacancy Rate (\%)"`).
+#'   (`"Primary Rental Market/Vacancy Rate (%)"`).
 #' @param survey `"Rms"` (primary rental market), `"Srms"` (secondary), `"Scss"`
 #'   (starts and completions), `"Seniors"` or the portal's own name. `NULL`
 #'   finds it from the series.
@@ -32,7 +34,13 @@
 #' @param year,month A period, for a breakdown that is not a time series.
 #' @param filters A named list of the table's own filters, e.g.
 #'   `list(dwelling_type_desc_en = "Apartment")`.
-#' @inheritParams maple_table
+#' @param table A table of the Alberta Economic Dashboard or of the Institut de
+#'   la statistique du Quebec: the `id` of an `"ab_economic"` or `"isq"` row of
+#'   [maple_search()].
+#' @param lang `"en"` or `"fr"`: the language of names and labels. The default
+#'   is English, and French for `maple_quebec()`.
+#' @param client A client from [maple_client()], the MapleStats server to ask.
+#'   `maple_cmhc()` uses it only for [maple_code()].
 #' @return A query object (class `maplestats_query`).
 #' @examplesIf interactive()
 #' library(dplyr)

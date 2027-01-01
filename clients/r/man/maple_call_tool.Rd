@@ -7,30 +7,33 @@
 maple_call_tool(tool, ..., detail = NULL, client = maple_default_client())
 }
 \arguments{
-\item{tool}{Tool name, as [maple_search_tools()] returns it.
+\item{tool}{Tool name, as \code{\link[=maple_search_tools]{maple_search_tools()}} returns it.
 Give it first and
-unnamed when the tool has an argument called `tool` itself:
-`maple_call_tool("feedback_draft_issue", tool = "boc_get_observations")`.}
+unnamed when the tool has an argument called \code{tool} itself:
+\code{maple_call_tool("feedback_draft_issue", tool = "boc_get_observations")}.}
 
 \item{...}{The tool's arguments, by name.}
 
-\item{detail}{`NULL` (the default) or `"full"` for every field, the whole
-provenance and each list of rows as objects, or `"brief"` for the server's
+\item{detail}{\code{NULL} (the default) or \code{"full"} for every field, the whole
+provenance and each list of rows as objects, or \code{"brief"} for the server's
 compact answer: a list of six or more rows is one CSV text block
-(`format`, `rows`, `csv`) and the provenance is cut to what a citation
+(\code{format}, \code{rows}, \code{csv}) and the provenance is cut to what a citation
 needs. A server older than 0.6.0 answers in full either way. For the
-server's own tools (`search_tools`, `plan_query`) a `detail` you pass goes
+server's own tools (\code{search_tools}, \code{plan_query}) a \code{detail} you pass goes
 to the tool as one of its arguments.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}.}
 }
 \value{
 The result as a list, provenance included.
 }
 \description{
+Needs the MapleStats server.
+}
+\details{
 Arguments are sent as JSON. A vector of length one becomes a JSON scalar;
-wrap it in `I()` when the tool expects an array, e.g.
-`series_names = I("FXUSDCAD")`.
+wrap it in \code{I()} when the tool expects an array, e.g.
+\code{series_names = I("FXUSDCAD")}.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
