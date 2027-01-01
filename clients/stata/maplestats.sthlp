@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.10}{...}
+{* *! maplestats 0.6.11}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -353,7 +353,13 @@ A result with a series missing is not saved, so the next run asks for it again.
 {opt base(date)} is the year, quarter or month whose dollars {cmd:maplestats deflate}
 gives: {cmd:2020}, {cmd:2020q1} or {cmd:2020m1}. Each value is multiplied by the average
 all-items Consumer Price Index of the base (table 18-10-0004, not seasonally adjusted) and
-divided by the average of its own period; a day takes the index of its month. The new
+divided by the average of its own period: the month, quarter, half-year or year that the
+value covers, as the source says, even when the dates count days; a day or a week takes the
+index of its month, and the value of a series published every few years that of its year.
+{cmd:deflate} stops on a variable that is not in current dollars (constant or chained
+dollars, percentages, indexes, counts) or that holds series of different frequencies; use
+{cmd:if} to keep to the rows it can take. The values of a fiscal or academic year are
+divided by the index of the calendar year of their date, with a warning. The new
 variables are called {it:varname}{cmd:_real}, or what {opt generate()} says. The index is
 Canada's, unless {opt geography()} names another place of the table or {opt by()} gives a
 text variable with the place of each observation. A period without a whole index, such as
@@ -405,7 +411,7 @@ says how: {cmd:average}, {cmd:sum} or {cmd:end_of_period}. They also work with
 {pstd}
 {bf:Types.} Numbers are numeric, true and false are 1 and 0, and everything else
 is a string. Days, months, quarters and years become Stata dates ({cmd:%td},
-{cmd:%tm}, {cmd:%tq}, {cmd:%ty}) when every value of a variable is one. Fiscal years
+{cmd:%tm}, {cmd:%tq}, {cmd:%th}, {cmd:%ty}) when every value of a variable is one. Fiscal years
 such as 2025-26 and times of day stay strings. {cmd:maplestats vector} and
 {cmd:maplestats boc} call the time variable {cmd:date}, whatever it counts, unless
 {opt timevar()} names it. A variable with no value on any row is

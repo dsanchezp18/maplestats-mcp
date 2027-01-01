@@ -50,6 +50,9 @@ public final class Shape {
 
     private static final int MAX_LABEL = 80;
 
+    /** The server's note on a period with two ends, such as July 2025 to June 2026. */
+    static final Pattern TWO_ENDS = Pattern.compile("(^| )(Each period has two ends|Chaque période a deux bornes)");
+
     public List<Map<String, Object>> rows;
 
     /** Variable labels by field, for the fields whose own name says less. */
@@ -73,6 +76,9 @@ public final class Shape {
     /** Whether the series come in more than one frequency. */
     public boolean mixed = false;
 
+    /** What deflate needs to know of each variable of values (see Basis). */
+    public final Map<String, String> basis = new LinkedHashMap<>();
+
     public Shape(Object payload, List<Map<String, Object>> records, boolean all, boolean wide) {
         rows = records;
         Set<String> fields = fields();
@@ -80,6 +86,7 @@ public final class Shape {
                 && fields.stream().anyMatch(field -> field.startsWith("context."));
         frequency = frequency(payload, vectors);
         if (vectors) {
+            vectorBasis(payload, wide);
             describeVectors();
 
             // A value withheld for confidentiality (x) has the status "normal": this is its reason.
@@ -92,6 +99,7 @@ public final class Shape {
             }
         }
         describeNamedSeries(payload);
+        namedBasis(payload);
         if (wide) {
             widen();
         } else {
@@ -116,13 +124,13 @@ public final class Shape {
     /** The frequency all the series have; the Bank of Canada leaves out that of some. */
     private String frequency(Object payload, boolean vectors) {
         Set<String> found = new LinkedHashSet<>();
-        rows.forEach(row -> found.add(Json.text(row.getOrDefault("context.frequency", row.get("frequency")))
-                // Statistics Canada's word for quarterly population, among others, says nothing of its periods.
-                .replaceFirst("(?i)^occasion.*", "")));
+        boolean[] occasional = {false};
+        rows.forEach(row -> found.add(canonical(Json.text(row.getOrDefault("context.frequency", row.get("frequency"))),
+                occasional)));
         Map<String, Object> named = Json.object(Json.object(payload).get("series"));
         if (found.equals(Set.of(""))) {
             found.clear();
-            named.values().forEach(series -> found.add(Json.text(Json.object(series).get("frequency"))));
+            named.values().forEach(series -> found.add(canonical(Json.text(Json.object(series).get("frequency")), occasional)));
         }
         mixed = found.size() > 1;
         String only = found.size() == 1 ? found.iterator().next() : "";
@@ -137,10 +145,43 @@ public final class Shape {
         }
         String said = found.isEmpty() ? "" : found.iterator().next();
         String seen = seen();
-        List<String> units = Arrays.asList("%tm", "%tq", "%ty");
+        List<String> units = Arrays.asList("%tm", "%tq", "%th", "%ty");
         int coarse = units.indexOf(Dates.unit(said));
         mixed = coarse >= 0 && (seen == null || !seen.isEmpty() && units.indexOf(Dates.unit(seen)) < coarse);
+
+        // One occasional value dated January, such as a survey's: a year.
+        if (said.isEmpty() && "".equals(seen) && occasional[0] && january()) {
+            return "annual";
+        }
         return mixed ? "" : !said.isEmpty() ? said : seen == null ? "" : seen;
+    }
+
+    /**
+     * A frequency in one word for each length. "Occasional" alone, or by day as for quarterly
+     * population, says nothing of the periods: "".
+     */
+    private static String canonical(String word, boolean[] occasional) {
+        switch (Basis.months(word)) {
+            case 1:
+                return "monthly";
+            case 3:
+                return "quarterly";
+            case 6:
+                return "semi-annual";
+            case 12:
+                return "annual";
+            default:
+                if (word.toLowerCase(Locale.ROOT).startsWith("occasion")) {
+                    occasional[0] = true;
+                    return "";
+                }
+                return word;
+        }
+    }
+
+    private boolean january() {
+        String time = first(TIME, fields());
+        return rows.stream().allMatch(row -> Json.text(row.get(time)).matches("\\d{4}-01-01"));
     }
 
     /**
@@ -169,7 +210,7 @@ public final class Shape {
         for (int month : months) {
             step = BigInteger.valueOf(step).gcd(BigInteger.valueOf(month - start)).intValue();
         }
-        return step % 12 == 0 && start % 12 == 0 ? "annual" : step % 3 == 0 ? "quarterly" : "monthly";
+        return step % 12 == 0 ? "annual" : step % 6 == 0 ? "semi-annual" : step % 3 == 0 ? "quarterly" : "monthly";
     }
 
     private static String unit(Object unit, Object scale) {
@@ -241,6 +282,65 @@ public final class Shape {
                 labels.put("values." + name, label(title, measure(unit, Json.text(series.get("transform")))));
                 titles.put("values." + name, title(title, unit, Json.text(series.get("computed"))));
             }
+        });
+    }
+
+    private void vectorBasis(Object payload, boolean wide) {
+        Map<String, String> notes = new LinkedHashMap<>();
+        List<Object> series = new ArrayList<>(Json.array(Json.object(payload).get("series")));
+        series.add(payload);
+        for (Object item : series) {
+            Object context = Json.object(item).get("context");
+            notes.put(Json.text(Json.object(item).get("vector_id")), Json.array(Json.object(context).get("notes"))
+                    .stream().map(Json::text).collect(Collectors.joining(" ")));
+        }
+        Map<String, List<Map<String, Object>>> vectors = new LinkedHashMap<>();
+        rows.forEach(row -> vectors.computeIfAbsent(Json.text(row.get("vector_id")), id -> new ArrayList<>()).add(row));
+        Set<Integer> lengths = new LinkedHashSet<>();
+        String[] found = {"", ""};
+        boolean[] twoEnds = {false};
+        vectors.forEach((id, own) -> {
+            Map<String, Object> row = own.get(0);
+            String word = Json.text(row.get("context.frequency"));
+            int months = Basis.months(word);
+            if (months == Basis.UNKNOWN) {
+                List<String> dates = own.stream().map(each -> Json.text(each.get("ref_period"))).collect(Collectors.toList());
+                String step = steps(dates);
+                months = step == null ? 0 : !step.isEmpty() ? Basis.months(step)
+                        : dates.get(0).endsWith("-01-01") ? 12 : Basis.UNKNOWN;
+            }
+            String unit = Json.text(row.get("context.unit"));
+            String note = notes.getOrDefault(id, "");
+            String transform = Json.text(row.get("context.transform"));
+            String problem = transform.contains("pct_change") ? "percent" : transform.equals("index") ? "index"
+                    : Basis.problem(unit, Json.text(row.get("context.series_title")));
+            boolean span = TWO_ENDS.matcher(note).find();
+            if (wide) {
+                basis.put("v" + id, Basis.write(months, problem, span, false, unit));
+                return;
+            }
+            lengths.add(months);
+            twoEnds[0] |= span;
+            if (found[0].isEmpty() && !problem.isEmpty()) {
+                found[0] = problem;
+                found[1] = unit;
+            }
+        });
+        if (!wide && !lengths.isEmpty()) {
+            int months = lengths.size() == 1 ? lengths.iterator().next() : Basis.MIXED;
+            basis.put("value", Basis.write(months, found[0], twoEnds[0], true, found[1]));
+        }
+    }
+
+    private void namedBasis(Object payload) {
+        Json.object(Json.object(payload).get("series")).forEach((name, value) -> {
+            Map<String, Object> series = Json.object(value);
+            String unit = Json.text(series.get("unit"));
+            String transform = Json.text(series.get("transform"));
+            String problem = transform.contains("pct_change") ? "percent" : transform.equals("index") ? "index"
+                    : Basis.problem(unit, Json.text(series.get("label")));
+            basis.put("values." + name, Basis.write(Math.max(0, Basis.months(Json.text(series.get("frequency")))),
+                    problem, false, false, unit));
         });
     }
 
@@ -417,6 +517,10 @@ public final class Shape {
             if (!field.equals(name)) {
                 String label = labels.remove(field);
                 labels.put(name, label == null ? field : label);
+                String known = basis.remove(field);
+                if (known != null) {
+                    basis.put(name, known);
+                }
                 String title = titles.remove(field);
                 if (title != null) {
                     titles.put(name, title);
