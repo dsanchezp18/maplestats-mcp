@@ -508,6 +508,17 @@ replace date = tm(2022m1) + _n - 1
 maplestats vector p=v1211, from(2022) to(2022m5) append
 assert _N == 5 & !missing(p)
 
+* In stacked data the empty rows are another unit's: new rows, and nothing filled
+
+maplestats vector p=v1211, from(2022) to(2022m2) clear
+generate id = 1
+quietly set obs 5
+quietly replace id = 2 in 3/5
+quietly replace date = tm(2022m1) + _n - 2 in 3/5
+maplestats vector p=v1211, from(2022) to(2022m4) append
+assert _N == 7
+assert missing(p) if id == 2
+
 * Nor does it leave out periods that Stata's own append filled with another series
 
 tempfile other
