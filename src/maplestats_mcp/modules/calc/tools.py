@@ -222,24 +222,24 @@ async def calc_deflate(
     latest_n: int | None = None,
     lang: Literal["en", "fr"] = "en",
 ) -> DeflateResult:
-    """Deflate series you choose: put amounts in the prices of a base period with
-    the Consumer Price Index or another price index.
+    """Deflate the series you choose: turn current dollars into constant dollars
+    of a base period.
 
-    Use for: wages, rents, sales or spending in constant dollars, real change
-    after inflation. You decide what to deflate: no series is refused for its
+    Use for: taking inflation out of an amount in dollars instead of dividing
+    by hand. You decide what to deflate: no series is refused for its
     unit. `warnings` says when one is already real (constant or chained
-    dollars, a volume index), is not money (percent, index, count) or has no
+    dollars, a volume), is not money (a percent, a count) or has no
     known unit; tell the user. Each of the 1 to 10 `series` is a StatCan
     `vector_id`, `product_id` + `coordinate`, or a Bank of Canada
     `boc_series`. `base` is a year, quarter or month (2020, 2020-Q1,
-    2020-01). `price_index` is one more series, by default the all-items CPI
-    for Canada (18-10-0004, v41690973). Give `start`/`end` or `latest_n`
-    periods (default 12). Each value is multiplied by the average index of
-    the base and divided by the average over its own whole period.
+    2020-01). `price_index` is the deflator, one more series; without it, the
+    all-items CPI for Canada (v41690973). Give `start`/`end` or `latest_n`
+    periods (default 12). Each value is multiplied by the deflator's
+    average over the base and divided by its average over the value's period.
     Keywords: deflate, deflator, constant dollars, real terms, adjust for
-    inflation, inflation-adjusted, real wages, purchasing power, base year.
+    inflation, inflation-adjusted, real value, purchasing power, base year.
     Mots-clés : déflater, déflateur, dollars constants, termes réels, corriger
-    de l'inflation, salaire réel, pouvoir d'achat, année de base.
+    de l'inflation, valeur réelle, pouvoir d'achat, année de base.
     """
     return await client.deflate(
         series,
