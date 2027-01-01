@@ -10,7 +10,8 @@ The MCP server is used by an AI agent. The clients are for a researcher
 writing an R, Python, Julia or Stata script: find a tool, call it, get a data frame
 back with its source attached. They are thin. Every tool, every source quirk
 and every citation stays in the Python server; a client knows only how to
-talk to `/mcp` and how to turn a tool result into rows.
+talk to `/mcp` and how to turn a tool result into rows. The R package is the
+exception for three sources (see [Direct sources in R](#direct-sources-in-r)).
 
 ## What the clients call: the MCP endpoint, no REST layer
 
@@ -316,6 +317,19 @@ using Pkg; Pkg.add(url="https://github.com/dsanchezp18/maplestats-mcp", subdir="
 ```stata
 net install maplestats, from("https://raw.githubusercontent.com/dsanchezp18/maplestats-mcp/main/clients/stata")
 ```
+
+## Direct sources in R
+
+Since 0.1.2 the R package reads Statistics Canada (WDS and the full-table file), the
+Bank of Canada (Valet) and CMHC (HMIP) from the publisher, so `maple_table()`,
+`maple_members()`, `maple_series()`, `maple_download()` and `maple_cmhc()` work with
+the server down. `call_publisher()` (`clients/r/R/publishers.R`) takes the tool name
+and arguments the package used to send and returns a result of the same shape, so the
+grammar above it did not change. `statcan.R`, `valet.R`, `cmhc.R` and `transform.R` are
+ports of `modules/statcan/wds`, `modules/boc`, `modules/cmhc` and
+`shared/transform.py`: a change to a rule there (default members, citations, withheld
+values, transforms, request limits) needs the same change in R. `maple_code()`,
+`maple_search()` and every other source still call the server.
 
 ## Stata
 

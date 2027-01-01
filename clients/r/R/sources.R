@@ -117,7 +117,7 @@ pick <- function(asked, choices, what) {
 cmhc_call <- function(query) {
   asked <- query$arguments
   ask <- function(tool, ...) {
-    call_server_tool(query$client, tool, list(..., lang = query$lang), "full")
+    call_publisher(tool, list(..., lang = query$lang))
   }
   place <- list(geography_type = "Country", geography_id = "1")
   if (!spelling(asked$geography) %in% "canada") {
@@ -252,17 +252,7 @@ period_date <- function(period) {
 # The CMHC table with one row per period (or place) and category.
 fetch_cmhc <- function(query) {
   call <- cmhc_call(query)
-  payload <- call_server_tool(
-    query$client, query$tool, call$arguments, "full"
-  )
-  cut <- cut_text(payload)
-  if (!is.null(cut) || trimmed(payload, NULL)) {
-    limits <- paste(payload[["provenance"]][["limits"]], collapse = " ")
-    maplestats_abort(paste(
-      "The server could not return the whole CMHC table:", cut, limits,
-      "Ask for less (filters, or a smaller geography)."
-    ))
-  }
+  payload <- call_publisher(query$tool, call$arguments)
   rows <- payload[["rows"]]
   long <- purrr::map(rows, \(row) {
     tibble::tibble(

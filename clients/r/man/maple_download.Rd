@@ -26,7 +26,9 @@ instead of downloading.}
 
 \item{cache_dir}{Where the Parquet copies are kept.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from [maple_client()], for what needs the MapleStats
+server. StatCan, Bank of Canada and CMHC data are read from the publisher,
+without it; only [maple_code()] uses it for them.}
 }
 \value{
 An `arrow` Dataset, with the citation as an attribute

@@ -3,16 +3,13 @@
 
 default_url <- "https://mcp.maplestats.danielstats.io/mcp"
 protocol_version <- "2025-06-18"
-package_version <- "0.1.1"
+package_version <- "0.1.2"
 
 # The server's own tools, called by name; every other tool goes through
 # call_tool.
 direct_tools <- c("search_tools", "plan_query", "call_tool")
 
 the <- new.env(parent = emptyenv())
-
-# Table dimensions already read, so a pipeline asks for them once.
-the$tables <- list()
 
 env_value <- function(name) {
   value <- Sys.getenv(name)

@@ -211,13 +211,10 @@ maple_download <- function(table,
   if (!is.null(zip) || refresh || !dir.exists(folder)) {
     dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
     if (is.null(zip)) {
-      link <- call_server_tool(
-        client, "wds_get_full_table_download",
-        list(product_id = id, lang = lang), "full"
-      )
+      link <- table_file_url(id, lang)
       zip <- tempfile(fileext = ".zip")
       on.exit(unlink(zip))
-      fetch_zip(link[["download_url"]], zip, table)
+      fetch_zip(link, zip, table)
     }
     zip_to_parquet(zip, id, lang, folder)
   }

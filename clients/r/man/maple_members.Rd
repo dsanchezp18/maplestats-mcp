@@ -12,7 +12,9 @@ maple_members(table, lang = c("en", "fr"), client = maple_default_client())
 
 \item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from [maple_client()], for what needs the MapleStats
+server. StatCan, Bank of Canada and CMHC data are read from the publisher,
+without it; only [maple_code()] uses it for them.}
 }
 \value{
 A tibble: `dimension` (the column name in results), `member`,

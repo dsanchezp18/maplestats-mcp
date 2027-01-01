@@ -30,7 +30,9 @@ rows come first.}
 
 \item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from [maple_client()], for what needs the MapleStats
+server. StatCan, Bank of Canada and CMHC data are read from the publisher,
+without it; only [maple_code()] uses it for them.}
 
 \item{per_source}{Most rows from one source. The default is 5 over all
 sources, and `limit` when `source` is given.}

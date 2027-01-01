@@ -1,5 +1,5 @@
-# Run a query: decide what to ask the server for, fetch it (in pages when the
-# server trims it to its size budget), then apply the rest of the steps here.
+# Run a query: decide what to ask the source for, fetch it (in pages when the
+# source trims it), then apply the rest of the steps here.
 
 max_series <- 300
 max_pages <- 30
@@ -23,45 +23,25 @@ spelling <- function(text) {
     stringr::str_trim()
 }
 
-# A table's dimensions with every member, kept for the session.
+# A table's dimensions with every member, in the form of the server's metadata.
 table_dimensions <- function(query) {
-  table <- as.character(query$arguments$product_id)
-  key <- paste(query$client$url, table)
-  if (!is.null(the$tables[[key]])) {
-    return(the$tables[[key]])
-  }
-  metadata <- function(...) {
-    call_server_tool(
-      query$client, "wds_get_cube_metadata",
-      list(product_id = table, footnote_limit = 0, member_limit = 500, ...),
-      "full"
+  cube <- table_metadata(table_id(query$arguments$product_id))
+  purrr::map(cube$dimension, \(dimension) {
+    list(
+      dimension_position_id = dimension$dimensionPositionId,
+      dimension_name_en = dimension$dimensionNameEn,
+      dimension_name_fr = dimension$dimensionNameFr,
+      member_count = length(dimension$member),
+      members = purrr::map(dimension$member, \(member) {
+        list(
+          member_id = member$memberId,
+          parent_member_id = member$parentMemberId,
+          member_name_en = member$memberNameEn,
+          member_name_fr = member$memberNameFr
+        )
+      })
     )
-  }
-  dimensions <- metadata()[["dimensions"]]
-
-  # A large dimension (a geography or classification) comes in several pages.
-  dimensions <- purrr::map(dimensions, \(dimension) {
-    repeat {
-      have <- length(dimension[["members"]])
-      if (have >= (dimension[["member_count"]] %||% have)) {
-        return(dimension)
-      }
-      page <- metadata(
-        dimension = dimension[["dimension_position_id"]],
-        member_offset = have
-      )
-      more <- page[["dimensions"]][[1]][["members"]]
-      if (length(more) == 0) {
-        maplestats_abort(paste0(
-          "Could not read every member of ", dimension[["dimension_name_en"]],
-          "; use maple_download(\"", table, "\")."
-        ))
-      }
-      dimension[["members"]] <- c(dimension[["members"]], more)
-    }
   })
-  the$tables[[key]] <- dimensions
-  dimensions
 }
 
 # The position of the dimension `name` means, or NA: its name, `geo` for the
@@ -397,7 +377,7 @@ date_comparison <- function(expr, env) {
   list(op = op, value = rlang::eval_tidy(value, env = env))
 }
 
-# What a query asks of the server and what is left to do here: the members of
+# What a query asks of the source and what is left to do here: the members of
 # each filtered dimension, a date range, a latest-n, and the local steps.
 plan_query <- function(query) {
   dimensions <- if (query$kind == "table") table_dimensions(query) else list()
@@ -413,7 +393,7 @@ plan_query <- function(query) {
   # are combined: with `frequency` the periods are cut here.
   combined <- query$kind == "series" && !is.null(query$arguments$frequency)
 
-  # Steps are read in the order written: that order decides what the server may
+  # Steps are read in the order written: that order decides what the source may
   # do before a latest-n.
   for (step in query$steps) {
     if (step$type == "tail") {
@@ -506,7 +486,7 @@ request <- function(query, members, ids, start, end, latest) {
     arguments$lang <- "fr"
   }
   if (query$kind == "table") {
-    # An empty `members` makes the server list the dimensions it needs.
+    # An empty `members` gets the list of dimensions needed.
     arguments$members <- json_object(members)
     if (is.null(latest)) {
       arguments$start_period <- start %||% first_day
@@ -554,7 +534,7 @@ reply_series <- function(payload) {
 
 too_much <- function(query) {
   maplestats_abort(paste0(
-    "This is more than the server sends at once. Narrow the dates, e.g. ",
+    "This is more than the source sends at once. Narrow the dates, e.g. ",
     "filter(ref_date >= \"2000\")",
     if (query$kind == "table") {
       paste0(
@@ -567,20 +547,17 @@ too_much <- function(query) {
 }
 
 # Every reply needed for the series asked: one request, split by series when
-# the server trims it, and paged back by date when one series is too long.
+# the source trims it, and paged back by date when one series is too long.
 fetch_replies <- function(query, members, ids, plan, end = plan$end,
                           latest = plan$latest, depth = 0) {
   call <- request(query, members, ids, plan$start, end, latest)
   payload <- rlang::try_fetch(
-    call_server_tool(query$client, call$tool, call$arguments, "full"),
+    call_publisher(call$tool, call$arguments),
     maplestats_error = function(error) table_error(error, query)
   )
-  if (is.null(payload)) {
-    return(list())
-  }
   if (length(payload[["failed"]]) > 0 || isFALSE(payload[["complete"]])) {
     maplestats_abort(paste0(
-      "The server could not return every series: ",
+      "The source could not return every series: ",
       paste(unlist(payload[["failed"]]), collapse = " ")
     ))
   }
@@ -648,10 +625,6 @@ fetch_replies <- function(query, members, ids, plan, end = plan$end,
 table_error <- function(error, query) {
   message <- conditionMessage(error)
 
-  # The server's answer to a date range that holds no period.
-  if (stringr::str_detect(message, "latest_n must be 1 or more")) {
-    return(NULL)
-  }
   missing <- stringr::str_detect(message, "needs one member named for")
   if (query$kind == "table" && missing) {
     missing_members(message, query)
@@ -659,7 +632,7 @@ table_error <- function(error, query) {
   rlang::zap()
 }
 
-# The server's list of dimensions without a member, as a call to paste.
+# The list of dimensions without a member, as a call to paste.
 missing_members <- function(message, query) {
   listed <- message |>
     stringr::str_remove("^[\\s\\S]*needs one member named for: ") |>
@@ -756,7 +729,12 @@ statcan_rows <- function(payload, query) {
     if (query$kind == "vector") {
       rows$series_title <- context[["series_title"]] %||% NA_character_
     }
-    id <- series[["vector_id"]] %||% series[["coordinate"]]
+
+    # Census tables (98-10) have no vectors: each series is numbered 0.
+    id <- series[["vector_id"]] %||% 0
+    if (id == 0) {
+      id <- series[["coordinate"]] %||% id
+    }
     rows$.series <- as.character(id)
     rows
   }) |>
@@ -930,7 +908,7 @@ apply_step <- function(data, step) {
   data[purrr::reduce(keeps, `&`), ]
 }
 
-# A query is fetched once: printing it and then using it asks the server once.
+# A query is fetched once: printing it and then using it asks for it once.
 run_query <- function(query) {
   if (is.null(query$cache$data)) {
     data <- compute_query(query)

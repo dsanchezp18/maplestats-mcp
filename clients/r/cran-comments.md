@@ -14,9 +14,10 @@ This is a new submission.
 
 ## Internet use
 
-The package is a client of a public web service. Tests run against recorded
+The package reads public web services: Statistics Canada, the Bank of Canada and
+CMHC directly, and the MapleStats server for other sources. Tests run against recorded
 responses and need no network; the one live test is skipped unless
-`MAPLESTATS_LIVE=1`. Examples that call the server are wrapped in
+`MAPLESTATS_LIVE=1`. Examples that use the network are wrapped in
 `@examplesIf interactive()`; the others only create a client.
 `maple_download()` writes only to `tools::R_user_dir("maplestats", "cache")`
 or a folder the user gives, when the user calls it. Tests write to a temporary

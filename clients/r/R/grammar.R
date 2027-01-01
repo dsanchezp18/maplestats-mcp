@@ -1,6 +1,6 @@
 # The entry points of the pipeable interface. Each returns a query that the
 # dplyr verbs in verbs.R fill in and collect() runs (run.R, sources.R). Nothing
-# is sent to the server before that.
+# is sent before that.
 
 new_query <- function(kind, tool, arguments, client, lang = "en") {
   structure(
@@ -12,7 +12,7 @@ new_query <- function(kind, tool, arguments, client, lang = "en") {
   )
 }
 
-# The server computations asked for, without the ones left at their default.
+# The computations asked for, without the ones left at their default.
 computations <- function(transform, frequency, aggregation, window,
                          index_base) {
   asked <- purrr::compact(list(
@@ -78,19 +78,21 @@ transforms <- c(
 #'   Bank of Canada series. An upper-case `V` name with six digits or fewer
 #'   (`"V39079"`) is read as the Bank's. StatCan publishes those series under
 #'   the same numbers.
-#' @param transform A computation the server does from the published levels:
+#' @param transform A computation from the published levels:
 #'   `"level"` (none), `"diff"`, `"pct_change"`, `"yoy_diff"`,
 #'   `"yoy_pct_change"`, `"annualized_pct_change"`, `"index"` or
 #'   `"moving_average"`. It comes back in `transformed_value` (Bank of Canada:
 #'   `transformed_<series>`); `value` stays as published.
 #' @param frequency `"monthly"`, `"quarterly"` or `"annual"`, to combine
 #'   periods.
-#' @param aggregation How periods combine: `"average"` (the server's default),
+#' @param aggregation How periods combine: `"average"` (the default),
 #'   `"sum"` or `"end_of_period"`.
 #' @param window Periods in a moving average.
 #' @param index_base The period equal to 100, e.g. `"2020"`.
 #' @param lang `"en"` or `"fr"`: the language of member names and labels.
-#' @param client A client from [maple_client()].
+#' @param client A client from [maple_client()], for what needs the MapleStats
+#'   server. StatCan, Bank of Canada and CMHC data are read from the publisher,
+#'   without it; only [maple_code()] uses it for them.
 #' @return A query object (class `maplestats_query`). `collect()` on it gives a
 #'   tibble, one row per series and period: `ref_date` (a Date), one column per
 #'   dimension of a table, `value`, `unit`, `scale`, `status`, `symbol` and
