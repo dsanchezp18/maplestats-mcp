@@ -290,26 +290,38 @@ def _missing_archive_note(
     if month is None and months:
         posted = ", ".join(map(str, months))
         return (
-            f"AER has not posted one ZIP for all of {year} yet: it posts {year} month by month "
-            "and replaces those files with a yearly ZIP after the year ends. Months posted "
-            f"now: {posted}. Call again with month.",
-            f"L'AER n'a pas encore publié de ZIP unique pour {year} : l'année paraît mois par "
-            "mois, puis un ZIP annuel remplace ces fichiers après la fin de l'année. Mois "
-            f"publiés à ce jour : {posted}. Rappelez l'outil avec month.",
+            (
+                f"AER has not posted one ZIP for all of {year} yet: it posts {year} month by month "
+                "and replaces those files with a yearly ZIP after the year ends. Months posted "
+                f"now: {posted}. Call again with month."
+            ),
+            (
+                f"L'AER n'a pas encore publié de ZIP unique pour {year} : l'année paraît mois par "
+                "mois, puis un ZIP annuel remplace ces fichiers après la fin de l'année. Mois "
+                f"publiés à ce jour : {posted}. Rappelez l'outil avec month."
+            ),
         )
     if month is not None and listed and (year, None) in listed:
         return (
-            f"AER replaced the monthly ZIPs of {year} with one for the whole year: call again "
-            "without month.",
-            f"L'AER a remplacé les ZIP mensuels de {year} par un seul pour l'année : rappelez "
-            "l'outil sans month.",
+            (
+                f"AER replaced the monthly ZIPs of {year} with one for the whole year: call again "
+                "without month."
+            ),
+            (
+                f"L'AER a remplacé les ZIP mensuels de {year} par un seul pour l'année : rappelez "
+                "l'outil sans month."
+            ),
         )
     if month is not None and months and month > months[-1]:
         return (
-            f"Not published yet: the latest month AER has posted for {year} is "
-            f"{year}-{months[-1]:02d}.",
-            f"Pas encore publié : le dernier mois mis en ligne par l'AER pour {year} est "
-            f"{year}-{months[-1]:02d}.",
+            (
+                f"Not published yet: the latest month AER has posted for {year} is "
+                f"{year}-{months[-1]:02d}."
+            ),
+            (
+                f"Pas encore publié : le dernier mois mis en ligne par l'AER pour {year} est "
+                f"{year}-{months[-1]:02d}."
+            ),
         )
     if recent:
         return (
