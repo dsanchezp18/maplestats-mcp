@@ -9,6 +9,7 @@ from fastmcp.tools import tool
 from maplestats_mcp.modules.calc import client
 from maplestats_mcp.modules.calc.schemas import (
     ChangeCountResult,
+    DeflateResult,
     GrowthResult,
     RankResult,
     RatioResult,
@@ -209,3 +210,43 @@ async def calc_count_changes(
     combien de fois, décisions, nombre de changements, mouvements, hausses.
     """
     return await client.count_changes(series, start=start, end=end, threshold=threshold, lang=lang)
+
+
+@tool
+async def calc_deflate(
+    series: list[SeriesRef],
+    base: str,
+    price_index: SeriesRef | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    latest_n: int | None = None,
+    lang: Literal["en", "fr"] = "en",
+) -> DeflateResult:
+    """Deflate series you choose: put amounts in the prices of a base period with
+    the Consumer Price Index or another price index.
+
+    Use for: wages, rents, sales or spending in constant dollars, real change
+    after inflation. You decide what to deflate: no series is refused for its
+    unit. `warnings` says when one is already real (constant or chained
+    dollars, a volume index), is not money (percent, index, count) or has no
+    known unit; tell the user. Each of the 1 to 10 `series` is a StatCan
+    `vector_id`, `product_id` + `coordinate`, or a Bank of Canada
+    `boc_series`. `base` is a year, quarter or month (2020, 2020-Q1,
+    2020-01). `price_index` is one more series, by default the all-items CPI
+    for Canada (18-10-0004, v41690973). Give `start`/`end` or `latest_n`
+    periods (default 12). Each value is multiplied by the average index of
+    the base and divided by the average over its own whole period.
+    Keywords: deflate, deflator, constant dollars, real terms, adjust for
+    inflation, inflation-adjusted, real wages, purchasing power, base year.
+    Mots-clés : déflater, déflateur, dollars constants, termes réels, corriger
+    de l'inflation, salaire réel, pouvoir d'achat, année de base.
+    """
+    return await client.deflate(
+        series,
+        base=base,
+        price_index=price_index,
+        start=start,
+        end=end,
+        latest_n=latest_n,
+        lang=lang,
+    )

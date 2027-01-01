@@ -250,6 +250,9 @@ period, ties shared), `calc_cagr` (compound annual growth between two periods)
 `calc_summary` (the average, change, minimum and maximum of series over a
 period, without returning the observations) and `calc_count_changes` (how many
 times a series moved, such as policy rate decisions). Mismatched frequencies or units are refused, not guessed.
+`calc_deflate` puts the series you choose in the prices of a base period, with the all-items
+CPI or another price index; it refuses none for its unit, and warns when a series is already
+in constant dollars, is not an amount of money or has no known unit.
 `cpi_personal_index` estimates inflation for renters, for owners with or without
 a mortgage, or for the user's own spending, beside the official CPI.
 `city_profile` puts up to six cities side by side: population, income, rent,
