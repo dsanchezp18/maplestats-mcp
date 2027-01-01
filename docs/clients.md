@@ -331,6 +331,12 @@ ports of `modules/statcan/wds`, `modules/boc`, `modules/cmhc` and
 values, transforms, request limits) needs the same change in R. `maple_code()`,
 `maple_search()` and every other source still call the server.
 
+`maple_deflate()` (R only, since 0.1.3) does the arithmetic of Stata's `deflate` and reads
+units with the same patterns (`clients/r/R/deflate.R`, `Basis.java`). The user chooses the
+column, the base and the index, so it warns where the Stata command stops: a real series, a
+percentage, an index, a count, an unknown unit. It is an error only when the index does not
+cover the base or a value's whole period, where Stata leaves the value missing.
+
 ## Stata
 
 Stata has no HTTP client that can send a POST request with headers, so the

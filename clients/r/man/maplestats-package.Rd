@@ -11,6 +11,7 @@ Find data with [maple_search()] and [maple_members()], start a query with
 [maple_series()], [maple_cmhc()], [maple_alberta()], [maple_quebec()] or
 [maple_query()], narrow it with `dplyr`'s `filter()` and `slice_tail()`, and
 run it with `collect()`. [maple_download()] gets a whole StatCan table.
+[maple_deflate()] puts a column in constant dollars.
 [maple_citation()] and [maple_code()] cite and reproduce a result.
 }
 \details{
@@ -19,6 +20,7 @@ run it with `collect()`. [maple_download()] gets a whole StatCan table.
 These go straight to the publisher and work when the MapleStats server is
 down: [maple_table()] and [maple_members()] (Statistics Canada's Web Data
 Service), [maple_series()] (the same, or the Bank of Canada's Valet API),
+[maple_deflate()] (the Consumer Price Index from the same service),
 [maple_download()] (Statistics Canada's file of the whole table) and
 [maple_cmhc()] (CMHC's Housing Market Information Portal).
 

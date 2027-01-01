@@ -20,6 +20,14 @@ wds_per_year <- c(
   `13` = 1 / 2, `14` = 1 / 3, `15` = 1 / 4, `16` = 1 / 5
 )
 
+# The months one value covers, by frequency code; a day or a week counts as its
+# month, and a value every few years as that of one year.
+wds_months <- c(
+  `1` = 1, `2` = 1, `4` = 1, `6` = 1, `7` = 2, `9` = 3, `11` = 6, `12` = 12,
+  `13` = 12, `14` = 12, `15` = 12, `16` = 12, `17` = 12, `19` = 3, `20` = 1,
+  `21` = 1
+)
+
 # "Occasional": the code does not say how far apart the periods are.
 occasional_codes <- 18:21
 
@@ -368,6 +376,9 @@ read_series <- function(object, codes) {
     product_id = object$productId,
     coordinate = object$coordinate,
     vector_id = object$vectorId,
+    two_ends = any(purrr::map_lgl(points, \(p) {
+      nzchar(p[["refPerRaw2"]] %||% "")
+    })),
     observations = observations
   )
 }
@@ -427,7 +438,10 @@ describe_series <- function(series, about, codes, lang) {
     members = members,
     unit = code_text(codes$unit, unit_code),
     scale = code_text(codes$scale, scale_code),
-    series_title = if (!is.null(info)) in_lang(info, "SeriesTitle", lang)
+    series_title = if (!is.null(info)) in_lang(info, "SeriesTitle", lang),
+    table_title = in_lang(cube, "cubeTitle", lang),
+    months = code_months(info[["frequencyCode"]] %||% cube$frequencyCode),
+    two_ends = series$two_ends
   )
   series
 }
@@ -475,6 +489,11 @@ compute_series <- function(series, about, codes, request,
 ppy_of <- function(code) {
   ppy <- wds_ppy[as.character(code %||% 0)]
   if (!is.na(ppy)) unname(ppy)
+}
+
+# NA when the code does not say.
+code_months <- function(code) {
+  unname(wds_months[as.character(code %||% 0)])
 }
 
 statcan_reply <- function(series, method, lang, ...) {

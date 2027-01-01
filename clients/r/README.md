@@ -65,6 +65,7 @@ keeps what it fetched; build it again to fetch newer data.
 | Start a query | `maple_table()`, `maple_series()`, `maple_cmhc()`, `maple_alberta()`, `maple_quebec()`, `maple_osfi()`, `maple_ircc()`, `maple_crtc()`, `maple_trade()`, `maple_census()`, `maple_climate()`, `maple_worldbank()`, `maple_oecd()`, `maple_query()` (any other tool) |
 | Narrow it | `dplyr::filter()`, `dplyr::slice_tail(n = )` |
 | Run it | print it, plot it or use it; `dplyr::collect()` gives the tibble |
+| Constant dollars | `maple_deflate()`; see [Constant dollars](#constant-dollars) |
 | Cite and reproduce | `maple_citation()`, `maple_code()` |
 | A whole StatCan table | `maple_download()` (needs `arrow`); `maple_cache_list()`, `maple_cache_clear()` |
 
@@ -126,6 +127,37 @@ maple_series("FXUSDCAD") |>
 `collect()` for functions that read the object's structure (`lm()`, `tidyr`
 verbs), for `slice()`, `slice_head()`, `relocate()`, `semi_join()`,
 `anti_join()` and `ungroup()`, and for `maple_download()`'s `arrow` dataset.
+
+### Constant dollars
+
+```r
+# Average hourly wages in 2020 dollars, in a new column `value_real`
+maple_table("14-10-0064") |>
+  filter(
+    geo == "Canada", wages == "Average hourly wage rate",
+    type == "Both full- and part-time employees",
+    ref_date >= "2015", ref_date <= "2024"
+  ) |>
+  maple_deflate(value, base = 2020)
+
+# With another index: any query or data frame with `ref_date` and `value`
+alberta <- maple_table("18-10-0004") |>
+  filter(geo == "Alberta", products == "All-items")
+maple_table("14-10-0064") |>
+  filter(geo == "Alberta", wages == "Average hourly wage rate", ref_date == "2024") |>
+  maple_deflate(value, base = "2020-Q1", index = alberta)
+```
+
+You choose the column and the base (a year, a quarter or a month). Each value is
+multiplied by the average index of the base and divided by the average index of the
+whole period it covers. The default index is the all-items CPI for Canada (table
+18-10-0004, not seasonally adjusted), read from Statistics Canada; the MapleStats server is
+not used. The function refuses no column: it warns when one is already real (constant or
+chained dollars, "at 2017 prices", a volume index, a name ending in `_real`), is not an
+amount of money (a percentage, an index, a count, an exchange rate), has no known unit, or covers fiscal or academic
+years. It stops when the index does not cover the base or the whole period of a value,
+such as the current year, and says which dates to leave out. One index applies to every
+row: to give each province its own, deflate each province's rows apart.
 
 ### OSFI, IRCC and CRTC
 
@@ -241,7 +273,7 @@ it. Other sources are reachable with `maple_query()`.
 
 | Functions | Where they go |
 |---|---|
-| `maple_table()`, `maple_members()`, `maple_series()` with a vector | Statistics Canada's Web Data Service |
+| `maple_table()`, `maple_members()`, `maple_series()` with a vector, `maple_deflate()` | Statistics Canada's Web Data Service |
 | `maple_download()` | Statistics Canada's file of the whole table |
 | `maple_series()` with a Bank of Canada name | The Bank of Canada's Valet API |
 | `maple_cmhc()` | CMHC's Housing Market Information Portal |

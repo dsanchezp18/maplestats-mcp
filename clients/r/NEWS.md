@@ -1,3 +1,10 @@
+# maplestats 0.1.3
+
+* `maple_deflate()` puts a column in the dollars of a year, quarter or month, by the
+  all-items Consumer Price Index for Canada or an index you give. It deflates
+  whatever you choose, and warns when the column is already real, is not an amount
+  of money or has no known unit.
+
 # maplestats 0.1.2
 
 * `maple_table()`, `maple_members()`, `maple_series()`, `maple_download()` and

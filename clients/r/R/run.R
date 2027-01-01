@@ -784,6 +784,43 @@ boc_rows <- function(payload, query) {
     dplyr::bind_rows()
 }
 
+# What maple_deflate() needs to know of each series and the rows do not say.
+about_series <- function(payload, query) {
+  combined <- query$arguments$frequency
+  months <- if (!is.null(combined)) 12 / frequency_ppy[[combined]]
+  if (query$kind == "series") {
+    return(purrr::imap(payload[["series"]], \(about, name) {
+      word <- tolower(about[["dateFormat"]] %||% "")
+      tibble::tibble(
+        id = name,
+        unit = about[["unit"]] %||% NA_character_,
+        members = paste(c(about[["label"]], about[["description"]]),
+          collapse = "; "
+        ),
+        title = "",
+        months = months %||% unname(12 / valet_ppy[word]),
+        two_ends = FALSE
+      )
+    }) |>
+      dplyr::bind_rows())
+  }
+  purrr::map(reply_series(payload), \(series) {
+    context <- series[["context"]]
+    members <- context[["series_title"]] %||% purrr::map_chr(
+      context[["members"]], \(member) member[["member"]] %||% ""
+    )
+    tibble::tibble(
+      id = as.character(series[["vector_id"]] %||% 0),
+      unit = context[["unit"]] %||% NA_character_,
+      members = paste(members, collapse = "; "),
+      title = context[["table_title"]] %||% "",
+      months = as.numeric(months %||% context[["months"]] %||% NA),
+      two_ends = isTRUE(context[["two_ends"]])
+    )
+  }) |>
+    dplyr::bind_rows()
+}
+
 # StatCan tables and vectors, and Bank of Canada series.
 fetch_all <- function(query, plan) {
   members <- list()
@@ -831,7 +868,10 @@ fetch_all <- function(query, plan) {
   list(
     data = data,
     citation = unique(unlist(purrr::map(replies, result_citation))),
-    provenance = provenance
+    provenance = provenance,
+    about = dplyr::distinct(
+      dplyr::bind_rows(purrr::map(replies, about_series, query))
+    )
   )
 }
 
@@ -974,6 +1014,7 @@ compute_query <- function(query) {
   attr(data, "citation") <- got$citation
   attr(data, "provenance") <- got$provenance
   attr(data, "dimensions") <- dimensions
+  attr(data, "about") <- got$about
   data
 }
 

@@ -275,12 +275,14 @@ joined <- function(join, x, y, ...) {
   x <- rows_of(x)
   y <- rows_of(y)
   citation <- unique(c(attr(x, "citation"), attr(y, "citation")))
+  about <- dplyr::distinct(dplyr::bind_rows(attr(x, "about"), attr(y, "about")))
   class(x) <- setdiff(class(x), "maplestats_tbl")
   out <- join(x, y, ...)
   for (name in c("tool", "arguments", "query", "note", "provenance")) {
     attr(out, name) <- NULL
   }
   attr(out, "citation") <- citation
+  attr(out, "about") <- about
   out
 }
 
