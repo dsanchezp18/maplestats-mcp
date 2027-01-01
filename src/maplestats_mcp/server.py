@@ -862,7 +862,8 @@ Sources, by tool-name prefix:
   statcan_concepts_ (definitions), statcan_surveys_
   (surveys, IMDB, RDC/RTRA), statcan_geo_ (census boundaries; spatial layers),
   statcan_sdg_, statcan_pumf_ (public use microdata), statcan_lode_ (open
-  databases: buildings, schools, addresses), cimt_ (trade by HS commodity).
+  databases: buildings, schools, addresses), statcan_ownership_ (who owns and
+  controls corporations), cimt_ (trade by HS commodity).
   A captcha error (SDMX, CIMT, search pages, table files) is StatCan's block,
   not an outage: say so and use the route it names; wds_ still answers.
 - Provinces: bc_stats_, isq_ (Quebec), nl_stats_, nwt_stats_,
@@ -886,7 +887,8 @@ Sources, by tool-name prefix:
   Entry), ircc_monthly_, ircc_processing_, ircc_backlog_, jobbank_ (wages),
   minimum_wage_, cra_digital_economy_registry_, cra_charities_,
   cra_tax_stats_, gc_infobase_ (spending, FTEs), disclosure_ (contracts,
-  grants, travel, access requests), gac_aid_, gac_sanctions_, research_awards_ (NSERC, SSHRC,
+  grants, travel, access requests, Question Period notes),
+  public_accounts_ (transfer payments by recipient), gac_aid_, gac_sanctions_, research_awards_ (NSERC, SSHRC,
   CIHR), irb_ (refugee outcomes), cihi_, cihi_workforce_, phac_infobase_,
   osfi_ (bank and insurer financial returns), nrcan_geo_ (geocoding, place names), nrcan_energy_use_, nrcan_fuel_prices_
   (gas, diesel), nrcan_minerals_, cer_ (energy), cgc_ (grain), cdc_ (dairy),

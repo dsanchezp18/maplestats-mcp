@@ -340,6 +340,34 @@ class BriefingNoteRecord(BaseModel):
     source: RecordSource
 
 
+class QuestionPeriodNoteRecord(BaseModel):
+    reference_number: str | None = None
+    title: str | None = None
+    date_received: str | None = Field(default=None, description="Date, as published.")
+    minister: str | None = Field(
+        default=None,
+        description="Code of the minister the note was written for, as published (MF is the "
+        "Minister of Finance, MFA Foreign Affairs).",
+    )
+    question: str | None = Field(default=None, description="The question the note prepares for.")
+    response: str | None = Field(
+        default=None,
+        description="The suggested response. Only its start, ending in an ellipsis, unless "
+        "reference_number was given.",
+    )
+    response_cut: bool = Field(
+        default=False, description="True when `response` is only the start of the text."
+    )
+    background: str | None = Field(
+        default=None, description="Only when reference_number was given."
+    )
+    additional_information: str | None = Field(
+        default=None, description="Only when reference_number was given."
+    )
+    department: Department
+    source: RecordSource
+
+
 class _DocumentPage(BaseModel):
     total_matched: int = Field(description="Rows matching every filter.")
     returned_count: int
@@ -360,4 +388,9 @@ class AccessRequestSearchResult(_DocumentPage):
 
 class BriefingNoteSearchResult(_DocumentPage):
     records: list[BriefingNoteRecord]
+    provenance: Provenance
+
+
+class QuestionPeriodNoteSearchResult(_DocumentPage):
+    records: list[QuestionPeriodNoteRecord]
     provenance: Provenance

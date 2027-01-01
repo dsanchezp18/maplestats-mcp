@@ -1,5 +1,6 @@
 """Federal proactive disclosure: contracts, grants and contributions, travel, hospitality,
-completed access to information requests and briefing note titles (records.py).
+completed access to information requests, briefing note titles and Question Period notes
+(records.py).
 
 Four government-wide DataStore tables on open.canada.ca, each a
 "Proactive Publication" dataset that every federal organization reports
@@ -20,9 +21,10 @@ MODULE_DESCRIPTION = (
     "aggregate API. Amendment rows are collapsed to each agreement's latest by default, "
     "since every amendment restates the agreement's whole value. Every row carries its "
     "dataset and resource ids and the open.canada.ca page to cite (Open Government "
-    "Licence - Canada). Two more tables list documents: completed access to information "
-    "requests (summary, outcome, pages released, since 2011) and the titles of briefing "
-    "notes sent to ministers and deputy heads."
+    "Licence - Canada). Three more tables hold documents: completed access to information "
+    "requests (summary, outcome, pages released, since 2011), the titles of briefing "
+    "notes sent to ministers and deputy heads, and Question Period notes (question, "
+    "suggested response, background)."
 )
 MODULE_DESCRIPTION_FR = (
     "Divulgation proactive fédérale (tableaux pangouvernementaux de publication proactive "
@@ -37,8 +39,9 @@ MODULE_DESCRIPTION_FR = (
     "modification sont ramenées par défaut à la plus récente de chaque entente, chaque "
     "modification reprenant la valeur totale. Chaque ligne indique ses identifiants de jeu "
     "de données et de ressource et la page d'ouvert.canada.ca à citer (Licence du "
-    "gouvernement ouvert - Canada). Deux autres tableaux recensent des documents : les "
+    "gouvernement ouvert - Canada). Trois autres tableaux portent sur des documents : les "
     "demandes d'accès à l'information complétées (sommaire, issue, pages communiquées, "
-    "depuis 2011) et les titres des notes d'information destinées aux ministres et aux "
-    "administrateurs généraux."
+    "depuis 2011), les titres des notes d'information destinées aux ministres et aux "
+    "administrateurs généraux, et les notes pour la période des questions (question, réponse "
+    "suggérée, contexte)."
 )

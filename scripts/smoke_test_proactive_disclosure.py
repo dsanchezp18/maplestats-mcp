@@ -191,6 +191,13 @@ async def main() -> int:
         dated = await records.search_briefing_notes(date_from="2026-10-01", date_to="2026-10-31")
         ok &= dated.total_matched > 0
         ok &= all((r.date_received or "").startswith("2026-10") for r in dated.records)
+
+        prepared = await records.search_question_period_notes(title="housing", limit=2)
+        print(f"OK: search_question_period_notes: {prepared.total_matched}")
+        ok &= prepared.total_matched > 50
+        number = next(r.reference_number for r in prepared.records if r.reference_number)
+        whole = await records.search_question_period_notes(reference_number=number)
+        ok &= bool(whole.records) and not whole.records[0].response_cut
     except Exception as exc:  # noqa: BLE001 - only an outage is skipped
         skip_outage("open.canada.ca DataStore", exc)
 

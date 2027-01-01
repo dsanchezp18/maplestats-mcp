@@ -595,3 +595,23 @@ async def test_a_briefing_note_dated_in_the_future_is_marked(httpx_mock):
         (1, True),
         (2, False),
     ]
+
+
+async def test_a_question_period_note_is_whole_only_when_asked_for_by_number(httpx_mock):
+    long_answer = "We are building homes. " * 40
+    row = {
+        "_id": 7,
+        "reference_number": "QP-1",
+        "date_received": "2026-12-14",
+        "minister": "MF",
+        "title_en": "Housing",
+        "response_en": long_answer,
+        "background_en": "Background",
+    }
+    _serve(httpx_mock, [row])
+    [short] = (await records.search_question_period_notes(title="Housing")).records
+    assert short.response_cut and len(short.response or "") < 450
+    assert short.background is None
+    [whole] = (await records.search_question_period_notes(reference_number="QP-1")).records
+    assert whole.response == long_answer.strip() and not whole.response_cut
+    assert whole.background == "Background"

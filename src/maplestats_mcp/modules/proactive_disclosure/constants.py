@@ -29,7 +29,13 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 DatasetKey = Literal[
-    "contracts", "grants", "travel", "hospitality", "access_requests", "briefing_notes"
+    "contracts",
+    "grants",
+    "travel",
+    "hospitality",
+    "access_requests",
+    "briefing_notes",
+    "question_period_notes",
 ]
 
 BASE_URL = "https://open.canada.ca/data/api/3/action/"
@@ -217,6 +223,23 @@ BRIEFING_NOTES = DatasetSpec(
     freshness_en="published monthly by each organization",
     freshness_fr="publié chaque mois par chaque organisation",
 )
+# 7,686 rows on 2027-01-01, the newest dated 2026-12-14; 92 MB, because each row holds the
+# whole note in both languages. One row's date is a typing error (2016, reference 2026).
+QUESTION_PERIOD_NOTES = DatasetSpec(
+    key="question_period_notes",
+    title_en="Proactive Disclosure - Question Period Notes",
+    title_fr="Divulgation proactive - Notes pour la période des questions",
+    dataset_id="ecd1a913-47da-47fc-8f96-2432be420986",
+    resource_id="c55a2862-7ec4-462c-a844-22acab664812",
+    search_url_en="https://search.open.canada.ca/qpnotes",
+    search_url_fr="https://rechercher.ouvert.canada.ca/notespq",
+    value_field="",
+    date_field="date_received",
+    freshness_en="published twice a year by each organization",
+    freshness_fr="publié deux fois par année par chaque organisation",
+)
+# A search shows the start of each suggested response; a whole note can run to pages.
+NOTE_EXCERPT_CHARS = 400
 
 # Code lists from the recombinant schemas (choices), English and French.
 DISPOSITIONS = {

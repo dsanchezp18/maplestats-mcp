@@ -138,8 +138,16 @@ FR: dict[str, str] = {
     "its parents (direction='parents') or its subsidiaries (direction='children')": (
         "ses sociétés mères (direction='parents') ou ses filiales (direction='children')"
     ),
-    "Only companies that hold an LEI appear, and a parent is the company that consolidates the accounts, not a shareholder. When no parent is named, report the reason given, never 'no owner'.": (
-        "Seules les sociétés qui détiennent un LEI figurent, et une société mère est celle qui "
+    "StatCan's ownership file: the controlling parent and country, by name": (
+        "fichier de Statistique Canada sur les liens de parenté : société mère et pays de "
+        "contrôle, par nom"
+    ),
+    "its owners and holdings with percentages: corporation_id from the search": (
+        "ses propriétaires et ses avoirs avec les pourcentages : corporation_id tiré de la "
+        "recherche"
+    ),
+    "In gleif_ only companies that hold an LEI appear, and a parent is the company that consolidates the accounts, not a shareholder. When no parent is named, report the reason given, never 'no owner'.": (
+        "Dans gleif_, seules les sociétés qui détiennent un LEI figurent, et une société mère est celle qui "
         "consolide les comptes, pas un actionnaire. Quand aucune société mère n'est nommée, "
         "donnez le motif déclaré, jamais « aucun propriétaire »."
     ),
@@ -970,6 +978,12 @@ FR: dict[str, str] = {
     ),
     "titles of briefing notes sent to ministers and deputy heads": (
         "titres des notes d'information destinées aux ministres et aux administrateurs généraux"
+    ),
+    "answers prepared for ministers on an issue: question, suggested response": (
+        "réponses préparées pour les ministres sur un enjeu : question, réponse suggérée"
+    ),
+    "what was actually paid to a recipient in one fiscal year: recipient=<words>": (
+        "ce qui a été versé à un bénéficiaire dans un exercice : recipient=<mots>"
     ),
     "travel expenses of ministers and senior officials (name, title, department)": (
         "frais de déplacement des ministres et des cadres supérieurs (nom, titre, ministère)"

@@ -23,6 +23,7 @@ from maplestats_mcp.modules.proactive_disclosure.schemas import (
     GroupBy,
     HospitalitySearchResult,
     InstrumentTypeArg,
+    QuestionPeriodNoteSearchResult,
     SortOrder,
     TravelSearchResult,
     ValueMode,
@@ -462,6 +463,52 @@ async def disclosure_search_briefing_notes(
         tracking_number=tracking_number,
         addressee=addressee,
         action_required=action_required,
+        date_from=date_from,
+        date_to=date_to,
+        limit=limit,
+        offset=offset,
+        lang=lang,
+    )
+
+
+@tool
+async def disclosure_search_question_period_notes(
+    title: str | None = None,
+    response: str | None = None,
+    department: str | None = None,
+    owner_org: str | None = None,
+    minister: str | None = None,
+    reference_number: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    limit: int = constants.SEARCH_LIMIT_DEFAULT,
+    offset: int = 0,
+    lang: Lang = "en",
+) -> QuestionPeriodNoteSearchResult:
+    """Search Question Period notes: the answers prepared for federal ministers.
+
+    Use for: the government's prepared line on an issue: the expected
+    question, the suggested response and the background. Filter by words of
+    the title or of the response, institution (department words or owner_org
+    code), minister (the published code, such as MF for Finance) and a date
+    range (date_from and date_to, YYYY-MM-DD, both). A search shows the
+    start of each response; give reference_number for the whole note.
+    Newest first; limit up to 100, page with offset. These are prepared
+    notes, not what a minister said in the House.
+    Keywords: question period notes, QP notes, talking points, suggested
+    response, ministerial notes, House of Commons, government position,
+    prepared answers, proactive disclosure.
+    Mots-clés : notes pour la période des questions, cartes de période des
+    questions, réponse suggérée, infocapsules, notes ministérielles, Chambre
+    des communes, position du gouvernement, divulgation proactive.
+    """
+    return await records.search_question_period_notes(
+        title=title,
+        response=response,
+        department=department,
+        owner_org=owner_org,
+        minister=minister,
+        reference_number=reference_number,
         date_from=date_from,
         date_to=date_to,
         limit=limit,
