@@ -201,7 +201,7 @@ def _check_page(limit: int, maximum: int, offset: int, lang: str) -> None:
         )
 
 
-def _provenance(schema: str, cached: bool, lang: str) -> Provenance:
+def _provenance(schema: str, cached: bool, lang: str, note: str | None = None) -> Provenance:
     newer = None
     if today() >= constants.NEXT_EDITION_EXPECTED:
         newer = pick(
@@ -227,6 +227,7 @@ def _provenance(schema: str, cached: bool, lang: str) -> Provenance:
             f"annuel ; publié le {constants.RELEASED}",
         ),
         limits=join_limits(
+            note,
             newer,
             pick(
                 lang,
@@ -413,6 +414,15 @@ async def get_structure(
     if direct_only:
         holdings = [h for h in holdings if h.depth == 1]
     page = holdings[offset : offset + limit]
+    missing = None
+    if any(row.level > 1 and row.owner < 0 for row in (data.rows[i] for i in data.by_id[wanted])):
+        missing = pick(
+            lang,
+            "The file skips a level above this corporation, so a direct owner is missing from "
+            "owners",
+            "Le fichier saute un niveau au-dessus de cette société ; il manque donc un "
+            "propriétaire direct dans owners",
+        )
     return OwnershipStructure(
         corporation=_corporation(data, wanted, lang),
         owners=_owners(data, wanted, lang),
@@ -422,5 +432,5 @@ async def get_structure(
         offset=offset,
         limit=limit,
         page_url=_page_url(lang),
-        provenance=_provenance("OwnershipStructure", cached, lang),
+        provenance=_provenance("OwnershipStructure", cached, lang, missing),
     )

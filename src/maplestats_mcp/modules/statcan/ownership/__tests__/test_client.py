@@ -27,7 +27,8 @@ _ROWS = """\
 85519379|Y|85519379|526|CAN|CAN|QC|TI|FONDS DE SOLIDARITE|35|I||0|2730|40
 89366645|Y|89366645|55|CAN|CAN|QC|CC|GROUPE SOLMAX INC|0|C||1|2730|41
 89657480|Y|85078038|526|CAN|CAN|QC|CC|CDP INVESTISSEMENTS INC.|30|I||0|2730|42
-89277818|Y|89366645|326|CAN|CAN|QC|CC|SOLMAX INTERNATIONAL INC|100|C||2|2730|43"""
+89277818|Y|89366645|326|CAN|CAN|QC|CC|SOLMAX INTERNATIONAL INC|100|C||2|2730|43
+80000001|Y|89366645|326|CAN|CAN|QC|CC|GAP INC|60|C||4|2730|44"""
 
 
 @pytest.fixture(autouse=True)
@@ -86,6 +87,13 @@ async def test_search_by_country_lists_controlled_corporations_and_refuses_unkno
 async def test_an_investor_row_inside_the_tree_does_not_break_it():
     solmax = await client.get_structure("89366645")
     assert [o.percent for o in solmax.owners] == [35, 30]
-    assert [h.corporation_id for h in solmax.holdings] == ["89277818"]
+    assert [h.corporation_id for h in solmax.holdings] == ["89277818", "80000001"]
     [owner] = (await client.get_structure("89277818")).owners
     assert owner.corporation_id == "89366645"
+
+
+async def test_a_skipped_level_is_reported_and_no_owner_is_guessed():
+    # Made up: two rows of the real file skip a level like this one.
+    gap = await client.get_structure("80000001")
+    assert gap.owners == []
+    assert "skips a level" in (gap.provenance.limits or "")
