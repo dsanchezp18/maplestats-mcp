@@ -3436,9 +3436,9 @@ corporations, released 2026-06-16; Statistics Canada Open Licence). StatCan serv
 to a script on 2027-01-01 while it answered the publication's French page with HTTP 403.
 
 - The file gives the top of each structure and a level, not the direct owner. The module takes
-  the nearest row above with the level one lower; StatCan documents neither the row order
-  nor the investor rows (level 0). `scripts/smoke_test_statcan_ownership.py` checks both on
-  the whole file.
+  the nearest row above with the level one lower. Investor rows (level 0) stand anywhere in a
+  structure and are owners of its top. StatCan documents neither, so
+  `scripts/smoke_test_statcan_ownership.py` checks both on the whole file.
 - A row marked D belongs to a group that does not control the corporation, though its parent
   column still names that group. Such a row never gives the controlling parent.
 - The edition is pinned. From July 2027 the results say that a newer one may exist.

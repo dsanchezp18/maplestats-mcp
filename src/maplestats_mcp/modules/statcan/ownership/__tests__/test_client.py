@@ -23,7 +23,11 @@ _ROWS = """\
 89770341|Y|10014798|55|CAN|CAN|ON|CC|NPHI INC.|25.89|I|NULL|0|5|26
 89344881|Y|89344881|23|CAN|CAN|ON|CC|NORTHLAND POWER INC|0|C||1|5|28
 89946131|Y|89344881|22|CAN|CAN|ON|PN|MCLEAN'S MOUNTAIN WIND LIMITED PARTNERSHIP|49.99|C|D|2|5|29
-89771539|Y|89344881|99|CAN|CAN|ON|CC|MUSKOO ENERGY GP INC.|100|C||2|5|30"""
+89771539|Y|89344881|99|CAN|CAN|ON|CC|MUSKOO ENERGY GP INC.|100|C||2|5|30
+85519379|Y|85519379|526|CAN|CAN|QC|TI|FONDS DE SOLIDARITE|35|I||0|2730|40
+89366645|Y|89366645|55|CAN|CAN|QC|CC|GROUPE SOLMAX INC|0|C||1|2730|41
+89657480|Y|85078038|526|CAN|CAN|QC|CC|CDP INVESTISSEMENTS INC.|30|I||0|2730|42
+89277818|Y|89366645|326|CAN|CAN|QC|CC|SOLMAX INTERNATIONAL INC|100|C||2|2730|43"""
 
 
 @pytest.fixture(autouse=True)
@@ -77,3 +81,11 @@ async def test_search_by_country_lists_controlled_corporations_and_refuses_unkno
     assert {c.corporation_id for c in found.corporations} == {"90212192", "85149094"}
     with pytest.raises(InvalidInput, match="codes are CAN, CHE"):
         await client.search_corporations(country_of_control="Switzerland")
+
+
+async def test_an_investor_row_inside_the_tree_does_not_break_it():
+    solmax = await client.get_structure("89366645")
+    assert [o.percent for o in solmax.owners] == [35, 30]
+    assert [h.corporation_id for h in solmax.holdings] == ["89277818"]
+    [owner] = (await client.get_structure("89277818")).owners
+    assert owner.corporation_id == "89366645"

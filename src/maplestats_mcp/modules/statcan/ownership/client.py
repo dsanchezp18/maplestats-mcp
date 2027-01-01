@@ -57,6 +57,8 @@ class Row(NamedTuple):
 class Ownership(NamedTuple):
     rows: list[Row]
     by_id: dict[str, list[int]]
+    tops: dict[str, int]  # the level 1 row of each structure
+    investors: dict[str, list[int]]  # the level 0 rows of each structure: owners of its top
 
 
 def _key(text: str) -> str:
@@ -78,6 +80,8 @@ def parse(body: bytes) -> Ownership:
     seen: dict[str, str] = {}  # one copy of each repeated code and name
     rows: list[Row] = []
     by_id: dict[str, list[int]] = {}
+    tops: dict[str, int] = {}
+    investors: dict[str, list[int]] = {}
     structure = ""
     last: dict[int, int] = {}  # the latest row at each level of the current structure
     for cells in reader:
@@ -93,9 +97,16 @@ def parse(body: bytes) -> Ownership:
             ) from exc
         if values[12] != structure:
             structure, last = values[12], {}
-        for deeper in [n for n in last if n >= level]:
-            del last[deeper]
-        last[level] = len(rows)
+        if level == 0:
+            # An investor in the structure's top. StatCan puts these rows anywhere in the
+            # structure, so they take no part in the tree.
+            investors.setdefault(structure, []).append(len(rows))
+        else:
+            for deeper in [n for n in last if n >= level]:
+                del last[deeper]
+            last[level] = len(rows)
+            if level == 1:
+                tops[structure] = len(rows)
         comment = "" if values[10] == "NULL" else values[10]
         rows.append(
             Row(
@@ -119,7 +130,7 @@ def parse(body: bytes) -> Ownership:
         by_id.setdefault(values[0], []).append(len(rows) - 1)
     if not rows:
         raise UpstreamError(f"statcan_ownership: {constants.FILE_URL} has no rows.")
-    return Ownership(rows, by_id)
+    return Ownership(rows, by_id, tops, investors)
 
 
 async def _load() -> tuple[Ownership, bool]:
@@ -307,20 +318,16 @@ def _owners(data: Ownership, corporation_id: str, lang: str) -> list[Owner]:
                 note=_note(row.comment, lang),
             )
         elif row.level == 1:
-            # The investors in the top of a structure are the level 0 rows just above it.
-            above = index - 1
-            while above >= 0 and data.rows[above].structure == row.structure:
-                investor = data.rows[above]
-                if investor.investor:
-                    owners[investor.id, row.structure] = Owner(
-                        corporation_id=investor.id,
-                        name=investor.name or None,
-                        percent=investor.percent,
-                        enterprise=_ref(data, investor.top),
-                        investor=True,
-                        note=_note(investor.comment, lang),
-                    )
-                above -= 1
+            for at in data.investors.get(row.structure, []):
+                investor = data.rows[at]
+                owners[investor.id, row.structure] = Owner(
+                    corporation_id=investor.id,
+                    name=investor.name or None,
+                    percent=investor.percent,
+                    enterprise=_ref(data, investor.top),
+                    investor=True,
+                    note=_note(investor.comment, lang),
+                )
     return sorted(owners.values(), key=lambda o: -(o.percent or 0))
 
 
@@ -348,30 +355,31 @@ def _holdings(data: Ownership, corporation_id: str, lang: str) -> list[Holding]:
 
     for index in data.by_id[corporation_id]:
         own = data.rows[index]
+        if own.investor:
+            top = data.rows[data.tops[own.structure]] if own.structure in data.tops else None
+            if top:
+                holdings.append(
+                    Holding(
+                        corporation_id=top.id,
+                        name=top.name or None,
+                        percent=own.percent,
+                        depth=1,
+                        owned_by=EntityRef(corporation_id=own.id, name=own.name or None),
+                        controlled=False,
+                        country_of_residence=top.residence or None,
+                        note=pick(
+                            lang,
+                            "held as an investor; the file does not say it controls it",
+                            "détenue à titre d'investisseur ; le fichier n'indique pas de contrôle",
+                        ),
+                    )
+                )
+            continue
         for below in range(index + 1, len(data.rows)):
             row = data.rows[below]
             if row.structure != own.structure:
                 break
-            if own.investor:
-                if row.level == 1:
-                    holdings.append(
-                        Holding(
-                            corporation_id=row.id,
-                            name=row.name or None,
-                            percent=own.percent,
-                            depth=1,
-                            owned_by=EntityRef(corporation_id=own.id, name=own.name or None),
-                            controlled=False,
-                            country_of_residence=row.residence or None,
-                            note=pick(
-                                lang,
-                                "held as an investor; the file does not say it controls it",
-                                "détenue à titre d'investisseur ; le fichier n'indique pas de "
-                                "contrôle",
-                            ),
-                        )
-                    )
-                    break
+            if row.investor:
                 continue
             if row.level <= own.level:
                 break

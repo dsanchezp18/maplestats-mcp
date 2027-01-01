@@ -7,7 +7,8 @@ Read live 2027-01-01 (the whole 2026001 file: 33,975,812 bytes, 57,734 rows):
   row for each. LEVEL 1 is the top of a structure; each row's owner is the nearest row above
   it with the level one lower, which is how the percentages read (COP is the percentage held
   "by the direct parent"). StatCan does not state the order, so the smoke test checks it.
-- Rows with RECTYPE I and LEVEL 0 (5,194) come before a structure's top: investors in it.
+- Rows with RECTYPE I and LEVEL 0 (5,194) are investors in the structure's top, wherever in
+  the structure they stand: their percentages add up to 100 or less in every structure.
 - COP is 0 on every level 1 row, where nobody in the structure owns the corporation.
 - PID is the top of the structure, also on a row marked D ("not controlled by this
   enterprise"), so the controlling parent can only be read from rows without D.

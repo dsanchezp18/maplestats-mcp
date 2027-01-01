@@ -55,7 +55,8 @@ class Owner(EntityRef):
         default=None, description="Top of the enterprise this owner belongs to."
     )
     investor: bool = Field(
-        default=False, description="True for an investor listed above the top of the enterprise."
+        default=False,
+        description="True for an investor in the top of an enterprise, outside the group.",
     )
     note: str | None = Field(default=None, description="Meaning of StatCan's comment code.")
 
