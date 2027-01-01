@@ -400,7 +400,9 @@ async def get_well_licence_archive_link(
     if not exists:
         # Only this year's and last year's files are still being posted or replaced.
         listed = await _st1_listed() if year >= today.year - 1 else None
-        english, french = _missing_archive_note(year, month, listed, recent)
+        # In January the year in progress has no month posted either.
+        coming = recent or (month is None and year == today.year)
+        english, french = _missing_archive_note(year, month, listed, coming)
         note = french_spacing(french) if lang == "fr" else english
     if lang == "fr":
         note = _join_notes(note, _ENGLISH_ONLY_FR)

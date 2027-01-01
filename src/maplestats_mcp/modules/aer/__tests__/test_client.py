@@ -325,3 +325,5 @@ async def test_a_missing_zip_names_what_aer_has_posted(httpx_mock, monkeypatch):
     assert year.note is not None and "now: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10." in year.note
     november = await client.get_well_licence_archive_link(2026, 11)
     assert november.note is not None and november.note.endswith("posted for 2026 is 2026-10.")
+    new_year = await client.get_well_licence_archive_link(2027)
+    assert new_year.note is not None and new_year.note.startswith("Not published yet")
