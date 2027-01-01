@@ -269,7 +269,11 @@ function Base.collect(t::MapleTable)
             newest = Set(first(dates, condition.n))
             keep .&= [String(p) in newest for p in period]
         elseif condition isa Columnwise
-            tested = (plain.(column(column_for(names, c))) for c in condition.columns)
+            tested = map(condition.columns) do name
+                found = column_for(names, name)
+                values = plain.(column(found))
+                return found == period_name ? as_period.(values) : values
+            end
             keep .&= passing(condition.test, tested...)
         elseif name == ""
             break
