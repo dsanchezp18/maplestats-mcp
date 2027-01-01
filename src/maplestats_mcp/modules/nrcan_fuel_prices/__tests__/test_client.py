@@ -161,9 +161,12 @@ def _year_page(httpx_mock, year: int, table: str):
     )
 
 
-async def test_latest_n_with_no_year_reaches_into_the_previous_year(httpx_mock):
+async def test_latest_n_with_no_year_reaches_into_the_previous_year(httpx_mock, monkeypatch):
     # Early in the year the current page holds few weeks: latest_n=4 needs last year's too.
     this_year = datetime.now(client._EASTERN).year
+    # Fixed day: in early January the fixture weeks would still be in the future.
+
+    monkeypatch.setattr(client, "_today", lambda: date(this_year, 1, 20))
     _listing(httpx_mock)
     _year_page(
         httpx_mock, this_year, _weekly(this_year, [f"{this_year}-01-06", f"{this_year}-01-13"])
@@ -216,8 +219,13 @@ async def test_a_period_on_both_pages_is_kept_once(httpx_mock):
     assert result.total_rows == 2
 
 
-async def test_latest_n_does_not_fetch_a_second_year_when_this_year_has_enough(httpx_mock):
+async def test_latest_n_does_not_fetch_a_second_year_when_this_year_has_enough(
+    httpx_mock, monkeypatch
+):
     this_year = datetime.now(client._EASTERN).year
+    # Fixed day: in early January the fixture weeks would still be in the future.
+
+    monkeypatch.setattr(client, "_today", lambda: date(this_year, 1, 20))
     _listing(httpx_mock)
     _year_page(
         httpx_mock, this_year, _weekly(this_year, [f"{this_year}-01-06", f"{this_year}-01-13"])
