@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 import maplestats as ms
 
 
@@ -72,3 +74,23 @@ def test_oecd_without_dates_asks_for_the_whole_history() -> None:
     client = stub(oecd_compare_countries={"countries": []})
     ms.oecd("inflation", client=client).collect()
     assert client.asked[0] == {"indicator": "inflation", "start_period": "1950"}
+
+
+def test_worldbank_rows_name_the_indicator_which_states_the_unit() -> None:
+    country = {"country_code": "CAN", "observations": [{"year": 2025, "value": 1}]}
+    answer = {"indicator_name": "Population, total", "countries": [country]}
+    client = stub(worldbank_get_canada_series=answer)
+    data = ms.worldbank("SP.POP.TOTL", client=client).collect()
+    assert data["indicator"].to_list() == ["Population, total"]
+
+
+def test_yearly_trade_names_an_unknown_province_as_unknown() -> None:
+    row = {"period": "2025", "province": "Alberta", "months_covered": 12}
+    periods = {"first_period": "2025-01", "latest_period": "2025-12"}
+    trade = {"rows": [row], "truncated": False}
+    client = stub(cimt_get_periods=periods, cimt_get_trade=trade)
+    query = ms.trade(
+        "exports", "27", province="AB", period="year", client=client
+    ).filter(province="AB")
+    with pytest.raises(ms.MapleStatsError, match="No .*province"):
+        query.collect()

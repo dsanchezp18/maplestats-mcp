@@ -121,11 +121,17 @@ class TradeQuery(Query):
             last = min(12 * (last // 12) + 11, newest)
         begin = max(begin, first)
 
+        if begin > last:
+            raise MapleStatsError(
+                f"StatCan publishes this trade from {published['first_period']} to "
+                f"{published['latest_period']}."
+            )
+
         combined = list(itertools.product(codes, partners))
         if len(combined) > MAX_PAGES:
             raise MapleStatsError("That is more series than a query fetches.")
         raws: list[dict[str, Any]] = []
-        for code, partner in combined if begin <= last else []:
+        for code, partner in combined:
             arguments: dict[str, Any] = {
                 "direction": asked["direction"],
                 "from_period": _month_text(begin),
@@ -183,8 +189,6 @@ class TradeQuery(Query):
             )
         if yearly:
             _refuse_partial(self, data, 12, local)
-        if not raws:
-            return Result(data, [], {}, {}, self._tool, {}, raw=[])
         return self._finish(self._apply(data, local), raws)
 
     def _replies(self, arguments: dict[str, Any]) -> list[dict[str, Any]]:
@@ -434,12 +438,16 @@ class _CountryQuery(Query):
                     "country": country.get("country_name") or country.get("area_name"),
                     "value": point.get("value"),
                 }
+                if "indicator_name" in raw:
+                    row["indicator"] = raw["indicator_name"]
                 if "unit" in country:
                     row |= {"unit": country["unit"], "status": point.get("status")}
                 rows.append(row)
         names = ["ref_date", "country_code", "country", "value"]
         if self._tool.startswith("oecd"):
             names += ["unit", "status"]
+        else:
+            names += ["indicator"]
         schema: dict[str, Any] = dict.fromkeys(names, pl.String)
         schema["value"] = pl.Float64
         data = pl.DataFrame(

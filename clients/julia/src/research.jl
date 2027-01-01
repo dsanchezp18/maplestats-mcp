@@ -138,7 +138,8 @@ end
     maple_worldbank(indicator; compare = nothing, lang = "en", client)
 
 A World Development Indicators series, annual, for Canada and the OECD members in
-`compare` (ISO3, or `"G7"`, `"OECD"`) or in a filter on `country_code`.
+`compare` (ISO3, or `"G7"`, `"OECD"`) or in a filter on `country_code`. The
+`indicator` column holds the series' name, which states its unit.
 
 ```julia
 maple_worldbank("NY.GDP.PCAP.PP.KD"; compare="G7") |> DataFrame
@@ -526,6 +527,9 @@ function fetch_countries(q::Query, requests)
             ),
             "value" => number(points, "value"),
         )
+        if get_key(payload, "indicator_name") !== nothing
+            one[!, "indicator"] = fill(String(payload.indicator_name), length(points))
+        end
         if q.kind == :oecd
             one[!, "unit"] = fill(get_key(country, "unit"), length(points))
             one[!, "status"] = field(points, "status")

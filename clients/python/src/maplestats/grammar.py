@@ -1526,7 +1526,13 @@ def _refuse_partial(
             try:
                 kept.append(query._apply(moved, [step])[".row"].to_list())
             except MapleStatsError as error:
-                # A period named by its first day is not there once moved.
+                # A period named by its first day is not there once moved. Any
+                # other condition has its own error, such as an unknown name.
+                dated = {"ref_date", "ref_period", "date"}
+                if isinstance(step, _Where) and not dated & {
+                    clean_name(root) for root in step.roots
+                }:
+                    raise
                 raise MapleStatsError(f"{step} {refused}") from error
         if any(rows != kept[0] for rows in kept):
             raise MapleStatsError(f"{step} {refused}")

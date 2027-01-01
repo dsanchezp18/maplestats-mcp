@@ -493,6 +493,8 @@ def worldbank(
 
         ms.worldbank("NY.GDP.PCAP.PP.KD", compare="G7").between("2015")
 
+    The indicator column holds the series' name, which states its unit.
+
     compare holds ISO3 codes of OECD members, "G7" or "OECD" (the World Bank's
     aggregate); filter(country_code=[...]) adds countries too.
     """
