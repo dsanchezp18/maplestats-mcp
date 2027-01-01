@@ -300,13 +300,10 @@ _CAPTCHA_MESSAGE = (
 
 
 def _statcan_zip(spec: Spec) -> bool:
-    """A StatCan ZIP whose file is what the script delivers (a PUMF, say).
+    """A StatCan ZIP the script only unzips (a PUMF, say), so nothing later reads it.
 
-    StatCan refuses some scripted downloads (Stata's own copy gets r(679),
-    2026-12-31, issue #569) and some of its .zip addresses have answered 200 with
-    a web page. These scripts use a ZIP already saved under data/raw/, so a person
-    can download it in a browser, and accept only a file that starts with "PK".
-    Full-table ZIPs (zip_csv) are not reused: StatCan updates them under one name.
+    Some of StatCan's .zip addresses have answered 200 with a web page (issue
+    #569), so these scripts also check that the answer starts with "PK".
     """
     return spec.kind == "zip" and _statcan_file(spec)
 
@@ -315,43 +312,35 @@ def _statcan_zip(spec: Spec) -> bool:
 _PUMF_ISSUE = re.compile(r"/pub/(\d{2}m\d{4}x)/(\d{7})/", re.IGNORECASE)
 
 
-def _by_hand(spec: Spec) -> str:
+def _no_zip(spec: Spec) -> str:
     """What the script says when it did not get the ZIP."""
     found = _PUMF_ISSUE.search(spec.url)
-    page = (
-        f"https://www150.statcan.gc.ca/n1/pub/{found[1]}/{found[1]}{found[2]}-eng.htm"
+    where = (
+        "The survey's files are listed at https://www150.statcan.gc.ca/n1/pub/"
+        f"{found[1]}/{found[1]}{found[2]}-eng.htm"
         if found
-        else spec.url
+        else f"The address was {spec.url}"
     )
     return (
-        "Statistics Canada did not give the script this ZIP: it refuses some scripted "
-        f"downloads, and some addresses answer with a web page. Open {page} in a web "
-        f"browser, download {spec.url.rsplit('/', 1)[-1]}, save it as "
-        f"data/raw/{spec.file_name} and run this script again."
+        "Statistics Canada did not send this ZIP: the download was refused, or the answer "
+        "was not a ZIP. Since November 2026 it blocks some automated downloads with a "
+        f"captcha, and a script cannot pass the check. {where}"
     )
-
-
-_REUSE_COMMENT = (
-    "A ZIP already saved here (by an earlier run, or by you from a web browser)",
-    "is used as it is. Delete it to download it again.",
-)
-
-
-def _reuse_comment(prefix: str) -> str:
-    return "".join(f"{prefix} {line}\n" for line in _REUSE_COMMENT) + "\n"
 
 
 def _r_download(spec: Spec, path: str) -> str:
     """download.file for a plain GET; httr2 when the request needs a body or headers."""
     if _statcan_zip(spec):
+        message = _quote(_no_zip(spec))
         return (
-            f"{_reuse_comment('#')}"
-            "is_zip <- function(file) {\n"
-            '  file.exists(file) && identical(readBin(file, "raw", 2), charToRaw("PK"))\n'
-            "}\n"
-            f'if (!is_zip("{path}")) {{\n'
-            f'  try(download.file({_quote(spec.url)}, "{path}", mode = "wb"))\n'
-            f'  if (!is_zip("{path}")) stop({_quote(_by_hand(spec))}, call. = FALSE)\n'
+            "tryCatch(\n"
+            f'  download.file({_quote(spec.url)}, "{path}", mode = "wb"),\n'
+            f'  error = function(e) stop({message}, "\\n", conditionMessage(e), call. = FALSE)\n'
+            ")\n\n"
+            "# A web page can arrive in place of the file; every ZIP starts with PK.\n\n"
+            f'if (!identical(readBin("{path}", "raw", 2), charToRaw("PK"))) {{\n'
+            f'  file.remove("{path}")\n'
+            f"  stop({message}, call. = FALSE)\n"
             "}\n"
         )
     if _statcan_file(spec):
@@ -431,8 +420,8 @@ def _r_read(spec: Spec) -> tuple[list[str], str]:
         code = (
             f"{download}"
             f'zip::unzip("{path}", exdir = "{folder}")\n'
-            + ("\n" if _statcan_zip(spec) else f'file.remove("{path}")\n\n')
-            + f'data_files <- list.files("{folder}", full.names = TRUE, recursive = TRUE)\n'
+            f'file.remove("{path}")\n\n'
+            f'data_files <- list.files("{folder}", full.names = TRUE, recursive = TRUE)\n'
         )
         if spec.kind == "zip":
             return ["zip", *fetch_packages], code
@@ -744,25 +733,14 @@ def _py_fetch(spec: Spec) -> str:
         call = f"client.get({spec.url!r}{headers})"
     # Some government file servers answer 403 to httpx's default User-Agent, so the
     # script names itself (see SCRIPT_USER_AGENT).
-    if _statcan_zip(spec):
-        return (
-            f"{_reuse_comment('#')}"
-            'if not (raw_path.exists() and raw_path.read_bytes()[:2] == b"PK"):\n'
-            "    try:\n"
-            "        with httpx.Client(\n"
-            "            http2=True,\n"
-            "            follow_redirects=True,\n"
-            "            timeout=300,\n"
-            f'            headers={{"User-Agent": "{SCRIPT_USER_AGENT}"}},\n'
-            "        ) as client:\n"
-            f"            response = {call}\n"
-            "        response.raise_for_status()\n"
-            "    except httpx.HTTPError as problem:\n"
-            f"        raise RuntimeError({_by_hand(spec)!r}) from problem\n"
-            '    if not response.content.startswith(b"PK"):\n'
-            f"        raise RuntimeError({_by_hand(spec)!r})\n"
-            "    raw_path.write_bytes(response.content)\n"
-        )
+    # A PUMF-style ZIP is also checked for its first bytes before it is saved.
+    message = _no_zip(spec) if _statcan_zip(spec) else _CAPTCHA_MESSAGE
+    not_zip = (
+        'if response.status_code != 200 or not response.content.startswith(b"PK"):\n'
+        f"    raise RuntimeError({message!r})\n"
+        if _statcan_zip(spec)
+        else ""
+    )
     return (
         "with httpx.Client(\n"
         "    http2=True,\n"
@@ -774,7 +752,8 @@ def _py_fetch(spec: Spec) -> str:
         + (
             # Checked before writing, so the captcha page is never saved as the file.
             'if response.headers.get("cf-mitigated", "").lower() == "challenge":\n'
-            f"    raise RuntimeError({_CAPTCHA_MESSAGE!r})\n"
+            f"    raise RuntimeError({message!r})\n"
+            f"{not_zip}"
             "response.raise_for_status()\n"
             "raw_path.write_bytes(response.content)\n"
             if _statcan_file(spec)
@@ -1430,16 +1409,18 @@ def _jl_read(spec: Spec) -> tuple[list[str], str] | None:
     path = f"data/raw/{spec.file_name}"
     download = _jl_request(spec, path)
     if _statcan_zip(spec):
+        message = jl_quote(_no_zip(spec))
         download = (
-            f"{_reuse_comment('#')}"
-            'is_zip(file) = isfile(file) && read(file, 2) == b"PK"\n'
-            f'if !is_zip("{path}")\n'
-            "    try\n"
-            f"        {download}"
-            "    catch problem\n"
-            '        @warn "The download failed" problem\n'
-            "    end\n"
-            f'    is_zip("{path}") || error({jl_quote(_by_hand(spec))})\n'
+            "try\n"
+            f"    {download}"
+            "catch problem\n"
+            '    @warn "The download failed" problem\n'
+            f"    error({message})\n"
+            "end\n\n"
+            "# A web page can arrive in place of the file; every ZIP starts with PK.\n\n"
+            f'if read("{path}", 2) != b"PK"\n'
+            f'    rm("{path}")\n'
+            f"    error({message})\n"
             "end\n"
         )
     missing = f", missingstring = {jl_quote(['', *spec.na_values])}" if spec.na_values else ""

@@ -1880,9 +1880,9 @@ async def test_ircc_program_is_one_phrase_across_name_and_program():
 
 @pytest.mark.parametrize("kind", ["zip", "zip_csv", "csv"])
 def test_statcan_file_scripts_stop_plainly_at_the_captcha(kind):
-    # StatCan refuses some scripted downloads. A PUMF zip script uses a copy saved
-    # by hand and says where to get it (issue #569); files StatCan updates under one
-    # name are fetched every time.
+    # Since November 2026 StatCan answers some automated downloads with a captcha.
+    # A script for a StatCan file that still downloads (a PUMF zip) stops with a
+    # plain message if that changes; it never relies on a copy saved by hand.
     from maplestats_mcp.modules.reproduce.spec import Spec
 
     url = "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/2026-10-CSV.zip"
@@ -1891,14 +1891,10 @@ def test_statcan_file_scripts_stop_plainly_at_the_captcha(kind):
     python, _ = RENDERERS["python"](spec, "statcan_pumf_list_zip")
     stata, _ = RENDERERS["stata"](spec, "statcan_pumf_list_zip")
     ast.parse(python)
-    page = "71m0001x/71m0001x2021001-eng.htm"
     for code in (r, python, stata):
-        if kind == "zip":
-            assert page in code and "PK" in code
-        else:
-            assert "a script cannot pass the check" in code and page not in code
-    if kind != "zip":
-        assert 'response.headers.get("cf-mitigated", "").lower() == "challenge"' in python
+        assert "a script cannot pass the check" in code
+        assert "exists" not in code.split("Read inputs")[-1].split("Check inputs")[0]
+    assert 'response.headers.get("cf-mitigated", "").lower() == "challenge"' in python
 
     other = Spec(kind=kind, url="https://example.invalid/a.zip", file_name="a.zip", method="x")
     assert "captcha" not in RENDERERS["python"](other, "x")[0]

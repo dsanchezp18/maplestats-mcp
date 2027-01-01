@@ -31,8 +31,8 @@ from urllib.parse import urlencode
 from maplestats_mcp.modules.reproduce import cleaning
 from maplestats_mcp.modules.reproduce.render import (
     _LINE_BREAKS,
-    _by_hand,
     _join,
+    _no_zip,
     _safe_spec,
     _statcan_zip,
     comment_text,
@@ -125,6 +125,24 @@ def _download(spec: Spec, path: str) -> str:
         options += f" in={_sq(urlencode(spec.post_form))}"
     pairs = " ".join(f"{_sq(k)}={_sq(v)}" for k, v in headers.items())
     header_statement = f"    headers {pairs};\n" if pairs else ""
+    failed = f"'ERROR: the download from ' {_sq(spec.url)} 'answered HTTP '"
+    status = "__status"
+    zip_check = ""
+    if _statcan_zip(spec):
+        status = "' (HTTP ' __status +(-1) ')'"
+        failed = f"'ERROR: ' {_sq(_no_zip(spec))}"
+        zip_check = (
+            "\n/* A web page can arrive in place of the file; every ZIP starts with PK. */\n\n"
+            "data _null_;\n"
+            f'    infile "{path}" recfm=n;\n'
+            "    input head $char2.;\n"
+            "    if head ne 'PK' then do;\n"
+            f"        put {failed};\n"
+            "        abort cancel;\n"
+            "    end;\n"
+            "    stop;\n"
+            "run;\n"
+        )
     return (
         f'filename raw_dl "{path}";\n'
         f"proc http {options} out=raw_dl;\n"
@@ -136,41 +154,11 @@ def _download(spec: Spec, path: str) -> str:
         "    if symexist('sys_prochttp_status_code') then\n"
         "        __status = strip(symget('sys_prochttp_status_code'));\n"
         "    if __status ne '200' then do;\n"
-        f"        put 'ERROR: the download from ' {_sq(spec.url)} 'answered HTTP ' __status;\n"
+        f"        put {failed} {status};\n"
         "        abort cancel;\n"
         "    end;\n"
         "run;\n"
-    )
-
-
-def _download_unless_saved(spec: Spec, path: str, download: str) -> str:
-    """Use a ZIP already in data/raw/, else download it; stop unless it starts PK."""
-    check = (
-        "%let is_zip = 0;\n"
-        f"%if %sysfunc(fileexist({path})) %then %do;\n"
-        "data _null_;\n"
-        f'    infile "{path}" recfm=n;\n'
-        "    input head $char2.;\n"
-        "    call symputx('is_zip', head = 'PK');\n"
-        "    stop;\n"
-        "run;\n"
-        "%end;\n"
-    )
-    # Without abort cancel on the HTTP status, so the message below is the one seen.
-    request = download.split("data _null_;\n", 1)[0]
-    return (
-        "/* A ZIP already saved here (by an earlier run, or by you from a web browser)\n"
-        "   is used as it is. Delete it to download it again. */\n\n"
-        "%macro fetch_zip;\n%local is_zip;\n"
-        f"{check}"
-        "%if &is_zip. = 0 %then %do;\n"
-        f"{request}{check}"
-        "%if &is_zip. = 0 %then %do;\n"
-        "data _null_;\n"
-        f"    put 'ERROR: ' {_sq(_by_hand(spec))};\n"
-        "    abort cancel;\n"
-        "run;\n"
-        "%end;\n%end;\n%mend fetch_zip;\n%fetch_zip;\n"
+        f"{zip_check}"
     )
 
 
@@ -765,8 +753,6 @@ def render_sas(spec: Spec, tool: str) -> tuple[str, list[str]] | None:
     path = f"data/raw/{spec.file_name}"
     packages = ["Base SAS 9.4M5 or later (PROC HTTP, hash objects)"]
     download = _download(spec, path)
-    if _statcan_zip(spec):
-        download = _download_unless_saved(spec, path, download)
     if spec.kind == "csv":
         read = download + "\n" + _read_text(spec, '"' + path + '"', spec.skip_rows + 1)
     elif spec.kind == "zip_csv":
