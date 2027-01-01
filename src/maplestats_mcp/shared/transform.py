@@ -361,6 +361,16 @@ _PER_POPULATION = re.compile(
 )
 
 
+# Vital rates StatCan gives the bare unit "Rate" with no "per N" in the title: 13-10-0418's
+# age-specific and total fertility rates are per 1,000 women and per woman (seen live
+# 2026-12-31), which only the table's footnotes say.
+_VITAL_RATE = re.compile(
+    r"\b(?:fertility|birth|death|mortality) rates?\b|\bf[ée]condit[ée]\b|"
+    r"\btaux de (?:natalit[ée]|mortalit[ée])",
+    re.IGNORECASE,
+)
+
+
 def is_rate_unit(text: str | None, title: str | None = None) -> bool:
     """Whether a unit names a percentage or a rate in percent.
 
@@ -370,14 +380,19 @@ def is_rate_unit(text: str | None, title: str | None = None) -> bool:
     points) and Valet's metadata.unit ("Percent", "Pourcentage"). Rates per
     1,000 or 100,000 people are counts per head, not percentages, and keep
     their percent change. StatCan also gives them the bare unit "Rate" (crime
-    rates, 35-10-0177): only the series' `title` says what they are per.
+    rates, 35-10-0177) and to fertility rates: only the series' `title` says what
+    they are.
     """
     if not text:
         return False
     folded = text.strip().lower()
     return bool(
         re.search(r"percent|pourcent|\bbasis points?\b|points de base|^%$", folded)
-        or (folded in ("rate", "taux") and not _PER_POPULATION.search(title or ""))
+        or (
+            folded in ("rate", "taux")
+            and not _PER_POPULATION.search(title or "")
+            and not _VITAL_RATE.search(title or "")
+        )
     )
 
 
@@ -396,6 +411,23 @@ def is_rate_series(unit: str | None, uom_code: Any, title: str | None) -> bool:
 
 _INDEX_UNIT = re.compile(r"=\s*100\b|\bindex\b|\bindice\b", re.IGNORECASE)
 _ANNUAL_RATE = re.compile(r"\bat annual rates?\b|\btaux annuels?\b|\bsaar\b", re.IGNORECASE)
+# "Rate", "Rates per 1,000 population" (StatCan uom 267), "Age-standardized rate per ..."
+_RATE_WORD = re.compile(r"\b(?:rates?|taux)\b", re.IGNORECASE)
+# Valet's "Canadian dollars per US dollar" and StatCan's "... per Canadian dollar".
+_EXCHANGE_UNIT = re.compile(
+    r"canadian dollars per (?!capita|person|head)|dollars? per canadian dollar|"
+    r"per unit of foreign currency|dollars canadiens par (?!habitant|personne|t[êe]te)",
+    re.IGNORECASE,
+)
+# Valet gives the commodity price index (M.BCPI, A.BCPI) no unit at all; only its label
+# says it is an index (checked 2026-12-31).
+_INDEX_TITLE = re.compile(r"\b(?:BCPI|IPPB)\b|\bprice index\b|\bindice des prix\b", re.IGNORECASE)
+
+
+def _is_index(unit: str | None, title: str | None) -> bool:
+    if unit:
+        return bool(_INDEX_UNIT.search(unit))
+    return bool(_INDEX_TITLE.search(title or ""))
 
 
 # Aggregation ----------------------------------------------------------------------
@@ -410,8 +442,9 @@ def adds_up(rate_unit: bool, unit: str | None, title: str | None) -> bool:
     return not (
         rate_unit
         or is_annual_rate(unit, title)
-        or _INDEX_UNIT.search(unit or "")
-        or (unit or "").strip().lower() in ("rate", "taux")
+        or _is_index(unit, title)
+        or _RATE_WORD.search(unit or "")
+        or _EXCHANGE_UNIT.search(unit or "")
     )
 
 
@@ -426,7 +459,7 @@ def check_sum(rate_unit: bool, unit: str | None, title: str | None, lang: str) -
     if is_annual_rate(unit, title):
         what = "is at annual rates (each value is already a year's worth)"
         what_fr = "est au taux annuel (chaque valeur représente déjà une année)"
-    elif _INDEX_UNIT.search(unit or ""):
+    elif _is_index(unit, title):
         what, what_fr = "is an index", "est un indice"
     else:
         what, what_fr = "is a rate or a percentage", "est un taux ou un pourcentage"

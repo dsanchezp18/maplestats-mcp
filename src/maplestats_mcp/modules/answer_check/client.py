@@ -1809,7 +1809,11 @@ async def _check_boc(
                 None,
                 lang,
                 latest_day=latest_obs.ref_date if latest_obs else None,
-                total_ok=not is_rate_unit(getattr(brief, "unit", None)),
+                total_ok=adds_up(
+                    is_rate_unit(getattr(brief, "unit", None)),
+                    getattr(brief, "unit", None),
+                    getattr(brief, "label", None),
+                ),
             )
         )
     elif not values:
