@@ -26,7 +26,7 @@ policy_rate_titles <- c(
 #' [maple_quebec()]; an `"osfi"` return feeds [maple_osfi()], an
 #' `"ircc_monthly"` table [maple_ircc()] and a `"telecom"` table
 #' [maple_crtc()]. To search the server's tools instead, use
-#' [maple_search_tools()].
+#' [maple_search_tools()]. Needs the MapleStats server.
 #'
 #' City and regional portals are asked when the query names the place, or with
 #' `source = "cities"`. Sources that did not answer are named in a warning
@@ -48,7 +48,8 @@ policy_rate_titles <- c(
 #'   sources, and `limit` when `source` is given.
 #' @param timeout_seconds Seconds each source has to answer, 2 to 40 (the
 #'   server's default is 10).
-#' @inheritParams maple_table
+#' @param lang `"en"` or `"fr"`: the language of titles and descriptions.
+#' @param client A client from [maple_client()], the MapleStats server to ask.
 #' @return A tibble, best match first: `source`, `id`, `title`, `description`,
 #'   `kind`, `tool`, `arguments` (a list column), `needs` (arguments of the tool
 #'   that the search could not fill), `period`, `url`, `score` and `also_in`.

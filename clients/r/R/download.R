@@ -23,8 +23,8 @@ table_id <- function(table) {
   digits <- stringr::str_remove_all(as.character(table), "-")
 
   # A table number may carry a two-digit view suffix (14-10-0287-01).
-  if (!stringr::str_detect(digits, "^\\d{8}(\\d{2})?$")) {
-    maplestats_abort("`table` is a number such as \"14-10-0287\".")
+  if (!isTRUE(stringr::str_detect(digits, "^\\d{8}(\\d{2})?$"))) {
+    maplestats_abort("`table` is one number such as \"14-10-0287\".")
   }
   stringr::str_sub(digits, 1, 8)
 }
@@ -171,7 +171,12 @@ zip_to_parquet <- function(zip, id, lang, folder) {
 #' as on a [maple_table()] query, so they need the `ref_date` and `vector_id`
 #' columns. After `arrange()` they keep the last rows in that order.
 #'
-#' Needs the `arrow` package. The files stay in the folder named by the
+#' `filter()` reads dates written as text (`ref_date >= "2024-03"`), as on a
+#' query. Dimensions go by their column names only, not by `geo`.
+#'
+#' Needs the `arrow` package, and not the MapleStats server.
+#'
+#' The files stay in the folder named by the
 #' `MAPLESTATS_CACHE` environment variable, else in the user cache folder
 #' (`tools::R_user_dir("maplestats", "cache")`), until you remove them with
 #' [maple_cache_clear()] or pass `refresh = TRUE`; a large table takes hundreds
@@ -185,6 +190,7 @@ zip_to_parquet <- function(zip, id, lang, folder) {
 #'   instead of downloading.
 #' @param refresh `TRUE` to download again when a copy is cached.
 #' @param cache_dir Where the Parquet copies are kept.
+#' @param client Not used: the file comes from Statistics Canada.
 #' @return An `arrow` Dataset, with the citation as an attribute
 #'   ([maple_citation()]).
 #' @examplesIf interactive()
@@ -209,7 +215,6 @@ maple_download <- function(table,
   folder <- file.path(cache_dir, paste0(id, "-", lang))
 
   if (!is.null(zip) || refresh || !dir.exists(folder)) {
-    dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
     if (is.null(zip)) {
       link <- table_file_url(id, lang)
       zip <- tempfile(fileext = ".zip")
@@ -236,51 +241,75 @@ maple_download <- function(table,
 
 # arrow keeps no row order, so its own slice_tail() and tail() returned the
 # oldest periods. arrow's verbs make a new object of a dataset: these keep the
-# class that leads to the methods below.
-still_download <- function(x) {
+# class that leads to the methods below, and the citation of `from`.
+still_download <- function(x, from = NULL) {
   class(x) <- union("maplestats_download", class(x))
+  attr(x, "citation") <- attr(from, "citation")
+  attr(x, "sorted") <- attr(from, "sorted")
   x
 }
 
 #' @exportS3Method dplyr::filter
 filter.maplestats_download <- function(.data, ...) {
-  still_download(NextMethod())
+  asked <- rlang::enquos(...)
+  conditions <- asked
+  for (i in which(rlang::names2(asked) == "")) {
+    env <- rlang::quo_get_env(asked[[i]])
+    expr <- drop_pronoun(rlang::quo_get_expr(asked[[i]]), env)
+    dated <- compare_days(expr, env, names(.data))
+    if (!identical(dated, expr)) {
+      conditions[[i]] <- rlang::new_quosure(dated, env)
+    }
+  }
+  if (identical(conditions, asked)) {
+    return(still_download(NextMethod(), .data))
+  }
+
+  # A dataset is an environment, whose class would change for everyone: select()
+  # makes it a query of its own.
+  query <- dplyr::select(.data, dplyr::everything())
+  class(query) <- setdiff(class(query), "maplestats_download")
+  still_download(rlang::inject(dplyr::filter(query, !!!conditions)), .data)
 }
 
 #' @exportS3Method dplyr::mutate
 mutate.maplestats_download <- function(.data, ...) {
-  still_download(NextMethod())
+  still_download(NextMethod(), .data)
 }
 
 #' @exportS3Method dplyr::select
 select.maplestats_download <- function(.data, ...) {
-  still_download(NextMethod())
+  still_download(NextMethod(), .data)
 }
 
 #' @exportS3Method dplyr::rename
 rename.maplestats_download <- function(.data, ...) {
-  still_download(NextMethod())
+  still_download(NextMethod(), .data)
 }
 
 #' @exportS3Method dplyr::left_join
 left_join.maplestats_download <- function(x, y, ...) {
-  still_download(NextMethod())
+  out <- still_download(NextMethod(), x)
+  attr(out, "citation") <- unique(c(attr(x, "citation"), attr(y, "citation")))
+  out
 }
 
 #' @exportS3Method dplyr::inner_join
 inner_join.maplestats_download <- function(x, y, ...) {
-  still_download(NextMethod())
+  out <- still_download(NextMethod(), x)
+  attr(out, "citation") <- unique(c(attr(x, "citation"), attr(y, "citation")))
+  out
 }
 
 #' @exportS3Method dplyr::semi_join
 semi_join.maplestats_download <- function(x, y, ...) {
-  still_download(NextMethod())
+  still_download(NextMethod(), x)
 }
 
 # Totals have no series: the class makes slice_tail() on them an error.
 #' @exportS3Method dplyr::group_by
 group_by.maplestats_download <- function(.data, ...) {
-  still_download(NextMethod())
+  still_download(NextMethod(), .data)
 }
 
 #' @exportS3Method dplyr::summarise
@@ -295,15 +324,23 @@ count.maplestats_download <- function(x, ...) {
 
 #' @exportS3Method dplyr::distinct
 distinct.maplestats_download <- function(.data, ...) {
-  still_download(NextMethod())
+  still_download(NextMethod(), .data)
 }
 
 # Sorted rows have an order of their own, which arrow's slice_tail() follows.
 #' @exportS3Method dplyr::arrange
 arrange.maplestats_download <- function(.data, ...) {
-  sorted <- NextMethod()
-  class(sorted) <- setdiff(class(sorted), "maplestats_download")
-  sorted
+  out <- still_download(NextMethod(), .data)
+  attr(out, "sorted") <- TRUE
+  out
+}
+
+#' @exportS3Method dplyr::collect
+collect.maplestats_download <- function(x, ...) {
+  out <- NextMethod()
+  class(out) <- union("maplestats_tbl", class(out))
+  attr(out, "citation") <- attr(x, "citation")
+  out
 }
 
 # Only two columns are read into memory, to find the first day a series keeps.
@@ -329,12 +366,15 @@ latest_periods <- function(data, n) {
     dplyr::filter(.data$ref_date >= .data$.first_day) |>
     dplyr::select(-".first_day") |>
     dplyr::arrange(!!!rlang::syms(c("vector_id", "ref_date"))) |>
-    still_download()
+    still_download(data)
 }
 
 #' @exportS3Method dplyr::slice_tail
 slice_tail.maplestats_download <- function(.data, ..., n = 1, prop,
                                            by = NULL) {
+  if (isTRUE(attr(.data, "sorted"))) {
+    return(still_download(NextMethod(), .data))
+  }
   if (!missing(prop) || !rlang::quo_is_null(rlang::enquo(by))) {
     maplestats_abort(paste(
       "slice_tail() on a downloaded table takes `n`, the latest periods of",
@@ -346,6 +386,9 @@ slice_tail.maplestats_download <- function(.data, ..., n = 1, prop,
 
 #' @exportS3Method utils::tail
 tail.maplestats_download <- function(x, n = 6L, ...) {
+  if (isTRUE(attr(x, "sorted"))) {
+    return(still_download(NextMethod(), x))
+  }
   latest_periods(x, n)
 }
 

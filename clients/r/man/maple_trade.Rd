@@ -51,91 +51,87 @@ maple_oecd(
 )
 }
 \arguments{
-\item{direction}{`"imports"` or `"exports"`.}
+\item{direction}{\code{"imports"} or \code{"exports"}.}
 
-\item{hs_code}{One or more HS codes, or give them in `filter(hs_code == )`.}
+\item{hs_code}{One or more HS codes, or give them in \verb{filter(hs_code == )}.}
 
-\item{partner, province}{See above; or give them in `filter()`.}
+\item{partner, province}{See above; or give them in \code{filter()}.}
 
-\item{hs_level}{`"hs6"` (6 digits, both directions) or `"national"`
+\item{hs_level}{\code{"hs6"} (6 digits, both directions) or \code{"national"}
 (Canada's 8 or 10 digit codes).}
 
-\item{period}{`"month"` or `"year"`.}
+\item{period}{\code{"month"} or \code{"year"}.}
 
-\item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
+\item{lang}{\code{"en"} or \code{"fr"}: the language of names and labels.}
 
-\item{client}{A client from [maple_client()], for what needs the MapleStats
-server. StatCan, Bank of Canada and CMHC data are read from the publisher,
-without it; only [maple_code()] uses it for them.}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}, the MapleStats server to ask.}
 
 \item{characteristic, geography}{Census characteristic numbers and places;
-or give them in `filter(characteristic_code %in% )` and
-`filter(geography == )`.}
+or give them in \verb{filter(characteristic_code \%in\% )} and
+\verb{filter(geography == )}.}
 
-\item{level}{A census geography level, e.g. `"census_divisions"`; `NULL`
+\item{level}{A census geography level, e.g. \code{"census_divisions"}; \code{NULL}
 is read from the name.}
 
-\item{gender}{`"total"`, `"men"` or `"women"`.}
+\item{gender}{\code{"total"}, \code{"men"} or \code{"women"}.}
 
-\item{statistic}{`"counts"` or `"rate"`.}
+\item{statistic}{\code{"counts"} or \code{"rate"}.}
 
 \item{station}{One or more climate identifiers.}
 
-\item{frequency}{`"daily"` or `"monthly"`.}
+\item{frequency}{\code{"daily"} or \code{"monthly"}.}
 
-\item{indicator}{A World Bank code such as `"NY.GDP.PCAP.PP.KD"`, or an
+\item{indicator}{A World Bank code such as \code{"NY.GDP.PCAP.PP.KD"}, or an
 OECD indicator name.}
 
-\item{compare}{Countries (ISO3), or `"G7"`.}
+\item{compare}{Countries (ISO3), or \code{"G7"}.}
 }
 \value{
-A query object (class `maplestats_query`).
+A query object (class \code{maplestats_query}).
 }
 \description{
-Like [maple_table()]: start a pipeline, use `filter()` and `slice_tail()`,
+Like \code{\link[=maple_table]{maple_table()}}: start a pipeline, use \code{filter()} and \code{slice_tail()},
 and print or use the query. Nothing is ever returned in part: what cannot be
-fetched whole is an error.
+fetched whole is an error. All five need the MapleStats server.
 }
 \details{
-`maple_trade()` reads Canada's merchandise trade by Harmonized System (HS)
+\code{maple_trade()} reads Canada's merchandise trade by Harmonized System (HS)
 code from Statistics Canada's CIMT database: customs basis, not seasonally
-adjusted, current Canadian dollars in `value`. For headline totals use table
-12-10-0011 with [maple_table()]. `hs_code` is 2 (chapter), 4, 6, 8 or 10
-digits and matches by prefix. `partner` is a country name or two-letter
-code; `NULL` is all countries together. `province` is the province of origin
-(exports) or of clearance (imports), `"provinces"` for each one, and `NULL`
-for Canada. `period = "year"` sums calendar years (`months_covered` says how
+adjusted, current Canadian dollars in \code{value}. For headline totals use table
+12-10-0011 with \code{\link[=maple_table]{maple_table()}}. \code{hs_code} is 2 (chapter), 4, 6, 8 or 10
+digits and matches by prefix. \code{partner} is a country name or two-letter
+code; \code{NULL} is all countries together. \code{province} is the province of origin
+(exports) or of clearance (imports), \code{"provinces"} for each one, and \code{NULL}
+for Canada. \code{period = "year"} sums calendar years (\code{months_covered} says how
 many months are published). A month with no trade has no row, and
-`slice_tail(n = )` keeps the latest `n` published months or years. Long
+\code{slice_tail(n = )} keeps the latest \code{n} published months or years. Long
 spans are read in several requests. CIMT is a web application's service,
 not a published API: StatCan may block it or its code lists, and the error
-or message then says so. No script is available from [maple_code()].
+or message then says so. No script is available from \code{\link[=maple_code]{maple_code()}}.
 
-`maple_census()` reads 2021 Census Profile values, one row per geography and
-characteristic. `characteristic` is one or more characteristic numbers; find
-them with `maple_query("statcan_census_profile_search_characteristic",
-query = "median income")`. `geography` is a place name such as
-`"Calgary"` (read as the city: give `level = "census_metro_areas"` for the
+\code{maple_census()} reads 2021 Census Profile values, one row per geography and
+characteristic. \code{characteristic} is one or more characteristic numbers; find
+them with \code{maple_query("statcan_census_profile_search_characteristic", query = "median income")}. \code{geography} is a place name such as
+\code{"Calgary"} (read as the city: give \code{level = "census_metro_areas"} for the
 metro area) or a DGUID. Values are randomly rounded by StatCan, and a pair
 the profile does not publish is missing (a warning says which). Censuses
 before 2021 are not covered here: StatCan blocks scripted downloads of them.
 
-`maple_climate()` reads Environment and Climate Change Canada's station
-records: temperatures in degrees Celsius, `precip` and `rain` in mm, `snow`
-in cm. `station` is a climate identifier, e.g. `"3031092"` (Calgary
-International); find one with `maple_query("eccc_query_items",
-collection_id = "climate-stations", bbox = c(-114.2, 50.9, -113.9, 51.2))`.
-The `_flag` columns carry ECCC's marks (for example estimated or trace).
+\code{maple_climate()} reads Environment and Climate Change Canada's station
+records: temperatures in degrees Celsius, \code{precip} and \code{rain} in mm, \code{snow}
+in cm. \code{station} is a climate identifier, e.g. \code{"3031092"} (Calgary
+International); find one with \code{maple_query("eccc_query_items", collection_id = "climate-stations", bbox = c(-114.2, 50.9, -113.9, 51.2))}.
+The \verb{_flag} columns carry ECCC's marks (for example estimated or trace).
 
-`maple_worldbank()` reads one World Development Indicators series, annual,
-for Canada and the OECD members named in `compare` or in
-`filter(country_code %in% )`; `"G7"` and `"OECD"` (the World Bank's
-aggregate) work too. `indicator` holds the series' name, which states its
+\code{maple_worldbank()} reads one World Development Indicators series, annual,
+for Canada and the OECD members named in \code{compare} or in
+\verb{filter(country_code \%in\% )}; \code{"G7"} and \code{"OECD"} (the World Bank's
+aggregate) work too. \code{indicator} holds the series' name, which states its
 unit.
 
-`maple_oecd()` compares Canada with other countries on one named OECD
-indicator, e.g. `"unemployment_rate"`, `"inflation"`, `"real_gdp_growth"`
-or `"gdp_per_capita"` (see `maple_search_tools("oecd compare")`). The
+\code{maple_oecd()} compares Canada with other countries on one named OECD
+indicator, e.g. \code{"unemployment_rate"}, \code{"inflation"}, \code{"real_gdp_growth"}
+or \code{"gdp_per_capita"} (see \code{maple_search_tools("oecd compare")}). The
 Economic Outlook indicators include OECD projections for years not yet
 over; a message says so. The OECD limits downloads per hour.
 }
@@ -144,7 +140,7 @@ over; a message says so. The OECD limits downloads per hour.
 library(dplyr)
 maple_trade("imports", "870323", partner = "MX") |>
   slice_tail(n = 12)
-maple_census(c(1, 243), c("Calgary", "Edmonton"))
+maple_census(c(1, 229), c("Calgary", "Edmonton"))
 maple_climate("3031092") |>
   filter(ref_date >= "2026-01", ref_date <= "2026-03")
 maple_worldbank("NY.GDP.PCAP.PP.KD", compare = "G7") |>

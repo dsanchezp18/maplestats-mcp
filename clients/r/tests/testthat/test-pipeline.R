@@ -69,8 +69,15 @@ test_that("dplyr verbs choose members, dates and the local condition", {
   expect_equal(result$value, 3)
   expect_equal(result$ref_date, as.Date("2025-02-01"))
 
-  # The result still takes the query's dimension names.
+  # The result still takes the query's dimension names, and dates as text.
   expect_equal(nrow(dplyr::filter(result, geo == "Alberta")), 1)
+  expect_equal(nrow(filter(result, !ref_date == "2025-01")), 1)
+  expect_error(filter(result, ref_date > "soon"), class = "maplestats_error")
+
+  # A column comes before a variable of the same name, as in dplyr.
+  geography <- "Canada"
+  expect_equal(nrow(filter(result, "Alberta" == geography)), 1)
+  expect_equal(nrow(filter(result, geo == geography)), 1)
 
   # Every compared value is checked, also in `!=` and `|`.
   for (bad in list(
@@ -177,7 +184,11 @@ test_that("maple_download() reads a zip of a table, and says when blocked", {
   rows <- dplyr::collect(data)
   expect_equal(rows$value, c(1.5, NA))
   expect_equal(rows$ref_date, as.Date(c("2025-01-01", "2025-02-01")))
-  expect_match(maple_citation(data), "99-10-0001, A test table")
+  kept <- dplyr::filter(data, ref_date == "2025-02")
+  expect_match(maple_citation(kept), "99-10-0001, A test table")
+  kept <- dplyr::collect(kept)
+  expect_equal(kept$ref_date, as.Date("2025-02-01"))
+  expect_match(maple_citation(kept), "99-10-0001, A test table")
 
   # arrow's own slice_tail() returned the oldest periods.
   store <- file.path(folder, "two-series")
@@ -237,6 +248,26 @@ test_that("a search row is fetchable and a failed source is reported", {
 test_that("a verb that needs rows says to collect() first", {
   query <- maple_series("FXUSDCAD", client = test_client())
   expect_error(dplyr::slice_head(query), "collect", class = "maplestats_error")
+})
+
+test_that("a misspelled aggregation is an error, not an average", {
+  expect_error(
+    maple_series("v41690973", frequency = "annual", aggregation = "summ"),
+    "aggregation"
+  )
+})
+
+test_that("a query that ran after a failure forgets the failure", {
+  down <- TRUE
+  local_mocked_bindings(call_publisher = function(tool, arguments) {
+    if (down) maplestats_abort("Down.")
+    rates("2025-01-01")
+  })
+  query <- maple_series("FXUSDCAD", client = test_client())
+  expect_error(query$value, "Down")
+  down <- FALSE
+  collect(query)
+  expect_equal(query$value, 1)
 })
 
 test_that("slice_tail() after frequency is not sent as `recent`", {

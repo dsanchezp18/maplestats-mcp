@@ -14,30 +14,30 @@ maple_deflate(
 )
 }
 \arguments{
-\item{data}{A query, its tibble, or a data frame with a `ref_date` column of
-dates. Rows in a downloaded table need `collect()` first.}
+\item{data}{A query, its tibble, or a data frame with a \code{ref_date} column of
+dates. Rows in a downloaded table need \code{collect()} first.}
 
-\item{column}{The column to deflate, such as `value`.}
+\item{column}{The column to deflate, such as \code{value}.}
 
 \item{base}{The year, quarter or month whose dollars the result is in:
-`2020`, `"2020-Q1"` or `"2020-03"`.}
+\code{2020}, \code{"2020-Q1"} or \code{"2020-03"}.}
 
 \item{index}{The price index: a StatCan vector number, a query such as
-`maple_table("18-10-0004")` filtered to one place and one product, or a
-data frame with `ref_date` and `value`. One series, monthly, quarterly or
+\code{maple_table("18-10-0004")} filtered to one place and one product, or a
+data frame with \code{ref_date} and \code{value}. One series, monthly, quarterly or
 annual. The
 default is the all-items Consumer Price Index for Canada, not seasonally
 adjusted (table 18-10-0004), read straight from Statistics Canada.}
 
-\item{name}{The name of the new column; `<column>_real` by default.}
+\item{name}{The name of the new column; \verb{<column>_real} by default.}
 
-\item{lang}{`"en"` or `"fr"`: the language of the warnings and of the
+\item{lang}{\code{"en"} or \code{"fr"}: the language of the warnings and of the
 index's citation. That of the query by default.}
 }
 \value{
-The data as a tibble with the new column. [maple_citation()] also
-  cites the index, and [maple_code()] says that its script leaves this step
-  out.
+The data as a tibble with the new column. \code{\link[=maple_citation]{maple_citation()}} also
+cites the index, and \code{\link[=maple_code]{maple_code()}} says that its script leaves this step
+out.
 }
 \description{
 Adds a column with the values of another in the dollars of a base period. You
@@ -50,29 +50,30 @@ its month, quarter, half-year or year. A day or a week takes the index of its
 month, and the value of a series published every few years that of its year.
 The length of the periods is the one the source states, else the spacing of
 the dates.
-
-# Warnings
-
-A warning (class `maplestats_warning`) says when the column
-
-* is already real: constant or chained dollars, "at 2017 prices", a volume
-  index, or a name that ends in `_real`;
-* is not an amount of money: a percentage, an index, a count, a quantity per
-  dollar, an exchange rate;
-* has no known unit, as in a data frame of your own;
-* covers fiscal or academic years, which are divided by the index of the
-  calendar year of their date.
+}
+\section{Warnings}{
+A warning (class \code{maplestats_warning}) says when the column
+\itemize{
+\item is already real: constant or chained dollars, "at 2017 prices", a volume
+index, or a name that ends in \verb{_real};
+\item is not an amount of money: a percentage, an index, a count, a quantity per
+dollar, an exchange rate;
+\item has no known unit, as in a data frame of your own;
+\item covers fiscal or academic years, which are divided by the index of the
+calendar year of their date.
+}
 
 It reads this in the unit, then in the names of the members, then in the
 table's title, in English or French. The column is deflated all the same.
+}
 
-# Periods without an index
-
+\section{Periods without an index}{
 A value whose whole period the index does not cover, such as the current year
-or a month whose index is not out yet, is `NA` in the new column, and a
+or a month whose index is not out yet, is \code{NA} in the new column, and a
 warning gives the dates. It is an error when the index does not cover the
 base, covers no value, or has longer periods than the data.
 }
+
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 library(dplyr)

@@ -5,7 +5,7 @@
 #' OSFI, IRCC and CRTC data as a query
 #'
 #' Like [maple_table()]: start a pipeline, use `filter()` and `slice_tail()`,
-#' and print or use the query.
+#' and print or use the query. All three need the MapleStats server.
 #'
 #' `maple_osfi()` reads one return that banks and insurers file with OSFI, with
 #' rows by period, institution and data point; OSFI publishes some periods twice
@@ -55,7 +55,8 @@
 #' @param sector `"mobile"` or `"internet"`; `NULL` reads it from the tab's
 #'   name (`N-` tabs are Internet).
 #' @param series Keep the rows whose label holds these words.
-#' @inheritParams maple_table
+#' @param lang `"en"` or `"fr"`: the language of names and labels.
+#' @param client A client from [maple_client()], the MapleStats server to ask.
 #' @return A query object (class `maplestats_query`).
 #' @examplesIf interactive()
 #' library(dplyr)

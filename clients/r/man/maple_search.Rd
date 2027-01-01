@@ -17,52 +17,50 @@ maple_search(
 \arguments{
 \item{query}{Words or a table number, in English or French.}
 
-\item{source}{Where to look, one or more of: a source (`"statcan"` tables,
-`"boc"`, `"cmhc"`, `"eurostat"`, `"ckan:on"`, `"socrata:calgary"`), a
-family (`"ckan"`, `"socrata"`, `"arcgis_hub"`, `"sdmx"`), a city or
-province name, or a group (`"statcan"`, `"federal"`, `"provincial"`,
-`"cities"`, `"international"`, `"tools"`). `"alberta"` is the Alberta
-Economic Dashboard and `"quebec"` the Institut de la statistique du Quebec.
-`NULL` (the default) searches all sources. With one source named, its own
+\item{source}{Where to look, one or more of: a source (\code{"statcan"} tables,
+\code{"boc"}, \code{"cmhc"}, \code{"eurostat"}, \code{"ckan:on"}, \code{"socrata:calgary"}), a
+family (\code{"ckan"}, \code{"socrata"}, \code{"arcgis_hub"}, \code{"sdmx"}), a city or
+province name, or a group (\code{"statcan"}, \code{"federal"}, \code{"provincial"},
+\code{"cities"}, \code{"international"}, \code{"tools"}). \code{"alberta"} is the Alberta
+Economic Dashboard and \code{"quebec"} the Institut de la statistique du Quebec.
+\code{NULL} (the default) searches all sources. With one source named, its own
 rows come first.}
 
 \item{limit}{How many matches to return, at most 100.}
 
-\item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
+\item{lang}{\code{"en"} or \code{"fr"}: the language of titles and descriptions.}
 
-\item{client}{A client from [maple_client()], for what needs the MapleStats
-server. StatCan, Bank of Canada and CMHC data are read from the publisher,
-without it; only [maple_code()] uses it for them.}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}, the MapleStats server to ask.}
 
 \item{per_source}{Most rows from one source. The default is 5 over all
-sources, and `limit` when `source` is given.}
+sources, and \code{limit} when \code{source} is given.}
 
 \item{timeout_seconds}{Seconds each source has to answer, 2 to 40 (the
 server's default is 10).}
 }
 \value{
-A tibble, best match first: `source`, `id`, `title`, `description`,
-  `kind`, `tool`, `arguments` (a list column), `needs` (arguments of the tool
-  that the search could not fill), `period`, `url`, `score` and `also_in`.
+A tibble, best match first: \code{source}, \code{id}, \code{title}, \code{description},
+\code{kind}, \code{tool}, \code{arguments} (a list column), \code{needs} (arguments of the tool
+that the search could not fill), \code{period}, \code{url}, \code{score} and \code{also_in}.
 }
 \description{
 One search over Statistics Canada, the Bank of Canada, CMHC, federal,
 provincial and international catalogues and open-data portals. Each row says
-which tool fetches it and with what arguments: `maple_query(found[1, ])` runs
-it. The `id` of a `"statcan"` table also feeds [maple_table()], a `"boc"`
-series [maple_series()], a `"cmhc"` row [maple_cmhc()], and an
-`"ab_economic"` or `"isq"` table [maple_alberta()] or
-[maple_quebec()]; an `"osfi"` return feeds [maple_osfi()], an
-`"ircc_monthly"` table [maple_ircc()] and a `"telecom"` table
-[maple_crtc()]. To search the server's tools instead, use
-[maple_search_tools()].
+which tool fetches it and with what arguments: \code{maple_query(found[1, ])} runs
+it. The \code{id} of a \code{"statcan"} table also feeds \code{\link[=maple_table]{maple_table()}}, a \code{"boc"}
+series \code{\link[=maple_series]{maple_series()}}, a \code{"cmhc"} row \code{\link[=maple_cmhc]{maple_cmhc()}}, and an
+\code{"ab_economic"} or \code{"isq"} table \code{\link[=maple_alberta]{maple_alberta()}} or
+\code{\link[=maple_quebec]{maple_quebec()}}; an \code{"osfi"} return feeds \code{\link[=maple_osfi]{maple_osfi()}}, an
+\code{"ircc_monthly"} table \code{\link[=maple_ircc]{maple_ircc()}} and a \code{"telecom"} table
+\code{\link[=maple_crtc]{maple_crtc()}}. To search the server's tools instead, use
+\code{\link[=maple_search_tools]{maple_search_tools()}}. Needs the MapleStats server.
 }
 \details{
 City and regional portals are asked when the query names the place, or with
-`source = "cities"`. Sources that did not answer are named in a warning
-(class `maplestats_warning`) and kept in `attr(x, "failed")`; those not asked
-are in `attr(x, "skipped")`, and the number of matches before the limits in
-`attr(x, "total_matches")`.
+\code{source = "cities"}. Sources that did not answer are named in a warning
+(class \code{maplestats_warning}) and kept in \code{attr(x, "failed")}; those not asked
+are in \code{attr(x, "skipped")}, and the number of matches before the limits in
+\code{attr(x, "total_matches")}.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
