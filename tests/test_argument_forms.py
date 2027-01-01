@@ -6,10 +6,12 @@ from typing import Any
 
 import pytest
 from fastmcp import Client, FastMCP
+from fastmcp.exceptions import ToolError
 
 from maplestats_mcp.modules.calc.schemas import SeriesRef
 from maplestats_mcp.server import mcp
 from maplestats_mcp.shared.argument_forms import ArgumentFormMiddleware, read_forms
+from maplestats_mcp.shared.validation import TextLengthMiddleware
 
 
 async def _read(tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -94,6 +96,21 @@ async def test_the_middleware_reads_a_call_by_name():
     async with Client(server) as client:
         result = await client.call_tool("echo", {"vector_ids": "v12", "geography_codes": 7})
     assert result.structured_content == {"vector_ids": [12], "codes": ["7"]}
+
+
+async def test_a_text_past_the_limit_is_refused_at_any_depth():
+    server = FastMCP("t")
+    server.add_middleware(TextLengthMiddleware())
+
+    @server.tool
+    def echo(figures: list[dict[str, str]]) -> int:
+        return len(figures)
+
+    async with Client(server) as client:
+        assert (await client.call_tool("echo", {"figures": [{"a": "x" * 10_000}]})).data == 1
+        with pytest.raises(ToolError, match=r"figures\.a holds 10,001 characters"):
+            await client.call_tool("echo", {"figures": [{"a": "x" * 10_001}]})
+    assert any(isinstance(m, TextLengthMiddleware) for m in mcp.middleware)
 
 
 async def test_the_shipped_server_uses_it():

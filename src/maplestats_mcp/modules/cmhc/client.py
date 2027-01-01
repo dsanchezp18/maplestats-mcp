@@ -241,7 +241,7 @@ def _norm(text: str) -> str:
 
 def _loose(text: str) -> str:
     """_norm without a unit in parentheses or plural s: "Vacancy Rate (%)" is "vacancy rate"."""
-    return " ".join(w.removesuffix("s") for w in _norm(re.sub(r"\([^)]*\)", "", text)).split())
+    return " ".join(w.removesuffix("s") for w in _norm(re.sub(r"\([^()]*\)", "", text)).split())
 
 
 def _canonical_filters(filters: dict[str, str], available: list[FilterOption]) -> dict[str, str]:

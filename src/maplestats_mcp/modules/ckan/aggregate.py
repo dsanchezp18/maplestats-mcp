@@ -48,7 +48,10 @@ _HIDDEN = ("_full_text",)
 _FUNCTIONS = ("sum", "avg", "min", "max", "count")
 # Other ways a metric is written: "SUM(col)", "mean:col", "count(*)", "count:*".
 _FUNCTION_NAMES = {"total": "sum", "mean": "avg", "average": "avg"}
-_CALL_FORM = re.compile(r"^([A-Za-z]+)\s*\(\s*(.*?)\s*\)$")
+# _parse_metrics trims the column, so the pattern does not.
+_CALL_FORM = re.compile(r"^([A-Za-z]+)\s*\((.*)\)$")
+_RESOURCE_URL = re.compile(r"^https?://\S*/resource/([A-Za-z0-9-]+)\S*$")
+_RESOURCE_URL_MAX_CHARS = 1_000
 _NUMERIC_TYPES = frozenset(
     {
         "int", "int2", "int4", "int8", "integer", "smallint", "bigint", "numeric", "float",
@@ -806,7 +809,9 @@ async def datastore_aggregate(
 ) -> DatastoreAggregateResult:
     info = client._portal(portal, lang)
     # A resource's page or download URL holds its id after "/resource/".
-    rid = re.sub(r"^https?://\S*/resource/([A-Za-z0-9-]+)\S*$", r"\1", resource_id.strip())
+    rid = resource_id.strip()
+    if len(rid) <= _RESOURCE_URL_MAX_CHARS and (found := _RESOURCE_URL.match(rid)):
+        rid = found[1]
     if not _RESOURCE_ID.match(rid):
         _err(
             lang,

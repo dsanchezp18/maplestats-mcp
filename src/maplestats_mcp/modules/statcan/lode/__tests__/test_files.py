@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import io
 import zipfile
 from pathlib import Path
@@ -150,3 +151,28 @@ async def test_a_zip_replaced_at_the_same_url_is_downloaded_again(
     assert files.cached(URL, "data.csv", "130-21") == rebuilt
     assert files.cached(URL, "data.csv", "100-9") == first
     assert files.cached(URL, "data.csv", "999-9") is None
+
+
+async def test_at_most_three_archives_download_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("MAPLE_LODE_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setattr(files, "_downloads", {})
+    release = asyncio.Event()
+    running = peak = 0
+
+    async def slow(url: str, member: str, target: Path) -> Path:
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        await release.wait()
+        running -= 1
+        return target
+
+    monkeypatch.setattr(files, "_download", slow)
+    calls = [asyncio.create_task(files.local_member(URL, f"{i}.csv")) for i in range(6)]
+    await asyncio.sleep(0.05)
+    assert running == 3
+    release.set()
+    assert len(await asyncio.gather(*calls)) == 6
+    assert peak == 3
