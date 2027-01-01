@@ -18,6 +18,18 @@ from maplestats_mcp.shared.i18n import french_text
 # French titles only: a query='...' written for them must be French, while wds_search_cubes
 # and boc_search_series read both languages.
 FR: dict[str, str] = {
+    # City profiles, 2027-01-01
+    "A city's profile, or cities compared": "Profil d'une ville, ou comparaison de villes",
+    "population, income, rent, unemployment and crime for up to six cities in one call: "
+    "cities=['Edmonton', 'Windsor, ON']": (
+        "population, revenu, loyer, chômage et criminalité pour six villes au plus en un seul "
+        "appel : cities=['Edmonton', 'Windsor, ON']"
+    ),
+    "Compare cities only on figures for the same kind of area: a municipality and its "
+    "metropolitan area are different places.": (
+        "Ne comparez des villes que sur des chiffres portant sur le même type de territoire : "
+        "une municipalité et sa région métropolitaine sont deux territoires différents."
+    ),
     # US Federal Register, 2026-12-23
     "US measures on trade with Canada": ("Mesures américaines touchant le commerce avec le Canada"),
     "US proclamations, executive orders and notices: query in English with phrases in double "

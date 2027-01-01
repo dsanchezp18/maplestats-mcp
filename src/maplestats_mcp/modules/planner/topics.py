@@ -2731,6 +2731,35 @@ TOPICS: tuple[Topic, ...] = (
         shadows=("food truck", "camion de cuisine", "camion-restaurant", "camion de rue"),
     ),
     Topic(
+        "city_profile",
+        "A city's profile, or cities compared",
+        (
+            "city profile",
+            "profile of a city",
+            "compare cities",
+            "comparing cities",
+            "city comparison",
+            "compare these cities",
+            "profil de ville",
+            "profil d'une ville",
+            "comparer des villes",
+            "comparaison de villes",
+        ),
+        (
+            PlanStep(
+                "city_profile",
+                "population, income, rent, unemployment and crime for up to six cities in one "
+                "call: cities=['Edmonton', 'Windsor, ON']",
+            ),
+        ),
+        (
+            (
+                "Compare cities only on figures for the same kind of area: a municipality and its "
+                "metropolitan area are different places."
+            ),
+        ),
+    ),
+    Topic(
         "crime",
         "Crime and public safety",
         (
