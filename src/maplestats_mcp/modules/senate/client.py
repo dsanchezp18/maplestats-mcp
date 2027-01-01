@@ -34,6 +34,7 @@ _LIMITER = get_limiter(
 _SESSION = re.compile(r"^\d{2}-\d$")
 _BILL = re.compile(r"\b([CS]-\d{1,4}[A-Z]?)\b")
 _COUNT = re.compile(r"(Yeas|Nays|Pour|Contre|Abstentions?)\s*:\s*(\d+)", re.IGNORECASE)
+_STATUS_PAGE = re.compile(constants.STATUS_PAGE)
 _FRESHNESS = "sencanada.ca, updated after each sitting; cached 1 hour"
 _FRESHNESS_FR = "sencanada.ca, mis à jour après chaque séance ; mis en cache 1 heure"
 
@@ -47,6 +48,19 @@ async def _page(path: str, lang: str = "en") -> tuple[str, bool]:
             response = await get_raw(url, timeout=60.0)
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
+            # The status the site means, when it redirects to its own error page.
+            if error_page := _STATUS_PAGE.search(exc.response.headers.get("location", "")):
+                status = int(error_page.group(1))
+            if status >= 500:
+                raise lang_error(
+                    UpstreamUnavailable,
+                    lang,
+                    f"senate: the votes pages of sencanada.ca are down: {url} fails with the "
+                    f"Senate site's own error page (HTTP {status}), so no votes can be read now.",
+                    f"senate : les pages des votes de sencanada.ca sont en panne : {url} mène à "
+                    f"la page d'erreur du site du Sénat (HTTP {status}) ; aucun vote ne peut "
+                    "être lu pour l'instant.",
+                ) from exc
             if status == 404:
                 raise lang_error(
                     NotFound, lang, f"senate: no page at {url}.", f"senate : aucune page à {url}."

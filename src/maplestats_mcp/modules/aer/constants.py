@@ -42,6 +42,11 @@ WELL_LICENCE_YEARLY_URL_PATH_BOUNDARY_YEAR = 2024
 # The ST1 archive page links yearly ZIPs from 2017 on; 2016 and earlier
 # answer 404 on both path prefixes (checked live 2026-10-03).
 WELL_LICENCE_FIRST_YEAR = 2017
+# The page that links them, read to say what is posted when a file is missing. A month's
+# ZIP can come weeks after the month (2026-10 on Nov 30; 2026-11 not there on Dec 31), and
+# the yearly ZIP in January (2024's on Jan 17, 2025's on Jan 26); the monthly files of a
+# year are gone once it is up (live 2027-01-01).
+WELL_LICENCE_PAGE_URL = f"https://{WWW_DOMAIN}/data-and-performance-reports/statistical-reports/st1"
 
 # httpx asks for gzip by default, and static.aer.ca then answers HEAD with
 # content-encoding: gzip and no Content-Length (live 2026-10-03: size_bytes

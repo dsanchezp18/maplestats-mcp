@@ -261,6 +261,64 @@ async def get_well_licences_daily(
     )
 
 
+_ST1_LINK = re.compile(r"/dwll(20\d\d)(?:-(\d\d))?\.zip", re.IGNORECASE)
+
+
+async def _st1_listed() -> set[tuple[int, int | None]] | None:
+    """The (year, month) of every archive ZIP the ST1 page links, month None for a whole
+    year; None when the page does not answer or links none."""
+
+    async def load() -> set[tuple[int, int | None]]:
+        page = await _aer_download(constants.WELL_LICENCE_PAGE_URL, _AER_MAX_PAGE_BYTES)
+        links = _ST1_LINK.findall(page.body.decode("utf-8", errors="replace"))
+        return {(int(year), int(month) if month else None) for year, month in links}
+
+    try:
+        listed, _ = await cached_fetch(
+            "aer:st1:page", constants.CACHE_TTL_LINK_RECENT_SECONDS, load
+        )
+    except (NotFound, UpstreamError, UpstreamUnavailable):
+        return None
+    return listed or None
+
+
+def _missing_archive_note(
+    year: int, month: int | None, listed: set[tuple[int, int | None]] | None, recent: bool
+) -> tuple[str, str]:
+    """Why an archive ZIP is not there, (English, French), from what the ST1 page links."""
+    months = sorted(m for y, m in listed or () if y == year and m is not None)
+    if month is None and months:
+        posted = ", ".join(map(str, months))
+        return (
+            f"AER has not posted one ZIP for all of {year} yet: it posts {year} month by month "
+            "and replaces those files with a yearly ZIP after the year ends. Months posted "
+            f"now: {posted}. Call again with month.",
+            f"L'AER n'a pas encore publié de ZIP unique pour {year} : l'année paraît mois par "
+            "mois, puis un ZIP annuel remplace ces fichiers après la fin de l'année. Mois "
+            f"publiés à ce jour : {posted}. Rappelez l'outil avec month.",
+        )
+    if month is not None and listed and (year, None) in listed:
+        return (
+            f"AER replaced the monthly ZIPs of {year} with one for the whole year: call again "
+            "without month.",
+            f"L'AER a remplacé les ZIP mensuels de {year} par un seul pour l'année : rappelez "
+            "l'outil sans month.",
+        )
+    if month is not None and months and month > months[-1]:
+        return (
+            f"Not published yet: the latest month AER has posted for {year} is "
+            f"{year}-{months[-1]:02d}.",
+            f"Pas encore publié : le dernier mois mis en ligne par l'AER pour {year} est "
+            f"{year}-{months[-1]:02d}.",
+        )
+    if recent:
+        return (
+            "Not published yet: AER posts each month's ZIP after the month ends.",
+            "Pas encore publié : l'AER met en ligne le ZIP de chaque mois après la fin du mois.",
+        )
+    return "AER has no file at this address.", "L'AER n'a aucun fichier à cette adresse."
+
+
 def _archive_url(year: int, month: int | None, lang: str = "en") -> str:
     if month is not None:
         if not (1 <= month <= 12):
@@ -280,9 +338,10 @@ async def get_well_licence_archive_link(
     year: int, month: int | None = None, *, lang: str = "en"
 ) -> WellLicenceArchiveLink:
     """Resolve (and confirm existence of) an AER ST1 well-licence archive
-    ZIP. Pass `month` (1-12) for one month of the *current* year (AER
-    only publishes monthly ZIPs for the year in progress); omit it for
-    a full prior year's ZIP. Discovery-only -- these are large
+    ZIP. Pass `month` (1-12) for one month of the *current* year, or of
+    the year just ended until AER posts its yearly ZIP in January; omit
+    it for a full prior year's ZIP. When the file is missing, `note` says
+    what the ST1 page lists instead. Discovery-only -- these are large
     fixed-width archives, not parsed here."""
     today = _today()
     first = constants.WELL_LICENCE_FIRST_YEAR
@@ -327,18 +386,10 @@ async def get_well_licence_archive_link(
     size_bytes = int(size_raw) if exists and size_raw is not None and size_raw.isdigit() else None
     note = None
     if not exists:
-        if lang == "fr":
-            note = french_spacing(
-                "Pas encore publié : l'AER met en ligne le ZIP de chaque mois après la fin du mois."
-                if recent
-                else "L'AER n'a aucun fichier à cette adresse."
-            )
-        else:
-            note = (
-                "Not published yet: AER posts each month's ZIP after the month ends."
-                if recent
-                else "AER has no file at this address."
-            )
+        # Only this year's and last year's files are still being posted or replaced.
+        listed = await _st1_listed() if year >= today.year - 1 else None
+        english, french = _missing_archive_note(year, month, listed, recent)
+        note = french_spacing(french) if lang == "fr" else english
     if lang == "fr":
         note = _join_notes(note, _ENGLISH_ONLY_FR)
 
@@ -413,14 +464,14 @@ _ST98_LINK = re.compile(r'href="([^"]*executive[-_]summary[-_]data\.xlsx)"', re.
 _ST98_LINK_YEAR = re.compile(r"st98[-_]?(20\d\d)", re.IGNORECASE)
 _ST98_PATH_YEAR = re.compile(r"/(20\d\d)/")
 _ST98_TABLE_ID = re.compile(r"^(fig(?:ure)?|tab(?:le)?)[\s_.-]*(\d+)$", re.IGNORECASE)
-_ST98_MAX_PAGE_BYTES = 2 * 1024 * 1024
+_AER_MAX_PAGE_BYTES = 2 * 1024 * 1024
 
 
 def _aer_host(host: str) -> bool:
     return host in (constants.WWW_DOMAIN, constants.STATIC_DOMAIN)
 
 
-async def _st98_download(url: str, max_bytes: int) -> file_download.Downloaded:
+async def _aer_download(url: str, max_bytes: int) -> file_download.Downloaded:
     """GET an aer.ca file under a size cap; www.aer.ca answers 301 to static.aer.ca."""
     return await file_download.download(
         url,
@@ -453,7 +504,7 @@ async def _st98_editions() -> tuple[list[St98Edition], bool]:
     """
 
     async def load() -> dict[int, str]:
-        page = await _st98_download(constants.ST98_PAGE_URL, _ST98_MAX_PAGE_BYTES)
+        page = await _aer_download(constants.ST98_PAGE_URL, _AER_MAX_PAGE_BYTES)
         return st98_editions_from_page(page.body.decode("utf-8", errors="replace"))
 
     try:
@@ -491,7 +542,7 @@ def _pick_edition(editions: list[St98Edition], edition: int | None, lang: str) -
 
 async def _st98_blocks(chosen: St98Edition, lang: str) -> tuple[list[st98.ParsedBlock], bool]:
     async def load() -> list[st98.ParsedBlock]:
-        response = await _st98_download(chosen.workbook_url, constants.ST98_MAX_WORKBOOK_BYTES)
+        response = await _aer_download(chosen.workbook_url, constants.ST98_MAX_WORKBOOK_BYTES)
         if not response.body.startswith(b"PK"):
             _raise(
                 UpstreamError,
@@ -762,7 +813,7 @@ async def _st3_download(url: str) -> bytes:
     2017-2019 archive serves three years)."""
 
     async def fetch() -> file_download.Downloaded:
-        return await _st98_download(url, constants.ST3_MAX_WORKBOOK_BYTES)
+        return await _aer_download(url, constants.ST3_MAX_WORKBOOK_BYTES)
 
     response, _ = await file_download.cached_download(
         file_download.cache_key(url), constants.CACHE_TTL_ST3_SECONDS, fetch
@@ -774,7 +825,7 @@ async def _st3_links() -> tuple[St3Links, bool]:
     """(links, read from the live page); the recorded links when it does not answer."""
 
     async def load() -> St3Links:
-        page = await _st98_download(constants.ST3_PAGE_URL, constants.ST3_MAX_PAGE_BYTES)
+        page = await _aer_download(constants.ST3_PAGE_URL, constants.ST3_MAX_PAGE_BYTES)
         return st3_links_from_hrefs(_ST3_HREF.findall(page.body.decode("utf-8", errors="replace")))
 
     try:

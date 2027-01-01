@@ -24,3 +24,8 @@ RATE_LIMIT_PER_SECOND = 1.0
 RATE_LIMIT_CAPACITY = 3.0
 
 CACHE_TTL_SECONDS = 60 * 60
+
+# sencanada.ca reports its own failures as a 303 to a static page named after the
+# status, /statuscodes/500.html?returnUrl=..., and not with the status itself (live
+# 2027-01-01: every votes page, in both languages, while the home page answered 200).
+STATUS_PAGE = r"/statuscodes/(\d{3})\.html"

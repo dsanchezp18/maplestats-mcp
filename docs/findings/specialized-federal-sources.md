@@ -1393,6 +1393,11 @@ Yea/Nay/Abstention, read from the column marked `data-order="aaa"`).
 Per-vote totals are counted from the senator table and matched the list
 page's totals when checked live.
 
+Outage seen 2027-01-01 (UTC): every votes page, and the journals and order papers, answered a
+303 to `/statuscodes/500.html` ("Unexpected error") while the home page worked. The site never
+sends the 500 itself, so the client reads the status from that address and reports the source
+as down.
+
 Shipped 2026-09-24: `modules/senate/` (2 tools) parsing sencanada.ca's vote
 pages, since the Senate publishes no votes API: `senate_list_votes` (a
 session's votes from 42-1 on, with totals, related bill and result; EN and

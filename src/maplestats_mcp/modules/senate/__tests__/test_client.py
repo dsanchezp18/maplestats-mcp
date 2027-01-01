@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from maplestats_mcp.modules.senate import client
+from maplestats_mcp.shared.errors import UpstreamUnavailable
 
 _LIST = """
 <a href="/en/in-the-chamber/votes/44-1">44-1</a>
@@ -115,3 +118,15 @@ async def test_get_vote_reads_marked_column(httpx_mock):
     assert [b.vote for b in vote.ballots] == ["Yea", "Nay", None]
     assert (vote.yeas, vote.nays, vote.abstentions, vote.bill) == (1, 1, 0, "S-205")
     assert vote.date_text == "Tuesday, October 21, 2025 - 45th Parliament"
+
+
+async def test_redirect_to_the_senates_error_page_is_an_outage(httpx_mock):
+    # Every votes page answered so on 2027-01-01 (UTC).
+    path = "/en/in-the-chamber/votes/"
+    httpx_mock.add_response(
+        url=f"https://sencanada.ca{path}",
+        status_code=303,
+        headers={"location": f"/statuscodes/500.html?returnUrl={path}"},
+    )
+    with pytest.raises(UpstreamUnavailable, match="HTTP 500"):
+        await client.list_votes()
