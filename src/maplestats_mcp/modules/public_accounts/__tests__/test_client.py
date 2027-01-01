@@ -54,6 +54,7 @@ _CSV_2026 = "\n".join(
             0,
             300,
         ),
+        _row(("City of Ottawa", "Ville d'Ottawa"), ("Ontario", "Ontario"), 0, 75),
         _row(("Orpailleur Inc", "Orpailleur Inc"), ("Quebec", "Québec"), 0, 250),
         _row(("Recovery", "Recouvrement"), ("Quebec", "Québec"), 0, -50),
         _row(
@@ -83,7 +84,7 @@ def newest(httpx_mock):
 async def test_program_total_row_is_never_added_to_the_payments(newest):
     found = await client.search_transfer_payments()
     assert found.fiscal_year == "2025-2026"
-    assert found.total_amount == 1000 and found.total_matched == 4
+    assert found.total_amount == 1075 and found.total_matched == 5
     assert found.grouped_amount == 500 and found.records[0].grouped
     programs = await client.list_transfer_programs()
     assert [p.total_expenditure for p in programs.programs] == [1000]
@@ -95,6 +96,12 @@ async def test_filters_ignore_accents_and_apostrophes_in_either_language(newest)
     french = await client.search_transfer_payments(province="QC", lang="fr")
     assert french.total_amount == 200
     assert {r.province for r in french.records} == {"Québec"}
+
+
+async def test_a_name_after_an_elision_is_found_with_or_without_it(newest):
+    for asked in ("ottawa", "d'ottawa", "d\u2019Ottawa", "ville ottawa"):
+        found = await client.search_transfer_payments(recipient=asked, lang="fr")
+        assert [r.amount for r in found.records] == [75], asked
 
 
 async def test_early_files_have_neither_program_totals_nor_provinces(httpx_mock):

@@ -28,7 +28,8 @@ _ROWS = """\
 89366645|Y|89366645|55|CAN|CAN|QC|CC|GROUPE SOLMAX INC|0|C||1|2730|41
 89657480|Y|85078038|526|CAN|CAN|QC|CC|CDP INVESTISSEMENTS INC.|30|I||0|2730|42
 89277818|Y|89366645|326|CAN|CAN|QC|CC|SOLMAX INTERNATIONAL INC|100|C||2|2730|43
-80000001|Y|89366645|326|CAN|CAN|QC|CC|GAP INC|60|C||4|2730|44"""
+80000001|Y|89366645|326|CAN|CAN|QC|CC|GAP INC|60|C||4|2730|44
+89093538|Y|89093538|99|FRA|FRA|O/A|CC|L'OREAL S.A.|0|C||1|9000|45"""
 
 
 @pytest.fixture(autouse=True)
@@ -97,3 +98,9 @@ async def test_a_skipped_level_is_reported_and_no_owner_is_guessed():
     gap = await client.get_structure("80000001")
     assert gap.owners == []
     assert "skips a level" in (gap.provenance.limits or "")
+
+
+async def test_a_name_after_an_elision_is_found_with_or_without_it():
+    for asked in ("oreal", "l'oreal", "L\u2019Oréal SA"):
+        found = await client.search_corporations(asked)
+        assert [c.corporation_id for c in found.corporations] == ["89093538"], asked

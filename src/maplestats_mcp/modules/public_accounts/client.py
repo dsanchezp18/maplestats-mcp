@@ -21,7 +21,7 @@ from maplestats_mcp.shared.executor import run_parse
 from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.models import Provenance
-from maplestats_mcp.shared.place_names import fold_name
+from maplestats_mcp.shared.place_names import fold_name, with_elisions, without_apostrophes
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
 _LIMITER = get_limiter(
@@ -60,11 +60,13 @@ class Year(NamedTuple):
 
 def _key(text: str) -> str:
     """Words in lower case without accents or punctuation, each led by a space."""
-    return " " + " ".join(_NOT_WORD.sub(" ", fold_name(text).replace("'", "")).split())
+    return " " + " ".join(_NOT_WORD.sub(" ", with_elisions(fold_name(text))).split())
 
 
 def _words(text: str) -> list[str]:
-    return [f" {word}" for word in _key(text).split()]
+    """The words asked for, as they start a word of _key()."""
+    plain = _NOT_WORD.sub(" ", without_apostrophes(fold_name(text)))
+    return [f" {word}" for word in plain.split()]
 
 
 def _has(words: list[str], key: str) -> bool:
