@@ -32,7 +32,9 @@ from maplestats_mcp.modules.reproduce import cleaning
 from maplestats_mcp.modules.reproduce.render import (
     _LINE_BREAKS,
     _join,
+    _no_zip,
     _safe_spec,
+    _statcan_zip,
     comment_text,
 )
 from maplestats_mcp.modules.reproduce.spec import WORD_BREAKS, Filter, Spec, term_groups
@@ -123,6 +125,24 @@ def _download(spec: Spec, path: str) -> str:
         options += f" in={_sq(urlencode(spec.post_form))}"
     pairs = " ".join(f"{_sq(k)}={_sq(v)}" for k, v in headers.items())
     header_statement = f"    headers {pairs};\n" if pairs else ""
+    failed = f"'ERROR: the download from ' {_sq(spec.url)} 'answered HTTP '"
+    status = "__status"
+    zip_check = ""
+    if _statcan_zip(spec):
+        status = "' (HTTP ' __status +(-1) ')'"
+        failed = f"'ERROR: ' {_sq(_no_zip(spec))}"
+        zip_check = (
+            "\n/* A web page can arrive in place of the file; every ZIP starts with PK. */\n\n"
+            "data _null_;\n"
+            f'    infile "{path}" recfm=n;\n'
+            "    input head $char2.;\n"
+            "    if head ne 'PK' then do;\n"
+            f"        put {failed};\n"
+            "        abort cancel;\n"
+            "    end;\n"
+            "    stop;\n"
+            "run;\n"
+        )
     return (
         f'filename raw_dl "{path}";\n'
         f"proc http {options} out=raw_dl;\n"
@@ -134,10 +154,11 @@ def _download(spec: Spec, path: str) -> str:
         "    if symexist('sys_prochttp_status_code') then\n"
         "        __status = strip(symget('sys_prochttp_status_code'));\n"
         "    if __status ne '200' then do;\n"
-        f"        put 'ERROR: the download from ' {_sq(spec.url)} 'answered HTTP ' __status;\n"
+        f"        put {failed} {status};\n"
         "        abort cancel;\n"
         "    end;\n"
         "run;\n"
+        f"{zip_check}"
     )
 
 

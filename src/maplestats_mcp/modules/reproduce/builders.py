@@ -446,10 +446,14 @@ async def _pumf(args: dict[str, Any], result: dict[str, Any]) -> Spec:
     # This builder runs without the tool, which is what refuses other hosts: the
     # script it writes downloads and unzips the url, so it must check it too.
     url = _check_url(str(args["url"]))
+    # The scripts reuse a saved ZIP, and surveys share names ("2022.zip"), so the
+    # catalogue number keeps one survey's file from being read as another's.
+    name = url.rsplit("/", 1)[-1]
+    catalogue = re.search(r"/pub/([^/]+)/", url)
     return Spec(
         kind="zip",
         url=url,
-        file_name=url.rsplit("/", 1)[-1],
+        file_name=f"{catalogue[1]}_{name}" if catalogue else name,
         method="exact: the PUMF ZIP",
         title="StatCan public use microdata file",
         notes=[

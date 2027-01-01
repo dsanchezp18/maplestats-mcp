@@ -299,8 +299,50 @@ _CAPTCHA_MESSAGE = (
 )
 
 
+def _statcan_zip(spec: Spec) -> bool:
+    """A StatCan ZIP the script only unzips (a PUMF, say), so nothing later reads it.
+
+    Some of StatCan's .zip addresses have answered 200 with a web page (issue
+    #569), so these scripts also check that the answer starts with "PK".
+    """
+    return spec.kind == "zip" and _statcan_file(spec)
+
+
+# The survey's issue page, for a PUMF catalogue number such as 71M0001X.
+_PUMF_ISSUE = re.compile(r"/pub/(\d{2}m\d{4}x)/(\d{7})/", re.IGNORECASE)
+
+
+def _no_zip(spec: Spec) -> str:
+    """What the script says when it did not get the ZIP."""
+    found = _PUMF_ISSUE.search(spec.url)
+    where = (
+        "The survey's files are listed at https://www150.statcan.gc.ca/n1/pub/"
+        f"{found[1]}/{found[1]}{found[2]}-eng.htm"
+        if found
+        else f"The address was {spec.url}"
+    )
+    return (
+        "Statistics Canada did not send this ZIP: the download was refused, or the answer "
+        "was not a ZIP. Since November 2026 it blocks some automated downloads with a "
+        f"captcha, and a script cannot pass the check. {where}"
+    )
+
+
 def _r_download(spec: Spec, path: str) -> str:
     """download.file for a plain GET; httr2 when the request needs a body or headers."""
+    if _statcan_zip(spec):
+        message = _quote(_no_zip(spec))
+        return (
+            "tryCatch(\n"
+            f'  download.file({_quote(spec.url)}, "{path}", mode = "wb"),\n'
+            f'  error = function(e) stop({message}, "\\n", conditionMessage(e), call. = FALSE)\n'
+            ")\n\n"
+            "# A web page can arrive in place of the file; every ZIP starts with PK.\n\n"
+            f'if (!identical(readBin("{path}", "raw", 2), charToRaw("PK"))) {{\n'
+            f'  file.remove("{path}")\n'
+            f"  stop({message}, call. = FALSE)\n"
+            "}\n"
+        )
     if _statcan_file(spec):
         return (
             "tryCatch(\n"
@@ -691,6 +733,14 @@ def _py_fetch(spec: Spec) -> str:
         call = f"client.get({spec.url!r}{headers})"
     # Some government file servers answer 403 to httpx's default User-Agent, so the
     # script names itself (see SCRIPT_USER_AGENT).
+    # A PUMF-style ZIP is also checked for its first bytes before it is saved.
+    message = _no_zip(spec) if _statcan_zip(spec) else _CAPTCHA_MESSAGE
+    not_zip = (
+        'if response.status_code != 200 or not response.content.startswith(b"PK"):\n'
+        f"    raise RuntimeError({message!r})\n"
+        if _statcan_zip(spec)
+        else ""
+    )
     return (
         "with httpx.Client(\n"
         "    http2=True,\n"
@@ -702,7 +752,8 @@ def _py_fetch(spec: Spec) -> str:
         + (
             # Checked before writing, so the captcha page is never saved as the file.
             'if response.headers.get("cf-mitigated", "").lower() == "challenge":\n'
-            f"    raise RuntimeError({_CAPTCHA_MESSAGE!r})\n"
+            f"    raise RuntimeError({message!r})\n"
+            f"{not_zip}"
             "response.raise_for_status()\n"
             "raw_path.write_bytes(response.content)\n"
             if _statcan_file(spec)
@@ -1357,6 +1408,21 @@ def _jl_request(spec: Spec, path: str) -> str:
 def _jl_read(spec: Spec) -> tuple[list[str], str] | None:
     path = f"data/raw/{spec.file_name}"
     download = _jl_request(spec, path)
+    if _statcan_zip(spec):
+        message = jl_quote(_no_zip(spec))
+        download = (
+            "try\n"
+            f"    {download}"
+            "catch problem\n"
+            '    @warn "The download failed" problem\n'
+            f"    error({message})\n"
+            "end\n\n"
+            "# A web page can arrive in place of the file; every ZIP starts with PK.\n\n"
+            f'if read("{path}", 2) != b"PK"\n'
+            f'    rm("{path}")\n'
+            f"    error({message})\n"
+            "end\n"
+        )
     missing = f", missingstring = {jl_quote(['', *spec.na_values])}" if spec.na_values else ""
     delim = f", delim = {jl_quote(spec.delimiter)}" if spec.delimiter != "," else ""
     # types = String reads every column as text, so codes keep their form
