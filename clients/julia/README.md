@@ -171,7 +171,9 @@ A source that does not answer is named in a warning and listed in
 `maple_query(found[1, :]; name=value)`. A StatCan table row runs its metadata
 tool; use `maple_table` for the data.
 
-The result has `ref_date`, one column per dimension of a table, and `value`.
+The result has `ref_date`, one column per dimension of a table, and `value`. For a
+StatCan value withheld for confidentiality, `status` gives the reason; `get_data` keeps
+the source's "normal" beside `security_level`.
 
 A condition can be any function, not only what the server takes: on a table's
 dimension it is tried on the member names and the matching members are requested
@@ -213,8 +215,10 @@ end
 
 Dimensions and periods in `@filter` are asked of the server, as with `filter`; other
 columns are tested on the rows. Write a dimension as `geography` or
-`products_and_product_groups`. `@filter` compares text, so write whole dates
-(`"2026-01-01"`); `filter(q; ref_date = >=("2026"))` also takes a year or a month.
+`products_and_product_groups`. On a query, `ref_date` compares with a year, month,
+quarter or day, as in `filter`: `@filter(ref_date >= "2024-Q1")` starts on 1 January 2024
+and `ref_date > "2024"` in 2025. Text that is not a period, such as `"2024Q1"`, is an
+error. After `collect`, `ref_date` is a `Date`: compare it with `Date(2024, 1, 1)`.
 `@slice_tail(n=12)` is `last(query, 12)`, the 12 latest periods of each series.
 Other verbs (`@mutate`, `@select`, `@arrange`, `@group_by`) come after `collect`.
 

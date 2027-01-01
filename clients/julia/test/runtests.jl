@@ -835,6 +835,34 @@ end
         @test_throws MapleStatsError kept(>=("2024Q1"))
     end
 
+    @testset "a quarter inside @filter or a function is its days" begin
+        days = ["2023-12-01", "2024-01-01", "2024-04-01"]
+        frame = DataFrame("ref_date" => days)
+        kept(step) = MapleStats.apply_steps(frame, [step]).ref_date
+        for (test, rows) in (
+            (d -> d .>= "2024-Q1") => 2:3,
+            (d -> d .> "2024-Q1") => 3:3,
+            (d -> d .== "2024-Q1") => 2:2,
+            (d -> in.(d, Ref(("2023", "2024-Q2")))) => [1, 3],
+        )
+            @test kept(MapleStats.columnwise(:ref_date => test)) == days[rows]
+        end
+        @test kept("ref_date" => d -> d >= "2024-Q1") == days[2:3]
+        @test kept("" => row -> row.ref_date >= "2024-Q1") == days[2:3]
+        written = last(MapleStats.columnwise(:ref_date => d -> d .>= "2024Q1"))
+        @test_throws "is not a period" MapleStats.bounds(written)
+    end
+
+    @testset "a withheld value's status is its security level" begin
+        frame = DataFrame(;
+            status=["normal", "normal", "use with caution"],
+            security_level_code=[0, 1, 0],
+            security_level=["public", "suppressed", "public"],
+        )
+        MapleStats.series_columns!(frame, [], nothing)
+        @test frame.status == ["normal", "suppressed", "use with caution"]
+    end
+
     @testset "CMHC periods are dated in every form it writes" begin
         written = ["2026/Q3", "2026/T3", "2026 October", "Oct 2026", "févr. 1990", "2009"]
         days = ["2026-07-01", "2026-07-01", "2026-10-01", "2026-10-01"]

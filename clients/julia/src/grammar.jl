@@ -253,6 +253,44 @@ function bound_days(bound)
     return low, high
 end
 
+"""
+A period's text as a condition on the rows sees it. Compared with a year, quarter,
+month or day, it is compared by its days, as in `filter("ref_date" => >=("2024-Q1"))`:
+as text, "2024-01-01" comes before "2024-Q1". Otherwise it is its text.
+"""
+struct PeriodText <: AbstractString
+    text::String
+end
+Base.ncodeunits(p::PeriodText) = ncodeunits(p.text)
+Base.codeunit(p::PeriodText) = codeunit(p.text)
+Base.codeunit(p::PeriodText, i::Integer) = codeunit(p.text, i)
+Base.isvalid(p::PeriodText, i::Int) = isvalid(p.text, i)
+Base.iterate(p::PeriodText, i::Int=1) = iterate(p.text, i)
+Base.String(p::PeriodText) = p.text
+# Base matches only a String or SubString.
+Base.match(r::Regex, p::PeriodText) = match(r, p.text)
+
+# `>` and `>=` are `<` and `<=` with the sides exchanged.
+for (op, exchanged) in ((:<, :>), (:<=, :>=), (:(==), :(==)))
+    @eval Base.$op(a::PeriodText, b::PeriodText) = $op(a.text, b.text)
+    # One method for each type: a Union is ambiguous with Base's own `==` of strings.
+    for other in (:AbstractString, :Date)
+        @eval begin
+            Base.$op(a::PeriodText, b::$other) = passes($op(b), a.text, true)
+            Base.$op(a::$other, b::PeriodText) = passes($exchanged(a), b.text, true)
+        end
+    end
+end
+# A Set looks for the same text.
+Base.in(p::PeriodText, periods::Set) = any(==(p), periods)
+
+as_period(value) = value isa AbstractString ? PeriodText(value) : value
+
+"""A column as a condition sees it: the period compares by its days."""
+function tested_column(frame::DataFrame, column::String)
+    return is_period(column) ? as_period.(frame[!, column]) : frame[!, column]
+end
+
 """Whether `value` passes; a year, quarter or month in a condition is the whole of it."""
 function passes(condition, value, period::Bool)
     ismissing(value) && return false
@@ -263,7 +301,7 @@ function passes(condition, value, period::Bool)
         bound = string(condition.x)
         return condition.f(first(string(value), length(bound)), bound) === true
     end
-    condition isa Function && return condition(value) === true
+    condition isa Function && return condition(period ? as_period(value) : value) === true
     wanted = condition isa Union{AbstractVector,AbstractSet} ? condition : [condition]
     period && return any(w -> startswith(string(value), string(w)), wanted)
     return value in wanted || string(value) in string.(wanted)
@@ -284,7 +322,7 @@ function period_passes(condition, value, day::String)
     condition isa Base.Fix2{typeof(in)} && return any(within, condition.x)
     condition isa ComposedFunction{typeof(!)} &&
         return !period_passes(condition.inner, value, day)
-    condition isa Function && return condition(value) === true
+    condition isa Function && return condition(as_period(value)) === true
     if condition isa Tuple
         return first(bound_days(first(condition))) <=
                day <=
@@ -298,15 +336,17 @@ passing(test, columns...) = Bool[x === true for x in test(columns...)]
 
 """
 Which of `values` pass, or `nothing` if a value's answer depends on the others, as in
-`x == maximum(x)`: such a condition cannot be asked of the server.
+`x == maximum(x)`: such a condition cannot be asked of the server. Text that is not a
+period in a condition on the period is an error.
 """
-function each_passing(test, values::Vector{String})
+function each_passing(test, values::AbstractVector{<:AbstractString})
     try
         together = passing(test, values)
         half = length(values) ÷ 2
         apart = [passing(test, values[1:half]); passing(test, values[(half + 1):end])]
         return together == apart ? together : nothing
-    catch
+    catch err
+        err isa MapleStatsError && rethrow()
         return nothing
     end
 end
@@ -316,7 +356,7 @@ const DAYS = Date(1800):Day(1):Date(2100, 12, 31)
 
 function bounds(condition::Columnwise)
     days = string.(DAYS)
-    mask = each_passing(condition.test, days)
+    mask = each_passing(condition.test, PeriodText.(days))
     (mask === nothing || !any(mask)) && return nothing
     high = days[findlast(mask)]
     return (days[findfirst(mask)], high == last(days) ? nothing : high)
@@ -715,8 +755,31 @@ function boc_rows(payload)
     return rows
 end
 
+# The statuses that say nothing of a value, in both languages.
+const PLAIN_STATUS = ("", "normal", "normale", "none", "aucun")
+
+"""
+`status` with the reason a value was withheld for confidentiality (x): the source gives
+it the status "normal" and a security level.
+"""
+function withheld_status!(frame::DataFrame)
+    issubset(("status", "security_level_code"), names(frame)) || return frame
+    reasons = if "security_level" in names(frame)
+        coalesce.(frame.security_level, "suppressed")
+    else
+        fill("suppressed", nrow(frame))
+    end
+    frame[!, "status"] =
+        map(frame.status, frame.security_level_code, reasons) do status, code, reason
+            plain = lowercase(coalesce(status, "")) in PLAIN_STATUS
+            return plain && coalesce(code, 0) != 0 ? reason : status
+        end
+    return frame
+end
+
 """`ref_date` for the period, and for a table one column per dimension."""
 function series_columns!(frame::DataFrame, dimensions, coordinate)
+    withheld_status!(frame)
     "ref_period" in names(frame) && rename!(frame, "ref_period" => "ref_date")
     (coordinate === nothing || nrow(frame) == 0) && return frame
     ids = split(string(coordinate), ".")
@@ -776,10 +839,14 @@ function apply_steps(frame::DataFrame, steps)
         elseif condition isa Columnwise
             passing(
                 condition.test,
-                (frame[!, column_for(names(frame), c)] for c in condition.columns)...,
+                (
+                    tested_column(frame, column_for(names(frame), c)) for
+                    c in condition.columns
+                )...,
             )
         elseif name == ""
-            Bool[condition(row) === true for row in eachrow(frame)]
+            tested = DataFrame([c => tested_column(frame, c) for c in names(frame)])
+            Bool[condition(row) === true for row in eachrow(tested)]
         else
             column = column_for(names(frame), name)
             Bool[passes(condition, v, is_period(column)) for v in frame[!, column]]
