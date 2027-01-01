@@ -1,5 +1,13 @@
-# maplestats (development)
+# maplestats 0.1.2
 
+* `maple_table()`, `maple_members()`, `maple_series()`, `maple_download()` and
+  `maple_cmhc()` read Statistics Canada, the Bank of Canada and CMHC directly, and
+  work when the MapleStats server is down. Arguments, columns, values and citations
+  are the same. `attr(x, "provenance")` holds fewer fields for them: the source, URL,
+  time and licence, without the server's notes. The other sources, `maple_search()`
+  and `maple_code()` still need the server.
+* A long daily StatCan series, such as a rate since 1960, comes back whole; it was
+  refused as too large.
 * `maple_trade()`, `maple_census()`, `maple_climate()`, `maple_worldbank()` and
   `maple_oecd()` query Canada's trade by HS code, 2021 Census Profile values,
   weather station records, World Bank indicators and OECD comparisons.

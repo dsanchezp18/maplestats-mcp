@@ -64,7 +64,9 @@ maple_oecd(
 
 \item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from [maple_client()], for what needs the MapleStats
+server. StatCan, Bank of Canada and CMHC data are read from the publisher,
+without it; only [maple_code()] uses it for them.}
 
 \item{characteristic, geography}{Census characteristic numbers and places;
 or give them in `filter(characteristic_code %in% )` and
@@ -128,7 +130,7 @@ The `_flag` columns carry ECCC's marks (for example estimated or trace).
 `maple_worldbank()` reads one World Development Indicators series, annual,
 for Canada and the OECD members named in `compare` or in
 `filter(country_code %in% )`; `"G7"` and `"OECD"` (the World Bank's
-aggregate) work too. \code{indicator} holds the series' name, which states its
+aggregate) work too. `indicator` holds the series' name, which states its
 unit.
 
 `maple_oecd()` compares Canada with other countries on one named OECD

@@ -47,7 +47,7 @@ test_that("dplyr verbs choose members, dates and the local condition", {
   asked <- list()
   local_mocked_bindings(
     table_dimensions = function(query) dimensions,
-    call_server_tool = function(client, tool, arguments, detail) {
+    call_publisher = function(tool, arguments) {
       asked[[length(asked) + 1]] <<- arguments
       reply()
     }
@@ -89,7 +89,7 @@ test_that("dplyr verbs choose members, dates and the local condition", {
 test_that("a join cites both tables", {
   local_mocked_bindings(
     table_dimensions = function(query) dimensions,
-    call_server_tool = function(client, tool, arguments, detail) {
+    call_publisher = function(tool, arguments) {
       reply(geography = unlist(arguments$members$Geography))
     }
   )
@@ -104,7 +104,7 @@ test_that("a join cites both tables", {
 
 test_that("a trimmed reply is paged back, not returned short", {
   local_mocked_bindings(
-    call_server_tool = function(client, tool, arguments, detail) {
+    call_publisher = function(tool, arguments) {
       if (is.null(arguments$end_date)) {
         rates("2021-01-01", "Trimmed to fit the budget")
       } else {
@@ -122,7 +122,7 @@ test_that("a trimmed reply is paged back, not returned short", {
 test_that("a query runs once; `$` and nrow() run it; a failure is kept", {
   calls <- 0
   local_mocked_bindings(
-    call_server_tool = function(client, tool, arguments, detail) {
+    call_publisher = function(tool, arguments) {
       calls <<- calls + 1
       if (identical(arguments$series_names, I("BAD"))) {
         maplestats_abort("No such series.")
@@ -152,7 +152,7 @@ test_that("a query runs once; `$` and nrow() run it; a failure is kept", {
 test_that("a missing dimension gives a call to paste", {
   local_mocked_bindings(
     table_dimensions = function(query) dimensions,
-    call_server_tool = function(client, tool, arguments, detail) {
+    call_publisher = function(tool, arguments) {
       maplestats_abort(paste0(
         "Table 1 needs one member named for: Geography: \"Canada\" | ",
         "Sex: \"Both sexes\", \"Men+\". Fix: add each."
@@ -269,7 +269,7 @@ test_that("a French Alberta page cut by the server is paged back", {
   server$override <- function(request) {
     body <- sent_body(request)
     if (identical(body$params$arguments$name, "ab_economic_get_table_fields") ||
-          identical(body$params$name, "ab_economic_get_table_fields")) {
+      identical(body$params$name, "ab_economic_get_table_fields")) {
       return(answer_with(list(columns = list()))(request))
     }
     if (body$method != "tools/call") {

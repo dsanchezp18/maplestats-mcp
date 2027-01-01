@@ -1,10 +1,10 @@
 # maplestats (R)
 
-A small R client for the hosted [MapleStats MCP](https://maplestats.danielstats.io/)
-server: Canadian open data from Statistics Canada, the Bank of Canada, CMHC,
-provincial agencies and city portals, returned as tibbles with their citation
-attached. It calls the server's `/mcp` endpoint with httr2 and needs no MCP
-SDK. Design:
+Canadian open data from Statistics Canada, the Bank of Canada, CMHC, provincial
+agencies and city portals, returned as tibbles with their citation attached.
+Statistics Canada, Bank of Canada and CMHC data come straight from the publisher;
+the rest comes through the hosted [MapleStats MCP](https://maplestats.danielstats.io/)
+server (see [Where the data come from](#where-the-data-come-from)). Design:
 [docs/clients.md](https://github.com/dsanchezp18/maplestats-mcp/blob/main/docs/clients.md).
 
 Install the development version from GitHub:
@@ -82,7 +82,7 @@ cpi <- maple_table("18-10-0004") |>
 
 maple_citation(cpi)
 
-# Year-over-year change of a StatCan vector, computed by the server
+# Year-over-year change of a StatCan vector
 maple_series("v41690973", transform = "yoy_pct_change") |>
   slice_tail(n = 12) |>
   collect()
@@ -228,7 +228,7 @@ How `filter()` works:
   `dplyr`'s: the last `n` rows of the tibble.
 
 A query returns the whole history unless you narrow it, asking in several
-requests when the server cuts a reply. It stops with an error rather than
+requests when one would be too large. It stops with an error rather than
 return part of a result, and a query is limited to 300 series: beyond that, use
 `maple_download()`.
 
@@ -237,15 +237,40 @@ Quebec tables arrive as the publisher lays them out. For British Columbia, use
 the [bcdata](https://github.com/bcgov/bcdata) package; this one does not repeat
 it. Other sources are reachable with `maple_query()`.
 
+## Where the data come from
+
+| Functions | Where they go |
+|---|---|
+| `maple_table()`, `maple_members()`, `maple_series()` with a vector | Statistics Canada's Web Data Service |
+| `maple_download()` | Statistics Canada's file of the whole table |
+| `maple_series()` with a Bank of Canada name | The Bank of Canada's Valet API |
+| `maple_cmhc()` | CMHC's Housing Market Information Portal |
+| `maple_search()`, `maple_code()`, `maple_query()`, `maple_alberta()`, `maple_quebec()`, `maple_osfi()`, `maple_ircc()`, `maple_crtc()`, `maple_trade()`, `maple_census()`, `maple_climate()`, `maple_worldbank()`, `maple_oecd()` and the functions under [Every tool](#every-tool) | The MapleStats server |
+
+The first four rows work when the MapleStats server is down. `transform`,
+`frequency` and the other computations of `maple_table()` and `maple_series()` run on
+your computer, with the server's rules.
+
+Requests to a publisher are spaced (20 a second to Statistics Canada, 10 to the
+Bank of Canada, 2 to CMHC) and a busy one is asked again twice. When a publisher
+answers with a check that only a person in a browser can pass, the call stops with an error
+of class `maplestats_blocked`; nothing tries to get past it. Statistics Canada locks
+its data from midnight to 8:30 a.m. Eastern while it updates them. CMHC has no API, so
+`maple_cmhc()` reads the portal's pages and its CSV export, and can stop working if
+they change; the first query for a metropolitan area takes longer, because it reads
+the list of areas of every province.
+
 ## What is sent, and on what terms
 
-Each call sends the server a `maplestats-r/<version>` user agent, the tool name
-and its arguments (your search words included), and your token if you set one.
+A publisher receives the request for its data and a `maplestats-r/<version>` user
+agent. A call to the MapleStats server sends the same user agent, the tool name and
+its arguments (your search words included), and your token if you set one.
 Nothing else from your session or files is sent.
 
 The data belong to their publishers. Read `attr(x, "provenance")$licence` and
 `$commercial_use` for the terms that apply to a result, and `$caveats` for what
-to know before you use a figure.
+to know before you use a figure. Data read straight from a publisher carry the
+licence but not the server's notes on each series.
 
 ## Every tool
 
