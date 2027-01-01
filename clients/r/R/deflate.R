@@ -14,8 +14,10 @@ real_words <- paste0(
   "chained[ -]\\(?\\d{4}|chained dollars|inflation-adjusted \\(real\\)|",
   "\\b(19|20)\\d\\d dollars(?! (and|or|to)\\b)|dollars (de|du) (19|20)\\d\\d|",
   "dollars, (19|20)\\d\\d\\b(?! ?=)|",
-  "\\b(at|in) (19|20)\\d\\d prices|\\b(aux|en) prix de (19|20)\\d\\d|",
-  "\\bvolume ind(ex|ices)|\\bindices? de volume"
+  "\\bat (19|20)\\d\\d (\\w+ )?prices|",
+  "(?<!\\d)(19|20)\\d\\d (constant )?prices\\b|",
+  "\\bprix (d[eu] (base|march\u00e9) )?(constants )?",
+  "(de|du) (l'ann\u00e9e )?(19|20)\\d\\d\\b"
 )
 
 # What a title or a member says and a unit does not.
@@ -23,21 +25,33 @@ real_names <- paste0(
   "(?i)(?<!of )\\breal (gross|net|gdp|domestic product|manufacturing)\\b|",
   "real \\(volume\\)|termes r\u00e9els|valeur r\u00e9elle|",
   "produit int\u00e9rieur (brut )?(\\(pib\\) )?r\u00e9el|",
-  "(^|; ?| - )constante?s?(?= ?(;|$))"
+  "(^|; ?| - )constante?s?(?= ?(;|$))|",
+  "chained [^;]{0,20}volume|volume [^;]{0,20}en cha[i\u00ee]ne|",
+  "(?<!price and )\\bvolume ind(ex|ices)|\\bindices? de volume"
 )
 current_words <- paste0(
   "(?i)\\bcurrent (\\w+ )?(dollars?|prices?)\\b|",
   "\\b(dollars|prix)\\b[^;]{0,40}\\bcourants\\b|",
   "(^|; ?| - )(current|courante?s?)(?= ?(;|$))"
 )
-money_words <- "(?i)dollar|\\bcents?\\b|\\$|\\bcad\\b|\\busd\\b"
+
+# "Poids de cent livres" is a hundredweight.
+money_words <- paste0(
+  "(?i)dollar|\\bcents?\\b(?! (douze )?livres)|\\$|\\bcad\\b|\\busd\\b"
+)
 
 # Quantities for a dollar, and exchange rates.
 not_money_words <- paste0(
-  "(?i)\\bper (\\w+ )?(current )?dollars?\\b|",
-  "\\bpar (\\w+ )?(de )?dollars?\\b|foreign currency|devises? \u00e9trang|",
-  "exchange rate|taux de change"
+  "(?i)\\b(per|par) ([\\w.,$']+ ){0,3}dollars?\\b|",
+  "per unit of foreign currency|dollars? canadiens? par unit\u00e9|",
+  "^(canadian dollars per|dollars canadiens par) ",
+  "(?!hundredweight|quintal|poids|metric|tonne|kilogram|litre|hour|heure|",
+  "person|capita|habitant|head|t[\u00eae]te)"
 )
+
+# Valet gives the commodity price index no unit, only its name (BCPI, IPPB in
+# French).
+index_words <- "(?i)index|indice|= ?100|\\b(bcpi|ippb)\\b"
 
 # 20-10-0005 gives its price index the unit "Dollars".
 price_index_words <- paste0(
@@ -46,20 +60,28 @@ price_index_words <- paste0(
 
 # Why a unit should not be deflated: "real", "other" (not money) or "unknown";
 # NA for current money. The title counts only when neither the unit
-# nor a member says, and not when it names both kinds of dollars.
+# nor a member says; one that names both kinds of dollars leaves it unknown.
 unit_problem <- function(unit, members, title) {
+  unit <- stringr::str_squish(unit)
   says <- function(text, words) stringr::str_detect(text, words)
   constant <- function(text) says(text, real_words) | says(text, real_names)
   said <- says(unit, current_words) | says(members, current_words)
-  in_title <- !said & constant(title) &
-    !says(title, "(?i)\\b(current|courants)\\b")
+  in_title <- !said & constant(title)
+  both <- says(title, "(?i)\\b(current|courants)\\b")
+
+  # A volume index is real; a title of "price and volume indexes" says neither.
+  about <- dplyr::if_else(says(members, "(?i)\\bvolume\\b"), members, title)
+  volume <- says(about, "(?i)\\bvolume\\b") &
+    !says(about, "(?i)\\b(price|prix)\\b")
   dplyr::case_when(
     says(unit, "(?i)percent|pourcent|%") ~ "other",
+    says(unit, not_money_words) ~ "other",
     says(unit, real_words) | constant(members) ~ "real",
-    says(unit, "(?i)index|indice|= ?100") |
-      says(members, price_index_words) ~ "other",
-    unit != "" & (!says(unit, money_words) | says(unit, not_money_words)) ~
-      "other",
+    says(members, price_index_words) ~ "other",
+    says(unit, index_words) | (unit == "" & says(members, index_words)) ~
+      dplyr::if_else(volume, "real", "other"),
+    unit != "" & !says(unit, money_words) ~ "other",
+    in_title & both ~ "unknown",
     in_title ~ "real",
     unit == "" ~ "unknown"
   )
@@ -68,6 +90,8 @@ unit_problem <- function(unit, members, title) {
 # The words of the Stata command's warnings.
 problem_text <- function(problem, column, units, lang) {
   units <- paste(utils::head(units[units != ""], 3), collapse = "; ")
+  label <- if (lang == "fr") " (unit\u00e9\u00a0: " else " (unit: "
+  units <- if (nzchar(units)) paste0(label, units, ")")
   french <- lang == "fr"
   switch(problem,
     real = if (french) {
@@ -82,11 +106,9 @@ problem_text <- function(problem, column, units, lang) {
       )
     },
     other = if (french) {
-      paste0(
-        column, " n'est pas un montant d'argent (unit\u00e9\u00a0: ", units, ")"
-      )
+      paste0(column, " n'est pas un montant d'argent", units)
     } else {
-      paste0(column, " is not an amount of money (unit: ", units, ")")
+      paste0(column, " is not an amount of money", units)
     },
     unknown = if (french) {
       paste0(
@@ -142,6 +164,9 @@ column_facts <- function(data, column) {
     unit = rep_len(as.character(unit %||% NA), nrow(data)),
     members = dplyr::coalesce(known("members", NA_character_), labels, ""),
     title = known("title", paste(attr(data, "citation"), collapse = "; ")),
+    place = dplyr::coalesce(
+      as.character(known("place", NA)), as.character(field("geo") %||% ""), ""
+    ),
     months = known("months", NA_real_),
     two_ends = known("two_ends", FALSE)
   )
@@ -231,6 +256,7 @@ spacing_months <- function(days) {
 # The price index as one value per period: `ref_date`, `value`, and the months
 # each covers.
 read_price_index <- function(index, lang) {
+  given <- index
   if (inherits(index, "maplestats_query")) {
     index <- run_query(index)
   }
@@ -262,10 +288,44 @@ read_price_index <- function(index, lang) {
       "one place and one product."
     ))
   }
+  if (!identical(given, all_items_cpi)) {
+    warn_of_index(index, lang)
+  }
   list(
     points = points, months = months, citation = attr(index, "citation"),
     first = min(index$ref_date), last = max(index$ref_date)
   )
+}
+
+# A price index has an index as its unit; a volume index is not one. Nothing is
+# said of data of your own without a unit.
+warn_of_index <- function(index, lang) {
+  facts <- column_facts(index, "value")[1, ]
+  problem <- unit_problem(facts$unit, facts$members, facts$title)
+  named <- stringr::str_detect(
+    c(facts$unit, facts$members), c(index_words, price_index_words)
+  )
+  bank <- stringr::str_detect(facts$members, index_words)
+  if (facts$unit == "" && (bank || facts$members == "")) {
+    return(invisible())
+  }
+  if (!(problem %in% "other" && any(named))) {
+    unit <- if (facts$unit != "") paste0(" (", facts$unit, ")")
+    rlang::warn(
+      if (lang == "fr") {
+        paste0(
+          "l'indice de prix fourni", unit, " ne semble pas \u00eatre un ",
+          "indice de prix\u00a0: v\u00e9rifiez-le"
+        )
+      } else {
+        paste0(
+          "the price index given", unit, " does not look like a price index: ",
+          "check it"
+        )
+      },
+      class = "maplestats_warning"
+    )
+  }
 }
 
 # The average index of each whole period of `span` months.
@@ -322,14 +382,17 @@ date_list <- function(days) {
 #'   calendar year of their date.
 #'
 #' It reads this in the unit, then in the names of the members, then in the
-#' table's title, in English or French. The column is deflated all the same.
+#' table's title, in English or French. The column is deflated all the same. A
+#' message says when the values are for another place than Canada and you gave
+#' no `index`, and a warning when the index you give does not look like one.
 #'
 #' # Periods without an index
 #'
 #' A value whose whole period the index does not cover, such as the current year
 #' or a month whose index is not out yet, is `NA` in the new column, and a
 #' warning gives the dates. It is an error when the index does not cover the
-#' base, covers no value, or has longer periods than the data.
+#' base, covers no value, or has longer periods than the data, or when the
+#' column has no values.
 #'
 #' @param data A query, its tibble, or a data frame with a `ref_date` column of
 #'   dates. Rows in a downloaded table need `collect()` first.
@@ -394,6 +457,9 @@ maple_deflate <- function(data, column, base, index = all_items_cpi,
       .by = "id"
     )
   used <- !is.na(data[[column]]) & !is.na(data$ref_date)
+  if (!any(used)) {
+    maplestats_abort(paste0("`", column, "` has no values to deflate."))
+  }
   if (anyNA(facts$months[used])) {
     maplestats_abort(paste0(
       "How long a period each value of `", column, "` covers is not known: ",
@@ -423,7 +489,7 @@ maple_deflate <- function(data, column, base, index = all_items_cpi,
     level[rows] <- index_at(prices, data$ref_date[rows], span)
   }
   lacking <- sort(unique(data$ref_date[used & is.na(level)]))
-  if (any(used) && all(is.na(level[used]))) {
+  if (all(is.na(level[used]))) {
     maplestats_abort(paste0(
       "The price index does not cover the whole period of any value of `",
       column, "`: ", date_list(lacking), ". ", index_covers(prices)
@@ -448,6 +514,26 @@ maple_deflate <- function(data, column, base, index = all_items_cpi,
   }
 
   warn_of_column(data, column, facts[used, ], lang)
+  places <- setdiff(facts$place[used], c("", "Canada"))
+  if (identical(index, all_items_cpi) && length(places) > 0) {
+    places <- paste0(
+      paste(utils::head(places, 3), collapse = "; "),
+      if (length(places) > 3) "; ..."
+    )
+    text <- if (lang == "fr") {
+      c(
+        column, " porte sur ", places, ", d\u00e9flat\u00e9 avec l'IPC du ",
+        "Canada. Pour celui de ce lieu, donnez \u00e0 `index` sa s\u00e9rie ",
+        "\u00ab\u00a0Ensemble\u00a0\u00bb du tableau 18-10-0004."
+      )
+    } else {
+      c(
+        column, " is for ", places, ", deflated with Canada's CPI. For that ",
+        "place's own, give `index` its All-items series of table 18-10-0004."
+      )
+    }
+    rlang::inform(paste(text, collapse = ""), class = "maplestats_message")
+  }
   citation <- unique(c(attr(data, "citation"), prices$citation))
   step <- paste0(
     "maple_deflate(", column, ", base = \"", base, "\", ",

@@ -395,7 +395,10 @@ public final class Client {
                 .replaceAll(METHOD, Text.of("Statistics Canada's service", "le service de Statistique Canada"))
                 .replaceAll(" search_tools (with|avec) detail='full'[^.]*\\.", "")
                 .replaceAll(" (If the data do not exist, say so; do not estimate them|Do not estimate it)\\.", "")
-                .replaceAll(" (Today is|Nous sommes le) [0-9-]+ ?; [^.]*(date range|plage de dates)\\.", "").trim() + find;
+                .replaceAll(",? (see|voir) `failed`", "")
+
+                // French puts a non-breaking space before the semicolon.
+                .replaceAll(" (Today is|Nous sommes le) [0-9-]+[ \u00a0\u202f]?; [^.]*(date range|plage de dates)\\.", "").trim() + find;
         boolean began = text.replaceFirst("^\\[[a-z_]+\\] ", "").matches("(?s)" + METHOD + ".*");
         return began ? capital(said) : said;
     }

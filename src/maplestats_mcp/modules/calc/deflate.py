@@ -34,7 +34,8 @@ _REAL = re.compile(
     r"|chained[ -]\(?\d{4}|chained dollars|inflation-adjusted \(real\)"
     r"|\b(19|20)\d\d dollars(?! (and|or|to)\b)|dollars (de|du) (19|20)\d\d"
     r"|dollars, (19|20)\d\d\b(?! ?=)"
-    r"|\bat (19|20)\d\d (\w+ )?prices|\baux prix (\w+ )?de (19|20)\d\d",
+    r"|\bat (19|20)\d\d (\w+ )?prices|(?<!\d)(19|20)\d\d (constant )?prices\b"
+    r"|\bprix (d[eu] (base|marché) )?(constants )?(de|du) (l'année )?(19|20)\d\d\b",
     re.IGNORECASE,
 )
 # What a title or a member says and a unit does not: "Real GDP", "Unadjusted - constant".
@@ -42,7 +43,8 @@ _REAL_NAME = re.compile(
     r"(?<!of )\breal (gross|net|gdp|domestic product|manufacturing)\b|real \(volume\)"
     r"|termes réels|valeur réelle|produit intérieur (brut )?(\(pib\) )?réel"
     r"|(^|; ?| - )constante?s?(?= ?(;|$))"
-    r"|chained [^;]{0,20}volume|volume [^;]{0,20}en cha[iî]ne",
+    r"|chained [^;]{0,20}volume|volume [^;]{0,20}en cha[iî]ne"
+    r"|(?<!price and )\bvolume ind(ex|ices)|\bindices? de volume",
     re.IGNORECASE,
 )
 _CURRENT = re.compile(
@@ -58,11 +60,14 @@ _INDEX = re.compile(r"index|indice|= ?100|\b(bcpi|ippb)\b", re.IGNORECASE)
 _PRICE_INDEX = re.compile(r"chained price index|indice fisher en cha[iî]ne des prix", re.IGNORECASE)
 _VOLUME = re.compile(r"\bvolume\b", re.IGNORECASE)
 _PRICE = re.compile(r"\b(price|prix)\b", re.IGNORECASE)
-_MONEY = re.compile(r"dollar|\bcents?\b|\$|\bcad\b|\busd\b", re.IGNORECASE)
+# "Poids de cent livres" is a hundredweight.
+_MONEY = re.compile(r"dollar|\bcents?\b(?! (douze )?livres)|\$|\bcad\b|\busd\b", re.IGNORECASE)
 # An exchange rate or a quantity per dollar names dollars but is not an amount of them.
 _PER_DOLLAR = re.compile(
     r"\b(per|par) ([\w.,$']+ ){0,3}dollars?\b|per unit of foreign currency"
-    r"|dollars? canadiens? par unité",
+    r"|dollars? canadiens? par unité"
+    r"|^(canadian dollars per|dollars canadiens par) (?!hundredweight|quintal|poids|metric|tonne"
+    r"|kilogram|litre|hour|heure|person|capita|habitant|head|t[êe]te)",
     re.IGNORECASE,
 )
 
@@ -80,7 +85,7 @@ _MONTHS = (
 
 def basis(series: Loaded) -> Basis:
     """What the unit, the members' names and the table's title say the values are."""
-    unit, members = series.info.unit or "", series.info.label or ""
+    unit, members = " ".join((series.info.unit or "").split()), series.info.label or ""
     title = series.table_title or ""
     if _PERCENT.search(unit) or series.rate:
         return "percent"

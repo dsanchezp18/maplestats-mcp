@@ -63,6 +63,9 @@ public final class Shape {
     /** Full series titles by field, for the ones a label cuts. */
     public final Map<String, String> titles = new LinkedHashMap<>();
 
+    /** The place each series is for, when the source says it. */
+    public final Map<String, String> places = new LinkedHashMap<>();
+
     /** Which series each field holds, and how it was computed: the same in both languages when published. */
     public final Map<String, String> identities = new LinkedHashMap<>();
 
@@ -346,6 +349,7 @@ public final class Shape {
             boolean span = TWO_ENDS.matcher(note).find();
             if (wide) {
                 basis.put("v" + id, Basis.write(months, problem, span, false, unit));
+                places.put("v" + id, Json.text(row.get("context.geography")));
                 return;
             }
             if (!problem.isEmpty() && !problem.equals(Basis.problem(unit, "", ""))) {

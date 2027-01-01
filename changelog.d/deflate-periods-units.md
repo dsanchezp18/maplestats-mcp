@@ -13,3 +13,15 @@
 - R client: `maple_deflate()` divides the values of an "occasional" table, such as quarterly
   population (17-10-0009), by the index of the whole period, not of one month, and warns of a
   Fisher chained price index in dollars.
+- Constant dollars, in `calc_deflate`, Stata and R: the same series gets the same warning in all
+  three. A volume index is real, the commodity price index (`M.BCPI`) is an index, "at 2017 prices"
+  is real in any wording, a title with both current and constant dollars leaves the unit unknown,
+  and "Poids de cent livres" is not money.
+- Stata and R say when values for a province or city are deflated with Canada's CPI, and stop when
+  the column has no values or the index covers none. Stata names the periods without an index and
+  takes a half-year in `base()`. R warns when `index` does not look like a price index, and
+  `maple_series("v1")` is a Statistics Canada vector.
+- Stata: `append` fills a period that has no value of the series in memory, in place of adding a
+  second row, and counts a revision of any size. Notes no longer name fields and options of the
+  server, `r(limits)` separates its sentences, and a complete result is no longer said to be
+  perhaps incomplete.

@@ -186,7 +186,7 @@ maple_series <- function(series,
 
   # The Bank's Valet names use an upper-case V with five or six digits.
   vectors <- is.numeric(series) ||
-    all(stringr::str_detect(series, "^(v\\d{5,}|V\\d{7,})$"))
+    all(stringr::str_detect(series, "^(v\\d+|V\\d{7,})$"))
   source <- source %||% if (vectors) "statcan" else "boc"
   source <- rlang::arg_match0(source, c("boc", "statcan"))
 

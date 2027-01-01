@@ -659,6 +659,8 @@ def test_deflate_reads_the_basis_as_the_stata_client_does():
         ("Dollars", "Saint-Constant, Quebec;Income", both, "unknown"),
         ("Canadian dollars per US dollar", "USD/CAD", "", "not_money"),
         ("US dollars", "Exports", "", "current_dollars"),
+        ("Poids de cent livres", "Blé", "", "not_money"),
+        ("Dollars", "Canada", "Output at 2017 prices", "real"),
         ("Dollars", "Canada;Wholesale sales Chained Fisher volume index (2012)", "", "real"),
         ("Dollars", "Canada;Fisher Chained Price Index (2012);Wholesale trade", "", "index"),
     ):

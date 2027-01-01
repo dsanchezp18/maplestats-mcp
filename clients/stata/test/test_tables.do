@@ -186,6 +186,9 @@ assert r(language) == "stata" & r(tool) == "boc_get_observations"
 
 * The script does not make the deflated variables, and says so
 
+capture noisily maplestats deflate fxusdcad, base(2021)
+assert _rc == 459 & c(k) == 2
+quietly replace date = td(15jan2021) + _n
 maplestats deflate fxusdcad, base(2021)
 log using "`log'", text replace name(said)
 maplestats code, script(stata) saving("`plus'/last", replace)
@@ -283,7 +286,7 @@ log using "`log'", text replace name(said)
 maplestats vector cpi=v1901, from(2022) to(2023) transform(diff) append
 log close said
 scalar said = fileread("`log'")
-assert strpos(said, "cpi in memory is another series") & strpos(said, "diff = x_t")
+assert strpos(said, "cpi in memory is the same series, computed another way") & strpos(said, "diff = x_t")
 assert _N == 48
 maplestats vector cpi=v1901, transform(diff) clear
 assert _N == 48 & cpi == 1 & strpos("`r(limits)'", "Trimmed") == 0
@@ -453,6 +456,16 @@ assert reldif(q[1], 100) < 1e-12 & q[1] == q[3]
 generate year = 2021
 maplestats deflate wage, base(2021) timevar(year) generate(y)
 assert reldif(y[1], 100) < 1e-12
+maplestats deflate wage, base(2021h2) generate(half)
+maplestats deflate wage, base(2021-S2) generate(half2)
+assert half == half2 & inrange(half[9], 99, 101)
+drop half half2
+preserve
+generate none = .
+capture noisily maplestats deflate none, base(2021)
+assert _rc == 2000
+confirm new variable none_real
+restore
 foreach options in "base(2019)" "base(2020-01-31)" "base(2020) generate(wage)" ///
     "base(2020) geography(_all)" "base(2020) geography(Canada) by(geography)" ///
     "base(2020) generate(a b)" "base(.)" {
@@ -485,6 +498,15 @@ maplestats vector p=v1211, from(2022) to(2022m5) append
 maplestats vector p=v1211, from(2022) to(2022m6) append
 quietly tsset
 assert _N == 6 & !missing(p)
+
+* A period without a value in memory takes the new one, in its own row
+
+maplestats vector p=v1211, from(2022) to(2022m2) clear
+maplestats vector q=v1311, from(2022) to(2022m4) merge
+quietly set obs 4
+replace date = tm(2022m1) + _n - 1
+maplestats vector p=v1211, from(2022) to(2022m5) append
+assert _N == 5 & !missing(p)
 
 * Nor does it leave out periods that Stata's own append filled with another series
 

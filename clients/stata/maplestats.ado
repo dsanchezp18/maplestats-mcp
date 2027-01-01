@@ -1122,9 +1122,18 @@ program define maplestats_same_series, sclass
             | `"`macval(here)'"' == `"`macval(new)'"' {
             continue
         }
-        maplestats_say error ///
-            `"`variable' in memory is another series:"' ///
-            `"`variable' en mémoire est une autre série :"'
+        gettoken here_code : here_id
+        gettoken new_code : new_id
+        if `"`here_code'"' != "" & `"`here_code'"' == `"`new_code'"' {
+            maplestats_say error ///
+                "`variable' in memory is the same series, computed another way:" ///
+                "`variable' en mémoire est la même série, calculée autrement :"
+        }
+        else {
+            maplestats_say error ///
+                `"`variable' in memory is another series:"' ///
+                `"`variable' en mémoire est une autre série :"'
+        }
         maplestats_both `"`macval(here)'"' `"`macval(new)'"'
         if "`stop'" != "" {
             maplestats_say error ///
@@ -1163,6 +1172,7 @@ program define maplestats_overlap, sclass
         local series "`values'"
     }
     local cut 0
+    local filled 0
     local unsure 0
     local revised 0
     foreach variable of local series {
@@ -1191,7 +1201,15 @@ program define maplestats_overlap, sclass
         }
         tempname held
         tempfile periods
-        tempvar has old tag
+        tempvar has old tag one fill
+        tempfile fills
+
+        * A value stored as float is compared as one.
+
+        local differs "reldif(`variable', `old') > 1e-12"
+        if "`: type `variable''" == "float" {
+            local differs "float(`variable') != `old'"
+        }
         quietly frame put `keys' `variable', into(`held')
         frame `held' {
             quietly drop if missing(`time')
@@ -1201,7 +1219,8 @@ program define maplestats_overlap, sclass
             if `dated' == 0 {
                 quietly set obs 1
             }
-            collapse (max) `has' (firstnm) `old' = `variable', by(`keys')
+            generate byte `one' = 1
+            collapse (max) `has' (firstnm) `old' = `variable' (sum) `one', by(`keys')
             quietly save "`periods'", emptyok
         }
         frame drop `held'
@@ -1210,15 +1229,28 @@ program define maplestats_overlap, sclass
             quietly generate double `place' = _n
             quietly merge m:1 `keys' using "`periods'", keep(master match) ///
                 generate(`tag') noreport nolabel nonotes
+            quietly generate byte `fill' = `tag' == 3 & `has' == 0 & `one' == 1 & !missing(`variable') & `sure'
             quietly replace `tag' = `tag' == 3 & (`has' == 1 | missing(`variable'))
+            quietly count if `fill'
+            local gaps = r(N)
+            if `gaps' > 0 {
+                local filled = `filled' + `gaps'
+                preserve
+                quietly keep if `fill'
+                keep `keys' `variable'
+                rename `variable' `fill'
+                quietly save "`fills'"
+                restore
+            }
             quietly count if `tag' & (`sure' | !missing(`variable'))
             if !`sure' {
                 local unsure = `unsure' + r(N)
             }
-            else if r(N) > 0 {
+            else if r(N) + `gaps' > 0 {
                 local cut = `cut' + r(N)
-                quietly count if `tag' & !missing(`variable', `old') & reldif(`variable', `old') > 1e-6
+                quietly count if `tag' & !missing(`variable', `old') & `differs'
                 local revised = `revised' + r(N)
+                quietly replace `tag' = 1 if `fill'
                 quietly replace `variable' = . if `tag'
 
                 * A row goes once none of its series is new.
@@ -1231,7 +1263,18 @@ program define maplestats_overlap, sclass
                 quietly drop if `tag'
             }
             sort `place'
-            drop `has' `old' `tag' `place'
+            drop `has' `old' `tag' `place' `one' `fill'
+        }
+
+        * A period in memory without a value of this series takes the new one: no second row.
+
+        if `gaps' > 0 {
+            tempvar row
+            quietly generate double `row' = _n
+            quietly merge m:1 `keys' using "`fills'", keep(master match) nogenerate noreport nolabel nonotes
+            quietly replace `variable' = `fill' if !missing(`fill')
+            sort `row'
+            drop `row' `fill'
         }
     }
     sreturn clear
@@ -1241,10 +1284,18 @@ program define maplestats_overlap, sclass
             "(`unsure' of the new values have a period already in memory, and were added all the same: the data in memory changed since maplestats loaded them, so they may hold another series. Look for repeated periods with {help duplicates})" ///
             "(`unsure' des nouvelles valeurs ont une période déjà en mémoire, et ont quand même été ajoutées : les données en mémoire ont changé depuis que maplestats les a chargées, et peuvent contenir une autre série. Cherchez les périodes répétées avec {help duplicates})"
     }
-    if `cut' == 0 {
+    if `cut' + `filled' == 0 {
         exit
     }
     frame `work': quietly save "`rows'", replace emptyok
+    if `filled' > 0 {
+        maplestats_say text ///
+            "(missing in memory for the same series and period, so filled in: `filled' of the new values)" ///
+            "(manquantes en mémoire pour les mêmes série et période, donc remplies : `filled' des nouvelles valeurs)"
+    }
+    if `cut' == 0 {
+        exit
+    }
     maplestats_say text ///
         "(already in memory for the same series and period, so left out: `cut' of the new values)" ///
         "(déjà en mémoire pour les mêmes série et période, donc laissées de côté : `cut' des nouvelles valeurs)"
@@ -1958,7 +2009,16 @@ program define maplestats_deflate, rclass
     }
     * Its own message: the user typed base(), not from().
 
-    capture maplestats_period, from(`base') to(`base')
+    local half = ustrregexm(strlower(strtrim("`base'")), "^([0-9]{4})[ -]?[hs]([12])$")
+    if `half' {
+        local half_year = ustrregexs(1)
+        local half_end = 6 * real(ustrregexs(2))
+        local base "`half_year'h`=`half_end' / 6'"
+        capture maplestats_period, from(`half_year'm`=`half_end' - 5') to(`half_year'm`half_end')
+    }
+    else {
+        capture maplestats_period, from(`base') to(`base')
+    }
     if _rc {
         maplestats_say error "option base(): type a year, a quarter or a month, such as 2020 or 2020m1" ///
             "option base() : tapez une année, un trimestre ou un mois, comme 2020 ou 2020m1"
@@ -2102,6 +2162,8 @@ program define maplestats_deflate, rclass
     local monthly = cond("`letter'" == "d", "mofd(`time')", cond("`letter'" == "m", "`time'", ///
         cond("`letter'" == "y", "(`time' - 1960) * 12", "`time' * `dated'")))
     local lacking
+    local deflated 0
+    local held 0
     local i 0
     foreach variable of local varlist {
         local new : word `++i' of `generate'
@@ -2175,6 +2237,24 @@ program define maplestats_deflate, rclass
         }
         quietly count if !missing(`new')
         local shown = cond(r(N) < `known', "error", "text")
+        local deflated = `deflated' + r(N)
+        local held = `held' + `known'
+        local told = r(N) > 0 | `: word count `varlist'' > 1
+
+        * The dates whose whole period has no index: with by(), its places are named below.
+
+        local unmatched
+        if r(N) < `known' & "`by'" == "" {
+            quietly summarize `time' if `touse' & !missing(`variable') & missing(`new')
+            local unmatched = strtrim(string(r(min), "`: format `time''"))
+            if r(max) > r(min) {
+                local unmatched "`unmatched' - `=strtrim(string(r(max), "`: format `time''"))'"
+            }
+            quietly count if !missing(`new')
+        }
+        if `"`macval(ms_place`i')'"' == "" | `"`geography'`by'"' != "" {
+            local ms_place`i'
+        }
         if `french' {
             notes `new': `variable' en dollars de `base' : multiplié par l'Indice des prix à la ///
                 consommation moyen de `base' et divisé par celui de chaque période. Ensemble, ///
@@ -2188,8 +2268,16 @@ program define maplestats_deflate, rclass
             if `"`macval(ms_warning`i')'"' != "" {
                 notes `new': Attention : `ms_warning`i''
             }
-            display as `shown' "(`new' : `variable' en dollars de `base', selon l'IPC " ///
+            if `told' display as `shown' "(`new' : `variable' en dollars de `base', selon l'IPC " ///
                 "d'ensemble, `lieu', d'après `time'; " r(N) " valeurs sur `known')"
+            if "`unmatched'" != "" & `told' {
+                display as error "(`new' est manquant là où l'IPC ne couvre pas toute la période : `unmatched')"
+            }
+            if `"`macval(ms_place`i')'"' != "" {
+                local warning `"`variable' porte sur `macval(ms_place`i')', déflaté avec l'IPC du Canada. Pour celui de ce lieu, ajoutez geography() ou by()."'
+                notes `new': `macval(warning)'
+                display as text `"(`macval(warning)')"'
+            }
         }
         else {
             notes `new': `variable' in `base' dollars: multiplied by the average Consumer ///
@@ -2203,8 +2291,16 @@ program define maplestats_deflate, rclass
             if `"`macval(ms_warning`i')'"' != "" {
                 notes `new': Warning: `ms_warning`i''
             }
-            display as `shown' "(`new': `variable' in `base' dollars, by the all-items CPI, " ///
+            if `told' display as `shown' "(`new': `variable' in `base' dollars, by the all-items CPI, " ///
                 "`where', matched on `time'; " r(N) " of `known' values)"
+            if "`unmatched'" != "" & `told' {
+                display as error "(`new' is missing where the CPI does not cover the whole period: `unmatched')"
+            }
+            if `"`macval(ms_place`i')'"' != "" {
+                local warning `"`variable' is for `macval(ms_place`i')', deflated with Canada's CPI. For that place's own, add geography() or by()."'
+                notes `new': `macval(warning)'
+                display as text `"(`macval(warning)')"'
+            }
         }
     }
     if "`by'" != "" {
@@ -2220,6 +2316,21 @@ program define maplestats_deflate, rclass
             local colon = cond(`french', " :", ":")
             display as error `"(`what' `by'`colon' `macval(named)')"'
         }
+    }
+
+    * No new variable without a single value.
+
+    if `deflated' == 0 {
+        drop `generate'
+        if `held' == 0 {
+            maplestats_say error "`varlist': no values to deflate" "`varlist' : aucune valeur à déflater"
+            exit 2000
+        }
+        local dates = cond("`unmatched'" == "", "", " (`unmatched')")
+        maplestats_say error ///
+            "the Consumer Price Index does not cover the whole period of any value of `varlist'`dates'" ///
+            "l'indice des prix à la consommation ne couvre la période entière d'aucune valeur de `varlist'`dates'"
+        exit 459
     }
 
     foreach new of local generate {

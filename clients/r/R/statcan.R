@@ -335,7 +335,9 @@ coordinate_members <- function(cube, coordinate, lang) {
       list(
         dimension = in_lang(dimension, "dimensionName", lang),
         member = in_lang(member, "memberName", lang),
-        unit_code = member[["memberUomCode"]]
+        unit_code = member[["memberUomCode"]],
+        place = startsWith(dimension$dimensionNameEn %||% "", "Geograph") ||
+          (dimension$dimensionPositionId == 1 && !is.null(member[["geoLevel"]]))
       )
     }
   }) |>
@@ -436,6 +438,7 @@ describe_series <- function(series, about, codes, lang) {
   series$context <- list(
     citation = statcan_citation(series, cube, lang),
     members = members,
+    geography = purrr::detect(members, "place")$member,
     unit = code_text(codes$unit, unit_code),
     scale = code_text(codes$scale, scale_code),
     series_title = if (!is.null(info)) in_lang(info, "SeriesTitle", lang),

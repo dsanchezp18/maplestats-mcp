@@ -94,6 +94,14 @@ test_that("an occasional table's periods are those of its title, or not known", 
     unit_problem("Dollars", "Canada; Fisher Chained Price Index (2012)", ""),
     "other"
   )
+  expect_equal(
+    unit_problem(
+      c("Index, 2012=100", "", "Poids de cent livres", "Dollars"),
+      c("Import; Volume index", "Monthly BCPI Total", "Bl\u00e9", "Canada"),
+      c("", "", "", "GDP in current and constant prices")
+    ),
+    c("real", "other", "other", "unknown")
+  )
 })
 
 test_that("maple_deflate() warns of a real or unknown unit and goes on", {
