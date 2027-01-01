@@ -27,6 +27,9 @@ final class Dates {
     private static final List<String> SHORT_MONTHS = Arrays.asList(
             "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec");
 
+    /** The day Stata counts from. */
+    private static final LocalDate FIRST = LocalDate.of(1960, 1, 1);
+
     /** The Stata display format of the unit the values count: %td, %tm, %tq or %ty. */
     final String format;
     final List<Object> values;
@@ -55,17 +58,21 @@ final class Dates {
             if (!any || !all) {
                 continue;
             }
-            if (format.equals("%ty") && !period || format.equals("%tm") && fiscalYears(texts)) {
+            String unit = unit(frequency);
+
+            // "2009-10" is October in a monthly or quarterly series, and a fiscal year elsewhere.
+            boolean months = "%tm".equals(unit) || "%tq".equals(unit);
+            if (format.equals("%ty") && !period || format.equals("%tm") && !months && fiscalYears(texts)) {
                 return null;
             }
 
-            // Statistics Canada dates a month or a quarter by its first day.
-            String unit = unit(frequency);
-            if (format.equals("%td") && period && firstDays && unit != null) {
+            // Statistics Canada dates a month or a quarter by its first day, or by its first month.
+            boolean days = format.equals("%td") && firstDays;
+            if (period && unit != null && (days || format.equals("%tm") && !unit.equals("%tm"))) {
                 List<Object> coarse = new ArrayList<>();
-                for (Object value : texts) {
-                    String text = Json.text(value).trim();
-                    coarse.add(text.isEmpty() ? null : convert(unit, LocalDate.parse(text)));
+                for (Object value : values) {
+                    coarse.add(value == null ? null : convert(unit, days
+                            ? FIRST.plusDays(((Double) value).longValue()) : FIRST.plusMonths(((Double) value).longValue())));
                 }
                 return new Dates(unit, coarse);
             }

@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.9}{...}
+{* *! maplestats 0.6.10}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -213,7 +213,8 @@ The variables are {cmd:date}, one per dimension, {cmd:vector_id}, {cmd:value}, {
 and {cmd:status}; {opt allvars} adds the other columns of the file, and {opt keep(names)} keeps only
 those named, which saves memory. Values are as published: {cmd:scale} says if they are in thousands,
 and so on. {cmd:status} holds the quality flags ({cmd:E} use with caution, {cmd:F} too unreliable,
-{cmd:x} confidential, {cmd:..} not available). {opt tsset} declares the panel.
+{cmd:x} confidential, {cmd:..} not available). {opt tsset} declares the panel; it needs dates, so it
+stops on a table whose periods stay text, such as fiscal years.
 
 {pstd}
 Statistics Canada answers some networks with a captcha, a check that only a person in a browser can
@@ -453,9 +454,10 @@ last dates are sent as the period to fetch. The options are also saved in the da
 need no update: the command reads them from the server.
 
 {pstd}
-{bf:Return codes.} 4: unsaved data in memory, and no {cmd:clear}. 110: the frame
-exists, and no {cmd:replace}. 111: {opt merge} found no time variable in memory that counts the
-same periods. 198: an option is wrong or missing. 459: several rows share a date. 498: the tool
+{bf:Return codes.} 4: unsaved data in memory, and no {cmd:clear}. 109: {opt tsset} found
+periods that are text, such as fiscal years. 110: the frame exists, and no {cmd:replace}. 111:
+{opt merge} found no time variable in memory that counts the same periods. 198: an option is
+wrong or missing. 459: several rows share a date. 498: the tool
 reported an error, and the message says how to fix the call. 602: the file exists,
 and no {cmd:replace}. 603: the file could not be read or written. 677: the server
 could not be reached or refused the request. 900: the result has more variables than
@@ -493,7 +495,7 @@ could not be reached or refused the request. 900: the result has more variables 
 {pstd}Rates in a frame of their own, kept in a folder for the next run{p_end}
 {phang}{cmd:. maplestats boc FXUSDCAD, last(250) frame(rates) cache(data)}{p_end}
 
-{pstd}A whole table from Statistics Canada, filtered to two provinces and two years{p_end}
+{pstd}A whole table from Statistics Canada, filtered to two provinces, from 2024 on{p_end}
 {phang}{cmd:. maplestats download 18-10-0004, geography("Alberta" "Ontario") products(All-items) from(2024) clear}{p_end}
 
 {pstd}Rows of a CMHC table and of a provincial file, kept for the next run{p_end}
