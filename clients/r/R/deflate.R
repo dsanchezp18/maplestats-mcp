@@ -284,6 +284,13 @@ index_covers <- function(index) {
   paste0("It runs from ", index$first, " to ", index$last, ".")
 }
 
+date_list <- function(days) {
+  paste0(
+    paste(utils::head(days, 5), collapse = ", "),
+    if (length(days) > 5) paste0(", ... ", max(days))
+  )
+}
+
 #' Put a column in constant dollars
 #'
 #' Adds a column with the values of another in the dollars of a base period. You
@@ -311,12 +318,12 @@ index_covers <- function(index) {
 #' It reads this in the unit, then in the names of the members, then in the
 #' table's title, in English or French. The column is deflated all the same.
 #'
-#' # Errors
+#' # Periods without an index
 #'
-#' It stops when the result cannot be computed: the index does not cover the
-#' whole base or the whole period of a value (such as the current year, or a
-#' month whose index is not out yet), or the index has longer periods than the
-#' data. The message gives the dates to filter.
+#' A value whose whole period the index does not cover, such as the current year
+#' or a month whose index is not out yet, is `NA` in the new column, and a
+#' warning gives the dates. It is an error when the index does not cover the
+#' base, covers no value, or has longer periods than the data.
 #'
 #' @param data A query, its tibble, or a data frame with a `ref_date` column of
 #'   dates. Rows in a downloaded table need `collect()` first.
@@ -410,14 +417,28 @@ maple_deflate <- function(data, column, base, index = all_items_cpi,
     level[rows] <- index_at(prices, data$ref_date[rows], span)
   }
   lacking <- sort(unique(data$ref_date[used & is.na(level)]))
-  if (length(lacking) > 0) {
+  if (any(used) && all(is.na(level[used]))) {
     maplestats_abort(paste0(
-      "The price index does not cover the whole period of ", length(lacking),
-      " dates of `", column, "`: ",
-      paste(utils::head(lacking, 5), collapse = ", "),
-      if (length(lacking) > 5) paste0(", ... ", max(lacking)), ". ",
-      index_covers(prices), " Leave them out with filter() on ref_date."
+      "The price index does not cover the whole period of any value of `",
+      column, "`: ", date_list(lacking), ". ", index_covers(prices)
     ))
+  }
+  if (length(lacking) > 0) {
+    text <- if (lang == "fr") {
+      c(
+        name, " est manquant l\u00e0 o\u00f9 l'indice des prix ne couvre pas ",
+        "toute la p\u00e9riode\u00a0: "
+      )
+    } else {
+      c(
+        name, " is missing where the price index does not cover the whole ",
+        "period: "
+      )
+    }
+    rlang::warn(
+      paste(c(text, date_list(lacking)), collapse = ""),
+      class = "maplestats_warning"
+    )
   }
 
   warn_of_column(data, column, facts[used, ], lang)

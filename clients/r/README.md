@@ -155,8 +155,8 @@ whole period it covers. The default index is the all-items CPI for Canada (table
 not used. The function refuses no column: it warns when one is already real (constant or
 chained dollars, "at 2017 prices", a volume index, a name ending in `_real`), is not an
 amount of money (a percentage, an index, a count, an exchange rate), has no known unit, or covers fiscal or academic
-years. It stops when the index does not cover the base or the whole period of a value,
-such as the current year, and says which dates to leave out. One index applies to every
+years. A value whose whole period the index does not cover, such as the current year, is
+`NA`, with a warning that gives the dates; a base it does not cover is an error. One index applies to every
 row: to give each province its own, deflate each province's rows apart.
 
 ### OSFI, IRCC and CRTC

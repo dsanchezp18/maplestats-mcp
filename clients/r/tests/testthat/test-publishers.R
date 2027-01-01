@@ -80,7 +80,10 @@ test_that("maple_deflate() averages the index over each whole period", {
   expect_equal(real$value_real, c(65, 65))
   real <- maple_deflate(wages, value, "2020-Q1", prices)
   expect_equal(real$value_real, c(20, 20))
-  expect_error(maple_deflate(wages, value, 2020, prices[-24, ]), "2021-01-01")
+  expect_warning(
+    real <- maple_deflate(wages, value, 2020, prices[-24, ]), "2021-01-01"
+  )
+  expect_equal(real$value_real, c(65, NA))
 })
 
 test_that("maple_deflate() warns of a real or unknown unit and goes on", {

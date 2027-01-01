@@ -66,12 +66,12 @@ A warning (class `maplestats_warning`) says when the column
 It reads this in the unit, then in the names of the members, then in the
 table's title, in English or French. The column is deflated all the same.
 
-# Errors
+# Periods without an index
 
-It stops when the result cannot be computed: the index does not cover the
-whole base or the whole period of a value (such as the current year, or a
-month whose index is not out yet), or the index has longer periods than the
-data. The message gives the dates to filter.
+A value whose whole period the index does not cover, such as the current year
+or a month whose index is not out yet, is `NA` in the new column, and a
+warning gives the dates. It is an error when the index does not cover the
+base, covers no value, or has longer periods than the data.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
