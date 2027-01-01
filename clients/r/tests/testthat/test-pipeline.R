@@ -269,7 +269,7 @@ test_that("a French Alberta page cut by the server is paged back", {
   server$override <- function(request) {
     body <- sent_body(request)
     if (identical(body$params$arguments$name, "ab_economic_get_table_fields") ||
-      identical(body$params$name, "ab_economic_get_table_fields")) {
+          identical(body$params$name, "ab_economic_get_table_fields")) {
       return(answer_with(list(columns = list()))(request))
     }
     if (body$method != "tools/call") {

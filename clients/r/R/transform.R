@@ -238,9 +238,9 @@ is_rate_unit <- function(unit, title = NULL) {
     "\\bf[\u00e9e]condit[\u00e9e]\\b|",
     "\\btaux de (?:natalit[\u00e9e]|mortalit[\u00e9e])"
   )
+  counted <- has_words(title, per_head) || has_words(title, vital)
   has_words(unit, "percent|pourcent|\\bbasis points?\\b|points de base|^%$") ||
-    (unit %in% c("rate", "taux") && !has_words(title, per_head) &&
-      !has_words(title, vital))
+    (unit %in% c("rate", "taux") && !counted)
 }
 
 # Refuses a sum of values that do not add up over time: rates, indexes, values
