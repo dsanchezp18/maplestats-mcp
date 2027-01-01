@@ -25,7 +25,7 @@ from maplestats_mcp.shared.i18n import pick
 from maplestats_mcp.shared.limits import join_limits
 from maplestats_mcp.shared.models import Provenance
 from maplestats_mcp.shared.newer_data import today
-from maplestats_mcp.shared.place_names import fold_name
+from maplestats_mcp.shared.place_names import fold_name, with_elisions, without_apostrophes
 from maplestats_mcp.shared.rate_limiter import get_limiter
 
 _LIMITER = get_limiter(
@@ -63,8 +63,14 @@ class Ownership(NamedTuple):
 
 def _key(text: str) -> str:
     """Words without case, accents or punctuation ("S.A." is "sa"), each led by a space."""
-    plain = fold_name(text).replace("'", "").replace(".", "")
+    plain = with_elisions(fold_name(text).replace(".", ""))
     return " " + " ".join(_NOT_WORD.sub(" ", plain).split())
+
+
+def _words(text: str) -> list[str]:
+    """The words asked for, as they start a word of _key()."""
+    plain = _NOT_WORD.sub(" ", without_apostrophes(fold_name(text).replace(".", "")))
+    return [f" {word}" for word in plain.split()]
 
 
 def parse(body: bytes) -> Ownership:
@@ -258,7 +264,7 @@ async def search_corporations(
     lang: str = "en",
 ) -> CorporationSearchResult:
     _check_page(limit, constants.SEARCH_LIMIT_MAX, offset, lang)
-    words = [f" {word}" for word in _key(name or "").split()]
+    words = _words(name or "")
     wanted = {
         "control": (country_of_control or "").strip().upper(),
         "province": (province or "").strip().upper(),

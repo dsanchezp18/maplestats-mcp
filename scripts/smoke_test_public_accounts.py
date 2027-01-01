@@ -37,6 +37,19 @@ async def main() -> int:
         print(f"QC: {english.total_matched:,} lines, same in French: {french.total_matched:,}")
         ok &= english.total_matched == french.total_matched > 1_000
 
+        # "Ville d'Ottawa": the word after an elision is found alone, with no row lost.
+        alone = await client.search_transfer_payments(recipient="ottawa", lang="fr", limit=1)
+        elided = await client.search_transfer_payments(recipient="d'ottawa", lang="fr", limit=1)
+        print(
+            f"'ottawa' in French: {alone.total_matched} lines, ${alone.total_amount:,.0f}; "
+            f"'d'ottawa': {elided.total_matched} lines, ${elided.total_amount:,.0f}"
+        )
+        ok &= alone.total_matched > elided.total_matched > 0
+
+        agriculture = await client.list_transfer_programs(department="agriculture", lang="fr")
+        print(f"'agriculture' in French: {agriculture.total_matched} programs")
+        ok &= agriculture.total_matched > 0
+
         for year, words in (("2017-2018", "nova scotia"), ("2002-2003", "ontario")):
             old = await client.search_transfer_payments(recipient=words, fiscal_year=year, limit=1)
             print(f"{year} {words!r}: {old.total_matched:,} lines, ${old.total_amount:,.0f}")

@@ -16,6 +16,7 @@ from maplestats_mcp.shared.fr_typography import fr_or_en
 
 # Hyphens and dashes of every length, the minus sign, and white space.
 _JOINERS = re.compile(r"[\s\-\u2010-\u2015\u2212]+")
+_APOSTROPHES = re.compile("['\u2019]")
 
 
 def fold_name(text: str) -> str:
@@ -23,6 +24,22 @@ def fold_name(text: str) -> str:
     decomposed = unicodedata.normalize("NFKD", text)
     plain = "".join(c for c in decomposed if not unicodedata.combining(c)).casefold()
     return _JOINERS.sub(" ", plain).strip()
+
+
+def without_apostrophes(text: str) -> str:
+    """Each apostrophe, straight or curly, dropped: "Quails' Gate" is "quails gate"."""
+    return _APOSTROPHES.sub("", text)
+
+
+def with_elisions(text: str) -> str:
+    """without_apostrophes(text) and, after it, the text with a space for each apostrophe.
+
+    A name kept this way is found by "ottawa" as well as "d'ottawa" in "Ville d'Ottawa".
+    """
+    joined = without_apostrophes(text)
+    if joined == text:
+        return text
+    return f"{joined} {_APOSTROPHES.sub(' ', text)}"
 
 
 def closest_note(wanted: str, names: Iterable[str], lang: str) -> str | None:
