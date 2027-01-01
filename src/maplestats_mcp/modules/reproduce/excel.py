@@ -712,8 +712,9 @@ def render_excel(spec: Spec, tool: str) -> tuple[str, list[str]] | None:
             '        Long, "value", each try Number.From([cell][v], "en-US") otherwise null, type number\n'
             "    ),\n"
             '    Tidy = Table.RenameColumns(Table.SelectColumns(Valued, {"d", "series", "value"}), {{"d", "date"}}),\n'
+            '    Ordered = Table.Sort(Tidy, {{"series", Order.Ascending}, {"date", Order.Ascending}}),\n'
         )
-        last = "Tidy"
+        last = "Ordered"
     prepare.append(_cleaning(last))
     prepare.append(_specific("" if native else spec.source))
     check = (

@@ -1307,6 +1307,7 @@ def _julia_transform(plan: _Plan) -> Code:
         "        for (key, group) in pairs(groupby(levels, :series))\n"
         "    ],\n"
         ")\n"
+        "sort!(data, [:series, :period])\n"
     )
     return Code(["DataFrames", "Dates"], body)
 

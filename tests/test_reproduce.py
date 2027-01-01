@@ -2037,3 +2037,13 @@ async def test_a_windows_1252_csv_is_read_with_that_encoding(httpx_mock):
 def test_r_column_name_cannot_leave_its_identifier():
     assert _r_column('a`); system("x") #') == '.data[["a`); system(\\"x\\") #"]]'
     assert _r_column("a\\`b") == '.data[["a\\\\`b"]]'
+
+
+async def test_valet_long_table_is_sorted_by_series_and_date():
+    # Valet answers recent=N newest first, so the last row was not the latest.
+    result = await client.reproduce(
+        "boc_get_observations", {"series_names": ["FXUSDCAD"], "recent": 5}
+    )
+    code = _by_language(result)
+    assert "arrange(series, date)" in code["r"]
+    assert '.sort("series", "date")' in code["python"] and "sort series date" in code["stata"]

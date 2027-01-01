@@ -312,9 +312,10 @@ def _derived(spec: Spec) -> str:
 
 
 def _sort(spec: Spec) -> str:
-    if not spec.sort_by:
+    column = spec.sort_by or ("d" if spec.source == "valet" else "")
+    if not column:
         return ""
-    name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", spec.sort_by)
+    name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", column)
     name = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
     direction = "descend" if spec.sort_descending else "ascend"
     flip = "  order = flipud(order);\n" if spec.sort_descending else ""
