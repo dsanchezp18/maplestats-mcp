@@ -21,8 +21,9 @@
 #' [maple_trade()], [maple_census()], [maple_climate()], [maple_worldbank()]
 #' and [maple_oecd()].
 #'
-#' Underneath, [maple_search_tools()], [maple_get_data()], [maple_call_tool()]
-#' and [maple_reproduce_code()] reach every tool of the server.
+#' Underneath, [maple_search_tools()], [maple_plan_query()], [maple_get_data()],
+#' [maple_call_tool()] and [maple_reproduce_code()] reach every tool of the
+#' server, and need it too.
 #'
 #' @keywords internal
 #' @importFrom rlang %||% .data

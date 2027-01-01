@@ -691,7 +691,9 @@ warning_text <- function(payload, empty = FALSE) {
     named <- purrr::map_chr(utils::head(failed, 5), \(item) {
       fields <- item[names(item) != "reason"]
       reason <- item[["reason"]] %||% "no reason given"
-      which <- paste(names(fields), purrr::map_chr(fields, scalar_text))
+      which <- paste(names(fields), purrr::map_chr(fields, \(field) {
+        paste(purrr::map_chr(unlist(field), cell_text), collapse = ", ")
+      }))
       paste0(paste(which, collapse = " "), ": ", reason)
     })
     more <- length(failed) - length(named)

@@ -15,6 +15,19 @@ new_query <- function(kind, tool, arguments, client, lang = "en") {
 # The computations asked for, without the ones left at their default.
 computations <- function(transform, frequency, aggregation, window,
                          index_base) {
+  call <- rlang::caller_env()
+  if (!is.null(frequency)) {
+    frequency <- rlang::arg_match0(
+      frequency, names(frequency_ppy),
+      error_call = call
+    )
+  }
+  if (!is.null(aggregation)) {
+    aggregation <- rlang::arg_match0(
+      aggregation, c("average", "sum", "end_of_period"),
+      error_call = call
+    )
+  }
   asked <- purrr::compact(list(
     transform = transform,
     frequency = frequency,
@@ -42,8 +55,12 @@ transforms <- c(
 #' `ggplot2::ggplot()`, `as.data.frame()`, `as_tibble()`, `write.csv()`,
 #' `head()`, `tail()`, [maple_citation()], `mutate()`, `select()`, `rename()`,
 #' `arrange()`, `group_by()`, `summarise()`, `count()`, `distinct()`, `pull()`
-#' and joins that start from the query need no `collect()`. Code that reads the
-#' object itself (`$`, `[`, `nrow()`, `summary()`, `lm()`) does:
+#' joins that start from the query, `$`, `[`, `nrow()` and `summary()` need no
+#' `collect()`. Other `dplyr` verbs (`slice()`, `slice_head()`, `slice_min()`,
+#' `slice_max()`, `slice_sample()`, `relocate()`, `rename_with()`,
+#' `transmute()`, `reframe()`, `tally()`, `add_count()`, `rowwise()`,
+#' `group_split()`, `semi_join()`, `anti_join()`, `cross_join()`,
+#' `nest_join()`, `ungroup()`), `tidyr` verbs and functions such as `lm()` do:
 #' [dplyr::collect()] gives the tibble.
 #'
 #' `filter()` conditions on a dimension of a table (`geo == "Canada"`,
@@ -61,8 +78,12 @@ transforms <- c(
 #' not the last `n` rows as it does on a tibble (a message says so when there
 #' are several series). Without it
 #' and without a date condition, `collect()` returns the whole history, in
-#' several requests when one is too large. Other verbs (`mutate()`,
-#' `summarise()`, `arrange()` and so on) run the query and then apply.
+#' several requests when one is too large. The other verbs that need no
+#' `collect()` run the query and then apply.
+#'
+#' `filter()` on the collected tibble takes the same dimension names and dates
+#' (`ref_date >= "2024-03"`). There, as in `dplyr`, a column comes before a
+#' variable of yours with the same name; write `.env$x` for the variable.
 #'
 #' A request for more than 300 series stops with an error: narrow it, or use
 #' [maple_download()].
@@ -81,18 +102,18 @@ transforms <- c(
 #' @param transform A computation from the published levels:
 #'   `"level"` (none), `"diff"`, `"pct_change"`, `"yoy_diff"`,
 #'   `"yoy_pct_change"`, `"annualized_pct_change"`, `"index"` or
-#'   `"moving_average"`. It comes back in `transformed_value` (Bank of Canada:
-#'   `transformed_<series>`); `value` stays as published.
+#'   `"moving_average"`. It comes back in `transformed_value`; `value` stays as
+#'   published.
 #' @param frequency `"monthly"`, `"quarterly"` or `"annual"`, to combine
-#'   periods.
+#'   periods; `value` is then the combined level.
 #' @param aggregation How periods combine: `"average"` (the default),
 #'   `"sum"` or `"end_of_period"`.
-#' @param window Periods in a moving average.
+#' @param window Periods in a moving average, or to average a change over.
 #' @param index_base The period equal to 100, e.g. `"2020"`.
 #' @param lang `"en"` or `"fr"`: the language of member names and labels.
-#' @param client A client from [maple_client()], for what needs the MapleStats
-#'   server. StatCan, Bank of Canada and CMHC data are read from the publisher,
-#'   without it; only [maple_code()] uses it for them.
+#' @param client A client from [maple_client()]. These data are read from the
+#'   publisher, without the MapleStats server; only [maple_code()] uses the
+#'   client for them.
 #' @return A query object (class `maplestats_query`). `collect()` on it gives a
 #'   tibble, one row per series and period: `ref_date` (a Date), one column per
 #'   dimension of a table, `value`, `unit`, `scale`, `status`, `symbol` and
@@ -155,6 +176,11 @@ maple_series <- function(series,
                          client = maple_default_client()) {
   lang <- rlang::arg_match(lang)
   transform <- rlang::arg_match0(transform, transforms)
+  if (length(series) == 0 || anyNA(series)) {
+    maplestats_abort(
+      "`series` is one or more series names or vector numbers, none missing."
+    )
+  }
   asked <-
     computations(transform, frequency, aggregation, window, index_base)
 
@@ -187,9 +213,11 @@ maple_series <- function(series,
 
 #' A query for any of the server's tools
 #'
-#' For sources without a function of their own. Give the tool's arguments here;
-#' `dplyr` verbs then apply to what it returns, after [dplyr::collect()]. Find
-#' tools and their arguments with [maple_search_tools()].
+#' For sources without a function of their own. Needs the MapleStats server.
+#' Give the tool's arguments here: they alone decide what is fetched.
+#' `filter()`, `slice_tail()` and the other verbs then apply to the rows it
+#' returns, as on a [maple_table()] query. Find tools and their arguments with
+#' [maple_search_tools()].
 #'
 #' A row of [maple_search()] carries its tool and arguments, so it can be given
 #' instead of a tool name; arguments in `...` are added to the row's, for those
@@ -248,7 +276,9 @@ maple_members <- function(table, lang = c("en", "fr"),
 #' The citation of a result
 #'
 #' @param x A query, a tibble from [dplyr::collect()] or [maple_get_data()], or
-#'   the dataset from [maple_download()].
+#'   the dataset from [maple_download()], before or after `filter()`,
+#'   `select()`, `mutate()`, `arrange()` and the like. `summarise()` and
+#'   `count()` drop the citation.
 #' @return A character vector, one element per distinct citation.
 #' @examplesIf interactive()
 #' library(dplyr)
@@ -265,7 +295,7 @@ maple_citation <- function(x) {
   if (is.null(citation)) {
     maplestats_abort(paste0(
       "No citation here: pass the result of collect(), maple_get_data() or ",
-      "maple_download() itself. summarise() and joins drop it."
+      "maple_download(). summarise() and count() drop it."
     ))
   }
   citation
@@ -277,6 +307,8 @@ maple_citation <- function(x) {
 #' package. It works on a query and on a collected tibble. Steps that ran on
 #' your machine (a condition on `value`, for example) are not in the script:
 #' they are listed in a comment at its top.
+#'
+#' Needs the MapleStats server, which writes the script, for every source.
 #'
 #' @param x A query, or a tibble from [dplyr::collect()] or [maple_get_data()].
 #' @param language `"r"`, `"python"`, `"stata"`, `"julia"`, `"sas"`,

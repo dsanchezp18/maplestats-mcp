@@ -124,8 +124,11 @@ maple_series("FXUSDCAD") |>
 
 `$`, `[`, `nrow()`, `dim()` and `summary()` run it too. You do need
 `collect()` for functions that read the object's structure (`lm()`, `tidyr`
-verbs), for `slice()`, `slice_head()`, `relocate()`, `semi_join()`,
-`anti_join()` and `ungroup()`, and for `maple_download()`'s `arrow` dataset.
+verbs), for `maple_download()`'s `arrow` dataset, and for the other `dplyr` verbs:
+`slice()`, `slice_head()`, `slice_min()`, `slice_max()`, `slice_sample()`,
+`relocate()`, `rename_with()`, `transmute()`, `reframe()`, `tally()`,
+`add_count()`, `rowwise()`, `group_split()`, `semi_join()`, `anti_join()`,
+`cross_join()`, `nest_join()` and `ungroup()`. On a query, those stop and say so.
 
 ### OSFI, IRCC and CRTC
 
@@ -222,6 +225,9 @@ How `filter()` works:
   `"2024-Q1"` mean the whole period.
 * Anything else (on `value`, or across columns) is applied after the rows
   arrive.
+* On a collected tibble, `filter()` takes the same dimension names and dates. There a
+  column comes before a variable of yours with the same name, as in `dplyr`; `.env$x`
+  is always the variable. `maple_download()` takes the dates, and its columns by name.
 * `slice_tail(n = )` on a query keeps the latest `n` periods of **each
   series** (a message says so when there are several), and so it does on
   `maple_download()`, before `select()` or `summarise()`. After `collect()` it is
@@ -233,7 +239,8 @@ return part of a result, and a query is limited to 300 series: beyond that, use
 `maple_download()`.
 
 CMHC, Alberta and Quebec take the same verbs, applied to their own columns.
-Quebec tables arrive as the publisher lays them out. For British Columbia, use
+Quebec tables arrive as the publisher lays them out, in French unless you give
+`lang = "en"`. For British Columbia, use
 the [bcdata](https://github.com/bcgov/bcdata) package; this one does not repeat
 it. Other sources are reachable with `maple_query()`.
 
@@ -328,7 +335,7 @@ nested fields into `parent_child` columns and cleans names to snake_case, as
 `janitor::clean_names()` does. It does not convert types: parse dates with
 `lubridate::ymd()` yourself. The attributes are `citation`, `provenance`,
 `left_out` (fields of the result beside the rows), `tool` and `arguments`;
-`summarise()` and joins drop them, so read them before those. The rows of
+`summarise()` drops them, so read them before it. The rows of
 a SQL query tool (`wds_query_series`) are read by column name; a query that matches
 nothing gives an empty tibble with those columns.
 

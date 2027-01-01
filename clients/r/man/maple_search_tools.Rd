@@ -8,22 +8,22 @@ maple_search_tools(query, client = maple_default_client(), detail = "full")
 }
 \arguments{
 \item{query}{What you need, in plain English or French, e.g.
-`"Calgary rent index"`.}
+\code{"Calgary rent index"}.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}.}
 
-\item{detail}{`"full"` (the default) for each tool's whole description
-and input schema, or `"brief"` for a one-line description and the
+\item{detail}{\code{"full"} (the default) for each tool's whole description
+and input schema, or \code{"brief"} for a one-line description and the
 one-line argument signature.}
 }
 \value{
-A tibble with one row per tool, best match first: `name`,
-  `description`, `arguments` (the one-line signature, `NA` with
-  `detail = "full"`) and `input_schema` (JSON text, `NA` with
-  `detail = "brief"`).
+A tibble with one row per tool, best match first: \code{name},
+\code{description}, \code{arguments} (the one-line signature, \code{NA} with
+\code{detail = "full"}) and \code{input_schema} (JSON text, \code{NA} with
+\code{detail = "brief"}).
 }
 \description{
-Search the server's tools
+Needs the MapleStats server.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

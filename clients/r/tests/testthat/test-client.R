@@ -611,6 +611,8 @@ test_that("a status that is not 2xx raises", {
 })
 
 test_that("url and token come from the environment", {
+  # req_get_headers() is that recent.
+  skip_if_not_installed("httr2", "1.2.0")
   withr::local_envvar(
     MAPLESTATS_URL = "https://self.hosted/mcp",
     MAPLESTATS_TOKEN = "secret"
@@ -735,6 +737,15 @@ test_that("refused series warn once", {
       "wds_get_data_from_vectors: 2 series not returned (vector_id 2: No such ",
       "vector.; vector_id 3: No such vector.)."
     )
+  )
+})
+
+test_that("a failed entry may list several sources", {
+  expect_match(
+    warning_text(list(failed = list(
+      list(reason = "timeout", sources = list("abs", "ilo"))
+    ))),
+    "sources abs, ilo: timeout"
   )
 })
 
