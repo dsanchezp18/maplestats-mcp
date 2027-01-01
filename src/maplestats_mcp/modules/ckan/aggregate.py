@@ -49,7 +49,7 @@ _FUNCTIONS = ("sum", "avg", "min", "max", "count")
 # Other ways a metric is written: "SUM(col)", "mean:col", "count(*)", "count:*".
 _FUNCTION_NAMES = {"total": "sum", "mean": "avg", "average": "avg"}
 # _parse_metrics trims the column, so the pattern does not.
-_CALL_FORM = re.compile(r"^([A-Za-z]+)\s*\((.*)\)$")
+_CALL_FORM = re.compile(r"^([A-Za-z]+)\s*\((.*)\)$", re.DOTALL)
 _RESOURCE_URL = re.compile(r"^https?://\S*/resource/([A-Za-z0-9-]+)\S*$")
 _RESOURCE_URL_MAX_CHARS = 1_000
 _NUMERIC_TYPES = frozenset(

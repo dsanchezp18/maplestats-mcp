@@ -298,3 +298,7 @@ async def test_scan_rejects_missing_page_instead_of_returning_partial_totals(
     _page(httpx_mock, [], 12, 10)
     with pytest.raises(UpstreamError):
         await aggregate.datastore_aggregate("toronto", _TTC, group_by=["Code"])
+
+
+def test_a_metric_written_over_several_lines_is_read():
+    assert aggregate._parse_metrics(["SUM(\nAmount\n)"], "en")[0].column == "Amount"

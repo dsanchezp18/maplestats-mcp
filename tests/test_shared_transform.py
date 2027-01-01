@@ -14,6 +14,7 @@ import pytest
 from maplestats_mcp.shared.errors import InvalidInput
 from maplestats_mcp.shared.transform import (
     TransformRequest,
+    adds_up,
     aggregate,
     extra_months,
     infer_periods_per_year,
@@ -717,3 +718,15 @@ def test_a_base_with_only_its_last_weeks_is_still_refused():
     rows = [(date(2020, 11, 4 + 7 * n), 50.0) for n in range(4)] + [(date(2020, 12, 30), 50.0)]
     with pytest.raises(InvalidInput, match="no complete data"):
         transform_series(rows, source_ppy=None, transform="index", index_base="2020")
+
+
+def test_indexes_exchange_rates_and_per_head_rates_do_not_add_up():
+    # Units and titles as Valet and StatCan give them (13-10-0418 has only "Rate").
+    for unit, title in (
+        (None, "Monthly BCPI Total - v52673496"),
+        ("Canadian dollars per US dollar", "USD/CAD"),
+        ("Rates per 1,000 population", "Crude divorce rate"),
+    ):
+        assert not adds_up(is_rate_unit(unit, title), unit, title)
+    assert not is_rate_unit("Rate", "Canada;Total fertility rate per female")
+    assert adds_up(False, "Canadian dollars per capita", "Spending per person")
