@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.15}{...}
+{* *! maplestats 0.6.16}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -205,11 +205,13 @@ code.
 
 {pstd}
 Un ou plusieurs {it:outils} lisent chacune des autres sources, et chaque outil a ses propres
-options. Trouvez un outil avec {cmd:maplestats search}, affichez ses options avec
+options. Trouvez un outil avec {cmd:maplestats search}, qui
+donne les descriptions des outils en anglais, affichez ses options avec
 {cmd:maplestats describe} et chargez ses lignes avec {cmd:maplestats get}.
 
 {pstd}
-{cmd:maplestats} exige Stata 17 ou une version plus récente et une connexion Internet. La
+{cmd:maplestats} exige Stata 17 ou une version plus récente et une connexion Internet. Elle a
+été testée avec Stata 18 pour Windows. La
 commande utilise la version de Java fournie avec Stata : il n'y a rien d'autre à
 installer.
 
@@ -329,7 +331,8 @@ variable du nom de la nouvelle, elle s'arrête : nommez la nouvelle série.
 fait sur la date et sur les dimensions à plusieurs membres, comme {cmd:geographie}, ou dont
 le membre tapé figure parmi d'autres dans les données en mémoire. Les
 données en mémoire doivent avoir une variable texte du même nom, avec les noms du tableau;
-la commande énumère ceux pour lesquels elle n'a pas de lignes. La nouvelle variable porte le
+la commande énumère ceux pour lesquels elle n'a pas de lignes, et s'arrête quand
+votre variable qui contient le membre tapé porte un autre nom. La nouvelle variable porte le
 nom donné dans {opt names()}, sinon celui du membre tapé.
 
 {phang}
@@ -362,7 +365,7 @@ variable qui contient plusieurs séries, ou avec les lignes d'autres sources, ri
 de côté, et la commande dit quand des lignes ou des dates se répètent. Rien n'est laissé de
 côté non plus dans une variable par série dont les valeurs ont changé depuis que
 {cmd:maplestats} les a chargées, par exemple avec {helpb append} ou {helpb drop} de Stata :
-elle peut contenir une autre série.
+elle peut contenir une autre série, et la commande le dit.
 
 {phang}
 {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} met les lignes dans un nouveau
@@ -593,6 +596,7 @@ dans {cmd:r()} :
 {synopt:{cmd:r(k)}}nombre de variables{p_end}
 {synopt:{cmd:r(n_citations)}}nombre de citations{p_end}
 {synopt:{cmd:r(n_available)}}nombre de lignes que la source a pour l'appel; plus que de lignes chargées quand il en manque{p_end}
+{synopt:{cmd:r(n_matched)}}le même nombre, sous son nom de la version 0.5.0{p_end}
 {synopt:{cmd:r(n_merged)}}avec {opt merge}, observations qui ont trouvé leur période{p_end}
 {synopt:{cmd:r(n_unmatched)}}avec {opt merge}, observations qui ne l'ont pas trouvée{p_end}
 {synopt:{cmd:r(n_failed)}}nombre de séries qui n'ont pas pu être lues{p_end}
@@ -618,7 +622,8 @@ premières){p_end}
 {pstd}
 {cmd:maplestats table} y ajoute {cmd:r(table)}, {cmd:r(title)}, {cmd:r(dimensions)},
 {cmd:r(vectors)} et {cmd:r(n_missing)}, le nombre de combinaisons de membres pour lesquelles
-le tableau n'a pas de série. {cmd:maplestats find} enregistre {cmd:r(N)}, {cmd:r(tables)} et
+le tableau n'a pas de série, et {cmd:r(place)}, le membre de la première dimension du tableau,
+le plus souvent la géographie, pour la première série. {cmd:maplestats find} enregistre {cmd:r(N)}, {cmd:r(tables)} et
 {cmd:r(series)}. {cmd:maplestats deflate} enregistre {cmd:r(varlist)}, {cmd:r(base)},
 {cmd:r(geography)} et {cmd:r(timevar)}.
 

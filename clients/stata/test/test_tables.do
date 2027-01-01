@@ -507,6 +507,7 @@ quietly set obs 4
 replace date = tm(2022m1) + _n - 1
 maplestats vector p=v1211, from(2022) to(2022m5) append
 assert _N == 5 & !missing(p)
+assert "`: type p'" == "double"
 
 * In stacked data the empty rows are another unit's: new rows, and nothing filled
 
