@@ -1775,6 +1775,7 @@ async def _check_boc(
     cited_ppy = parse_period(figure.period)[1]
     days = [day for day, v in published if v is not None]
     code = _valet_frequency_code(window, name, days)
+    brief = (getattr(window, "series", None) or {}).get(name)
     source_ppy = FREQUENCY_PPY.get(code) if code is not None else None
     if (
         values
@@ -1808,7 +1809,7 @@ async def _check_boc(
                 None,
                 lang,
                 latest_day=latest_obs.ref_date if latest_obs else None,
-                total_ok=not is_rate_unit(info.unit if (info := window.series.get(name)) else None),
+                total_ok=not is_rate_unit(getattr(brief, "unit", None)),
             )
         )
     elif not values:
