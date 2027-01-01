@@ -34,6 +34,11 @@ GroupBy = Literal[
 DisclosureGroupArg = Literal["ministers", "senior_officials"]
 InstrumentTypeArg = Literal["contract", "amendment", "standing_offer"]
 AgreementTypeArg = Literal["grant", "contribution", "other"]
+DispositionArg = Literal[
+    "all_disclosed", "disclosed_in_part", "all_excluded", "all_exempted", "no_records"
+]
+AddresseeArg = Literal["minister", "deputy_head"]
+ActionRequiredArg = Literal["decision", "information", "signature"]
 
 
 class RecordSource(BaseModel):
@@ -289,4 +294,70 @@ class DatasetInfo(BaseModel):
 
 class DatasetList(BaseModel):
     datasets: list[DatasetInfo]
+    provenance: Provenance
+
+
+class AccessRequestRecord(BaseModel):
+    request_number: str | None = Field(
+        default=None, description="The institution's file number, to quote when asking for a copy."
+    )
+    year: int | None = Field(default=None, description="Calendar year the request was closed.")
+    month: int | None = Field(default=None, description="Month the request was closed (1-12).")
+    summary: str | None = Field(default=None, description="What was asked for.")
+    disposition: str | None = Field(
+        default=None,
+        description="DA all disclosed, DP disclosed in part, EC all excluded, EX all exempted, "
+        "NE no records exist.",
+    )
+    disposition_label: str | None = None
+    pages: int | None = Field(default=None, description="Pages released (0 when none were).")
+    comments: str | None = None
+    department: Department
+    source: RecordSource
+
+
+class BriefingNoteRecord(BaseModel):
+    tracking_number: str | None = Field(
+        default=None, description="Reference number, to quote in an access to information request."
+    )
+    title: str | None = None
+    date_received: str | None = Field(
+        default=None, description="Date received in the addressee's office, as published."
+    )
+    date_after_today: bool = Field(
+        default=False,
+        description="True when the published date is in the future: a typing error at the source.",
+    )
+    addressee: str | None = Field(default=None, description="M minister, D deputy head.")
+    addressee_label: str | None = None
+    action_required: str | None = Field(
+        default=None, description="D for decision, I for information, S for signature."
+    )
+    action_required_label: str | None = None
+    originating_sector: str | None = None
+    additional_information: str | None = None
+    department: Department
+    source: RecordSource
+
+
+class _DocumentPage(BaseModel):
+    total_matched: int = Field(description="Rows matching every filter.")
+    returned_count: int
+    offset: int
+    limit: int
+    filters: dict[str, str | int | float | bool | list[str]] = Field(
+        default_factory=dict, description="The filters applied."
+    )
+    dataset_url: str
+    search_page_url: str = Field(description="The government's own search page for this table.")
+    resource_id: str
+
+
+class AccessRequestSearchResult(_DocumentPage):
+    records: list[AccessRequestRecord]
+    provenance: Provenance
+
+
+class BriefingNoteSearchResult(_DocumentPage):
+    records: list[BriefingNoteRecord]
     provenance: Provenance

@@ -28,7 +28,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
-DatasetKey = Literal["contracts", "grants", "travel", "hospitality"]
+DatasetKey = Literal[
+    "contracts", "grants", "travel", "hospitality", "access_requests", "briefing_notes"
+]
 
 BASE_URL = "https://open.canada.ca/data/api/3/action/"
 DATASET_PAGE = "https://open.canada.ca/data/{lang}/dataset/{id}"
@@ -176,7 +178,72 @@ DATASETS: dict[str, DatasetSpec] = {
     spec.key: spec for spec in (CONTRACTS, GRANTS, TRAVEL, HOSPITALITY)
 }
 
+# The two tables below list documents, not spending: no amount column, so they are
+# left out of DATASETS (which disclosure_summarize and disclosure_list_datasets
+# read) and served by records.py. Read live 2026-12-31:
+#
+# - access requests (208,224 rows, closed from 2011 on): no date column, only
+#   `year` and `month`, both text and month unpadded ("9", "10"), so sorting on
+#   month puts September after December. No row has a blank year or month.
+# - briefing notes (164,585 rows): date_received is ISO, but 4 rows are dated
+#   after that day (up to 2029-11-09) and one is 1900-01-02: typing errors by the
+#   department, which a newest-first sort puts on top.
+# - per-column `q` works on both, as on the tables above.
+ACCESS_REQUESTS = DatasetSpec(
+    key="access_requests",
+    title_en="Completed Access to Information Request Summaries",
+    title_fr="Sommaires des demandes d'accès à l'information complétées",
+    dataset_id="0797e893-751e-4695-8229-a5066e4fe43c",
+    resource_id="19383ca2-b01a-487d-88f7-e1ffbc7d39c2",
+    search_url_en="https://open.canada.ca/en/search/ati",
+    search_url_fr="https://ouvert.canada.ca/fr/search/ati",
+    value_field="",
+    date_field="year",
+    freshness_en="published monthly, within 30 days after the end of the month",
+    freshness_fr="publié chaque mois, dans les 30 jours suivant la fin du mois",
+)
+ACCESS_FIRST_YEAR = 2011  # the schema refuses an earlier year
+
+BRIEFING_NOTES = DatasetSpec(
+    key="briefing_notes",
+    title_en="Proactive Disclosure - Briefing Note Titles and Numbers",
+    title_fr="Divulgation proactive - Titres et numéros des notes d'information",
+    dataset_id="ee9bd7e8-90a5-45db-9287-85c8cf3589b6",
+    resource_id="299a2e26-5103-4a49-ac3a-53db9fcc06c7",
+    search_url_en="https://search.open.canada.ca/briefingt",
+    search_url_fr="https://rechercher.ouvert.canada.ca/notesdinfo",
+    value_field="",
+    date_field="date_received",
+    freshness_en="published monthly by each organization",
+    freshness_fr="publié chaque mois par chaque organisation",
+)
+
 # Code lists from the recombinant schemas (choices), English and French.
+DISPOSITIONS = {
+    "DA": ("All disclosed", "Communication totale"),
+    "DP": ("Disclosed in part", "Communication partielle"),
+    "EC": ("All excluded", "Exclusion totale"),
+    "EX": ("All exempted", "Exception totale"),
+    "NE": ("No records exist", "Aucun document n'existe"),
+}
+DISPOSITION_ARGS = {
+    "all_disclosed": "DA",
+    "disclosed_in_part": "DP",
+    "all_excluded": "EC",
+    "all_exempted": "EX",
+    "no_records": "NE",
+}
+ADDRESSEES = {
+    "D": ("Deputy head or equivalent", "Administrateur général ou équivalent"),
+    "M": ("Minister", "Ministre"),
+}
+ADDRESSEE_ARGS = {"minister": "M", "deputy_head": "D"}
+ACTIONS_REQUIRED = {
+    "D": ("For decision", "Décision attendue"),
+    "I": ("For information", "Pour information"),
+    "S": ("For signature", "Pour signature"),
+}
+ACTION_REQUIRED_ARGS = {"decision": "D", "information": "I", "signature": "S"}
 INSTRUMENT_TYPES = {
     "A": ("Amendment", "Modification"),
     "C": ("Contract", "Marché"),

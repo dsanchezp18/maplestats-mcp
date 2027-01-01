@@ -899,7 +899,24 @@ statistics, Canada …
 ## Proactive Disclosure (government-wide)
 
 **Status:** Shipped (`disclosure_*` for contracts, grants and contributions,
-travel and hospitality; the other tables via `ckan_datastore_search`).
+travel, hospitality, completed access to information requests and briefing note
+titles; the other tables via `ckan_datastore_search`).
+
+**Access requests and briefing notes, added 2026-12-31.** Two more tables
+(`records.py`), both OGL - Canada, already readable through
+`ckan_datastore_search` but not found by `search_tools`: Completed Access to
+Information Request Summaries (`0797e893-751e-4695-8229-a5066e4fe43c` /
+`19383ca2-b01a-487d-88f7-e1ffbc7d39c2`, 208,224 rows) and Briefing Note Titles
+and Numbers (`ee9bd7e8-90a5-45db-9287-85c8cf3589b6` /
+`299a2e26-5103-4a49-ac3a-53db9fcc06c7`, 164,585 rows). Codes come from the
+packages' recombinant schemas. Read live that day:
+
+- Access requests have no date, only `year` and `month`, and `month` is unpadded
+  text: "month desc" puts 9 before 12. The module reads October to December and
+  January to September as separate groups. No row has a blank year or month.
+- Four briefing notes are dated after that day (up to 2029-11-09) and one
+  1900-01-02. They are kept as published, and `date_after_today` marks the former.
+- `umd_number` in the access table is not in its schema, so it is left out.
 
 **Dedicated module, 2026-11-03.** `modules/proactive_disclosure/` (6 tools,
 prefix `disclosure_`) reads the four government-wide DataStore tables that

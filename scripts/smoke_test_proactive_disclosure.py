@@ -13,7 +13,7 @@ import time
 
 from _smoke_common import skip_outage, skip_reloading, verdict
 
-from maplestats_mcp.modules.proactive_disclosure import client
+from maplestats_mcp.modules.proactive_disclosure import client, records
 
 
 def _money(value: float | None) -> str:
@@ -168,6 +168,29 @@ async def main() -> int:
         print("OK: WAGE grants and contributions by province (latest per agreement):")
         for group in provinces.groups:
             print(f"   {group.key}: {group.count:,} agreements, {_money(group.total_value)}")
+
+        requests = await records.search_access_requests(limit=100)
+        closed = [(r.year or 0, r.month or 0) for r in requests.records]
+        print(f"\nOK: search_access_requests: {requests.total_matched:,}, newest {closed[0]}")
+        ok &= requests.total_matched > 200_000 and len(closed) == 100
+        ok &= closed == sorted(closed, reverse=True)
+        # Every year and month group together must hold every row, or a page would miss some.
+        last = await records.search_access_requests(limit=5, offset=requests.total_matched - 5)
+        print(f"OK: last page: {[(r.year, r.month) for r in last.records]}")
+        ok &= last.returned_count == 5
+        housing = await records.search_access_requests(text="housing", disposition="no_records")
+        ok &= housing.total_matched > 0 and all(r.disposition == "NE" for r in housing.records)
+
+        notes = await records.search_briefing_notes(
+            title="logement", department="finances", addressee="minister", lang="fr", limit=3
+        )
+        print(f"OK: search_briefing_notes: {notes.total_matched}")
+        for note in notes.records:
+            print(f"   {note.date_received} {note.tracking_number}: {note.title}")
+        ok &= notes.total_matched > 0
+        dated = await records.search_briefing_notes(date_from="2026-10-01", date_to="2026-10-31")
+        ok &= dated.total_matched > 0
+        ok &= all((r.date_received or "").startswith("2026-10") for r in dated.records)
     except Exception as exc:  # noqa: BLE001 - only an outage is skipped
         skip_outage("open.canada.ca DataStore", exc)
 

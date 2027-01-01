@@ -965,6 +965,12 @@ FR: dict[str, str] = {
         "subventions et contributions fédérales par bénéficiaire, programme, province ou "
         "circonscription"
     ),
+    "completed access to information requests: summary, outcome, pages released": (
+        "demandes d'accès à l'information complétées : sommaire, issue, pages communiquées"
+    ),
+    "titles of briefing notes sent to ministers and deputy heads": (
+        "titres des notes d'information destinées aux ministres et aux administrateurs généraux"
+    ),
     "travel expenses of ministers and senior officials (name, title, department)": (
         "frais de déplacement des ministres et des cadres supérieurs (nom, titre, ministère)"
     ),

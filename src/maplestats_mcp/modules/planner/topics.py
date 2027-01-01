@@ -2483,6 +2483,21 @@ TOPICS: tuple[Topic, ...] = (
                 ),
             ),
             PlanStep(
+                "disclosure_search_access_requests",
+                "completed access to information requests: summary, outcome, pages released",
+                ("access to information", "atip", "acces a l'information", "aiprp"),
+            ),
+            PlanStep(
+                "disclosure_search_briefing_notes",
+                "titles of briefing notes sent to ministers and deputy heads",
+                (
+                    "briefing note*",
+                    "note d'information",
+                    "notes d'information",
+                    "notes de breffage",
+                ),
+            ),
+            PlanStep(
                 "disclosure_summarize",
                 "totals by department, vendor, recipient or fiscal year: dataset='contracts', "
                 "'grants', 'travel' or 'hospitality'",
