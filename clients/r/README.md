@@ -223,7 +223,8 @@ How `filter()` works:
 * Anything else (on `value`, or across columns) is applied after the rows
   arrive.
 * `slice_tail(n = )` on a query keeps the latest `n` periods of **each
-  series** (a message says so when there are several). After `collect()` it is
+  series** (a message says so when there are several), and so it does on
+  `maple_download()`, before `select()` or `summarise()`. After `collect()` it is
   `dplyr`'s: the last `n` rows of the tibble.
 
 A query returns the whole history unless you narrow it, asking in several

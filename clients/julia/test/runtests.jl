@@ -824,6 +824,25 @@ end
         @test MapleStats.latest_rows(frame, 1) == [true, true, false]
     end
 
+    @testset "a quarter in a condition on the period is its days" begin
+        days = ["2023-12-01", "2024-01-01", "2024-03-01", "2024-04-01", "2024/2025"]
+        kept(condition) = days[[MapleStats.passes(condition, d, true) for d in days]]
+        @test kept(>=("2024-Q2")) == ["2024-04-01"]
+        @test kept(<=("2024-Q1")) == days[[1, 2, 3, 5]]
+        @test kept(==("2024-Q1")) == days[[2, 3, 5]]
+        @test kept(!=("2024-Q1")) == days[[1, 4]]
+        @test kept(("2023-Q4", "2024-Q1")) == days[[1, 2, 3, 5]]
+        @test_throws MapleStatsError kept(>=("2024Q1"))
+    end
+
+    @testset "CMHC periods are dated in every form it writes" begin
+        written = ["2026/Q3", "2026/T3", "2026 October", "Oct 2026", "févr. 1990", "2009"]
+        days = ["2026-07-01", "2026-07-01", "2026-10-01", "2026-10-01"]
+        @test MapleStats.period_date.(written) == [days; "1990-02-01"; "2009-01-01"]
+        unknown = ["2026/Q5", "2026 jui", "Before 1960"]
+        @test all(isnothing, MapleStats.period_date.(unknown))
+    end
+
     @testset "a downloaded table is filtered on disk" begin
         mktempdir() do dir
             csv = joinpath(dir, "14100287.csv")

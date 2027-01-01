@@ -700,6 +700,19 @@ cell <- function(points, name, type) {
   purrr::map_vec(points, \(p) type(p[[name]] %||% empty), .ptype = empty)
 }
 
+# The quality flag of each value. One withheld for confidentiality (x) has the
+# status "normal": the reason is its security level.
+point_status <- function(points) {
+  status <- cell(points, "status", as.character)
+  plain <- is.na(status) |
+    tolower(status) %in% c("", "normal", "normale", "none", "aucun")
+  withheld <- cell(points, "security_level_code", as.integer) %in% 1:9
+  reason <- cell(points, "security_level", as.character)
+  dplyr::if_else(
+    plain & withheld, dplyr::coalesce(reason, "suppressed"), status
+  )
+}
+
 # StatCan series: period, one column per dimension, value, a few codes.
 statcan_rows <- function(payload, query) {
   computed <- query$arguments
@@ -737,7 +750,7 @@ statcan_rows <- function(payload, query) {
     }
     rows$unit <- context[["unit"]] %||% NA_character_
     rows$scale <- context[["scale"]] %||% NA_character_
-    rows$status <- cell(points, "status", as.character)
+    rows$status <- point_status(points)
     rows$symbol <- cell(points, "symbol", as.character)
     rows$vector_id <- series[["vector_id"]] %||% NA_integer_
     if (query$kind == "vector") {

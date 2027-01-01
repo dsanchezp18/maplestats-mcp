@@ -5,6 +5,11 @@
   weather station records, World Bank indicators and OECD comparisons.
 * A condition on `ref_date` that keeps part of a yearly or quarterly IRCC total,
   such as `between()`, is refused like a comparison.
+* `slice_tail()` and `tail()` on `maple_download()` keep the latest periods of each
+  series; they returned the oldest rows.
+* `maple_cmhc()` gives a `ref_date` for quarters ("2026/Q3"), years and periods such
+  as "Oct 2026".
+* `status` gives the reason a value is withheld for confidentiality, not "normal".
 
 # maplestats 0.1.1
 

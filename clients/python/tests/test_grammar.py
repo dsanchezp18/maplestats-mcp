@@ -18,7 +18,7 @@ import polars as pl
 import pytest
 
 import maplestats as ms
-from maplestats import bulk
+from maplestats import bulk, grammar
 
 RECORDED = json.loads(
     (Path(__file__).parent / "fixtures" / "grammar.json").read_text(encoding="utf-8")
@@ -337,3 +337,31 @@ def test_osfi_tail_of_every_institution_reads_the_history() -> None:
 
 def test_quebec_sends_english() -> None:
     assert ms.quebec("t", lang="en", client=Replay())._arguments["lang"] == "en"
+
+
+def test_cmhc_periods_are_dated_in_every_form_it_writes() -> None:
+    dated = {
+        "2026/Q3": "2026-07-01",
+        "2026/T3": "2026-07-01",
+        "2026 October": "2026-10-01",
+        "Oct 2026": "2026-10-01",
+        "févr. 1990": "1990-02-01",
+        "2009": "2009-01-01",
+        "2026/Q5": None,
+        "2026 jui": None,
+        "Before 1960": None,
+    }
+    assert {period: grammar._cmhc_date(period) for period in dated} == dated
+
+
+def test_a_value_withheld_for_confidentiality_says_so_in_status() -> None:
+    # v110788194 (13-10-0096), 2021 and 2022, as the server sent them.
+    unreliable = {"ref_period": "2021-01-01", "value": None, "security_level_code": 0}
+    unreliable |= {"status": "too unreliable to be published"}
+    withheld = {"ref_period": "2022-01-01", "value": None, "security_level_code": 1}
+    withheld |= {"status": "normal", "security_level": "suppressed"}
+    rows = grammar._series_rows({"observations": [unreliable, withheld]})
+    assert [row["status"] for row in rows] == [
+        "too unreliable to be published",
+        "suppressed",
+    ]

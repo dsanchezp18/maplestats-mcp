@@ -230,17 +230,37 @@ const FRENCH_MONTHS = (
     "decembre",
 )
 const ENGLISH_MONTHS = (
-    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
 )
 
-""""1990 October" or "1990 Oct" as the first day of that month; `nothing` otherwise."""
+"""
+The first day of a period as CMHC writes them: "1990 October", "Oct 1990", "1990/Q4" or
+"1990"; in French "1990 octobre", "oct. 1990" or "1990/T4". `nothing` for any other text.
+"""
 function period_date(period)
-    found = match(r"^(\d{4}) ([a-z]{3,})$", spelling(period))
+    text = spelling(period)
+    occursin(r"^\d{4}$", text) && return "$(text)-01-01"
+    quarter = match(r"^(\d{4}) [qt]([1-4])$", text)
+    quarter === nothing || return as_day("$(quarter[1])-Q$(quarter[2])", false)
+    found = match(r"^(?:(\d{4}) ([a-z]{3,})|([a-z]{3,}) (\d{4}))$", text)
     found === nothing && return nothing
-    month = findfirst(==(found[2]), FRENCH_MONTHS)
-    month === nothing && (month = findfirst(==(found[2][1:3]), ENGLISH_MONTHS))
-    month === nothing && return nothing
-    return "$(found[1])-$(lpad(month, 2, '0'))-01"
+    year, word = something(found[1], found[4]), something(found[2], found[3])
+    months = union(
+        findall(startswith(word), collect(ENGLISH_MONTHS)),
+        findall(startswith(word), collect(FRENCH_MONTHS)),
+    )
+    return length(months) == 1 ? "$(year)-$(lpad(only(months), 2, '0'))-01" : nothing
 end
 
 """The CMHC table with one row per period (or place) and category."""
