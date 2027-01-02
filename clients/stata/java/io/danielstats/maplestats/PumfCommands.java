@@ -187,7 +187,7 @@ public final class PumfCommands {
         Map<String, Object> codebook;
         try {
             codebook = Json.object(StataMain.client().run("statcan_pumf_get_codebook", Client.map(
-                    "url", last.get("url"), "limit", 5000L, "lang", Text.french ? "fr" : "en")));
+                    "url", last.get("url"), "limit", 500L, "lang", Text.french ? "fr" : "en")));
         } catch (MapleStatsException error) {
             StataMain.paragraph(2, Text.of("The list of variables could not be read: ", "La liste des variables n'a pas pu être lue : ")
                     + StataMain.plain(error.getMessage()));
