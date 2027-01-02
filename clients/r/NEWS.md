@@ -1,11 +1,16 @@
+# maplestats 0.1.5
+
+* Two results joined by `ref_date` keep one `date`, after it, instead of `date.x`
+  and `date.y`. A `date` that differs from `ref_date` is kept as `dplyr` keeps it.
+* `maple_download()` returns an `arrow` Dataset again. A table cached by an earlier
+  version is written again once, with `date`.
+* `right_join()` and `full_join()` on a downloaded table keep its citation.
+
 # maplestats 0.1.4
 
 * Results with a `ref_date` also have a `date` column (a `Date`) right after it, as
   in `cansim`, and `filter()` reads it as it reads `ref_date`. `ref_date` is
-  unchanged, and a `date` column the result already has is kept. Two results joined
-  by `ref_date` alone now carry `date.x` and `date.y`.
-* `maple_download()` returns an `arrow` query on the cached dataset, which the
-  `dplyr` verbs read as before.
+  unchanged, and a `date` column the result already has is kept.
 
 # maplestats 0.1.3
 

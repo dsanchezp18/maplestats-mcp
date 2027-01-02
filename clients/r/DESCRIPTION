@@ -1,6 +1,6 @@
 Package: maplestats
 Title: Canadian Open Data as Tibbles with Citations
-Version: 0.1.4
+Version: 0.1.5
 Authors@R:
     person("Daniel", "Sanchez Pazmino", role = c("aut", "cre", "cph"),
            email = "dsanchezp998@gmail.com")

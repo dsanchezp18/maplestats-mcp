@@ -135,6 +135,9 @@ zip_to_parquet <- function(zip, id, lang, folder) {
         stringr::str_sub(ref_date, 5, 5) == "-" ~ paste0(ref_date, "-01"),
       TRUE ~ paste0(stringr::str_sub(ref_date, 1, 4), "-01-01")
     )))
+  if (!"date" %in% columns) {
+    dated <- dplyr::mutate(dated, date = ref_date, .after = "ref_date")
+  }
   if ("vector_id" %in% columns) {
     dated <- dated |>
       dplyr::mutate(
@@ -155,6 +158,27 @@ zip_to_parquet <- function(zip, id, lang, folder) {
   )
   unlink(folder, recursive = TRUE)
   file.rename(parquet, folder)
+}
+
+# A copy cached before 0.1.4 has no `date`: it is written again with it, once,
+# keeping the time it was downloaded.
+add_cached_date <- function(folder) {
+  files <- list.files(folder, "[.]parquet$", full.names = TRUE)
+  data <- arrow::open_dataset(files, format = "parquet")
+  if ("date" %in% names(data)) {
+    return(invisible())
+  }
+  downloaded <- file.mtime(folder)
+  work <- tempfile("maplestats-", tmpdir = dirname(folder))
+  on.exit(unlink(work, recursive = TRUE))
+  data |>
+    dplyr::mutate(date = .data$ref_date, .after = "ref_date") |>
+    arrow::write_dataset(work, format = "parquet")
+  file.copy(file.path(folder, "_title.txt"), work)
+  rm(data)
+  unlink(folder, recursive = TRUE)
+  file.rename(work, folder)
+  Sys.setFileTime(folder, downloaded)
 }
 
 #' Download a whole StatCan table and read it without loading it
@@ -226,12 +250,11 @@ maple_download <- function(table,
     zip_to_parquet(zip, id, lang, folder)
   }
 
+  add_cached_date(folder)
+
   # The title file sits beside the data and is not part of the dataset.
   files <- list.files(folder, "[.]parquet$", full.names = TRUE)
   data <- arrow::open_dataset(files, format = "parquet")
-  if (!"date" %in% names(data)) {
-    data <- dplyr::mutate(data, date = .data$ref_date, .after = "ref_date")
-  }
   class(data) <- c("maplestats_download", class(data))
   title <- readLines(file.path(folder, "_title.txt"), encoding = "UTF-8")
   attr(data, "citation") <- paste0(
@@ -297,18 +320,35 @@ rename.maplestats_download <- function(.data, ...) {
   still_download(NextMethod(), .data)
 }
 
-#' @exportS3Method dplyr::left_join
-left_join.maplestats_download <- function(x, y, ...) {
-  out <- still_download(NextMethod(), x)
+download_join <- function(join, x, y, ...) {
+  y <- rows_of(y)
+
+  # As in filter(): a query of its own, which arrow's methods join.
+  query <- dplyr::select(x, dplyr::everything())
+  class(query) <- setdiff(class(query), "maplestats_download")
+  out <- still_download(one_date(join, query, y, ...), x)
   attr(out, "citation") <- unique(c(attr(x, "citation"), attr(y, "citation")))
   out
 }
 
+#' @exportS3Method dplyr::left_join
+left_join.maplestats_download <- function(x, y, ...) {
+  download_join(dplyr::left_join, x, y, ...)
+}
+
+#' @exportS3Method dplyr::right_join
+right_join.maplestats_download <- function(x, y, ...) {
+  download_join(dplyr::right_join, x, y, ...)
+}
+
 #' @exportS3Method dplyr::inner_join
 inner_join.maplestats_download <- function(x, y, ...) {
-  out <- still_download(NextMethod(), x)
-  attr(out, "citation") <- unique(c(attr(x, "citation"), attr(y, "citation")))
-  out
+  download_join(dplyr::inner_join, x, y, ...)
+}
+
+#' @exportS3Method dplyr::full_join
+full_join.maplestats_download <- function(x, y, ...) {
+  download_join(dplyr::full_join, x, y, ...)
 }
 
 #' @exportS3Method dplyr::semi_join
