@@ -292,7 +292,7 @@ test_that("get_data tidies Bank of Canada observations", {
   )
 
   # A full result carries every field: non_numeric is null on every row here.
-  expect_named(data, c("ref_date", "values_fxusdcad", "non_numeric"))
+  expect_named(data, c("ref_date", "date", "values_fxusdcad", "non_numeric"))
   expect_equal(nrow(data), 3)
   expect_type(data$values_fxusdcad, "double")
   expect_equal(attr(data, "provenance")$source, "boc")
@@ -438,8 +438,8 @@ test_that("a long Bank of Canada result becomes one row per date", {
   )
 
   expect_equal(server$bodies()[[3]]$params$arguments$detail, "full")
-  expect_equal(dim(data), c(12L, 3L))
-  expect_named(data, c("ref_date", "values_fxusdcad", "non_numeric"))
+  expect_equal(dim(data), c(12L, 4L))
+  expect_named(data, c("ref_date", "date", "values_fxusdcad", "non_numeric"))
   expect_equal(length(unique(data$ref_date)), 12)
   expect_type(data$values_fxusdcad, "double")
   expect_false(anyNA(data$values_fxusdcad))

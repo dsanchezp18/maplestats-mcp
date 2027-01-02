@@ -210,7 +210,8 @@ read_condition <- function(expr, env, dimensions) {
   })
   mine <- names[is.na(found)]
   columns <- purrr::keep(mine, \(name) {
-    name %in% result_columns || !rlang::env_has(env, name, inherit = TRUE)
+    name %in% result_columns || !rlang::env_has(env, name, inherit = TRUE) ||
+      (name == "date" && is.function(rlang::env_get(env, name, inherit = TRUE)))
   })
   list(
     names = rlang::set_names(found[!is.na(found)], names[!is.na(found)]),
@@ -383,13 +384,14 @@ compare_period <- function(dates, op, value) {
 
 # The comparison a condition makes on `ref_date`, or NULL. Written with the
 # date on either side; a value that reads one of `columns` is none.
-date_comparison <- function(expr, env, columns = result_columns) {
+date_comparison <- function(expr, env, columns = result_columns,
+                            column = c("ref_date", "ref_period", "date")) {
   if (!is.call(expr) || length(expr) != 3) {
     return(NULL)
   }
   op <- as.character(expr[[1]])[[1]]
   is_date <- function(x) {
-    is.name(x) && as.character(x) %in% c("ref_date", "ref_period")
+    is.name(x) && as.character(x) %in% column
   }
   if (!op %in% comparisons) {
     return(NULL)
@@ -412,16 +414,17 @@ date_comparison <- function(expr, env, columns = result_columns) {
 # A condition on fetched or downloaded rows with each `ref_date <op> "2024"` in
 # it written as a comparison of days, as on a query. Dates, and values read from
 # a column, are compared as dplyr does. `days` is the column as dates.
-compare_days <- function(expr, env, columns, days = quote(ref_date)) {
-  if (!is.call(expr) || !"ref_date" %in% columns) {
+compare_days <- function(expr, env, columns, days = quote(ref_date),
+                         column = "ref_date") {
+  if (!is.call(expr) || !column %in% columns) {
     return(expr)
   }
   sides <- as.list(expr)[-1]
-  named <- purrr::map_lgl(sides, identical, quote(ref_date))
+  named <- purrr::map_lgl(sides, identical, as.name(column))
   if (length(sides) != 2 || sum(named) != 1) {
     for (i in seq_along(expr)) {
       if (is.call(expr[[i]])) {
-        expr[[i]] <- compare_days(expr[[i]], env, columns, days)
+        expr[[i]] <- compare_days(expr[[i]], env, columns, days, column)
       }
     }
     return(expr)
@@ -433,11 +436,11 @@ compare_days <- function(expr, env, columns, days = quote(ref_date)) {
     return(expr)
   }
   value <- rlang::eval_tidy(other, env = env)
-  text_days <- !identical(days, quote(ref_date))
+  text_days <- !identical(days, as.name(column))
   if (!text_days && !is.character(value) && !is.numeric(value)) {
     return(expr)
   }
-  date <- date_comparison(expr, env, columns)
+  date <- date_comparison(expr, env, columns, column)
   if (is.null(date)) {
     return(expr)
   }
@@ -510,7 +513,12 @@ plan_query <- function(query) {
 
         # A condition across dimensions needs all their members to choose from.
         needed <- c(needed, as.character(positions))
-        date <- date_comparison(expr, env)
+        own_date <- query$kind %in% c("tool", "quebec") ||
+          !is.na(match_dimension("date", dimensions))
+        date <- date_comparison(
+          expr, env,
+          column = c("ref_date", "ref_period", if (!own_date) "date")
+        )
         if (!is.null(date) && !tailed && date$op %in% comparisons[1:5]) {
           if (date$op %in% c(">=", ">", "==")) {
             start <- max(start, as_day(date$value, date$op == ">"))
@@ -974,8 +982,25 @@ period_days <- function(periods) {
   if (anyNA(days[!is.na(periods)])) periods else days
 }
 
+# `date`, the day `ref_date` starts on, right after it. A `date` the result
+# already has stays; periods that do not read as days, such as fiscal years,
+# get none.
+add_date <- function(data) {
+  periods <- data[["ref_date"]]
+  readable <- is.character(periods) || inherits(periods, "Date")
+  if ("date" %in% names(data) || !readable) {
+    return(data)
+  }
+  days <- period_days(periods)
+  if (!inherits(days, "Date")) {
+    return(data)
+  }
+  dplyr::mutate(data, date = days, .after = "ref_date")
+}
+
 # One local step, on the rows in hand.
 apply_step <- function(data, step) {
+  data <- add_date(data)
   if (nrow(data) == 0) {
     return(data)
   }
@@ -1012,7 +1037,13 @@ apply_step <- function(data, step) {
       mask[[name]] <- data[[condition$columns[[name]]]]
     }
     check_series(data, condition)
-    date <- date_comparison(condition$expr, condition$env)
+    date <- date_comparison(
+      condition$expr, condition$env,
+      column = c(
+        "ref_date", "ref_period",
+        if (inherits(data[["date"]], "Date")) "date"
+      )
+    )
     if (!is.null(date) && is.character(mask$ref_date)) {
       maplestats_abort(paste0(
         "`ref_date` is text here that does not read as dates (\"",
@@ -1044,7 +1075,7 @@ apply_step <- function(data, step) {
 # A query is fetched once: printing it and then using it asks for it once.
 run_query <- function(query) {
   if (is.null(query$cache$data)) {
-    data <- plain_errors(compute_query(query))
+    data <- add_date(plain_errors(compute_query(query)))
 
     # For maple_code(). No token and no second copy of the rows in what a user
     # may save with the result.

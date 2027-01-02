@@ -163,7 +163,8 @@ zip_to_parquet <- function(zip, id, lang, folder) {
 #' disk as Parquet and returns it as an `arrow` dataset: `dplyr` verbs such as
 #' `filter()`, `group_by()` and `summarise()` work on it, and only `collect()`
 #' brings the result into memory. Columns are named as [maple_table()] names
-#' them: `ref_date` (a Date), `geography`, the other dimensions, `value`,
+#' them: `ref_date` (a Date), `date` (the same day), `geography`,
+#' the other dimensions, `value`,
 #' `unit`, `scale` and `vector_id`; the rest of StatCan's columns keep their
 #' names in snake_case, as text. `status` holds the file's symbols.
 #'
@@ -171,7 +172,8 @@ zip_to_parquet <- function(zip, id, lang, folder) {
 #' as on a [maple_table()] query, so they need the `ref_date` and `vector_id`
 #' columns. After `arrange()` they keep the last rows in that order.
 #'
-#' `filter()` reads dates written as text (`ref_date >= "2024-03"`), as on a
+#' `filter()` reads dates written as text (`ref_date >= "2024-03"` or
+#' `date >= "2024-03"`), as on a
 #' query. Dimensions go by their column names only, not by `geo`.
 #'
 #' Needs the `arrow` package, and not the MapleStats server.
@@ -227,6 +229,9 @@ maple_download <- function(table,
   # The title file sits beside the data and is not part of the dataset.
   files <- list.files(folder, "[.]parquet$", full.names = TRUE)
   data <- arrow::open_dataset(files, format = "parquet")
+  if (!"date" %in% names(data)) {
+    data <- dplyr::mutate(data, date = .data$ref_date, .after = "ref_date")
+  }
   class(data) <- c("maplestats_download", class(data))
   title <- readLines(file.path(folder, "_title.txt"), encoding = "UTF-8")
   attr(data, "citation") <- paste0(
@@ -253,10 +258,15 @@ still_download <- function(x, from = NULL) {
 filter.maplestats_download <- function(.data, ...) {
   asked <- rlang::enquos(...)
   conditions <- asked
+  day_column <- "date" %in% names(.data) &&
+    inherits(dplyr::collect(utils::head(.data, 0))[["date"]], "Date")
   for (i in which(rlang::names2(asked) == "")) {
     env <- rlang::quo_get_env(asked[[i]])
     expr <- drop_pronoun(rlang::quo_get_expr(asked[[i]]), env)
     dated <- compare_days(expr, env, names(.data))
+    if (day_column) {
+      dated <- compare_days(dated, env, names(.data), quote(date), "date")
+    }
     if (!identical(dated, expr)) {
       conditions[[i]] <- rlang::new_quosure(dated, env)
     }

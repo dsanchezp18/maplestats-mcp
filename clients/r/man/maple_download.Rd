@@ -37,7 +37,8 @@ Fetches the table's full CSV file from Statistics Canada once, keeps it on
 disk as Parquet and returns it as an \code{arrow} dataset: \code{dplyr} verbs such as
 \code{filter()}, \code{group_by()} and \code{summarise()} work on it, and only \code{collect()}
 brings the result into memory. Columns are named as \code{\link[=maple_table]{maple_table()}} names
-them: \code{ref_date} (a Date), \code{geography}, the other dimensions, \code{value},
+them: \code{ref_date} (a Date), \code{date} (the same day), \code{geography},
+the other dimensions, \code{value},
 \code{unit}, \code{scale} and \code{vector_id}; the rest of StatCan's columns keep their
 names in snake_case, as text. \code{status} holds the file's symbols.
 }
@@ -46,7 +47,8 @@ names in snake_case, as text. \code{status} holds the file's symbols.
 as on a \code{\link[=maple_table]{maple_table()}} query, so they need the \code{ref_date} and \code{vector_id}
 columns. After \code{arrange()} they keep the last rows in that order.
 
-\code{filter()} reads dates written as text (\code{ref_date >= "2024-03"}), as on a
+\code{filter()} reads dates written as text (\code{ref_date >= "2024-03"} or
+\code{date >= "2024-03"}), as on a
 query. Dimensions go by their column names only, not by \code{geo}.
 
 Needs the \code{arrow} package, and not the MapleStats server.
