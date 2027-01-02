@@ -42,6 +42,9 @@ async def test_scored_index_ranks_like_fastmcps(tools, monkeypatch):
     if reference is None or text is None or not hasattr(bm25, "_tokenize"):
         pytest.skip("fastmcp's private BM25 index moved; search_tools does not use it")
     monkeypatch.setattr(bm25, "_tokenize", search.tokenize)
+    # fastmcp 4.2.12 also splits camelCase names when indexing; our index never has.
+
+    monkeypatch.setattr(bm25, "_add_camel_case_words", lambda doc: doc, raising=False)
     # scripts/build_site.py indexes fastmcp's searchable text; it must be ours too.
     assert [search.searchable_text(t) for t in tools] == [text(t) for t in tools]
     documents = [search.searchable_text(t) for t in tools]
