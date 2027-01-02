@@ -292,7 +292,7 @@ test_that("get_data tidies Bank of Canada observations", {
   )
 
   # A full result carries every field: non_numeric is null on every row here.
-  expect_named(data, c("ref_date", "values_fxusdcad", "non_numeric"))
+  expect_named(data, c("ref_date", "date", "values_fxusdcad", "non_numeric"))
   expect_equal(nrow(data), 3)
   expect_type(data$values_fxusdcad, "double")
   expect_equal(attr(data, "provenance")$source, "boc")
@@ -438,8 +438,8 @@ test_that("a long Bank of Canada result becomes one row per date", {
   )
 
   expect_equal(server$bodies()[[3]]$params$arguments$detail, "full")
-  expect_equal(dim(data), c(12L, 3L))
-  expect_named(data, c("ref_date", "values_fxusdcad", "non_numeric"))
+  expect_equal(dim(data), c(12L, 4L))
+  expect_named(data, c("ref_date", "date", "values_fxusdcad", "non_numeric"))
   expect_equal(length(unique(data$ref_date)), 12)
   expect_type(data$values_fxusdcad, "double")
   expect_false(anyNA(data$values_fxusdcad))
@@ -611,6 +611,8 @@ test_that("a status that is not 2xx raises", {
 })
 
 test_that("url and token come from the environment", {
+  # req_get_headers() is that recent.
+  skip_if_not_installed("httr2", "1.2.0")
   withr::local_envvar(
     MAPLESTATS_URL = "https://self.hosted/mcp",
     MAPLESTATS_TOKEN = "secret"
@@ -735,6 +737,15 @@ test_that("refused series warn once", {
       "wds_get_data_from_vectors: 2 series not returned (vector_id 2: No such ",
       "vector.; vector_id 3: No such vector.)."
     )
+  )
+})
+
+test_that("a failed entry may list several sources", {
+  expect_match(
+    warning_text(list(failed = list(
+      list(reason = "timeout", sources = list("abs", "ilo"))
+    ))),
+    "sources abs, ilo: timeout"
   )
 })
 

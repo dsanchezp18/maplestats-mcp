@@ -107,6 +107,7 @@ boc_observations <- function(arguments) {
   notes <- unique(unlist(purrr::map(names, valet_note, lang)))
   result <- list(
     series = reply$series, observations = reply$observations,
+    citation = boc_citation(names, reply, lang),
     provenance = publisher_provenance(
       "boc", reply$url, lang, boc_licence,
       as_of = if (length(days) > 0) max(days),
@@ -117,6 +118,26 @@ boc_observations <- function(arguments) {
     result$transformed <- compute_valet(names, reply, request, lang)
   }
   result
+}
+
+# "Bank of Canada. USD/CAD (FXUSDCAD). <address>. Retrieved 2026-12-31." The
+# dates asked for are left out of the address: a history read in several
+# requests has one citation.
+boc_citation <- function(names, reply, lang) {
+  labels <- purrr::map_chr(names, \(name) {
+    label <- reply$series[[name]][["label"]]
+    if (is.null(label)) name else paste0(label, " (", name, ")")
+  })
+  words <- if (lang == "fr") {
+    c("Banque du Canada. ", "Consult\u00e9 le ")
+  } else {
+    c("Bank of Canada. ", "Retrieved ")
+  }
+  paste0(
+    words[[1]], paste(labels, collapse = "; "), ". ",
+    stringr::str_remove(reply$url, "\\?.*$"), ". ",
+    words[[2]], format(Sys.Date()), "."
+  )
 }
 
 # The computation for each series over the dates in `reply`. The series are read

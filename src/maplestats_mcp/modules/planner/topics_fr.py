@@ -2256,9 +2256,9 @@ GUIDANCE_FR = tuple(
         "Une étape ne trouve rien : cherchez son objet avec search_tools.",
         (
             "check_answer relit les chiffres de Statistique Canada et de la Banque du Canada à "
-            "citer ; pour un ratio, un classement, un taux de croissance ou un nombre de "
-            "variations de taux, utilisez calc_summary, calc_ratio, calc_rank, calc_cagr ou "
-            "calc_count_changes."
+            "citer ; pour un ratio, un classement, un taux de croissance, un nombre de "
+            "variations de taux ou des dollars constants, utilisez calc_summary, calc_ratio, "
+            "calc_rank, calc_cagr, calc_count_changes ou calc_deflate."
         ),
     )
 )

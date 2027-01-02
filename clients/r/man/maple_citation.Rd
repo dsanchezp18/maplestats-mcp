@@ -7,8 +7,10 @@
 maple_citation(x)
 }
 \arguments{
-\item{x}{A query, a tibble from [dplyr::collect()] or [maple_get_data()], or
-the dataset from [maple_download()].}
+\item{x}{A query, a tibble from \code{\link[dplyr:compute]{dplyr::collect()}} or \code{\link[=maple_get_data]{maple_get_data()}}, or
+the dataset from \code{\link[=maple_download]{maple_download()}}, before or after \code{filter()},
+\code{select()}, \code{mutate()}, \code{arrange()} and the like. \code{summarise()} and
+\code{count()} drop the citation.}
 }
 \value{
 A character vector, one element per distinct citation.

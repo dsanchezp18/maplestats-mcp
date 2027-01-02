@@ -3,8 +3,8 @@
 # Author: Daniel Sanchez
 # Purpose: Compile java/ into the jar that maplestats.ado calls, with a hash of
 #          the sources in its manifest, so that --check can tell a stale jar.
-# Inputs:  java/**/*.java; Stata's sfi-api.jar and JDK, found under STATA_DIR
-#          (the folder Stata is installed in)
+# Inputs:  java/**/*.java and java/rules.json (see rules.py); Stata's sfi-api.jar
+#          and JDK, found under STATA_DIR (the folder Stata is installed in)
 # Outputs: maplestats_<version>.jar, in place of an older one
 # ============================================================
 
@@ -20,6 +20,7 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 MANIFEST = "META-INF/MANIFEST.MF"
+RULES = HERE / "java" / "rules.json"
 sources = sorted((HERE / "java").rglob("*.java"))
 
 # Stata keeps a jar open once a command has used it, so an update needs a new name.
@@ -29,7 +30,7 @@ JAR = HERE / f"maplestats_{version.replace('.', '_')}.jar"
 
 # %% 1. Hash the sources, whatever their line endings
 digest = hashlib.sha256()
-for source in sources:
+for source in [*sources, RULES]:
     digest.update(source.name.encode() + b"\0" + source.read_bytes().replace(b"\r\n", b"\n"))
 source_line = f"Source-Hash: {digest.hexdigest()[:40]}"
 
@@ -54,7 +55,12 @@ with tempfile.TemporaryDirectory() as folder:
     # %% 3. Write the jar with fixed dates, so the same sources give the same bytes
     with zipfile.ZipFile(JAR, "w", zipfile.ZIP_DEFLATED) as jar:
         jar.writestr(zipfile.ZipInfo(MANIFEST), f"Manifest-Version: 1.0\n{source_line}\n\n")
-        for compiled in sorted(Path(folder).rglob("*.class")):
-            entry = zipfile.ZipInfo(compiled.relative_to(folder).as_posix())
+        contents = {
+            compiled.relative_to(folder).as_posix(): compiled.read_bytes()
+            for compiled in sorted(Path(folder).rglob("*.class"))
+        }
+        contents[RULES.name] = RULES.read_bytes().replace(b"\r\n", b"\n")
+        for name, content in contents.items():
+            entry = zipfile.ZipInfo(name)
             entry.compress_type = zipfile.ZIP_DEFLATED
-            jar.writestr(entry, compiled.read_bytes())
+            jar.writestr(entry, content)

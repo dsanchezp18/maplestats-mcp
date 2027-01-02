@@ -66,7 +66,7 @@ maplestats table 99-10-0001, geo(_all) products(1) from(2020m1) to(2023m12) long
 assert _N == 144 & "`r(limits)'" == "" & geography[1] == "Canada"
 bysort geography: assert _N == 48
 maplestats vector whole=v1901, from(2020) to(2023) clear
-assert _N == 48 & whole[1] == 20200101 & whole[48] == 20231201 & r(limits) == "Newer data exist."
+assert _N == 48 & whole[1] == 20200101 & whole[48] == 20231201 & "`r(limits)'" == ""
 maplestats get wds_get_data_by_reference_period_range, vector_ids(1901) ///
     start_ref_period(2020-01) end_ref_period(2023-12-31) clear
 assert _N == 48
@@ -98,6 +98,14 @@ maplestats table 99-10-0001, geo(Canada) products(Food) long names(national) mer
 assert !missing(national) & row == _n
 drop row own national
 rename geography place
+
+* One place for every row is said when another variable has that place, and long would stop
+
+quietly log using said, text name(said) replace
+maplestats table 99-10-0001, geo(Alberta) products(Food) names(every) merge
+quietly log close said
+assert strpos(fileread("said.log"), "(every row gets the values of Alberta") & !missing(every)
+drop every
 capture noisily maplestats table 99-10-0001, geo(_all) products(Food) long names(x) merge
 assert _rc == 111 & _N == 96
 
@@ -186,6 +194,9 @@ assert r(language) == "stata" & r(tool) == "boc_get_observations"
 
 * The script does not make the deflated variables, and says so
 
+capture noisily maplestats deflate fxusdcad, base(2021)
+assert _rc == 459 & c(k) == 2
+quietly replace date = td(15jan2021) + _n
 maplestats deflate fxusdcad, base(2021)
 log using "`log'", text replace name(said)
 maplestats code, script(stata) saving("`plus'/last", replace)
@@ -283,7 +294,7 @@ log using "`log'", text replace name(said)
 maplestats vector cpi=v1901, from(2022) to(2023) transform(diff) append
 log close said
 scalar said = fileread("`log'")
-assert strpos(said, "cpi in memory is another series") & strpos(said, "diff = x_t")
+assert strpos(said, "cpi in memory is the same series, computed another way") & strpos(said, "diff = x_t")
 assert _N == 48
 maplestats vector cpi=v1901, transform(diff) clear
 assert _N == 48 & cpi == 1 & strpos("`r(limits)'", "Trimmed") == 0
@@ -453,6 +464,16 @@ assert reldif(q[1], 100) < 1e-12 & q[1] == q[3]
 generate year = 2021
 maplestats deflate wage, base(2021) timevar(year) generate(y)
 assert reldif(y[1], 100) < 1e-12
+maplestats deflate wage, base(2021h2) generate(half)
+maplestats deflate wage, base(2021-S2) generate(half2)
+assert half == half2 & inrange(half[9], 99, 101)
+drop half half2
+preserve
+generate none = .
+capture noisily maplestats deflate none, base(2021)
+assert _rc == 2000
+confirm new variable none_real
+restore
 foreach options in "base(2019)" "base(2020-01-31)" "base(2020) generate(wage)" ///
     "base(2020) geography(_all)" "base(2020) geography(Canada) by(geography)" ///
     "base(2020) generate(a b)" "base(.)" {
@@ -471,11 +492,89 @@ foreach order in "1 2" "2 1" {
     maplestats table 99-10-0001, geo(_all) products(`first') long names(p`first') clear
     maplestats table 99-10-0001, geo(_all) products(`second') long names(p`=strtrim("`second'")') merge
     maplestats deflate p2, base(2020) by(geography)
-    capture noisily maplestats deflate p1, base(2020) by(geography)
-    assert _rc == 459
+    assert strpos("`: char p2_real[note2]'", "Warning") == 0
+    maplestats deflate p1, base(2020) by(geography)
+    assert strpos("`: char p1_real[note2]'", "Warning: p1 is not an amount of money") == 1
 }
 maplestats vector unit=v1111, clear
 maplestats table 99-10-0001, geo(Ontario) products(Food) merge
+
+* append never doubles the periods of a series, and keeps the values in memory
+
+maplestats vector p=v1211, from(2022) to(2022m3) clear
+maplestats vector p=v1211, from(2022) to(2022m5) append
+maplestats vector p=v1211, from(2022) to(2022m6) append
+quietly tsset
+assert _N == 6 & !missing(p)
+
+* A period without a value in memory takes the new one, in its own row
+
+maplestats vector p=v1211, from(2022) to(2022m2) clear
+maplestats vector q=v1311, from(2022) to(2022m4) merge
+quietly set obs 4
+replace date = tm(2022m1) + _n - 1
+maplestats vector p=v1211, from(2022) to(2022m5) append
+assert _N == 5 & !missing(p)
+assert "`: type p'" == "double"
+
+* In stacked data the empty rows are another unit's: new rows, and nothing filled
+
+maplestats vector p=v1211, from(2022) to(2022m2) clear
+generate id = 1
+quietly set obs 5
+quietly replace id = 2 in 3/5
+quietly replace date = tm(2022m1) + _n - 2 in 3/5
+maplestats vector p=v1211, from(2022) to(2022m4) append
+assert _N == 7
+assert missing(p) if id == 2
+
+* Nor does it leave out periods that Stata's own append filled with another series
+
+tempfile other
+maplestats vector p=v1311, from(2022m4) to(2022m6) clear
+quietly save "`other'"
+maplestats vector p=v1211, from(2022) to(2022m3) clear
+append using "`other'"
+maplestats vector p=v1211, from(2022m4) to(2022m6) append
+assert _N == 9 & !missing(p)
+maplestats vector v1211, from(2022) to(2022m2) long clear
+maplestats vector v1211 v1311, from(2022) to(2022m3) append
+quietly isid vector_id date
+assert _N == 6
+
+* A change to the values of long data is said, with no period in common
+
+quietly replace value = value / 100
+quietly log using said, text name(said) replace
+maplestats vector v1211, from(2022m4) to(2022m4) append
+quietly log close said
+assert strpos(fileread("said.log"), "(values or periods changed in memory") & _N == 7
+quietly drop in 7
+capture noisily maplestats download 99-10-0001, append
+assert _rc == 198 & _N == 6
+maplestats vector unit=v1111, clear
+maplestats table 99-10-0001, geo(Ontario) products(Food) merge
+
+* With no member, table reads the file of the whole table, here one kept in the folder
+
+tempname csv
+file open `csv' using 99100001.csv, write text replace
+file write `csv' "REF_DATE,GEO,DGUID,Products,Statistics,UOM,UOM_ID,SCALAR_FACTOR,SCALAR_ID,VECTOR,COORDINATE,VALUE,STATUS,SYMBOL,TERMINATED,DECIMALS" _n
+file write `csv' "2024-01,Alberta,,All-items,Estimate,Index,1,units,0,v1211,2.1.1,1.5,,,,1" _n
+file write `csv' "2024-01,Ontario,,All-items,Estimate,Index,1,units,0,v1311,3.1.1,2.5,,,,1" _n
+file close `csv'
+quietly zipfile 99100001.csv, saving(statcan_99100001-eng.zip, replace)
+preserve
+maplestats table 99-10-0001, cache(.) clear
+assert _N == 2 & r(N) == 2 & value[2] == 2.5
+restore
+
+* year() with month() keeps only those months of the years
+
+preserve
+maplestats vector whole=v1901, year(2020 2022) month(11) clear
+assert _N == 2 & r(N) == 2 & date[1] == tm(2020m11) & date[2] == tm(2022m11)
+restore
 
 * Data are kept when an option is wrong
 

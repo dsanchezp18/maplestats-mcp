@@ -29,12 +29,14 @@ import java.util.regex.Pattern;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.6.12";
+    public static final String VERSION = "0.6.19";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 
     // The hosted server lets a tool call run 230 s; this leaves room for the reply.
     private static final Duration TIMEOUT = Duration.ofSeconds(240);
+
+    private static final Duration DOWNLOAD = Duration.ofHours(6);
 
     // Java reads this once, before the first request, and by default never sends a proxy's password
     // to reach an https address. Set here, it holds for a password that is typed later.
@@ -46,6 +48,7 @@ public final class Client {
     public final String token;
     private final BooleanSupplier stop;
     private final HttpClient http;
+    private final Direct direct;
     private final Map<String, Map<String, Object>> tools = new LinkedHashMap<>();
     private String session = null;
     private long lastId = 0;
@@ -55,6 +58,11 @@ public final class Client {
         this.url = url;
         this.token = token;
         this.stop = stop;
+        this.http = connect(url);
+        this.direct = new Direct(this);
+    }
+
+    static HttpClient connect(String url) {
         HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30));
 
         // On plain http, Java offers an HTTP/2 upgrade, and uvicorn with httptools then drops
@@ -67,7 +75,7 @@ public final class Client {
         if (proxyPassword()) {
             builder.authenticator(Authenticator.getDefault());
         }
-        this.http = builder.build();
+        return builder.build();
     }
 
     /** Stata sets an empty user for a proxy without one; an authenticator would then only drop the token. */
@@ -82,6 +90,15 @@ public final class Client {
 
     private static MapleStatsException connection(String message) {
         return new MapleStatsException(MapleStatsException.CONNECTION, message);
+    }
+
+    private static MapleStatsException unreachable(String message) {
+        return new MapleStatsException(MapleStatsException.CONNECTION, message, Words.UNAVAILABLE);
+    }
+
+    static MapleStatsException proxy() {
+        return connection(Text.of("The proxy asks for a user and a password: see help netio.",
+                "Le mandataire (proxy) demande un nom d'utilisateur et un mot de passe : voir help netio."));
     }
 
     private static String checkConnection() {
@@ -113,8 +130,8 @@ public final class Client {
         // A busy server refuses the call before it starts, so asking again is safe.
         for (int wait : new int[] {2, 5, 10, 0}) {
             response = await(
-                    http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-                            .orTimeout(TIMEOUT.toSeconds(), TimeUnit.SECONDS));
+                    http.sendAsync(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8)),
+                    url, TIMEOUT);
             if (response.statusCode() != 503 || wait == 0) {
                 break;
             }
@@ -128,13 +145,13 @@ public final class Client {
         return response;
     }
 
-    private void pause(int seconds) {
-        for (int i = 0; i < seconds * 5; i++) {
+    void pause(double seconds) {
+        for (long left = (long) (seconds * 1000); left > 0; left -= 200) {
             if (stop.getAsBoolean()) {
                 throw new MapleStatsException(MapleStatsException.BREAK, "--Break--");
             }
             try {
-                Thread.sleep(200);
+                Thread.sleep(Math.min(200, left));
             } catch (InterruptedException error) {
                 Thread.currentThread().interrupt();
                 throw new MapleStatsException(MapleStatsException.BREAK, "--Break--");
@@ -142,7 +159,9 @@ public final class Client {
         }
     }
 
-    private <T> HttpResponse<T> await(CompletableFuture<HttpResponse<T>> reply) {
+    /** The reply of `address`, which an error names; asks meanwhile whether the user pressed Break. */
+    <T> HttpResponse<T> await(CompletableFuture<HttpResponse<T>> reply, String address, Duration timeout) {
+        reply.orTimeout(timeout.toSeconds(), TimeUnit.SECONDS);
         while (true) {
             try {
                 return reply.get(200, TimeUnit.MILLISECONDS);
@@ -157,16 +176,31 @@ public final class Client {
             } catch (ExecutionException error) {
                 Throwable cause = error.getCause();
                 if (cause instanceof TimeoutException) {
-                    throw connection(Text.of(
-                            "No answer from " + url + " within " + TIMEOUT.toSeconds() + " seconds.",
-                            "Aucune réponse de " + url + " après " + TIMEOUT.toSeconds() + " secondes.") + checkConnection());
+                    throw unreachable(Text.of(
+                            "No answer from " + address + " within " + timeout.toSeconds() + " seconds.",
+                            "Aucune réponse de " + address + " après " + timeout.toSeconds() + " secondes.") + checkConnection());
                 }
                 String reason = cause instanceof IOException && cause.getMessage() != null
                         ? cause.getMessage()
                         : cause.getClass().getSimpleName();
-                throw connection(Text.of("Could not reach ", "Impossible de joindre ") + url + ": " + reason + "."
+                throw unreachable(Text.of("Could not reach ", "Impossible de joindre ") + address + ": " + reason + "."
                         + checkConnection());
             }
+        }
+    }
+
+    /** The size of a file in bytes, or -1 when its address does not say. */
+    public long size(String address) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(address)).header("user-agent", "maplestats-stata/" + VERSION)
+                    .timeout(Duration.ofSeconds(10)).method("HEAD", HttpRequest.BodyPublishers.noBody()).build();
+            HttpResponse<Void> response = http.send(request, HttpResponse.BodyHandlers.discarding());
+            return response.statusCode() == 200 ? response.headers().firstValueAsLong("content-length").orElse(-1) : -1;
+        } catch (IOException error) {
+            return -1;
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            return -1;
         }
     }
 
@@ -182,7 +216,7 @@ public final class Client {
             HttpRequest request = HttpRequest.newBuilder(URI.create(address))
                     .header("user-agent", "maplestats-stata/" + VERSION).GET().build();
             HttpResponse<Path> response = await(http.sendAsync(request, HttpResponse.BodyHandlers.ofFile(part,
-                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)));
+                    StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)), address, DOWNLOAD);
             byte[] start;
             try (InputStream in = Files.newInputStream(part)) {
                 start = in.readNBytes(2);
@@ -211,8 +245,7 @@ public final class Client {
 
     private void check(HttpResponse<String> response) {
         if (response.statusCode() == 407) {
-            throw connection(Text.of("The proxy asks for a user and a password: see help netio.",
-                    "Le mandataire (proxy) demande un nom d'utilisateur et un mot de passe : voir help netio."));
+            throw proxy();
         }
         if (response.statusCode() >= 300 && response.statusCode() < 400) {
             String to = response.headers().firstValue("location").orElse("");
@@ -269,7 +302,7 @@ public final class Client {
         throw connection("No response to the request in the reply from " + url + ".");
     }
 
-    private static Map<String, Object> map(Object... pairs) {
+    static Map<String, Object> map(Object... pairs) {
         Map<String, Object> out = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) {
             out.put((String) pairs[i], pairs[i + 1]);
@@ -312,18 +345,81 @@ public final class Client {
     private static String withoutSchema(String error) {
         String[] parts = error.split(" (Full input schema of|Schéma d'entrée complet de) ", 2);
         return parts.length == 1 ? error
-                : parts[0] + Text.of("\nSee: maplestats describe ", "\nVoir : maplestats describe ") + parts[1].split("[: ]", 2)[0];
+                : advised(parts[0]) + Text.of("\nSee: maplestats describe ", "\nVoir : maplestats describe ") + parts[1].split("[: ]", 2)[0];
     }
+
+    // How the server's advice to AI agents starts, in both languages, and what to tell a person instead.
+    private static final String[][] ADVICE = {
+        {"retry after 8:30", "réessayez après 8 h 30",
+            "Try again after 8:30 a.m. Eastern, when Statistics Canada's daily update ends.",
+            "Réessayez après 8 h 30 (heure de l'Est), à la fin de la mise à jour quotidienne de Statistique Canada."},
+        {"do not retry; the publisher", "ne réessayez pas ; l'hôte",
+            "The source refuses automated requests, so trying again will not help.",
+            "La source refuse les requêtes automatisées : un nouvel essai n'y changera rien."},
+        {"MapleStats itself is up", "MapleStats fonctionne",
+            "MapleStats has paused this source after repeated failures: try again once that time has passed.",
+            "MapleStats a suspendu cette source après des échecs répétés : réessayez une fois cette heure passée."},
+        {"the source is down", "la source est hors service",
+            "The source is down or slow: try again in a minute.",
+            "La source est hors service ou lente : réessayez dans une minute."},
+        {"correct the argument named above", "corrigez l'argument nommé", "", ""},
+        {"check the identifier", "vérifiez l'identifiant",
+            "To look for data by name, type maplestats find, or maplestats search for other sources, and its words.",
+            "Pour chercher des données par leur nom, tapez maplestats find, ou maplestats search pour les autres sources,"
+                + " et vos mots."},
+        {"do not retry; the file", "ne réessayez pas ; le fichier",
+            "The file is too large for this tool, so trying again will not help.",
+            "Le fichier est trop volumineux pour cet outil : un nouvel essai n'y changera rien."},
+        {"retry once", "réessayez une fois",
+            "Try again; if it still fails, look for another tool with maplestats search.",
+            "Réessayez ; si l'échec persiste, cherchez un autre outil avec maplestats search."},
+        {"call search_tools", "appelez search_tools",
+            "To look for a tool, type maplestats search and what you need.",
+            "Pour chercher un outil, tapez maplestats search et ce qu'il vous faut."},
+    };
+
+    private static final Pattern FIX = Pattern.compile("\\s*(?:Fix|Solution)[\\s\u00a0\u202f]*: ");
+
+    /** The server's general advice to AI agents, which ends an error, in words for a person typing in Stata. */
+    private static String advised(String error) {
+        Matcher fix = FIX.matcher(error);
+        while (fix.find()) {
+            String advice = error.substring(fix.end()).replaceAll("[\u00a0\u202f]", " ");
+            for (String[] known : ADVICE) {
+                if (advice.startsWith(known[0]) || advice.startsWith(known[1])) {
+                    String said = Text.of(known[2], known[3]);
+                    return error.substring(0, fix.start()) + (said.isEmpty() ? "" : "\n" + said);
+                }
+            }
+        }
+        return error;
+    }
+
+    // Names of methods of Statistics Canada's service, which mean nothing to who types a table number.
+    private static final String METHOD = "\\b(?:getCubeMetadata|getCodeSets|getSeriesInfo\\w*|getData\\w*|getBulkVector\\w*"
+            + "|getFullTable\\w*|getChanged\\w*|getAllCubesList\\w*)";
 
     /** The server also speaks to AI agents: leaves out its codes and what only they need to be told. */
     static String forPeople(String text) {
-        String find = text.matches("(?s)\\[not_found\\].*'boc_get_observations'.*") ? Text.of(
+        String find = text.matches("(?s)\\[not_found\\].*'boc_get_observations'.*") && !text.contains("maplestats find") ? Text.of(
                 "\nTo look for a Bank of Canada series by its name, type maplestats find and its words.",
                 "\nPour chercher une série de la Banque du Canada par son nom, tapez maplestats find et ses mots.") : "";
-        return text.replaceFirst("^\\[[a-z_]+\\] ", "").replaceFirst("^Error calling tool '[^']*': ", "")
+        String said = advised(text).replaceFirst("^\\[[a-z_]+\\] ", "").replaceFirst("^Error calling tool '[^']*': ", "")
+                .replaceFirst("^(Invalid input|Entrée invalide)([\\s\u00a0]?): [a-z0-9]+_[a-z0-9_]+[\\s\u00a0]?: ", "$1$2: ")
+                .replaceAll(METHOD + "[\\s\u00a0]?: ", "")
+                .replaceAll(METHOD, Text.of("Statistics Canada's service", "le service de Statistique Canada"))
                 .replaceAll(" search_tools (with|avec) detail='full'[^.]*\\.", "")
                 .replaceAll(" (If the data do not exist, say so; do not estimate them|Do not estimate it)\\.", "")
-                .replaceAll(" (Today is|Nous sommes le) [0-9-]+ ?; [^.]*(date range|plage de dates)\\.", "").trim() + find;
+                .replaceAll(",? (see|voir) `failed`", "")
+
+                // French puts a non-breaking space before the semicolon.
+                .replaceAll(" (Today is|Nous sommes le) [0-9-]+[ \u00a0\u202f]?; [^.]*(date range|plage de dates)\\.", "").trim() + find;
+        boolean began = text.replaceFirst("^\\[[a-z_]+\\] ", "").matches("(?s)" + METHOD + ".*");
+        return began ? capital(said) : said;
+    }
+
+    static String capital(String text) {
+        return text.isEmpty() ? text : text.substring(0, 1).toUpperCase(Locale.ROOT) + text.substring(1);
     }
 
     private static final Pattern CODE = Pattern.compile("^(?:Error calling tool '[^']*': )?\\[([a-z_]+)\\]");
@@ -368,6 +464,10 @@ public final class Client {
                     "\"" + tool + "\" is not a tool's name; type a comma between the tool and its options",
                     "\"" + tool + "\" n'est pas le nom d'un outil; mettez une virgule entre l'outil et ses options"));
         }
+        Map<String, Object> listing = direct.listing(tool);
+        if (listing != null) {
+            return listing;
+        }
         if (!tools.containsKey(tool)) {
             for (Object found : search(tool, "full")) {
                 if (tool.equals(Json.object(found).get("name"))) {
@@ -399,6 +499,10 @@ public final class Client {
 
     /** A tool's full result: rows as objects and the whole provenance. */
     public Object run(String tool, Map<String, Object> arguments) {
+        if (direct.handles(tool, arguments)) {
+            return direct.run(tool, arguments);
+        }
+
         // The server's default detail, "brief", writes six or more rows as one CSV text block.
         return call("call_tool", map("name", tool, "arguments", arguments, "detail", "full"));
     }

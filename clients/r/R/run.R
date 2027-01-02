@@ -82,8 +82,8 @@ member_names <- function(dimension, lang) {
 
 # ---- Conditions --------------------------------------------------------------
 
-# `.data$x` and `.data[["x"]]` as plain `x`.
-drop_pronoun <- function(expr) {
+# `.data$x`, `.data[["x"]]` and `.data[[name]]` as plain `x`.
+drop_pronoun <- function(expr, env) {
   if (!is.call(expr)) {
     return(expr)
   }
@@ -92,9 +92,9 @@ drop_pronoun <- function(expr) {
     return(expr[[3]])
   }
   if (pronoun && identical(expr[[1]], quote(`[[`))) {
-    return(as.name(expr[[3]]))
+    return(as.name(rlang::eval_bare(expr[[3]], env)))
   }
-  as.call(purrr::map(as.list(expr), drop_pronoun))
+  as.call(purrr::map(as.list(expr), \(part) drop_pronoun(part, env)))
 }
 
 # `a & b` as two conditions, so each can go where it can be done.
@@ -171,26 +171,26 @@ own_values <- function(expr, env) {
 
 # On the right of a comparison, a variable of yours is your variable, even when
 # a dimension or column goes by the same name: write its value into the
-# condition. Names on the left are always the data's.
-resolve <- function(expr, env) {
+# condition. Names on the left are always the data's, and so are `columns`.
+resolve <- function(expr, env, columns = result_columns) {
   if (!is.call(expr)) {
     return(expr)
   }
   head <- if (is.name(expr[[1]])) as.character(expr[[1]]) else ""
   if (head %in% c(compare_ops, order_ops) && length(expr) == 3) {
-    expr[[2]] <- resolve(expr[[2]], env)
+    expr[[2]] <- resolve(expr[[2]], env, columns)
     expr[[3]] <- if (length(data_names(expr[[2]])) > 0) {
-      inline(expr[[3]], env)
+      inline(expr[[3]], env, columns)
     } else {
-      resolve(expr[[3]], env)
+      resolve(expr[[3]], env, columns)
     }
     return(expr)
   }
-  as.call(purrr::map(as.list(expr), \(part) resolve(part, env)))
+  as.call(purrr::map(as.list(expr), \(part) resolve(part, env, columns)))
 }
 
-inline <- function(expr, env) {
-  names <- setdiff(data_names(expr), result_columns)
+inline <- function(expr, env, columns) {
+  names <- setdiff(data_names(expr), columns)
   known <- purrr::keep(names, \(name) rlang::env_has(env, name, inherit = TRUE))
   if (length(known) == 0 || length(known) < length(data_names(expr))) {
     return(expr)
@@ -210,7 +210,8 @@ read_condition <- function(expr, env, dimensions) {
   })
   mine <- names[is.na(found)]
   columns <- purrr::keep(mine, \(name) {
-    name %in% result_columns || !rlang::env_has(env, name, inherit = TRUE)
+    name %in% result_columns || !rlang::env_has(env, name, inherit = TRUE) ||
+      (name == "date" && is.function(rlang::env_get(env, name, inherit = TRUE)))
   })
   list(
     names = rlang::set_names(found[!is.na(found)], names[!is.na(found)]),
@@ -288,7 +289,8 @@ check_values <- function(unknown, labels, what) {
   if (length(unknown) == 0) {
     return(invisible())
   }
-  close <- unlist(purrr::map(unknown, \(value) {
+  spelled <- unknown[!is.na(unknown) & nzchar(unknown)]
+  close <- unlist(purrr::map(spelled, \(value) {
     agrep(value, labels, value = TRUE, ignore.case = TRUE, max.distance = 2)
   }))
   close <- utils::head(unique(close), 5)
@@ -332,6 +334,37 @@ as_day <- function(period, last) {
 
 comparisons <- c(">=", ">", "<=", "<", "==", "!=", "%in%")
 
+# What `ref_date` is compared with, as "2024", "2024-03", "2024-Q1" or
+# "2024-03-15"; an error for anything else.
+period_text <- function(value, op) {
+  if (inherits(value, c("Date", "POSIXt"))) {
+    value <- format(value, "%Y-%m-%d")
+  }
+  text <- stringr::str_replace_all(as.character(value), "/", "-")
+  if (length(text) == 0 || (length(text) > 1 && op != "%in%")) {
+    maplestats_abort(paste0(
+      "ref_date ", op, " takes one date, not ", length(text),
+      if (length(text) > 1) ": use %in% for several", "."
+    ))
+  }
+  day <- dplyr::case_when(
+    stringr::str_detect(text, "^\\d{4}$") ~ paste0(text, "-01-01"),
+    stringr::str_detect(text, "^\\d{4}-\\d{2}$") ~ paste0(text, "-01"),
+    stringr::str_detect(text, "^\\d{4}-Q[1-4]$") ~ "2000-01-01",
+    stringr::str_detect(text, "^\\d{4}-\\d{1,2}-\\d{1,2}$") ~ text
+  )
+  day <- as.Date(day, format = "%Y-%m-%d")
+  if (anyNA(day)) {
+    maplestats_abort(paste0(
+      "ref_date cannot be compared with ",
+      paste0("\"", text[is.na(day)], "\"", collapse = ", "),
+      ": write a date as \"2024\", \"2024-03\", \"2024-Q1\" or \"2024-03-15\"."
+    ))
+  }
+  whole <- stringr::str_count(text, "-") == 2
+  dplyr::if_else(whole, format(day), text)
+}
+
 # `ref_date <op> value`, with a year or month standing for the whole of it.
 compare_period <- function(dates, op, value) {
   first <- as.Date(purrr::map_chr(as.character(value), as_day, last = FALSE))
@@ -350,14 +383,15 @@ compare_period <- function(dates, op, value) {
 }
 
 # The comparison a condition makes on `ref_date`, or NULL. Written with the
-# date on either side.
-date_comparison <- function(expr, env) {
+# date on either side; a value that reads one of `columns` is none.
+date_comparison <- function(expr, env, columns = result_columns,
+                            column = c("ref_date", "ref_period", "date")) {
   if (!is.call(expr) || length(expr) != 3) {
     return(NULL)
   }
   op <- as.character(expr[[1]])[[1]]
   is_date <- function(x) {
-    is.name(x) && as.character(x) %in% c("ref_date", "ref_period")
+    is.name(x) && as.character(x) %in% column
   }
   if (!op %in% comparisons) {
     return(NULL)
@@ -371,10 +405,59 @@ date_comparison <- function(expr, env) {
     op <- if (op %in% names(mirrored)) mirrored[[op]] else op
     value <- expr[[2]]
   }
-  if (any(result_columns %in% all.vars(value))) {
+  if (any(columns %in% all.vars(value))) {
     return(NULL)
   }
-  list(op = op, value = rlang::eval_tidy(value, env = env))
+  list(op = op, value = period_text(rlang::eval_tidy(value, env = env), op))
+}
+
+# A condition on fetched or downloaded rows with each `ref_date <op> "2024"` in
+# it written as a comparison of days, as on a query. Dates, and values read from
+# a column, are compared as dplyr does. `days` is the column as dates.
+compare_days <- function(expr, env, columns, days = quote(ref_date),
+                         column = "ref_date") {
+  if (!is.call(expr) || !column %in% columns) {
+    return(expr)
+  }
+  sides <- as.list(expr)[-1]
+  named <- purrr::map_lgl(sides, identical, as.name(column))
+  if (length(sides) != 2 || sum(named) != 1) {
+    for (i in seq_along(expr)) {
+      if (is.call(expr[[i]])) {
+        expr[[i]] <- compare_days(expr[[i]], env, columns, days, column)
+      }
+    }
+    return(expr)
+  }
+  other <- sides[[which(!named)]]
+  written <- !any(columns %in% all.vars(other)) &&
+    as.character(expr[[1]])[[1]] %in% comparisons
+  if (!written) {
+    return(expr)
+  }
+  value <- rlang::eval_tidy(other, env = env)
+  text_days <- !identical(days, as.name(column))
+  if (!text_days && !is.character(value) && !is.numeric(value)) {
+    return(expr)
+  }
+  date <- date_comparison(expr, env, columns, column)
+  if (is.null(date)) {
+    return(expr)
+  }
+  first <- as.Date(purrr::map_chr(date$value, as_day, last = FALSE))
+  last <- as.Date(purrr::map_chr(date$value, as_day, last = TRUE))
+  within <- purrr::map2(first, last, \(a, b) {
+    rlang::expr((!!days >= !!a & !!days <= !!b))
+  }) |>
+    purrr::reduce(\(x, y) rlang::expr((!!x | !!y)))
+  switch(date$op,
+    ">=" = rlang::expr(!!days >= !!first),
+    ">" = rlang::expr(!!days > !!last),
+    "<=" = rlang::expr(!!days <= !!last),
+    "<" = rlang::expr(!!days < !!first),
+    "!=" = call("!", within),
+    within
+  )
 }
 
 # What a query asks of the source and what is left to do here: the members of
@@ -405,7 +488,7 @@ plan_query <- function(query) {
     here <- list()
     for (quo in step$conditions) {
       env <- rlang::quo_get_env(quo)
-      for (part in split_and(drop_pronoun(rlang::quo_get_expr(quo)))) {
+      for (part in split_and(drop_pronoun(rlang::quo_get_expr(quo), env))) {
         expr <- check_compared(
           resolve(part, env), env, dimensions, query$lang
         )
@@ -430,7 +513,12 @@ plan_query <- function(query) {
 
         # A condition across dimensions needs all their members to choose from.
         needed <- c(needed, as.character(positions))
-        date <- date_comparison(expr, env)
+        own_date <- query$kind %in% c("tool", "quebec") ||
+          !is.na(match_dimension("date", dimensions))
+        date <- date_comparison(
+          expr, env,
+          column = c("ref_date", "ref_period", if (!own_date) "date")
+        )
         if (!is.null(date) && !tailed && date$op %in% comparisons[1:5]) {
           if (date$op %in% c(">=", ">", "==")) {
             start <- max(start, as_day(date$value, date$op == ">"))
@@ -784,6 +872,44 @@ boc_rows <- function(payload, query) {
     dplyr::bind_rows()
 }
 
+# What maple_deflate() needs to know of each series and the rows do not say.
+about_series <- function(payload, query) {
+  combined <- query$arguments$frequency
+  months <- if (!is.null(combined)) 12 / frequency_ppy[[combined]]
+  if (query$kind == "series") {
+    return(purrr::imap(payload[["series"]], \(about, name) {
+      word <- tolower(about[["dateFormat"]] %||% "")
+      tibble::tibble(
+        id = name,
+        unit = about[["unit"]] %||% NA_character_,
+        members = paste(c(about[["label"]], about[["description"]]),
+          collapse = "; "
+        ),
+        title = "",
+        months = months %||% unname(12 / valet_ppy[word]),
+        two_ends = FALSE
+      )
+    }) |>
+      dplyr::bind_rows())
+  }
+  purrr::map(reply_series(payload), \(series) {
+    context <- series[["context"]]
+    members <- context[["series_title"]] %||% purrr::map_chr(
+      context[["members"]], \(member) member[["member"]] %||% ""
+    )
+    tibble::tibble(
+      id = as.character(series[["vector_id"]] %||% 0),
+      unit = context[["unit"]] %||% NA_character_,
+      members = paste(members, collapse = "; "),
+      title = context[["table_title"]] %||% "",
+      place = context[["geography"]] %||% "",
+      months = as.numeric(months %||% context[["months"]] %||% NA),
+      two_ends = isTRUE(context[["two_ends"]])
+    )
+  }) |>
+    dplyr::bind_rows()
+}
+
 # StatCan tables and vectors, and Bank of Canada series.
 fetch_all <- function(query, plan) {
   members <- list()
@@ -831,24 +957,50 @@ fetch_all <- function(query, plan) {
   list(
     data = data,
     citation = unique(unlist(purrr::map(replies, result_citation))),
-    provenance = provenance
+    provenance = provenance,
+    about = dplyr::distinct(
+      dplyr::bind_rows(purrr::map(replies, about_series, query))
+    )
   )
 }
 
-# Dates as they are; a fiscal quarter ("2026-Q1") as its first day.
+# Dates as they are; text such as "2026-Q1", "2026-03" or "2026" as its first
+# day. Text that is not all periods stays text.
 period_days <- function(periods) {
   if (!is.character(periods)) {
     return(as.Date(periods))
   }
   quarter <- stringr::str_match(periods, "^(\\d{4})-Q([1-4])$")
   month <- 3L * as.integer(quarter[, 3]) - 2L
-  as.Date(dplyr::if_else(
-    is.na(month), periods, sprintf("%s-%02d-01", quarter[, 2], month)
-  ))
+  text <- dplyr::case_when(
+    !is.na(month) ~ sprintf("%s-%02d-01", quarter[, 2], month),
+    stringr::str_detect(periods, "^\\d{4}$") ~ paste0(periods, "-01-01"),
+    stringr::str_detect(periods, "^\\d{4}-\\d{2}$") ~ paste0(periods, "-01"),
+    stringr::str_detect(periods, "^\\d{4}-\\d{2}-\\d{2}") ~ periods
+  )
+  days <- as.Date(text, format = "%Y-%m-%d")
+  if (anyNA(days[!is.na(periods)])) periods else days
+}
+
+# `date`, the day `ref_date` starts on, right after it. A `date` the result
+# already has stays; periods that do not read as days, such as fiscal years,
+# get none.
+add_date <- function(data) {
+  periods <- data[["ref_date"]]
+  readable <- is.character(periods) || inherits(periods, "Date")
+  if ("date" %in% names(data) || !readable) {
+    return(data)
+  }
+  days <- period_days(periods)
+  if (!inherits(days, "Date")) {
+    return(data)
+  }
+  dplyr::mutate(data, date = days, .after = "ref_date")
 }
 
 # One local step, on the rows in hand.
 apply_step <- function(data, step) {
+  data <- add_date(data)
   if (nrow(data) == 0) {
     return(data)
   }
@@ -885,7 +1037,19 @@ apply_step <- function(data, step) {
       mask[[name]] <- data[[condition$columns[[name]]]]
     }
     check_series(data, condition)
-    date <- date_comparison(condition$expr, condition$env)
+    date <- date_comparison(
+      condition$expr, condition$env,
+      column = c(
+        "ref_date", "ref_period",
+        if (inherits(data[["date"]], "Date")) "date"
+      )
+    )
+    if (!is.null(date) && is.character(mask$ref_date)) {
+      maplestats_abort(paste0(
+        "`ref_date` is text here that does not read as dates (\"",
+        mask$ref_date[[1]], "\"): collect() first, then filter the text."
+      ))
+    }
     keep <- if (!is.null(date) && !is.null(mask$ref_date)) {
       compare_period(mask$ref_date, date$op, date$value)
     } else {
@@ -911,7 +1075,7 @@ apply_step <- function(data, step) {
 # A query is fetched once: printing it and then using it asks for it once.
 run_query <- function(query) {
   if (is.null(query$cache$data)) {
-    data <- compute_query(query)
+    data <- add_date(plain_errors(compute_query(query)))
 
     # For maple_code(). No token and no second copy of the rows in what a user
     # may save with the result.
@@ -928,6 +1092,7 @@ run_query <- function(query) {
     attr(data, "query") <- unclass(kept)
     class(data) <- union("maplestats_tbl", class(data))
     query$cache$data <- data
+    query$cache$error <- NULL
   }
   query$cache$data
 }
@@ -974,6 +1139,7 @@ compute_query <- function(query) {
   attr(data, "citation") <- got$citation
   attr(data, "provenance") <- got$provenance
   attr(data, "dimensions") <- dimensions
+  attr(data, "about") <- got$about
   data
 }
 

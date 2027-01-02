@@ -1,10 +1,10 @@
-*! maplestats 0.6.12  dialog box for the maplestats command
+*! maplestats 0.6.19  dialog box for the maplestats command
 *! Author: Daniel Sanchez
 
 VERSION 17
 
 INCLUDE _std_medium
-DEFINE _dlght 390
+DEFINE _dlght 440
 INCLUDE header
 
 HELP hlp1, view("help maplestats")
@@ -29,17 +29,23 @@ END
 DIALOG main, label("maplestats - Canadian open data") tabtitle("Main")
 BEGIN
 	GROUPBOX gb_search	_lft	_top	_iwd	55,		///
-		label("Find a tool")
-	EDIT ed_search		_indent	_ss	280	.,		///
+		label("Find data or a tool")
+	EDIT ed_search		_indent	_ss	180	.,		///
 		label("Search text") error("Search text")		///
 		tooltip("For example: retail sales by province")
-	BUTTON bu_search	+290	@	90	.,		///
-		label("Search") onpush(program search)			///
+	BUTTON bu_find		+190	@	90	.,		///
+		label("Find data") onpush(program find)			///
+		tooltip("List matching tables and series in the Results window")
+	BUTTON bu_search	+100	@	90	.,		///
+		label("Find a tool") onpush(program search)			///
 		tooltip("List matching tools in the Results window")
 
-	GROUPBOX gb_load	_lft	+45	_iwd	165,		///
+	GROUPBOX gb_load	_lft	+45	_iwd	215,		///
 		label("What to load")
-	RADIO rb_vector		_indent	_ss	_inwd	., first	///
+	RADIO rb_table		_indent	_ss	_inwd	., first	///
+		label("Statistics Canada table")			///
+		onclickon(script show_table)
+	RADIO rb_vector		@	_ss	@	.,		///
 		label("Statistics Canada vectors")			///
 		onclickon(script show_vector)
 	RADIO rb_boc		@	_ss	@	.,		///
@@ -50,18 +56,24 @@ BEGIN
 		onclickon(script show_tool)
 
 	TEXT tx_ids		@	_ls	@	.,		///
-		label("Vector numbers, separated by blanks:")
-	EDIT ed_vector		@	_ss	@	.,		///
+		label("Table number:")
+	EDIT ed_table		@	_ss	280	.,		///
+		label("Table number") error("Table number")		///
+		tooltip("For example: 18-10-0005")
+	EDIT ed_vector		@	@	380	.,		///
 		label("Vector numbers") error("Vector numbers")		///
 		tooltip("For example: v2062810 v2062811, or with names: jobs=v2062811")
 	EDIT ed_boc		@	@	@	.,		///
 		label("Series names") error("Series names")		///
 		tooltip("For example: FXUSDCAD FXEURCAD, or with names: usd=FXUSDCAD")
-	EDIT ed_tool		@	@	@	.,		///
+	EDIT ed_tool		@	@	280	.,		///
 		label("Tool name") error("Tool name")			///
-		tooltip("A name from the search results")
+		tooltip("A name that Find a tool lists")
+	BUTTON bu_options	+290	@	90	.,		///
+		label("Show options") onpush(program show_options)	///
+		tooltip("List in the Results window what to type")
 
-	TEXT tx_periods		@	_ms	290	.,		///
+	TEXT tx_periods		20	_ms	290	.,		///
 		label("Number of latest periods (blank for the default):")
 	EDIT ed_periods		+290	@	90	., numonly	///
 		label("Number of latest periods")
@@ -70,6 +82,13 @@ BEGIN
 	EDIT ed_options		+100	@	280	.,		///
 		label("Tool options")					///
 		tooltip("For example: series_names(FXUSDCAD) recent(12)")
+	TEXT tx_how		20	_ms	385	.,		///
+		label("For its name, type words at the top and press Find a tool.")
+	TEXT tx_members		20	@	180	.,		///
+		label("Members (blank: whole table):")
+	EDIT ed_members		+180	@	200	.,		///
+		label("Members")					///
+		tooltip("For example: geography(Alberta) products(All-items)")
 
 	GROUPBOX gb_target	_lft	+40	_iwd	120,		///
 		label("Where the rows go")
@@ -126,15 +145,39 @@ BEGIN
 		dialogtitle("Folder for saved results")
 END
 
+SCRIPT show_table
+BEGIN
+	opts.ck_wide.enable
+	opts.ck_wide.seton
+	main.tx_ids.setlabel "Table number:"
+	main.ed_vector.hide
+	main.ed_boc.hide
+	main.ed_tool.hide
+	main.tx_options.hide
+	main.ed_options.hide
+	main.tx_how.hide
+	main.ed_table.show
+	main.bu_options.show
+	main.tx_periods.show
+	main.ed_periods.show
+	main.tx_members.show
+	main.ed_members.show
+END
+
 SCRIPT show_vector
 BEGIN
 	opts.ck_wide.enable
 	opts.ck_wide.seton
 	main.tx_ids.setlabel "Vector numbers, separated by blanks:"
+	main.ed_table.hide
+	main.tx_members.hide
+	main.ed_members.hide
+	main.bu_options.hide
 	main.ed_boc.hide
 	main.ed_tool.hide
 	main.tx_options.hide
 	main.ed_options.hide
+	main.tx_how.hide
 	main.ed_vector.show
 	main.tx_periods.show
 	main.ed_periods.show
@@ -145,10 +188,15 @@ BEGIN
 	opts.ck_wide.seton
 	opts.ck_wide.disable
 	main.tx_ids.setlabel "Series names, separated by blanks:"
+	main.ed_table.hide
+	main.tx_members.hide
+	main.ed_members.hide
+	main.bu_options.hide
 	main.ed_vector.hide
 	main.ed_tool.hide
 	main.tx_options.hide
 	main.ed_options.hide
+	main.tx_how.hide
 	main.ed_boc.show
 	main.tx_periods.show
 	main.ed_periods.show
@@ -159,6 +207,10 @@ BEGIN
 	opts.ck_wide.enable
 	opts.ck_wide.setoff
 	main.tx_ids.setlabel "Tool name:"
+	main.ed_table.hide
+	main.tx_members.hide
+	main.ed_members.hide
+	main.bu_options.show
 	main.ed_vector.hide
 	main.ed_boc.hide
 	main.tx_periods.hide
@@ -166,6 +218,7 @@ BEGIN
 	main.ed_tool.show
 	main.tx_options.show
 	main.ed_options.show
+	main.tx_how.show
 END
 
 /* tsset needs dates that are not text, and rows that are not appended. */
@@ -196,6 +249,26 @@ BEGIN
 	}
 END
 
+PROGRAM find
+BEGIN
+	require main.ed_search
+	put "maplestats find " main.ed_search
+	stata
+END
+
+PROGRAM show_options
+BEGIN
+	if main.rb_table {
+		require main.ed_table
+		put "maplestats table " main.ed_table
+	}
+	if main.rb_tool {
+		require main.ed_tool
+		put "maplestats describe " main.ed_tool
+	}
+	stata
+END
+
 PROGRAM search
 BEGIN
 	require main.ed_search
@@ -207,7 +280,16 @@ END
 
 PROGRAM command
 BEGIN
-	require main.ed_vector main.ed_boc main.ed_tool
+	require main.ed_table main.ed_vector main.ed_boc main.ed_tool
+	if main.rb_table {
+		if main.ed_table.contains(",") | main.ed_table.contains(" ") {
+			stopbox stop "Type one table number, without blanks or commas." ///
+				"Its members go in the field below."
+		}
+		if main.ed_members.startswith(",") {
+			stopbox stop "Type the members without the comma before them."
+		}
+	}
 	if main.rb_vector & main.ed_vector.contains(",") {
 		stopbox stop "Separate the vector numbers with blanks, not commas."
 	}
@@ -243,6 +325,9 @@ BEGIN
 		}
 	}
 
+	if main.rb_table {
+		put "maplestats table " main.ed_table
+	}
 	if main.rb_vector {
 		put "maplestats vector " main.ed_vector
 	}
@@ -255,6 +340,15 @@ BEGIN
 	beginoptions
 		if main.rb_tool {
 			put main.ed_options " "
+		}
+		if main.rb_table & main.ed_members {
+			put main.ed_members " "
+			if !opts.ck_wide {
+				put "long "
+			}
+		}
+		if main.rb_table & main.ed_periods {
+			put "last(" main.ed_periods ") "
 		}
 		if main.rb_vector & main.ed_periods {
 			put "last(" main.ed_periods ") "

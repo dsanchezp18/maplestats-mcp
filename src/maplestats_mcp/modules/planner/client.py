@@ -73,8 +73,8 @@ _GUIDANCE = (
     "A step that finds nothing: search_tools with its purpose.",
     (
         "check_answer re-reads the StatCan and Bank of Canada figures you will cite; for a "
-        "ratio, ranking, growth rate or count of rate changes use calc_summary, calc_ratio, "
-        "calc_rank, calc_cagr or calc_count_changes."
+        "ratio, ranking, growth rate, count of rate changes or constant dollars use "
+        "calc_summary, calc_ratio, calc_rank, calc_cagr, calc_count_changes or calc_deflate."
     ),
 )
 # A step whose purpose names the place asked about ("Alberta fires...") moves

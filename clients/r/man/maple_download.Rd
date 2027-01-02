@@ -14,48 +14,53 @@ maple_download(
 )
 }
 \arguments{
-\item{table}{Table number (`"18-10-0004"`) or product id (`18100004`), as
-[maple_search()] returns it in the `id` of a `"statcan"` table.}
+\item{table}{Table number (\code{"18-10-0004"}) or product id (\code{18100004}), as
+\code{\link[=maple_search]{maple_search()}} returns it in the \code{id} of a \code{"statcan"} table.}
 
 \item{zip}{A zip of this table already downloaded from StatCan, to use
 instead of downloading.}
 
-\item{refresh}{`TRUE` to download again when a copy is cached.}
+\item{refresh}{\code{TRUE} to download again when a copy is cached.}
 
-\item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
+\item{lang}{\code{"en"} or \code{"fr"}: the language of member names and labels.}
 
 \item{cache_dir}{Where the Parquet copies are kept.}
 
-\item{client}{A client from [maple_client()], for what needs the MapleStats
-server. StatCan, Bank of Canada and CMHC data are read from the publisher,
-without it; only [maple_code()] uses it for them.}
+\item{client}{Not used: the file comes from Statistics Canada.}
 }
 \value{
-An `arrow` Dataset, with the citation as an attribute
-  ([maple_citation()]).
+An \code{arrow} Dataset, with the citation as an attribute
+(\code{\link[=maple_citation]{maple_citation()}}).
 }
 \description{
 Fetches the table's full CSV file from Statistics Canada once, keeps it on
-disk as Parquet and returns it as an `arrow` dataset: `dplyr` verbs such as
-`filter()`, `group_by()` and `summarise()` work on it, and only `collect()`
-brings the result into memory. Columns are named as [maple_table()] names
-them: `ref_date` (a Date), `geography`, the other dimensions, `value`,
-`unit`, `scale` and `vector_id`; the rest of StatCan's columns keep their
-names in snake_case, as text. `status` holds the file's symbols.
+disk as Parquet and returns it as an \code{arrow} dataset: \code{dplyr} verbs such as
+\code{filter()}, \code{group_by()} and \code{summarise()} work on it, and only \code{collect()}
+brings the result into memory. Columns are named as \code{\link[=maple_table]{maple_table()}} names
+them: \code{ref_date} (a Date), \code{date} (the same day), \code{geography},
+the other dimensions, \code{value},
+\code{unit}, \code{scale} and \code{vector_id}; the rest of StatCan's columns keep their
+names in snake_case, as text. \code{status} holds the file's symbols.
 }
 \details{
-`slice_tail(n = )` and `tail()` keep the latest `n` periods of each series,
-as on a [maple_table()] query, so they need the `ref_date` and `vector_id`
-columns. After `arrange()` they keep the last rows in that order.
+\code{slice_tail(n = )} and \code{tail()} keep the latest \code{n} periods of each series,
+as on a \code{\link[=maple_table]{maple_table()}} query, so they need the \code{ref_date} and \code{vector_id}
+columns. After \code{arrange()} they keep the last rows in that order.
 
-Needs the `arrow` package. The files stay in the folder named by the
-`MAPLESTATS_CACHE` environment variable, else in the user cache folder
-(`tools::R_user_dir("maplestats", "cache")`), until you remove them with
-[maple_cache_clear()] or pass `refresh = TRUE`; a large table takes hundreds
+\code{filter()} reads dates written as text (\code{ref_date >= "2024-03"} or
+\code{date >= "2024-03"}), as on a
+query. Dimensions go by their column names only, not by \code{geo}.
+
+Needs the \code{arrow} package, and not the MapleStats server.
+
+The files stay in the folder named by the
+\code{MAPLESTATS_CACHE} environment variable, else in the user cache folder
+(\code{tools::R_user_dir("maplestats", "cache")}), until you remove them with
+\code{\link[=maple_cache_clear]{maple_cache_clear()}} or pass \code{refresh = TRUE}; a large table takes hundreds
 of megabytes while it is converted. StatCan
 sometimes answers scripts with a check that only a person in a browser can
 pass. The package does not try to get past it: the error gives the link, and
-`zip` takes the file you saved.
+\code{zip} takes the file you saved.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

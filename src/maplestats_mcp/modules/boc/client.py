@@ -370,7 +370,7 @@ def _series_info_from_json(series_detail: dict[str, Any]) -> dict[str, SeriesInf
             label=obj.get("label", ""),
             description=obj.get("description", ""),
             unit=metadata.get("unit") or None,
-            frequency=metadata.get("frequency") or None,
+            frequency=_frequency_of(obj),
         )
     return briefs
 

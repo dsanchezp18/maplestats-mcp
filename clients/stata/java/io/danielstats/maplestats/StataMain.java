@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -70,14 +71,26 @@ public final class StataMain {
         void run() throws IOException;
     }
 
+    // What guarded shows under an error: commands that a click runs.
+    private static Runnable after;
+
+    private static String megabytes(long size) {
+        return String.format(Text.french ? Locale.FRENCH : Locale.ENGLISH, "%.1f", size / 1e6) + Text.of(" MB", " Mo");
+    }
+
     private static int guarded(Command command) {
         try {
+            after = null;
             Text.french = language().equals("fr");
             command.run();
             return 0;
         } catch (MapleStatsException error) {
             // As is: a server's message may hold braces, which are SMCL to Stata.
             SFIToolkit.error(error.getMessage() + "\n", true);
+            if (after != null) {
+                after.run();
+                after = null;
+            }
 
             // The next command starts afresh, with the proxy settings as they are then.
             if (error.rc == MapleStatsException.CONNECTION) {
@@ -340,7 +353,18 @@ public final class StataMain {
             arguments.put("dimension", (long) dimension.position);
             arguments.put("member_offset", (long) dimension.members.size());
         }
-        return Json.object(cached("wds_get_cube_metadata", arguments));
+        try {
+            return Json.object(cached("wds_get_cube_metadata", arguments));
+        } catch (MapleStatsException error) {
+            if (!error.code.equals(Words.NOT_FOUND) || dimension != null) {
+                throw error;
+            }
+            throw new MapleStatsException(error.rc, Text.of(
+                    "Statistics Canada has no table " + number + ". To look for one by its subject, type maplestats find and"
+                            + " words of it.",
+                    "Statistique Canada n'a pas de tableau " + number + ". Pour en chercher un par son sujet, tapez maplestats"
+                            + " find et des mots de ce sujet."), error.code);
+        }
     }
 
     /** The rest of a dimension's members, when the first page did not hold them all. */
@@ -360,7 +384,7 @@ public final class StataMain {
     public static int table(String[] args) {
         return guarded(() -> {
             String typed = Options.unquote(local("table"));
-            Matcher early = Pattern.compile("^([0-9-]+)\\s+(.*\\(.*)$").matcher(typed);
+            Matcher early = Pattern.compile("^([0-9-]{8,})\\s+([a-zA-Z].*)$").matcher(typed);
             if (early.find()) {
                 throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
                         "options go after a comma: maplestats table " + early.group(1) + ", " + early.group(2),
@@ -398,25 +422,95 @@ public final class StataMain {
         for (Table.Dimension dimension : table.dimensions) {
             SFIToolkit.displayln("");
             paragraph(4, "{bf:" + plain(dimension.option) + "()}  " + plain(dimension.name) + ", "
-                    + dimension.count + Text.of(dimension.count == 1 ? " member" : " members", dimension.count == 1 ? " membre" : " membres"));
+                    + dimension.count + Text.of(dimension.count == 1 ? " member" : " members", dimension.count == 1 ? " membre" : " membres")
+                    + (total(table, dimension) == null ? Text.of(" (type one)", " (à taper)")
+                            : Text.of(" (if left out: ", " (par défaut : ") + plain(total(table, dimension).name) + ")"));
             list(table, dimension, dimension.members, 10);
         }
         SFIToolkit.displayln("");
-        paragraph(0, Text.of("Load series by typing members as options, for example:",
-                "Chargez des séries en tapant les membres comme options, par exemple :"));
-        StringBuilder example = new StringBuilder("maplestats table " + table.number + ",");
+        boolean click = local("ms_changed").equals("0");
+        paragraph(0, Text.of("Load some series:", "Charger des séries :"));
+        command(example(table, Map.of()) + " last(24)" + asked("") + " clear", click);
+        paragraph(0, Text.of("Load the whole table:", "Charger le tableau entier :"));
+        command("maplestats table " + table.number + "," + asked("") + " clear", click);
+    }
+
+    /** A command on a line of its own; a click runs it, unless that would drop unsaved data. */
+    private static void command(String text, boolean click) {
+        paragraph(4, click ? "{stata `\"" + text + "\"':" + plain(text) + "}" : "{cmd:" + plain(text) + "}");
+    }
+
+    /** The member a dimension gets when none is typed, or null when it has no total. */
+    private static Table.Member total(Table table, Table.Dimension dimension) {
+        try {
+            return table.usual(dimension);
+        } catch (MapleStatsException needed) {
+            return null;
+        }
+    }
+
+    /** A command that works: what was typed, and the first member of the dimensions that need one. */
+    private static String example(Table table, Map<Table.Dimension, String> typed) {
+        Map<Table.Dimension, String> members = new LinkedHashMap<>();
         for (Table.Dimension dimension : table.dimensions) {
-            try {
-                table.usual(dimension);
-            } catch (MapleStatsException needed) {
-                example.append(" ").append(dimension.option).append("(").append(dimension.members.get(0).name).append(")");
+            if (typed.containsKey(dimension)) {
+                members.put(dimension, typed.get(dimension));
+            } else if (dimension == table.dimensions.get(0) || total(table, dimension) == null) {
+                members.put(dimension, dimension.members.get(0).name);
             }
         }
-        if (example.charAt(example.length() - 1) == ',') {
-            Table.Dimension first = table.dimensions.get(0);
-            example.append(" ").append(first.option).append("(").append(first.members.get(0).name).append(")");
+        return "maplestats table " + table.number + "," + options(members);
+    }
+
+    private static String options(Map<Table.Dimension, String> members) {
+        StringBuilder out = new StringBuilder();
+        members.forEach((dimension, member) -> out.append(" ").append(dimension.option).append("(").append(member).append(")"));
+        return out.toString();
+    }
+
+    /** The commands that an error about the members of a table ends with. */
+    private static void ways(Table table, Map<Table.Dimension, String> typed, boolean some) {
+        String how = List.of("append", "merge", "merge2", "frame").stream().map(StataMain::local)
+                .filter(option -> !option.isEmpty()).findFirst().orElse("clear");
+        String periods = List.of("last", "from", "to", "date", "year", "month", "qtr").stream().map(StataMain::local)
+                .filter(option -> !option.isEmpty()).map(option -> " " + option).collect(Collectors.joining());
+        String apart = !local("frame").isEmpty() || how.equals("clear") ? how : "frame(whole)";
+        after = () -> {
+            if (some) {
+                paragraph(0, Text.of("Load some series:", "Charger des séries :"));
+                command(example(table, typed) + periods + asked("") + " " + how, true);
+            }
+            paragraph(0, typed.isEmpty() ? Text.of("Load the whole table:", "Charger le tableau entier :")
+                    : Text.of("Load every series of what you typed, from the file of the whole table:",
+                            "Charger toutes les séries de ce que vous avez tapé, du fichier du tableau entier :"));
+            command("maplestats download " + table.number + "," + options(typed) + periods + asked("") + " " + apart, true);
+        };
+    }
+
+    /** Every dimension without a total that was left out, with its first members. */
+    private static MapleStatsException needed(Table table, List<Table.Dimension> lacking, Map<Table.Dimension, String> typed,
+            List<List<Table.Member>> chosen) {
+        long size = 1;
+        for (List<Table.Member> members : chosen) {
+            size *= members.size();
         }
-        paragraph(4, "{cmd:" + plain(example + " last(24)" + asked("") + " clear") + "}");
+        StringBuilder out = new StringBuilder(Text.of("type a member for each of these dimensions, which have no total:",
+                "tapez un membre pour chacune de ces dimensions, qui n'ont pas de total :"));
+        for (Table.Dimension dimension : lacking) {
+            out.append("\n").append(dimension.option).append("()  ").append(dimension.name);
+            for (Table.Member member : dimension.members.subList(0, Math.min(5, dimension.members.size()))) {
+                out.append("\n  ").append(member.id).append("  ").append(member.name);
+            }
+            if (dimension.count > 5) {
+                out.append(Text.of("\n  and ", "\n  et ")).append(dimension.count - 5)
+                        .append(Text.of(" more: see members(", " de plus : voir members(")).append(dimension.option).append(")");
+            }
+            if (size * dimension.count <= MOST_SERIES) {
+                out.append(Text.of("\n  or _all for every one", "\n  ou _all pour tous"));
+            }
+        }
+        ways(table, typed, true);
+        return new MapleStatsException(MapleStatsException.SYNTAX, out.toString());
     }
 
     private static void list(Table table, Table.Dimension dimension, List<Table.Member> members, int most) {
@@ -458,20 +552,30 @@ public final class StataMain {
         List<List<Table.Member>> chosen = new ArrayList<>();
         List<Integer> named = new ArrayList<>();
         List<String> assumed = new ArrayList<>();
+        List<Table.Dimension> lacking = new ArrayList<>();
         for (Table.Dimension dimension : table.dimensions) {
             if (typed.containsKey(dimension)) {
                 complete(table, dimension);
                 named.add(chosen.size());
                 chosen.add(table.pick(dimension, typed.get(dimension)));
             } else {
-                Table.Member usual = table.usual(dimension);
+                Table.Member usual = total(table, dimension);
+                if (usual == null) {
+                    lacking.add(dimension);
+                    continue;
+                }
                 chosen.add(List.of(usual));
                 if (dimension.count > 1) {
                     assumed.add(dimension.option + "(" + usual.name + ")");
                 }
             }
         }
+        if (!lacking.isEmpty()) {
+            throw needed(table, lacking, typed, chosen);
+        }
+        ways(table, typed, false);
         List<List<Table.Member>> series = Table.combinations(chosen, MOST_SERIES);
+        after = null;
         List<Object> coordinates = new ArrayList<>();
         series.forEach(members -> coordinates.add(Table.coordinate(members)));
 
@@ -571,6 +675,27 @@ public final class StataMain {
      * when the data in memory have it among others: Alberta's values are not Ontario's. With
      * append, also those the data in memory hold.
      */
+    /** The text variable in memory that has this member among others, under a name that is not a dimension's. */
+    private static String holder(Table table, String member) {
+        for (int variable = 1; variable <= Data.getVarCount(); variable++) {
+            String name = Data.getVarName(variable);
+            if (!Data.isVarTypeStr(variable) || table.dimensions.stream().anyMatch(d -> d.option.equals(name))) {
+                continue;
+            }
+            boolean held = false;
+            boolean others = false;
+            for (long row = 1; row <= Data.getObsTotal(); row++) {
+                boolean same = member.equals(Data.getStr(variable, row));
+                held |= same;
+                others |= !same;
+                if (held && others) {
+                    return name;
+                }
+            }
+        }
+        return null;
+    }
+
     private static List<Integer> keys(Table table, List<Table.Member> first, List<Integer> varying,
             List<Integer> named, boolean rows) {
         List<Integer> out = new ArrayList<>(varying);
@@ -591,10 +716,30 @@ public final class StataMain {
         for (int i : named) {
             String option = table.dimensions.get(i).option;
             int variable = varying.contains(i) ? 0 : Data.getVarIndex(option);
+            String member = first.get(i).name;
             if (variable < 1) {
+                String renamed = !varying.contains(i) ? holder(table, member) : null;
+                if (renamed != null && !rows) {
+                    paragraph(0, "{err:(" + Text.of("every row gets the values of " + plain(member) + ", and " + renamed
+                                    + " in memory has other names too; to match on it, type rename " + renamed + " " + option
+                                    + " and add long",
+                            "chaque ligne reçoit les valeurs de " + plain(member) + ", et " + renamed
+                                    + " en mémoire contient aussi d'autres noms ; pour apparier selon elle, tapez rename "
+                                    + renamed + " " + option + " et ajoutez long") + ")}");
+                } else if (renamed != null) {
+                    throw new MapleStatsException(111, Text.of("option merge: " + renamed + " in memory has " + member
+                                    + ", but long matches on a variable called " + option + ": rename " + renamed + " " + option
+                                    + ", or leave out long to give every row the same values",
+                            "option merge : " + renamed + " en mémoire contient " + member
+                                    + ", mais long apparie selon une variable appelée " + option + " : tapez rename " + renamed + " "
+                                    + option + ", ou retirez long pour donner les mêmes valeurs à toutes les lignes"));
+                }
+                if (rows && i == 0 && !varying.contains(i)) {
+                    paragraph(0, "(" + Text.of("no variable " + option + " in memory, so every row gets the values of ",
+                            "aucune variable " + option + " en mémoire : chaque ligne reçoit les valeurs de ") + plain(member) + ")");
+                }
                 continue;
             }
-            String member = first.get(i).name;
             if (!Data.isVarTypeStr(variable)) {
 
                 // A number with value labels, as encode makes: its places cannot be compared here.
@@ -719,8 +864,18 @@ public final class StataMain {
                 zip = resolve(folder).resolve("statcan_" + product + "-" + edition + ".zip");
                 if (!Files.isRegularFile(zip) || !local("ms_cache_replace").isEmpty()) {
                     String address = "https://www150.statcan.gc.ca/n1/tbl/csv/" + product + "-" + edition + ".zip";
-                    paragraph(0, Text.of("(downloading ", "(téléchargement de ") + address + " ...)");
+                    long size = client().size(address);
+                    paragraph(0, Text.of("(downloading ", "(téléchargement de ") + address
+                            + (size < 0 ? "" : ", " + megabytes(size)) + " ...)");
+
+                    // A refusal of the file also gives the command that does without it.
+                    after = () -> {
+                        paragraph(0, Text.of("Some series load without that file:", "Des séries se chargent sans ce fichier :"));
+                        command(example(table, Map.of()) + asked("") + " "
+                                + (local("frame").isEmpty() ? "clear" : "frame(" + local("frame") + ")"), true);
+                    };
                     client().download(address, zip);
+                    after = null;
                     fresh = true;
                 }
             }
@@ -731,6 +886,15 @@ public final class StataMain {
     private static long frequencyCode(Map<String, Object> metadata) {
         Object code = metadata.get("frequency_code");
         return code instanceof Long ? (Long) code : 0;
+    }
+
+    /** year(), month() and qtr() in the notes, and for maplestats code, whose script has the whole range. */
+    private static void noteKept() {
+        String typed = new Periods(local("ms_keep")).typed;
+        if (!typed.isEmpty()) {
+            addNote(Text.of("Periods kept: ", "Périodes gardées : ") + typed);
+            Characteristic.setDtaChar("maplestats_kept", typed);
+        }
     }
 
     private static void loadTable(Table table, String product, Path zip, long frequency, boolean fresh)
@@ -758,6 +922,7 @@ public final class StataMain {
         }
         String from = local("from");
         String to = local("to");
+        Periods typed = new Periods(local("ms_keep"));
         int latest = local("last").isEmpty() ? 0 : Integer.parseInt(local("last"));
         List<String> keep = Options.words(local("keep"));
 
@@ -777,7 +942,7 @@ public final class StataMain {
                     continue;
                 }
                 every.add(row.get(layout.date));
-                if (!wanted(layout, row, wanted, coordinates, from, to)) {
+                if (!wanted(layout, row, wanted, coordinates, from, to, typed)) {
                     continue;
                 }
                 periods.merge(row.get(layout.date), 1L, Long::sum);
@@ -806,10 +971,20 @@ public final class StataMain {
                 }
             }
         });
+
+        // A code such as "occasional" (quarterly population) says nothing: all the file's periods do.
+        String step = FREQUENCIES.get(frequency);
+        if (step == null) {
+            step = Shape.steps(every.stream().map(Download::day).collect(Collectors.toList()));
+        }
+        typed.check(step == null ? "" : step);
         while (latest > 0 && periods.size() > latest) {
             periods.pollFirstEntry();
         }
         long total = periods.values().stream().mapToLong(Long::longValue).sum();
+        if (total == 0 && !typed.typed.isEmpty()) {
+            throw Periods.none(typed.typed);
+        }
         if (total == 0) {
             throw new MapleStatsException(2000, Text.of(
                     "no rows of table " + table.number + " match these options; the table runs from ",
@@ -819,11 +994,6 @@ public final class StataMain {
 
         // Each period as a Stata date, worked out once.
         List<Object> texts = new ArrayList<>(periods.keySet());
-        // A code such as "occasional" (quarterly population) says nothing: all the file's periods do.
-        String step = FREQUENCIES.get(frequency);
-        if (step == null) {
-            step = Shape.steps(every.stream().map(Download::day).collect(Collectors.toList()));
-        }
         Dates dates = Dates.of("ref_date", texts, step == null ? "" : step);
         Map<String, Double> dated = new HashMap<>();
         if (dates != null) {
@@ -861,7 +1031,7 @@ public final class StataMain {
             List<String> row;
             for (long read = 1; (row = rows.next()) != null; read++) {
                 stopped(read);
-                if (row.size() < layout.header.size() || !wanted(layout, row, wanted, coordinates, from, to)
+                if (row.size() < layout.header.size() || !wanted(layout, row, wanted, coordinates, from, to, typed)
                         || !periods.containsKey(row.get(layout.date))) {
                     continue;
                 }
@@ -907,7 +1077,7 @@ public final class StataMain {
         String pid = table.number.replaceAll("[^0-9]", "");
         String language = Text.french ? "fr" : "en";
         String fetched = Files.getLastModifiedTime(zip).toInstant().toString();
-        String citation = Text.of("Statistics Canada. Table ", "Statistique Canada. Tableau ") + table.number + "  "
+        String citation = Text.of("Statistics Canada. Table ", "Statistique Canada. Tableau ") + table.number + " "
                 + table.title + ". https://doi.org/10.25318/" + pid + (Text.french ? "-fra" : "-eng");
         Map<String, Object> arguments = new LinkedHashMap<>();
         arguments.put("product_id", pid.substring(0, 8));
@@ -930,6 +1100,7 @@ public final class StataMain {
         List<String> citations = List.of(citation);
         document(tool, arguments, citations, List.of(), List.of(), List.of(), List.of(), List.of(), provenance);
         keepSources(Cite.sources(tool, Map.of("provenance", provenance), citations));
+        noteKept();
         Characteristic.setDtaChar("maplestats_shape", "long");
 
         result("ms_table_number", table.number);
@@ -939,7 +1110,7 @@ public final class StataMain {
         Macro.setLocal("ms_panel", Data.getVarIndex("vector_id") > 0 ? "vector_id" : "");
         Macro.setLocal("ms_n", String.valueOf(total));
         Macro.setLocal("ms_k", String.valueOf(columns.size()));
-        SFIToolkit.displayln("(" + total + " observations, " + columns.size() + Text.of(" variables, ", " variables, ")
+        SFIToolkit.displayln("(" + counted(total, "observation") + ", " + counted(columns.size(), "variable") + ", "
                 + plain(periods.firstKey()) + Text.of(" to ", " à ") + plain(periods.lastKey()) + ")");
         paragraph(0, "(" + Text.of(fresh ? "saved to " : "read from ", fresh ? "enregistré dans " : "lu dans ")
                 + plain(zip) + Text.of(", dated ", ", daté du ") + plain(fetched.split("T")[0])
@@ -996,7 +1167,7 @@ public final class StataMain {
     }
 
     private static boolean wanted(Download.Layout layout, List<String> row, List<Set<String>> wanted,
-            Map<String, Boolean> coordinates, String from, String to) {
+            Map<String, Boolean> coordinates, String from, String to, Periods typed) {
         boolean member = coordinates.computeIfAbsent(row.get(layout.coordinate), coordinate -> {
             String[] ids = coordinate.split("\\.");
             for (int i = 0; i < wanted.size(); i++) {
@@ -1010,7 +1181,8 @@ public final class StataMain {
             return member;
         }
         String day = Download.day(row.get(layout.date));
-        return (from.isEmpty() || day.compareTo(from) >= 0) && (to.isEmpty() || day.compareTo(to) <= 0);
+        return (from.isEmpty() || day.compareTo(from) >= 0) && (to.isEmpty() || day.compareTo(to) <= 0)
+                && typed.keeps(day);
     }
 
     private static double parsed(String text) {
@@ -1099,7 +1271,7 @@ public final class StataMain {
             if (!known.contains(name)) {
                 throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of("option " + name + "() not allowed; type ",
                         "option " + name + "() non permise ; tapez ")
-                        + "last(), from(), to(), names(), frequency(), transform(), aggregation(), clear, append, merge, frame()"
+                        + "last(), from(), to(), date(), year(), month(), qtr(), names(), frequency(), transform(), aggregation(), clear, append, merge, frame()"
                         + Text.of("; see help maplestats", " ; voir help maplestats_fr"));
             }
         }
@@ -1132,9 +1304,11 @@ public final class StataMain {
             List<String> seriesNotes = Tidy.contextNotes(payload);
             String repeated = Tidy.repeated(payload);
             Tidy.Rows result = Tidy.rows(oneSeries(payload));
-            List<String> citations = Cite.named(payload, Tidy.citations(payload));
+            List<String> citations = Cite.named(payload, Tidy.citations(payload)).stream()
+                    .map(text -> text.replaceFirst("(T\\d\\d:\\d\\d:\\d\\d)\\.\\d+Z\\)$", "$1Z)")).collect(Collectors.toList());
 
-            Shape shape = new Shape(payload, result.rows, !local("allvars").isEmpty(), !local("wide").isEmpty());
+            Shape shape = new Shape(payload, result.rows, !local("allvars").isEmpty(), !local("wide").isEmpty(),
+                    new Periods(local("ms_keep")));
             addMembers(shape);
             Frame frame = new Frame(shape.rows);
             if (local("rawdates").isEmpty()) {
@@ -1162,16 +1336,24 @@ public final class StataMain {
             load(frame, shape);
             labelSeries(frame);
             Map<String, Object> provenance = Tidy.provenance(payload);
+            splitLimits(provenance, matched == 0 && (!failed.isEmpty() || Tidy.cut(payload) || Tidy.unread(payload) != null));
+            String rowsOf = matched == 0 ? "" : listed + Text.of(" of the ", " des ") + matched
+                    + Text.of(" rows that match", " lignes qui correspondent");
 
             // With long the flags are variables, but merge brings only the values.
             List<String> flags = local("wide").isEmpty() && local("merge").isEmpty() ? List.of() : shape.flags;
             if (shape.basis.containsKey("value") && shape.real != null) {
                 bindRows(tool + Json.write(arguments), Map.of("unit", "unit", "vector_id", "vector", "frequency", "frequency"),
                         String.join(" ", shape.real));
+                if (Data.getVarIndex("geography") > 0) {
+                    Characteristic.setVariableChar("geography", "maplestats_rows",
+                            Json.text(Characteristic.getVariableChar("unit", "maplestats_rows")).replaceFirst("\\|.*", "|place"));
+                }
             }
             List<String> beside = beside(result.leftOut, payload);
             document(tool, arguments, citations, computed, seriesNotes, flags, empty, failed, provenance);
             beside.forEach(StataMain::addNote);
+            noteKept();
             if (local("wide").isEmpty() && !shape.computed.isEmpty() && Data.getVarIndex("value") > 0) {
                 Characteristic.setVariableChar("value", "maplestats_computed", inert(shape.computed));
             }
@@ -1189,12 +1371,12 @@ public final class StataMain {
             result("ms_arguments", Json.write(arguments));
             result("ms_left_out", Json.write(result.leftOut));
             result("ms_licence", Json.text(provenance.get("licence")));
-            result("ms_limits", Json.text(provenance.get("limits")));
+            result("ms_limits", sentences(rowsOf, Json.text(provenance.get("limits"))));
             Macro.setLocal("ms_matched", String.valueOf(matched == 0 ? frame.rows : matched));
             Macro.setLocal("ms_n_failed", String.valueOf(failed.size()));
             Macro.setLocal("ms_n_empty", String.valueOf(empty.size()));
-            SFIToolkit.displayln("(" + frame.rows + " observations, " + frame.columns.size()
-                    + Text.of(" variables from ", " variables de ") + plain(tool) + ")");
+            SFIToolkit.displayln("(" + counted(frame.rows, "observation") + ", " + counted(frame.columns.size(), "variable")
+                    + Text.of(" from ", " de ") + plain(tool) + ")");
             if (cache != null) {
                 paragraph(0, saved == null
                         ? "(" + Text.of("saved to ", "enregistré dans ") + plain(cache.file) + ")"
@@ -1246,7 +1428,7 @@ public final class StataMain {
             if (Tidy.unread(payload) != null) {
                 paragraph(0, "{err:" + plain(Tidy.unread(payload)) + "}");
             }
-            if (!local("all").isEmpty() && matched == 0 && !Tidy.complete(payload)) {
+            if (!local("all").isEmpty() && matched == 0 && !Tidy.complete(payload) && mayHaveMore(tool, arguments, payload)) {
                 paragraph(0, "{err:" + Text.of(
                         "This tool does not say how many rows match: there may be more than the ones loaded.",
                         "Cet outil ne dit pas combien de lignes correspondent : il peut y en avoir plus que celles chargées.")
@@ -1261,15 +1443,21 @@ public final class StataMain {
                 paragraph(0, "{err:" + Text.of("Not returned: ", "Série non obtenue : ") + plain(refused) + "}");
             }
             if (matched > 0) {
-                paragraph(0, "{err:(" + listed + Text.of(" of the ", " des ") + matched + Text.of(" rows that match",
-                        " lignes qui correspondent") + (local("all").isEmpty()
+                paragraph(0, "{err:(" + rowsOf + (local("all").isEmpty()
                         ? Text.of(": add the option all to load every row", " : ajoutez l'option all pour toutes les charger")
                         : Text.of(": the tool gives no more in one call; narrow its options, such as the dates",
                                 " : l'outil n'en donne pas plus en un appel; précisez ses options, comme les dates")) + ")}");
             }
             if (provenance.get("limits") != null) {
-                String limits = Text.of("Limits: ", "Limites : ") + plain(Client.forPeople(Json.text(provenance.get("limits"))));
-                paragraph(0, isCut(provenance.get("limits")) ? "{err:" + limits + "}" : limits);
+                paragraph(0, "{err:" + Text.of("Limits: ", "Limites : ") + plain(provenance.get("limits")) + "}");
+            }
+            if (provenance.get("remark") != null) {
+                String remark = Json.text(provenance.get("remark"));
+
+                // The web requests behind a CMHC table stay in the notes.
+                if (!remark.matches("(?s)(Request|Requête)[ \\u00a0]?: GET .*")) {
+                    paragraph(0, Text.of("Note: ", "Note : ") + plain(remark));
+                }
             }
             if (!Json.array(provenance.get("caveats")).isEmpty()) {
                 SFIToolkit.displayln(Text.of("(cautions on using these data: type {stata notes})",
@@ -1319,32 +1507,45 @@ public final class StataMain {
 
     /**
      * For deflate: the months each value of each variable covers (0: as the date says) and whether
-     * its periods have two ends; stops on a variable that is not in current dollars.
+     * its periods have two ends, and a warning on what is known not to be in current dollars. The
+     * user decides what to deflate: it stops only when it cannot tell the periods.
      */
     public static int basis(String[] args) {
         return guarded(() -> {
             List<String> spans = new ArrayList<>();
             List<String> twoEnds = new ArrayList<>();
             int touse = Data.getVarIndex(local("touse"));
+            int place = 0;
             for (String variable : Options.words(local("varlist"))) {
+                String warning = "ms_warning" + ++place;
+                boolean named = variable.endsWith("_real");
                 String[] known = Json.text(Characteristic.getVariableChar(variable, "maplestats_basis")).split("\\|", 5);
                 if (known.length < 5) {
                     spans.add("0");
                     twoEnds.add("0");
+                    Macro.setLocal(warning, inert(Basis.warning(variable, named ? "real" : "unit", "", false)));
                     continue;
                 }
                 int months = Integer.parseInt(known[0]);
-                String problem = known[1];
-                String unit = known[4];
+
+                // Each kind of problem, with a unit that has it; "" when some values are money.
+                Map<String, String> problems = new LinkedHashMap<>();
+                problems.put(known[1], known[4]);
 
                 // A variable of several series: its rows in use say which ones they are, when the
                 // variables that say it came with it. After a merge they are those of other values.
                 String[] bound = Json.text(Characteristic.getVariableChar(variable, "maplestats_rows")).split("\\|", 2);
+                Set<String> places = new LinkedHashSet<>();
+                places.add(Json.text(Characteristic.getVariableChar(variable, "maplestats_place")));
+                int where = 0;
                 Map<String, List<Integer>> roles = new HashMap<>();
                 for (int i = 1; bound.length == 2 && i <= Data.getVarCount(); i++) {
                     String[] own = Json.text(Characteristic.getVariableChar(Data.getVarName(i), "maplestats_rows")).split("\\|", 2);
                     if (own.length == 2 && own[0].equals(bound[0]) && !own[1].matches("\\d+")) {
                         roles.computeIfAbsent(own[1], role -> new ArrayList<>()).add(i);
+                        if (own[1].equals("place") || own[1].equals("member") && Data.getVarName(i).matches("(?i)geogra(phy|phie)|géographie")) {
+                            where = i;
+                        }
                     }
                 }
                 List<Integer> units = roles.getOrDefault("unit", List.of());
@@ -1356,11 +1557,15 @@ public final class StataMain {
                     // Without one of them, a row may not say that it is in constant dollars.
                     boolean byRow = units.size() + vectors.size() + members.size() == Integer.parseInt(bound[1]);
                     String title = Json.text(Characteristic.getVariableChar(variable, "maplestats_title"));
-                    List<String> real = Options.words(Json.text(Characteristic.getVariableChar(variable, "maplestats_real")));
+                    Map<String, String> real = new HashMap<>();
+                    for (String word : Options.words(Json.text(Characteristic.getVariableChar(variable, "maplestats_real")))) {
+                        String[] pair = word.split("=", 2);
+                        real.put(pair[0], pair.length == 2 ? pair[1] : "real");
+                    }
                     Set<Integer> lengths = new LinkedHashSet<>();
                     Set<String> seen = new HashSet<>();
                     if (byRow) {
-                        problem = "";
+                        problems.clear();
                     }
                     for (long row = 1; row <= Data.getObsTotal(); row++) {
                         if (touse > 0 && Data.getNum(touse, row) != 1) {
@@ -1372,7 +1577,7 @@ public final class StataMain {
                                 lengths.add(Math.max(1, length));
                             }
                         }
-                        if (!byRow || !problem.isEmpty()) {
+                        if (!byRow) {
                             continue;
                         }
                         String own = Data.getStr(units.get(0), row);
@@ -1382,23 +1587,40 @@ public final class StataMain {
                         }
                         String vector = vectors.isEmpty() ? "" : String.format("%.0f", Data.getNum(vectors.get(0), row));
                         if (seen.add(own + '\n' + about + '\n' + vector)) {
-                            problem = real.contains(vector) ? "real" : Basis.problem(own, about.toString(), title);
-                            unit = own;
+                            problems.putIfAbsent(real.containsKey(vector) ? real.get(vector)
+                                    : Basis.problem(own, about.toString(), title), own);
                         }
                     }
                     if (!lengths.isEmpty()) {
                         months = lengths.size() == 1 ? lengths.iterator().next() : Basis.MIXED;
                     }
                 }
-                if (problem.isEmpty() && months == Basis.MIXED) {
-                    problem = "mixed";
+                int values = Data.getVarIndex(variable);
+                for (long row = 1; where > 0 && Data.isVarTypeStr(where) && row <= Data.getObsTotal(); row++) {
+                    if (!Missing.isMissing(Data.getNum(values, row)) && (touse < 1 || Data.getNum(touse, row) == 1)) {
+                        places.add(Data.getStr(where, row));
+                    }
                 }
-                if (problem.isEmpty() && months == Basis.UNKNOWN && local("letter").equals("d")) {
-                    problem = "unknown";
+                places.removeAll(Set.of("", "Canada"));
+                Macro.setLocal("ms_place" + place, inert(places.stream().limit(3).collect(Collectors.joining("; "))
+                        + (places.size() > 3 ? "; ..." : "")));
+                if (months == Basis.MIXED) {
+                    throw new MapleStatsException(459, Text.of(
+                            variable + " holds series of different frequencies: load each frequency by itself, or use if",
+                            variable + " contient des séries de fréquences différentes : chargez chaque fréquence à part, ou utilisez if"));
                 }
-                if (!problem.isEmpty()) {
-                    throw new MapleStatsException(459, Basis.refusal(variable, problem, unit));
+                if (months == Basis.UNKNOWN && local("letter").equals("d")) {
+                    throw new MapleStatsException(459, Text.of(
+                            variable + ": how long a period each value covers is not known; load more periods",
+                            variable + " : la durée de la période de chaque valeur est inconnue ; chargez plus de périodes"));
                 }
+                boolean some = problems.size() > 1;
+                if (named) {
+                    problems.putIfAbsent("real", "");
+                }
+                Macro.setLocal(warning, inert(problems.entrySet().stream().filter(problem -> !problem.getKey().isEmpty())
+                        .map(problem -> Basis.warning(variable, problem.getKey(), problem.getValue(), some))
+                        .collect(Collectors.joining("; "))));
                 spans.add(String.valueOf(Math.max(0, months)));
                 twoEnds.add(known[2]);
             }
@@ -1439,6 +1661,25 @@ public final class StataMain {
     /** Whether limits say that rows are missing, rather than state a tool's usual caps. */
     static boolean isCut(Object limits) {
         return CUT.matcher(Json.text(limits)).find();
+    }
+
+    private static final Pattern NEWER = Pattern.compile("(?:Newer data exist|Des données plus récentes existent)[^.]*\\.");
+
+    /** Keeps in `limits` only what the result left out; the rest of it goes to `remark`. */
+    private static void splitLimits(Map<String, Object> provenance, boolean incomplete) {
+        String said = Client.forPeople(Json.text(provenance.get("limits")));
+        StringBuilder remark = new StringBuilder();
+        Matcher newer = NEWER.matcher(said);
+        if (newer.find()) {
+            remark.append(newer.group());
+            said = newer.replaceFirst("").replaceFirst("^[; ]+", "").trim();
+        }
+        boolean cut = incomplete || isCut(said) || CAPPED.matcher(said).find();
+        if (!cut && !said.isEmpty()) {
+            remark.append(remark.length() == 0 ? "" : " ").append(said);
+        }
+        provenance.put("limits", cut && !said.isEmpty() ? said : null);
+        provenance.put("remark", remark.length() == 0 ? null : remark.toString());
     }
 
     /** A result that is one series, as the list of one that several come in. */
@@ -1524,9 +1765,14 @@ public final class StataMain {
         }
     }
 
+    /** "1 observation", "2 observations": both words are the same in French. */
+    private static String counted(long count, String noun) {
+        return count + " " + noun + (count == 1 ? "" : "s");
+    }
+
     private static void load(Frame frame, Shape shape) {
         failOn(Data.setObsTotal(frame.rows), Text.of("could not make room for ", "impossible de réserver l'espace pour ")
-                + frame.rows + " observations");
+                + counted(frame.rows, "observation"));
         for (Frame.Column column : frame.columns) {
             int width = 1;
             for (Object value : column.values) {
@@ -1540,6 +1786,12 @@ public final class StataMain {
                     : Data.addVarStr(column.name, width), Text.of("could not add the variable ", "impossible d'ajouter la variable ") + column.name);
             int index = Data.getVarIndex(column.name);
             Data.setVarLabel(index, inert(shape.labels.getOrDefault(column.source, column.source)));
+            if (shape.identities.containsKey(column.source)) {
+                Characteristic.setVariableChar(column.name, "maplestats_series", inert(shape.identities.get(column.source)));
+            }
+            if (shape.places.containsKey(column.source)) {
+                Characteristic.setVariableChar(column.name, "maplestats_place", inert(shape.places.get(column.source)));
+            }
             if (column.numeric && shape.basis.containsKey(column.source)) {
                 Characteristic.setVariableChar(column.name, "maplestats_basis", inert(shape.basis.get(column.source)));
             }
@@ -1599,6 +1851,35 @@ public final class StataMain {
     private static final List<Long> SIZES = List.of(5000L, 1000L, 500L, 200L, 100L);
     private static final int MOST_PAGES = 60;
 
+    /** The option of a tool that limits how many rows it gives, or null when it has none. */
+    private static String countOption(Map<String, Object> options) {
+        return Stream.of("limit", "max_rows", "rows", "result_record_count").filter(name -> name.equals("limit")
+                ? options.containsKey(name) : "integer".equals(Json.object(options.get(name)).get("type"))).findFirst().orElse(null);
+    }
+
+    /** Whether a result that does not say if it is whole came back as long as the tool's own limit. */
+    private static boolean mayHaveMore(String tool, Map<String, Object> arguments, Object payload) {
+        List<Object> rows = Tidy.listed(payload);
+        Map<String, Object> options;
+        try {
+            options = Json.object(Json.object(client().describe(tool).get("inputSchema")).get("properties"));
+        } catch (MapleStatsException error) {
+            return true;
+        }
+        String count = countOption(options);
+        if (count == null) {
+            return false;
+        }
+        Object asked = arguments.containsKey(count) ? arguments.get(count) : Json.object(options.get(count)).get("default");
+        return rows == null || !(asked instanceof Long) || rows.size() >= (Long) asked;
+    }
+
+    /** Two texts as one, with a period between them when the first has no end mark. */
+    static String sentences(String first, String second) {
+        String mark = first.isEmpty() || second.isEmpty() ? "" : first.matches("(?s).*[.!?]") ? " " : ". ";
+        return first + mark + (mark.equals(". ") ? Client.capital(second) : second);
+    }
+
     /** The result with all the rows that match: from larger answers, then page by page. */
     private static Object everyRow(String tool, Map<String, Object> arguments, Object first) {
         long total = Tidy.matched(first);
@@ -1612,8 +1893,7 @@ public final class StataMain {
             return first;
         }
         Map<String, Object> options = Json.object(Json.object(client().describe(tool).get("inputSchema")).get("properties"));
-        String count = Stream.of("limit", "max_rows", "rows", "result_record_count").filter(name -> name.equals("limit")
-                ? options.containsKey(name) : "integer".equals(Json.object(options.get(name)).get("type"))).findFirst().orElse(null);
+        String count = countOption(options);
         if (count == null) {
             return first;
         }
@@ -1817,7 +2097,7 @@ public final class StataMain {
         }
         Map<String, Object> provenance = new LinkedHashMap<>(Json.object(Json.object(first).get("provenance")));
         if (!limits(second).isEmpty() && !limits(second).equals(limits(first))) {
-            provenance.put("limits", (limits(first) + " " + limits(second)).trim());
+            provenance.put("limits", sentences(limits(first), limits(second)));
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("series", series);
@@ -1935,6 +2215,9 @@ public final class StataMain {
         if (provenance.get("limits") != null) {
             notes.add("Limits: " + provenance.get("limits"));
         }
+        if (provenance.get("remark") != null) {
+            notes.add("Note: " + provenance.get("remark"));
+        }
         Json.array(provenance.get("caveats")).forEach(caveat -> notes.add(Text.of("Caution: ", "Mise en garde : ") + Json.text(caveat)));
         Characteristic.setDtaChar("note0", String.valueOf(notes.size()));
         for (int i = 0; i < notes.size(); i++) {
@@ -2039,7 +2322,7 @@ public final class StataMain {
                 StringBuilder why = new StringBuilder();
                 Json.array(result.get("notes")).forEach(note -> why.append(' ').append(Json.text(note)));
                 throw new MapleStatsException(MapleStatsException.TOOL,
-                        Text.of("the server returned no script", "le serveur n'a renvoyé aucun script") + why);
+                        Text.of("there is no such script for this call.", "il n'y a pas de tel script pour cet appel.") + why);
             }
             output(Json.text(Json.object(scripts.get(0)).get("code")));
             if (!Json.text(result.get("method")).isEmpty()) {
@@ -2055,6 +2338,12 @@ public final class StataMain {
                                 + " (table 18-10-0004): add your maplestats deflate line after it.",
                         "Le script ne crée pas " + deflated + " et n'obtient pas l'indice des prix à la consommation"
                                 + " qu'il leur faut (tableau 18-10-0004) : ajoutez-y votre ligne maplestats deflate.") + "}");
+            }
+            String periods = memory ? Json.text(Characteristic.getDtaChar("maplestats_kept")) : "";
+            if (!periods.isEmpty()) {
+                paragraph(0, "{err:" + Text.of("The script fetches every period from the first to the last; the data in"
+                        + " memory keep only " + periods + ".", "Le script obtient toutes les périodes, de la première à la"
+                        + " dernière ; les données en mémoire ne gardent que " + periods + ".") + "}");
             }
             result("ms_source_url", Json.text(result.get("source_url")));
             result("ms_method", Json.text(result.get("method")));

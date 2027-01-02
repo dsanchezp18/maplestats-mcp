@@ -7,25 +7,28 @@
 maple_code(x, language = "r", lang = c("en", "fr"), client = NULL)
 }
 \arguments{
-\item{x}{A query, or a tibble from [dplyr::collect()] or [maple_get_data()].}
+\item{x}{A query, or a tibble from \code{\link[dplyr:compute]{dplyr::collect()}} or \code{\link[=maple_get_data]{maple_get_data()}}.}
 
-\item{language}{`"r"`, `"python"`, `"stata"`, `"julia"`, `"sas"`,
-`"spss"`, `"matlab"`, `"excel"` or `"all"`. Not every tool has every
+\item{language}{\code{"r"}, \code{"python"}, \code{"stata"}, \code{"julia"}, \code{"sas"},
+\code{"spss"}, \code{"matlab"}, \code{"excel"} or \code{"all"}. Not every tool has every
 language.}
 
-\item{lang}{`"en"` or `"fr"` for the notes.}
+\item{lang}{\code{"en"} or \code{"fr"} for the notes.}
 
-\item{client}{A client from [maple_client()]. Defaults to the query's.}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}. Defaults to the query's.}
 }
 \value{
-The script as one string, ready for [writeLines()]; with `"all"`, a
-  character vector named by language.
+The script as one string, ready for \code{\link[=writeLines]{writeLines()}}; with \code{"all"}, a
+character vector named by language.
 }
 \description{
 The script does not go through MapleStats, so it suits a replication
 package. It works on a query and on a collected tibble. Steps that ran on
-your machine (a condition on `value`, for example) are not in the script:
+your machine (a condition on \code{value}, for example) are not in the script:
 they are listed in a comment at its top.
+}
+\details{
+Needs the MapleStats server, which writes the script, for every source.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

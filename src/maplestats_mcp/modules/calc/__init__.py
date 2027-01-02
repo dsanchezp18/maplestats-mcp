@@ -14,13 +14,15 @@ MODULE_NAME = "calc"
 MODULE_DESCRIPTION = (
     "Calculations across series: the ratio of two StatCan or Bank of Canada series aligned "
     "on period, a ranking of places for one period, compound annual growth between two "
-    "periods, and the count of changes over a window (rate moves), each with the formula, "
-    "the unit and every input's citation; mismatched frequencies or units are refused."
+    "periods, the count of changes over a window (rate moves), and amounts deflated to the "
+    "prices of a base period, each with the formula, the unit and every input's citation. "
+    "Mismatched frequencies or units are refused; deflating warns instead."
 )
 MODULE_DESCRIPTION_FR = (
     "Calculs entre séries : rapport de deux séries de Statistique Canada ou de la Banque du "
     "Canada alignées par période, classement de lieux pour une période, taux de croissance "
-    "annuel composé entre deux périodes et nombre de variations sur une fenêtre (décisions "
-    "de taux), chacun avec la formule, l'unité et la citation de chaque série ; les "
-    "fréquences ou unités incompatibles sont refusées."
+    "annuel composé entre deux périodes, nombre de variations sur une fenêtre (décisions "
+    "de taux) et montants déflatés aux prix d'une période de base, chacun avec la formule, "
+    "l'unité et la citation de chaque série. Les fréquences ou unités incompatibles sont "
+    "refusées ; la déflation avertit seulement."
 )

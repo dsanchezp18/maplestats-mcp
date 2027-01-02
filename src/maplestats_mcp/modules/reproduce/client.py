@@ -81,6 +81,7 @@ _NOT_DATA = (
     "calc_cagr",
     "calc_count_changes",
     "calc_summary",
+    "calc_deflate",
     "cpi_personal_index",
     "city_profile",
 )

@@ -7,35 +7,38 @@
 maple_get_data(tool, ..., client = maple_default_client())
 }
 \arguments{
-\item{tool}{Tool name, as [maple_search_tools()] returns it.
+\item{tool}{Tool name, as \code{\link[=maple_search_tools]{maple_search_tools()}} returns it.
 Give it first and
-unnamed when the tool has an argument called `tool` itself:
-`maple_call_tool("feedback_draft_issue", tool = "boc_get_observations")`.}
+unnamed when the tool has an argument called \code{tool} itself:
+\code{maple_call_tool("feedback_draft_issue", tool = "boc_get_observations")}.}
 
 \item{...}{The tool's arguments, by name.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}.}
 }
 \value{
-A tibble with attributes `citation` (character), `provenance`,
-  `left_out` (fields of the result beside the rows), `tool` and
-  `arguments`.
+A tibble with attributes \code{citation} (character), \code{provenance},
+\code{left_out} (fields of the result beside the rows), \code{tool} and
+\code{arguments}. Rows with a \code{ref_date} also get \code{date}, the same day as a
+\code{Date}, unless they have a \code{date} of their own.
 }
 \description{
-The rows are the result's largest list of objects; a series' observations
-become one row each, carrying the series' fields. Nested fields become
-`parent_child` columns and names are cleaned to snake_case. Values keep
-their JSON types: dates stay text. The server is always asked for
-`detail = "full"`: a brief result writes six or more rows as CSV text, which
-cannot be read as rows, so the tibble has every field the server sends.
-Warns once (class `maplestats_warning`) when the server could not return some
-of the series, cut the rows, stopped before the end of the source, or
-returned no rows and says why. A tool's standing limits do not warn: read
-them in `attr(x, "provenance")$limits`.
+Needs the MapleStats server.
 }
 \details{
-With a tool's `transform` or `frequency`, the values computed are in
-`transformed_value` (the Bank's: `transformed_<series code>`); `value` stays
+The rows are the result's largest list of objects; a series' observations
+become one row each, carrying the series' fields. Nested fields become
+\code{parent_child} columns and names are cleaned to snake_case. Values keep
+their JSON types: dates stay text. The server is always asked for
+\code{detail = "full"}: a brief result writes six or more rows as CSV text, which
+cannot be read as rows, so the tibble has every field the server sends.
+Warns once (class \code{maplestats_warning}) when the server could not return some
+of the series, cut the rows, stopped before the end of the source, or
+returned no rows and says why. A tool's standing limits do not warn: read
+them in \code{attr(x, "provenance")$limits}.
+
+With a tool's \code{transform} or \code{frequency}, the values computed are in
+\code{transformed_value} (the Bank's: \verb{transformed_<series code>}); \code{value} stays
 as published.
 }
 \examples{
