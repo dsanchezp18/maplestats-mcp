@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.16}{...}
+{* *! maplestats 0.6.17}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -332,7 +332,8 @@ fait sur la date et sur les dimensions à plusieurs membres, comme {cmd:geograph
 le membre tapé figure parmi d'autres dans les données en mémoire. Les
 données en mémoire doivent avoir une variable texte du même nom, avec les noms du tableau;
 la commande énumère ceux pour lesquels elle n'a pas de lignes, et s'arrête quand
-votre variable qui contient le membre tapé porte un autre nom. La nouvelle variable porte le
+votre variable qui contient le membre tapé porte un autre nom; sans {opt long}, elle avertit que
+chaque ligne reçoit les mêmes valeurs. La nouvelle variable porte le
 nom donné dans {opt names()}, sinon celui du membre tapé.
 
 {phang}
@@ -365,7 +366,8 @@ variable qui contient plusieurs séries, ou avec les lignes d'autres sources, ri
 de côté, et la commande dit quand des lignes ou des dates se répètent. Rien n'est laissé de
 côté non plus dans une variable par série dont les valeurs ont changé depuis que
 {cmd:maplestats} les a chargées, par exemple avec {helpb append} ou {helpb drop} de Stata :
-elle peut contenir une autre série, et la commande le dit.
+elle peut contenir une autre série, et la commande le dit. Elle le dit aussi quand les valeurs
+de données {opt long} ont changé.
 
 {phang}
 {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} met les lignes dans un nouveau

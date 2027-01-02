@@ -98,6 +98,14 @@ maplestats table 99-10-0001, geo(Canada) products(Food) long names(national) mer
 assert !missing(national) & row == _n
 drop row own national
 rename geography place
+
+* One place for every row is said when another variable has that place, and long would stop
+
+quietly log using said, text name(said) replace
+maplestats table 99-10-0001, geo(Alberta) products(Food) names(every) merge
+quietly log close said
+assert strpos(fileread("said.log"), "(every row gets the values of Alberta") & !missing(every)
+drop every
 capture noisily maplestats table 99-10-0001, geo(_all) products(Food) long names(x) merge
 assert _rc == 111 & _N == 96
 
@@ -533,6 +541,15 @@ maplestats vector v1211, from(2022) to(2022m2) long clear
 maplestats vector v1211 v1311, from(2022) to(2022m3) append
 quietly isid vector_id date
 assert _N == 6
+
+* A change to the values of long data is said, with no period in common
+
+quietly replace value = value / 100
+quietly log using said, text name(said) replace
+maplestats vector v1211, from(2022m4) to(2022m4) append
+quietly log close said
+assert strpos(fileread("said.log"), "(values or periods changed in memory") & _N == 7
+quietly drop in 7
 capture noisily maplestats download 99-10-0001, append
 assert _rc == 198 & _N == 6
 maplestats vector unit=v1111, clear
