@@ -569,6 +569,13 @@ maplestats table 99-10-0001, cache(.) clear
 assert _N == 2 & r(N) == 2 & value[2] == 2.5
 restore
 
+* year() with month() keeps only those months of the years
+
+preserve
+maplestats vector whole=v1901, year(2020 2022) month(11) clear
+assert _N == 2 & r(N) == 2 & date[1] == tm(2020m11) & date[2] == tm(2022m11)
+restore
+
 * Data are kept when an option is wrong
 
 capture noisily maplestats table 99-10-0001, geography(Alberta) clear

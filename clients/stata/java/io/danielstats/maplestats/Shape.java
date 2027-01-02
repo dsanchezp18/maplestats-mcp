@@ -84,6 +84,9 @@ public final class Shape {
     /** Whether the series come in more than one frequency. */
     public boolean mixed = false;
 
+    /** The frequencies that the series say they have. */
+    private final Set<String> lengths = new LinkedHashSet<>();
+
     /** What deflate needs to know of each variable of values (see Basis). */
     public final Map<String, String> basis = new LinkedHashMap<>();
 
@@ -91,11 +94,26 @@ public final class Shape {
     public List<String> real;
 
     public Shape(Object payload, List<Map<String, Object>> records, boolean all, boolean wide) {
+        this(payload, records, all, wide, new Periods(""));
+    }
+
+    Shape(Object payload, List<Map<String, Object>> records, boolean all, boolean wide, Periods periods) {
         rows = records;
         Set<String> fields = fields();
         boolean vectors = fields.containsAll(Arrays.asList("vector_id", "ref_period", "value"))
                 && fields.stream().anyMatch(field -> field.startsWith("context."));
         frequency = frequency(payload, vectors);
+
+        // Only now: what is left of the dates would not show the frequency.
+        if (!periods.typed.isEmpty()) {
+            periods.check(frequency);
+            lengths.forEach(periods::check);
+            String time = first(TIME, fields);
+            rows = rows.stream().filter(row -> periods.keeps(Json.text(row.get(time)))).collect(Collectors.toList());
+            if (rows.isEmpty()) {
+                throw Periods.none(periods.typed);
+            }
+        }
         if (vectors) {
             vectorBasis(payload, wide);
             describeVectors();
@@ -149,6 +167,7 @@ public final class Shape {
             found.clear();
             named.values().forEach(series -> found.add(canonical(Json.text(Json.object(series).get("frequency")), occasional)));
         }
+        lengths.addAll(found);
         mixed = found.size() > 1;
 
         // A yearly and a monthly series of the Bank: the dates count months.
