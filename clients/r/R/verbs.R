@@ -302,6 +302,7 @@ filter.maplestats_tbl <- function(.data, ..., .by = NULL, .preserve = FALSE) {
     quote(ref_date)
   }
   dated <- quarters || inherits(.data[["ref_date"]], "Date")
+  day_column <- inherits(.data[["date"]], "Date")
   conditions <- rlang::enquos(...)
   for (i in seq_along(conditions)) {
     quo <- snapshot(conditions[[i]])
@@ -310,6 +311,9 @@ filter.maplestats_tbl <- function(.data, ..., .by = NULL, .preserve = FALSE) {
     expr <- rewrite(resolve(expr, env, columns))
     if (dated) {
       expr <- compare_days(expr, env, columns, days)
+    }
+    if (day_column) {
+      expr <- compare_days(expr, env, columns, quote(date), "date")
     }
     conditions[[i]] <- rlang::new_quosure(expr, env)
   }

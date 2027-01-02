@@ -235,8 +235,8 @@ maple_cache_clear("18-10-0004") # one table
 maple_cache_clear()             # every copy
 ```
 
-Results are long: one row per series and period, with `ref_date` as a `Date`
-and `value`. A Bank of Canada result has a `series` column, not one column per
+Results are long: one row per series and period, with `ref_date` as a `Date`,
+the same day again in `date` (the column name `cansim` users know) and `value`. A Bank of Canada result has a `series` column, not one column per
 series. A join keeps the citations of both sides; `maple_code()` refuses a
 joined result, so call it on each query.
 
@@ -253,8 +253,8 @@ How `filter()` works:
 * A value that is not a member is an error, under `!=`, `!` and `|` too.
 * A dimension with no total needs a filter; the error lists the dimensions and
   gives a call to paste.
-* Conditions on `ref_date` narrow the request. `"2024"`, `"2024-03"` and
-  `"2024-Q1"` mean the whole period.
+* Conditions on `ref_date` or `date` narrow the request. `"2024"`, `"2024-03"`
+  and `"2024-Q1"` mean the whole period.
 * Anything else (on `value`, or across columns) is applied after the rows
   arrive.
 * On a collected tibble, `filter()` takes the same dimension names and dates. There a

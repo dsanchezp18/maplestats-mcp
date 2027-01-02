@@ -1,3 +1,12 @@
+# maplestats 0.1.4
+
+* Results with a `ref_date` also have a `date` column (a `Date`) right after it, as
+  in `cansim`, and `filter()` reads it as it reads `ref_date`. `ref_date` is
+  unchanged, and a `date` column the result already has is kept. Two results joined
+  by `ref_date` alone now carry `date.x` and `date.y`.
+* `maple_download()` returns an `arrow` query on the cached dataset, which the
+  `dplyr` verbs read as before.
+
 # maplestats 0.1.3
 
 * `maple_deflate()` puts a column in the dollars of a year, quarter or month, by the

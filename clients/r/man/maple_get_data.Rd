@@ -19,7 +19,8 @@ unnamed when the tool has an argument called \code{tool} itself:
 \value{
 A tibble with attributes \code{citation} (character), \code{provenance},
 \code{left_out} (fields of the result beside the rows), \code{tool} and
-\code{arguments}.
+\code{arguments}. Rows with a \code{ref_date} also get \code{date}, the same day as a
+\code{Date}, unless they have a \code{date} of their own.
 }
 \description{
 Needs the MapleStats server.
