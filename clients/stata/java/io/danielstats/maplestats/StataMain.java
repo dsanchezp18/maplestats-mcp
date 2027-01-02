@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -70,14 +71,26 @@ public final class StataMain {
         void run() throws IOException;
     }
 
+    // What guarded shows under an error: commands that a click runs.
+    private static Runnable after;
+
+    private static String megabytes(long size) {
+        return String.format(Text.french ? Locale.FRENCH : Locale.ENGLISH, "%.1f", size / 1e6) + Text.of(" MB", " Mo");
+    }
+
     private static int guarded(Command command) {
         try {
+            after = null;
             Text.french = language().equals("fr");
             command.run();
             return 0;
         } catch (MapleStatsException error) {
             // As is: a server's message may hold braces, which are SMCL to Stata.
             SFIToolkit.error(error.getMessage() + "\n", true);
+            if (after != null) {
+                after.run();
+                after = null;
+            }
 
             // The next command starts afresh, with the proxy settings as they are then.
             if (error.rc == MapleStatsException.CONNECTION) {
@@ -371,7 +384,7 @@ public final class StataMain {
     public static int table(String[] args) {
         return guarded(() -> {
             String typed = Options.unquote(local("table"));
-            Matcher early = Pattern.compile("^([0-9-]+)\\s+(.*\\(.*)$").matcher(typed);
+            Matcher early = Pattern.compile("^([0-9-]{8,})\\s+([a-zA-Z].*)$").matcher(typed);
             if (early.find()) {
                 throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of(
                         "options go after a comma: maplestats table " + early.group(1) + ", " + early.group(2),
@@ -409,25 +422,95 @@ public final class StataMain {
         for (Table.Dimension dimension : table.dimensions) {
             SFIToolkit.displayln("");
             paragraph(4, "{bf:" + plain(dimension.option) + "()}  " + plain(dimension.name) + ", "
-                    + dimension.count + Text.of(dimension.count == 1 ? " member" : " members", dimension.count == 1 ? " membre" : " membres"));
+                    + dimension.count + Text.of(dimension.count == 1 ? " member" : " members", dimension.count == 1 ? " membre" : " membres")
+                    + (total(table, dimension) == null ? Text.of(" (type one)", " (à taper)")
+                            : Text.of(" (if left out: ", " (par défaut : ") + plain(total(table, dimension).name) + ")"));
             list(table, dimension, dimension.members, 10);
         }
         SFIToolkit.displayln("");
-        paragraph(0, Text.of("Load series by typing members as options, for example:",
-                "Chargez des séries en tapant les membres comme options, par exemple :"));
-        StringBuilder example = new StringBuilder("maplestats table " + table.number + ",");
+        boolean click = local("ms_changed").equals("0");
+        paragraph(0, Text.of("Load some series:", "Charger des séries :"));
+        command(example(table, Map.of()) + " last(24)" + asked("") + " clear", click);
+        paragraph(0, Text.of("Load the whole table:", "Charger le tableau entier :"));
+        command("maplestats table " + table.number + "," + asked("") + " clear", click);
+    }
+
+    /** A command on a line of its own; a click runs it, unless that would drop unsaved data. */
+    private static void command(String text, boolean click) {
+        paragraph(4, click ? "{stata `\"" + text + "\"':" + plain(text) + "}" : "{cmd:" + plain(text) + "}");
+    }
+
+    /** The member a dimension gets when none is typed, or null when it has no total. */
+    private static Table.Member total(Table table, Table.Dimension dimension) {
+        try {
+            return table.usual(dimension);
+        } catch (MapleStatsException needed) {
+            return null;
+        }
+    }
+
+    /** A command that works: what was typed, and the first member of the dimensions that need one. */
+    private static String example(Table table, Map<Table.Dimension, String> typed) {
+        Map<Table.Dimension, String> members = new LinkedHashMap<>();
         for (Table.Dimension dimension : table.dimensions) {
-            try {
-                table.usual(dimension);
-            } catch (MapleStatsException needed) {
-                example.append(" ").append(dimension.option).append("(").append(dimension.members.get(0).name).append(")");
+            if (typed.containsKey(dimension)) {
+                members.put(dimension, typed.get(dimension));
+            } else if (dimension == table.dimensions.get(0) || total(table, dimension) == null) {
+                members.put(dimension, dimension.members.get(0).name);
             }
         }
-        if (example.charAt(example.length() - 1) == ',') {
-            Table.Dimension first = table.dimensions.get(0);
-            example.append(" ").append(first.option).append("(").append(first.members.get(0).name).append(")");
+        return "maplestats table " + table.number + "," + options(members);
+    }
+
+    private static String options(Map<Table.Dimension, String> members) {
+        StringBuilder out = new StringBuilder();
+        members.forEach((dimension, member) -> out.append(" ").append(dimension.option).append("(").append(member).append(")"));
+        return out.toString();
+    }
+
+    /** The commands that an error about the members of a table ends with. */
+    private static void ways(Table table, Map<Table.Dimension, String> typed, boolean some) {
+        String how = List.of("append", "merge", "merge2", "frame").stream().map(StataMain::local)
+                .filter(option -> !option.isEmpty()).findFirst().orElse("clear");
+        String periods = List.of("last", "from", "to").stream().map(StataMain::local)
+                .filter(option -> !option.isEmpty()).map(option -> " " + option).collect(Collectors.joining());
+        String apart = !local("frame").isEmpty() || how.equals("clear") ? how : "frame(whole)";
+        after = () -> {
+            if (some) {
+                paragraph(0, Text.of("Load some series:", "Charger des séries :"));
+                command(example(table, typed) + periods + asked("") + " " + how, true);
+            }
+            paragraph(0, typed.isEmpty() ? Text.of("Load the whole table:", "Charger le tableau entier :")
+                    : Text.of("Load every series of what you typed, from the file of the whole table:",
+                            "Charger toutes les séries de ce que vous avez tapé, du fichier du tableau entier :"));
+            command("maplestats download " + table.number + "," + options(typed) + periods + asked("") + " " + apart, true);
+        };
+    }
+
+    /** Every dimension without a total that was left out, with its first members. */
+    private static MapleStatsException needed(Table table, List<Table.Dimension> lacking, Map<Table.Dimension, String> typed,
+            List<List<Table.Member>> chosen) {
+        long size = 1;
+        for (List<Table.Member> members : chosen) {
+            size *= members.size();
         }
-        paragraph(4, "{cmd:" + plain(example + " last(24)" + asked("") + " clear") + "}");
+        StringBuilder out = new StringBuilder(Text.of("type a member for each of these dimensions, which have no total:",
+                "tapez un membre pour chacune de ces dimensions, qui n'ont pas de total :"));
+        for (Table.Dimension dimension : lacking) {
+            out.append("\n").append(dimension.option).append("()  ").append(dimension.name);
+            for (Table.Member member : dimension.members.subList(0, Math.min(5, dimension.members.size()))) {
+                out.append("\n  ").append(member.id).append("  ").append(member.name);
+            }
+            if (dimension.count > 5) {
+                out.append(Text.of("\n  and ", "\n  et ")).append(dimension.count - 5)
+                        .append(Text.of(" more: see members(", " de plus : voir members(")).append(dimension.option).append(")");
+            }
+            if (size * dimension.count <= MOST_SERIES) {
+                out.append(Text.of("\n  or _all for every one", "\n  ou _all pour tous"));
+            }
+        }
+        ways(table, typed, true);
+        return new MapleStatsException(MapleStatsException.SYNTAX, out.toString());
     }
 
     private static void list(Table table, Table.Dimension dimension, List<Table.Member> members, int most) {
@@ -469,20 +552,30 @@ public final class StataMain {
         List<List<Table.Member>> chosen = new ArrayList<>();
         List<Integer> named = new ArrayList<>();
         List<String> assumed = new ArrayList<>();
+        List<Table.Dimension> lacking = new ArrayList<>();
         for (Table.Dimension dimension : table.dimensions) {
             if (typed.containsKey(dimension)) {
                 complete(table, dimension);
                 named.add(chosen.size());
                 chosen.add(table.pick(dimension, typed.get(dimension)));
             } else {
-                Table.Member usual = table.usual(dimension);
+                Table.Member usual = total(table, dimension);
+                if (usual == null) {
+                    lacking.add(dimension);
+                    continue;
+                }
                 chosen.add(List.of(usual));
                 if (dimension.count > 1) {
                     assumed.add(dimension.option + "(" + usual.name + ")");
                 }
             }
         }
+        if (!lacking.isEmpty()) {
+            throw needed(table, lacking, typed, chosen);
+        }
+        ways(table, typed, false);
         List<List<Table.Member>> series = Table.combinations(chosen, MOST_SERIES);
+        after = null;
         List<Object> coordinates = new ArrayList<>();
         series.forEach(members -> coordinates.add(Table.coordinate(members)));
 
@@ -771,8 +864,18 @@ public final class StataMain {
                 zip = resolve(folder).resolve("statcan_" + product + "-" + edition + ".zip");
                 if (!Files.isRegularFile(zip) || !local("ms_cache_replace").isEmpty()) {
                     String address = "https://www150.statcan.gc.ca/n1/tbl/csv/" + product + "-" + edition + ".zip";
-                    paragraph(0, Text.of("(downloading ", "(téléchargement de ") + address + " ...)");
+                    long size = client().size(address);
+                    paragraph(0, Text.of("(downloading ", "(téléchargement de ") + address
+                            + (size < 0 ? "" : ", " + megabytes(size)) + " ...)");
+
+                    // A refusal of the file also gives the command that does without it.
+                    after = () -> {
+                        paragraph(0, Text.of("Some series load without that file:", "Des séries se chargent sans ce fichier :"));
+                        command(example(table, Map.of()) + asked("") + " "
+                                + (local("frame").isEmpty() ? "clear" : "frame(" + local("frame") + ")"), true);
+                    };
                     client().download(address, zip);
+                    after = null;
                     fresh = true;
                 }
             }

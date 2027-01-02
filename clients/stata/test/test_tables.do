@@ -555,6 +555,20 @@ assert _rc == 198 & _N == 6
 maplestats vector unit=v1111, clear
 maplestats table 99-10-0001, geo(Ontario) products(Food) merge
 
+* With no member, table reads the file of the whole table, here one kept in the folder
+
+tempname csv
+file open `csv' using 99100001.csv, write text replace
+file write `csv' "REF_DATE,GEO,DGUID,Products,Statistics,UOM,UOM_ID,SCALAR_FACTOR,SCALAR_ID,VECTOR,COORDINATE,VALUE,STATUS,SYMBOL,TERMINATED,DECIMALS" _n
+file write `csv' "2024-01,Alberta,,All-items,Estimate,Index,1,units,0,v1211,2.1.1,1.5,,,,1" _n
+file write `csv' "2024-01,Ontario,,All-items,Estimate,Index,1,units,0,v1311,3.1.1,2.5,,,,1" _n
+file close `csv'
+quietly zipfile 99100001.csv, saving(statcan_99100001-eng.zip, replace)
+preserve
+maplestats table 99-10-0001, cache(.) clear
+assert _N == 2 & r(N) == 2 & value[2] == 2.5
+restore
+
 * Data are kept when an option is wrong
 
 capture noisily maplestats table 99-10-0001, geography(Alberta) clear
