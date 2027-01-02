@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.6.19";
+    public static final String VERSION = "0.7.0";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 
@@ -63,7 +63,11 @@ public final class Client {
     }
 
     static HttpClient connect(String url) {
-        HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30));
+        return connect(url, HttpClient.Redirect.NEVER);
+    }
+
+    private static HttpClient connect(String url, HttpClient.Redirect redirects) {
+        HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).followRedirects(redirects);
 
         // On plain http, Java offers an HTTP/2 upgrade, and uvicorn with httptools then drops
         // the request's body (seen 2026-12-23: 0 of 180 bytes arrived).
@@ -206,22 +210,31 @@ public final class Client {
 
     /**
      * A file straight from its publisher, written beside `target` and then renamed, so that a
-     * stopped download leaves no half file. Anything but a zip is refused: Statistics Canada
-     * answers some networks with a check that only a person in a browser can pass.
+     * stopped download leaves no half file. Anything but a zip, or a Stata file, is refused:
+     * Statistics Canada answers some networks with a check that only a person in a browser can pass.
+     *
+     * @param load the command that loads the file once a person has downloaded it
      */
-    public void download(String address, Path target) throws IOException {
+    public void download(String address, Path target, String load) throws IOException {
         Files.createDirectories(target.getParent());
         Path part = Files.createTempFile(target.getParent(), target.getFileName().toString(), ".part");
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(address))
                     .header("user-agent", "maplestats-stata/" + VERSION).GET().build();
-            HttpResponse<Path> response = await(http.sendAsync(request, HttpResponse.BodyHandlers.ofFile(part,
+
+            // Borealis sends a download on to the address where it stores the file.
+            HttpClient from = address.startsWith("https://borealisdata.ca/")
+                    ? connect(address, HttpClient.Redirect.NORMAL) : http;
+            HttpResponse<Path> response = await(from.sendAsync(request, HttpResponse.BodyHandlers.ofFile(part,
                     StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)), address, DOWNLOAD);
             byte[] start;
             try (InputStream in = Files.newInputStream(part)) {
-                start = in.readNBytes(2);
+                start = in.readNBytes(11);
             }
-            if (response.statusCode() == 200 && start.length == 2 && start[0] == 'P' && start[1] == 'K') {
+            boolean zip = start.length > 1 && start[0] == 'P' && start[1] == 'K';
+            boolean stata = target.toString().endsWith(".dta") && start.length > 10
+                    && (start[0] >= 'n' && start[0] <= 's' || new String(start, StandardCharsets.US_ASCII).equals("<stata_dta>"));
+            if (response.statusCode() == 200 && (zip || stata)) {
                 Files.move(part, target, StandardCopyOption.REPLACE_EXISTING);
                 return;
             }
@@ -230,14 +243,15 @@ public final class Client {
             if (!challenge) {
                 throw connection("HTTP " + response.statusCode() + " from " + address);
             }
+            boolean borealis = from != http;
             throw new MapleStatsException(MapleStatsException.CONNECTION, Text.of(
-                    "Statistics Canada answered with a check that only a person in a browser can pass (a captcha),"
+                    (borealis ? "Borealis" : "Statistics Canada") + " answered with a check that only a person in a browser can pass (a captcha),"
                             + " and maplestats does not get around it. Download this file in your browser:\n  " + address
-                            + "\nthen load it with: maplestats download <table> using <the zip>",
-                    "Statistique Canada a répondu par une vérification que seule une personne avec un navigateur peut"
+                            + "\nthen load it with: " + load,
+                    (borealis ? "Borealis" : "Statistique Canada") + " a répondu par une vérification que seule une personne avec un navigateur peut"
                             + " passer (un captcha), et maplestats ne la contourne pas. Téléchargez ce fichier avec votre"
                             + " navigateur :\n  " + address
-                            + "\npuis chargez-le avec : maplestats download <tableau> using <le zip>"));
+                            + "\npuis chargez-le avec : " + load));
         } finally {
             Files.deleteIfExists(part);
         }

@@ -35,6 +35,10 @@ maplestats download 18-10-0004, geography("Alberta" "Ontario") products(All-item
 * After a captcha, download the zip in a browser and:
 maplestats download 18-10-0004 using "18100004-eng.zip", geography(Alberta) clear
 
+* Public use microdata: the list of surveys, then the records of one, labelled
+maplestats pumf
+maplestats pumf lfs, year(2024) month(3 9) keep(lfsstat prov) clear
+
 * Every page of a tool's result (CMHC, a provincial file), kept for the next run
 maplestats download cmhc_get_table_data, category_level_1(Primary Rental Market) ///
     category_level_2(Vacancy Rate (%)) column_field(2) row_field(TIMESERIES) clear

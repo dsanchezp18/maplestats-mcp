@@ -361,6 +361,7 @@ What differs from the other clients:
 | Script that re-fetches it | `maplestats code tool, options saving(file.do)` |
 | StatCan vectors, Bank of Canada series | `maplestats series unrate=v2062815, from(2020m1)` (or `vector`), `maplestats boc usd=FXUSDCAD, latest(24) merge` |
 | A whole StatCan table, filtered | `maplestats download 18-10-0004, geography(Alberta) latest(24) clear` |
+| Public use microdata, labelled | `maplestats pumf` (the list), `maplestats pumf lfs, year(2024) month(3 9) clear` |
 | Constant dollars | `maplestats deflate wage, base(2020) by(geography)` |
 | Cite the data in memory | `maplestats cite`, or `maplestats cite, bibtex` |
 

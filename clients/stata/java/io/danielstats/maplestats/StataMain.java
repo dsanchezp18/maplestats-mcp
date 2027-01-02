@@ -67,18 +67,18 @@ public final class StataMain {
 
     private StataMain() {}
 
-    private interface Command {
+    interface Command {
         void run() throws IOException;
     }
 
     // What guarded shows under an error: commands that a click runs.
-    private static Runnable after;
+    static Runnable after;
 
-    private static String megabytes(long size) {
+    static String megabytes(long size) {
         return String.format(Text.french ? Locale.FRENCH : Locale.ENGLISH, "%.1f", size / 1e6) + Text.of(" MB", " Mo");
     }
 
-    private static int guarded(Command command) {
+    static int guarded(Command command) {
         try {
             after = null;
             Text.french = language().equals("fr");
@@ -121,18 +121,18 @@ public final class StataMain {
         return lang;
     }
 
-    private static String local(String name) {
+    static String local(String name) {
         return Json.text(Macro.getLocal(name));
     }
 
     /** A setting from a Stata global, else from the environment, else the default. */
-    private static String setting(String name, String fallback) {
+    static String setting(String name, String fallback) {
         String global = Json.text(Macro.getGlobal(name)).trim();
         String environment = Json.text(System.getenv(name)).trim();
         return !global.isEmpty() ? global : !environment.isEmpty() ? environment : fallback;
     }
 
-    private static Client client() {
+    static Client client() {
         String url = setting("MAPLESTATS_URL", Client.DEFAULT_URL);
         String token = setting("MAPLESTATS_TOKEN", "");
         if (client == null || !client.url.equals(url) || !client.token.equals(token)) {
@@ -146,23 +146,23 @@ public final class StataMain {
      * A local the .ado expands. Stata expands what a macro holds again, so a backtick or a $name from the
      * server or a saved file would run as code, such as `=filewrite(...)'.
      */
-    private static void result(String name, String value) {
+    static void result(String name, String value) {
         Macro.setLocal(name, inert(value));
     }
 
-    private static String inert(String text) {
+    static String inert(String text) {
         return text.replace('`', '\'').replaceAll("\\$(?=[A-Za-z_{])", "\\$ ");
     }
 
     // Display -------------------------------------------------------------------
 
     /** Text from the server with SMCL's braces escaped, on one line. */
-    private static String plain(Object value) {
+    static String plain(Object value) {
         String text = Json.text(value).replaceAll("\\s+", " ").trim();
         return text.replace("{", "\u0001").replace("}", "{c )-}").replace("\u0001", "{c -(}");
     }
 
-    private static void paragraph(int indent, String smcl) {
+    static void paragraph(int indent, String smcl) {
         SFIToolkit.displayln("{p " + indent + " " + indent + " 2}" + smcl + "{p_end}");
     }
 
@@ -293,7 +293,7 @@ public final class StataMain {
     }
 
     /** " lang(fr)" for a command this one suggests, unless the setting MAPLESTATS_LANG already says so. */
-    private static String asked(String before) {
+    static String asked(String before) {
         return Text.french && !setting("MAPLESTATS_LANG", "en").equalsIgnoreCase("fr") ? before + " lang(fr)" : "";
     }
 
@@ -436,7 +436,7 @@ public final class StataMain {
     }
 
     /** A command on a line of its own; a click runs it, unless that would drop unsaved data. */
-    private static void command(String text, boolean click) {
+    static void command(String text, boolean click) {
         paragraph(4, click ? "{stata `\"" + text + "\"':" + plain(text) + "}" : "{cmd:" + plain(text) + "}");
     }
 
@@ -874,7 +874,8 @@ public final class StataMain {
                         command(example(table, Map.of()) + asked("") + " "
                                 + (local("frame").isEmpty() ? "clear" : "frame(" + local("frame") + ")"), true);
                     };
-                    client().download(address, zip);
+                    client().download(address, zip, Text.of("maplestats download <table> using <the zip>",
+                            "maplestats download <tableau> using <le zip>"));
                     after = null;
                     fresh = true;
                 }
@@ -1195,7 +1196,7 @@ public final class StataMain {
     }
 
     /** Stops when Break was pressed, which a long file would otherwise ignore. */
-    private static void stopped(long read) {
+    static void stopped(long read) {
         if (read % 20_000 == 0 && SFIToolkit.pollnow() != 0) {
             throw new MapleStatsException(MapleStatsException.BREAK, "--Break--");
         }
@@ -1499,7 +1500,7 @@ public final class StataMain {
         Characteristic.setVariableChar("value", "maplestats_real", real);
     }
 
-    private static void addNote(String note) {
+    static void addNote(String note) {
         int count = Integer.parseInt(Json.text(Characteristic.getDtaChar("note0")));
         Characteristic.setDtaChar("note" + (count + 1), inert(note));
         Characteristic.setDtaChar("note0", String.valueOf(count + 1));
@@ -1759,14 +1760,14 @@ public final class StataMain {
         return out;
     }
 
-    private static void failOn(int rc, String what) {
+    static void failOn(int rc, String what) {
         if (rc != 0) {
             throw new MapleStatsException(rc, what);
         }
     }
 
     /** "1 observation", "2 observations": both words are the same in French. */
-    private static String counted(long count, String noun) {
+    static String counted(long count, String noun) {
         return count + " " + noun + (count == 1 ? "" : "s");
     }
 
@@ -2138,7 +2139,7 @@ public final class StataMain {
         return "maplestats_sources" + (i == 1 ? "" : String.valueOf(i));
     }
 
-    private static void keepSources(List<Object> sources) {
+    static void keepSources(List<Object> sources) {
         List<List<Object>> parts = new ArrayList<>();
         parts.add(new ArrayList<>());
         int size = 0;
@@ -2197,7 +2198,7 @@ public final class StataMain {
     }
 
     /** The source, as dataset notes and characteristics that `save` keeps. */
-    private static void document(
+    static void document(
             String tool, Map<String, Object> arguments, List<String> citations, List<String> computed,
             List<String> seriesNotes, List<String> flags, List<String> empty, List<String> failed,
             Map<String, Object> provenance) {
@@ -2377,7 +2378,7 @@ public final class StataMain {
     }
 
     /** A path as Stata reads it: from the folder `cd` set, with ~ as the home folder. */
-    private static Path resolve(String file) {
+    static Path resolve(String file) {
         return Paths.get(SFIToolkit.getWorkingDir()).resolve(SFIToolkit.processTildePath(file));
     }
 }
