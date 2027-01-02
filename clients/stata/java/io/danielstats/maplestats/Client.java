@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
 
 /** One connection to a MapleStats server, over MCP's streamable HTTP transport. */
 public final class Client {
-    public static final String VERSION = "0.6.17";
+    public static final String VERSION = "0.6.18";
     public static final String DEFAULT_URL = "https://mcp.maplestats.danielstats.io/mcp";
     private static final String PROTOCOL = "2025-06-18";
 
@@ -186,6 +186,21 @@ public final class Client {
                 throw unreachable(Text.of("Could not reach ", "Impossible de joindre ") + address + ": " + reason + "."
                         + checkConnection());
             }
+        }
+    }
+
+    /** The size of a file in bytes, or -1 when its address does not say. */
+    public long size(String address) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(address)).header("user-agent", "maplestats-stata/" + VERSION)
+                    .timeout(Duration.ofSeconds(10)).method("HEAD", HttpRequest.BodyPublishers.noBody()).build();
+            HttpResponse<Void> response = http.send(request, HttpResponse.BodyHandlers.discarding());
+            return response.statusCode() == 200 ? response.headers().firstValueAsLong("content-length").orElse(-1) : -1;
+        } catch (IOException error) {
+            return -1;
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            return -1;
         }
     }
 

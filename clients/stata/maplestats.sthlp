@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.17}{...}
+{* *! maplestats 0.6.18}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -79,6 +79,9 @@
 [{cmd:,} {it:series_options} {it:get_options} {it:tool_options}]
 
 {pstd}{bf:Load a whole table or a whole result}
+
+{p 8 16 2}
+{cmd:maplestats table} {it:number}{cmd:, clear}
 
 {p 8 16 2}
 {cmd:maplestats download} {it:table_number} [{cmd:using} {it:file.zip}]
@@ -257,6 +260,11 @@ For several, put quotes around each, or type their numbers:
 shortened too, as in {cmd:geo(Alberta)}. A dimension you leave out takes its total, and
 the command says which member that is; if it has no total, the command asks you to choose.
 One call loads up to 300 series.
+With no dimension at all, {cmd:maplestats table} {it:number}{cmd:, clear} loads the
+whole table, one row per series and period, as {cmd:maplestats download} {it:number}{cmd:, clear} does.
+It then takes {opt latest()}, {opt from()}, {opt to()}, {opt frame()}, {opt allvars}, {opt tsset}, {opt cache()} and
+{opt refresh}. Options about single series, such as {opt merge}, {opt append}, {opt names()}, {opt wide} and
+{opt frequency()}, need members.
 
 {phang}
 {cmd:names(}{it:newvarlist}{cmd:)} names the variables of {cmd:maplestats table},

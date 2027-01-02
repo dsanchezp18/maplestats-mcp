@@ -1,4 +1,4 @@
-*! maplestats 0.6.17  Canadian open data with their citation
+*! maplestats 0.6.18  Canadian open data with their citation
 *! Author: Daniel Sanchez
 
 program define maplestats
@@ -103,7 +103,7 @@ end
 program define maplestats_search, rclass
     syntax anything(name=query id="search text" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_6_17.jar)
+    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_6_18.jar)
     return local tools `"`macval(ms_tools)'"'
     return scalar N = `ms_n'
 end
@@ -113,7 +113,7 @@ end
 program define maplestats_find, rclass
     syntax anything(name=query id="search text" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain find, jars(maplestats_0_6_17.jar)
+    javacall io.danielstats.maplestats.StataMain find, jars(maplestats_0_6_18.jar)
     return local series `"`macval(ms_series)'"'
     return local tables `"`macval(ms_tables)'"'
     return scalar N = `ms_n'
@@ -127,13 +127,41 @@ program define maplestats_table, rclass
         clear append merge MERGE2(passthru) frame(passthru) wide long allvars rawdates ///
         tsset timevar(passthru) cache(string asis) last(passthru) latest(string) from(passthru) ///
         to(passthru) transform(passthru) FREQuency(passthru) aggregation(passthru) ///
-        index_base(passthru) window(passthru) lang(string) *]
+        index_base(passthru) window(passthru) lang(string) refresh *]
 
     maplestats_no_empty_merge `macval(0)'
     if "`latest'" != "" {
         maplestats_latest `"`last'"' `latest'
         local last "last(`latest')"
     }
+
+    * No member typed: the whole table, as download loads it.
+
+    local target `clear' `append' `merge' `merge2' `frame'
+    local series_only `append' `merge' `merge2' `wide' `long' `rawdates' `timevar' `transform' ///
+        `frequency' `aggregation' `index_base' `window' `=cond("`names'" == "", "", "names()")'
+    if `"`target'`series_only'`last'`from'`to'`allvars'`tsset'`cache'`refresh'"' != "" ///
+        & `"`macval(members)'`macval(options)'"' == "" & ustrregexm(`"`table'"', "^[0-9 -]+$") {
+        local asked = cond("`lang'" == "", "", ", lang(`lang')")
+        local series_only = stritrim(`"`series_only'"')
+        if `"`series_only'"' != "" {
+            maplestats_say error ///
+                `"no members typed, so this is the whole table, which does not take `series_only'. Type members, which {stata maplestats table `table'`asked'} lists, or leave out `series_only' and type clear or frame()"' ///
+                `"aucun membre tapé : c'est le tableau entier, qui n'accepte pas `series_only'. Tapez des membres, que {stata maplestats table `table'`asked'} énumère, ou retirez `series_only' et tapez clear ou frame()"'
+            exit 198
+        }
+        if c(changed) & "`clear'`frame'" == "" {
+            error 4
+        }
+        maplestats_say text ///
+            "(no members typed, so loading the whole table, one row per series and period; to pick series, see {stata maplestats table `table'`asked'})" ///
+            "(aucun membre tapé : chargement du tableau entier, une ligne par série et par période ; pour choisir des séries, voir {stata maplestats table `table'`asked'})"
+        maplestats_download `table', `clear' `frame' `last' `from' `to' `allvars' `tsset' `refresh' ///
+            `=cond(`"`cache'"' == "", "", `"cache(`cache')"')' `=cond("`lang'" == "", "", "lang(`lang')")'
+        return add
+        exit
+    }
+    local options `macval(options)' `refresh'
 
     * With nothing in memory, append is a first load.
 
@@ -149,6 +177,7 @@ program define maplestats_table, rclass
         `timevar' `last' `from' `to' `transform' `frequency' `aggregation' `index_base' `window'
     if `"`load'`merge2'`frame'`names'`cache'"' == "" & `"`macval(options)'"' == "" {
         local ms_show "show"
+        local ms_changed = c(changed)
     }
     if "`append'" != "" & "`long'`wide'" == "" {
         maplestats_layout
@@ -170,7 +199,7 @@ program define maplestats_table, rclass
         & "`clear'`append'`merge'" == "" & `"`merge2'`frame'"' == "" {
         error 4
     }
-    javacall io.danielstats.maplestats.StataMain table, jars(maplestats_0_6_17.jar)
+    javacall io.danielstats.maplestats.StataMain table, jars(maplestats_0_6_18.jar)
     local number `"`macval(ms_table_number)'"'
     if "`ms_vectors'" != "" {
         local vectors `"`macval(ms_vectors)'"'
@@ -226,7 +255,7 @@ program define maplestats_describe, rclass
     }
     local 0 ", `lang'"
     syntax [, lang(string)]
-    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_6_17.jar)
+    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_6_18.jar)
     return local required `"`macval(ms_required)'"'
     return local options `"`macval(ms_options)'"'
     return local tool "`tool'"
@@ -238,6 +267,7 @@ program define maplestats_get, rclass
         ms_ids(string asis) ms_names(string asis) ms_table(string) ///
         ms_value(string) ms_keys(string) ms_period(string) *]
 
+    maplestats_not_table `"`tool'"' tool
     maplestats_no_empty_merge `macval(0)'
 
     * With nothing in memory, append is a first load.
@@ -321,7 +351,7 @@ program define maplestats_get, rclass
     frame create `work'
     frame change `work'
     capture noisily javacall io.danielstats.maplestats.StataMain get, ///
-        jars(maplestats_0_6_17.jar)
+        jars(maplestats_0_6_18.jar)
     local rc = _rc
     local reported = `rc' == 0
     if `rc' == 0 {
@@ -440,7 +470,7 @@ program define maplestats_get, rclass
         if "`ms_time'" != "" {
             maplestats_unit `ms_time' new_unit
         }
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_17.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_18.jar)
         local ms_after `"`macval(ms_sources)'"'
     }
     frame change `home'
@@ -498,7 +528,7 @@ program define maplestats_get, rclass
                 local stamped `stamped' `variable'
             }
         }
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_17.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_18.jar)
         local ms_before `"`macval(ms_sources)'"'
         if "`append'" != "" {
             local before = _N
@@ -599,7 +629,7 @@ program define maplestats_get, rclass
 
         maplestats_stamp `ms_time' `stamped'
         char _dta[maplestats_joined] `=cond("`append'" != "", "append", "merge")'
-        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_17.jar)
+        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_18.jar)
         if "`merge_rc'" == "9" {
             exit 9
         }
@@ -1007,7 +1037,7 @@ program define maplestats_download, rclass
     frame create `work'
     frame change `work'
     capture noisily javacall io.danielstats.maplestats.StataMain download, ///
-        jars(maplestats_0_6_17.jar)
+        jars(maplestats_0_6_18.jar)
     local rc = _rc
     if `rc' == 0 & "`tsset'" != "" {
         capture noisily maplestats_tsset "`ms_time'" "`ms_panel'"
@@ -1572,6 +1602,7 @@ program define maplestats_series, sclass
                 `"le nom `name' est donné deux fois"'
             exit 198
         }
+        maplestats_not_table `"`item'"'
         local ids `ids' `item'
         local names `names' `name'
     }
@@ -1595,6 +1626,19 @@ program define maplestats_series, sclass
     sreturn local ids "`ids'"
     if `any' {
         sreturn local names "`names'"
+    }
+end
+
+* A table number where a series or a tool goes. Without hyphens it may be a vector.
+
+program define maplestats_not_table
+    args typed tool
+    if ustrregexm(`"`typed'"', "^[0-9]{2}-[0-9]{2}-[0-9]{4}(-[0-9]{2})?$") ///
+        | ("`tool'" != "" & ustrregexm(`"`typed'"', "^[0-9]{8}([0-9]{2})?$")) {
+        maplestats_say error ///
+            "`typed' is a table: type {stata maplestats table `typed'}" ///
+            "`typed' est un tableau : tapez {stata maplestats table `typed', lang(fr)}"
+        exit 198
     }
 end
 
@@ -2152,7 +2196,7 @@ program define maplestats_deflate, rclass
     * The months each value covers, and warnings on what is known not to be in current
     * dollars: the user decides what to deflate.
 
-    javacall io.danielstats.maplestats.StataMain basis, jars(maplestats_0_6_17.jar)
+    javacall io.danielstats.maplestats.StataMain basis, jars(maplestats_0_6_18.jar)
     local dated = cond("`letter'" == "y", 12, cond("`letter'" == "h", 6, cond("`letter'" == "q", 3, 1)))
     local spans
     local longest 1
@@ -2206,7 +2250,7 @@ program define maplestats_deflate, rclass
     tempvar month cpi_value at_base index_base known_base
     local base_months = mofd(`base_last') - mofd(`base_first') + 1
     frame `cpi' {
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_17.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_18.jar)
         local ms_after `"`macval(ms_sources)'"'
         local read "`ms_read'"
         local french = "`ms_lang'" == "fr"
@@ -2425,9 +2469,9 @@ program define maplestats_deflate, rclass
     * maplestats code says that its script does not make these.
 
     char _dta[maplestats_deflated] `: char _dta[maplestats_deflated]' `generate'
-    javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_17.jar)
+    javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_18.jar)
     local ms_before `"`macval(ms_sources)'"'
-    javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_17.jar)
+    javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_18.jar)
 
     return local geography `"`macval(where)'"'
     return local base "`base'"
@@ -2438,7 +2482,7 @@ end
 program define maplestats_plan, rclass
     syntax anything(name=query id="question" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_6_17.jar)
+    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_6_18.jar)
     return local tools `"`macval(ms_tools)'"'
 end
 
@@ -2481,7 +2525,7 @@ program define maplestats_code, rclass
     maplestats_filename, saving(`saving') `replace' suffix(``language'')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_6_17.jar)
+    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_6_18.jar)
     return local filename `"`filename'"'
     return local packages `"`macval(ms_packages)'"'
     return local method `"`macval(ms_method)'"'
@@ -2499,7 +2543,7 @@ program define maplestats_cite, rclass
     maplestats_filename, saving(`saving') `replace' suffix(`suffix')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_6_17.jar)
+    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_6_18.jar)
     return local filename `"`filename'"'
     return scalar N = `ms_n'
 end
@@ -2510,7 +2554,7 @@ program define maplestats_raw, rclass
     maplestats_filename, saving(`saving') `replace' suffix(json)
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_6_17.jar)
+    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_6_18.jar)
     return local filename `"`filename'"'
     return local tool "`tool'"
 end

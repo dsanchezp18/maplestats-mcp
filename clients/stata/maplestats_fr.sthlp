@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.17}{...}
+{* *! maplestats 0.6.18}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -80,6 +80,9 @@ dimension
 [{cmd:,} {it:options_séries} {it:options_get} {it:options_outil}]
 
 {pstd}{bf:Charger un tableau entier ou un résultat entier}
+
+{p 8 16 2}
+{cmd:maplestats table} {it:numéro}{cmd:, clear}
 
 {p 8 16 2}
 {cmd:maplestats download} {it:numéro_de_tableau} [{cmd:using} {it:fichier.zip}]
@@ -267,6 +270,11 @@ plusieurs, mettez chacun entre guillemets ou tapez leurs numéros :
 s'abrège aussi, comme dans {cmd:geo(Québec)}, et s'écrit en français ou en anglais. Une
 dimension omise prend son total, et la commande dit de quel membre il s'agit; s'il n'y a pas
 de total, elle vous demande de choisir. Un appel charge jusqu'à 300 séries.
+Sans aucune dimension, {cmd:maplestats table} {it:numéro}{cmd:, clear} charge le
+tableau entier, une ligne par série et par période, comme {cmd:maplestats download} {it:numéro}{cmd:, clear}.
+Les options permises sont alors {opt latest()}, {opt from()}, {opt to()}, {opt frame()}, {opt allvars}, {opt tsset},
+{opt cache()} et {opt refresh}. Celles qui portent sur des séries, comme {opt merge}, {opt append},
+{opt names()}, {opt wide} et {opt frequency()}, demandent des membres.
 
 {phang}
 {cmd:names(}{it:nouvelles_vars}{cmd:)} nomme les variables de {cmd:maplestats table},
