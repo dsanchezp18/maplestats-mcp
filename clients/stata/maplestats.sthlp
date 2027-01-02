@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.16}{...}
+{* *! maplestats 0.6.17}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -318,7 +318,8 @@ date and on the dimensions with several members, such as {cmd:geography}, or wit
 the data in memory have among others. The data in
 memory need a text variable of the same name, with the names the table uses; the command
 lists the ones it has no rows for, and stops when your variable with the member typed has
-another name. The new variable is called what {opt names()} says, or
+another name; without {opt long} it warns that every row gets the same values. The new
+variable is called what {opt names()} says, or
 after the member typed.
 
 {phang}
@@ -349,6 +350,7 @@ variable that holds several series, or with rows of other sources, nothing is le
 the command says when rows or dates repeat. Nor is anything left out of a variable per series
 whose values changed since {cmd:maplestats} loaded them, for example with Stata's own
 {helpb append} or {helpb drop}: it may hold another series, and the command says so.
+It says so too when the values of {opt long} data changed.
 
 {phang}
 {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)} puts the rows in a new

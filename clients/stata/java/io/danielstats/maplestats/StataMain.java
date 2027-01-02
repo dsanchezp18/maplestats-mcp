@@ -625,8 +625,15 @@ public final class StataMain {
             int variable = varying.contains(i) ? 0 : Data.getVarIndex(option);
             String member = first.get(i).name;
             if (variable < 1) {
-                String renamed = rows && !varying.contains(i) ? holder(table, member) : null;
-                if (renamed != null) {
+                String renamed = !varying.contains(i) ? holder(table, member) : null;
+                if (renamed != null && !rows) {
+                    paragraph(0, "{err:(" + Text.of("every row gets the values of " + plain(member) + ", and " + renamed
+                                    + " in memory has other names too; to match on it, type rename " + renamed + " " + option
+                                    + " and add long",
+                            "chaque ligne reçoit les valeurs de " + plain(member) + ", et " + renamed
+                                    + " en mémoire contient aussi d'autres noms ; pour apparier selon elle, tapez rename "
+                                    + renamed + " " + option + " et ajoutez long") + ")}");
+                } else if (renamed != null) {
                     throw new MapleStatsException(111, Text.of("option merge: " + renamed + " in memory has " + member
                                     + ", but long matches on a variable called " + option + ": rename " + renamed + " " + option
                                     + ", or leave out long to give every row the same values",
