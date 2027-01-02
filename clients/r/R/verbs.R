@@ -302,6 +302,7 @@ filter.maplestats_tbl <- function(.data, ..., .by = NULL, .preserve = FALSE) {
     quote(ref_date)
   }
   dated <- quarters || inherits(.data[["ref_date"]], "Date")
+  day_column <- inherits(.data[["date"]], "Date")
   conditions <- rlang::enquos(...)
   for (i in seq_along(conditions)) {
     quo <- snapshot(conditions[[i]])
@@ -310,6 +311,9 @@ filter.maplestats_tbl <- function(.data, ..., .by = NULL, .preserve = FALSE) {
     expr <- rewrite(resolve(expr, env, columns))
     if (dated) {
       expr <- compare_days(expr, env, columns, days)
+    }
+    if (day_column) {
+      expr <- compare_days(expr, env, columns, quote(date), "date")
     }
     conditions[[i]] <- rlang::new_quosure(expr, env)
   }
@@ -323,6 +327,84 @@ filter.maplestats_tbl <- function(.data, ..., .by = NULL, .preserve = FALSE) {
   out
 }
 
+# ---- `date` in joins ---------------------------------------------------------
+
+# Whether `by` matches `ref_date` with `ref_date`, and not on `date`. NULL is
+# every column the two tables share.
+on_ref_date <- function(by) {
+  if (is.null(by)) {
+    return(TRUE)
+  }
+  if (inherits(by, "dplyr_join_by")) {
+    same <- by$x == "ref_date" & by$y == "ref_date" & by$condition == "=="
+    return(any(same) && !"date" %in% c(by$x, by$y))
+  }
+  left <- rlang::names2(by)
+  right <- unname(unlist(by))
+  left[left == ""] <- right[left == ""]
+  any(left == "ref_date" & right == "ref_date") &&
+    !"date" %in% c(left, right)
+}
+
+# Whether `data` has a `ref_date` of days and no `date` other than those days,
+# so that `date` can be left out and written again from `ref_date`.
+only_own_day <- function(data) {
+  if (!"ref_date" %in% names(data)) {
+    return(FALSE)
+  }
+  if (is.data.frame(data)) {
+    days <- period_days(data[["ref_date"]])
+    if (!inherits(days, "Date")) {
+      return(FALSE)
+    }
+    date <- data[["date"]]
+    same <- inherits(date, "Date") &&
+      identical(as.numeric(date), as.numeric(days))
+    return(is.null(date) || same)
+  }
+  if (!"date" %in% names(data)) {
+    return(TRUE)
+  }
+  empty <- dplyr::collect(utils::head(data, 0))
+  if (!inherits(empty$date, "Date") || !inherits(empty$ref_date, "Date")) {
+    return(FALSE)
+  }
+
+  # A downloaded table: look for one day that differs.
+  other <- data |>
+    dplyr::ungroup() |>
+    dplyr::select("ref_date", "date") |>
+    dplyr::filter(date != ref_date | is.na(date) != is.na(ref_date)) |>
+    utils::head(1) |>
+    dplyr::collect()
+  nrow(other) == 0
+}
+
+# Two results joined by `ref_date` keep one `date`, after it, not `date.x` and
+# `date.y`. A `date` that says something else is left to dplyr.
+one_date <- function(join, x, y, ...) {
+  asked <- list(...)
+  by <- asked[["by"]]
+  if (is.null(by) && length(asked) > 0 && rlang::names2(asked)[[1]] == "") {
+    by <- asked[[1]]
+  }
+  rewrite <- ("date" %in% names(x) || "date" %in% names(y)) &&
+    !isTRUE(asked[["keep"]]) && on_ref_date(by) &&
+    only_own_day(x) && only_own_day(y)
+  if (!rewrite) {
+    return(join(x, y, ...))
+  }
+  out <- join(
+    dplyr::select(x, -dplyr::any_of("date")),
+    dplyr::select(y, -dplyr::any_of("date")),
+    ...
+  )
+  if (is.data.frame(out)) {
+    return(add_date(out))
+  }
+  dplyr::mutate(out, date = .data$ref_date, .after = "ref_date")
+}
+
 # A join cites both tables. The script of one of them would not rebuild the
 # result, so maple_code() refuses it.
 joined <- function(join, x, y, ...) {
@@ -331,7 +413,7 @@ joined <- function(join, x, y, ...) {
   citation <- unique(c(attr(x, "citation"), attr(y, "citation")))
   about <- dplyr::distinct(dplyr::bind_rows(attr(x, "about"), attr(y, "about")))
   class(x) <- setdiff(class(x), "maplestats_tbl")
-  out <- join(x, y, ...)
+  out <- one_date(join, x, y, ...)
   for (name in c("tool", "arguments", "query", "note", "provenance")) {
     attr(out, name) <- NULL
   }

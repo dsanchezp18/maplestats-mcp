@@ -293,13 +293,15 @@ _SWITCH = """\
 """
 
 # OpenSAS has no column= pointer: the same widths from each line's cells.
+# 'q' also treats an apostrophe as a quote, so apostrophes are blanked first
+# (translate keeps every width); CSV quotes cells with double quotes only.
 _MEASURE_SCAN = """\
 data work._lens;
     {infile} firstobs={first_row} end=__eof;
     array __max{{&ncols.}} _temporary_;
     input;
     do __i = 1 to &ncols.;
-        __w = lengthn(scan(_infile_, __i, {delimiter}, 'mq'));
+        __w = lengthn(scan(translate(_infile_, ' ', "'"), __i, {delimiter}, 'mq'));
         if __w > __max{{__i}} then __max{{__i}} = __w;
     end;
     if __eof then do;
@@ -428,7 +430,7 @@ def _read_text(spec: Spec, source: str, first_row: int) -> str:
         "data _null_;\n"
         f"    {infile} firstobs={first_row} obs={first_row};\n"
         "    input;\n"
-        f"    call symputx('ncols', countw(_infile_, {delimiter}, 'mq'));\n"
+        f"    call symputx('ncols', countw(translate(_infile_, ' ', \"'\"), {delimiter}, 'mq'));\n"
         "run;\n\n"
         "data work._cols;\n"
         f"    {infile} firstobs={first_row} obs={first_row};\n"

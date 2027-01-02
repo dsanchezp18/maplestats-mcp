@@ -123,7 +123,9 @@ test_that("a trimmed reply is paged back, not returned short", {
     collect()
 
   expect_equal(result$ref_date, as.Date(c("2020-01-01", "2021-01-01")))
-  expect_named(result, c("ref_date", "series", "value", "label", "unit"))
+  expect_named(
+    result, c("ref_date", "date", "series", "value", "label", "unit")
+  )
 })
 
 test_that("a query runs once; `$` and nrow() run it; a failure is kept", {
@@ -184,6 +186,12 @@ test_that("maple_download() reads a zip of a table, and says when blocked", {
   rows <- dplyr::collect(data)
   expect_equal(rows$value, c(1.5, NA))
   expect_equal(rows$ref_date, as.Date(c("2025-01-01", "2025-02-01")))
+  later <- dplyr::collect(dplyr::filter(data, date > "2025-01"))
+  expect_equal(later$date, as.Date("2025-02-01"))
+  expect_s3_class(data, "Dataset")
+  twice <- dplyr::left_join(data, data, by = "ref_date")
+  expect_equal(names(dplyr::collect(twice))[1:2], c("ref_date", "date"))
+  expect_false("date.x" %in% names(twice))
   kept <- dplyr::filter(data, ref_date == "2025-02")
   expect_match(maple_citation(kept), "99-10-0001, A test table")
   kept <- dplyr::collect(kept)
@@ -430,4 +438,40 @@ test_that("a value withheld for confidentiality says so in `status`", {
     )
   )
   expect_equal(point_status(points), c("use with caution", "withheld"))
+})
+
+test_that("date repeats ref_date, narrows as it does, and never replaces one", {
+  asked <- list()
+  local_mocked_bindings(
+    call_publisher = function(tool, arguments) {
+      asked <<- arguments
+      rates(c("2024-01-02", "2024-02-01"))
+    }
+  )
+  rows <- maple_series("FXUSDCAD", client = test_client()) |>
+    filter(date >= "2024-02") |>
+    collect()
+  expect_equal(asked$start_date, "2024-02-01")
+  expect_equal(names(rows)[1:2], c("ref_date", "date"))
+  expect_equal(rows$date, as.Date("2024-02-01"))
+  expect_equal(nrow(filter(rows, date == "2024")), 1)
+
+  own <- tibble::tibble(ref_date = "2024", date = "as published")
+  expect_equal(add_date(own), own)
+})
+
+test_that("a join by ref_date keeps one date, and another date of yours", {
+  days <- as.Date(c("2025-01-01", "2025-02-01"))
+  a <- structure(
+    tibble::tibble(ref_date = days, date = days, a = 1:2),
+    class = c("maplestats_tbl", "tbl_df", "tbl", "data.frame")
+  )
+  b <- tibble::tibble(ref_date = days[2] + c(0, 28), b = 3:4)
+  both <- dplyr::full_join(a, b, by = dplyr::join_by(ref_date))
+  expect_named(both, c("ref_date", "date", "a", "b"))
+  expect_equal(both$date, both$ref_date)
+
+  mine <- dplyr::mutate(b, date = as.Date("2000-01-01"))
+  kept <- dplyr::inner_join(a, mine, by = "ref_date")
+  expect_equal(kept$date.y, as.Date("2000-01-01"))
 })

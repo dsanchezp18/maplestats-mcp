@@ -3,7 +3,7 @@
 
 default_url <- "https://mcp.maplestats.danielstats.io/mcp"
 protocol_version <- "2025-06-18"
-package_version <- "0.1.3"
+package_version <- "0.1.5"
 
 # The server's own tools, called by name; every other tool goes through
 # call_tool.
@@ -481,7 +481,8 @@ maple_call_tool <- function(tool,
 #' @inheritParams maple_call_tool
 #' @return A tibble with attributes `citation` (character), `provenance`,
 #'   `left_out` (fields of the result beside the rows), `tool` and
-#'   `arguments`.
+#'   `arguments`. Rows with a `ref_date` also get `date`, the same day as a
+#'   `Date`, unless they have a `date` of their own.
 #' @examplesIf interactive()
 #' rates <- maple_get_data(
 #'   "boc_get_observations",
@@ -492,7 +493,7 @@ maple_call_tool <- function(tool,
 #' @export
 maple_get_data <- function(tool, ..., client = maple_default_client()) {
   call <- split_call(tool, list(...))
-  get_rows(call$tool, call$arguments, client)
+  add_date(get_rows(call$tool, call$arguments, client))
 }
 
 # maple_get_data() with the arguments already in a list, as a query has them.

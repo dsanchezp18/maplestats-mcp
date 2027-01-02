@@ -116,7 +116,7 @@ federal_kinds <- c(
 
 # IRCC's columns that are not dimensions.
 ircc_measures <- c(
-  "ref_date", "ref_period", "value", "cells", "suppressed_cells"
+  "ref_date", "ref_period", "date", "value", "cells", "suppressed_cells"
 )
 
 # `column == x` or `column %in% x` as the column and values, else NULL.

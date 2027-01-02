@@ -135,6 +135,9 @@ zip_to_parquet <- function(zip, id, lang, folder) {
         stringr::str_sub(ref_date, 5, 5) == "-" ~ paste0(ref_date, "-01"),
       TRUE ~ paste0(stringr::str_sub(ref_date, 1, 4), "-01-01")
     )))
+  if (!"date" %in% columns) {
+    dated <- dplyr::mutate(dated, date = ref_date, .after = "ref_date")
+  }
   if ("vector_id" %in% columns) {
     dated <- dated |>
       dplyr::mutate(
@@ -157,13 +160,35 @@ zip_to_parquet <- function(zip, id, lang, folder) {
   file.rename(parquet, folder)
 }
 
+# A copy cached before 0.1.4 has no `date`: it is written again with it, once,
+# keeping the time it was downloaded.
+add_cached_date <- function(folder) {
+  files <- list.files(folder, "[.]parquet$", full.names = TRUE)
+  data <- arrow::open_dataset(files, format = "parquet")
+  if ("date" %in% names(data)) {
+    return(invisible())
+  }
+  downloaded <- file.mtime(folder)
+  work <- tempfile("maplestats-", tmpdir = dirname(folder))
+  on.exit(unlink(work, recursive = TRUE))
+  data |>
+    dplyr::mutate(date = .data$ref_date, .after = "ref_date") |>
+    arrow::write_dataset(work, format = "parquet")
+  file.copy(file.path(folder, "_title.txt"), work)
+  rm(data)
+  unlink(folder, recursive = TRUE)
+  file.rename(work, folder)
+  Sys.setFileTime(folder, downloaded)
+}
+
 #' Download a whole StatCan table and read it without loading it
 #'
 #' Fetches the table's full CSV file from Statistics Canada once, keeps it on
 #' disk as Parquet and returns it as an `arrow` dataset: `dplyr` verbs such as
 #' `filter()`, `group_by()` and `summarise()` work on it, and only `collect()`
 #' brings the result into memory. Columns are named as [maple_table()] names
-#' them: `ref_date` (a Date), `geography`, the other dimensions, `value`,
+#' them: `ref_date` (a Date), `date` (the same day), `geography`,
+#' the other dimensions, `value`,
 #' `unit`, `scale` and `vector_id`; the rest of StatCan's columns keep their
 #' names in snake_case, as text. `status` holds the file's symbols.
 #'
@@ -171,7 +196,8 @@ zip_to_parquet <- function(zip, id, lang, folder) {
 #' as on a [maple_table()] query, so they need the `ref_date` and `vector_id`
 #' columns. After `arrange()` they keep the last rows in that order.
 #'
-#' `filter()` reads dates written as text (`ref_date >= "2024-03"`), as on a
+#' `filter()` reads dates written as text (`ref_date >= "2024-03"` or
+#' `date >= "2024-03"`), as on a
 #' query. Dimensions go by their column names only, not by `geo`.
 #'
 #' Needs the `arrow` package, and not the MapleStats server.
@@ -224,6 +250,8 @@ maple_download <- function(table,
     zip_to_parquet(zip, id, lang, folder)
   }
 
+  add_cached_date(folder)
+
   # The title file sits beside the data and is not part of the dataset.
   files <- list.files(folder, "[.]parquet$", full.names = TRUE)
   data <- arrow::open_dataset(files, format = "parquet")
@@ -253,10 +281,15 @@ still_download <- function(x, from = NULL) {
 filter.maplestats_download <- function(.data, ...) {
   asked <- rlang::enquos(...)
   conditions <- asked
+  day_column <- "date" %in% names(.data) &&
+    inherits(dplyr::collect(utils::head(.data, 0))[["date"]], "Date")
   for (i in which(rlang::names2(asked) == "")) {
     env <- rlang::quo_get_env(asked[[i]])
     expr <- drop_pronoun(rlang::quo_get_expr(asked[[i]]), env)
     dated <- compare_days(expr, env, names(.data))
+    if (day_column) {
+      dated <- compare_days(dated, env, names(.data), quote(date), "date")
+    }
     if (!identical(dated, expr)) {
       conditions[[i]] <- rlang::new_quosure(dated, env)
     }
@@ -287,18 +320,35 @@ rename.maplestats_download <- function(.data, ...) {
   still_download(NextMethod(), .data)
 }
 
-#' @exportS3Method dplyr::left_join
-left_join.maplestats_download <- function(x, y, ...) {
-  out <- still_download(NextMethod(), x)
+download_join <- function(join, x, y, ...) {
+  y <- rows_of(y)
+
+  # As in filter(): a query of its own, which arrow's methods join.
+  query <- dplyr::select(x, dplyr::everything())
+  class(query) <- setdiff(class(query), "maplestats_download")
+  out <- still_download(one_date(join, query, y, ...), x)
   attr(out, "citation") <- unique(c(attr(x, "citation"), attr(y, "citation")))
   out
 }
 
+#' @exportS3Method dplyr::left_join
+left_join.maplestats_download <- function(x, y, ...) {
+  download_join(dplyr::left_join, x, y, ...)
+}
+
+#' @exportS3Method dplyr::right_join
+right_join.maplestats_download <- function(x, y, ...) {
+  download_join(dplyr::right_join, x, y, ...)
+}
+
 #' @exportS3Method dplyr::inner_join
 inner_join.maplestats_download <- function(x, y, ...) {
-  out <- still_download(NextMethod(), x)
-  attr(out, "citation") <- unique(c(attr(x, "citation"), attr(y, "citation")))
-  out
+  download_join(dplyr::inner_join, x, y, ...)
+}
+
+#' @exportS3Method dplyr::full_join
+full_join.maplestats_download <- function(x, y, ...) {
+  download_join(dplyr::full_join, x, y, ...)
 }
 
 #' @exportS3Method dplyr::semi_join

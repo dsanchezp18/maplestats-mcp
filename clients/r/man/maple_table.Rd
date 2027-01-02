@@ -64,9 +64,12 @@ the same numbers.}
 }
 \value{
 A query object (class \code{maplestats_query}). \code{collect()} on it gives a
-tibble, one row per series and period: \code{ref_date} (a Date), one column per
-dimension of a table, \code{value}, \code{unit}, \code{scale}, \code{status}, \code{symbol} and
-\code{vector_id} (Bank of Canada: \code{ref_date}, \code{series}, \code{value}, \code{label},
+tibble, one row per series and period: \code{ref_date} (a Date), \code{date} (the
+same day, as \code{cansim} names it; a \code{date} column the result already has is
+kept), one column per dimension of a table,
+\code{value}, \code{unit}, \code{scale}, \code{status}, \code{symbol} and
+\code{vector_id} (Bank of Canada: \code{ref_date}, \code{date},
+\code{series}, \code{value}, \code{label},
 \code{unit}), and the citation and provenance as
 attributes.
 }
@@ -95,8 +98,9 @@ requested. A dimension goes by its English or French name, its first word
 A dimension that is not filtered takes its total or headline member; when it
 has none, \code{collect()} says so and lists the members.
 
-Conditions on \code{ref_date} narrow the periods requested; \code{"2024"}, \code{"2024-03"}
-and \code{"2024-Q1"} mean the whole period. Every other condition (on \code{value}, or
+Conditions on \code{ref_date} or \code{date} narrow the periods requested; \code{"2024"},
+\code{"2024-03"} and \code{"2024-Q1"} mean the whole period. Every other condition
+(on \code{value}, or
 mixing columns) is applied to the rows after they arrive.
 \code{slice_tail(n = )} on a query keeps the latest \code{n} periods of each series,
 not the last \code{n} rows as it does on a tibble (a message says so when there
