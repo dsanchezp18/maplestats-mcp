@@ -183,7 +183,7 @@ def test_the_stata_page_shows_the_commands_own_help(
     # The Stata home page's table of commands leaves none out.
     home = (built_site / path.replace("-help", "")).read_text(encoding="utf-8")
     subcommands = set(re.findall(r'id="cmd-(\w+)"', page))
-    assert len(subcommands) == 14
+    assert len(subcommands) == 15
     assert subcommands == set(re.findall(r'stata-help\.html#cmd-(\w+)"', home))
 
 

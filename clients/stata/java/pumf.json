@@ -1,0 +1,403 @@
+{
+  "surveys": [
+    {
+      "name": "lfs",
+      "en": "Labour Force Survey",
+      "fr": "Enquête sur la population active",
+      "words": "employment unemployment jobs labour wages hours union emploi chômage travail salaire heures syndicat",
+      "catalogue": "71M0001X",
+      "page": "https://www150.statcan.gc.ca/n1/en/catalogue/71M0001X",
+      "data": "pub{mm}{yy}\\.csv",
+      "codebook": "LFS_PUMF_EPA_FGMD_codebook\\.csv",
+      "monthly": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/{year}-{mm}-CSV.zip",
+      "annual": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/{year}-CSV.zip",
+      "decimals": {"uhrsmain": 1, "ahrsmain": 1, "utothrs": 1, "atothrs": 1, "hrsaway": 1, "paidot": 1, "unpaidot": 1, "xtrahrs": 1, "hrlyearn": 2},
+      "files": {"person": {"weight": "finalwt", "ids": "rec_num", "dates": "survyear survmnth"}},
+      "releases": [
+        {"year": 2006, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2006-CSV.zip"},
+        {"year": 2007, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2007-CSV.zip"},
+        {"year": 2008, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2008-CSV.zip"},
+        {"year": 2009, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2009-CSV.zip"},
+        {"year": 2010, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2010-CSV.zip"},
+        {"year": 2011, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2011-CSV.zip"},
+        {"year": 2012, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2012-CSV.zip"},
+        {"year": 2013, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2013-CSV.zip"},
+        {"year": 2014, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2014-CSV.zip"},
+        {"year": 2015, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2015-CSV.zip"},
+        {"year": 2016, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2016-CSV.zip"},
+        {"year": 2017, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2017-CSV.zip"},
+        {"year": 2018, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2018-CSV.zip"},
+        {"year": 2019, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2019-CSV.zip"},
+        {"year": 2020, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2020-CSV.zip"},
+        {"year": 2021, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2021-CSV.zip"},
+        {"year": 2022, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2022-CSV.zip"},
+        {"year": 2023, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2023-CSV.zip"},
+        {"year": 2024, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2024-CSV.zip"},
+        {"year": 2025, "url": "https://www150.statcan.gc.ca/n1/pub/71m0001x/2021001/hist/2025-CSV.zip"}
+      ]
+    },
+    {
+      "name": "cis",
+      "en": "Canadian Income Survey",
+      "fr": "Enquête canadienne sur le revenu",
+      "words": "income poverty tax transfers wages earnings revenu pauvreté impôt transferts salaire",
+      "catalogue": "72M0003X",
+      "page": "https://www150.statcan.gc.ca/n1/en/catalogue/72M0003X",
+      "files": {"person": {"weight": "fweight", "ids": "pumfid personid", "data": "CIS{year}_PUMF\\.txt"}},
+      "releases": [
+        {"year": 2012, "url": "https://borealisdata.ca/api/access/datafile/1024218", "format": "zipped dta", "data": ".*\\.dta", "doi": "10.5683/SP3/YPYEGH"},
+        {"year": 2013, "url": "https://borealisdata.ca/api/access/datafile/1024221", "format": "zipped dta", "data": ".*\\.dta", "doi": "10.5683/SP3/BZGIEQ"},
+        {"year": 2014, "url": "https://borealisdata.ca/api/access/datafile/1024226", "format": "zipped dta", "data": ".*\\.dta", "doi": "10.5683/SP3/CR3JEO"},
+        {"year": 2015, "url": "https://borealisdata.ca/api/access/datafile/1024229", "format": "zipped dta", "data": ".*\\.dta", "doi": "10.5683/SP3/CA0LWH"},
+        {"year": 2016, "url": "https://borealisdata.ca/api/access/datafile/1024239", "format": "zipped dta", "data": ".*\\.dta", "doi": "10.5683/SP3/A7JBGF"},
+        {"year": 2017, "url": "https://www150.statcan.gc.ca/n1/pub/72m0003x/2019001/2017-eng.zip"},
+        {"year": 2018, "url": "https://www150.statcan.gc.ca/n1/pub/72m0003x/2021001/2018-eng.zip"},
+        {"year": 2019, "url": "https://www150.statcan.gc.ca/n1/pub/72m0003x/2021001/2019.zip"},
+        {"year": 2020, "url": "https://www150.statcan.gc.ca/n1/pub/72m0003x/2023002/2020.zip"},
+        {"year": 2021, "url": "https://www150.statcan.gc.ca/n1/pub/72m0003x/2024001/2021.zip"},
+        {"year": 2022, "url": "https://www150.statcan.gc.ca/n1/pub/72m0003x/2024001/2022.zip"}
+      ]
+    },
+    {
+      "name": "census",
+      "en": "Census of Population (2011: National Household Survey)",
+      "fr": "Recensement de la population (2011 : Enquête nationale auprès des ménages)",
+      "words": "population immigration language housing education commuting population langue logement scolarité navettage",
+      "catalogue": "98M0001X",
+      "page": "https://www150.statcan.gc.ca/n1/en/catalogue/98M0001X",
+      "files": {"individuals": {"weight": "weight", "ids": "ppsort", "replicates": "wt\\d+"}, "hierarchical": {"weight": "weight", "ids": "hh_id ef_id cf_id pp_id", "replicates": "wt\\d+"}},
+      "releases": [
+        {"year": 2011, "file": "individuals", "url": "https://www150.statcan.gc.ca/n1/pub/98m0001x/2023001/nhs11_ind_99m0001x_part_enm11.zip", "data": "data_donnees\\.dat", "stem": "STATA", "labels_en": "none", "labels_fr": "none"},
+        {"year": 2016, "file": "individuals", "url": "https://www150.statcan.gc.ca/n1/pub/98m0001x/2023001/cen16_ind_98m0001x_part_rec16.zip", "data": "data_donnees_2016_ind\\.dat", "labels_en": "2016 Individuals PUMF Stata EN\\.do", "labels_fr": "FMGD 2016 particuliers Stata FR\\.do"},
+        {"year": 2021, "file": "individuals", "url": "https://www150.statcan.gc.ca/n1/pub/98m0001x/2023001/cen21_ind_98m0001x_part_rec21.zip", "data": "data_donnees_2021_ind\\.dat", "stem_en": "ipumf_2021_final_en", "stem_fr": "FMGD 2021 particuliers FR", "labels_en": "ipumf_2021_final_en_v2\\.do", "labels_fr": "FMGD 2021 particuliers FR_v2\\.do", "variance": "jkrweight({replicates}, multiplier(0.028571428571)) vce(jackknife)", "guide": "2021 Census Individuals PUMF User Guide, chapter 3, section C.2"},
+        {"year": 2011, "file": "hierarchical", "url": "https://www150.statcan.gc.ca/n1/pub/98m0001x/2023001/nhs11_hier_99m0002x_enm11_hier.zip", "data": "data_donnees\\.dat", "labels_en": "STATA\\.do", "labels_fr": "STATA\\.do"},
+        {"year": 2016, "file": "hierarchical", "url": "https://www150.statcan.gc.ca/n1/pub/98m0001x/2023001/cen16_hier_98m0002x_rec16_hier.zip", "data": "data_donnees_2016_hier\\.dat", "labels_en": "2016 Hierarchical PUMF STATA EN\\.do", "labels_fr": "FMGD 2016 hierarchique STATA FR\\.do"},
+        {"year": 2021, "file": "hierarchical", "url": "https://www150.statcan.gc.ca/n1/pub/98m0001x/2023001/cen21_hier_98M0001X_rec21_hier.zip", "data": "data_donnees_2021_hier_v2\\.dat", "stem_en": "PUMF2021_Hierarchical_stata", "stem_fr": "FMGD2021_hierarchique_ stata", "labels_en": "PUMF2021_Hierarchical_stata_en\\.do", "labels_fr": "FMGD2021_hierarchique_ stata_fr\\.do"}
+      ]
+    },
+    {
+      "name": "sfs",
+      "en": "Survey of Financial Security",
+      "fr": "Enquête sur la sécurité financière",
+      "words": "wealth assets debt net worth pension patrimoine actif dette pension retraite",
+      "catalogue": "13M0006X",
+      "page": "https://www150.statcan.gc.ca/n1/en/catalogue/13M0006X",
+      "files": {"family": {"weight": "pweight", "ids": "pefamid", "data": "SFS{year}_EFAM_PUMF\\.txt"}},
+      "releases": [
+        {"year": 2012, "url": "https://www150.statcan.gc.ca/n1/pub/13m0006x/2021001/SFS2012-eng.zip", "data": "SFS2012_PUMF\\.txt"},
+        {"year": 2016, "url": "https://www150.statcan.gc.ca/n1/pub/13m0006x/2021001/SFS2016-eng.zip", "replicate_data": "SFS{year}_BSWEIGHTS_PUMF\\.txt"},
+        {"year": 2019, "url": "https://www150.statcan.gc.ca/n1/pub/13m0006x/2021001/SFS2019__PUMF_E.zip", "replicate_data": "SFS{year}_BSWEIGHTS_PUMF\\.txt"},
+        {"year": 2023, "url": "https://www150.statcan.gc.ca/n1/pub/13m0006x/2021001/SFS2023-eng.zip", "replicate_data": "SFS{year}_BSWEIGHTS_PUMF\\.txt"}
+      ]
+    },
+    {
+      "name": "shs",
+      "en": "Survey of Household Spending",
+      "fr": "Enquête sur les dépenses des ménages",
+      "words": "spending consumption expenditure food dépenses consommation alimentation",
+      "catalogue": "62M0004X",
+      "page": "https://www150.statcan.gc.ca/n1/en/catalogue/62M0004X",
+      "files": {"household": {"weight": "weightd weight", "ids": "caseid"}, "interview": {"weight": "weightc", "ids": "caseid"}},
+      "releases": [
+        {"year": 1997, "url": "https://borealisdata.ca/api/access/datafile/607799", "format": "dta", "doi": "10.5683/SP3/EZXFNL"},
+        {"year": 1998, "url": "https://borealisdata.ca/api/access/datafile/607676", "format": "dta", "doi": "10.5683/SP3/NQQLAG"},
+        {"year": 1999, "url": "https://borealisdata.ca/api/access/datafile/607903", "format": "dta", "doi": "10.5683/SP3/JJGICY"},
+        {"year": 2000, "url": "https://borealisdata.ca/api/access/datafile/608002", "format": "dta", "doi": "10.5683/SP3/TIBE6M"},
+        {"year": 2001, "url": "https://borealisdata.ca/api/access/datafile/607728", "format": "dta", "doi": "10.5683/SP3/J4A5PP"},
+        {"year": 2002, "url": "https://borealisdata.ca/api/access/datafile/608032", "format": "dta", "doi": "10.5683/SP3/KQDAYJ"},
+        {"year": 2003, "url": "https://borealisdata.ca/api/access/datafile/608144", "format": "dta", "doi": "10.5683/SP3/IGXEZ3"},
+        {"year": 2004, "url": "https://borealisdata.ca/api/access/datafile/607979", "format": "dta", "doi": "10.5683/SP3/3NXYXK"},
+        {"year": 2005, "url": "https://borealisdata.ca/api/access/datafile/608058", "format": "dta", "doi": "10.5683/SP3/JJBWOT"},
+        {"year": 2006, "url": "https://borealisdata.ca/api/access/datafile/608225", "format": "dta", "doi": "10.5683/SP3/PXJNPL"},
+        {"year": 2007, "url": "https://borealisdata.ca/api/access/datafile/608182", "format": "dta", "doi": "10.5683/SP3/YZ9WJJ"},
+        {"year": 2008, "url": "https://borealisdata.ca/api/access/datafile/608303", "format": "dta", "doi": "10.5683/SP3/6UE2O8"},
+        {"year": 2009, "url": "https://borealisdata.ca/api/access/datafile/608214", "format": "dta", "doi": "10.5683/SP3/ZUTF5V"},
+        {"year": 2017, "url": "https://www150.statcan.gc.ca/n1/pub/62m0004x/2017001/SHS_EDM_2017-eng.zip", "data": "pumf_shs2017_diary_flatfile\\.txt", "stem": "PUMF_SHS2017_Diary", "unlabelled": true},
+        {"year": 2017, "file": "interview", "url": "https://www150.statcan.gc.ca/n1/pub/62m0004x/2017001/SHS_EDM_2017-eng.zip", "data": "pumf_shs2017_interview_flatfile\\.txt", "stem": "PUMF_SHS2017_Interview", "unlabelled": true},
+        {"year": 2019, "url": "https://www150.statcan.gc.ca/n1/pub/62m0004x/2017001/SHS_EDM_2019.zip", "data": "pumf_shs2019_flatfile\\.txt", "stem": "PUMF_SHS2019", "unlabelled": true},
+        {"year": 2021, "url": "https://www150.statcan.gc.ca/n1/pub/62m0004x/2017001/SHS_EDM_2021.zip", "data": "PUMF_SHS_2021\\.txt"},
+        {"year": 2023, "url": "https://www150.statcan.gc.ca/n1/pub/62m0004x/2017001/SHS_EDM_2023.zip", "data": "PUMF_SHS_2023\\.txt"}
+      ]
+    },
+    {
+      "name": "chs",
+      "en": "Canadian Housing Survey",
+      "fr": "Enquête canadienne sur le logement",
+      "words": "housing rent tenure dwelling logement loyer propriétaire locataire",
+      "catalogue": "46250001",
+      "page": "https://www150.statcan.gc.ca/n1/en/catalogue/46250001",
+      "files": {"household": {"weight": "pfweight", "ids": "pumfid", "data": "CHS{year}ECL_PUMF\\.txt"}},
+      "releases": [
+        {"year": 2018, "url": "https://www150.statcan.gc.ca/n1/pub/46-25-0001/2021001/2018.zip"},
+        {"year": 2021, "url": "https://www150.statcan.gc.ca/n1/pub/46-25-0001/2021001/2021.zip", "replicate_data": "CHS{year}ECL_PUMF_BSW\\.txt"},
+        {"year": 2022, "url": "https://www150.statcan.gc.ca/n1/pub/46-25-0001/2021001/2022.zip", "replicate_data": "CHS{year}ECL_PUMF_BSW\\.txt"}
+      ]
+    },
+    {
+      "name": "eics",
+      "en": "Employment Insurance Coverage Survey",
+      "fr": "Enquête sur la couverture de l'assurance-emploi",
+      "words": "unemployment benefits parental leave prestations chômage congé parental",
+      "catalogue": "89M0025X",
+      "page": "https://www150.statcan.gc.ca/n1/en/catalogue/89M0025X",
+      "files": {"person": {"weight": "wtpm", "ids": "pumfid", "data": "PUMF_EICS\\.txt", "replicate_data": "PUMF_BSW\\.txt"}},
+      "releases": [
+        {"year": 2017, "url": "https://www150.statcan.gc.ca/n1/pub/89m0025x/2022001/2017.zip"},
+        {"year": 2018, "url": "https://www150.statcan.gc.ca/n1/pub/89m0025x/2022001/2018.zip"},
+        {"year": 2019, "url": "https://www150.statcan.gc.ca/n1/pub/89m0025x/2022001/2019.zip"},
+        {"year": 2020, "url": "https://www150.statcan.gc.ca/n1/pub/89m0025x/2022001/2020.zip"},
+        {"year": 2021, "url": "https://www150.statcan.gc.ca/n1/pub/89m0025x/2022001/2021.zip"},
+        {"year": 2022, "url": "https://www150.statcan.gc.ca/n1/pub/89m0025x/2022001/2022.zip"},
+        {"year": 2023, "url": "https://www150.statcan.gc.ca/n1/pub/89m0025x/2022001/2023.zip"},
+        {"year": 2024, "url": "https://www150.statcan.gc.ca/n1/pub/89m0025x/2022001/2024.zip", "variance": "bsrweight({replicates}) vce(bootstrap) mse", "guide": "EICS 2024 User Guide, section 10.1"}
+      ]
+    },
+    {
+      "name": "its",
+      "en": "International Travel Survey",
+      "fr": "Enquête sur les voyages internationaux",
+      "words": "tourism travel trips tourisme voyages",
+      "catalogue": "66M0001X",
+      "page": "https://www150.statcan.gc.ca/n1/en/catalogue/66M0001X",
+      "files": {"canadians": {"weight": "weightp weight", "ids": "pumfid", "data": "ITS_CDN_{year}_PUMF\\.txt"}, "visitors": {"weight": "vweightp vweight", "ids": "vpumfid", "data": "ITS_VISAE_{year}_PUMF\\.txt"}},
+      "releases": [
+        {"year": 2013, "url": "https://www150.statcan.gc.ca/n1/pub/66m0001x/2024001/ITS_PUMF_2013.zip"},
+        {"year": 2013, "file": "visitors", "url": "https://www150.statcan.gc.ca/n1/pub/66m0001x/2024001/ITS_PUMF_2013.zip"},
+        {"year": 2014, "url": "https://www150.statcan.gc.ca/n1/pub/66m0001x/2024001/ITS_PUMF_2014.zip"},
+        {"year": 2014, "file": "visitors", "url": "https://www150.statcan.gc.ca/n1/pub/66m0001x/2024001/ITS_PUMF_2014.zip"},
+        {"year": 2015, "url": "https://www150.statcan.gc.ca/n1/pub/66m0001x/2024001/ITS_PUMF_2015.zip"},
+        {"year": 2015, "file": "visitors", "url": "https://www150.statcan.gc.ca/n1/pub/66m0001x/2024001/ITS_PUMF_2015.zip"},
+        {"year": 2016, "url": "https://www150.statcan.gc.ca/n1/pub/66m0001x/2024001/ITS_PUMF_2016.zip"},
+        {"year": 2016, "file": "visitors", "url": "https://www150.statcan.gc.ca/n1/pub/66m0001x/2024001/ITS_PUMF_2016.zip"},
+        {"year": 2017, "url": "https://www150.statcan.gc.ca/n1/pub/66m0001x/2024001/ITS_PUMF_2017.zip"},
+        {"year": 2017, "file": "visitors", "url": "https://www150.statcan.gc.ca/n1/pub/66m0001x/2024001/ITS_PUMF_2017.zip"}
+      ]
+    },
+    {
+      "name": "gss",
+      "en": "General Social Survey",
+      "fr": "Enquête sociale générale",
+      "words": "time use family victimization caregiving culture emploi du temps famille victimisation soins",
+      "catalogue": "45250001",
+      "page": "https://www150.statcan.gc.ca/n1/en/catalogue/45250001",
+      "files": {"person": {"weight": "wght_per", "ids": "pumfid recid", "replicates": "w[a-z]bs_?\\d+"}, "episode": {"weight": "wght_epi", "ids": "pumfid epino instance", "replicates": "wepi_?\\d+"}, "incident": {"weight": "wght_vic", "ids": "pumfid", "replicates": "wvcbs_?\\d+"}},
+      "releases": [
+        {"year": 2015, "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat7/c29_2015.zip", "data": "GSS29PUMFM\\.txt", "topic_en": "Time use", "topic_fr": "Emploi du temps"},
+        {"year": 2015, "file": "episode", "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat7/c29_2015.zip", "data": "GSS29PUMFE\\.txt", "topic_en": "Time use", "topic_fr": "Emploi du temps"},
+        {"year": 2016, "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat2/c30_2016.zip", "data": "GSS30PUMFM\\.txt", "topic_en": "Canadians at work and home", "topic_fr": "Les Canadiens au travail et à la maison"},
+        {"year": 2017, "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat4/c31_2017.zip", "data": "GSS31PUMF\\.txt", "topic_en": "Families", "topic_fr": "Familles"},
+        {"year": 2018, "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat3/c32_2018.zip", "data": "C32PUMFM\\.txt", "topic_en": "Caregiving and care receiving", "topic_fr": "Les soins donnés et reçus"},
+        {"year": 2019, "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat1/c34_2019.zip", "data": "GSS34PUMFM\\.txt", "topic_en": "Victimization", "topic_fr": "Victimisation"},
+        {"year": 2019, "file": "incident", "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat1/c34_2019.zip", "data": "GSS34PUMFI\\.txt", "topic_en": "Victimization", "topic_fr": "Victimisation"},
+        {"year": 2020, "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat6/c35_2020.zip", "data": "GSS35PUMFM\\.txt", "topic_en": "Social identity", "topic_fr": "Identité sociale"},
+        {"year": 2022, "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat7/TU_ET_2022.zip", "data": "TU_ET_2022_Main-Principal_PUMF\\.txt", "stem": "TU_ET_2022_Main(_PUMF)?", "topic_en": "Time use", "topic_fr": "Emploi du temps"},
+        {"year": 2022, "file": "episode", "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat7/TU_ET_2022.zip", "data": "TU_ET_2022_Episode_PUMF\\.txt", "stem": "TU_ET_2022_Episode(_PUMF)?", "topic_en": "Time use", "topic_fr": "Emploi du temps"}
+      ]
+    },
+    {
+      "name": "gvp",
+      "en": "Giving, Volunteering and Participating",
+      "fr": "Dons, bénévolat et participation",
+      "words": "charity donations volunteers dons bénévoles",
+      "catalogue": "45250001",
+      "page": "https://www150.statcan.gc.ca/n1/en/catalogue/45250001",
+      "files": {"person": {"weight": "wght_per", "ids": "pumfid recid", "replicates": "w[a-z]bs_?\\d+"}},
+      "releases": [
+        {"year": 2018, "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat5/c33_2018.zip", "data": "GSS33PUMF\\.txt"},
+        {"year": 2023, "url": "https://www150.statcan.gc.ca/n1/pub/45-25-0001/cat5/GVP_DBP_2023.zip", "data": "GVP_DBP_2023_PUMF_FMGD\\.txt", "stem": "GVP_DBP_2023"}
+      ]
+    },
+    {
+      "name": "slid",
+      "en": "Survey of Labour and Income Dynamics",
+      "fr": "Enquête sur la dynamique du travail et du revenu",
+      "words": "income labour wages poverty revenu travail salaire pauvreté",
+      "files": {"person": {"weight": "wtcsld26 icswt26", "ids": "pucpid26 puchid25"}},
+      "releases": [
+        {"year": 1996, "url": "https://borealisdata.ca/api/access/datafile/608595", "format": "dta", "doi": "10.5683/SP3/HDY5FR"},
+        {"year": 1997, "url": "https://borealisdata.ca/api/access/datafile/608579", "format": "dta", "doi": "10.5683/SP3/UTFRUE"},
+        {"year": 1998, "url": "https://borealisdata.ca/api/access/datafile/608877", "format": "dta", "doi": "10.5683/SP3/9TUBT7"},
+        {"year": 1999, "url": "https://borealisdata.ca/api/access/datafile/609513", "format": "dta", "doi": "10.5683/SP3/RFBFR6"},
+        {"year": 2000, "url": "https://borealisdata.ca/api/access/datafile/608895", "format": "dta", "doi": "10.5683/SP3/EVDZDG"},
+        {"year": 2001, "url": "https://borealisdata.ca/api/access/datafile/608815", "format": "dta", "doi": "10.5683/SP3/DJ4QM8", "caution_en": "this copy has 13,406 records, against more than 55,000 in the years beside it", "caution_fr": "cette copie a 13 406 enregistrements, contre plus de 55 000 pour les années voisines"},
+        {"year": 2002, "url": "https://borealisdata.ca/api/access/datafile/608873", "format": "dta", "doi": "10.5683/SP3/KSWKIW"},
+        {"year": 2003, "url": "https://borealisdata.ca/api/access/datafile/608978", "format": "dta", "doi": "10.5683/SP3/CZZHIW"},
+        {"year": 2004, "url": "https://borealisdata.ca/api/access/datafile/608942", "format": "dta", "doi": "10.5683/SP3/VJEWBX"},
+        {"year": 2005, "url": "https://borealisdata.ca/api/access/datafile/608976", "format": "dta", "doi": "10.5683/SP3/PLWQME"},
+        {"year": 2006, "url": "https://borealisdata.ca/api/access/datafile/609070", "format": "dta", "doi": "10.5683/SP3/NEYAA1"},
+        {"year": 2008, "url": "https://borealisdata.ca/api/access/datafile/609175", "format": "dta", "doi": "10.5683/SP3/V8LYMY"},
+        {"year": 2009, "url": "https://borealisdata.ca/api/access/datafile/609200", "format": "dta", "doi": "10.5683/SP3/EN95DC"},
+        {"year": 2010, "url": "https://borealisdata.ca/api/access/datafile/609325", "format": "dta", "doi": "10.5683/SP3/UZAUH9"},
+        {"year": 2011, "url": "https://borealisdata.ca/api/access/datafile/609296", "format": "dta", "doi": "10.5683/SP3/BY8HQP"}
+      ]
+    },
+    {
+      "name": "scf",
+      "en": "Survey of Consumer Finances",
+      "fr": "Enquête sur les finances des consommateurs",
+      "words": "income revenu",
+      "files": {"family": {"weight": "weight", "ids": "seqnum"}},
+      "releases": [
+        {"year": 1997, "url": "https://borealisdata.ca/api/access/datafile/606983", "format": "dta", "doi": "10.5683/SP3/JZQPAP"}
+      ]
+    },
+    {
+      "name": "famex",
+      "en": "Survey of Family Expenditures",
+      "fr": "Enquête sur les dépenses des familles",
+      "words": "spending consumption dépenses consommation",
+      "files": {"household": {"weight": "weight", "ids": "ident"}},
+      "releases": [
+        {"year": 1992, "url": "https://borealisdata.ca/api/access/datafile/593062", "format": "dta", "doi": "10.5683/SP3/IJR0YA"},
+        {"year": 1996, "url": "https://borealisdata.ca/api/access/datafile/593394", "format": "dta", "doi": "10.5683/SP3/CDENIE"}
+      ]
+    },
+    {
+      "name": "ffe",
+      "en": "Food Expenditure Survey",
+      "fr": "Enquête sur les dépenses alimentaires",
+      "words": "food spending dépenses alimentation",
+      "files": {"household": {"weight": "fld04", "ids": "fld01 fld02"}},
+      "releases": [
+        {"year": 2001, "url": "https://borealisdata.ca/api/access/datafile/593373", "format": "dta", "doi": "10.5683/SP3/053P1L"}
+      ]
+    },
+    {
+      "name": "cfcs",
+      "en": "Canadian Financial Capability Survey",
+      "fr": "Enquête canadienne sur les capacités financières",
+      "words": "financial literacy littératie financière",
+      "files": {"person": {"weight": "wtpp", "ids": "pumfid"}},
+      "releases": [
+        {"year": 2008, "url": "https://borealisdata.ca/api/access/datafile/574304", "format": "dta", "doi": "10.5683/SP3/2LBIBW"},
+        {"year": 2014, "url": "https://borealisdata.ca/api/access/datafile/574333", "format": "dta", "doi": "10.5683/SP3/ZDJJYW"}
+      ]
+    },
+    {
+      "name": "hes",
+      "en": "Households and the Environment Survey",
+      "fr": "Enquête sur les ménages et l'environnement",
+      "words": "energy water environment énergie eau",
+      "files": {"household": {"weight": "wthp", "ids": "pumfid caseid"}},
+      "releases": [
+        {"year": 2006, "url": "https://borealisdata.ca/api/access/datafile/594139", "format": "dta", "doi": "10.5683/SP3/IPMVUO"},
+        {"year": 2007, "url": "https://borealisdata.ca/api/access/datafile/594227", "format": "dta", "doi": "10.5683/SP3/NQMBVE"},
+        {"year": 2009, "url": "https://borealisdata.ca/api/access/datafile/594277", "format": "dta", "doi": "10.5683/SP3/LJT1JW"},
+        {"year": 2011, "url": "https://borealisdata.ca/api/access/datafile/594146", "format": "dta", "doi": "10.5683/SP3/KWHIEG"},
+        {"year": 2013, "url": "https://borealisdata.ca/api/access/datafile/594129", "format": "dta", "doi": "10.5683/SP3/M2U8NZ"},
+        {"year": 2015, "url": "https://borealisdata.ca/api/access/datafile/594097", "format": "dta", "doi": "10.5683/SP3/IXRPQ9"}
+      ]
+    },
+    {
+      "name": "ctads",
+      "en": "Canadian Tobacco, Alcohol and Drugs Survey",
+      "fr": "Enquête canadienne sur le tabac, l'alcool et les drogues",
+      "words": "smoking vaping cannabis opioids health tabagisme vapotage santé",
+      "files": {"person": {"weight": "wtpp", "ids": "pumfid prsnid", "replicates": "wrpp\\d+"}},
+      "releases": [
+        {"year": 2013, "url": "https://borealisdata.ca/api/access/datafile/575510", "format": "dta", "doi": "10.5683/SP3/WUM2ZH"},
+        {"year": 2015, "url": "https://borealisdata.ca/api/access/datafile/575773", "format": "dta", "doi": "10.5683/SP3/GHGMXA"},
+        {"year": 2017, "url": "https://borealisdata.ca/api/access/datafile/575675", "format": "dta", "doi": "10.5683/SP3/ZPFXZ2"}
+      ]
+    },
+    {
+      "name": "yss",
+      "en": "Youth Smoking Survey",
+      "fr": "Enquête sur le tabagisme chez les jeunes",
+      "words": "smoking health students tabagisme santé élèves",
+      "files": {"person": {"weight": "wtpp", "ids": "scanid"}},
+      "releases": [
+        {"year": 2008, "url": "https://borealisdata.ca/api/access/datafile/622388", "format": "dta", "doi": "10.5683/SP3/UEPGSE"}
+      ]
+    },
+    {
+      "name": "nphs",
+      "en": "National Population Health Survey",
+      "fr": "Enquête nationale sur la santé de la population",
+      "words": "health santé",
+      "files": {"person": {"weight": "wt68 wt66 wt6", "ids": "am68_rno am66_rno recordno"}},
+      "releases": [
+        {"year": 1994, "url": "https://borealisdata.ca/api/access/datafile/604723", "format": "dta", "doi": "10.5683/SP3/DOQ4ZJ"},
+        {"year": 1996, "url": "https://borealisdata.ca/api/access/datafile/604699", "format": "dta", "doi": "10.5683/SP3/NEEN83"},
+        {"year": 1998, "url": "https://borealisdata.ca/api/access/datafile/605260", "format": "dta", "doi": "10.5683/SP3/HWKXB0"}
+      ]
+    },
+    {
+      "name": "asets",
+      "en": "Access and Support to Education and Training Survey",
+      "fr": "Enquête sur l'accès et le soutien à l'éducation et à la formation",
+      "words": "education training éducation formation",
+      "files": {"person": {"weight": "wtpp", "ids": "pumfid"}},
+      "releases": [
+        {"year": 2008, "url": "https://borealisdata.ca/api/access/datafile/573919", "format": "dta", "doi": "10.5683/SP3/Q3M8C2"}
+      ]
+    },
+    {
+      "name": "aets",
+      "en": "Adult Education and Training Survey",
+      "fr": "Enquête sur l'éducation et la formation des adultes",
+      "words": "education training éducation formation",
+      "files": {"person": {"weight": "wtpp", "ids": "seqid"}},
+      "releases": [
+        {"year": 2003, "url": "https://borealisdata.ca/api/access/datafile/573554", "format": "dta", "doi": "10.5683/SP3/LSZDRX"}
+      ]
+    },
+    {
+      "name": "hius",
+      "en": "Household Internet Use Survey",
+      "fr": "Enquête sur l'utilisation d'Internet à la maison",
+      "words": "internet technology technologie",
+      "files": {"household": {"weight": "wthp", "ids": "sampleid seqid"}},
+      "releases": [
+        {"year": 2003, "url": "https://borealisdata.ca/api/access/datafile/594396", "format": "dta", "doi": "10.5683/SP3/7VEXQW"}
+      ]
+    },
+    {
+      "name": "lmas",
+      "en": "Labour Market Activity Survey",
+      "fr": "Enquête sur l'activité",
+      "words": "labour employment jobs emploi travail",
+      "files": {"person": {"weight": "weight", "ids": "personid"}},
+      "releases": [
+        {"year": 1990, "url": "https://borealisdata.ca/api/access/datafile/604386", "format": "dta", "doi": "10.5683/SP3/598FPT"}
+      ]
+    },
+    {
+      "name": "pses",
+      "en": "Public Service Employee Survey",
+      "fr": "Sondage auprès des fonctionnaires fédéraux",
+      "words": "government workplace fonction publique milieu de travail",
+      "files": {"person": {"weight": "wtpp", "ids": "pumfid"}},
+      "releases": [
+        {"year": 2008, "url": "https://borealisdata.ca/api/access/datafile/605648", "format": "dta", "doi": "10.5683/SP3/GSTQXO"}
+      ]
+    }
+  ],
+  "others": [
+    {"name": "cchs", "en": "Canadian Community Health Survey", "fr": "Enquête sur la santé dans les collectivités canadiennes", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/82M0013X"},
+    {"name": "cswc", "en": "Canadian Survey on Working Conditions", "fr": "Enquête canadienne sur les conditions de travail", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/14250001"},
+    {"name": "ips", "en": "Indigenous Peoples Survey (Aboriginal Peoples Survey)", "fr": "Enquête auprès des peuples autochtones", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/41250001"},
+    {"name": "ngs", "en": "National Graduates Survey", "fr": "Enquête nationale auprès des diplômés", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/81M0011X"},
+    {"name": "cius", "en": "Canadian Internet Use Survey", "fr": "Enquête canadienne sur l'utilisation d'Internet", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/56M0003X"},
+    {"name": "ctns", "en": "Canadian Tobacco and Nicotine Survey", "fr": "Enquête canadienne sur le tabac et la nicotine", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/13250001"},
+    {"name": "cads", "en": "Canadian Alcohol and Drugs Survey", "fr": "Enquête canadienne sur l'alcool et les drogues", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/13250005"},
+    {"name": "selcca", "en": "Survey on Early Learning and Child Care Arrangements", "fr": "Enquête sur les modes d'apprentissage et de garde des jeunes enfants", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/42250001"},
+    {"name": "cselcc", "en": "Canadian Survey on Early Learning and Child Care", "fr": "Enquête canadienne sur l'apprentissage et la garde des jeunes enfants", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/37250002"},
+    {"name": "basc", "en": "Survey on Before and After School Care in Canada", "fr": "Enquête sur la garde avant et après l'école au Canada", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/42250002"},
+    {"name": "mhacs", "en": "Mental Health and Access to Care Survey", "fr": "Enquête sur la santé mentale et l'accès aux soins", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/82M0021X"},
+    {"name": "chss", "en": "Canadian Health Survey on Seniors", "fr": "Enquête canadienne sur la santé des aînés", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/13250010"},
+    {"name": "chms", "en": "Canadian Health Measures Survey, oral health", "fr": "Enquête canadienne sur les mesures de la santé, santé buccodentaire", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/13250008"},
+    {"name": "ccahs", "en": "Canadian COVID-19 Antibody and Health Survey", "fr": "Enquête canadienne sur la santé et les anticorps contre la COVID-19", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/13250007"},
+    {"name": "shcwep", "en": "Survey on Health Care Workers' Experiences During the Pandemic", "fr": "Enquête sur les expériences des travailleurs de la santé pendant la pandémie", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/13250006"},
+    {"name": "cpss", "en": "Canadian Perspectives Survey Series", "fr": "Série d'enquêtes sur les perspectives canadiennes", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/45250012"},
+    {"name": "clps", "en": "Canadian Legal Problems Survey", "fr": "Enquête canadienne sur les problèmes juridiques", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/35250002"},
+    {"name": "ccpis", "en": "Canada's Core Public Infrastructure Survey", "fr": "Enquête sur les infrastructures publiques essentielles du Canada", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/34250001"},
+    {"name": "nts", "en": "National Travel Survey", "fr": "Enquête nationale sur les voyages", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/24250001"},
+    {"name": "vts", "en": "Visitor Travel Survey", "fr": "Enquête sur les voyages des visiteurs", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/24250002"},
+    {"name": "tsrc", "en": "Travel Survey of Residents of Canada", "fr": "Enquête sur les voyages des résidents du Canada", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/87M0016X"},
+    {"name": "svolm", "en": "Survey on the Vitality of Official-Language Minorities", "fr": "Enquête sur la vitalité des minorités de langue officielle", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/89M0028X"},
+    {"name": "pals", "en": "Participation and Activity Limitation Survey", "fr": "Enquête sur la participation et les limitations d'activités", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/82M0023X"},
+    {"name": "eds", "en": "Ethnic Diversity Survey", "fr": "Enquête sur la diversité ethnique", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/89M0019X"},
+    {"name": "alls", "en": "Adult Literacy and Life Skills Survey", "fr": "Enquête sur la littératie et les compétences des adultes", "page": "https://www150.statcan.gc.ca/n1/en/catalogue/89M0016X"}
+  ]
+}

@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.19}{...}
+{* *! maplestats 0.6.20}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -8,6 +8,7 @@
 {vieweralsosee "" "--"}{...}
 {vieweralsosee "Aide en français" "help maplestats_fr"}{...}
 {viewerjumpto "Options" "maplestats##options"}{...}
+{viewerjumpto "Microdata: maplestats pumf" "maplestats##pumf"}{...}
 {viewerjumpto "Remarks" "maplestats##remarks"}{...}
 {viewerjumpto "Examples" "maplestats##examples"}{...}
 {viewerjumpto "Stored results" "maplestats##results"}{...}
@@ -93,6 +94,22 @@
 {p 8 16 2}
 {cmd:maplestats download} {it:tool} [{cmd:,} {opt clear} {opt append} {opt merge}[{cmd:(}{it:...}{cmd:)}] {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)}
 {cmd:cache(}{it:folder}[{cmd:, replace}]{cmd:)} {opt refresh} {it:tool_options}]
+
+{pstd}{bf:Load public use microdata files}
+
+{pstd}List the surveys, look for one, show its releases, or show its variables without loading it
+
+{p 8 16 2}
+{cmd:maplestats pumf} [{cmd:search} {it:words} | {cmd:list} {it:survey} | {cmd:describe} {it:survey}]
+
+{pstd}Load the records of a survey, labelled; without a date, the latest release
+
+{p 8 16 2}
+{cmd:maplestats pumf} {it:survey} [{it:if}] [{cmd:using} {it:file}]
+[{cmd:,} {opt year(numlist)} {opt month(numlist)} {opt date(date)} {opt from(date)} {opt to(date)}
+{opt latest(#)} {opt file(name)} {opt keep(names)} {opt repweights} {opt svyset} {opt nolabel} {opt clear}
+{cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)} {cmd:cache(}{it:folder}[{cmd:, replace}]{cmd:)} {opt refresh}
+{cmd:lang(en}|{cmd:fr)}]
 
 {pstd}{bf:Load from any other source}
 
@@ -250,6 +267,43 @@ With a tool's name instead, such as {cmd:cmhc_get_table_data} or {cmd:ckan_read_
 {cmd:download} is {cmd:maplestats get} with {opt all} and {opt cache()}: it reads every page the tool
 gives (at most 60 calls, so a very large file is not complete, and the command says how many rows are
 missing) and keeps them, so the next run does not fetch them again.
+
+
+{marker pumf}{...}
+{title:maplestats pumf}
+
+{pstd}
+{cmd:maplestats pumf} loads a survey's public use microdata file from Statistics Canada, or from its
+deposit in Borealis: one observation per person, household or trip, with the variable and value
+labels of the file's own codebook. {cmd:maplestats pumf} alone lists the surveys by short name:
+{cmd:lfs} is the Labour Force Survey, {cmd:cis} the Canadian Income Survey, {cmd:census} the census.
+It also names surveys that it cannot load yet.
+
+{pstd}
+Without a date the latest release loads, and the command that loads that same release later is
+printed. {opt year(2019/2022)} loads several releases, one below the other, with their {cmd:date};
+with the monthly {cmd:lfs}, {cmd:year(2020/2024) month(3 9)} loads each March and September.
+{opt latest(#)} loads the last #. The weights are not rescaled: each release adds up to its whole
+population. The command says which codes have other labels in another release, and which variables
+some releases lack.
+
+{pstd}
+{opt keep(names)} loads only those variables, and may hold {cmd:*} and {cmd:?}; the main weight, the
+identifiers and the survey date always load. {opt file(name)} chooses another file of the survey, such
+as {cmd:file(hierarchical)} of the census. {opt repweights} loads the replicate weights too.
+{opt svyset} declares the weight, and with {opt repweights} the replicate weights of a survey whose
+guide maplestats has checked; otherwise it says that standard errors leave out the design.
+{opt nolabel} leaves out value labels.
+
+{pstd}
+Codes for no answer, such as 99.6 for valid skip, load as the numbers they are: the command names the
+amounts that hold them and shows the {helpb mvdecode} that makes them missing.
+
+{pstd}
+The files are kept in {cmd:maplestats_tables} of your PERSONAL folder, or in {opt cache(folder)};
+{opt refresh} downloads them again. Some are large: {opt keep()} makes the 2021 census much faster. If
+the publisher answers with a captcha, download the file in your browser and type
+{cmd:maplestats pumf} {it:survey} {cmd:using} {it:file}{cmd:, year(}{it:year}{cmd:)}.
 
 
 {marker options}{...}
@@ -568,6 +622,10 @@ publisher could not be reached, or the server refused the request. 900: the resu
 {phang}{cmd:. maplestats download cmhc_get_table_data, category_level_1(Primary Rental Market) category_level_2(Vacancy Rate (%)) column_field(2) row_field(TIMESERIES) clear}{p_end}
 {phang}{stata `"maplestats search Saskatchewan statistics files"':. maplestats search Saskatchewan statistics files}{p_end}
 
+{pstd}The Labour Force Survey's records: two months, and the unemployed by province{p_end}
+{phang}{cmd:. maplestats pumf lfs, year(2024) month(3 9) keep(lfsstat prov) clear}{p_end}
+{phang}{cmd:. tabulate prov lfsstat [iw=finalwt]}{p_end}
+
 {pstd}A do-file that fetches the same rates from the Bank of Canada{p_end}
 {phang}{cmd:. maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) saving(download_boc.do)}{p_end}
 
@@ -604,6 +662,11 @@ publisher could not be reached, or the server refused the request. 900: the resu
 {pstd}
 {cmd:maplestats download} with a table number stores {cmd:r(N)}, {cmd:r(k)}, {cmd:r(table)},
 {cmd:r(citation)}, {cmd:r(timevar)}, {cmd:r(panelvar)} and {cmd:r(file)}, the file it read.
+
+{pstd}
+{cmd:maplestats pumf} stores {cmd:r(N)}, {cmd:r(releases)}, {cmd:r(weight)}, {cmd:r(citation)},
+{cmd:r(file)} and {cmd:r(command)}, which loads the same releases again. Its lists store
+{cmd:r(surveys)}.
 
 {pstd}
 {cmd:maplestats table} adds {cmd:r(table)}, {cmd:r(title)}, {cmd:r(dimensions)},

@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.19}{...}
+{* *! maplestats 0.6.20}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -94,6 +94,22 @@ dimension
 {p 8 16 2}
 {cmd:maplestats download} {it:outil} [{cmd:,} {opt clear} {opt append} {opt merge}[{cmd:(}{it:...}{cmd:)}] {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)}
 {cmd:cache(}{it:dossier}[{cmd:, replace}]{cmd:)} {opt refresh} {it:options_outil}]
+
+{pstd}{bf:Charger des fichiers de microdonnées à grande diffusion}
+
+{pstd}Lister les enquêtes, en chercher une, afficher ses versions, ou ses variables sans la charger
+
+{p 8 16 2}
+{cmd:maplestats pumf} [{cmd:search} {it:mots} | {cmd:list} {it:enquête} | {cmd:describe} {it:enquête}]
+
+{pstd}Charger les enregistrements d'une enquête, avec étiquettes ; sans date, la version la plus récente
+
+{p 8 16 2}
+{cmd:maplestats pumf} {it:enquête} [{it:if}] [{cmd:using} {it:fichier}]
+[{cmd:,} {opt year(numlist)} {opt month(numlist)} {opt date(date)} {opt from(date)} {opt to(date)}
+{opt latest(#)} {opt file(nom)} {opt keep(noms)} {opt repweights} {opt svyset} {opt nolabel} {opt clear}
+{cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)} {cmd:cache(}{it:dossier}[{cmd:, replace}]{cmd:)} {opt refresh}
+{cmd:lang(en}|{cmd:fr)}]
 
 {pstd}{bf:Charger des données de toute autre source}
 
@@ -260,6 +276,45 @@ Avec le nom d'un outil, comme {cmd:cmhc_get_table_data} ou {cmd:ckan_read_resour
 l'outil sont lues puis conservées (au plus 60 appels : un très grand fichier n'est donc pas complet,
 et la commande dit combien de lignes manquent), pour que la prochaine exécution ne les télécharge pas
 de nouveau.
+
+
+{marker pumf}{...}
+{title:maplestats pumf}
+
+{pstd}
+{cmd:maplestats pumf} charge le fichier de microdonnées à grande diffusion d'une enquête depuis
+Statistique Canada, ou depuis son dépôt dans Borealis : une observation par personne, ménage ou voyage,
+avec les étiquettes du dictionnaire du fichier. {cmd:maplestats pumf} seul liste les enquêtes par nom
+court : {cmd:lfs} est l'Enquête sur la population active, {cmd:cis} l'Enquête canadienne sur le revenu,
+{cmd:census} le recensement. Il nomme aussi les enquêtes qu'il ne charge pas encore.
+
+{pstd}
+Sans date, la version la plus récente se charge, et la commande qui charge plus tard cette même version
+est affichée. {opt year(2019/2022)} charge plusieurs versions, l'une sous l'autre, avec leur {cmd:date} ;
+avec {cmd:lfs}, mensuelle, {cmd:year(2020/2024) month(3 9)} charge chaque mois de mars et de septembre.
+{opt latest(#)} charge les # dernières. Les poids ne sont pas rajustés : chaque version totalise sa
+population entière. La commande dit quels codes ont une autre étiquette dans une autre version, et
+quelles variables manquent à certaines versions.
+
+{pstd}
+{opt keep(noms)} ne charge que ces variables et accepte {cmd:*} et {cmd:?} ; le poids principal, les
+identifiants et la date de l'enquête se chargent toujours. {opt file(nom)} choisit un autre fichier de
+l'enquête, comme {cmd:file(hierarchical)} du recensement. {opt repweights} charge aussi les poids de
+répliques. {opt svyset} déclare le poids et, avec {opt repweights}, les poids de répliques d'une enquête
+dont maplestats a vérifié le guide ; sinon il dit que les erreurs types ignorent le plan de sondage.
+{opt nolabel} omet les étiquettes de valeurs.
+
+{pstd}
+Les codes d'absence de réponse, comme 99,6 pour un enchaînement valide, se chargent comme les nombres
+qu'ils sont : la commande nomme les montants qui en contiennent et donne le {helpb mvdecode} qui les rend
+manquants.
+
+{pstd}
+Les fichiers sont conservés dans {cmd:maplestats_tables} de votre dossier PERSONAL, ou dans
+{opt cache(dossier)} ; {opt refresh} les télécharge de nouveau. Certains sont gros : {opt keep()} rend le
+recensement de 2021 beaucoup plus rapide. Si l'éditeur répond par un captcha, téléchargez le fichier avec
+votre navigateur et tapez {cmd:maplestats pumf} {it:enquête} {cmd:using}
+{it:fichier}{cmd:, year(}{it:année}{cmd:)}.
 
 
 {marker options}{...}
@@ -602,6 +657,11 @@ province{p_end}
 {phang}{cmd:. maplestats download cmhc_get_table_data, category_level_1(Marché locatif primaire) category_level_2(Taux d'inoccupation (%)) column_field(2) row_field(TIMESERIES) lang(fr) clear}{p_end}
 {phang}{stata `"maplestats search Saskatchewan statistics files, lang(fr)"':. maplestats search Saskatchewan statistics files, lang(fr)}{p_end}
 
+{pstd}Les enregistrements de l'Enquête sur la population active : deux mois, et les chômeurs par
+province{p_end}
+{phang}{cmd:. maplestats pumf lfs, year(2024) month(3 9) keep(lfsstat prov) lang(fr) clear}{p_end}
+{phang}{cmd:. tabulate prov lfsstat [iw=finalwt]}{p_end}
+
 {pstd}Un fichier do qui télécharge les mêmes taux auprès de la Banque du Canada{p_end}
 {phang}{cmd:. maplestats code boc_get_observations, series_names(FXUSDCAD) recent(12) saving(download_boc.do)}{p_end}
 
@@ -636,6 +696,11 @@ premières){p_end}
 {synopt:{cmd:r(limits)}}comment le résultat a été tronqué; vide s'il est entier{p_end}
 {synopt:{cmd:r(licence)}}la licence des données, quand la source en indique une{p_end}
 {synopt:{cmd:r(left_out)}}les champs du résultat hors des lignes, en JSON{p_end}
+
+{pstd}
+{cmd:maplestats pumf} enregistre {cmd:r(N)}, {cmd:r(releases)}, {cmd:r(weight)}, {cmd:r(citation)},
+{cmd:r(file)} et {cmd:r(command)}, qui charge de nouveau les mêmes versions. Ses listes enregistrent
+{cmd:r(surveys)}.
 
 {pstd}
 {cmd:maplestats download} avec un numéro de tableau enregistre {cmd:r(N)}, {cmd:r(k)}, {cmd:r(table)},
