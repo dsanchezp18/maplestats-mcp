@@ -71,8 +71,9 @@ transforms <- c(
 #' A dimension that is not filtered takes its total or headline member; when it
 #' has none, `collect()` says so and lists the members.
 #'
-#' Conditions on `ref_date` narrow the periods requested; `"2024"`, `"2024-03"`
-#' and `"2024-Q1"` mean the whole period. Every other condition (on `value`, or
+#' Conditions on `ref_date` or `date` narrow the periods requested; `"2024"`,
+#' `"2024-03"` and `"2024-Q1"` mean the whole period. Every other condition
+#' (on `value`, or
 #' mixing columns) is applied to the rows after they arrive.
 #' `slice_tail(n = )` on a query keeps the latest `n` periods of each series,
 #' not the last `n` rows as it does on a tibble (a message says so when there
@@ -115,9 +116,12 @@ transforms <- c(
 #'   publisher, without the MapleStats server; only [maple_code()] uses the
 #'   client for them.
 #' @return A query object (class `maplestats_query`). `collect()` on it gives a
-#'   tibble, one row per series and period: `ref_date` (a Date), one column per
-#'   dimension of a table, `value`, `unit`, `scale`, `status`, `symbol` and
-#'   `vector_id` (Bank of Canada: `ref_date`, `series`, `value`, `label`,
+#'   tibble, one row per series and period: `ref_date` (a Date), `date` (the
+#'   same day, as `cansim` names it; a `date` column the result already has is
+#'   kept), one column per dimension of a table,
+#'   `value`, `unit`, `scale`, `status`, `symbol` and
+#'   `vector_id` (Bank of Canada: `ref_date`, `date`,
+#'   `series`, `value`, `label`,
 #'   `unit`), and the citation and provenance as
 #'   attributes.
 #' @examplesIf interactive()

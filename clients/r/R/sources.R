@@ -316,7 +316,9 @@ alberta_request <- function(query, plan) {
       compared <- is.call(expr) && length(expr) == 3 && is.name(expr[[2]]) &&
         as.character(expr[[1]])[[1]] %in% compare_ops
       if (!compared) next
-      at <- which(clean_names(columns) == as.character(expr[[2]]))
+      # `date` is this package's copy of `ref_date`, not the dashboard's field.
+      named <- setdiff(as.character(expr[[2]]), "date")
+      at <- which(clean_names(columns) %in% named)
       if (length(at) != 1) next
       value <- as.character(rlang::eval_tidy(expr[[3]], env = condition$env))
       values <- as.character(unlist(fields[[at]][["values"]]))
