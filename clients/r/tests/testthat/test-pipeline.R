@@ -188,6 +188,10 @@ test_that("maple_download() reads a zip of a table, and says when blocked", {
   expect_equal(rows$ref_date, as.Date(c("2025-01-01", "2025-02-01")))
   later <- dplyr::collect(dplyr::filter(data, date > "2025-01"))
   expect_equal(later$date, as.Date("2025-02-01"))
+  expect_s3_class(data, "Dataset")
+  twice <- dplyr::left_join(data, data, by = "ref_date")
+  expect_equal(names(dplyr::collect(twice))[1:2], c("ref_date", "date"))
+  expect_false("date.x" %in% names(twice))
   kept <- dplyr::filter(data, ref_date == "2025-02")
   expect_match(maple_citation(kept), "99-10-0001, A test table")
   kept <- dplyr::collect(kept)
@@ -454,4 +458,20 @@ test_that("date repeats ref_date, narrows as it does, and never replaces one", {
 
   own <- tibble::tibble(ref_date = "2024", date = "as published")
   expect_equal(add_date(own), own)
+})
+
+test_that("a join by ref_date keeps one date, and another date of yours", {
+  days <- as.Date(c("2025-01-01", "2025-02-01"))
+  a <- structure(
+    tibble::tibble(ref_date = days, date = days, a = 1:2),
+    class = c("maplestats_tbl", "tbl_df", "tbl", "data.frame")
+  )
+  b <- tibble::tibble(ref_date = days[2] + c(0, 28), b = 3:4)
+  both <- dplyr::full_join(a, b, by = dplyr::join_by(ref_date))
+  expect_named(both, c("ref_date", "date", "a", "b"))
+  expect_equal(both$date, both$ref_date)
+
+  mine <- dplyr::mutate(b, date = as.Date("2000-01-01"))
+  kept <- dplyr::inner_join(a, mine, by = "ref_date")
+  expect_equal(kept$date.y, as.Date("2000-01-01"))
 })

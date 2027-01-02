@@ -237,7 +237,8 @@ maple_cache_clear()             # every copy
 
 Results are long: one row per series and period, with `ref_date` as a `Date`,
 the same day again in `date` (the column name `cansim` users know) and `value`. A Bank of Canada result has a `series` column, not one column per
-series. A join keeps the citations of both sides; `maple_code()` refuses a
+series. A join by `ref_date` keeps one `date` column.
+A join keeps the citations of both sides; `maple_code()` refuses a
 joined result, so call it on each query.
 
 How `filter()` works:

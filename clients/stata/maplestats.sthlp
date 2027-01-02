@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.18}{...}
+{* *! maplestats 0.6.19}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -86,6 +86,7 @@
 {p 8 16 2}
 {cmd:maplestats download} {it:table_number} [{cmd:using} {it:file.zip}]
 [{cmd:,} {it:dimension}{cmd:(}{it:members}{cmd:)} [...] {opt latest(#)} {opt from(date)} {opt to(date)}
+{opt date(date)} {opt year(numlist)} {opt month(numlist)} {opt qtr(numlist)}
 {opt keep(names)} {opt allvars} {opt tsset} {opt clear} {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)}
 {cmd:cache(}{it:folder}[{cmd:, replace}]{cmd:)} {opt refresh} {cmd:lang(en}|{cmd:fr)}]
 
@@ -146,6 +147,10 @@
 {synopt:{opt latest(#)}}the latest {it:#} periods; {opt last(#)} is the same{p_end}
 {synopt:{opt from(date)}}the first period: {cmd:2020}, {cmd:2020q1}, {cmd:2020m1} or {cmd:2020-01-31}{p_end}
 {synopt:{opt to(date)}}the last period; the latest when left out{p_end}
+{synopt:{opt date(date)}}one period, as {opt from()} and {opt to()} with the same date{p_end}
+{synopt:{opt year(numlist)}}whole years: {cmd:2024}, {cmd:2020/2024} or {cmd:2019 2024}{p_end}
+{synopt:{opt month(numlist)}}with {opt year()}, only these months: {cmd:11} or {cmd:1/6}{p_end}
+{synopt:{opt qtr(numlist)}}with {opt year()}, only these quarters, 1 to 4{p_end}
 {synopt:{opt freq:uency(name)}}{cmd:monthly}, {cmd:quarterly} or {cmd:annual}, or {cmd:m}, {cmd:q}, {cmd:a}{p_end}
 {synopt:{opt long}}one row per series and period ({cmd:table} and {cmd:vector}){p_end}
 {synoptline}
@@ -262,7 +267,7 @@ the command says which member that is; if it has no total, the command asks you 
 One call loads up to 300 series.
 With no dimension at all, {cmd:maplestats table} {it:number}{cmd:, clear} loads the
 whole table, one row per series and period, as {cmd:maplestats download} {it:number}{cmd:, clear} does.
-It then takes {opt latest()}, {opt from()}, {opt to()}, {opt frame()}, {opt allvars}, {opt tsset}, {opt cache()} and
+It then takes the options for periods, {opt frame()}, {opt allvars}, {opt tsset}, {opt cache()} and
 {opt refresh}. Options about single series, such as {opt merge}, {opt append}, {opt names()}, {opt wide} and
 {opt frequency()}, need members.
 
@@ -309,6 +314,12 @@ A dot leaves a side open: {cmd:from(.)} loads every period there is. {cmd:tm(202
 Without them the whole series loads, or with {opt merge} the periods of the data in
 memory. Many whole series can take a minute or more. With {cmd:frequency()}, {cmd:maplestats boc} counts whole months, quarters
 or years, up to the last one that is over.
+
+{phang}
+{opt year()}, with {opt month()} or {opt qtr()} if you want part of each year, chooses periods by the
+calendar: {cmd:year(2020/2024) month(11)} keeps five Novembers. Use either these, or {opt date()}, or
+{opt from()} and {opt to()}, or {opt latest()}. {opt month()} needs monthly or more frequent data, and {opt qtr()}
+quarterly or more frequent; {opt qtr()} keeps every month or day of its quarters.
 
 {phang}
 {opt merge} gives each observation in memory the value of its period, and adds no
