@@ -472,7 +472,7 @@ public final class StataMain {
     private static void ways(Table table, Map<Table.Dimension, String> typed, boolean some) {
         String how = List.of("append", "merge", "merge2", "frame").stream().map(StataMain::local)
                 .filter(option -> !option.isEmpty()).findFirst().orElse("clear");
-        String periods = List.of("last", "from", "to").stream().map(StataMain::local)
+        String periods = List.of("last", "from", "to", "date", "year", "month", "qtr").stream().map(StataMain::local)
                 .filter(option -> !option.isEmpty()).map(option -> " " + option).collect(Collectors.joining());
         String apart = !local("frame").isEmpty() || how.equals("clear") ? how : "frame(whole)";
         after = () -> {
@@ -888,6 +888,15 @@ public final class StataMain {
         return code instanceof Long ? (Long) code : 0;
     }
 
+    /** year(), month() and qtr() in the notes, and for maplestats code, whose script has the whole range. */
+    private static void noteKept() {
+        String typed = new Periods(local("ms_keep")).typed;
+        if (!typed.isEmpty()) {
+            addNote(Text.of("Periods kept: ", "Périodes gardées : ") + typed);
+            Characteristic.setDtaChar("maplestats_kept", typed);
+        }
+    }
+
     private static void loadTable(Table table, String product, Path zip, long frequency, boolean fresh)
             throws IOException {
 
@@ -913,6 +922,7 @@ public final class StataMain {
         }
         String from = local("from");
         String to = local("to");
+        Periods typed = new Periods(local("ms_keep"));
         int latest = local("last").isEmpty() ? 0 : Integer.parseInt(local("last"));
         List<String> keep = Options.words(local("keep"));
 
@@ -932,7 +942,7 @@ public final class StataMain {
                     continue;
                 }
                 every.add(row.get(layout.date));
-                if (!wanted(layout, row, wanted, coordinates, from, to)) {
+                if (!wanted(layout, row, wanted, coordinates, from, to, typed)) {
                     continue;
                 }
                 periods.merge(row.get(layout.date), 1L, Long::sum);
@@ -961,10 +971,20 @@ public final class StataMain {
                 }
             }
         });
+
+        // A code such as "occasional" (quarterly population) says nothing: all the file's periods do.
+        String step = FREQUENCIES.get(frequency);
+        if (step == null) {
+            step = Shape.steps(every.stream().map(Download::day).collect(Collectors.toList()));
+        }
+        typed.check(step == null ? "" : step);
         while (latest > 0 && periods.size() > latest) {
             periods.pollFirstEntry();
         }
         long total = periods.values().stream().mapToLong(Long::longValue).sum();
+        if (total == 0 && !typed.typed.isEmpty()) {
+            throw Periods.none(typed.typed);
+        }
         if (total == 0) {
             throw new MapleStatsException(2000, Text.of(
                     "no rows of table " + table.number + " match these options; the table runs from ",
@@ -974,11 +994,6 @@ public final class StataMain {
 
         // Each period as a Stata date, worked out once.
         List<Object> texts = new ArrayList<>(periods.keySet());
-        // A code such as "occasional" (quarterly population) says nothing: all the file's periods do.
-        String step = FREQUENCIES.get(frequency);
-        if (step == null) {
-            step = Shape.steps(every.stream().map(Download::day).collect(Collectors.toList()));
-        }
         Dates dates = Dates.of("ref_date", texts, step == null ? "" : step);
         Map<String, Double> dated = new HashMap<>();
         if (dates != null) {
@@ -1016,7 +1031,7 @@ public final class StataMain {
             List<String> row;
             for (long read = 1; (row = rows.next()) != null; read++) {
                 stopped(read);
-                if (row.size() < layout.header.size() || !wanted(layout, row, wanted, coordinates, from, to)
+                if (row.size() < layout.header.size() || !wanted(layout, row, wanted, coordinates, from, to, typed)
                         || !periods.containsKey(row.get(layout.date))) {
                     continue;
                 }
@@ -1085,6 +1100,7 @@ public final class StataMain {
         List<String> citations = List.of(citation);
         document(tool, arguments, citations, List.of(), List.of(), List.of(), List.of(), List.of(), provenance);
         keepSources(Cite.sources(tool, Map.of("provenance", provenance), citations));
+        noteKept();
         Characteristic.setDtaChar("maplestats_shape", "long");
 
         result("ms_table_number", table.number);
@@ -1151,7 +1167,7 @@ public final class StataMain {
     }
 
     private static boolean wanted(Download.Layout layout, List<String> row, List<Set<String>> wanted,
-            Map<String, Boolean> coordinates, String from, String to) {
+            Map<String, Boolean> coordinates, String from, String to, Periods typed) {
         boolean member = coordinates.computeIfAbsent(row.get(layout.coordinate), coordinate -> {
             String[] ids = coordinate.split("\\.");
             for (int i = 0; i < wanted.size(); i++) {
@@ -1165,7 +1181,8 @@ public final class StataMain {
             return member;
         }
         String day = Download.day(row.get(layout.date));
-        return (from.isEmpty() || day.compareTo(from) >= 0) && (to.isEmpty() || day.compareTo(to) <= 0);
+        return (from.isEmpty() || day.compareTo(from) >= 0) && (to.isEmpty() || day.compareTo(to) <= 0)
+                && typed.keeps(day);
     }
 
     private static double parsed(String text) {
@@ -1254,7 +1271,7 @@ public final class StataMain {
             if (!known.contains(name)) {
                 throw new MapleStatsException(MapleStatsException.SYNTAX, Text.of("option " + name + "() not allowed; type ",
                         "option " + name + "() non permise ; tapez ")
-                        + "last(), from(), to(), names(), frequency(), transform(), aggregation(), clear, append, merge, frame()"
+                        + "last(), from(), to(), date(), year(), month(), qtr(), names(), frequency(), transform(), aggregation(), clear, append, merge, frame()"
                         + Text.of("; see help maplestats", " ; voir help maplestats_fr"));
             }
         }
@@ -1290,7 +1307,8 @@ public final class StataMain {
             List<String> citations = Cite.named(payload, Tidy.citations(payload)).stream()
                     .map(text -> text.replaceFirst("(T\\d\\d:\\d\\d:\\d\\d)\\.\\d+Z\\)$", "$1Z)")).collect(Collectors.toList());
 
-            Shape shape = new Shape(payload, result.rows, !local("allvars").isEmpty(), !local("wide").isEmpty());
+            Shape shape = new Shape(payload, result.rows, !local("allvars").isEmpty(), !local("wide").isEmpty(),
+                    new Periods(local("ms_keep")));
             addMembers(shape);
             Frame frame = new Frame(shape.rows);
             if (local("rawdates").isEmpty()) {
@@ -1335,6 +1353,7 @@ public final class StataMain {
             List<String> beside = beside(result.leftOut, payload);
             document(tool, arguments, citations, computed, seriesNotes, flags, empty, failed, provenance);
             beside.forEach(StataMain::addNote);
+            noteKept();
             if (local("wide").isEmpty() && !shape.computed.isEmpty() && Data.getVarIndex("value") > 0) {
                 Characteristic.setVariableChar("value", "maplestats_computed", inert(shape.computed));
             }
@@ -2319,6 +2338,12 @@ public final class StataMain {
                                 + " (table 18-10-0004): add your maplestats deflate line after it.",
                         "Le script ne crée pas " + deflated + " et n'obtient pas l'indice des prix à la consommation"
                                 + " qu'il leur faut (tableau 18-10-0004) : ajoutez-y votre ligne maplestats deflate.") + "}");
+            }
+            String periods = memory ? Json.text(Characteristic.getDtaChar("maplestats_kept")) : "";
+            if (!periods.isEmpty()) {
+                paragraph(0, "{err:" + Text.of("The script fetches every period from the first to the last; the data in"
+                        + " memory keep only " + periods + ".", "Le script obtient toutes les périodes, de la première à la"
+                        + " dernière ; les données en mémoire ne gardent que " + periods + ".") + "}");
             }
             result("ms_source_url", Json.text(result.get("source_url")));
             result("ms_method", Json.text(result.get("method")));

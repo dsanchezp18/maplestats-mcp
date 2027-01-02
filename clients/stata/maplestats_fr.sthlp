@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.18}{...}
+{* *! maplestats 0.6.19}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Pour commencer" "maplestats_fr##quick"}{...}
@@ -87,6 +87,7 @@ dimension
 {p 8 16 2}
 {cmd:maplestats download} {it:numéro_de_tableau} [{cmd:using} {it:fichier.zip}]
 [{cmd:,} {it:dimension}{cmd:(}{it:membres}{cmd:)} [...] {opt latest(#)} {opt from(date)} {opt to(date)}
+{opt date(date)} {opt year(numlist)} {opt month(numlist)} {opt qtr(numlist)}
 {opt keep(noms)} {opt allvars} {opt tsset} {opt clear} {cmd:frame(}{it:nom}[{cmd:, replace}]{cmd:)}
 {cmd:cache(}{it:dossier}[{cmd:, replace}]{cmd:)} {opt refresh} {cmd:lang(en}|{cmd:fr)}]
 
@@ -147,6 +148,10 @@ dimension
 {synopt:{opt latest(#)}}les {it:#} dernières périodes; {opt last(#)} est équivalent{p_end}
 {synopt:{opt from(date)}}la première période : {cmd:2020}, {cmd:2020q1}, {cmd:2020m1} ou {cmd:2020-01-31}{p_end}
 {synopt:{opt to(date)}}la dernière période; la plus récente par défaut{p_end}
+{synopt:{opt date(date)}}une seule période, comme {opt from()} et {opt to()} avec la même date{p_end}
+{synopt:{opt year(numlist)}}des années entières : {cmd:2024}, {cmd:2020/2024} ou {cmd:2019 2024}{p_end}
+{synopt:{opt month(numlist)}}avec {opt year()}, seulement ces mois : {cmd:11} ou {cmd:1/6}{p_end}
+{synopt:{opt qtr(numlist)}}avec {opt year()}, seulement ces trimestres, de 1 à 4{p_end}
 {synopt:{opt freq:uency(nom)}}{cmd:monthly}, {cmd:quarterly} ou {cmd:annual}, ou {cmd:m}, {cmd:q}, {cmd:a}{p_end}
 {synopt:{opt long}}une ligne par série et par période ({cmd:table} et {cmd:vector}){p_end}
 {synoptline}
@@ -272,7 +277,7 @@ dimension omise prend son total, et la commande dit de quel membre il s'agit; s'
 de total, elle vous demande de choisir. Un appel charge jusqu'à 300 séries.
 Sans aucune dimension, {cmd:maplestats table} {it:numéro}{cmd:, clear} charge le
 tableau entier, une ligne par série et par période, comme {cmd:maplestats download} {it:numéro}{cmd:, clear}.
-Les options permises sont alors {opt latest()}, {opt from()}, {opt to()}, {opt frame()}, {opt allvars}, {opt tsset},
+Les options permises sont alors celles de période, {opt frame()}, {opt allvars}, {opt tsset},
 {opt cache()} et {opt refresh}. Celles qui portent sur des séries, comme {opt merge}, {opt append},
 {opt names()}, {opt wide} et {opt frequency()}, demandent des membres.
 
@@ -322,6 +327,13 @@ série se charge en entier ou, avec {opt merge}, sur les périodes des données 
 Beaucoup de séries entières peuvent prendre une minute ou plus. Avec {cmd:frequency()},
 {cmd:maplestats boc} compte des mois, des trimestres ou des années entiers, jusqu'au dernier
 qui est terminé.
+
+{phang}
+{opt year()}, avec {opt month()} ou {opt qtr()} pour une partie de chaque année, choisit les périodes selon
+le calendrier : {cmd:year(2020/2024) month(11)} garde cinq mois de novembre. Utilisez soit ces options,
+soit {opt date()}, soit {opt from()} et {opt to()}, soit {opt latest()}. {opt month()} demande des données mensuelles ou
+plus fréquentes, et {opt qtr()} des données trimestrielles ou plus fréquentes; {opt qtr()} garde tous les mois
+ou les jours de ses trimestres.
 
 {phang}
 {opt merge} donne à chaque observation en mémoire la valeur de sa période, sans ajouter
