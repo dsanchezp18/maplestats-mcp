@@ -20,7 +20,15 @@ wds_per_year <- c(
   `13` = 1 / 2, `14` = 1 / 3, `15` = 1 / 4, `16` = 1 / 5
 )
 
-# "Occasional": the code does not say how far apart the periods are.
+# The months one value covers, by frequency code; a day or a week counts as its
+# month, and a value every few years as that of one year.
+wds_months <- c(
+  `1` = 1, `2` = 1, `4` = 1, `6` = 1, `7` = 2, `9` = 3, `11` = 6, `12` = 12,
+  `13` = 12, `14` = 12, `15` = 12, `16` = 12, `17` = 12, `19` = 3, `20` = 1
+)
+
+# "Occasional": the code does not say how far apart the periods are. Code 21,
+# that of quarterly population (17-10-0009), is how often a release may come.
 occasional_codes <- 18:21
 
 statcan_licence <- list(
@@ -327,7 +335,9 @@ coordinate_members <- function(cube, coordinate, lang) {
       list(
         dimension = in_lang(dimension, "dimensionName", lang),
         member = in_lang(member, "memberName", lang),
-        unit_code = member[["memberUomCode"]]
+        unit_code = member[["memberUomCode"]],
+        place = startsWith(dimension$dimensionNameEn %||% "", "Geograph") ||
+          (dimension$dimensionPositionId == 1 && !is.null(member[["geoLevel"]]))
       )
     }
   }) |>
@@ -368,6 +378,9 @@ read_series <- function(object, codes) {
     product_id = object$productId,
     coordinate = object$coordinate,
     vector_id = object$vectorId,
+    two_ends = any(purrr::map_lgl(points, \(p) {
+      nzchar(p[["refPerRaw2"]] %||% "")
+    })),
     observations = observations
   )
 }
@@ -425,9 +438,15 @@ describe_series <- function(series, about, codes, lang) {
   series$context <- list(
     citation = statcan_citation(series, cube, lang),
     members = members,
+    geography = purrr::detect(members, "place")$member,
     unit = code_text(codes$unit, unit_code),
     scale = code_text(codes$scale, scale_code),
-    series_title = if (!is.null(info)) in_lang(info, "SeriesTitle", lang)
+    series_title = if (!is.null(info)) in_lang(info, "SeriesTitle", lang),
+    table_title = in_lang(cube, "cubeTitle", lang),
+    months = code_months(
+      info[["frequencyCode"]] %||% cube$frequencyCode, cube$cubeTitleEn
+    ),
+    two_ends = series$two_ends
   )
   series
 }
@@ -475,6 +494,17 @@ compute_series <- function(series, about, codes, request,
 ppy_of <- function(code) {
   ppy <- wds_ppy[as.character(code %||% 0)]
   if (!is.na(ppy)) unname(ppy)
+}
+
+# The title speaks when the code does not; NA when neither says.
+code_months <- function(code, title) {
+  word <- stringr::str_extract(
+    tolower(title %||% ""), "(?<=, )(monthly|quarterly|semi-annual|annual)$"
+  )
+  in_title <- c(monthly = 1, quarterly = 3, `semi-annual` = 6, annual = 12)
+  dplyr::coalesce(
+    unname(wds_months[as.character(code %||% 0)]), unname(in_title[word])
+  )
 }
 
 statcan_reply <- function(series, method, lang, ...) {

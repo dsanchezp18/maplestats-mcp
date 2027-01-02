@@ -331,6 +331,12 @@ ports of `modules/statcan/wds`, `modules/boc`, `modules/cmhc` and
 values, transforms, request limits) needs the same change in R. `maple_code()`,
 `maple_search()` and every other source still call the server.
 
+`maple_deflate()` (R only, since 0.1.3) does the arithmetic of Stata's `deflate` and reads
+units with the same patterns (`clients/r/R/deflate.R`, `Basis.java`). The user chooses the
+column, the base and the index, so it warns where the Stata command stops: a real series, a
+percentage, an index, a count, an unknown unit. A value whose whole period the index does
+not cover is missing, as in Stata, with a warning.
+
 ## Stata
 
 Stata has no HTTP client that can send a POST request with headers, so the
@@ -374,6 +380,10 @@ What differs from the other clients:
   one. A StatCan series keeps its 10 main fields of about 30, `context.` and
   `values.` are dropped from names, and labels hold the title and unit. `rawdates`
   and `allvars` undo the first two.
+- **Statistics Canada, the Bank of Canada and CMHC's housing portal need no server.** The
+  jar calls the publisher itself, by the rules of the server's own modules, and gives the
+  same result as the server's tool. `find`, `search`, `plan`, `code` and every other source
+  go through the server. A captcha or refusal stops the command.
 - **Computed values are the rows.** With `transform` or `frequency` the server
   returns the published levels and the computed values; `get` loads the computed ones
   and puts the formula in the notes.
@@ -408,7 +418,9 @@ What differs from the other clients:
   number, with the members' names as its value labels.
 - **`deflate`** puts variables in constant dollars with the all-items CPI (18-10-0004), for
   Canada, one place, or the place of each row. It averages the months of a quarter or year
-  itself, uses only whole periods, and adds the index to the data's sources.
+  itself, uses only whole periods, and adds the index to the data's sources. The user decides
+  what to deflate: a series already in constant dollars, one that is not money or one without
+  a known unit gets a warning, never a refusal.
 - **Shape and place are options**: `wide` (one variable per series), `tsset`,
   `append`, `merge()`, `frame()`. Rows load in a frame of
   their own first, so a failed call changes nothing. `append` and `merge()` stop when

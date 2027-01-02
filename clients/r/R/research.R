@@ -6,7 +6,7 @@
 #'
 #' Like [maple_table()]: start a pipeline, use `filter()` and `slice_tail()`,
 #' and print or use the query. Nothing is ever returned in part: what cannot be
-#' fetched whole is an error.
+#' fetched whole is an error. All five need the MapleStats server.
 #'
 #' `maple_trade()` reads Canada's merchandise trade by Harmonized System (HS)
 #' code from Statistics Canada's CIMT database: customs basis, not seasonally
@@ -68,13 +68,14 @@
 #' @param indicator A World Bank code such as `"NY.GDP.PCAP.PP.KD"`, or an
 #'   OECD indicator name.
 #' @param compare Countries (ISO3), or `"G7"`.
-#' @inheritParams maple_table
+#' @param lang `"en"` or `"fr"`: the language of names and labels.
+#' @param client A client from [maple_client()], the MapleStats server to ask.
 #' @return A query object (class `maplestats_query`).
 #' @examplesIf interactive()
 #' library(dplyr)
 #' maple_trade("imports", "870323", partner = "MX") |>
 #'   slice_tail(n = 12)
-#' maple_census(c(1, 243), c("Calgary", "Edmonton"))
+#' maple_census(c(1, 229), c("Calgary", "Edmonton"))
 #' maple_climate("3031092") |>
 #'   filter(ref_date >= "2026-01", ref_date <= "2026-03")
 #' maple_worldbank("NY.GDP.PCAP.PP.KD", compare = "G7") |>

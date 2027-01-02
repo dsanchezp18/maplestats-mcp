@@ -9,15 +9,15 @@ maple_plan_query(question, lang = "en", client = maple_default_client())
 \arguments{
 \item{question}{The question, in English or French.}
 
-\item{lang}{`"en"` or `"fr"`.}
+\item{lang}{\code{"en"} or \code{"fr"}.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}.}
 }
 \value{
 The plan as a list: topics, the tools to call in order, caveats.
 }
 \description{
-Plan a question that may need several sources
+Needs the MapleStats server.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

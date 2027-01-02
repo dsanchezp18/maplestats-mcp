@@ -30,9 +30,13 @@ call_publisher <- function(tool, arguments) {
     cmhc_get_table_data = cmhc_table
   )
 
-  # purrr wraps an error raised inside map(): give the error itself.
+  plain_errors(run(arguments))
+}
+
+# purrr wraps an error raised inside map(): give the error itself.
+plain_errors <- function(expr) {
   rlang::try_fetch(
-    run(arguments),
+    expr,
     purrr_error_indexed = \(error) {
       while (inherits(error, "purrr_error_indexed")) {
         error <- error$parent

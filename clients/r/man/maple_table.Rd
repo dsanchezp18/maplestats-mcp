@@ -29,83 +29,95 @@ maple_series(
 )
 }
 \arguments{
-\item{table}{Table number (`"18-10-0004"`) or product id (`18100004`), as
-[maple_search()] returns it in the `id` of a `"statcan"` table.}
+\item{table}{Table number (\code{"18-10-0004"}) or product id (\code{18100004}), as
+\code{\link[=maple_search]{maple_search()}} returns it in the \code{id} of a \code{"statcan"} table.}
 
 \item{transform}{A computation from the published levels:
-`"level"` (none), `"diff"`, `"pct_change"`, `"yoy_diff"`,
-`"yoy_pct_change"`, `"annualized_pct_change"`, `"index"` or
-`"moving_average"`. It comes back in `transformed_value` (Bank of Canada:
-`transformed_<series>`); `value` stays as published.}
+\code{"level"} (none), \code{"diff"}, \code{"pct_change"}, \code{"yoy_diff"},
+\code{"yoy_pct_change"}, \code{"annualized_pct_change"}, \code{"index"} or
+\code{"moving_average"}. It comes back in \code{transformed_value}; \code{value} stays as
+published.}
 
-\item{frequency}{`"monthly"`, `"quarterly"` or `"annual"`, to combine
-periods.}
+\item{frequency}{\code{"monthly"}, \code{"quarterly"} or \code{"annual"}, to combine
+periods; \code{value} is then the combined level.}
 
-\item{aggregation}{How periods combine: `"average"` (the default),
-`"sum"` or `"end_of_period"`.}
+\item{aggregation}{How periods combine: \code{"average"} (the default),
+\code{"sum"} or \code{"end_of_period"}.}
 
-\item{window}{Periods in a moving average.}
+\item{window}{Periods in a moving average, or to average a change over.}
 
-\item{index_base}{The period equal to 100, e.g. `"2020"`.}
+\item{index_base}{The period equal to 100, e.g. \code{"2020"}.}
 
-\item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
+\item{lang}{\code{"en"} or \code{"fr"}: the language of member names and labels.}
 
-\item{client}{A client from [maple_client()], for what needs the MapleStats
-server. StatCan, Bank of Canada and CMHC data are read from the publisher,
-without it; only [maple_code()] uses it for them.}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}. These data are read from the
+publisher, without the MapleStats server; only \code{\link[=maple_code]{maple_code()}} uses the
+client for them.}
 
 \item{series}{One or more series names or vector numbers.}
 
-\item{source}{`"boc"` or `"statcan"`. `NULL` (the default) reads numbers,
-`"v41690973"` and `"V41690973"` as StatCan vectors and anything else as
-Bank of Canada series. An upper-case `V` name with six digits or fewer
-(`"V39079"`) is read as the Bank's. StatCan publishes those series under
+\item{source}{\code{"boc"} or \code{"statcan"}. \code{NULL} (the default) reads numbers,
+\code{"v41690973"} and \code{"V41690973"} as StatCan vectors and anything else as
+Bank of Canada series. An upper-case \code{V} name with six digits or fewer
+(\code{"V39079"}) is read as the Bank's. StatCan publishes those series under
 the same numbers.}
 }
 \value{
-A query object (class `maplestats_query`). `collect()` on it gives a
-  tibble, one row per series and period: `ref_date` (a Date), one column per
-  dimension of a table, `value`, `unit`, `scale`, `status`, `symbol` and
-  `vector_id` (Bank of Canada: `ref_date`, `series`, `value`, `label`,
-  `unit`), and the citation and provenance as
-  attributes.
+A query object (class \code{maplestats_query}). \code{collect()} on it gives a
+tibble, one row per series and period: \code{ref_date} (a Date), \code{date} (the
+same day, as \code{cansim} names it; a \code{date} column the result already has is
+kept), one column per dimension of a table,
+\code{value}, \code{unit}, \code{scale}, \code{status}, \code{symbol} and
+\code{vector_id} (Bank of Canada: \code{ref_date}, \code{date},
+\code{series}, \code{value}, \code{label},
+\code{unit}), and the citation and provenance as
+attributes.
 }
 \description{
-Start a pipeline and narrow it with `dplyr` verbs. It runs when it is
+Start a pipeline and narrow it with \code{dplyr} verbs. It runs when it is
 printed or used, and keeps what it fetched; build the query again to fetch
 newer data.
 }
 \details{
-`ggplot2::ggplot()`, `as.data.frame()`, `as_tibble()`, `write.csv()`,
-`head()`, `tail()`, [maple_citation()], `mutate()`, `select()`, `rename()`,
-`arrange()`, `group_by()`, `summarise()`, `count()`, `distinct()`, `pull()`
-and joins that start from the query need no `collect()`. Code that reads the
-object itself (`$`, `[`, `nrow()`, `summary()`, `lm()`) does:
-[dplyr::collect()] gives the tibble.
+\code{ggplot2::ggplot()}, \code{as.data.frame()}, \code{as_tibble()}, \code{write.csv()},
+\code{head()}, \code{tail()}, \code{\link[=maple_citation]{maple_citation()}}, \code{mutate()}, \code{select()}, \code{rename()},
+\code{arrange()}, \code{group_by()}, \code{summarise()}, \code{count()}, \code{distinct()}, \code{pull()}
+joins that start from the query, \code{$}, \code{[}, \code{nrow()} and \code{summary()} need no
+\code{collect()}. Other \code{dplyr} verbs (\code{slice()}, \code{slice_head()}, \code{slice_min()},
+\code{slice_max()}, \code{slice_sample()}, \code{relocate()}, \code{rename_with()},
+\code{transmute()}, \code{reframe()}, \code{tally()}, \code{add_count()}, \code{rowwise()},
+\code{group_split()}, \code{semi_join()}, \code{anti_join()}, \code{cross_join()},
+\code{nest_join()}, \code{ungroup()}), \code{tidyr} verbs and functions such as \code{lm()} do:
+\code{\link[dplyr:compute]{dplyr::collect()}} gives the tibble.
 
-`filter()` conditions on a dimension of a table (`geo == "Canada"`,
-`geography %in% c("Ontario", "Quebec")`, `str_detect(products, "^Food")`)
+\code{filter()} conditions on a dimension of a table (\code{geo == "Canada"},
+\code{geography \%in\% c("Ontario", "Quebec")}, \code{str_detect(products, "^Food")})
 are matched against the table's member list, and only those series are
 requested. A dimension goes by its English or French name, its first word
-(`products` for "Products and product groups") or, for the first one, `geo`.
+(\code{products} for "Products and product groups") or, for the first one, \code{geo}.
 A dimension that is not filtered takes its total or headline member; when it
-has none, `collect()` says so and lists the members.
+has none, \code{collect()} says so and lists the members.
 
-Conditions on `ref_date` narrow the periods requested; `"2024"`, `"2024-03"`
-and `"2024-Q1"` mean the whole period. Every other condition (on `value`, or
+Conditions on \code{ref_date} or \code{date} narrow the periods requested; \code{"2024"},
+\code{"2024-03"} and \code{"2024-Q1"} mean the whole period. Every other condition
+(on \code{value}, or
 mixing columns) is applied to the rows after they arrive.
-`slice_tail(n = )` on a query keeps the latest `n` periods of each series,
-not the last `n` rows as it does on a tibble (a message says so when there
+\code{slice_tail(n = )} on a query keeps the latest \code{n} periods of each series,
+not the last \code{n} rows as it does on a tibble (a message says so when there
 are several series). Without it
-and without a date condition, `collect()` returns the whole history, in
-several requests when one is too large. Other verbs (`mutate()`,
-`summarise()`, `arrange()` and so on) run the query and then apply.
+and without a date condition, \code{collect()} returns the whole history, in
+several requests when one is too large. The other verbs that need no
+\code{collect()} run the query and then apply.
+
+\code{filter()} on the collected tibble takes the same dimension names and dates
+(\code{ref_date >= "2024-03"}). There, as in \code{dplyr}, a column comes before a
+variable of yours with the same name; write \code{.env$x} for the variable.
 
 A request for more than 300 series stops with an error: narrow it, or use
-[maple_download()].
+\code{\link[=maple_download]{maple_download()}}.
 
-Series go by their Bank of Canada Valet name (`"FXUSDCAD"`, `"V39079"`) or
-their StatCan vector number (`41690973`, `"v41690973"`).
+Series go by their Bank of Canada Valet name (\code{"FXUSDCAD"}, \code{"V39079"}) or
+their StatCan vector number (\code{41690973}, \code{"v41690973"}).
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

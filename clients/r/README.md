@@ -65,6 +65,7 @@ keeps what it fetched; build it again to fetch newer data.
 | Start a query | `maple_table()`, `maple_series()`, `maple_cmhc()`, `maple_alberta()`, `maple_quebec()`, `maple_osfi()`, `maple_ircc()`, `maple_crtc()`, `maple_trade()`, `maple_census()`, `maple_climate()`, `maple_worldbank()`, `maple_oecd()`, `maple_query()` (any other tool) |
 | Narrow it | `dplyr::filter()`, `dplyr::slice_tail(n = )` |
 | Run it | print it, plot it or use it; `dplyr::collect()` gives the tibble |
+| Constant dollars | `maple_deflate()`; see [Constant dollars](#constant-dollars) |
 | Cite and reproduce | `maple_citation()`, `maple_code()` |
 | A whole StatCan table | `maple_download()` (needs `arrow`); `maple_cache_list()`, `maple_cache_clear()` |
 
@@ -124,8 +125,42 @@ maple_series("FXUSDCAD") |>
 
 `$`, `[`, `nrow()`, `dim()` and `summary()` run it too. You do need
 `collect()` for functions that read the object's structure (`lm()`, `tidyr`
-verbs), for `slice()`, `slice_head()`, `relocate()`, `semi_join()`,
-`anti_join()` and `ungroup()`, and for `maple_download()`'s `arrow` dataset.
+verbs), for `maple_download()`'s `arrow` dataset, and for the other `dplyr` verbs:
+`slice()`, `slice_head()`, `slice_min()`, `slice_max()`, `slice_sample()`,
+`relocate()`, `rename_with()`, `transmute()`, `reframe()`, `tally()`,
+`add_count()`, `rowwise()`, `group_split()`, `semi_join()`, `anti_join()`,
+`cross_join()`, `nest_join()` and `ungroup()`. On a query, those stop and say so.
+
+### Constant dollars
+
+```r
+# Average hourly wages in 2020 dollars, in a new column `value_real`
+maple_table("14-10-0064") |>
+  filter(
+    geo == "Canada", wages == "Average hourly wage rate",
+    type == "Both full- and part-time employees",
+    ref_date >= "2015", ref_date <= "2024"
+  ) |>
+  maple_deflate(value, base = 2020)
+
+# With another index: any query or data frame with `ref_date` and `value`
+alberta <- maple_table("18-10-0004") |>
+  filter(geo == "Alberta", products == "All-items")
+maple_table("14-10-0064") |>
+  filter(geo == "Alberta", wages == "Average hourly wage rate", ref_date == "2024") |>
+  maple_deflate(value, base = "2020-Q1", index = alberta)
+```
+
+You choose the column and the base (a year, a quarter or a month). Each value is
+multiplied by the average index of the base and divided by the average index of the
+whole period it covers. The default index is the all-items CPI for Canada (table
+18-10-0004, not seasonally adjusted), read from Statistics Canada; the MapleStats server is
+not used. The function refuses no column: it warns when one is already real (constant or
+chained dollars, "at 2017 prices", a volume index, a name ending in `_real`), is not an
+amount of money (a percentage, an index, a count, an exchange rate), has no known unit, or covers fiscal or academic
+years. A value whose whole period the index does not cover, such as the current year, is
+`NA`, with a warning that gives the dates; a base it does not cover is an error. One index applies to every
+row: to give each province its own, deflate each province's rows apart.
 
 ### OSFI, IRCC and CRTC
 
@@ -200,9 +235,10 @@ maple_cache_clear("18-10-0004") # one table
 maple_cache_clear()             # every copy
 ```
 
-Results are long: one row per series and period, with `ref_date` as a `Date`
-and `value`. A Bank of Canada result has a `series` column, not one column per
-series. A join keeps the citations of both sides; `maple_code()` refuses a
+Results are long: one row per series and period, with `ref_date` as a `Date`,
+the same day again in `date` (the column name `cansim` users know) and `value`. A Bank of Canada result has a `series` column, not one column per
+series. A join by `ref_date` keeps one `date` column.
+A join keeps the citations of both sides; `maple_code()` refuses a
 joined result, so call it on each query.
 
 How `filter()` works:
@@ -218,10 +254,13 @@ How `filter()` works:
 * A value that is not a member is an error, under `!=`, `!` and `|` too.
 * A dimension with no total needs a filter; the error lists the dimensions and
   gives a call to paste.
-* Conditions on `ref_date` narrow the request. `"2024"`, `"2024-03"` and
-  `"2024-Q1"` mean the whole period.
+* Conditions on `ref_date` or `date` narrow the request. `"2024"`, `"2024-03"`
+  and `"2024-Q1"` mean the whole period.
 * Anything else (on `value`, or across columns) is applied after the rows
   arrive.
+* On a collected tibble, `filter()` takes the same dimension names and dates. There a
+  column comes before a variable of yours with the same name, as in `dplyr`; `.env$x`
+  is always the variable. `maple_download()` takes the dates, and its columns by name.
 * `slice_tail(n = )` on a query keeps the latest `n` periods of **each
   series** (a message says so when there are several), and so it does on
   `maple_download()`, before `select()` or `summarise()`. After `collect()` it is
@@ -233,7 +272,8 @@ return part of a result, and a query is limited to 300 series: beyond that, use
 `maple_download()`.
 
 CMHC, Alberta and Quebec take the same verbs, applied to their own columns.
-Quebec tables arrive as the publisher lays them out. For British Columbia, use
+Quebec tables arrive as the publisher lays them out, in French unless you give
+`lang = "en"`. For British Columbia, use
 the [bcdata](https://github.com/bcgov/bcdata) package; this one does not repeat
 it. Other sources are reachable with `maple_query()`.
 
@@ -241,7 +281,7 @@ it. Other sources are reachable with `maple_query()`.
 
 | Functions | Where they go |
 |---|---|
-| `maple_table()`, `maple_members()`, `maple_series()` with a vector | Statistics Canada's Web Data Service |
+| `maple_table()`, `maple_members()`, `maple_series()` with a vector, `maple_deflate()` | Statistics Canada's Web Data Service |
 | `maple_download()` | Statistics Canada's file of the whole table |
 | `maple_series()` with a Bank of Canada name | The Bank of Canada's Valet API |
 | `maple_cmhc()` | CMHC's Housing Market Information Portal |
@@ -328,7 +368,7 @@ nested fields into `parent_child` columns and cleans names to snake_case, as
 `janitor::clean_names()` does. It does not convert types: parse dates with
 `lubridate::ymd()` yourself. The attributes are `citation`, `provenance`,
 `left_out` (fields of the result beside the rows), `tool` and `arguments`;
-`summarise()` and joins drop them, so read them before those. The rows of
+`summarise()` drops them, so read them before it. The rows of
 a SQL query tool (`wds_query_series`) are read by column name; a query that matches
 nothing gives an empty tibble with those columns.
 

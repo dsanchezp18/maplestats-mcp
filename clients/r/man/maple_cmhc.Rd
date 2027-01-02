@@ -24,54 +24,57 @@ maple_alberta(table, lang = c("en", "fr"), client = maple_default_client())
 maple_quebec(table, lang = c("fr", "en"), client = maple_default_client())
 }
 \arguments{
-\item{series}{A CMHC series, e.g. `"Vacancy Rate"`, `"Average Rent"` or
-`"Starts"`, or the `id` of a `"cmhc"` row of [maple_search()]
-(`"Primary Rental Market/Vacancy Rate (\%)"`).}
+\item{series}{A CMHC series, e.g. \code{"Vacancy Rate"}, \code{"Average Rent"} or
+\code{"Starts"}, or the \code{id} of a \code{"cmhc"} row of \code{\link[=maple_search]{maple_search()}}
+(\code{"Primary Rental Market/Vacancy Rate (\%)"}).}
 
-\item{survey}{`"Rms"` (primary rental market), `"Srms"` (secondary), `"Scss"`
-(starts and completions), `"Seniors"` or the portal's own name. `NULL`
+\item{survey}{\code{"Rms"} (primary rental market), \code{"Srms"} (secondary), \code{"Scss"}
+(starts and completions), \code{"Seniors"} or the portal's own name. \code{NULL}
 finds it from the series.}
 
-\item{dimension}{The column breakdown, e.g. `"Bedroom Type"`. `NULL` takes
+\item{dimension}{The column breakdown, e.g. \code{"Bedroom Type"}. \code{NULL} takes
 the first one the table offers.}
 
-\item{breakdown}{The row breakdown: `"Historical Time Periods"` for a time
-series, or for example `"Provinces"`.}
+\item{breakdown}{The row breakdown: \code{"Historical Time Periods"} for a time
+series, or for example \code{"Provinces"}.}
 
-\item{geography}{`"Canada"`, a province or a metropolitan area by name.}
+\item{geography}{\code{"Canada"}, a province or a metropolitan area by name.}
 
 \item{year, month}{A period, for a breakdown that is not a time series.}
 
 \item{filters}{A named list of the table's own filters, e.g.
-`list(dwelling_type_desc_en = "Apartment")`.}
+\code{list(dwelling_type_desc_en = "Apartment")}.}
 
-\item{lang}{`"en"` or `"fr"`: the language of member names and labels.}
+\item{lang}{\code{"en"} or \code{"fr"}: the language of names and labels. The default
+is English, and French for \code{maple_quebec()}.}
 
-\item{client}{A client from [maple_client()], for what needs the MapleStats
-server. StatCan, Bank of Canada and CMHC data are read from the publisher,
-without it; only [maple_code()] uses it for them.}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}, the MapleStats server to ask.
+\code{maple_cmhc()} uses it only for \code{\link[=maple_code]{maple_code()}}.}
 
-\item{table}{Table number (`"18-10-0004"`) or product id (`18100004`), as
-[maple_search()] returns it in the `id` of a `"statcan"` table.}
+\item{table}{A table of the Alberta Economic Dashboard or of the Institut de
+la statistique du Quebec: the \code{id} of an \code{"ab_economic"} or \code{"isq"} row of
+\code{\link[=maple_search]{maple_search()}}.}
 }
 \value{
-A query object (class `maplestats_query`).
+A query object (class \code{maplestats_query}).
 }
 \description{
-Like [maple_table()]: start a pipeline, use `filter()` and `slice_tail()`,
+Like \code{\link[=maple_table]{maple_table()}}: start a pipeline, use \code{filter()} and \code{slice_tail()},
 and print or use the query.
 }
 \details{
-`maple_cmhc()` follows the argument names of the `cmhc` package (`survey`,
-`series`, `dimension`, `breakdown`) with the names the CMHC portal uses, and
-returns one row per period and category, with `value` and CMHC's `quality`
-letter. CMHC's default dwelling type is rows with apartments. BC data are
-best read with the `bcdata` package, which this package does not repeat.
+\code{maple_cmhc()} follows the argument names of the \code{cmhc} package (\code{survey},
+\code{series}, \code{dimension}, \code{breakdown}) with the names the CMHC portal uses, and
+returns one row per period and category, with \code{value} and CMHC's \code{quality}
+letter. It reads CMHC's portal and works without the MapleStats server;
+\code{maple_alberta()} and \code{maple_quebec()} need the server. CMHC's default
+dwelling type is rows with apartments. BC data are
+best read with the \code{bcdata} package, which this package does not repeat.
 
-For `maple_alberta()`, conditions such as `geo_name == "Alberta"` and on
-`ref_date` are sent to the dashboard's API; the columns keep the dashboard's
-names in snake_case. `maple_quebec()` reads a whole table in the publisher's
-layout.
+For \code{maple_alberta()}, conditions such as \code{geo_name == "Alberta"} and on
+\code{ref_date} are sent to the dashboard's API; the columns keep the dashboard's
+names in snake_case. \code{maple_quebec()} reads a whole table in the publisher's
+layout, and in French unless you give \code{lang = "en"}.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

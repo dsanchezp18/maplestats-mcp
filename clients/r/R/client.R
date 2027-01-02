@@ -3,7 +3,7 @@
 
 default_url <- "https://mcp.maplestats.danielstats.io/mcp"
 protocol_version <- "2025-06-18"
-package_version <- "0.1.2"
+package_version <- "0.1.5"
 
 # The server's own tools, called by name; every other tool goes through
 # call_tool.
@@ -18,7 +18,8 @@ env_value <- function(name) {
 
 #' Create a MapleStats client
 #'
-#' Creating a client sends nothing; the session opens on the first call.
+#' The client talks to the MapleStats server. Creating one sends nothing; the
+#' session opens on the first call.
 #'
 #' @param url Server address. Defaults to `MAPLESTATS_URL`, else the hosted
 #'   server.
@@ -337,6 +338,8 @@ call_server_tool <- function(client, name, arguments, detail = NULL) {
 
 #' Search the server's tools
 #'
+#' Needs the MapleStats server.
+#'
 #' @param query What you need, in plain English or French, e.g.
 #'   `"Calgary rent index"`.
 #' @param client A client from [maple_client()].
@@ -387,6 +390,8 @@ maple_search_tools <- function(query,
 
 #' Plan a question that may need several sources
 #'
+#' Needs the MapleStats server.
+#'
 #' @param question The question, in English or French.
 #' @param lang `"en"` or `"fr"`.
 #' @param client A client from [maple_client()].
@@ -417,6 +422,8 @@ split_call <- function(tool, arguments) {
 }
 
 #' Call a tool and return its raw result
+#'
+#' Needs the MapleStats server.
 #'
 #' Arguments are sent as JSON. A vector of length one becomes a JSON scalar;
 #' wrap it in `I()` when the tool expects an array, e.g.
@@ -454,6 +461,8 @@ maple_call_tool <- function(tool,
 
 #' Call a tool and return its rows as a tibble
 #'
+#' Needs the MapleStats server.
+#'
 #' The rows are the result's largest list of objects; a series' observations
 #' become one row each, carrying the series' fields. Nested fields become
 #' `parent_child` columns and names are cleaned to snake_case. Values keep
@@ -472,7 +481,8 @@ maple_call_tool <- function(tool,
 #' @inheritParams maple_call_tool
 #' @return A tibble with attributes `citation` (character), `provenance`,
 #'   `left_out` (fields of the result beside the rows), `tool` and
-#'   `arguments`.
+#'   `arguments`. Rows with a `ref_date` also get `date`, the same day as a
+#'   `Date`, unless they have a `date` of their own.
 #' @examplesIf interactive()
 #' rates <- maple_get_data(
 #'   "boc_get_observations",
@@ -483,7 +493,7 @@ maple_call_tool <- function(tool,
 #' @export
 maple_get_data <- function(tool, ..., client = maple_default_client()) {
   call <- split_call(tool, list(...))
-  get_rows(call$tool, call$arguments, client)
+  add_date(get_rows(call$tool, call$arguments, client))
 }
 
 # maple_get_data() with the arguments already in a list, as a query has them.
@@ -514,6 +524,8 @@ get_rows <- function(tool, arguments, client) {
 }
 
 #' Get a script that fetches the same data straight from the publisher
+#'
+#' Needs the MapleStats server, which writes the script.
 #'
 #' @param tool Tool name.
 #' @param arguments The tool's arguments, as a named list.

@@ -314,3 +314,11 @@ async def test_summary_leaves_sas_out_with_a_note(no_tool_run):
     )
     assert "sas" not in [s.language for s in result.scripts]
     assert any("No stata, julia, sas" in n or "sas" in n for n in result.notes)
+
+
+def test_apostrophes_do_not_open_a_quote_when_counting_fields():
+    # The 'q' modifier of countw and scan also treats ' as a quote.
+    code = _render(_csv())
+    calls = re.findall(r"(?:countw|scan)\(([^;]*?), 'mq'\)", code)
+    assert len(calls) == 2
+    assert all(c.startswith("translate(_infile_, ' ', \"'\")") for c in calls)

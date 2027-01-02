@@ -23,7 +23,7 @@ public final class Table {
     private static final Set<String> TAKEN = new HashSet<>(Arrays.asList(
             "clear", "append", "merge", "merge2", "frame", "wide", "long", "allvars", "rawdates", "tsset", "timevar",
             "cache", "last", "from", "to", "transform", "frequency", "aggregation", "index_base", "window", "lang",
-            "names", "members", "latest", "refresh",
+            "names", "members", "latest", "refresh", "year", "month", "qtr",
 
             // Not options today: kept free, so that one added later renames no dimension.
             "all", "replace", "generate", "daterange", "if", "in", "by", "base", "keep", "force", "saving", "using",
@@ -327,7 +327,7 @@ public final class Table {
         String more = members.size() > SHOWN ? Text.of("\n  and more: see members(", "\n  et d'autres : voir members(")
                 + dimension.option + ")" : "";
         return Text.of("Choose from:", "Choix :") + String.join("", names) + more
-                + (members == dimension.members ? Text.of("\n  or _all for every one", "\n  ou _all pour tous") : "");
+                + (members == dimension.members && members.size() <= 300 ? Text.of("\n  or _all for every one", "\n  ou _all pour tous") : "");
     }
 
     /**
@@ -353,8 +353,8 @@ public final class Table {
         for (List<Member> members : chosen) {
             size *= members.size();
             if (size > most) {
-                throw wrong(Text.of("these options choose more than " + most + " series; choose fewer members",
-                        "ces options choisissent plus de " + most + " séries ; choisissez moins de membres"));
+                throw wrong(Text.of("these options choose more than " + most + " series; choose fewer members, or use download",
+                        "ces options choisissent plus de " + most + " séries ; choisissez moins de membres, ou utilisez download"));
             }
         }
         List<List<Member>> out = new ArrayList<>();

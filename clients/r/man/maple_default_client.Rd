@@ -10,7 +10,7 @@ maple_default_client()
 A client object.
 }
 \description{
-Created on first use with [maple_client()] defaults.
+Created on first use with \code{\link[=maple_client]{maple_client()}} defaults.
 }
 \examples{
 maple_default_client()

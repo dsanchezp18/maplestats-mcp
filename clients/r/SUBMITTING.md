@@ -12,7 +12,7 @@ Not part of the package (listed in `.Rbuildignore`).
    <https://mac.r-project.org/macbuilder/submit.html>. Add the results to the
    test environments in `cran-comments.md`.
 4. Build from `clients/r`: `R CMD build .`
-5. Run `R CMD check --as-cran maplestats_0.1.2.tar.gz`.
+5. Run `R CMD check --as-cran maplestats_0.1.5.tar.gz`.
 6. Upload the tarball at <https://cran.r-project.org/submit.html>, with the
    text of `cran-comments.md` in the comments box.
 7. Open the confirmation email and click its link. Without this the submission

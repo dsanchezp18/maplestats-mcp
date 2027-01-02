@@ -1884,6 +1884,20 @@ STEPS: list[Step] = [
             and data["change_unit"] == "points de pourcentage"
         ),
     ),
+    # The CPI deflated by itself is flat at its base average, and is warned about: an index.
+    Step(
+        "calc",
+        "calc_deflate",
+        {"series": [{"vector_id": 41690973}], "base": "2020", "start": "2024", "end": "2024"},
+        lambda data: (
+            len(data["warnings"]) == 1
+            and len(data["deflated"][0]["points"]) == 12
+            and all(
+                abs(p["real_value"] - data["base_index"]) < 1e-9
+                for p in data["deflated"][0]["points"]
+            )
+        ),
+    ),
     # Query planner (no network; checks registration through the server)
     Step(
         "planner",

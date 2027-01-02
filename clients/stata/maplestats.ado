@@ -1,4 +1,4 @@
-*! maplestats 0.6.12  Canadian open data from the MapleStats server
+*! maplestats 0.6.19  Canadian open data with their citation
 *! Author: Daniel Sanchez
 
 program define maplestats
@@ -103,7 +103,7 @@ end
 program define maplestats_search, rclass
     syntax anything(name=query id="search text" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_6_12.jar)
+    javacall io.danielstats.maplestats.StataMain search, jars(maplestats_0_6_19.jar)
     return local tools `"`macval(ms_tools)'"'
     return scalar N = `ms_n'
 end
@@ -113,7 +113,7 @@ end
 program define maplestats_find, rclass
     syntax anything(name=query id="search text" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain find, jars(maplestats_0_6_12.jar)
+    javacall io.danielstats.maplestats.StataMain find, jars(maplestats_0_6_19.jar)
     return local series `"`macval(ms_series)'"'
     return local tables `"`macval(ms_tables)'"'
     return scalar N = `ms_n'
@@ -126,14 +126,43 @@ program define maplestats_table, rclass
     syntax anything(name=table id="table number") [, members(string asis) names(string) ///
         clear append merge MERGE2(passthru) frame(passthru) wide long allvars rawdates ///
         tsset timevar(passthru) cache(string asis) last(passthru) latest(string) from(passthru) ///
-        to(passthru) transform(passthru) FREQuency(passthru) aggregation(passthru) ///
-        index_base(passthru) window(passthru) lang(string) *]
+        to(passthru) date(passthru) year(passthru) month(passthru) qtr(passthru) transform(passthru) FREQuency(passthru) aggregation(passthru) ///
+        index_base(passthru) window(passthru) lang(string) refresh *]
 
     maplestats_no_empty_merge `macval(0)'
     if "`latest'" != "" {
         maplestats_latest `"`last'"' `latest'
         local last "last(`latest')"
     }
+
+    * No member typed: the whole table, as download loads it.
+
+    local target `clear' `append' `merge' `merge2' `frame'
+    local series_only `append' `merge' `merge2' `wide' `long' `rawdates' `timevar' `transform' ///
+        `frequency' `aggregation' `index_base' `window' `=cond("`names'" == "", "", "names()")'
+    if `"`target'`series_only'`last'`from'`to'`date'`year'`month'`qtr'`allvars'`tsset'`cache'`refresh'"' != "" ///
+        & `"`macval(members)'`macval(options)'"' == "" & ustrregexm(`"`table'"', "^[0-9 -]+$") {
+        local asked = cond("`lang'" == "", "", ", lang(`lang')")
+        local series_only = stritrim(`"`series_only'"')
+        if `"`series_only'"' != "" {
+            maplestats_say error ///
+                `"no members typed, so this is the whole table, which does not take `series_only'. Type members, which {stata maplestats table `table'`asked'} lists, or leave out `series_only' and type clear or frame()"' ///
+                `"aucun membre tapé : c'est le tableau entier, qui n'accepte pas `series_only'. Tapez des membres, que {stata maplestats table `table'`asked'} énumère, ou retirez `series_only' et tapez clear ou frame()"'
+            exit 198
+        }
+        if c(changed) & "`clear'`frame'" == "" {
+            error 4
+        }
+        maplestats_say text ///
+            "(no members typed, so loading the whole table, one row per series and period; to pick series, see {stata maplestats table `table'`asked'})" ///
+            "(aucun membre tapé : chargement du tableau entier, une ligne par série et par période ; pour choisir des séries, voir {stata maplestats table `table'`asked'})"
+        maplestats_download `table', `clear' `frame' `last' `from' `to' ///
+            `date' `year' `month' `qtr' `allvars' `tsset' `refresh' ///
+            `=cond(`"`cache'"' == "", "", `"cache(`cache')"')' `=cond("`lang'" == "", "", "lang(`lang')")'
+        return add
+        exit
+    }
+    local options `macval(options)' `refresh'
 
     * With nothing in memory, append is a first load.
 
@@ -146,9 +175,10 @@ program define maplestats_table, rclass
     local ms_cache_replace "`s(replace)'"
 
     local load `clear' `append' `merge' `wide' `long' `allvars' `rawdates' `tsset' ///
-        `timevar' `last' `from' `to' `transform' `frequency' `aggregation' `index_base' `window'
+        `timevar' `last' `from' `to' `date' `year' `month' `qtr' `transform' `frequency' `aggregation' `index_base' `window'
     if `"`load'`merge2'`frame'`names'`cache'"' == "" & `"`macval(options)'"' == "" {
         local ms_show "show"
+        local ms_changed = c(changed)
     }
     if "`append'" != "" & "`long'`wide'" == "" {
         maplestats_layout
@@ -170,7 +200,7 @@ program define maplestats_table, rclass
         & "`clear'`append'`merge'" == "" & `"`merge2'`frame'"' == "" {
         error 4
     }
-    javacall io.danielstats.maplestats.StataMain table, jars(maplestats_0_6_12.jar)
+    javacall io.danielstats.maplestats.StataMain table, jars(maplestats_0_6_19.jar)
     local number `"`macval(ms_table_number)'"'
     if "`ms_vectors'" != "" {
         local vectors `"`macval(ms_vectors)'"'
@@ -226,7 +256,7 @@ program define maplestats_describe, rclass
     }
     local 0 ", `lang'"
     syntax [, lang(string)]
-    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_6_12.jar)
+    javacall io.danielstats.maplestats.StataMain describe, jars(maplestats_0_6_19.jar)
     return local required `"`macval(ms_required)'"'
     return local options `"`macval(ms_options)'"'
     return local tool "`tool'"
@@ -236,8 +266,9 @@ program define maplestats_get, rclass
     syntax anything(name=tool id="tool name") [, clear append merge MERGE2(string asis) ///
         frame(string) wide all allvars rawdates tsset timevar(name) cache(string asis) ///
         ms_ids(string asis) ms_names(string asis) ms_table(string) ///
-        ms_value(string) ms_keys(string) ms_period(string) *]
+        ms_value(string) ms_keys(string) ms_period(string) ms_keep(string) *]
 
+    maplestats_not_table `"`tool'"' tool
     maplestats_no_empty_merge `macval(0)'
 
     * With nothing in memory, append is a first load.
@@ -264,6 +295,15 @@ program define maplestats_get, rclass
             `"tsset ne va pas avec append ni merge ; tapez-le ensuite"'
         exit 198
     }
+    if "`tsset'" != "" & "`rawdates'" != "" {
+        maplestats_say error ///
+            "choose tsset or rawdates: with rawdates the dates stay text, which tsset does not take" ///
+            "choisissez tsset ou rawdates : avec rawdates les dates restent du texte, que tsset n'accepte pas"
+        exit 198
+    }
+    if `"`merge2'"' != "" {
+        maplestats_merge_type `merge2'
+    }
 
     * The same rule as use: never drop unsaved data without clear.
 
@@ -274,6 +314,12 @@ program define maplestats_get, rclass
     local frame = strtrim("`frame'")
     local frame_replace = strtrim(subinstr("`frame_replace'", ",", "", 1))
     if "`frame'" != "" {
+        if `: word count `frame'' > 1 {
+            maplestats_say error ///
+                "option frame(): type one name; to replace a frame that exists, frame(`: word 1 of `frame'', replace)" ///
+                "option frame() : tapez un seul nom ; pour remplacer un frame qui existe, frame(`: word 1 of `frame'', replace)"
+            exit 198
+        }
         confirm name `frame'
         if !inlist("`frame_replace'", "", "replace") {
             maplestats_say error ///
@@ -306,8 +352,9 @@ program define maplestats_get, rclass
     frame create `work'
     frame change `work'
     capture noisily javacall io.danielstats.maplestats.StataMain get, ///
-        jars(maplestats_0_6_12.jar)
+        jars(maplestats_0_6_19.jar)
     local rc = _rc
+    local reported = `rc' == 0
     if `rc' == 0 {
         quietly compress
         if `"`ms_names'"' != "" {
@@ -412,6 +459,10 @@ program define maplestats_get, rclass
             local rc = _rc
         }
     }
+    if `rc' == 0 & !`joined' & "`ms_time'" != "" {
+        quietly ds
+        maplestats_stamp `ms_time' `r(varlist)'
+    }
     if `rc' == 0 & `joined' {
         tempfile rows
         quietly save "`rows'"
@@ -420,7 +471,7 @@ program define maplestats_get, rclass
         if "`ms_time'" != "" {
             maplestats_unit `ms_time' new_unit
         }
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_12.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_19.jar)
         local ms_after `"`macval(ms_sources)'"'
     }
     frame change `home'
@@ -433,6 +484,13 @@ program define maplestats_get, rclass
         capture noisily maplestats_same_series `work' "`stop'" ///
             `new_variables'
         local rc = _rc
+        local mixed "`s(mixed)'"
+        if `rc' == 0 & "`ms_time'" != "" {
+            capture noisily maplestats_overlap `work' "`rows'" "`ms_time'" "`=cond("`ms_value'" == "", "value", "`ms_value'")'" ///
+                "`new_variables'" "`mixed'"
+            local rc = _rc
+            local stamped "`s(known)'"
+        }
 
         * The variable of the values, whose label append takes from the data in memory.
 
@@ -451,13 +509,35 @@ program define maplestats_get, rclass
         frame drop `work'
     }
     if `rc' {
+
+        * The lines above say what was read, which is not in memory.
+
+        if `reported' & c(k) > 0 {
+            maplestats_say text ///
+                "(nothing was loaded: the data in memory are as they were)" ///
+                "(rien n'a été chargé : les données en mémoire sont restées telles quelles)"
+        }
         exit `rc'
     }
     if `joined' {
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_12.jar)
+
+        * The new series, and the ones known to hold only their own values, are marked below.
+
+        foreach variable of local new_variables {
+            capture confirm variable `variable', exact
+            if _rc {
+                local stamped `stamped' `variable'
+            }
+        }
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_19.jar)
         local ms_before `"`macval(ms_sources)'"'
         if "`append'" != "" {
+            local before = _N
             append using "`rows'"
+            foreach variable of local mixed {
+                char `variable'[maplestats_mixed] 1
+            }
+            maplestats_repeated `before' "`ms_time'" "`new_variables'"
             maplestats_one_unit `values' `"`macval(new_label)'"'
 
             * deflate looks up the vectors in constant dollars in this list.
@@ -500,8 +580,8 @@ program define maplestats_get, rclass
             }
             local shown = cond(`matched' == 0, "error", "text")
             maplestats_say `shown' ///
-                "(merged by `by': `matched' of `=_N' observations have their period in the new rows)" ///
-                "(fusion par `by' : `matched' des `=_N' observations ont leur période dans les nouvelles lignes)"
+                "(merged by `by': period found in the new rows for `matched' of `=_N' observations)" ///
+                "(fusion par `by' : période trouvée dans les nouvelles lignes pour `matched' des `=_N' observations)"
         }
         else {
             maplestats_shared "`rows'" "`match'" "`new_variables'" `"`merge_options'"'
@@ -548,8 +628,9 @@ program define maplestats_get, rclass
 
         * Only once the rows are in: after a merge that stops, the data are still one call's.
 
+        maplestats_stamp `ms_time' `stamped'
         char _dta[maplestats_joined] `=cond("`append'" != "", "append", "merge")'
-        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_12.jar)
+        javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_19.jar)
         if "`merge_rc'" == "9" {
             exit 9
         }
@@ -575,6 +656,28 @@ program define maplestats_get, rclass
     return scalar n_matched = `ms_matched'
     return scalar k = `ms_k'
     return scalar N = `ms_n'
+end
+
+* The type and the variables of merge(), before anything is fetched.
+
+program define maplestats_merge_type
+    gettoken match options : 0, parse(",")
+    gettoken type keys : match
+    if !inlist("`type'", "1:1", "m:1", "1:m", "m:m") {
+        maplestats_say error ///
+            "option merge(): start with 1:1, m:1 or 1:m and then the variables, as in merge(1:1 month)" ///
+            "option merge() : commencez par 1:1, m:1 ou 1:m, puis les variables, comme merge(1:1 month)"
+        exit 198
+    }
+    if strtrim("`keys'") == "" {
+        maplestats_say error ///
+            "option merge(): type the variables after `type', as in merge(`type' month)" ///
+            "option merge() : tapez les variables après `type', comme merge(`type' month)"
+        exit 198
+    }
+    if strtrim("`keys'") != "_n" {
+        unab keys : `keys'
+    }
 end
 
 * Stata reads merge() as merge; the parentheses mean something was left out.
@@ -617,7 +720,7 @@ end
 program define maplestats_vector, rclass
     syntax anything(name=series id="vector numbers" equalok) ///
         [, last(numlist integer max=1 >0) latest(numlist integer max=1 >0) from(string) to(string) ///
-        names(string) FREQuency(string) TRANSForm(passthru) AGGregation(passthru) all allvars ///
+        date(string) year(string) month(string) qtr(string) names(string) FREQuency(string) TRANSForm(passthru) AGGregation(passthru) all allvars ///
         long wide append *]
 
     if "`latest'" != "" {
@@ -635,6 +738,12 @@ program define maplestats_vector, rclass
     local ids "`s(ids)'"
     local names "`s(names)'"
     foreach id of local ids {
+        if ustrregexm("`id'", "^[vV]?[0-9]+-[vV]?[0-9]+$") {
+            maplestats_say error ///
+                "`id': type each vector, with blanks between them" ///
+                "`id' : tapez chaque vecteur, séparés par des espaces"
+            exit 198
+        }
         if !ustrregexm("`id'", "^[vV]?[0-9]+$") {
             maplestats_say error ///
                 "`id' is not a vector number such as v2062815; to look for a series by its name, type {stata maplestats find `id'}" ///
@@ -644,10 +753,12 @@ program define maplestats_vector, rclass
     }
     maplestats_frequency `frequency'
     local options `frequency' `transform' `aggregation' `macval(options)'
-    maplestats_period, last(`last') from(`from') to(`to')
+    maplestats_period, last(`last') from(`from') to(`to') ///
+        date(`date') year(`year') month(`month') qtr(`qtr')
     local first "`s(from)'"
     local end "`s(to)'"
     local typed "`s(typed)'"
+    local keep `"`s(keep)'"'
     maplestats_defaults, `append' `macval(options)'
     local defaults "`s(defaults)'"
     local free "`s(free)'"
@@ -701,7 +812,7 @@ program define maplestats_vector, rclass
     }
     local layout = cond("`long'" == "", "wide", "")
     maplestats_get `tool', vector_ids(`ids') `period' `layout' `append' ///
-        `=cond("`long'" == "", "", "`allvars'")' ms_period(`typed') ///
+        `=cond("`long'" == "", "", "`allvars'")' ms_period(`typed') ms_keep(`keep') ///
         ms_ids(`ids') ms_names(`names') `defaults' `macval(options)'
     return add
 end
@@ -709,9 +820,15 @@ end
 program define maplestats_boc, rclass
     syntax anything(name=series id="series names" equalok) ///
         [, last(numlist integer max=1 >0) latest(numlist integer max=1 >0) from(string) to(string) ///
-        names(string) FREQuency(string) TRANSForm(passthru) AGGregation(passthru) all allvars ///
-        append *]
+        date(string) year(string) month(string) qtr(string) names(string) FREQuency(string) TRANSForm(passthru) AGGregation(passthru) all allvars ///
+        append long *]
 
+    if "`long'" != "" {
+        maplestats_say error ///
+            "option long is for maplestats table and vector; boc gives one variable per series" ///
+            "l'option long sert à maplestats table et vector ; boc donne une variable par série"
+        exit 198
+    }
     if "`latest'" != "" {
         maplestats_latest "`last'" `latest'
         local last "`latest'"
@@ -729,10 +846,12 @@ program define maplestats_boc, rclass
     maplestats_unused, `all' `allvars'
     maplestats_frequency `frequency'
     local options `frequency' `transform' `aggregation' `macval(options)'
-    maplestats_period, last(`last') from(`from') to(`to')
+    maplestats_period, last(`last') from(`from') to(`to') ///
+        date(`date') year(`year') month(`month') qtr(`qtr')
     local first "`s(from)'"
     local end "`s(to)'"
     local typed "`s(typed)'"
+    local keep `"`s(keep)'"'
     maplestats_defaults, `append' `macval(options)'
     local defaults "`s(defaults)'"
     local free "`s(free)'"
@@ -771,7 +890,7 @@ program define maplestats_boc, rclass
         local period "start_date(`first') end_date(`end')"
     }
     maplestats_get boc_get_observations, series_names(`ids') `period' ///
-        ms_period(`typed') ms_ids(`ids') ms_names(`names') `append' `defaults' `macval(options)'
+        ms_period(`typed') ms_keep(`keep') ms_ids(`ids') ms_names(`names') `append' `defaults' `macval(options)'
     return add
 end
 
@@ -822,8 +941,17 @@ end
 program define maplestats_download, rclass
     syntax anything(name=what id="table number or tool name") [using/] [, clear frame(string) ///
         from(string) to(string) last(numlist integer max=1 >0) ///
+        date(string) year(string) month(string) qtr(string) ///
         latest(numlist integer max=1 >0) keep(string) allvars tsset cache(string asis) ///
-        refresh lang(string) *]
+        refresh lang(string) append merge MERGE2(string asis) *]
+
+    maplestats_no_empty_merge `macval(0)'
+    if ustrregexm(`"`what'"', "^[vV][0-9]+$") {
+        maplestats_say error ///
+            "`what' is a vector, not a table: type {stata maplestats vector `what'}" ///
+            "`what' est un vecteur, pas un tableau : tapez {stata maplestats vector `what', lang(fr)}"
+        exit 198
+    }
 
     if "`latest'" != "" {
         maplestats_latest "`last'" `latest'
@@ -840,10 +968,10 @@ program define maplestats_download, rclass
     * A tool's name: get every row once, and keep them.
 
     if !ustrregexm(`"`what'"', "^[0-9 -]+$") {
-        if `"`using'`from'`to'`last'`keep'`allvars'`tsset'"' != "" {
+        if `"`using'`from'`to'`date'`year'`month'`qtr'`last'`keep'`allvars'`tsset'"' != "" {
             maplestats_say error ///
-                "using, from(), to(), latest(), keep(), allvars and tsset are for download with a table number; for a tool, type its own options" ///
-                "using, from(), to(), latest(), keep(), allvars et tsset servent à download avec un numéro de tableau ; pour un outil, tapez ses options"
+                "using, the period options, keep(), allvars and tsset are for download with a table number; for a tool, type its own options" ///
+                "using, les options de période, keep(), allvars et tsset servent à download avec un numéro de tableau ; pour un outil, tapez ses options"
             exit 198
         }
         if `"`ms_cache'"' == "" {
@@ -862,9 +990,16 @@ program define maplestats_download, rclass
             local lang "lang(`lang')"
         }
         maplestats_get `what', all cache("`ms_cache'"`=cond("`ms_cache_replace'" == "", "", ", replace")') ///
-            `clear' `frame' `lang' `macval(options)'
+            `clear' `frame' `lang' `append' `merge' ///
+            `=cond(`"`merge2'"' == "", "", `"merge(`merge2')"')' `macval(options)'
         return add
         exit
+    }
+    if "`append'`merge'" != "" | `"`merge2'"' != "" {
+        maplestats_say error ///
+            "download with a table number does not append or merge: type clear, or frame(new) to keep the data in memory and join the two with append or merge afterwards; maplestats table takes append and merge" ///
+            "download avec un numéro de tableau n'accepte ni append ni merge : tapez clear, ou frame(nouveau) pour garder les données en mémoire et joindre les deux ensuite avec append ou merge ; maplestats table accepte append et merge"
+        exit 198
     }
     if "`clear'" != "" & `"`frame'"' != "" {
         maplestats_say error "choose one of clear and frame()" "choisissez clear ou frame()"
@@ -877,6 +1012,12 @@ program define maplestats_download, rclass
     local frame = strtrim("`frame'")
     local frame_replace = strtrim(subinstr("`frame_replace'", ",", "", 1))
     if "`frame'" != "" {
+        if `: word count `frame'' > 1 {
+            maplestats_say error ///
+                "option frame(): type one name; to replace a frame that exists, frame(`: word 1 of `frame'', replace)" ///
+                "option frame() : tapez un seul nom ; pour remplacer un frame qui existe, frame(`: word 1 of `frame'', replace)"
+            exit 198
+        }
         confirm name `frame'
         if !inlist("`frame_replace'", "", "replace") | "`frame'" == c(frame) {
             maplestats_say error "option frame(): name another frame, with replace if it exists" ///
@@ -890,9 +1031,11 @@ program define maplestats_download, rclass
             exit 110
         }
     }
-    maplestats_period, last(`last') from(`from') to(`to')
+    maplestats_period, last(`last') from(`from') to(`to') ///
+        date(`date') year(`year') month(`month') qtr(`qtr')
     local from "`s(from)'"
     local to "`s(to)'"
+    local ms_keep `"`s(keep)'"'
 
     * The rows load in a frame of their own, which then takes the place of the one asked
     * for, without a second copy of them.
@@ -902,7 +1045,7 @@ program define maplestats_download, rclass
     frame create `work'
     frame change `work'
     capture noisily javacall io.danielstats.maplestats.StataMain download, ///
-        jars(maplestats_0_6_12.jar)
+        jars(maplestats_0_6_19.jar)
     local rc = _rc
     if `rc' == 0 & "`tsset'" != "" {
         capture noisily maplestats_tsset "`ms_time'" "`ms_panel'"
@@ -971,9 +1114,10 @@ end
 
 * Appended values go under a variable of the same name: says so when that is another series.
 
-program define maplestats_same_series
+program define maplestats_same_series, sclass
     args work stop
     macro shift 2
+    sreturn clear
     foreach variable in `*' {
         capture confirm variable `variable', exact
         if _rc {
@@ -994,16 +1138,40 @@ program define maplestats_same_series
                 "the new rows of `variable' are not computed as the ones in memory:" ///
                 "les nouvelles lignes de `variable' ne sont pas calculées comme celles en mémoire :"
             maplestats_both `"`macval(here)'"' `"`macval(new)'"'
+            local mixed `mixed' `variable'
         }
         local here : char `variable'[note1]
         frame `work': local new : char `variable'[note1]
+
+        * Two tables can give their series the same title, and one series has it in two languages.
+
+        local here_id : char `variable'[maplestats_series]
+        frame `work': local new_id : char `variable'[maplestats_series]
+        if `"`macval(here_id)'"' != "" {
+            if `"`macval(here_id)'"' == `"`macval(new_id)'"' {
+                continue
+            }
+            if `"`macval(here)'"' == `"`macval(new)'"' {
+                local here `"`macval(here_id)': `macval(here)'"'
+                local new `"`macval(new_id)': `macval(new)'"'
+            }
+        }
         if `"`macval(here)'"' == "" | `"`macval(new)'"' == "" ///
             | `"`macval(here)'"' == `"`macval(new)'"' {
             continue
         }
-        maplestats_say error ///
-            `"`variable' in memory is another series:"' ///
-            `"`variable' en mémoire est une autre série :"'
+        gettoken here_code : here_id
+        gettoken new_code : new_id
+        if `"`here_code'"' != "" & `"`here_code'"' == `"`new_code'"' {
+            maplestats_say error ///
+                "`variable' in memory is the same series, computed another way:" ///
+                "`variable' en mémoire est la même série, calculée autrement :"
+        }
+        else {
+            maplestats_say error ///
+                `"`variable' in memory is another series:"' ///
+                `"`variable' en mémoire est une autre série :"'
+        }
         maplestats_both `"`macval(here)'"' `"`macval(new)'"'
         if "`stop'" != "" {
             maplestats_say error ///
@@ -1014,7 +1182,324 @@ program define maplestats_same_series
         maplestats_say error ///
             "(added to `variable', as its name says; nothing marks which is which)" ///
             "(ajoutée à `variable', comme son nom le dit ; rien n'indique laquelle est laquelle)"
+        local mixed `mixed' `variable'
     }
+    sreturn local mixed "`mixed'"
+end
+
+* Leaves out of the new rows the periods that the same series has in memory, and says so:
+* the values in memory stay. A variable that holds several series cannot tell whose a row is,
+* nor can one whose values are not those that maplestats loaded: Stata's own append may have
+* put another series there. s(known) names the variables whose values are known.
+
+program define maplestats_overlap, sclass
+    sreturn clear
+    args work rows time values new mixed
+    capture confirm variable `time', exact
+    if _rc {
+        exit
+    }
+    local keys "`time'"
+    local series : list new - keys
+    capture confirm numeric variable vector_id, exact
+    local long = _rc == 0
+    frame `work': capture confirm numeric variable vector_id, exact
+    local long = `long' & _rc == 0
+    if `long' {
+        local keys "vector_id `time'"
+        local series "`values'"
+    }
+
+    * Only a plain time series has its empty periods filled. A panel, a repeated period or a
+    * variable of the user's may mean that the row belongs to another unit: it gets new rows.
+
+    local panel : char _dta[_TSpanel]
+    local plain = "`panel'" == "" | (`long' & "`panel'" == "vector_id")
+    foreach variable of varlist _all {
+        if `: list variable in keys' {
+            continue
+        }
+        if `long' {
+            capture frame `work': confirm variable `variable', exact
+            local plain = `plain' & _rc == 0
+        }
+        else if `"`: char `variable'[maplestats_series]'`: char `variable'[maplestats_basis]'"' == "" {
+            local plain 0
+        }
+    }
+
+    * With one row per series and period, a filled value brings its own flags.
+
+    local flags
+    if `long' & `plain' {
+        foreach variable in symbol status security_level symbol_code status_code ///
+            security_level_code release_time {
+            foreach kind in string numeric {
+                capture confirm `kind' variable `variable', exact
+                if _rc == 0 {
+                    capture frame `work': confirm `kind' variable `variable', exact
+                    if _rc == 0 {
+                        local flags `flags' `variable'
+                    }
+                }
+            }
+        }
+    }
+    local cut 0
+    local filled 0
+    local unsure 0
+    local revised 0
+    local changed
+
+    * With one row per series and period, one variable holds the values of every series.
+
+    local altered 0
+    local stamp
+    capture confirm numeric variable `values', exact
+    if _rc == 0 {
+        local one : char `values'[maplestats_series]
+        if "`one'" == "" {
+            local stamp : char `values'[maplestats_held]
+        }
+    }
+    if "`stamp'" != "" {
+        maplestats_signature `time' `values'
+        local altered = "`stamp'" != "`s(signature)'"
+        if !`altered' {
+            local known "`values'"
+        }
+    }
+    foreach variable of local series {
+        capture confirm numeric variable `variable', exact
+        if _rc | `: list variable in mixed' {
+            continue
+        }
+        if "`: char `variable'[maplestats_mixed]'" != "" {
+            continue
+        }
+        if !`long' {
+            local here : char `variable'[maplestats_series]
+            frame `work': local there : char `variable'[maplestats_series]
+            if `"`macval(here)'"' == "" | `"`macval(here)'"' != `"`macval(there)'"' {
+                continue
+            }
+        }
+        local sure 1
+        if !`long' {
+            maplestats_signature `time' `variable'
+            local stamp : char `variable'[maplestats_held]
+            local sure = "`stamp'" != "" & "`stamp'" == "`s(signature)'"
+        }
+        if `sure' & !`long' {
+            local known `known' `variable'
+        }
+        tempname held
+        tempfile periods
+        tempvar has old tag one fill
+        tempfile fills
+
+        * A value stored as float is compared as one.
+
+        local differs "reldif(`variable', `old') > 1e-12"
+        if "`: type `variable''" == "float" {
+            local differs "float(`variable') != `old'"
+        }
+        quietly frame put `keys' `variable', into(`held')
+        frame `held' {
+            quietly drop if missing(`time')
+            quietly count
+            local dated = r(N)
+            quietly generate byte `has' = !missing(`variable')
+            if `dated' == 0 {
+                quietly set obs 1
+            }
+            generate byte `one' = 1
+            collapse (max) `has' (firstnm) `old' = `variable' (sum) `one', by(`keys')
+            quietly count if `one' > 1
+            local single = r(N) == 0
+            quietly save "`periods'", emptyok
+        }
+        frame drop `held'
+        frame `work' {
+            tempvar place
+            quietly generate double `place' = _n
+            quietly merge m:1 `keys' using "`periods'", keep(master match) ///
+                generate(`tag') noreport nolabel nonotes
+            quietly generate byte `fill' = `tag' == 3 & `has' == 0 & !missing(`variable') & ///
+                `sure' & `plain' & `single'
+            quietly replace `tag' = `tag' == 3 & (`has' == 1 | missing(`variable'))
+            quietly count if `fill'
+            local gaps = r(N)
+            if `gaps' > 0 {
+                local filled = `filled' + `gaps'
+                preserve
+                quietly keep if `fill'
+                keep `keys' `variable' `flags'
+                rename `variable' `fill'
+                forvalues i = 1/`: word count `flags'' {
+                    rename `: word `i' of `flags'' `fill'_`i'
+                }
+                quietly save "`fills'"
+                restore
+            }
+            quietly count if `tag' & (`sure' | !missing(`variable'))
+            if !`sure' {
+                local unsure = `unsure' + r(N)
+                quietly count if !missing(`variable')
+                if r(N) > 0 & "`stamp'" != "" {
+                    local changed `changed' `variable'
+                }
+            }
+            else if r(N) + `gaps' > 0 {
+                local cut = `cut' + r(N)
+                quietly count if `tag' & !missing(`variable', `old') & `differs'
+                local revised = `revised' + r(N)
+                quietly replace `tag' = 1 if `fill'
+                quietly replace `variable' = . if `tag'
+
+                * A row goes once none of its series is new.
+
+                if !`long' {
+                    foreach other of local series {
+                        quietly replace `tag' = 0 if !missing(`other')
+                    }
+                }
+                quietly drop if `tag'
+            }
+            sort `place'
+            drop `has' `old' `tag' `place' `one' `fill'
+        }
+
+        * A period in memory without a value of this series takes the new one: no second row.
+
+        if `gaps' > 0 {
+            tempvar row
+            quietly generate double `row' = _n
+            quietly merge m:1 `keys' using "`fills'", keep(master match) nogenerate noreport nolabel nonotes
+
+            * Stata would make an integer variable a float, which loses digits.
+
+            if inlist("`: type `variable''", "byte", "int", "long") {
+                quietly recast double `variable'
+            }
+            quietly replace `variable' = `fill' if !missing(`fill')
+            forvalues i = 1/`: word count `flags'' {
+                quietly replace `: word `i' of `flags'' = `fill'_`i' if !missing(`fill')
+                drop `fill'_`i'
+            }
+            sort `row'
+            drop `row' `fill'
+        }
+    }
+    if `altered' {
+        capture frame `work': quietly count if !missing(`values')
+        if _rc == 0 & r(N) + `filled' > 0 {
+            local changed "`values'"
+        }
+    }
+    sreturn clear
+    sreturn local known "`known'"
+    if `unsure' > 0 {
+        maplestats_say error ///
+            "(added, though their period is already in memory: `unsure' of the new values. The data in memory changed since maplestats loaded them, so they may hold another series. Look for repeated periods with {help duplicates})" ///
+            "(ajoutées, même si leur période est déjà en mémoire : `unsure' des nouvelles valeurs. Les données en mémoire ont changé depuis que maplestats les a chargées, et peuvent contenir une autre série. Cherchez les périodes répétées avec {help duplicates})"
+    }
+    else if "`changed'" != "" {
+        maplestats_say error ///
+            "(values or periods changed in memory since maplestats loaded them: `changed'. The new values are added as published, so they may not be comparable with the ones in memory)" ///
+            "(valeurs ou périodes modifiées en mémoire depuis que maplestats les a chargées : `changed'. Les nouvelles valeurs sont ajoutées telles que publiées, et peuvent ne pas être comparables avec celles en mémoire)"
+    }
+    if `cut' + `filled' == 0 {
+        exit
+    }
+    frame `work': quietly save "`rows'", replace emptyok
+    if `filled' > 0 {
+        maplestats_say text ///
+            "(missing in memory for the same series and period, so filled in: `filled' of the new values)" ///
+            "(manquantes en mémoire pour les mêmes série et période, donc remplies : `filled' des nouvelles valeurs)"
+    }
+    if `cut' == 0 {
+        exit
+    }
+    maplestats_say text ///
+        "(already in memory for the same series and period, so left out: `cut' of the new values)" ///
+        "(déjà en mémoire pour les mêmes série et période, donc laissées de côté : `cut' des nouvelles valeurs)"
+    if `revised' > 0 {
+        maplestats_say error ///
+            "(different from the values in memory, which stay: `revised' of those left out. After a revision, load the series again with clear to have the new ones)" ///
+            "(différentes des valeurs en mémoire, qui restent : `revised' de celles laissées de côté. Après une révision, rechargez la série avec clear pour avoir les nouvelles)"
+    }
+end
+
+* The dates and values of a variable, whatever the order of the rows, in s(signature): "" when
+* it has no values. The last name is the variable.
+
+program define maplestats_signature, sclass
+    sreturn clear
+    local variable : word `: word count `0'' of `0'
+    tempname held
+    quietly frame put `0', into(`held')
+    frame `held' {
+        quietly drop if missing(`variable')
+        if _N > 0 {
+            capture quietly recast double `0'
+            sort `0'
+            quietly _datasignature, nonames
+            sreturn local signature "`r(datasignature)'"
+        }
+    }
+    frame drop `held'
+end
+
+* Marks the values of each series that maplestats loaded, for a later append to know them.
+
+program define maplestats_stamp
+    gettoken time variables : 0
+    capture confirm variable `time', exact
+    if _rc {
+        exit
+    }
+    foreach variable of local variables {
+        capture confirm numeric variable `variable', exact
+        if _rc == 0 & !inlist("`variable'", "`time'", "vector_id") & ///
+            `"`: char `variable'[maplestats_series]'`: char `variable'[maplestats_basis]'`: char `variable'[maplestats_rows]'"' != "" {
+            maplestats_signature `time' `variable'
+            char `variable'[maplestats_held] `s(signature)'
+        }
+    }
+end
+
+* After append: rows that are twice in the data, or dates that now repeat.
+
+program define maplestats_repeated
+    args before time new
+    tempvar added place same
+    quietly generate byte `added' = _n > `before'
+    quietly generate double `place' = _n
+
+    * by does not take long text (strL): those rows are not compared.
+
+    capture bysort `new' (`added'): generate byte `same' = `added' & !`added'[1]
+    if _rc == 0 {
+        quietly count if `same'
+        if r(N) > 0 {
+            maplestats_say error ///
+                "(the same as rows already in memory: `r(N)' of the new rows; {help duplicates:duplicates drop} removes the repeated rows)" ///
+                "(identiques à des lignes déjà en mémoire : `r(N)' des nouvelles lignes ; {help duplicates:duplicates drop} retire les lignes répétées)"
+        }
+    }
+    sort `place'
+    if "`time'" != "" & "`time'" == "`: char _dta[_TStvar]'" {
+        capture isid `: char _dta[_TSpanel]' `time', missok
+        if _rc == 459 {
+            maplestats_say text ///
+                "(note: some dates are now on several rows, so {help tsset} does not take the data as they are; merge puts a series beside the others)" ///
+                "(note : des dates sont maintenant sur plusieurs lignes, et {help tsset} n'accepte plus les données telles quelles ; merge met une série à côté des autres)"
+        }
+    }
+    sort `place'
+    drop `added' `place'
+    capture drop `same'
 end
 
 program define maplestats_both
@@ -1128,20 +1613,21 @@ program define maplestats_series, sclass
                 `"le nom `name' est donné deux fois"'
             exit 198
         }
+        maplestats_not_table `"`item'"'
         local ids `ids' `item'
         local names `names' `name'
     }
     if "`given'" != "" {
         if `any' {
             maplestats_say error ///
-                `"choose rate=series or names()"' ///
-                `"choisissez rate=série ou names()"'
+                "name the series once: with rate=series, or with names()" ///
+                "nommez les séries une seule fois : avec rate=série, ou avec names()"
             exit 198
         }
         if `: word count `given'' != `: word count `ids'' {
             maplestats_say error ///
-                "option names(): `: word count `given'' names for `: word count `ids'' series" ///
-                "option names() : `: word count `given'' noms pour `: word count `ids'' séries"
+                "option names(): type one name for each series (names: `: word count `given''; series: `: word count `ids'')" ///
+                "option names() : tapez un nom par série (noms : `: word count `given'' ; séries : `: word count `ids'')"
             exit 198
         }
         confirm names `given'
@@ -1154,12 +1640,78 @@ program define maplestats_series, sclass
     }
 end
 
+* A table number where a series or a tool goes. Without hyphens it may be a vector.
+
+program define maplestats_not_table
+    args typed tool
+    if ustrregexm(`"`typed'"', "^[0-9]{2}-[0-9]{2}-[0-9]{4}(-[0-9]{2})?$") ///
+        | ("`tool'" != "" & ustrregexm(`"`typed'"', "^[0-9]{8}([0-9]{2})?$")) {
+        maplestats_say error ///
+            "`typed' is a table: type {stata maplestats table `typed'}" ///
+            "`typed' est un tableau : tapez {stata maplestats table `typed', lang(fr)}"
+        exit 198
+    }
+end
+
 * The first day of from() and the last day of to(), as the server reads them.
 
 program define maplestats_period, sclass
-    syntax [, last(string) from(string) to(string)]
+    syntax [, last(string) from(string) to(string) date(string) year(string) month(string) qtr(string)]
 
     sreturn clear
+
+    * date() is one period. year() with month() or qtr() is a range, of which Java keeps the
+    * periods named.
+
+    if "`date'" != "" {
+        if "`last'`from'`to'`year'`month'`qtr'" != "" | strtrim("`date'") == "." {
+            maplestats_say error ///
+                "option date(): type one period, such as 2020m1, without last(), from(), to(), year(), month() or qtr()" ///
+                "option date() : tapez une période, comme 2020m1, sans last(), from(), to(), year(), month() ni qtr()"
+            exit 198
+        }
+        local from "`date'"
+        local to "`date'"
+    }
+    if "`year'`month'`qtr'" != "" {
+        if "`last'`from'`to'" != "" {
+            maplestats_say error ///
+                "choose year(), with month() or qtr(), or from() and to(), or last()" ///
+                "choisissez year(), avec month() ou qtr(), ou from() et to(), ou last()"
+            exit 198
+        }
+        if "`year'" == "" | ("`month'" != "" & "`qtr'" != "") {
+            maplestats_say error ///
+                "type year() with month() or qtr(), not both: year(2020/2024) month(11)" ///
+                "tapez year() avec month() ou qtr(), pas les deux : year(2020/2024) month(11)"
+            exit 198
+        }
+        local typed_options
+        foreach option in year month qtr {
+            if "``option''" != "" {
+                local low = cond("`option'" == "year", 1800, 1)
+                local high = cond("`option'" == "year", 2199, cond("`option'" == "month", 12, 4))
+                capture numlist "``option''", integer range(>=`low' <=`high') sort
+                if _rc {
+                    maplestats_say error ///
+                        "option `option'(): type whole numbers from `low' to `high', such as `=cond("`option'" == "year", "2020/2024", "1/3")'" ///
+                        "option `option'() : tapez des nombres entiers de `low' à `high', comme `=cond("`option'" == "year", "2020/2024", "1/3")'"
+                    exit 198
+                }
+                local typed_options `typed_options' `option'(`=strtrim("``option''")')
+                local `option' `r(numlist)'
+            }
+        }
+        local from : word 1 of `year'
+        local to : word `: word count `year'' of `year'
+        local which = cond("`month'" != "", "month", cond("`qtr'" != "", "qtr", ""))
+        foreach quarter of local qtr {
+            local month `month' `=3 * `quarter' - 2' `=3 * `quarter' - 1' `=3 * `quarter''
+        }
+        if "`which'" != "" | `: list sizeof year' <= `to' - `from' {
+            local keep "`year'|`month'|`which'|`typed_options'"
+        }
+    }
     if "`last'" != "" & "`from'`to'" != "" {
         maplestats_say error ///
             `"choose last() or from() and to()"' ///
@@ -1222,8 +1774,8 @@ program define maplestats_period, sclass
         }
         if missing(`day') | `day' < td(01jan1600) {
             maplestats_say error ///
-                "option `side'(): `text' is not a year, quarter, month or day; type 2020, 2020q1, 2020m1 or 2020-01-31" ///
-                "option `side'() : `text' n'est pas une année, un trimestre, un mois ni un jour ; tapez 2020, 2020q1, 2020m1 ou 2020-01-31"
+                "option `=cond("`date'" == "", "`side'", "date")'(): `text' is not a year, quarter, month or day; type 2020, 2020q1, 2020m1 or 2020-01-31" ///
+                "option `=cond("`date'" == "", "`side'", "date")'() : `text' n'est pas une année, un trimestre, un mois ni un jour ; tapez 2020, 2020q1, 2020m1 ou 2020-01-31"
             exit 198
         }
         if ustrregexm("`text'", "^[0-9]{4}$") & `day' < td(01jan1800) {
@@ -1244,6 +1796,7 @@ program define maplestats_period, sclass
     if "`open'" != "" {
         sreturn local typed "from `s(from)'"
     }
+    sreturn local keep `"`keep'"'
 end
 
 * What vector and boc add when the caller's options say nothing else.
@@ -1641,26 +2194,35 @@ program define maplestats_deflate, rclass
         exit 198
     }
 
-    * The base is a year, a quarter or a month.
+    * The base is a year, a half-year, a quarter or a month.
 
     if strtrim("`base'") == "." {
-        maplestats_say error "option base(): type a year, a quarter or a month, such as 2020 or 2020m1" ///
-            "option base() : tapez une année, un trimestre ou un mois, comme 2020 ou 2020m1"
+        maplestats_say error "option base(): type a year, a half-year, a quarter or a month, such as 2020, 2020h1 or 2020m1" ///
+            "option base() : tapez une année, un semestre, un trimestre ou un mois, comme 2020, 2020h1 ou 2020m1"
         exit 198
     }
     * Its own message: the user typed base(), not from().
 
-    capture maplestats_period, from(`base') to(`base')
+    local half = ustrregexm(strlower(strtrim("`base'")), "^([0-9]{4})[ -]?[hs]([12])$")
+    if `half' {
+        local half_year = ustrregexs(1)
+        local half_end = 6 * real(ustrregexs(2))
+        local base "`half_year'h`=`half_end' / 6'"
+        capture maplestats_period, from(`half_year'm`=`half_end' - 5') to(`half_year'm`half_end')
+    }
+    else {
+        capture maplestats_period, from(`base') to(`base')
+    }
     if _rc {
-        maplestats_say error "option base(): type a year, a quarter or a month, such as 2020 or 2020m1" ///
-            "option base() : tapez une année, un trimestre ou un mois, comme 2020 ou 2020m1"
+        maplestats_say error "option base(): type a year, a half-year, a quarter or a month, such as 2020, 2020h1 or 2020m1" ///
+            "option base() : tapez une année, un semestre, un trimestre ou un mois, comme 2020, 2020h1 ou 2020m1"
         exit 198
     }
     local base_first = daily("`s(from)'", "YMD")
     local base_last = daily("`s(to)'", "YMD")
     if `base_first' == `base_last' {
-        maplestats_say error "option base(): type a year, a quarter or a month, such as 2020 or 2020m1" ///
-            "option base() : tapez une année, un trimestre ou un mois, comme 2020 ou 2020m1"
+        maplestats_say error "option base(): type a year, a half-year, a quarter or a month, such as 2020, 2020h1 or 2020m1" ///
+            "option base() : tapez une année, un semestre, un trimestre ou un mois, comme 2020, 2020h1 ou 2020m1"
         exit 198
     }
 
@@ -1696,9 +2258,10 @@ program define maplestats_deflate, rclass
         exit 111
     }
 
-    * The months each value covers, and a stop on what is not in current dollars.
+    * The months each value covers, and warnings on what is known not to be in current
+    * dollars: the user decides what to deflate.
 
-    javacall io.danielstats.maplestats.StataMain basis, jars(maplestats_0_6_12.jar)
+    javacall io.danielstats.maplestats.StataMain basis, jars(maplestats_0_6_19.jar)
     local dated = cond("`letter'" == "y", 12, cond("`letter'" == "h", 6, cond("`letter'" == "q", 3, 1)))
     local spans
     local longest 1
@@ -1752,7 +2315,7 @@ program define maplestats_deflate, rclass
     tempvar month cpi_value at_base index_base known_base
     local base_months = mofd(`base_last') - mofd(`base_first') + 1
     frame `cpi' {
-        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_12.jar)
+        javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_19.jar)
         local ms_after `"`macval(ms_sources)'"'
         local read "`ms_read'"
         local french = "`ms_lang'" == "fr"
@@ -1793,6 +2356,8 @@ program define maplestats_deflate, rclass
     local monthly = cond("`letter'" == "d", "mofd(`time')", cond("`letter'" == "m", "`time'", ///
         cond("`letter'" == "y", "(`time' - 1960) * 12", "`time' * `dated'")))
     local lacking
+    local deflated 0
+    local held 0
     local i 0
     foreach variable of local varlist {
         local new : word `++i' of `generate'
@@ -1861,8 +2426,29 @@ program define maplestats_deflate, rclass
         label variable `new' `"`macval(label)'`macval(tail)'`suffix'"'
         quietly count if !missing(`variable') & `touse'
         local known = r(N)
+        if `"`macval(ms_warning`i')'"' != "" {
+            display as error `"`=cond(`french', "Attention :", "Warning:")' `macval(ms_warning`i')'"'
+        }
         quietly count if !missing(`new')
         local shown = cond(r(N) < `known', "error", "text")
+        local deflated = `deflated' + r(N)
+        local held = `held' + `known'
+        local told = r(N) > 0 | `: word count `varlist'' > 1
+
+        * The dates whose whole period has no index: with by(), its places are named below.
+
+        local unmatched
+        if r(N) < `known' & "`by'" == "" {
+            quietly summarize `time' if `touse' & !missing(`variable') & missing(`new')
+            local unmatched = strtrim(string(r(min), "`: format `time''"))
+            if r(max) > r(min) {
+                local unmatched "`unmatched' - `=strtrim(string(r(max), "`: format `time''"))'"
+            }
+            quietly count if !missing(`new')
+        }
+        if `"`macval(ms_place`i')'"' == "" | `"`geography'`by'"' != "" {
+            local ms_place`i'
+        }
         if `french' {
             notes `new': `variable' en dollars de `base' : multiplié par l'Indice des prix à la ///
                 consommation moyen de `base' et divisé par celui de chaque période. Ensemble, ///
@@ -1873,8 +2459,19 @@ program define maplestats_deflate, rclass
                 notes `new': `warning'
                 display as error "`warning'"
             }
-            display as `shown' "(`new' : `variable' en dollars de `base', selon l'IPC " ///
+            if `"`macval(ms_warning`i')'"' != "" {
+                notes `new': Attention : `ms_warning`i''
+            }
+            if `told' display as `shown' "(`new' : `variable' en dollars de `base', selon l'IPC " ///
                 "d'ensemble, `lieu', d'après `time'; " r(N) " valeurs sur `known')"
+            if "`unmatched'" != "" & `told' {
+                display as error "(`new' est manquant là où l'IPC ne couvre pas toute la période : `unmatched')"
+            }
+            if `"`macval(ms_place`i')'"' != "" {
+                local warning `"`variable' porte sur `macval(ms_place`i')', déflaté avec l'IPC du Canada. Pour celui de ce lieu, ajoutez geography() ou by()."'
+                notes `new': `macval(warning)'
+                display as text `"(`macval(warning)')"'
+            }
         }
         else {
             notes `new': `variable' in `base' dollars: multiplied by the average Consumer ///
@@ -1885,8 +2482,19 @@ program define maplestats_deflate, rclass
                 notes `new': `warning'
                 display as error "`warning'"
             }
-            display as `shown' "(`new': `variable' in `base' dollars, by the all-items CPI, " ///
+            if `"`macval(ms_warning`i')'"' != "" {
+                notes `new': Warning: `ms_warning`i''
+            }
+            if `told' display as `shown' "(`new': `variable' in `base' dollars, by the all-items CPI, " ///
                 "`where', matched on `time'; " r(N) " of `known' values)"
+            if "`unmatched'" != "" & `told' {
+                display as error "(`new' is missing where the CPI does not cover the whole period: `unmatched')"
+            }
+            if `"`macval(ms_place`i')'"' != "" {
+                local warning `"`variable' is for `macval(ms_place`i')', deflated with Canada's CPI. For that place's own, add geography() or by()."'
+                notes `new': `macval(warning)'
+                display as text `"(`macval(warning)')"'
+            }
         }
     }
     if "`by'" != "" {
@@ -1904,6 +2512,21 @@ program define maplestats_deflate, rclass
         }
     }
 
+    * No new variable without a single value.
+
+    if `deflated' == 0 {
+        drop `generate'
+        if `held' == 0 {
+            maplestats_say error "`varlist': no values to deflate" "`varlist' : aucune valeur à déflater"
+            exit 2000
+        }
+        local dates = cond("`unmatched'" == "", "", " (`unmatched')")
+        maplestats_say error ///
+            "the Consumer Price Index does not cover the whole period of any value of `varlist'`dates'" ///
+            "l'indice des prix à la consommation ne couvre la période entière d'aucune valeur de `varlist'`dates'"
+        exit 459
+    }
+
     foreach new of local generate {
         char `new'[maplestats_basis] 0|real|0|0|
     }
@@ -1911,9 +2534,9 @@ program define maplestats_deflate, rclass
     * maplestats code says that its script does not make these.
 
     char _dta[maplestats_deflated] `: char _dta[maplestats_deflated]' `generate'
-    javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_12.jar)
+    javacall io.danielstats.maplestats.StataMain sources, jars(maplestats_0_6_19.jar)
     local ms_before `"`macval(ms_sources)'"'
-    javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_12.jar)
+    javacall io.danielstats.maplestats.StataMain join, jars(maplestats_0_6_19.jar)
 
     return local geography `"`macval(where)'"'
     return local base "`base'"
@@ -1924,7 +2547,7 @@ end
 program define maplestats_plan, rclass
     syntax anything(name=query id="question" everything) [, lang(string)]
 
-    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_6_12.jar)
+    javacall io.danielstats.maplestats.StataMain plan, jars(maplestats_0_6_19.jar)
     return local tools `"`macval(ms_tools)'"'
 end
 
@@ -1967,7 +2590,7 @@ program define maplestats_code, rclass
     maplestats_filename, saving(`saving') `replace' suffix(``language'')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_6_12.jar)
+    javacall io.danielstats.maplestats.StataMain code, jars(maplestats_0_6_19.jar)
     return local filename `"`filename'"'
     return local packages `"`macval(ms_packages)'"'
     return local method `"`macval(ms_method)'"'
@@ -1985,7 +2608,7 @@ program define maplestats_cite, rclass
     maplestats_filename, saving(`saving') `replace' suffix(`suffix')
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_6_12.jar)
+    javacall io.danielstats.maplestats.StataMain cite, jars(maplestats_0_6_19.jar)
     return local filename `"`filename'"'
     return scalar N = `ms_n'
 end
@@ -1996,7 +2619,7 @@ program define maplestats_raw, rclass
     maplestats_filename, saving(`saving') `replace' suffix(json)
     local filename `"`s(filename)'"'
 
-    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_6_12.jar)
+    javacall io.danielstats.maplestats.StataMain raw, jars(maplestats_0_6_19.jar)
     return local filename `"`filename'"'
     return local tool "`tool'"
 end

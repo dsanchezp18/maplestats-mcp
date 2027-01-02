@@ -1,3 +1,24 @@
+# maplestats 0.1.5
+
+* Two results joined by `ref_date` keep one `date`, after it, instead of `date.x`
+  and `date.y`. A `date` that differs from `ref_date` is kept as `dplyr` keeps it.
+* `maple_download()` returns an `arrow` Dataset again. A table cached by an earlier
+  version is written again once, with `date`.
+* `right_join()` and `full_join()` on a downloaded table keep its citation.
+
+# maplestats 0.1.4
+
+* Results with a `ref_date` also have a `date` column (a `Date`) right after it, as
+  in `cansim`, and `filter()` reads it as it reads `ref_date`. `ref_date` is
+  unchanged, and a `date` column the result already has is kept.
+
+# maplestats 0.1.3
+
+* `maple_deflate()` puts a column in the dollars of a year, quarter or month, by the
+  all-items Consumer Price Index for Canada or an index you give. It deflates
+  whatever you choose, and warns when the column is already real, is not an amount
+  of money or has no known unit.
+
 # maplestats 0.1.2
 
 * `maple_table()`, `maple_members()`, `maple_series()`, `maple_download()` and
@@ -22,6 +43,21 @@
 * `maple_cmhc()` gives a `ref_date` for quarters ("2026/Q3"), years and periods such
   as "Oct 2026".
 * `status` gives the reason a value is withheld for confidentiality, not "normal".
+* `filter()` on a collected tibble no longer reads a variable of yours in place of a
+  column with the same name, which could drop rows without a word.
+* A misspelled `aggregation` or `frequency` is an error; a misspelled `aggregation`
+  gave the average.
+* Dates written as text (`ref_date >= "2024-03"`) work in `filter()` on a collected
+  tibble and on `maple_download()`. A date that cannot be read, several dates where one
+  is expected, and missing values stop with a clear error.
+* `maple_citation()` works on a `maple_download()` table after `filter()` and the like,
+  and after `collect()`. A Bank of Canada citation names the Bank, the series and the
+  date retrieved.
+* A query that failed once and then ran no longer repeats its old error.
+* A failed source that lists several names no longer stops `maple_get_data()`.
+* `maple_download()` leaves no empty cache folder for a table that does not exist.
+* More `dplyr` verbs say to `collect()` a query first. The help pages say which
+  functions need the MapleStats server.
 
 # maplestats 0.1.1
 

@@ -17,9 +17,13 @@ from zoneinfo import ZoneInfo
 
 from maplestats_mcp.modules.boc import client as boc
 from maplestats_mcp.modules.calc import compute
+from maplestats_mcp.modules.calc import deflate as deflation
 from maplestats_mcp.modules.calc.compute import Loaded
 from maplestats_mcp.modules.calc.schemas import (
     ChangeCountResult,
+    DeflatedPoint,
+    DeflatedSeries,
+    DeflateResult,
     GrowthResult,
     InputSeries,
     RankEntry,
@@ -63,6 +67,9 @@ from maplestats_mcp.shared.transform import (
 
 MAX_RANKED = 60
 MAX_LATEST_N = 120
+MAX_DEFLATED = 10
+# All-items CPI, Canada, monthly, not seasonally adjusted (18-10-0004, coordinate 2.2).
+ALL_ITEMS_CPI = 41690973
 _VALET_URL = "https://www.bankofcanada.ca/valet/observations/{name}/json"
 _VALET_URL_FR = "https://www.banqueducanada.ca/valet/observations/{name}/json"
 # Valet's metadata.frequency words (seen live 2026-11-07: "Business daily",
@@ -208,7 +215,14 @@ def _statcan_loaded(
     rate = is_rate_series(
         unit, (info or {}).get("memberUomCode"), ctx.series_title if ctx else None
     )
-    return Loaded(info=input_series, points=points, rate=rate, flags=flags)
+    return Loaded(
+        info=input_series,
+        points=points,
+        rate=rate,
+        flags=flags,
+        table_title=ctx.table_title if ctx else None,
+        two_ends=any(o.ref_period_span for o in series.observations),
+    )
 
 
 async def load_statcan(
@@ -273,10 +287,10 @@ async def load_boc(
         raise compute.error(
             lang,
             f"The window holds more {name} observations than one Valet read returns, so the "
-            "count would miss its start. Fix: shorten the window (start, end), for example to "
+            "result would miss its start. Fix: shorten the window (start, end), for example to "
             "ten years of a daily series.",
             f"La fenêtre contient plus d'observations de {name} qu'une lecture Valet n'en "
-            "renvoie : le compte manquerait le début. Solution : raccourcissez la fenêtre "
+            "renvoie : il manquerait le début. Solution : raccourcissez la fenêtre "
             "(start, end), par exemple à dix ans pour une série quotidienne.",
         )
     info = result.series.get(name) or next(iter(result.series.values()), None)
@@ -667,6 +681,164 @@ async def summary(
             else []
         ),
         provenance=_provenance(loaded, "calc.SummaryResult", lang),
+    )
+
+
+async def deflate(
+    series: list[SeriesRef],
+    *,
+    base: str,
+    price_index: SeriesRef | None,
+    start: str | None,
+    end: str | None,
+    latest_n: int | None,
+    lang: str,
+) -> DeflateResult:
+    lang = normalize_lang(lang)
+    wds.use_lang(lang)
+    deflation.base_period(base, lang)
+    if not 1 <= len(series) <= MAX_DEFLATED:
+        raise compute.error(
+            lang, f"Give 1 to {MAX_DEFLATED} series.", f"Donnez de 1 à {MAX_DEFLATED} séries."
+        )
+    if latest_n is not None and not 1 <= latest_n <= MAX_LATEST_N:
+        raise compute.error(
+            lang,
+            f"latest_n must be 1 to {MAX_LATEST_N}; for a longer window give start.",
+            f"latest_n doit aller de 1 à {MAX_LATEST_N} ; pour plus long, donnez start.",
+        )
+    first, last = compute.window(start, end, lang)
+    ranged = first is not None or last is not None
+    loaded = await load(
+        series,
+        first=first,
+        last=last,
+        latest_n=None if ranged else latest_n or 12,
+        lang=lang,
+        whole_window=ranged,
+    )
+    if ranged and latest_n is not None:
+        for one in loaded:
+            one.points = one.points[-latest_n:]
+    index_first, index_last = deflation.span(loaded, base, lang)
+    (index,) = await load(
+        [price_index or SeriesRef(vector_id=ALL_ITEMS_CPI)],
+        first=index_first,
+        last=max(index_first, min(index_last, _today())),
+        latest_n=None,
+        lang=lang,
+        whole_window=True,
+    )
+    at_base = deflation.base_average(index, base, lang)
+
+    warnings: list[str] = []
+    notes: list[str] = []
+    flagged: list[str] = []
+    unmatched: list[str] = []
+    results: list[DeflatedSeries] = []
+    if deflation.basis(index) != "index":
+        unit = index.info.unit or pick(lang, "no unit published", "aucune unité publiée")
+        warnings.append(
+            pick(
+                lang,
+                f"The price index given, {index.info.id}, does not look like a price index "
+                f"({unit}): check it before using the result.",
+                f"L'indice de prix fourni, {index.info.id}, ne semble pas être un indice de prix "
+                f"({unit}) : vérifiez-le avant d'utiliser le résultat.",
+            )
+        )
+    for one in loaded:
+        kind = deflation.basis(one)
+        if (text := deflation.warning(one, kind, lang)) is not None:
+            warnings.append(text)
+        if one.two_ends:
+            warnings.append(
+                pick(
+                    lang,
+                    f"The periods of {one.info.id} have two ends (a fiscal or school year); the "
+                    "price index used is that of the calendar year of each date shown.",
+                    f"Les périodes de {one.info.id} ont deux bornes (exercice ou année scolaire) "
+                    "; l'indice de prix utilisé est celui de l'année civile de chaque date "
+                    "affichée.",
+                )
+            )
+        points: list[DeflatedPoint] = []
+        missing: list[str] = []
+        for period, day, value, level, real in deflation.rows(one, index, at_base, lang):
+            status = one.flags.get(day)
+            points.append(
+                DeflatedPoint(
+                    period=period, value=value, price_index=level, real_value=real, status=status
+                )
+            )
+            if status:
+                flagged.append(f"{one.info.id} {period} ({status})")
+            if value is not None and real is None:
+                missing.append(period)
+        if missing:
+            ends = missing[0] if len(missing) == 1 else f"{missing[0]} … {missing[-1]}"
+            unmatched.append(f"{one.info.id}: {len(missing)} ({ends})")
+        if price_index is None and (one.info.geography or "Canada") != "Canada":
+            notes.append(
+                pick(
+                    lang,
+                    f"{one.info.id} is for {one.info.geography}, deflated with Canada's CPI. For "
+                    "that place's own, pass its All-items series of table 18-10-0004 as "
+                    "price_index.",
+                    f"{one.info.id} porte sur {one.info.geography}, déflaté avec l'IPC du Canada. "
+                    "Pour celui de ce lieu, passez sa série « Ensemble » du tableau 18-10-0004 "
+                    "dans price_index.",
+                )
+            )
+        unit = compute.full_unit(one) or pick(lang, "unit not published", "unité non publiée")
+        results.append(
+            DeflatedSeries(
+                series=one.info,
+                basis=kind,
+                unit=pick(lang, f"{unit}, at {base} prices", f"{unit}, aux prix de {base}"),
+                points=points,
+            )
+        )
+    if all(p.real_value is None for d in results for p in d.points):
+        known = [day for day, level in index.points if level is not None]
+        ids = ", ".join(s.info.id for s in loaded)
+        raise compute.not_found(
+            lang,
+            f"No period of {ids} has both a value and a complete price index "
+            f"({index.info.id}, read up to {max(known).isoformat()}). Fix: give an earlier "
+            "start and end, a larger latest_n, or another price index.",
+            f"Aucune période de {ids} n'a à la fois une valeur et un indice de prix complet "
+            f"({index.info.id}, lu jusqu'au {max(known).isoformat()}). Solution : donnez start "
+            "et end plus tôt, un latest_n plus grand ou un autre indice de prix.",
+        )
+    if unmatched:
+        notes.append(
+            pick(
+                lang,
+                "Values left without a real value, because the price index is not published for "
+                f"their whole period: {'; '.join(unmatched)}.",
+                "Valeurs sans valeur réelle, l'indice de prix n'étant pas publié pour toute leur "
+                f"période : {'; '.join(unmatched)}.",
+            )
+        )
+    notes.extend(compute.flag_note(flagged, lang))
+    return DeflateResult(
+        warnings=warnings,
+        base=base,
+        base_index=at_base,
+        price_index=index.info,
+        deflated=results,
+        formula=pick(
+            lang,
+            f"real value = value × average of {index.info.id} over {base} "
+            f"({compute.number(at_base, lang)}) ÷ its average over each value's own period (the "
+            "month, for a day or a week). Values in full units.",
+            f"valeur réelle = valeur × moyenne de {index.info.id} sur {base} "
+            f"({compute.number(at_base, lang)}) ÷ sa moyenne sur la période de chaque valeur (le "
+            "mois, pour un jour ou une semaine). Valeurs en unités entières.",
+        ),
+        notes=notes,
+        provenance=_provenance([*loaded, index], "calc.DeflateResult", lang),
     )
 
 
@@ -1122,4 +1294,4 @@ async def count_changes(
     )
 
 
-__all__ = ["count_changes", "growth", "load", "rank", "ratio"]
+__all__ = ["count_changes", "deflate", "growth", "load", "rank", "ratio"]

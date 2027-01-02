@@ -4,6 +4,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.regex.Pattern;
 
 /**
@@ -61,6 +63,12 @@ public final class Shape {
     /** Full series titles by field, for the ones a label cuts. */
     public final Map<String, String> titles = new LinkedHashMap<>();
 
+    /** The place each series is for, when the source says it. */
+    public final Map<String, String> places = new LinkedHashMap<>();
+
+    /** Which series each field holds, and how it was computed: the same in both languages when published. */
+    public final Map<String, String> identities = new LinkedHashMap<>();
+
     /** Fields left out because they are not among the main ones. */
     public final List<String> dropped = new ArrayList<>();
 
@@ -76,18 +84,36 @@ public final class Shape {
     /** Whether the series come in more than one frequency. */
     public boolean mixed = false;
 
+    /** The frequencies that the series say they have. */
+    private final Set<String> lengths = new LinkedHashSet<>();
+
     /** What deflate needs to know of each variable of values (see Basis). */
     public final Map<String, String> basis = new LinkedHashMap<>();
 
-    /** The vectors in constant dollars, of a result with one variable for all; null when rows cannot say. */
+    /** "vector=problem" for series that only their members or table tell apart from current dollars; null when rows cannot say. */
     public List<String> real;
 
     public Shape(Object payload, List<Map<String, Object>> records, boolean all, boolean wide) {
+        this(payload, records, all, wide, new Periods(""));
+    }
+
+    Shape(Object payload, List<Map<String, Object>> records, boolean all, boolean wide, Periods periods) {
         rows = records;
         Set<String> fields = fields();
         boolean vectors = fields.containsAll(Arrays.asList("vector_id", "ref_period", "value"))
                 && fields.stream().anyMatch(field -> field.startsWith("context."));
         frequency = frequency(payload, vectors);
+
+        // Only now: what is left of the dates would not show the frequency.
+        if (!periods.typed.isEmpty()) {
+            periods.check(frequency);
+            lengths.forEach(periods::check);
+            String time = first(TIME, fields);
+            rows = rows.stream().filter(row -> periods.keeps(Json.text(row.get(time)))).collect(Collectors.toList());
+            if (rows.isEmpty()) {
+                throw Periods.none(periods.typed);
+            }
+        }
         if (vectors) {
             vectorBasis(payload, wide);
             describeVectors();
@@ -100,6 +126,12 @@ public final class Shape {
                     row.put("status", row.getOrDefault("security_level", "suppressed"));
                 }
             }
+        } else if (fields.containsAll(Arrays.asList("vector_id", "ref_period", "value"))) {
+
+            // Statistics Canada did not say what the series are.
+            String unsaid = Basis.write(0, "unit", false, false, "");
+            basis.put("value", unsaid);
+            rows.forEach(row -> basis.put("v" + Json.text(row.get("vector_id")), unsaid));
         }
         describeNamedSeries(payload);
         namedBasis(payload);
@@ -135,7 +167,19 @@ public final class Shape {
             found.clear();
             named.values().forEach(series -> found.add(canonical(Json.text(Json.object(series).get("frequency")), occasional)));
         }
+        lengths.addAll(found);
         mixed = found.size() > 1;
+
+        // A yearly and a monthly series of the Bank: the dates count months.
+        List<String> units = Arrays.asList("%tm", "%tq", "%th", "%ty");
+        if (!named.isEmpty() && mixed && found.stream().allMatch(word -> units.contains(Dates.unit(word)))) {
+            String step = seen();
+            if (step != null) {
+                mixed = false;
+                return Stream.concat(found.stream(), Stream.of(step).filter(word -> !word.isEmpty()))
+                        .min(Comparator.comparingInt(word -> units.indexOf(Dates.unit(word)))).get();
+            }
+        }
         String only = found.size() == 1 ? found.iterator().next() : "";
         if (!vectors && named.isEmpty() || !found.contains("") && !(vectors && found.isEmpty())) {
             return only;
@@ -148,7 +192,6 @@ public final class Shape {
         }
         String said = found.isEmpty() ? "" : found.iterator().next();
         String seen = seen();
-        List<String> units = Arrays.asList("%tm", "%tq", "%th", "%ty");
         int coarse = units.indexOf(Dates.unit(said));
         mixed = coarse >= 0 && (seen == null || !seen.isEmpty() && units.indexOf(Dates.unit(seen)) < coarse);
 
@@ -173,6 +216,8 @@ public final class Shape {
                 return "semi-annual";
             case 12:
                 return "annual";
+            case 0:
+                return word.toLowerCase(Locale.ROOT).matches("business daily|quotidienne?") ? "daily" : word;
             default:
                 if (word.toLowerCase(Locale.ROOT).startsWith("occasion")) {
                     occasional[0] = true;
@@ -266,7 +311,7 @@ public final class Shape {
             row.remove("context.transform");
         }
         Set<String> formulas = new LinkedHashSet<>(vectorFormulas.values());
-        computed = formulas.size() == 1 ? formulas.iterator().next() : "";
+        computed = String.join("; ", formulas);
         Set<String> units = new LinkedHashSet<>();
         vectorUnits.forEach((id, unit) -> units.add(measure(unit, vectorTransforms.get(id))));
         String shared = units.size() == 1 ? units.iterator().next() : "";
@@ -285,6 +330,7 @@ public final class Shape {
                 labels.put("values." + name, label(title, measure(unit, Json.text(series.get("transform")))));
                 titles.put("values." + name, title(title, unit, Json.text(series.get("computed"))));
             }
+            identities.put("values." + name, (name + " " + Json.text(series.get("computed"))).trim());
         });
     }
 
@@ -322,10 +368,11 @@ public final class Shape {
             boolean span = TWO_ENDS.matcher(note).find();
             if (wide) {
                 basis.put("v" + id, Basis.write(months, problem, span, false, unit));
+                places.put("v" + id, Json.text(row.get("context.geography")));
                 return;
             }
-            if (problem.equals("real")) {
-                constant.add(id);
+            if (!problem.isEmpty() && !problem.equals(Basis.problem(unit, "", ""))) {
+                constant.add(id + "=" + problem);
             }
 
             // A change in percent keeps the unit of its level in its rows.
@@ -352,9 +399,19 @@ public final class Shape {
             String transform = Json.text(series.get("transform"));
             String problem = transform.contains("pct_change") ? "percent" : transform.equals("index") ? "index"
                     : Basis.problem(unit, Json.text(series.get("label")), "");
-            basis.put("values." + name, Basis.write(Math.max(0, Basis.months(Json.text(series.get("frequency")))),
+            String word = Json.text(series.get("frequency"));
+            basis.put("values." + name, Basis.write(word.isEmpty() ? spacing("values." + name) : Math.max(0, Basis.months(word)),
                     problem, false, false, unit));
         });
+    }
+
+    /** The months between the dates that have a value of this field, for a result that gives no frequency. */
+    private int spacing(String field) {
+        String time = first(TIME, fields());
+        List<String> dates = rows.stream().filter(row -> row.get(field) != null)
+                .map(row -> Json.text(row.get(time))).collect(Collectors.toList());
+        String step = dates.isEmpty() ? null : steps(dates);
+        return step == null ? 0 : Basis.months(step);
     }
 
     /** One line for each Statistics Canada series: its vector, title and unit. */
@@ -503,6 +560,7 @@ public final class Shape {
             labels.put("v" + id, label(distinct.isEmpty() ? title : String.join("; ", distinct),
                     measure(unit, vectorTransforms.get(id))));
             titles.put("v" + id, title(title, unit, vectorFormulas.get(id)));
+            identities.put("v" + id, ("v" + id + " " + Json.text(vectorFormulas.get(id))).trim());
         });
     }
 
@@ -533,6 +591,10 @@ public final class Shape {
                 String known = basis.remove(field);
                 if (known != null) {
                     basis.put(name, known);
+                }
+                String identity = identities.remove(field);
+                if (identity != null) {
+                    identities.put(name, identity);
                 }
                 String title = titles.remove(field);
                 if (title != null) {

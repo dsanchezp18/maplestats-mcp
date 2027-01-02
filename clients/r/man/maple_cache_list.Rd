@@ -12,18 +12,18 @@ maple_cache_clear(table = NULL, cache_dir = download_cache())
 \arguments{
 \item{cache_dir}{Where the Parquet copies are kept.}
 
-\item{table}{A table number such as `"18-10-0004"` to remove only that
-table, or `NULL` for every copy.}
+\item{table}{A table number such as \code{"18-10-0004"} to remove only that
+table, or \code{NULL} for every copy.}
 }
 \value{
-`maple_cache_list()` gives a tibble with one row per copy: `table`,
-  `lang`, `title`, `size_mb`, `downloaded` and `path`.
-  `maple_cache_clear()` returns the removed paths, invisibly.
+\code{maple_cache_list()} gives a tibble with one row per copy: \code{table},
+\code{lang}, \code{title}, \code{size_mb}, \code{downloaded} and \code{path}.
+\code{maple_cache_clear()} returns the removed paths, invisibly.
 }
 \description{
 The copies stay until you remove them. They are in the folder named by the
-`MAPLESTATS_CACHE` environment variable, else in
-`tools::R_user_dir("maplestats", "cache")`.
+\code{MAPLESTATS_CACHE} environment variable, else in
+\code{tools::R_user_dir("maplestats", "cache")}.
 }
 \examples{
 maple_cache_list()

@@ -1,0 +1,1323 @@
+{
+ "tools": {
+  "wds_get_cube_metadata": {
+   "name": "wds_get_cube_metadata",
+   "description": "Get metadata for one StatCan table: dimensions, member trees,\nfrequency, date range, and footnotes.\n\nUse for: understanding a table's structure before requesting data,\nfinding the member IDs that make up a coordinate. `product_id` is\nthe 8-digit productId or the table number (18-10-0004,\n18-10-0004-01). Large tables have thousands of members, so each\ndimension returns at most `member_limit` members (default 100) and\nat most `footnote_limit` distinct footnotes come back (default 10; a\nnote WDS repeats under several ids comes once, with `same_text_ids`);\nprovenance.limits says what was cut. Narrow with `dimension` (its position or\nits name, e.g. 1 or \"Geography\"),\n`member_query` (words in a member name) and `member_offset`.\nKeywords: statcan, metadata, dimensions, members, productId, cube,\nstructure, footnotes, wds, coordinate, table number.\nMots-clés : Statistique Canada, métadonnées, dimensions, membres,\nstructure du tableau, notes de bas de page, coordonnée, numéro de\ntableau, description du tableau.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "product_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "dimension": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "member_query": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "member_limit": {
+      "default": 100,
+      "type": "integer"
+     },
+     "member_offset": {
+      "default": 0,
+      "type": "integer"
+     },
+     "footnote_limit": {
+      "default": 10,
+      "type": "integer"
+     },
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "product_id"
+    ],
+    "type": "object"
+   }
+  },
+  "wds_get_data_from_cube_coord": {
+   "name": "wds_get_data_from_cube_coord",
+   "description": "Get values from a StatCan table in one call: table number plus member\nnames (`members`), latest N or a period range; no metadata call needed.\nAlso takes coordinates, and computes a change, growth rate, index or\naggregate.\n\n`members` is {\"Geography\": \"Alberta\", \"Gender\": \"Total - Gender\"}, names\nin English or French; a list gives several series. A dimension left out\nis filled only with its total or the headline choice (15 years and over,\nEstimate, monthly Seasonally adjusted), listed in `filled_dimensions`;\notherwise the error lists every dimension still needed with its choices. `start_period` /\n`end_period` (\"2020\", \"2020-01\", \"2020-Q1\") replace `latest_n`. A\ncoordinate is member ids joined by dots, one per dimension (\"2.2\").\n\nUse for: fetching data when you have a productId/coordinate but not\nyet the vector ID, including year-over-year or period-to-period\nchanges. For several series of one table (every province, several\ncomponents), pass them all at once in `coordinates` (up to 300, one\nrequest) instead of one call per coordinate; each comes back in\n`series`, in the order given, and any WDS cannot serve is listed in\n`failed` with the reason. With one `coordinate` the series is at the\ntop level, as before.\n`status`, `symbol` and `security_level` decode the codes.\n`latest_n` counts periods at the output frequency.\n`transform` computes a change from the published levels: diff\n(x_t - x_{t-1}), pct_change, yoy_diff, yoy_pct_change (year-over-year,\nagainst the same period a year earlier: 12-month CPI inflation),\nannualized_pct_change, index (100 at `index_base`, e.g. \"2020\"), or\nmoving_average (trailing average over `window` periods); `window`\nwith a change averages the change.\n`frequency` (\"monthly\", \"quarterly\", \"annual\") first aggregates with\n`aggregation` (average, sum, end_of_period). A percent change of a\nseries already in percent or a rate (unemployment rate, bank rate)\ncomes back as the change in percentage points, and says so. Enough\nhistory is fetched for the lag; `observations` keep the published\nvalues and `transformed` holds the computed ones with their formula\nand unit.\nA challenged WDS gets a labelled stand-in.\nKeywords: statcan, coordinate, coordinates, table series, every\nprovince, observations, latest, data, wds, productId, Statistics\nCanada, year-over-year, percent change, growth rate, quarterly\naverage, annual average, moving average, rolling average.\nMots-clés : Statistique Canada, coordonnée, plusieurs coordonnées,\nplusieurs séries, toutes les provinces, observations, dernières\ndonnées, données récentes, numéro de tableau, tableau, dernières\npériodes, variation annuelle, variation en pourcentage, taux de\ncroissance, moyenne trimestrielle, moyenne mobile.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "product_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string"
+       }
+      ]
+     },
+     "coordinate": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "latest_n": {
+      "default": 12,
+      "type": "integer"
+     },
+     "transform": {
+      "default": "level",
+      "enum": [
+       "level",
+       "diff",
+       "pct_change",
+       "yoy_diff",
+       "yoy_pct_change",
+       "annualized_pct_change",
+       "index",
+       "moving_average"
+      ],
+      "type": "string"
+     },
+     "frequency": {
+      "anyOf": [
+       {
+        "enum": [
+         "monthly",
+         "quarterly",
+         "annual"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aggregation": {
+      "default": "average",
+      "enum": [
+       "average",
+       "sum",
+       "end_of_period"
+      ],
+      "type": "string"
+     },
+     "index_base": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "window": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     },
+     "coordinates": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "members": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "integer"
+          },
+          {
+           "items": {
+            "anyOf": [
+             {
+              "type": "string"
+             },
+             {
+              "type": "integer"
+             }
+            ]
+           },
+           "type": "array"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "start_period": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "end_period": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "product_id"
+    ],
+    "type": "object"
+   }
+  },
+  "wds_get_data_from_vectors": {
+   "name": "wds_get_data_from_vectors",
+   "description": "Get the latest N observations for one or more StatCan vectors,\noptionally as a computed change (year-over-year, period-to-period),\ngrowth rate, index or quarterly/annual aggregate.\n\nUse for: getting the data for one or more StatCan vectors (recent\nvalues of known time series, such as a Labour Force Survey\nunemployment rate or employment vector), and\nyear-over-year inflation from the CPI (the latest Canadian inflation\nrate, Canada or a province), monthly or annualized growth,\nor a quarterly average of a monthly series. Results come back\ninline, so this suits a handful of series; for a whole table or\nhundreds of vectors use wds_get_full_table_download. Vectors WDS\ncannot serve are listed in `failed`; the others still come back.\nscalarFactorCode is NOT pre-applied to value: multiply `value` by\nthe observation's `scale_multiplier` for a scaled figure. `status`,\n`symbol` and `security_level` decode the codes (e.g. \"use with\ncaution\", \"preliminary\"). `latest_n` counts periods at the output\nfrequency.\n`transform` (diff, pct_change, yoy_diff, yoy_pct_change,\nannualized_pct_change, index, moving_average: trailing average over\n`window` periods; `window` with a change averages the change) and\n`frequency` with `aggregation`\ncompute from the published levels; a series already in percent gets\npercentage-point changes. `transformed` holds the computed values\nwith their formula.\nA challenged WDS gets a labelled stand-in.\nKeywords: statcan, vector, observations, latest, data, time series,\nwds, values, year-over-year, yoy, inflation rate, CPI inflation, percent change,\ngrowth rate, annualized, quarterly average, annual average, index,\nmoving average, rolling average.\nMots-clés : Statistique Canada, vecteur, observations, dernières\ndonnées, données récentes, série chronologique, valeurs, dernières\npériodes, variation annuelle, glissement annuel, taux d'inflation, inflation de l'IPC,\nvariation en pourcentage, taux de croissance, moyenne trimestrielle,\nmoyenne annuelle, indice, moyenne mobile.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "vector_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "latest_n": {
+      "default": 12,
+      "type": "integer"
+     },
+     "transform": {
+      "default": "level",
+      "enum": [
+       "level",
+       "diff",
+       "pct_change",
+       "yoy_diff",
+       "yoy_pct_change",
+       "annualized_pct_change",
+       "index",
+       "moving_average"
+      ],
+      "type": "string"
+     },
+     "frequency": {
+      "anyOf": [
+       {
+        "enum": [
+         "monthly",
+         "quarterly",
+         "annual"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aggregation": {
+      "default": "average",
+      "enum": [
+       "average",
+       "sum",
+       "end_of_period"
+      ],
+      "type": "string"
+     },
+     "index_base": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "window": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "vector_ids"
+    ],
+    "type": "object"
+   }
+  },
+  "wds_get_data_by_reference_period_range": {
+   "name": "wds_get_data_by_reference_period_range",
+   "description": "Get observations for vectors between two dates (a time series for a\nvector over a reference-period range), optionally as a computed\nchange, growth rate, index or quarterly/annual aggregate.\n\nUse for: retrieving a specific historical window (e.g. 2015-01-01 to\n2020-12-01) rather than \"latest N\", and year-over-year inflation or\ngrowth over that window. `start_ref_period`/`end_ref_period`\nare \"YYYY-MM-DD\"; a \"YYYY-MM\" month is widened to its first/last\nday. Results come back inline, so this suits a handful of series;\nfor hundreds use wds_get_full_table_download. Vectors WDS cannot\nserve are listed in `failed`.\n`transform` computes a change from the published levels: diff\n(x_t - x_{t-1}), pct_change, yoy_diff, yoy_pct_change (year-over-year,\nagainst the same period a year earlier: 12-month CPI inflation),\nannualized_pct_change, index (100 at `index_base`, e.g. \"2020\"), or\nmoving_average (trailing average over `window` periods); `window`\nwith a change averages the change.\n`frequency` (\"monthly\", \"quarterly\", \"annual\") first aggregates with\n`aggregation` (average, sum, end_of_period). A percent change of a\nseries already in percent or a rate (unemployment rate, bank rate)\ncomes back as the change in percentage points, and says so. Enough\nhistory is fetched for the lag; `observations` keep the published\nvalues and `transformed` holds the computed ones with their formula\nand unit.\nKeywords: statcan, reference period, range, between two dates, time\nseries for a vector, history, vectors, wds, date range, Statistics\nCanada, year-over-year, inflation, percent change, growth rate,\nannual average, moving average, rolling average.\nMots-clés : Statistique Canada, période de référence, plage, plage de\ndates, historique, vecteurs, données historiques, série chronologique\nentre deux dates, variation annuelle, glissement annuel, taux\nd'inflation, taux de croissance, moyenne annuelle, moyenne mobile.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "vector_ids": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     "start_ref_period": {
+      "type": "string"
+     },
+     "end_ref_period": {
+      "type": "string"
+     },
+     "transform": {
+      "default": "level",
+      "enum": [
+       "level",
+       "diff",
+       "pct_change",
+       "yoy_diff",
+       "yoy_pct_change",
+       "annualized_pct_change",
+       "index",
+       "moving_average"
+      ],
+      "type": "string"
+     },
+     "frequency": {
+      "anyOf": [
+       {
+        "enum": [
+         "monthly",
+         "quarterly",
+         "annual"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aggregation": {
+      "default": "average",
+      "enum": [
+       "average",
+       "sum",
+       "end_of_period"
+      ],
+      "type": "string"
+     },
+     "index_base": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "window": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "vector_ids",
+     "start_ref_period",
+     "end_ref_period"
+    ],
+    "type": "object"
+   }
+  },
+  "boc_get_observations": {
+   "name": "boc_get_observations",
+   "description": "Get observations for one or more Bank of Canada Valet series,\noptionally as a computed change, growth rate, index or monthly,\nquarterly or annual aggregate.\n\nUse for: the history of exchange rates (USD/CAD, EUR/CAD: the\nCanadian dollar against the US dollar, the euro and other\ncurrencies), interest rates (policy rate, prime rate, bond yields),\nCPI and inflation, or commodity prices, for several series in one call\n(series_names=[\"FXUSDCAD\", \"FXEURCAD\"]); and from them a\nyear-over-year change, a monthly average exchange rate or the change\nin the policy rate. Pass `start_date`/`end_date` (\"YYYY-MM-DD\") or one\n`recent*` window, not both; with neither, the 30 most recent dates\ncome back (provenance.limits says how many were left out). Series of\ndifferent frequencies come back in separate rows: read each row's\n`values` keys. A non-numeric value is null, with its text in\n`non_numeric`. Each `series` entry has `status`, `last_observation`\nand `successor` (the noon rate IEXE0101 ended 2017-04-28); FX* rates\nare indicative daily averages, not transactional rates. `transform`\n(diff, pct_change, yoy_diff, yoy_pct_change, annualized_pct_change,\nindex, moving_average over `window` periods) and `frequency` with\n`aggregation` compute from the published levels (a daily series needs\n`frequency` for a year-over-year change; a series in percent gets\npercentage-point changes); `transformed` holds them with the formula.\nKeywords: bank of canada, boc, valet, observations, exchange rate,\nUSD/CAD, EUR/CAD, Canadian dollar, US dollar, euro, interest rate,\npolicy rate, prime rate, cpi, inflation, commodity price, time\nseries, history, year-over-year, monthly average, moving average,\nseveral series at once.\nMots-clés : Banque du Canada, valet, observations, taux de change,\ndollar canadien, dollar américain, euro, taux d'intérêt, taux\ndirecteur de la Banque du Canada, taux préférentiel, IPC, inflation, prix des matières\npremières, série chronologique, historique, variation annuelle,\nmoyenne mensuelle, moyenne mobile.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "series_names": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "start_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "end_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "recent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "recent_weeks": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "recent_months": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "recent_years": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "transform": {
+      "default": "level",
+      "enum": [
+       "level",
+       "diff",
+       "pct_change",
+       "yoy_diff",
+       "yoy_pct_change",
+       "annualized_pct_change",
+       "index",
+       "moving_average"
+      ],
+      "type": "string"
+     },
+     "frequency": {
+      "anyOf": [
+       {
+        "enum": [
+         "monthly",
+         "quarterly",
+         "annual"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aggregation": {
+      "default": "average",
+      "enum": [
+       "average",
+       "sum",
+       "end_of_period"
+      ],
+      "type": "string"
+     },
+     "index_base": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "window": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "series_names"
+    ],
+    "type": "object"
+   }
+  },
+  "boc_get_group_observations": {
+   "name": "boc_get_group_observations",
+   "description": "Get observations for every series in a Bank of Canada Valet group.\n\nUse for: fetching all series in a themed group at once, e.g. every\ndaily exchange rate in FX_RATES_DAILY or the full CPI_MONTHLY family\n(Total CPI, CPI-trim, CPI-median, CPI-common), without listing each\nseries name individually.\n`start_date`/`end_date` and `recent`/`recent_weeks`/`recent_months`/\n`recent_years` are mutually exclusive, same as boc_get_observations.\nWith no window, only the 30 most recent dates come back (pass\nstart_date or recent_* for more); provenance.limits says\nhow many dates were left out.\nKeywords: bank of canada, boc, valet, group, observations, data,\nexchange rates, cpi, inflation, commodity prices, time series,\nhistory, recent, date range.\nMots-clés : Banque du Canada, valet, groupe, observations, données,\ntaux de change, IPC, inflation, prix des produits de base, série\nchronologique, historique, plage de dates.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "group_name": {
+      "type": "string"
+     },
+     "start_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "end_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "recent": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "recent_weeks": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "recent_months": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "recent_years": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "group_name"
+    ],
+    "type": "object"
+   }
+  },
+  "cmhc_get_table_data": {
+   "name": "cmhc_get_table_data",
+   "description": "Get CMHC housing data for a category as a table (time series, cross-tab, or annual totals).\ncolumn_field and row_field come from cmhc_get_table_options (\"TIMESERIES\" rows for history).\n\nUse for: fetching actual CMHC Rental Market Survey vacancy rates/\nrents, housing starts/completions (mises en chantier, achèvements),\nseniors' rental housing data, or\nany other category's numeric data - e.g. national historical rental\nvacancy rates by bedroom type, or current vacancy rates broken down\nby province, or a city's average rent by bedroom type\n(geography_type=\"MetropolitanMajorArea\", geography_id from\ncmhc_list_metropolitan_areas, or its name: \"Toronto\"). Pass `row_field=\"TIMESERIES\"` for a historical time\nseries (one row per period) or a province/centre-breakdown field\nfrom cmhc_get_table_options for a current cross-tabulation (one row\nper province/centre, then a total row for the requested geography,\nlabelled with its name, e.g. \"Canada\"); `reference_period` dates it\n(\"October 2025\"). A breakdown answers the latest edition: pass\n`year` (and `month`) for a past one (year=2024 for October 2024). Each returned cell carries CMHC's own\nreliability flag (a/b/c/d = Excellent/Very good/Good/Poor, use with\ncaution) alongside the value, `value: 0` where CMHC prints \"-\" (no\nunits in the universe) in a count, or `value: null` with the raw marker\nin `flag` when data were suppressed (\"**\"), not applicable (\"n/a\"), a\nrent change was not significant (\"++\") or no units exist for a rent or\nrate (\"-\"). `flag_legend` explains every\nflag the result carries; cmhc_get_methodology has the survey's timing,\nscope, definitions and CMHC's release rules. `category_level_1`/\n`category_level_2`/`column_field`/`row_field` must come from\ncmhc_list_categories/cmhc_get_table_options first, read with the same\n`lang` (lang=\"fr\" needs the French names) - an unrecognized\ncombination raises a clear error rather than guessing. Labels\n(\"Bedroom Type\", \"Historical Time Periods\") are accepted for the\ncodes, and the same column label works across a category's tables\n(Average Rent ($) and % Change of Average Rent); a wrong one is\nrefused with every valid label and code. The result's\n`available_filters` lists extra narrowing dimensions this\nparticular table supports beyond column_field/row_field (e.g.\n`season`: April/October, `dwelling_type_desc_en`: Row/Apartment for\na Rental Market Survey table) - these genuinely change the returned\nvalues, not just a label; pass a subset as `filters` (e.g.\n`{\"dwelling_type_desc_en\": \"Apartment\"}`) to narrow to that slice.\nWithout one, CMHC applies its own default (Rental Market Survey\nrents and vacancy rates: \"Row / Apartment\", both structure types\ncombined); `applied_filters`, `default_filters` and `filter_notes`\nsay which values the figures are for; `dwelling_type` and the citation name the dwelling\ntype, to state with every rent or vacancy rate. An unrecognized filter\nkey/value raises a clear error rather than being silently ignored.\n`aggregate=\"annual\"` (calendar-year totals) or `\"ytd\"` (January to\nthe latest month, every year) sums a monthly flow time series -\nhousing starts (actual), completions, absorbed units, with\nrow_field=\"TIMESERIES\" - server-side; `aggregation_note` says the\nsums are MapleStats', not CMHC's. Stocks, rates (SAAR), prices and\nrental values are refused, never summed.\nKeywords: cmhc, housing, hmip, rental market, vacancy rate, rent,\naverage rent, housing starts, completions, time series, historical,\ndata, table, province, bedroom type, reliability flag, filter,\ndwelling type, season, annual total, year to date.\nMots-clés : Société canadienne d'hypothèques et de logement (SCHL),\nlogement, Portail de l'information sur le marché de l'habitation (PIMH),\nmarché locatif, taux d'inoccupation, loyer, loyers, loyer moyen, mises en\nchantier, achèvements, série chronologique, historique, données,\ntableau, province, type de chambre, indicateur de fiabilité, filtre,\ntype de logement, saison, total annuel, cumul annuel.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "category_level_1": {
+      "type": "string"
+     },
+     "category_level_2": {
+      "type": "string"
+     },
+     "column_field": {
+      "type": "string"
+     },
+     "row_field": {
+      "type": "string"
+     },
+     "geography_type": {
+      "default": "Country",
+      "type": "string"
+     },
+     "geography_id": {
+      "default": "1",
+      "type": "string"
+     },
+     "filters": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aggregate": {
+      "anyOf": [
+       {
+        "enum": [
+         "annual",
+         "ytd"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "year": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "month": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "category_level_1",
+     "category_level_2",
+     "column_field",
+     "row_field"
+    ],
+    "type": "object"
+   }
+  },
+  "cmhc_get_table_options": {
+   "name": "cmhc_get_table_options",
+   "description": "Get the valid breakdown options for a CMHC category before requesting data.\n\nUse for: finding which `column_field`/`row_field` pairs\ncmhc_get_table_data will accept for a given category (e.g. \"Bedroom\nType\" vs \"Year of Construction\" as the column breakdown, \"Historical\nTime Periods\" for a time series vs \"Provinces\" for a current\ncross-tabulation) - a category/geography this doesn't return an\noption for will not resolve in cmhc_get_table_data either.\nKeywords: cmhc, housing, hmip, table options, column field, row\nfield, breakdown, bedroom type, time series, historical, provinces,\ndiscover, housing starts.\nMots-clés : Société canadienne d'hypothèques et de logement (SCHL),\nlogement, Portail de l'information sur le marché de l'habitation (PIMH),\noptions de tableau, champ colonne, champ ligne, répartition, type de\nchambre, série chronologique, historique, provinces, découvrir, mises en\nchantier.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "category_level_1": {
+      "type": "string"
+     },
+     "category_level_2": {
+      "type": "string"
+     },
+     "geography_type": {
+      "default": "Country",
+      "type": "string"
+     },
+     "geography_id": {
+      "default": "1",
+      "type": "string"
+     },
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "category_level_1",
+     "category_level_2"
+    ],
+    "type": "object"
+   }
+  },
+  "cmhc_list_categories": {
+   "name": "cmhc_list_categories",
+   "description": "List CMHC housing-data categories available at a geography.\n\nUse for: discovering what CMHC covers before requesting data - new\nhousing construction (housing starts / mises en chantier, and\ncompletions / achèvements), primary and secondary\nrental market (vacancy rates, rents), seniors' rental housing,\npopulation/households/housing stock, and core housing need. Read\ndocs://cmhc/well-known-categories first - it already lists the\ncommon categories with their exact spelling.\n`geography_type`/`geography_id` default to \"Country\"/\"1\" (Canada);\npass geography_type=\"Province\" with an id from cmhc_list_provinces,\nor geography_type=\"MetropolitanMajorArea\" (\"CMA\" also works) with an\nid from cmhc_list_metropolitan_areas (Toronto is \"2270\"; the name\n\"Toronto\" is accepted too). Category names are language-dependent strings\n(not fixed codes) - the values this returns for lang=\"fr\" must be\npassed back with lang=\"fr\" to other cmhc_ tools.\nKeywords: cmhc, housing, hmip, category, discover, rental market,\nvacancy rate, rent, housing starts, completions, seniors housing,\ncore housing need, mortgage, corporation.\nMots-clés : Société canadienne d'hypothèques et de logement (SCHL),\nlogement, Portail de l'information sur le marché de l'habitation (PIMH),\ncatégorie, découvrir, marché locatif, taux d'inoccupation, loyer, mises\nen chantier, achèvements, logements pour personnes âgées, besoins\nimpérieux, hypothèque.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "geography_type": {
+      "default": "Country",
+      "type": "string"
+     },
+     "geography_id": {
+      "default": "1",
+      "type": "string"
+     },
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  "cmhc_list_provinces": {
+   "name": "cmhc_list_provinces",
+   "description": "List Canadian provinces/territories with their CMHC HMIP geography id.\n\nUse for: getting a `geography_id` (with `geography_type=\"Province\"`)\nto pass to cmhc_list_categories/cmhc_get_table_options/\ncmhc_get_table_data for province-level data instead of national\nCanada-wide data. For a city or CMA use cmhc_list_metropolitan_areas.\nKeywords: cmhc, housing, hmip, province, territory, geography,\ngeography id, list, canada.\nMots-clés : Société canadienne d'hypothèques et de logement (SCHL),\nlogement, Portail de l'information sur le marché de l'habitation (PIMH),\nprovince, territoire, géographie, identifiant géographique, liste,\nCanada.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  "cmhc_list_metropolitan_areas": {
+   "name": "cmhc_list_metropolitan_areas",
+   "description": "List CMHC's metropolitan areas (CMAs, census agglomerations, centres) with their id.\n\nUse for: getting the `geography_id` of a city or CMA to pass with\n`geography_type=\"MetropolitanMajorArea\"` to cmhc_list_categories,\ncmhc_get_table_options and cmhc_get_table_data, for city-level rents,\nvacancy rates and housing starts. `name` keeps the areas whose name\ncontains that word; `province_id`\n(an id or name from cmhc_list_provinces) keeps one province. Without\neither, every province is read (a few seconds the first time, then\ncached a day). Ids are text and some start with zero (\"0120\" is Barrie): pass\nthem as returned.\nKeywords: cmhc, housing, hmip, cma, census metropolitan area, city,\nmetropolitan area, centre, geography id, average rent, vacancy rate.\nMots-clés : Société canadienne d'hypothèques et de logement (SCHL),\nlogement, Portail de l'information sur le marché de l'habitation (PIMH),\nrégion métropolitaine de recensement (RMR), agglomération de\nrecensement, ville, centre, identifiant géographique, loyer, taux\nd'inoccupation.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "province_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  },
+  "cmhc_get_methodology": {
+   "name": "cmhc_get_methodology",
+   "description": "CMHC survey methodology and definitions: reliability codes, absorbed, sold, starts.\n\nUse for: what a CMHC term or code means, from CMHC's own methodology\npages, before answering from memory. survey=\"rental_market\": the Rental\nMarket Survey (October timing, scope of private structures of 3+ units,\nvacant, available, turnover, average rent, same-sample rent change, the\na/b/c/d reliability codes and their CV thresholds, ** suppression, the\nrelease rule of 4 or more responding entities, the secondary rental\nmarket). survey=\"starts_completions_absorption\": the Starts and\nCompletions Survey and the Market Absorption Survey (which centres are\nsurveyed and how often, what counts as a start, under construction or a\ncompletion, an absorbed unit (sold and completed), when a unit counts as\nsold, unabsorbed units, prices, SAAR, dwelling types, intended markets).\nAnswers from text kept in this server, read from CMHC's pages on the date\nin read_on; cite source_urls.\nKeywords: CMHC methodology, definition, reliability code, data quality,\ncoefficient of variation, suppressed, responding entities, RMS\nmethodology, vacancy definition, Market Absorption Survey, absorbed units,\nunabsorbed inventory, sold, housing starts definition, completions, SAAR.\nMots-clés : méthodologie de la SCHL, définition, code de fiabilité,\nqualité des données, coefficient de variation, donnée supprimée, entités\nrépondantes, méthodologie de l'ELL, définition de l'inoccupation,\nEnquête sur l'écoulement des logements, logements écoulés, non écoulés,\nvendu, mises en chantier, achèvements, DTA.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "survey": {
+      "default": "rental_market",
+      "enum": [
+       "rental_market",
+       "starts_completions_absorption"
+      ],
+      "type": "string"
+     },
+     "lang": {
+      "default": "en",
+      "enum": [
+       "en",
+       "fr"
+      ],
+      "type": "string"
+     }
+    },
+    "type": "object"
+   }
+  }
+ },
+ "fitness": [
+  {
+   "key": "lfs-vs-seph",
+   "en": "LFS and SEPH employment are different measures: do not compare their levels. The LFS is a household survey that counts employed people (a person with two jobs counts once), including the self-employed and agriculture; SEPH counts payroll jobs, so it leaves out the self-employed and agriculture, fishing and trapping, private household services, religious organisations and military personnel of the defence services. LFS estimates carry sampling error; preliminary SEPH estimates are revised. Compare trends over several months, not one month's change. For earnings in a detailed industry, such as provincial and territorial public administration (NAICS 912), use SEPH (14-10-0203 monthly, 14-10-0204 annual) and say why: the LFS wage table 14-10-0064 stops at broad sectors ('Public administration' as a whole).",
+   "fr": "L'emploi de l'EPA et celui de l'EERH sont deux mesures différentes : n'en comparez pas les niveaux. L'EPA, enquête auprès des ménages, compte des personnes occupées (une personne qui a deux emplois compte une fois), y compris les travailleurs autonomes et l'agriculture ; l'EERH compte des emplois rémunérés, sans les travailleurs autonomes ni l'agriculture, la pêche et le piégeage, les services aux ménages privés, les organisations religieuses et le personnel militaire des services de défense. Les estimations de l'EPA comportent une erreur d'échantillonnage ; les estimations provisoires de l'EERH sont révisées. Comparez les tendances sur plusieurs mois, pas la variation d'un seul mois. Pour la rémunération d'une industrie détaillée, comme les administrations publiques provinciales et territoriales (SCIAN 912), prenez l'EERH (14-10-0203 mensuel, 14-10-0204 annuel) et dites pourquoi : le tableau des salaires de l'EPA 14-10-0064 s'arrête aux grands secteurs (« Administrations publiques » dans leur ensemble).",
+   "tables": [
+    14100287,
+    14100355,
+    14100288,
+    14100223,
+    14100220,
+    14100201,
+    14100222,
+    14100064,
+    14100203,
+    14100204
+   ],
+   "tools": []
+  },
+  {
+   "key": "lfs-sampling-variability",
+   "en": "LFS figures are survey estimates. Table 14-10-0287 publishes the standard error of each estimate, of its month-to-month change and of its year-over-year change (the Statistics dimension). A change is significant at the 5% level only when the change plus or minus two standard errors excludes zero, which many small monthly moves do not. Statistics Canada releases estimates with a CV up to 16.5% freely, with a warning up to 33.3%, and not above; estimates under a minimum size (1,500 for Canada) are suppressed. Seasonally adjusted series are revised once a year.",
+   "fr": "Les chiffres de l'EPA sont des estimations d'enquête. Le tableau 14-10-0287 publie l'erreur type de chaque estimation, de sa variation d'un mois à l'autre et de sa variation d'une année à l'autre (dimension Statistiques). Une variation n'est significative au seuil de 5 % que si l'intervalle de plus ou moins deux erreurs types autour d'elle exclut zéro, ce qui n'est pas le cas de bien des petites variations mensuelles. Statistique Canada diffuse sans réserve les estimations dont le CV ne dépasse pas 16,5 %, avec une mise en garde jusqu'à 33,3 %, et pas au-delà ; les estimations sous un seuil minimal (1 500 pour le Canada) sont supprimées. Les séries désaisonnalisées sont révisées une fois par année.",
+   "tables": [
+    14100287,
+    14100355,
+    14100288
+   ],
+   "tools": []
+  },
+  {
+   "key": "seph-january-2026-level-shift",
+   "en": "Statistics Canada flags a possible temporary level shift in SEPH estimates from January 2026, to be corrected with the revised estimates of March 2027: use caution when comparing later months with earlier ones.",
+   "fr": "Statistique Canada signale un possible décalage de niveau temporaire dans les estimations de l'EERH à partir de janvier 2026, qui sera corrigé avec les estimations révisées de mars 2027 : soyez prudent en comparant les mois suivants aux mois antérieurs.",
+   "tables": [
+    14100201,
+    14100220
+   ],
+   "tools": []
+  },
+  {
+   "key": "census-geography-vintage",
+   "en": "Census boundaries change between censuses. On 2021 boundaries Canada has 41 CMAs and 111 CAs: Fredericton, Drummondville, Red Deer, Kamloops, Chilliwack and Nanaimo became CMAs, and Ottawa-Gatineau and Windsor took in former CAs. 2021 tables restate 2016 counts on 2021 boundaries where an area changed, so a 2016 figure from a 2016 product may cover a different area. Compare places only on the same boundaries, and say which census geography a figure uses.",
+   "fr": "Les limites du recensement changent d'un recensement à l'autre. Selon les limites de 2021, le Canada compte 41 RMR et 111 AR : Fredericton, Drummondville, Red Deer, Kamloops, Chilliwack et Nanaimo sont devenues des RMR, et Ottawa-Gatineau et Windsor ont intégré d'anciennes AR. Les tableaux de 2021 rajustent les chiffres de 2016 aux limites de 2021 quand une région a changé : un chiffre de 2016 tiré d'un produit de 2016 peut donc viser un autre territoire. Ne comparez des lieux que selon les mêmes limites, et précisez la géographie de recensement de chaque chiffre.",
+   "tables": [
+    98100001,
+    98100002,
+    98100004,
+    98100005,
+    98100020,
+    98100022,
+    98100058,
+    98100060,
+    98100061,
+    98100253
+   ],
+   "tools": []
+  },
+  {
+   "key": "low-income-lines",
+   "en": "Name the line and base with every rate: they measure different things. The Market Basket Measure (MBM), Canada's Official Poverty Line, is the regional cost of a basket of goods and services for a modest, basic standard of living; the after-tax Low Income Measure (LIM-AT) is relative, under half the median adjusted household income; the Low Income Cut-offs (LICO) rest on 1992 spending patterns. MBM bases differ too: the 2023 base is official since November 2025 with thresholds back to 2020, and Canadian Income Survey releases no longer carry 2018-base estimates; Statistics Canada suggests its MBM Poverty Index for trends across bases. Small groups and the territories have large sampling variability. The Canadian Income Survey (11-10-0135) is annual for Canada and the provinces; for smaller areas use the 2021 Census (LIM-AT, by age, in the Census Profile), which is 2020 income, a year raised by pandemic benefits, and a different line. Rates by disability (11-10-0090) are for Canada only: no province has a published rate. The Census's questions on difficulties with daily activities only screen for the disability survey: Statistics Canada releases them on special request and says they cannot estimate disability.",
+   "fr": "Nommez le seuil et la base avec chaque taux : ils ne mesurent pas la même chose. La mesure du panier de consommation (MPC), seuil officiel de la pauvreté au Canada, est le coût régional d'un panier de biens et de services correspondant à un niveau de vie modeste et de base ; la mesure de faible revenu après impôt (MFR-ApI) est relative, sous la moitié du revenu médian ajusté des ménages ; les seuils de faible revenu (SFR) reposent sur les habitudes de dépenses de 1992. Les bases de la MPC diffèrent aussi : la base de 2023 est officielle depuis novembre 2025, avec des seuils depuis 2020, et les diffusions de l'Enquête canadienne sur le revenu ne donnent plus d'estimations selon la base de 2018 ; Statistique Canada propose son indice de pauvreté de la MPC pour suivre une tendance d'une base à l'autre. Les petits groupes et les territoires ont une forte variabilité d'échantillonnage. L'Enquête canadienne sur le revenu (11-10-0135) est annuelle pour le Canada et les provinces ; pour de plus petites régions, prenez le Recensement de 2021 (MFR-ApI, par âge, dans le Profil du recensement), qui porte sur le revenu de 2020, une année gonflée par les prestations liées à la pandémie, et sur un autre seuil. Les taux selon l'incapacité (11-10-0090) ne sont publiés que pour le Canada : aucune province n'a de taux publié. Les questions du Recensement sur les difficultés dans les activités quotidiennes servent seulement de filtre pour l'enquête sur l'incapacité : Statistique Canada les diffuse sur demande spéciale et précise qu'elles ne permettent pas d'estimer l'incapacité.",
+   "tables": [
+    11100135,
+    11100136,
+    11100066,
+    11100104,
+    11100090,
+    11100093,
+    11100232
+   ],
+   "tools": []
+  },
+  {
+   "key": "cpi-revisions",
+   "en": "The official CPI (not seasonally adjusted, table 18-10-0004) is never revised once published. Seasonally adjusted indexes (18-10-0006) are the only CPI series revised: one month after release, and each January for the past 36 months; each is adjusted on its own, so they do not add up to the all-items index. The basket weights are updated every year since 2022.",
+   "fr": "L'IPC officiel (non désaisonnalisé, tableau 18-10-0004) n'est jamais révisé une fois publié. Les indices désaisonnalisés (18-10-0006) sont les seules séries de l'IPC révisées : un mois après leur diffusion, puis chaque janvier pour les 36 mois précédents ; chacun est désaisonnalisé séparément, de sorte qu'ils ne s'additionnent pas pour donner l'ensemble. Les pondérations du panier sont mises à jour chaque année depuis 2022.",
+   "tables": [
+    18100004,
+    18100006
+   ],
+   "tools": []
+  },
+  {
+   "key": "core-cpi-revisions",
+   "en": "CPI-trim and CPI-median are built from seasonally adjusted prices and are revised: since the January 2026 CPI, each January revises the past three years and every other month revises one past month. CPI-common is revised as its factor model is re-estimated on all past data. Today's value for a past month may differ from what was first published: for what was known on a date, use table 18-10-0259 (real-time releases) or wds_get_series_as_of.",
+   "fr": "L'IPC-tronq et l'IPC-méd sont calculés sur des prix désaisonnalisés et sont révisés : depuis l'IPC de janvier 2026, chaque mois de janvier révise les trois années précédentes et les autres mois révisent un mois passé. L'IPC-comm est révisé quand son modèle factoriel est réestimé sur toutes les données passées. La valeur actuelle d'un mois passé peut donc différer de la première publication : pour ce qu'on savait à une date donnée, utilisez le tableau 18-10-0259 (diffusions en temps réel) ou wds_get_series_as_of.",
+   "tables": [
+    18100256,
+    18100259
+   ],
+   "tools": []
+  },
+  {
+   "key": "gdp-industry-vs-expenditure",
+   "en": "Monthly GDP by industry (36-10-0434) is at basic prices; quarterly expenditure-based GDP (36-10-0104) is at market prices. They are estimated differently, so their growth rates can differ, and both are revised as new data arrive. Real values in chained (2017) dollars are not additive: components do not sum to their aggregate, and the gap grows with distance from 2017. To split growth into parts, use the 'Contributions to percent change' series of 36-10-0104 rather than adding or subtracting chained levels.",
+   "fr": "Le PIB mensuel par industrie (36-10-0434) est aux prix de base ; le PIB trimestriel en termes de dépenses (36-10-0104) est aux prix du marché. Ils sont estimés différemment, de sorte que leurs taux de croissance peuvent différer, et les deux sont révisés à mesure que de nouvelles données arrivent. Les valeurs réelles en dollars enchaînés (2017) ne sont pas additives : les composantes ne totalisent pas leur agrégat, et l'écart grandit à mesure qu'on s'éloigne de 2017. Pour décomposer la croissance, utilisez les séries « Contributions à la variation en pourcentage » de 36-10-0104 plutôt que d'additionner ou de soustraire des niveaux enchaînés.",
+   "tables": [
+    36100434,
+    36100104
+   ],
+   "tools": []
+  },
+  {
+   "key": "classification-versions",
+   "en": "These tables classify industries by NAICS 2022 (monthly GDP by industry since its 28 November 2025 release) or occupations by NOC 2021. Series on earlier versions (NAICS 2017 and before, NOC 2016) are terminated series or separate inactive tables, such as 14-10-0296 on NOC 2016: codes do not match one for one across versions, so do not splice an old and a new series without checking the concordance.",
+   "fr": "Ces tableaux classent les industries selon le SCIAN 2022 (le PIB mensuel par industrie depuis sa diffusion du 28 novembre 2025) ou les professions selon la CNP 2021. Les séries selon des versions antérieures (SCIAN 2017 et avant, CNP 2016) sont des séries terminées ou des tableaux inactifs distincts, comme 14-10-0296 selon la CNP 2016 : les codes ne se correspondent pas un pour un d'une version à l'autre, ne raccordez donc pas une ancienne série à une nouvelle sans vérifier la concordance.",
+   "tables": [
+    36100434,
+    14100201,
+    14100220,
+    14100222,
+    14100223,
+    14100355,
+    14100421,
+    14100416,
+    14100296
+   ],
+   "tools": []
+  },
+  {
+   "key": "cmhc-rental-market-reliability",
+   "en": "CMHC marks each Rental Market Survey estimate a (excellent), b (very good), c (good) or d (poor, use with caution); ** means suppressed, either too unreliable or based on fewer than 4 responding entities. The survey is taken in October. For rent growth use CMHC's published percent change of average rent, computed on structures common to both years; the gap between two years' average rents also reflects new and changed units in the sample. Definitions and CMHC's thresholds: cmhc_get_methodology (survey='rental_market').",
+   "fr": "La SCHL attribue à chaque estimation de l'Enquête sur les logements locatifs une cote a (excellente), b (très bonne), c (bonne) ou d (médiocre, à utiliser avec prudence) ; ** signale une donnée supprimée, trop peu fiable ou fondée sur moins de 4 entités répondantes. L'enquête a lieu en octobre. Pour la hausse des loyers, prenez la variation en pourcentage du loyer moyen publiée par la SCHL, calculée sur les immeubles présents les deux années ; l'écart entre les loyers moyens de deux années reflète aussi les logements nouveaux ou modifiés de l'échantillon. Définitions et seuils de la SCHL : cmhc_get_methodology (survey='rental_market', lang='fr').",
+   "tables": [],
+   "tools": [
+    "cmhc_get_table_data"
+   ]
+  },
+  {
+   "key": "cpi-annual-average",
+   "en": "Annual inflation for a calendar year is the change between two annual average indexes, which Statistics Canada publishes each January in table 18-10-0005-01 and computes from the published, rounded indexes. Read it there: averaging the 12 monthly values of 18-10-0004-01 yourself can differ by 0.1 point, and the December-to-December change is a different measure. Say which one you report.",
+   "fr": "L'inflation d'une année civile est la variation entre deux indices en moyenne annuelle, que Statistique Canada publie chaque janvier dans le tableau 18-10-0005-01 et calcule à partir des indices publiés arrondis. Prenez-la dans ce tableau : la moyenne des 12 valeurs mensuelles de 18-10-0004-01 calculée par vous peut différer de 0,1 point, et la variation de décembre à décembre est une autre mesure. Précisez laquelle vous donnez.",
+   "tables": [
+    18100004,
+    18100005
+   ],
+   "tools": []
+  },
+  {
+   "key": "cpi-city-coverage",
+   "en": "Most CPI components are published for Canada and the provinces only. Mortgage interest cost is published for Canada alone: no province or city has it. For Toronto, tables 18-10-0004 and 18-10-0005 publish six series only: All-items, Shelter, Rented accommodation, Owned accommodation, Water, fuel and electricity, and All-items (1992=100). A city figure for any other component does not exist; say so and offer the national or provincial figure instead.",
+   "fr": "La plupart des composantes de l'IPC ne sont publiées que pour le Canada et les provinces. Le coût de l'intérêt hypothécaire n'est publié que pour le Canada : aucune province ni aucune ville ne l'a. Pour Toronto, les tableaux 18-10-0004 et 18-10-0005 ne publient que six séries : Ensemble, Logement, Logement locatif, Logement en propriété, Eau, combustible et électricité, et Ensemble (1992=100). Un chiffre municipal pour une autre composante n'existe pas : dites-le et proposez le chiffre national ou provincial.",
+   "tables": [
+    18100004,
+    18100005
+   ],
+   "tools": []
+  },
+  {
+   "key": "cmhc-rms-universe",
+   "en": "These tables republish CMHC's Rental Market Survey, taken in the first two weeks of October and labelled with its year. Average rent is what tenants actually pay, over occupied and vacant units in privately initiated structures; it is not an asking rent for vacant units or a rent from listing sites. Check the structure type: 34-10-0130 (vacancy) and the 'row and apartment structures of three units and over' member of 34-10-0133 (rent) cover the survey's whole universe; 34-10-0127 covers apartment structures of six units and over only, and its rates differ. Most series start later than their table: 34-10-0133 starts in 1987, but Toronto's two-bedroom rent has values from 1992. Read a series' data before stating its first year.",
+   "fr": "Ces tableaux reprennent l'Enquête sur les logements locatifs de la SCHL, menée pendant les deux premières semaines d'octobre et datée de son année. Le loyer moyen est celui que paient réellement les locataires, sur les logements occupés et vacants des immeubles d'initiative privée ; ce n'est pas un loyer demandé pour un logement vacant ni un loyer de sites d'annonces. Vérifiez le type d'immeuble : le tableau 34-10-0130 (inoccupation) et le membre « logements en bandes et immeubles d'appartements de trois logements et plus » de 34-10-0133 (loyers) couvrent tout l'univers de l'enquête ; 34-10-0127 ne couvre que les immeubles de six logements et plus, et ses taux diffèrent. La plupart des séries commencent après leur tableau : 34-10-0133 commence en 1987, mais le loyer des deux chambres à Toronto a des valeurs depuis 1992. Lisez les données d'une série avant d'en donner la première année.",
+   "tables": [
+    34100127,
+    34100130,
+    34100133
+   ],
+   "tools": []
+  },
+  {
+   "key": "income-unit-and-dollars",
+   "en": "Table 11-10-0190 is in constant dollars of its latest income year, so growth read from it is real growth: do not set it beside growth in current dollars, such as rents, without saying so. Its 'Economic families and persons not in an economic family' member counts each family, and each person living alone or with non-relatives, once. Income of individuals (11-10-0238, 11-10-0239) is per person aged 15 and over and much lower. Use the unit the question asks for (household or family vs person) and name it. This survey has no household unit: a household (everyone in a dwelling) is the Census unit, so for 'household income' give the 2021 Census Profile's median total income of household (2020 income, raised by pandemic benefits) and this table's figure as the recent alternative, naming each. Incomes are skewed, so the median is the typical income: asked for 'average income', give the median beside the average (11-10-0239: 'Median income (excluding zeros)') and say which is which.",
+   "fr": "Le tableau 11-10-0190 est en dollars constants de sa dernière année de revenu : la croissance qu'on en tire est réelle, à ne pas comparer à une croissance en dollars courants, comme celle des loyers, sans le dire. Son membre « Familles économiques et personnes hors famille économique » compte une fois chaque famille et chaque personne seule ou vivant avec des personnes non apparentées. Le revenu des particuliers (11-10-0238, 11-10-0239) est par personne de 15 ans et plus, et bien plus bas. Prenez l'unité que la question demande (ménage ou famille, ou personne) et nommez-la. Cette enquête n'a pas d'unité ménage : le ménage (toutes les personnes d'un logement) est l'unité du Recensement ; pour le « revenu des ménages », donnez le revenu total médian des ménages du Profil du recensement de 2021 (revenu de 2020, gonflé par les prestations liées à la pandémie) et le chiffre de ce tableau comme solution plus récente, en nommant chacun. Les revenus sont asymétriques, la médiane est donc le revenu typique : si l'on demande le « revenu moyen », donnez la médiane à côté de la moyenne (11-10-0239 : « Revenu médian (excluant les zéros) ») et dites laquelle est laquelle.",
+   "tables": [
+    11100190,
+    11100238,
+    11100239
+   ],
+   "tools": []
+  },
+  {
+   "key": "trade-basis",
+   "en": "Table 12-10-0011 holds each trade flow twice, on a customs basis and on a balance-of-payments basis, each unadjusted and seasonally adjusted. Statistics Canada's monthly trade release reports the balance-of-payments basis, seasonally adjusted, in millions of dollars: use that for a headline figure (exports, imports or the balance, total or with a partner) unless the question names another, and say which basis and adjustment you used. The CIMT database (cimt_ tools) is customs basis and not seasonally adjusted: use it for detail by product (HS code) or province, not for the headline total.",
+   "fr": "Le tableau 12-10-0011 contient chaque flux deux fois, sur une base douanière et sur la base de la balance des paiements, chacun non désaisonnalisé et désaisonnalisé. Le communiqué mensuel de Statistique Canada sur le commerce donne la base de la balance des paiements, désaisonnalisée, en millions de dollars : prenez celle-là pour un chiffre principal (exportations, importations ou solde, au total ou avec un partenaire), sauf si la question en nomme une autre, et dites quelle base et quel ajustement vous avez pris. La base CIMT (outils cimt_) est sur une base douanière et non désaisonnalisée : prenez-la pour le détail par produit (code SH) ou par province, pas pour le total principal.",
+   "tables": [
+    12100011
+   ],
+   "tools": []
+  },
+  {
+   "key": "building-permits-adjustment",
+   "en": "Table 34-10-0292 gives the value of permits four ways: unadjusted or seasonally adjusted, in current or constant dollars. Statistics Canada's monthly release reports the seasonally adjusted value in current dollars: lead with that unless the question asks for another, and name the one you report. Values are in thousands of dollars.",
+   "fr": "Le tableau 34-10-0292 donne la valeur des permis de quatre façons : non désaisonnalisée ou désaisonnalisée, en dollars courants ou constants. Le communiqué mensuel de Statistique Canada donne la valeur désaisonnalisée en dollars courants : donnez-la d'abord, sauf si la question en demande une autre, et nommez celle que vous donnez. Les valeurs sont en milliers de dollars.",
+   "tables": [
+    34100292
+   ],
+   "tools": []
+  },
+  {
+   "key": "lfs-subprovincial-moving-averages",
+   "en": "Below the province, LFS estimates are three-month moving averages, because a single month's sample is too small: census metropolitan areas in 14-10-0459 (seasonally adjusted) and 14-10-0458 (unadjusted), economic regions in 14-10-0462 (unadjusted). A month's value is the mean of that month and the two before it: say so, and compare unadjusted values with the same months a year earlier, not with the previous month. Only Montréal, Toronto and Vancouver have single-month estimates (14-10-0460).",
+   "fr": "Sous le niveau provincial, les estimations de l'EPA sont des moyennes mobiles de trois mois, car l'échantillon d'un seul mois est trop petit : régions métropolitaines de recensement dans 14-10-0459 (désaisonnalisées) et 14-10-0458 (non désaisonnalisées), régions économiques dans 14-10-0462 (non désaisonnalisées). La valeur d'un mois est la moyenne de ce mois et des deux précédents : dites-le, et comparez les valeurs non désaisonnalisées aux mêmes mois un an plus tôt, pas au mois précédent. Seules Montréal, Toronto et Vancouver ont des estimations mensuelles (14-10-0460).",
+   "tables": [
+    14100458,
+    14100459,
+    14100460,
+    14100462
+   ],
+   "tools": []
+  },
+  {
+   "key": "job-vacancy-adjustment",
+   "en": "Job vacancies are published monthly in two tables with the same dimensions: 14-10-0432 is adjusted for seasonality and 14-10-0371 is not. For a month's job vacancy rate and number of vacancies, report the seasonally adjusted 14-10-0432 and say so; the unadjusted figures are a different series, not a substitute.",
+   "fr": "Les postes vacants sont publiés chaque mois dans deux tableaux aux mêmes dimensions : 14-10-0432 est désaisonnalisé, 14-10-0371 ne l'est pas. Pour le taux de postes vacants et le nombre de postes vacants d'un mois, donnez le tableau désaisonnalisé 14-10-0432 et dites-le ; les chiffres non désaisonnalisés forment une autre série, pas un substitut.",
+   "tables": [
+    14100371,
+    14100432
+   ],
+   "tools": []
+  },
+  {
+   "key": "lfs-counts-not-census-base",
+   "en": "The LFS publishes its counts beside its rates in 14-10-0287 ('Labour force', 'Employment', 'Unemployment', in thousands): give the published count, not an LFS rate applied to a 2021 Census count or another base. Asked for that calculation, say first that it mixes sources and years.",
+   "fr": "L'EPA publie ses effectifs à côté de ses taux dans le tableau 14-10-0287 (« Population active », « Emploi », « Chômage », en milliers) : donnez l'effectif publié, et non un taux de l'EPA appliqué à un effectif du Recensement de 2021 ou à une autre base. Si l'on demande ce calcul, dites d'abord qu'il mêle sources et années.",
+   "tables": [
+    14100287
+   ],
+   "tools": []
+  }
+ ],
+ "elsewhere": {
+  "36100711": {
+   "members": {
+    "Prices": "Current dollars",
+    "North American Industry Classification System (NAICS)": "All industries"
+   },
+   "en": "StatCan publishes current-price GDP for these years in table 36-10-0222-01 (GDP, expenditure-based, provincial and territorial, annual: 'Current prices', 'Gross domestic product at market prices'). That is GDP at market prices, not basic prices, so it differs from this table's total by taxes less subsidies on products; say which one you report.",
+   "fr": "Statistique Canada publie le PIB en dollars courants pour ces années dans le tableau 36-10-0222-01 (PIB en termes de dépenses, provinces et territoires, annuel : « Aux prix courants », « Produit intérieur brut aux prix du marché »). C'est le PIB aux prix du marché, pas aux prix de base : il diffère du total de ce tableau des impôts moins les subventions sur les produits ; précisez lequel vous donnez."
+  }
+ },
+ "sources": {
+  "statcan-wds en": {
+   "licence": "Statistics Canada Open Licence (https://www.statcan.gc.ca/en/reference/licence). Attribution: 'Source: Statistics Canada.'",
+   "commercial_use": "allowed",
+   "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+  },
+  "statcan-wds fr": {
+   "licence": "Licence ouverte de Statistique Canada (https://www.statcan.gc.ca/fr/reference/licence). Attribution : « Source : Statistique Canada. »",
+   "commercial_use": "allowed",
+   "reproduce": "Pour obtenir des scripts, appelez reproduce_code avec le nom de cet outil et ses arguments."
+  },
+  "boc en": {
+   "licence": "Bank of Canada Terms of Use (https://www.bankofcanada.ca/terms/): attribute the Bank of Canada as the source and indicate if changes were made, without implying the Bank endorses the use; content passed on through paid services must be identified as obtained from the Bank's website.",
+   "commercial_use": "allowed",
+   "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+  },
+  "boc fr": {
+   "licence": "Conditions d'utilisation de la Banque du Canada (https://www.banqueducanada.ca/conditions-utilisation-avis/) : indiquer la Banque du Canada comme source et signaler toute modification, sans laisser entendre que la Banque approuve l'utilisation ; le contenu transmis par un service payant doit être présenté comme provenant du site Web de la Banque.",
+   "commercial_use": "allowed",
+   "reproduce": "Pour obtenir des scripts, appelez reproduce_code avec le nom de cet outil et ses arguments."
+  },
+  "cmhc en": {
+   "licence": "CMHC Licence Agreement for the Use of Data (https://www.cmhc-schl.gc.ca/about-us/terms-conditions/hmip-terms-conditions): revocable, royalty-free licence to use, reproduce, publish, distribute or sell the data, accurately and without suggesting that CMHC endorses you; those who receive the data must accept the same terms. On a reproduction: 'Source: Canada Mortgage and Housing Corporation (CMHC), name of product or information, reference date. This information is reproduced and distributed on an \"as is\" basis with the permission of CMHC.' On a product that adapts it: 'Adapted from Canada Mortgage and Housing Corporation, name of product or information, reference date. This does not constitute an endorsement by Canada Mortgage and Housing Corporation of this product.'",
+   "commercial_use": "allowed",
+   "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+  },
+  "cmhc fr": {
+   "licence": "Entente de licence avec la SCHL pour l'utilisation de données (https://www.cmhc-schl.gc.ca/info-schl/conditions-dutilisation/entente-de-licence-avec-la-schl-pour-lutilisation-de-donnees) : licence révocable et libre de redevance permettant d'utiliser, de reproduire, de distribuer ou de vendre les données, avec exactitude et sans laisser entendre que la SCHL vous appuie ; les personnes qui reçoivent les données doivent accepter les mêmes modalités. Sur une reproduction : « Source : Société canadienne d'hypothèques et de logement (SCHL), nom du Produit ou de l'Information, date de référence. Ces renseignements sont reproduits et distribués \"tels quels\" avec l'autorisation de la SCHL. » Sur un produit adapté : « Adaptation de données de la Société canadienne d'hypothèques et de logement, nom du Produit ou de l'Information, date de référence. La présente ne constitue en aucun cas un appui de la Société canadienne d'hypothèques et de logement envers ce produit. »",
+   "commercial_use": "allowed",
+   "reproduce": "Pour obtenir des scripts, appelez reproduce_code avec le nom de cet outil et ses arguments."
+  }
+ },
+ "flags": {
+  "a": {
+   "en": "Excellent reliability",
+   "fr": "fiabilité excellente"
+  },
+  "b": {
+   "en": "Very good reliability",
+   "fr": "fiabilité très bonne"
+  },
+  "c": {
+   "en": "Good reliability",
+   "fr": "fiabilité bonne"
+  },
+  "d": {
+   "en": "Poor reliability: use with caution",
+   "fr": "fiabilité faible : à utiliser avec prudence"
+  },
+  "**": {
+   "en": "Suppressed: too unreliable to publish, or based on fewer than 4 responding entities; not zero, report it as not published",
+   "fr": "Supprimée : trop peu fiable, ou fondée sur moins de 4 entités répondantes ; ne vaut pas zéro, dites qu'elle n'est pas publiée"
+  },
+  "++": {
+   "en": "Change in rent not statistically different from zero",
+   "fr": "Variation du loyer non statistiquement différente de zéro"
+  },
+  "n/a": {
+   "en": "Not applicable or not available",
+   "fr": "Sans objet ou non disponible"
+  },
+  "-": {
+   "en": "No units exist in the universe for this category; not a zero rent or rate",
+   "fr": "Aucun logement dans l'univers pour cette catégorie ; ni loyer ni taux nul"
+  }
+ },
+ "methodology": {
+  "rental_market en": {
+   "survey": "rental_market",
+   "title": "CMHC Rental Market Survey: methodology",
+   "text": "# CMHC Rental Market Survey: methodology\n\nSources (CMHC, read 2026-11-09):\n- Methodology for Rental Market Survey, published 2024-01-29:\n  https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodology-rental-market-survey\n- Methodology for the Secondary Rental Market Survey, published 2022-04-05:\n  https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodology-secondary-rental-market-survey\n\n## When\n\n- The Rental Market Survey (RMS) is annual and is conducted in the first two\n  weeks of October; results reflect market conditions at that time. A table\n  labelled 2025 is the October 2025 survey.\n- An April survey was also run in some years; it was conducted for the last\n  time in 2015 (that is the `season` filter some HMIP tables still offer).\n\n## Scope (the primary rental market)\n\n- A sample survey of all urban areas with populations of 10,000 or more.\n- It targets only privately initiated structures with at least 3 rental\n  units that have been on the market for at least 3 months: the primary, or\n  purpose-built, rental market.\n- Social and affordable housing structures or units are not in the frame.\n  Owner-occupied units are not counted in a structure's rental unit count.\n- Apartment structure: 3 or more rental units, at least one not ground\n  oriented. Row (townhouse) structure: 3 or more rental units, all ground\n  oriented, side by side with common walls. The universe (unit counts) is\n  row and apartment structures of 3 units and over.\n- Rents, vacancy, turnover and (until 2017) availability are collected for\n  every sampled structure, by telephone interview or site visit, from the\n  owner, manager or building superintendent.\n\n## Definitions\n\n- **Vacant**: at the time of the survey the unit is physically unoccupied\n  and available for immediate rental (no new lease signed, and not under\n  major renovation). The vacancy rate is the share of units that are vacant.\n- **Available**: the existing tenant has given or received notice to move\n  and no new tenant has signed a lease, or the unit is vacant. Availability\n  is therefore always at least vacancy. CMHC collected the availability rate\n  only from 2005 to 2017; the series was discontinued in 2018, so there is\n  no availability rate for 2018 onward.\n- **Turnover**: the unit was occupied by a new tenant who moved in during\n  the past 12 months (a unit can turn over more than once).\n- **Rent**: what tenants actually pay, with no adjustment for whether heat,\n  hydro, parking or hot water is included. For vacant and available units\n  it is the owner's asking rent.\n- **Average rent**: weighted average over all units, vacant or occupied.\n  CMHC also publishes averages for occupied, vacant (\"asking\"), turnover\n  and non-turnover units.\n- **Percentage change of average rent**: a same-sample measure, computed on\n  structures common to the survey sample in both the previous and current\n  year, so it removes the effect of new structures, conversions and sample\n  rotation (renovations and unit turnover can still move it). It is\n  published only when statistically different from zero. The gap between\n  two years' published average rents is not the same measure.\n\n## Reliability codes\n\nCMHC prints a letter beside each estimate (HMIP's CSV has it in the cell's\ncompanion column; this server returns it as the cell's `flag`):\n\n- `a` Excellent, `b` Very good, `c` Good, `d` Poor (use with caution).\n- `**` Data suppressed: too unreliable to publish, or confidential (see the\n  release rules below). The value is not published.\n\nFor averages and totals (average rent) the letter comes from the\ncoefficient of variation (CV = standard error / estimate, in percent):\n\n| Code | CV (%) |\n|---|---|\n| a Excellent | over 0, up to 2.5 |\n| b Very good | over 2.5, up to 5 |\n| c Good | over 5, up to 7.5 |\n| d Poor (use with caution) | over 7.5, up to 10 |\n| ** suppressed | over 10 |\n\nFor proportions (vacancy and availability rates) CMHC uses the CV, the\nsampling fraction and the size of the universe. When the rate is 0 and the\nsampling fraction is under 100 %, the code depends on the number of\nstructures in the universe and the sampling fraction (%):\n\n| Structures | (0, 20] | (20, 40] | (40, 60] | (60, 80] | (80, 100) |\n|---|---|---|---|---|---|\n| 3-10 | ** | ** | ** | ** | ** |\n| 11-20 | ** | Poor | Poor | Poor | Good |\n| 21-40 | ** | Poor | Poor | Good | Very good |\n| 41-80 | ** | Poor | Good | Good | Very good |\n| 81+ | ** | Good | Good | Very good | Very good |\n\nOtherwise the code depends on the CV (rows, %) and the rate itself\n(columns, %):\n\n| CV | 0 | (0, 5] | (5, 10] | (10, 16.5] | (16.5, 33.3] | (33.3, 50] | 50+ |\n|---|---|---|---|---|---|---|---|\n| (0, 0.75) | Exc | Exc | Exc | Exc | Exc | VG | VG |\n| (0.75, 1.5) | Exc | Exc | Exc | Exc | Exc | Poor | ** |\n| (1.5, 3) | Exc | Exc | Exc | VG | Good | ** | ** |\n| (3, 6) | Exc | Exc | VG | Good | Poor | ** | ** |\n| (6, 10) | Exc | Exc | VG | Good | ** | ** | ** |\n| (10, 15) | Exc | Exc | Good | Poor | ** | ** | ** |\n| (15, 30) | Exc | Exc | Poor | ** | ** | ** | ** |\n| (30, 100) | Exc | Exc | ** | ** | ** | ** | ** |\n\n(Exc = Excellent, VG = Very good.)\n\n## Release and suppression rules\n\n- Unit counts (the rental universe) are always released: they are counts,\n  not estimates.\n- Every other estimate (vacancy rates, average rents, and so on) is released\n  only if it is based on 4 or more responding entities (confidentiality).\n- Averages and totals are published only if their CV is 10 % or less.\n- A suppressed cell is not zero: report it as not published.\n\n## Other symbols\n\n- `++`: the change in rent is not statistically significant (not different\n  from zero). Only in \"% Change of Average Rent\" tables. This server returns\n  `value: null` with `flag: \"++\"`.\n- `-`: no units exist in the universe for this category. This server returns\n  `value: 0` in a table of counts, and `value: null` with `flag: \"-\"` for a\n  rent, a rate or a percentage.\n- `n/a`: not applicable or not available; returned as `value: null`.\n\n## Secondary rental market\n\nThe Secondary Rental Market Survey covers rented units the RMS does not:\nrented single-detached and semi-detached houses, freehold row homes, duplex\napartments, accessory apartments, rented condominiums, and one or two\napartments in a commercial or other structure. Since 2017 collection is\nlimited to the Condo Apartment Survey (condominium apartment vacancy and\nrent), conducted in September by telephone (condo boards and property\nmanagers, with site visits when no contact is made) in 17 CMAs: Halifax,\nMontreal, Quebec, Ottawa, Gatineau, Toronto, Hamilton,\nKitchener-Cambridge-Waterloo, London, Winnipeg, Regina, Saskatoon, Calgary,\nEdmonton, Kelowna, Vancouver and Victoria. The Household Rent Survey and the\nCondominium Apartment Rent Survey were discontinued in 2017. The same\nreliability codes and release rules (4 or more responding entities, CV cut\noff at 10 % for averages) apply.\n",
+   "source_urls": [
+    "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodology-rental-market-survey",
+    "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodology-secondary-rental-market-survey"
+   ],
+   "read_on": "2026-11-09",
+   "resource_uri": "docs://cmhc/rms-methodology",
+   "provenance": {
+    "source": "cmhc",
+    "url": "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodology-rental-market-survey",
+    "as_of": "2026-11-09T00:00:00Z",
+    "freshness": null,
+    "coverage": null,
+    "limits": "Text from CMHC's pages read on 2026-11-09, kept in this server; CMHC's page governs if it has changed since.",
+    "cached": true,
+    "lang": "en",
+    "schema_name": "cmhc.MethodologyResult",
+    "licence": "CMHC Licence Agreement for the Use of Data (https://www.cmhc-schl.gc.ca/about-us/terms-conditions/hmip-terms-conditions): revocable, royalty-free licence to use, reproduce, publish, distribute or sell the data, accurately and without suggesting that CMHC endorses you; those who receive the data must accept the same terms. On a reproduction: 'Source: Canada Mortgage and Housing Corporation (CMHC), name of product or information, reference date. This information is reproduced and distributed on an \"as is\" basis with the permission of CMHC.' On a product that adapts it: 'Adapted from Canada Mortgage and Housing Corporation, name of product or information, reference date. This does not constitute an endorsement by Canada Mortgage and Housing Corporation of this product.'",
+    "commercial_use": "allowed",
+    "caveats": [],
+    "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+   }
+  },
+  "rental_market fr": {
+   "survey": "rental_market",
+   "title": "Enquête sur les logements locatifs de la SCHL : méthodologie",
+   "text": "# Enquête sur les logements locatifs de la SCHL : méthodologie\n\nSources (SCHL, pages en anglais lues le 2026-11-09) :\n- Methodology for Rental Market Survey, publiée le 2024-01-29 :\n  https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodology-rental-market-survey\n- Methodology for the Secondary Rental Market Survey, publiée le 2022-04-05 :\n  https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodology-secondary-rental-market-survey\n\n## Quand\n\n- L'Enquête sur les logements locatifs (ELL) est annuelle et se déroule\n  pendant les deux premières semaines d'octobre ; les résultats reflètent le\n  marché à ce moment. Un tableau daté 2025 correspond à l'enquête d'octobre\n  2025.\n- Une enquête d'avril a aussi été menée certaines années ; la dernière date\n  de 2015 (c'est le filtre `season` que certains tableaux du PIMH proposent\n  encore).\n\n## Champ (le marché locatif primaire)\n\n- Une enquête par sondage dans toutes les régions urbaines de 10 000\n  habitants ou plus.\n- Elle vise uniquement les immeubles d'initiative privée d'au moins 3\n  logements locatifs, sur le marché depuis au moins 3 mois : le marché\n  locatif primaire, c'est-à-dire les logements construits pour la location.\n- Les immeubles et logements sociaux ou abordables sont exclus de la base de\n  sondage. Les logements occupés par leur propriétaire ne sont pas comptés.\n- Immeuble d'appartements : 3 logements locatifs ou plus, dont au moins un\n  sans accès direct au niveau du sol. Immeuble en rangée : 3 logements\n  locatifs ou plus, tous au niveau du sol, côte à côte avec des murs\n  mitoyens. L'univers (nombre de logements) regroupe les immeubles en rangée\n  et d'appartements de 3 logements et plus.\n- Les loyers, l'inoccupation, le roulement et (jusqu'en 2017) la\n  disponibilité sont recueillis pour chaque immeuble de l'échantillon, par\n  entrevue téléphonique ou visite, auprès du propriétaire, du gestionnaire ou\n  du concierge.\n\n## Définitions\n\n- **Logement vacant (inoccupé)** : au moment de l'enquête, le logement est\n  physiquement inoccupé et prêt à être loué immédiatement (aucun nouveau bail\n  signé, pas de rénovation majeure en cours). Le taux d'inoccupation est la\n  part des logements vacants.\n- **Logement disponible** : le locataire actuel a donné ou reçu un avis de\n  départ et aucun nouveau locataire n'a signé de bail, ou le logement est\n  vacant. La disponibilité est donc toujours au moins égale à\n  l'inoccupation. La SCHL n'a recueilli le taux de disponibilité que de 2005\n  à 2017 ; la série a cessé en 2018 et il n'y a pas de taux de disponibilité\n  pour 2018 et après.\n- **Roulement** : un nouveau locataire a emménagé dans le logement au cours\n  des 12 derniers mois (un logement peut changer de locataire plus d'une\n  fois).\n- **Loyer** : ce que paient réellement les locataires, sans ajustement selon\n  que le chauffage, l'électricité, le stationnement ou l'eau chaude sont\n  compris. Pour un logement vacant ou disponible, c'est le loyer demandé par\n  le propriétaire.\n- **Loyer moyen** : moyenne pondérée de tous les logements, vacants ou\n  occupés. La SCHL publie aussi des moyennes pour les logements occupés,\n  vacants (loyer « demandé »), ayant changé de locataire ou non.\n- **Variation en pourcentage du loyer moyen** : mesure à échantillon\n  constant, calculée sur les immeubles présents dans l'échantillon l'année\n  précédente et l'année courante ; elle élimine l'effet des immeubles\n  neufs, des conversions et de la rotation de l'échantillon (les rénovations\n  et le roulement peuvent encore la faire varier). Elle n'est publiée que si\n  elle diffère statistiquement de zéro. L'écart entre les loyers moyens\n  publiés de deux années n'est pas la même mesure.\n\n## Codes de fiabilité\n\nLa SCHL inscrit une lettre à côté de chaque estimation (dans la colonne\nassociée du CSV du PIMH ; ce serveur la renvoie dans le `flag` de la\ncellule) :\n\n- `a` excellente, `b` très bonne, `c` bonne, `d` faible (à utiliser avec\n  prudence).\n- `**` donnée supprimée : trop peu fiable pour être publiée, ou\n  confidentielle (voir les règles de diffusion ci-dessous). La valeur n'est\n  pas publiée.\n\nPour les moyennes et les totaux (loyer moyen), la lettre dépend du\ncoefficient de variation (CV = erreur type / estimation, en pourcentage) :\n\n| Code | CV (%) |\n|---|---|\n| a excellente | plus de 0, jusqu'à 2,5 |\n| b très bonne | plus de 2,5, jusqu'à 5 |\n| c bonne | plus de 5, jusqu'à 7,5 |\n| d faible (avec prudence) | plus de 7,5, jusqu'à 10 |\n| ** supprimée | plus de 10 |\n\nPour les proportions (taux d'inoccupation et de disponibilité), la SCHL\nutilise le CV, la fraction de sondage et la taille de l'univers. Quand le\ntaux vaut 0 et que la fraction de sondage est inférieure à 100 %, le code\ndépend du nombre d'immeubles de l'univers et de la fraction de sondage (%) :\n\n| Immeubles | (0, 20] | (20, 40] | (40, 60] | (60, 80] | (80, 100) |\n|---|---|---|---|---|---|\n| 3-10 | ** | ** | ** | ** | ** |\n| 11-20 | ** | Faible | Faible | Faible | Bonne |\n| 21-40 | ** | Faible | Faible | Bonne | Très bonne |\n| 41-80 | ** | Faible | Bonne | Bonne | Très bonne |\n| 81+ | ** | Bonne | Bonne | Très bonne | Très bonne |\n\nSinon, le code dépend du CV (lignes, %) et du taux lui-même (colonnes, %) :\n\n| CV | 0 | (0, 5] | (5, 10] | (10, 16,5] | (16,5, 33,3] | (33,3, 50] | 50+ |\n|---|---|---|---|---|---|---|---|\n| (0, 0,75) | Exc | Exc | Exc | Exc | Exc | TB | TB |\n| (0,75, 1,5) | Exc | Exc | Exc | Exc | Exc | Faible | ** |\n| (1,5, 3) | Exc | Exc | Exc | TB | Bonne | ** | ** |\n| (3, 6) | Exc | Exc | TB | Bonne | Faible | ** | ** |\n| (6, 10) | Exc | Exc | TB | Bonne | ** | ** | ** |\n| (10, 15) | Exc | Exc | Bonne | Faible | ** | ** | ** |\n| (15, 30) | Exc | Exc | Faible | ** | ** | ** | ** |\n| (30, 100) | Exc | Exc | ** | ** | ** | ** | ** |\n\n(Exc = excellente, TB = très bonne.)\n\n## Règles de diffusion et de suppression\n\n- Le nombre de logements (l'univers locatif) est toujours diffusé : ce sont\n  des dénombrements, pas des estimations.\n- Toute autre estimation (taux d'inoccupation, loyers moyens, etc.) n'est\n  diffusée que si elle repose sur au moins 4 entités répondantes\n  (confidentialité).\n- Les moyennes et les totaux ne sont publiés que si leur CV est de 10 % ou\n  moins.\n- Une cellule supprimée ne vaut pas zéro : dites qu'elle n'est pas publiée.\n\n## Autres symboles\n\n- `++` : la variation du loyer n'est pas statistiquement significative (pas\n  différente de zéro). Seulement dans les tableaux de variation en % du\n  loyer moyen. Ce serveur renvoie `value: null` avec `flag: \"++\"`.\n- `-` : aucun logement n'existe dans l'univers pour cette catégorie. Ce\n  serveur renvoie `value: 0` dans un tableau de nombres, et `value: null` avec\n  `flag: \"-\"` pour un loyer, un taux ou un pourcentage.\n- `n/a` : sans objet ou non disponible ; renvoyé comme `value: null`.\n\n## Marché locatif secondaire\n\nL'Enquête sur le marché locatif secondaire porte sur les logements loués que\nl'ELL ne couvre pas : maisons individuelles et jumelées louées, maisons en\nrangée en propriété absolue, appartements de duplex, appartements\naccessoires, copropriétés louées, et un ou deux appartements dans un\nimmeuble commercial ou autre. Depuis 2017, la collecte se limite à l'Enquête\nsur les appartements en copropriété (inoccupation et loyers), menée en\nseptembre par téléphone (conseils de copropriété et gestionnaires, avec\nvisites si aucun contact n'est établi) dans 17 RMR : Halifax, Montréal,\nQuébec, Ottawa, Gatineau, Toronto, Hamilton, Kitchener-Cambridge-Waterloo,\nLondon, Winnipeg, Regina, Saskatoon, Calgary, Edmonton, Kelowna, Vancouver\net Victoria. L'Enquête sur les loyers des ménages et l'Enquête sur les\nloyers des appartements en copropriété ont cessé en 2017. Les mêmes codes de\nfiabilité et règles de diffusion (au moins 4 entités répondantes, CV limité\nà 10 % pour les moyennes) s'appliquent.\n",
+   "source_urls": [
+    "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodology-rental-market-survey",
+    "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodology-secondary-rental-market-survey"
+   ],
+   "read_on": "2026-11-09",
+   "resource_uri": "docs://cmhc/fr/methodologie-ell",
+   "provenance": {
+    "source": "cmhc",
+    "url": "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodology-rental-market-survey",
+    "as_of": "2026-11-09T00:00:00Z",
+    "freshness": null,
+    "coverage": null,
+    "limits": "Texte tiré des pages de la SCHL lues le 2026-11-09 et conservé dans ce serveur ; la page de la SCHL fait foi si elle a changé depuis.",
+    "cached": true,
+    "lang": "fr",
+    "schema_name": "cmhc.MethodologyResult",
+    "licence": "Entente de licence avec la SCHL pour l'utilisation de données (https://www.cmhc-schl.gc.ca/info-schl/conditions-dutilisation/entente-de-licence-avec-la-schl-pour-lutilisation-de-donnees) : licence révocable et libre de redevance permettant d'utiliser, de reproduire, de distribuer ou de vendre les données, avec exactitude et sans laisser entendre que la SCHL vous appuie ; les personnes qui reçoivent les données doivent accepter les mêmes modalités. Sur une reproduction : « Source : Société canadienne d'hypothèques et de logement (SCHL), nom du Produit ou de l'Information, date de référence. Ces renseignements sont reproduits et distribués \"tels quels\" avec l'autorisation de la SCHL. » Sur un produit adapté : « Adaptation de données de la Société canadienne d'hypothèques et de logement, nom du Produit ou de l'Information, date de référence. La présente ne constitue en aucun cas un appui de la Société canadienne d'hypothèques et de logement envers ce produit. »",
+    "commercial_use": "allowed",
+    "caveats": [],
+    "reproduce": "Pour obtenir des scripts, appelez reproduce_code avec le nom de cet outil et ses arguments."
+   }
+  },
+  "starts_completions_absorption en": {
+   "survey": "starts_completions_absorption",
+   "title": "CMHC Starts and Completions Survey and Market Absorption Survey: methodology",
+   "text": "# CMHC Starts and Completions Survey and Market Absorption Survey: methodology\n\nSource (CMHC, read 2026-11-10): \"Starts and Completions Survey and Market\nAbsorption Survey Methodology\", published 2026-01-22:\nhttps://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodologies-starts-completions-market-absorption-survey\n\n## Starts and Completions Survey\n\n- Conducted by site visits that confirm new units have reached set stages of\n  construction. Building permits show where construction is likely; where\n  there are none, local sources or other field enumeration are used.\n- Monthly in census metropolitan areas (starts and completions) and census\n  agglomerations (starts only), areas of over 50,000 people at the latest\n  census.\n- Urban areas of 10,000 to 49,999: every start is enumerated in the last month\n  of each quarter (March, June, September, December); monthly starts there are\n  estimated statistically at the provincial level for single- and multi-family\n  categories. Centres under 10,000 are enumerated on a sample basis, also in\n  the last month of each quarter.\n- Only dwellings on new, permanent foundations, designed for non-transient,\n  year-round occupancy, are counted. Excluded: trailers and other movable\n  dwellings with no permanent foundation, renovations and alterations within\n  an existing structure, seasonal dwellings (cottages, cabins, boat houses),\n  hostel-type accommodation (hospitals, nursing homes, penal institutions,\n  convents, military and industrial camps) and collective accommodation\n  (hotels, clubs, lodging homes).\n\n## Market Absorption Survey\n\n- Carried out with the Starts and Completions Survey, only in census\n  metropolitan areas of 100,000 people or more, and only for structures\n  intended for the homeownership or condominium market (not rental).\n- Its purpose is to measure the rate at which units are sold after they are\n  completed, and to collect prices.\n- Once a structure is recorded as completed, it is updated as units are sold\n  and enumerated each month until full absorption: every unit in the\n  structure sold.\n- Sales prices are collected where possible. Builder-occupied units are marked\n  sold at completion, with no price. Prices are published only where they\n  would not reveal an individual response.\n\n## Definitions\n\n- **Dwelling unit**: a structurally separate set of self-contained living\n  premises with a private entrance (from outside, or from a common hall,\n  lobby or stairway) that can be used without passing through another unit.\n- **Start**: the beginning of construction work on a building, usually when\n  the concrete has been poured for the whole of the footing around the\n  structure, or an equivalent stage where there is no basement.\n- **Under construction**: units under construction at the end of the period,\n  adjusted (for example when construction stops after a start, or a completed\n  structure holds more or fewer units than reported at start).\n- **Completion**: the stage at which all the proposed construction work on a\n  dwelling unit has been performed; in some circumstances a dwelling counts as\n  completed with up to 10% of the proposed work remaining.\n- **Absorbed**: a housing unit that has been sold and completed. A unit is\n  considered **sold** when a binding contract is secured by a non-refundable\n  deposit and has been signed by a qualified purchaser.\n- **Unabsorbed**: a housing unit that has been completed but not yet sold.\n- **Prices (absorbed or unabsorbed)**: collected from sources including\n  builders; they include the unit, the land and net HST/GST. Unabsorbed prices\n  may be revised on absorption.\n- **Seasonally adjusted at annual rate (SAAR)**: a monthly or quarterly figure\n  adjusted for seasonality and expressed as the annual total that would result\n  if activity in every other month or quarter were at the same level relative\n  to past seasonal patterns.\n\n## Dwelling types\n\n- **Single-detached** (\"single\"): a building with one dwelling unit, separated\n  on all sides from any other dwelling or structure; includes link homes\n  (sharing a basement wall but separated above grade) and cluster singles.\n- **Semi-detached** (\"semi\", \"double\"): one of two dwellings side by side,\n  separated by a common wall from ground to roof, adjoining no other structure.\n- **Row (townhouse)**: a one-family unit in a row of three or more attached\n  dwellings separated by common walls from ground to roof.\n- **Apartment and other**: every other dwelling, including stacked\n  townhouses, duplexes, triplexes, double duplexes and row duplexes.\n\n## Intended market\n\nThe tenure in which a unit is offered: **homeowner** (freehold: the owner owns\nthe dwelling and lot outright), **condominium** (including strata-titled: the\nunit privately owned, the building or land owned collectively), **rental**\n(built for rent, whoever finances it) and **co-operative** (members own a share\nof an association that owns and runs the units).\n",
+   "source_urls": [
+    "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodologies-starts-completions-market-absorption-survey"
+   ],
+   "read_on": "2026-11-10",
+   "resource_uri": "docs://cmhc/starts-absorption-methodology",
+   "provenance": {
+    "source": "cmhc",
+    "url": "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodologies-starts-completions-market-absorption-survey",
+    "as_of": "2026-11-10T00:00:00Z",
+    "freshness": null,
+    "coverage": null,
+    "limits": "Text from CMHC's pages read on 2026-11-10, kept in this server; CMHC's page governs if it has changed since.",
+    "cached": true,
+    "lang": "en",
+    "schema_name": "cmhc.MethodologyResult",
+    "licence": "CMHC Licence Agreement for the Use of Data (https://www.cmhc-schl.gc.ca/about-us/terms-conditions/hmip-terms-conditions): revocable, royalty-free licence to use, reproduce, publish, distribute or sell the data, accurately and without suggesting that CMHC endorses you; those who receive the data must accept the same terms. On a reproduction: 'Source: Canada Mortgage and Housing Corporation (CMHC), name of product or information, reference date. This information is reproduced and distributed on an \"as is\" basis with the permission of CMHC.' On a product that adapts it: 'Adapted from Canada Mortgage and Housing Corporation, name of product or information, reference date. This does not constitute an endorsement by Canada Mortgage and Housing Corporation of this product.'",
+    "commercial_use": "allowed",
+    "caveats": [],
+    "reproduce": "For scripts, call reproduce_code with this tool's name and arguments."
+   }
+  },
+  "starts_completions_absorption fr": {
+   "survey": "starts_completions_absorption",
+   "title": "Relevé des mises en chantier et des achèvements et Enquête sur l'écoulement des logements de la SCHL : méthodologie",
+   "text": "# Relevé des mises en chantier et des achèvements et Enquête sur l'écoulement des logements de la SCHL : méthodologie\n\nSource (SCHL, page en anglais lue le 2026-11-10) : « Starts and Completions\nSurvey and Market Absorption Survey Methodology », publiée le 2026-01-22 :\nhttps://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodologies-starts-completions-market-absorption-survey\n\n## Relevé des mises en chantier et des achèvements\n\n- Mené par visites sur place, qui confirment que les nouveaux logements ont\n  atteint des étapes précises de la construction. Les permis de bâtir indiquent\n  où la construction aura probablement lieu ; à défaut, on s'appuie sur des\n  sources locales ou d'autres dénombrements sur le terrain.\n- Mensuel dans les régions métropolitaines de recensement (mises en chantier et\n  achèvements) et les agglomérations de recensement (mises en chantier\n  seulement), soit les régions de plus de 50 000 habitants au dernier\n  recensement.\n- Régions urbaines de 10 000 à 49 999 habitants : toutes les mises en chantier\n  sont dénombrées le dernier mois de chaque trimestre (mars, juin, septembre,\n  décembre) ; les mises en chantier mensuelles y sont estimées statistiquement\n  à l'échelle provinciale pour les logements individuels et collectifs. Les\n  centres de moins de 10 000 habitants sont dénombrés par échantillon, aussi le\n  dernier mois de chaque trimestre.\n- Seuls les logements sur de nouvelles fondations permanentes, conçus pour une\n  occupation permanente toute l'année, sont comptés. Exclus : roulottes et\n  autres logements mobiles sans fondation permanente, rénovations et\n  transformations d'un immeuble existant, logements saisonniers (chalets,\n  camps, hangars à bateaux), hébergement de type foyer (hôpitaux, maisons de\n  soins, établissements pénitentiaires, couvents, camps militaires et de\n  chantier) et logements collectifs (hôtels, clubs, maisons de chambres).\n\n## Enquête sur l'écoulement des logements\n\n- Menée avec le Relevé des mises en chantier et des achèvements, seulement dans\n  les régions métropolitaines de recensement de 100 000 habitants ou plus, et\n  seulement pour les immeubles destinés aux propriétaires-occupants ou aux\n  copropriétés (pas au marché locatif).\n- Elle mesure le rythme auquel les logements se vendent après leur achèvement\n  et recueille les prix.\n- Une fois un immeuble achevé, il est mis à jour à mesure que les logements se\n  vendent, et dénombré chaque mois jusqu'à l'écoulement complet : tous ses\n  logements vendus.\n- Les prix de vente sont recueillis si possible. Les logements occupés par le\n  constructeur sont comptés vendus à l'achèvement, sans prix. Les prix ne sont\n  publiés que s'ils ne révèlent pas une réponse individuelle.\n\n## Définitions\n\n- **Logement** : un ensemble de pièces d'habitation indépendant, avec une\n  entrée privée (de l'extérieur, ou d'un couloir, hall ou escalier commun)\n  utilisable sans traverser un autre logement.\n- **Mise en chantier** : le début des travaux de construction d'un bâtiment,\n  habituellement quand le béton a été coulé pour toute la semelle autour de la\n  structure, ou une étape équivalente sans sous-sol.\n- **En construction** : logements en construction à la fin de la période,\n  ajustés (par exemple quand les travaux s'arrêtent après la mise en chantier,\n  ou qu'un immeuble achevé compte plus ou moins de logements que prévu).\n- **Achèvement** : l'étape où tous les travaux prévus sur un logement sont\n  faits ; dans certains cas, un logement est compté achevé quand il reste\n  jusqu'à 10 % des travaux.\n- **Logement écoulé** : un logement vendu et achevé. Un logement est considéré\n  **vendu** quand un contrat ferme, garanti par un dépôt non remboursable, a été\n  signé par un acheteur admissible.\n- **Logement non écoulé** : un logement achevé mais pas encore vendu.\n- **Prix (logements écoulés ou non)** : recueillis auprès de sources dont les\n  constructeurs ; ils comprennent le logement, le terrain et la TVH/TPS nette.\n  Les prix des logements non écoulés peuvent être révisés à l'écoulement.\n- **Désaisonnalisé au taux annuel (DTA)** : un chiffre mensuel ou trimestriel\n  corrigé des variations saisonnières et exprimé comme le total annuel qu'on\n  obtiendrait si l'activité des autres mois ou trimestres restait au même\n  niveau par rapport aux tendances saisonnières passées.\n\n## Types de logements\n\n- **Individuel** : un bâtiment d'un seul logement, séparé de tous côtés de tout\n  autre logement ou bâtiment ; comprend les maisons liées (mur de sous-sol\n  commun, séparées au-dessus du sol) et les ensembles de maisons individuelles.\n- **Jumelé** : l'un de deux logements côte à côte, séparés par un mur mitoyen du\n  sol au toit, ne touchant aucun autre bâtiment.\n- **En rangée** : un logement unifamilial dans une rangée de trois logements\n  attenants ou plus, séparés par des murs mitoyens du sol au toit.\n- **Appartement et autre** : tous les autres logements, dont les maisons en\n  rangée superposées, duplex, triplex, duplex jumelés et duplex en rangée.\n\n## Marché visé\n\nLe mode d'occupation dans lequel le logement est offert : **propriétaire**\n(propriété absolue du logement et du terrain), **copropriété** (y compris en\nstrata : logement privé, immeuble ou terrain détenus en commun), **locatif**\n(construit pour la location, quel que soit le financement) et **coopérative**\n(les membres détiennent une part de l'association qui possède et gère les\nlogements).\n",
+   "source_urls": [
+    "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodologies-starts-completions-market-absorption-survey"
+   ],
+   "read_on": "2026-11-10",
+   "resource_uri": "docs://cmhc/fr/methodologie-mises-en-chantier",
+   "provenance": {
+    "source": "cmhc",
+    "url": "https://www.cmhc-schl.gc.ca/professionals/housing-markets-data-and-research/housing-research/surveys/methods/methodologies-starts-completions-market-absorption-survey",
+    "as_of": "2026-11-10T00:00:00Z",
+    "freshness": null,
+    "coverage": null,
+    "limits": "Texte tiré des pages de la SCHL lues le 2026-11-10 et conservé dans ce serveur ; la page de la SCHL fait foi si elle a changé depuis.",
+    "cached": true,
+    "lang": "fr",
+    "schema_name": "cmhc.MethodologyResult",
+    "licence": "Entente de licence avec la SCHL pour l'utilisation de données (https://www.cmhc-schl.gc.ca/info-schl/conditions-dutilisation/entente-de-licence-avec-la-schl-pour-lutilisation-de-donnees) : licence révocable et libre de redevance permettant d'utiliser, de reproduire, de distribuer ou de vendre les données, avec exactitude et sans laisser entendre que la SCHL vous appuie ; les personnes qui reçoivent les données doivent accepter les mêmes modalités. Sur une reproduction : « Source : Société canadienne d'hypothèques et de logement (SCHL), nom du Produit ou de l'Information, date de référence. Ces renseignements sont reproduits et distribués \"tels quels\" avec l'autorisation de la SCHL. » Sur un produit adapté : « Adaptation de données de la Société canadienne d'hypothèques et de logement, nom du Produit ou de l'Information, date de référence. La présente ne constitue en aucun cas un appui de la Société canadienne d'hypothèques et de logement envers ce produit. »",
+    "commercial_use": "allowed",
+    "caveats": [],
+    "reproduce": "Pour obtenir des scripts, appelez reproduce_code avec le nom de cet outil et ses arguments."
+   }
+  }
+ }
+}

@@ -7,24 +7,26 @@
 maple_query(tool, ..., client = maple_default_client())
 }
 \arguments{
-\item{tool}{Tool name, or one row of [maple_search()].}
+\item{tool}{Tool name, or one row of \code{\link[=maple_search]{maple_search()}}.}
 
 \item{...}{The tool's arguments, by name.}
 
-\item{client}{A client from [maple_client()].}
+\item{client}{A client from \code{\link[=maple_client]{maple_client()}}.}
 }
 \value{
-A query object (class `maplestats_query`).
+A query object (class \code{maplestats_query}).
 }
 \description{
-For sources without a function of their own. Give the tool's arguments here;
-`dplyr` verbs then apply to what it returns, after [dplyr::collect()]. Find
-tools and their arguments with [maple_search_tools()].
+For sources without a function of their own. Needs the MapleStats server.
+Give the tool's arguments here: they alone decide what is fetched.
+\code{filter()}, \code{slice_tail()} and the other verbs then apply to the rows it
+returns, as on a \code{\link[=maple_table]{maple_table()}} query. Find tools and their arguments with
+\code{\link[=maple_search_tools]{maple_search_tools()}}.
 }
 \details{
-A row of [maple_search()] carries its tool and arguments, so it can be given
-instead of a tool name; arguments in `...` are added to the row's, for those
-it lists in `needs`.
+A row of \code{\link[=maple_search]{maple_search()}} carries its tool and arguments, so it can be given
+instead of a tool name; arguments in \code{...} are added to the row's, for those
+it lists in \code{needs}.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

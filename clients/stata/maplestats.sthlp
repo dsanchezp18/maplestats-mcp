@@ -1,5 +1,5 @@
 {smcl}
-{* *! maplestats 0.6.12}{...}
+{* *! maplestats 0.6.19}{...}
 {vieweralsosee "[D] import" "help import"}{...}
 {vieweralsosee "[D] notes" "help notes"}{...}
 {viewerjumpto "Quick start" "maplestats##quick"}{...}
@@ -14,7 +14,7 @@
 {title:Title}
 
 {phang}
-{bf:maplestats} {hline 2} Canadian open data from the MapleStats server
+{bf:maplestats} {hline 2} Canadian open data with their citation
 
 
 {marker quick}{...}
@@ -81,13 +81,18 @@
 {pstd}{bf:Load a whole table or a whole result}
 
 {p 8 16 2}
+{cmd:maplestats table} {it:number}{cmd:, clear}
+
+{p 8 16 2}
 {cmd:maplestats download} {it:table_number} [{cmd:using} {it:file.zip}]
 [{cmd:,} {it:dimension}{cmd:(}{it:members}{cmd:)} [...] {opt latest(#)} {opt from(date)} {opt to(date)}
+{opt date(date)} {opt year(numlist)} {opt month(numlist)} {opt qtr(numlist)}
 {opt keep(names)} {opt allvars} {opt tsset} {opt clear} {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)}
 {cmd:cache(}{it:folder}[{cmd:, replace}]{cmd:)} {opt refresh} {cmd:lang(en}|{cmd:fr)}]
 
 {p 8 16 2}
-{cmd:maplestats download} {it:tool} [{cmd:,} {opt clear} {cmd:cache(}{it:folder}{cmd:)} {opt refresh} {it:tool_options}]
+{cmd:maplestats download} {it:tool} [{cmd:,} {opt clear} {opt append} {opt merge}[{cmd:(}{it:...}{cmd:)}] {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)}
+{cmd:cache(}{it:folder}[{cmd:, replace}]{cmd:)} {opt refresh} {it:tool_options}]
 
 {pstd}{bf:Load from any other source}
 
@@ -142,6 +147,10 @@
 {synopt:{opt latest(#)}}the latest {it:#} periods; {opt last(#)} is the same{p_end}
 {synopt:{opt from(date)}}the first period: {cmd:2020}, {cmd:2020q1}, {cmd:2020m1} or {cmd:2020-01-31}{p_end}
 {synopt:{opt to(date)}}the last period; the latest when left out{p_end}
+{synopt:{opt date(date)}}one period, as {opt from()} and {opt to()} with the same date{p_end}
+{synopt:{opt year(numlist)}}whole years: {cmd:2024}, {cmd:2020/2024} or {cmd:2019 2024}{p_end}
+{synopt:{opt month(numlist)}}with {opt year()}, only these months: {cmd:11} or {cmd:1/6}{p_end}
+{synopt:{opt qtr(numlist)}}with {opt year()}, only these quarters, 1 to 4{p_end}
 {synopt:{opt freq:uency(name)}}{cmd:monthly}, {cmd:quarterly} or {cmd:annual}, or {cmd:m}, {cmd:q}, {cmd:a}{p_end}
 {synopt:{opt long}}one row per series and period ({cmd:table} and {cmd:vector}){p_end}
 {synoptline}
@@ -176,8 +185,21 @@
 {pstd}
 {cmd:maplestats} loads Canadian open data into Stata with its citation attached.
 The data come from Statistics Canada, the Bank of Canada, CMHC, provincial
-agencies and city portals, through the public MapleStats server
-({browse "https://maplestats.danielstats.io/"}).
+agencies and city portals.
+
+{marker server}{...}
+{pstd}
+{bf:Which commands need the MapleStats server.} Statistics Canada, Bank of Canada and CMHC
+housing data come straight from the publisher, so these work when the server is down:
+{cmd:table}, {cmd:download} with a table number, {cmd:vector}, {cmd:boc}, {cmd:series},
+{opt merge}, {cmd:deflate} and {cmd:cite}, and {cmd:get}, {cmd:download}, {cmd:describe} and {cmd:raw}
+with the tools that {cmd:table}, {cmd:vector} and {cmd:boc} use, and with {cmd:cmhc_get_table_data},
+{cmd:cmhc_get_table_options}, {cmd:cmhc_list_categories},
+{cmd:cmhc_list_provinces}, {cmd:cmhc_list_metropolitan_areas} or {cmd:cmhc_get_methodology}.
+These need the public MapleStats server ({browse "https://maplestats.danielstats.io/"}):
+{cmd:find}, {cmd:search}, {cmd:plan}, {cmd:code}, and {cmd:get}, {cmd:download}, {cmd:describe} and
+{cmd:raw} with any other tool, including those of CMHC's Excel files ({cmd:cmhc_dt_} tools)
+and of every other source.
 
 {pstd}
 For Statistics Canada and the Bank of Canada, {cmd:maplestats find} looks for data by
@@ -190,7 +212,8 @@ Find a tool with {cmd:maplestats search}, see its options with
 {cmd:maplestats describe}, and load its rows with {cmd:maplestats get}.
 
 {pstd}
-{cmd:maplestats} needs Stata 17 or newer and an internet connection. It uses the
+{cmd:maplestats} needs Stata 17 or newer and an internet connection. It was tested on
+Stata 18 for Windows. It uses the
 Java that comes with Stata, so there is nothing else to install.
 
 
@@ -210,8 +233,8 @@ Choose members with the same options as {cmd:maplestats table}, such as
 {cmd:geography("Alberta" "Ontario")}. A dimension you do not name keeps {it:every} member (unlike
 {cmd:table}, which takes the total). {opt latest(#)} keeps the latest # periods among the rows chosen.
 The variables are {cmd:date}, one per dimension, {cmd:vector_id}, {cmd:value}, {cmd:unit}, {cmd:scale}
-and {cmd:status}; {opt allvars} adds the other columns of the file, and {opt keep(names)} keeps only
-those named, which saves memory. Values are as published: {cmd:scale} says if they are in thousands,
+and {cmd:status}; {opt allvars} adds the other columns of the file, and {opt keep(names)} keeps only those named, which saves memory. {cmd:download} with a table number takes {opt clear} or
+{opt frame()}, not {opt append} or {opt merge}: {cmd:maplestats table} takes those. Values are as published: {cmd:scale} says if they are in thousands,
 and so on. {cmd:status} holds the quality flags ({cmd:E} use with caution, {cmd:F} too unreliable,
 {cmd:x} confidential, {cmd:..} not available). {opt tsset} declares the panel; it needs dates, so it
 stops on a table whose periods stay text, such as fiscal years.
@@ -226,7 +249,7 @@ Put {it:file.zip} in quotes if its path has blanks.
 With a tool's name instead, such as {cmd:cmhc_get_table_data} or {cmd:ckan_read_resource},
 {cmd:download} is {cmd:maplestats get} with {opt all} and {opt cache()}: it reads every page the tool
 gives (at most 60 calls, so a very large file is not complete, and the command says how many rows are
-missing) and keeps them, so the next run does not call the server.
+missing) and keeps them, so the next run does not fetch them again.
 
 
 {marker options}{...}
@@ -242,6 +265,11 @@ For several, put quotes around each, or type their numbers:
 shortened too, as in {cmd:geo(Alberta)}. A dimension you leave out takes its total, and
 the command says which member that is; if it has no total, the command asks you to choose.
 One call loads up to 300 series.
+With no dimension at all, {cmd:maplestats table} {it:number}{cmd:, clear} loads the
+whole table, one row per series and period, as {cmd:maplestats download} {it:number}{cmd:, clear} does.
+It then takes the options for periods, {opt frame()}, {opt allvars}, {opt tsset}, {opt cache()} and
+{opt refresh}. Options about single series, such as {opt merge}, {opt append}, {opt names()}, {opt wide} and
+{opt frequency()}, need members.
 
 {phang}
 {cmd:names(}{it:newvarlist}{cmd:)} names the variables of {cmd:maplestats table},
@@ -288,6 +316,12 @@ memory. Many whole series can take a minute or more. With {cmd:frequency()}, {cm
 or years, up to the last one that is over.
 
 {phang}
+{opt year()}, with {opt month()} or {opt qtr()} if you want part of each year, chooses periods by the
+calendar: {cmd:year(2020/2024) month(11)} keeps five Novembers. Use either these, or {opt date()}, or
+{opt from()} and {opt to()}, or {opt latest()}. {opt month()} needs monthly or more frequent data, and {opt qtr()}
+quarterly or more frequent; {opt qtr()} keeps every month or day of its quarters.
+
+{phang}
 {opt merge} gives each observation in memory the value of its period, and adds no
 observations; it works for a time series and for a panel. Without {opt last()} or
 {opt from()} it asks for the periods the data in memory cover. It matches on the time
@@ -302,7 +336,9 @@ already have a variable of the new one's name, it stops: name the new series.
 date and on the dimensions with several members, such as {cmd:geography}, or with one that
 the data in memory have among others. The data in
 memory need a text variable of the same name, with the names the table uses; the command
-lists the ones it has no rows for. The new variable is called what {opt names()} says, or
+lists the ones it has no rows for, and stops when your variable with the member typed has
+another name; without {opt long} it warns that every row gets the same values. The new
+variable is called what {opt names()} says, or
 after the member typed.
 
 {phang}
@@ -311,7 +347,10 @@ after the member typed.
 {cmd:merge(1:1 month, keep(match) nogenerate)}. The new rows' time variable takes the
 name you type there. A numeric {cmd:year} need not have a date format. Both forms stop when one side counts months and the other quarters
 or days: load both with the same frequency, for example with {cmd:frequency(monthly)}.
-They keep the values in memory for a variable both have. If {cmd:assert()} fails, the
+They keep the values in memory for a variable both have. Without {opt last()} or {opt from()},
+{cmd:merge()} loads the whole series, and the periods that the data in memory lack come as new
+observations, unless you type {cmd:keep(master match)}; {opt merge} without parentheses asks only
+for the periods in memory. If {cmd:assert()} fails, the
 merged data stay in memory, as with {helpb merge}.
 
 {phang}
@@ -321,6 +360,16 @@ period; {opt wide} and {opt long} choose. Give a series the same name to continu
 data in memory are dated and the new rows count other periods, such as quarters under months,
 the command stops; {opt timevar(name)} puts the new dates in a variable of their own.
 With no data in memory, it loads them as {opt clear} does, so a loop can start with it.
+Periods that the same series already has in memory are left out, and the values in memory
+stay: the command says how many, and how many of them the publisher has since changed. A
+period that has no value of the series in memory takes the new one, if the data are a plain
+time series: no panel, no repeated period and no variable of your own. Otherwise it is added
+as a new row. In a
+variable that holds several series, or with rows of other sources, nothing is left out, and
+the command says when rows or dates repeat. Nor is anything left out of a variable per series
+whose values changed since {cmd:maplestats} loaded them, for example with Stata's own
+{helpb append} or {helpb drop}: it may hold another series, and the command says so.
+It says so too when the values of {opt long} data changed.
 
 {phang}
 {cmd:frame(}{it:name}[{cmd:, replace}]{cmd:)} puts the rows in a new
@@ -351,21 +400,26 @@ A result with a series missing is not saved, so the next run asks for it again.
 
 {phang}
 {opt base(date)} is the year, quarter or month whose dollars {cmd:maplestats deflate}
-gives: {cmd:2020}, {cmd:2020q1} or {cmd:2020m1}. Each value is multiplied by the average
+gives: {cmd:2020}, {cmd:2020q1} or {cmd:2020m1}; {cmd:2020h1} is a half-year. Each value is multiplied by the average
 all-items Consumer Price Index of the base (table 18-10-0004, not seasonally adjusted) and
 divided by the average of its own period: the month, quarter, half-year or year that the
 value covers, as the source says, even when the dates count days; a day or a week takes the
 index of its month, and the value of a series published every few years that of its year.
-{cmd:deflate} stops on a variable that is not in current dollars (constant or chained
-dollars, percentages, indexes, counts) or that holds series of different frequencies; use
-{cmd:if} to keep to the rows it can take. It reads this in the unit, then in the names of
-the members, then in the table's title. A variable added by {cmd:merge}, or whose {cmd:unit}
-or {cmd:vector_id} was dropped, is judged as a whole, whatever {cmd:if} says. The values of a fiscal or academic year are
+You decide what to deflate: {cmd:deflate} never refuses a variable for what it
+measures, and it is up to you to name amounts in current Canadian dollars. It prints a
+warning, kept in the notes of the new variable, when the source's unit, members or table
+title say that the series is already in constant dollars or a volume, or is not an amount
+of money (a percentage, an index, a count, a ratio), when the variable's name ends in
+{cmd:_real}, and when the unit is unknown, as for variables that maplestats did not load
+from Statistics Canada or the Bank of Canada. These warnings are not exhaustive: amounts in
+US dollars, as in table 10-10-0127, get none. {cmd:deflate} stops on a variable that holds
+series of different frequencies; use {cmd:if} to keep to one. The values of a fiscal or academic year are
 divided by the index of the calendar year of their date, with a warning. The new
 variables are called {it:varname}{cmd:_real}, or what {opt generate()} says. The index is
 Canada's, unless {opt geography()} names another place of the table or {opt by()} gives a
-text variable with the place of each observation. A period without a whole index, such as
-the current year, is missing. The date is the variable {helpb tsset} declared, else the
+text variable with the place of each observation; the command says when the values are for
+another place than Canada. A period without a whole index, such as the current year, is
+missing, and the command names them. It stops when that leaves no value at all. The date is the variable {helpb tsset} declared, else the
 first of {cmd:date}, {cmd:day}, {cmd:month}, {cmd:quarter} and {cmd:year} with a date
 format; {opt timevar(name)} chooses another, and the command says which one it used.
 
@@ -396,10 +450,10 @@ default.
 A message in red says when an amount is repeated on several rows. When a tool
 returns several series, each observation of each series is one row and carries
 the series' own fields. For Statistics Canada series, only the main ones are kept;
-{cmd:r(dropped)} names the others and {opt allvars} keeps them. A series the server could not return is named in red and
+{cmd:r(dropped)} names the others and {opt allvars} keeps them. A series that could not be read is named in red and
 in the {help notes}; {cmd:r(n_failed)} counts them. Variable names are cleaned to lower case with
-underscores. Labels give the series' title and unit where the server has them, and
-otherwise the server's name for the field.
+underscores. Labels give the series' title and unit where the source has them, and
+otherwise the name of the field.
 
 {pstd}
 {bf:Computed values.} With {cmd:transform()} or {cmd:frequency()}, {cmd:value} holds
@@ -426,8 +480,8 @@ numeric missing.
 rows you appended or merged.
 
 {pstd}
-{bf:Replication packages.} {cmd:maplestats get} needs the MapleStats server to be
-up. For a replication package, either include the folder of {cmd:cache()}, or use
+{bf:Replication packages.} Some commands need the MapleStats server to be up
+(see {help maplestats##server:which ones}), and publishers revise their data. For a replication package, either include the folder of {cmd:cache()}, or use
 {cmd:maplestats code}, which writes a do-file that goes straight to the publisher. Many of these do-files read the data with
 Stata's Python integration, and need Python with the packages the command lists
 ({cmd:r(packages)}); see {helpb python}. They start with {cmd:clear all}, and some
@@ -436,11 +490,13 @@ variable names differ from those of {cmd:maplestats get}.
 {pstd}
 {bf:Limits.} Tools return a limited number of rows or periods unless you ask for more.
 When a result was cut, the command says so in red and stores it in {cmd:r(limits)}; the
-oldest periods are the ones left out. {cmd:maplestats table} and {cmd:maplestats vector}
+oldest periods are the ones left out. A line that starts with Note, such as one on periods
+after the ones you asked for, is not about missing rows. {cmd:maplestats table} and {cmd:maplestats vector}
 ask for a long result in parts, so theirs come whole; with {cmd:transform()} or
 {cmd:frequency()}, one very long series can still be cut. The server refuses a caller that
 sends too many requests in a minute: ask for many series in one call instead of looping
-over them.
+over them. Requests to the publishers keep to a set pace, so many calls in a row can wait a
+few seconds.
 
 {pstd}
 {bf:Settings.} To use your own MapleStats server, set {cmd:global MAPLESTATS_URL}
@@ -450,8 +506,10 @@ logs. Your Stata proxy settings ({helpb netio}) apply; a proxy password and a to
 cannot be used together.
 
 {pstd}
-{bf:Privacy.} Your search text, tool names and options go to the MapleStats server,
-which passes what it needs to the publisher. The values and rows of the data in memory
+{bf:Privacy.} For Statistics Canada, Bank of Canada and CMHC housing data, the command sends the
+publisher the table, series, place and period you ask for, and nothing to MapleStats. With the commands
+that {help maplestats##server:need the server}, your search text, tool names and options go to the
+MapleStats server, which passes what it needs to the publisher. The values and rows of the data in memory
 are never sent; when {cmd:merge} has no period, or with {cmd:deflate}, their first and
 last dates are sent as the period to fetch. The options are also saved in the dataset's notes and characteristics, so check
 {cmd:notes} before you share a file. See
@@ -459,7 +517,7 @@ last dates are sent as the period to fetch. The options are also saved in the da
 
 {pstd}
 {bf:Updating.} Type {cmd:ado update maplestats, update}. New tools and data sources
-need no update: the command reads them from the server.
+on the server need no update.
 
 {pstd}
 {bf:Return codes.} 4: unsaved data in memory, and no {cmd:clear}. 109: {opt tsset} found
@@ -467,8 +525,8 @@ periods that are text, such as fiscal years. 110: the frame exists, and no {cmd:
 {opt merge} found no time variable in memory that counts the same periods. 198: an option is
 wrong or missing. 459: several rows share a date. 498: the tool
 reported an error, and the message says how to fix the call. 602: the file exists,
-and no {cmd:replace}. 603: the file could not be read or written. 677: the server
-could not be reached or refused the request. 900: the result has more variables than
+and no {cmd:replace}. 603: the file could not be read or written. 677: the server or the
+publisher could not be reached, or the server refused the request. 900: the result has more variables than
 {helpb maxvar} allows. 2000: the tool found nothing, and the data in memory are kept.
 
 
@@ -525,9 +583,10 @@ could not be reached or refused the request. 900: the result has more variables 
 {synopt:{cmd:r(k)}}number of variables{p_end}
 {synopt:{cmd:r(n_citations)}}number of citations{p_end}
 {synopt:{cmd:r(n_available)}}number of rows the source has for the call; more than were loaded when some are missing{p_end}
+{synopt:{cmd:r(n_matched)}}the same number, under its name in version 0.5.0{p_end}
 {synopt:{cmd:r(n_merged)}}with {opt merge}, observations that found their period{p_end}
 {synopt:{cmd:r(n_unmatched)}}with {opt merge}, observations that did not{p_end}
-{synopt:{cmd:r(n_failed)}}number of series the server could not return{p_end}
+{synopt:{cmd:r(n_failed)}}number of series that could not be read{p_end}
 {synopt:{cmd:r(n_empty)}}number of series without a value for the periods asked for{p_end}
 
 {p2col 5 20 24 2: Macros}{p_end}
@@ -538,14 +597,19 @@ could not be reached or refused the request. 900: the result has more variables 
 {synopt:{cmd:r(panelvar)}}the variable that names the series, when there are several{p_end}
 {synopt:{cmd:r(dropped)}}fields left out without {opt allvars}{p_end}
 {synopt:{cmd:r(cache_file)}}the file {opt cache()} uses{p_end}
-{synopt:{cmd:r(limits)}}how the result was cut, when it was{p_end}
+{synopt:{cmd:r(limits)}}how the result was cut; empty when it is whole{p_end}
 {synopt:{cmd:r(licence)}}the data licence, when the source states one{p_end}
 {synopt:{cmd:r(left_out)}}fields of the result beside the rows, as JSON{p_end}
 
 {pstd}
+{cmd:maplestats download} with a table number stores {cmd:r(N)}, {cmd:r(k)}, {cmd:r(table)},
+{cmd:r(citation)}, {cmd:r(timevar)}, {cmd:r(panelvar)} and {cmd:r(file)}, the file it read.
+
+{pstd}
 {cmd:maplestats table} adds {cmd:r(table)}, {cmd:r(title)}, {cmd:r(dimensions)},
 {cmd:r(vectors)} and {cmd:r(n_missing)}, the number of member combinations the table has
-no series for. {cmd:maplestats find} stores {cmd:r(N)}, {cmd:r(tables)} and
+no series for, and {cmd:r(place)}, the member of the table's first dimension, most often the
+geography, of the first series. {cmd:maplestats find} stores {cmd:r(N)}, {cmd:r(tables)} and
 {cmd:r(series)}. {cmd:maplestats deflate} stores {cmd:r(varlist)}, {cmd:r(base)},
 {cmd:r(geography)} and {cmd:r(timevar)}.
 

@@ -7,11 +7,11 @@
 maple_client(url = NULL, token = NULL, timeout = 240)
 }
 \arguments{
-\item{url}{Server address. Defaults to `MAPLESTATS_URL`, else the hosted
+\item{url}{Server address. Defaults to \code{MAPLESTATS_URL}, else the hosted
 server.}
 
 \item{token}{Bearer token, only for a self-hosted server started with
-`MAPLE_AUTH_TOKEN`. Defaults to `MAPLESTATS_TOKEN`.}
+\code{MAPLE_AUTH_TOKEN}. Defaults to \code{MAPLESTATS_TOKEN}.}
 
 \item{timeout}{Seconds to wait for a reply. The hosted server lets a tool
 call run 230 s.}
@@ -20,7 +20,8 @@ call run 230 s.}
 A client object (an environment holding the session).
 }
 \description{
-Creating a client sends nothing; the session opens on the first call.
+The client talks to the MapleStats server. Creating one sends nothing; the
+session opens on the first call.
 }
 \examples{
 maple_client()
